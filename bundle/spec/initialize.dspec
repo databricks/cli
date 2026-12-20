@@ -89,7 +89,9 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
       A second merge key in one mapping → E "duplicate YAML merge key ('<<') is not allowed; to merge multiple maps,
       use a sequence: '<<: [*anchor1, *anchor2]'", at the key. An error of the loader ends the load: no rule runs.
       Duplicate key → W "duplicate key "k" (first defined at line L, column C); the last value is used", at the later
-      key; last wins (yamlloader/duplicates.go). Normalize against schema (formal: `**` input below):
+      key; last wins (yamlloader/duplicates.go). Normalize against schema (formal: `**` input below), per file, before
+      the files are merged: a value the normalization drops does not take part in the merge (config/root.go:152-154,
+      then Merge), so it does not replace an earlier file's value:
       wrong kind → W + dropped;  unknown key → W + dropped;  a ref string fits any type
       (not yet formal: needs a stated schema(p) contract for unknown paths, and a W for dropped values)
 # L2 normalization against the schema, scalars only (formal part; wrong-kind and unknown-key drops stay in L2)
@@ -144,6 +146,13 @@ bundle.cluster_id : Str
   input     is_set(bundle.compute_id@userconfig) ? bundle.compute_id@userconfig : tgt.cluster_id ?? .   Δ5
 run_as : map
   input     tgt.run_as ?? .
+#   Presence in the two merges (measured on the old pipeline; acceptance tests override/written_zero_values,
+#   includes/written_zero_values, validate/includes/clears_unforced_preset_values, validate/written_empty_blocks):
+#   an included file's value replaces an earlier file's value whatever it is, a written "" or 0 too. A target's value
+#   replaces the base value too (a false replaces a true), with one exception: a target's "" in a string field does
+#   not replace the base value. A written empty or null block is present. A null written in a field of any type (a
+#   variable's default) keeps the earlier value. The rules of this spec read a written zero as a value (is_set) and
+#   say is_filled where Go compares the typed field with its zero. Not yet a table with a bundle per cell.
 L10 targets, environments are dropped from the tree
 L11 literal text ending "/Workspace" or "/Workspace/" directly before ${workspace.X_path}, X ∈
       {root, file, artifact, state, resource}, loses that literal part.  W "update this to ...".
@@ -165,7 +174,7 @@ jobs.*.parameters[*]
 apps.*.resources[*]
   check     is_filled(.name@userconfig)                                 W  app resource has no name; all such resources are merged into one, as Go does silently   Δ2
 jobs.*.tasks : list
-  xform     sorted_by_task_key(.)
+  xform     sorted_by_task_key(.)       when is_set(.)
 N4  classes: merge_class (§7). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
     The fold writes the key into each element: an element without a key has the key "" (a cluster the label "default")
     in the result (Go libs/dyn/merge/elements_by_key.go:54-58), so it is not a missing required field.
@@ -515,11 +524,12 @@ permissions
   check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t] ?? {}) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
   check     !(len(.) > 0 && len(resources.cluster_policies ?? {}) > 0)                           W  top-level permissions do not reach cluster_policies (Go: ignored)   Δ51
 run_as : map
-# Go run_as.go:226-228: SetRunAs validates a run_as section that is written, an empty or a null one too (defs counts
+# Go run_as.go:224-246: SetRunAs validates a run_as section that is written as a map, an empty one too; a run_as
+# written with no value (null) is no section and is not validated (the old pipeline on run_as: {} and on run_as:)
 # a null); with experimental.use_legacy_run_as it does not validate (:232-246). validateRunAs (:57-128): one identity;
 # the deployer may run anything; a group needs a run_as on every alert; the types of runAsUnsupportedResources and the
 # dashboards with embed_credentials do not take another identity, one error per type.
-  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   when (is_set(.) || defs("run_as") > 0) && !legacy_run_as   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name
+  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   when is_map(.@userconfig) && !legacy_run_as   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name
   check     legacy_run_as || !is_filled(.group_name) || resources.alerts.*.all(a, is_set(a.run_as@userconfig))    when is_set(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert
   check     legacy_run_as || is_me(.) || len(resources.model_serving_endpoints ?? {}) == 0   when is_set(.)   E  model_serving_endpoints do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
   check     legacy_run_as || is_me(.) || len(resources.quality_monitors ?? {}) == 0          when is_set(.)   E  quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
@@ -596,9 +606,10 @@ resources.*.*.instance_pool_name : Tmpl
 
 # class tagged: a map (jobs, pipelines) or a list of {key, value} (models, experiments)
 # jobs and pipelines replace an empty value with the preset (Go); the others add absent keys only
-# jobs and pipelines replace an empty tag value with the preset (Go apply_presets.go:69, 121); the others add absent keys only
+# jobs and pipelines replace an empty tag value with the preset (Go apply_presets.go:69, 121); the others add absent keys only.
+# Without a preset tag nothing is written: Go makes the map only when there is a tag to add (:62-66)
 resources.{jobs,pipelines}.*.tags : map
-  xform     merge(., to_map(keys(presets.tags).filter(k, !is_filled(.[k])).map(k, [k, presets.tags[k]])))
+  xform     merge(., to_map(keys(presets.tags).filter(k, !is_filled(.[k])).map(k, [k, presets.tags[k]])))    when len(keys(presets.tags)) > 0
 resources.{models,experiments}.*.tags : list
   fill      tag_list(presets.tags)
 # cloud: keys and values through tag_key, tag_value (per cloud charset and length); a map (clusters, instance pools) or a list (sql warehouses)
@@ -714,8 +725,10 @@ artifacts.*.path : Str
 jobs.*.name : Tmpl
   default   "Untitled"                                                                                                       Δ18
   # class named (above) then prefixes it: "<prefix>Untitled"
+# Go apply_presets.go:72-74 copies the preset over a 0, and resource_mutator.go:66 then defaults a field that is
+# still not set to 1: a preset written as 0 (a later file may write it over an earlier value) is no preset
 jobs.*.max_concurrent_runs : int?
-  default   presets.jobs_max_concurrent_runs ?? 1
+  default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1
   xform     presets.jobs_max_concurrent_runs    when . == 0 && is_set(presets.jobs_max_concurrent_runs)
 jobs.*.queue : map
   default   {enabled: true}
@@ -1071,7 +1084,7 @@ run_as : map
   check     !(legacy_run_as && is_set(.group_name))                                     E  run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity
 # Go run_as.go:232-246: the legacy mode is reported at its switch, when a run_as section is written
 experimental.use_legacy_run_as : bool
-  check     !(. == true && (is_set(run_as) || defs("run_as") > 0) && !is_set(run_as.group_name))   W  You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
+  check     !(. == true && is_map(run_as@userconfig) && !is_set(run_as.group_name))   W  You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
 
 ## 9  PYTHON   (when python.resources or python.mutators is set)
 #   epoch 0   YAML resources, all rules above.

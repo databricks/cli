@@ -2,13 +2,10 @@ package engine
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
-	"sync"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/streammerge"
-	"github.com/databricks/cli/libs/diag"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -255,57 +252,15 @@ func decodeStream(meta *Meta, path string, f streamFile) (*config.Root, *RootMet
 	return cfg, m, &d.decoder
 }
 
-// StreamLoad makes LoadAt decode the files from event streams (loadStreams). It is an experiment
-// switch, like NodeLoad.
+// StreamLoad makes the load read the files as event streams and decode them with the stream
+// decoder; without it the files are parsed to nodes. It is an experiment switch.
 var StreamLoad bool
 
-// loadStreams is loadFiles with every file read as an event stream and decoded by the stream
-// decoder; the typed merge is the same.
-func loadStreams(bundleRoot string) (*config.Root, *Meta, diag.Diagnostics, includeList, error) {
-	meta := &Meta{Files: []string{""}, Refs: []string{""}}
-	var diags diag.Diagnostics
-
-	rootPath, err := findRoot(bundleRoot)
-	if err != nil {
-		return nil, nil, diags, includeList{}, err
+// readFile reads a file the way the switch says.
+func readFile(path string) streamFile {
+	if StreamLoad {
+		return readStream(path)
 	}
-	rootFile := readStream(rootPath)
-	if rootFile.err != nil {
-		return nil, nil, diags, includeList{}, rootFile.err
-	}
-	rootCfg, rootMeta, d := decodeStream(meta, rootPath, rootFile)
-	diags = append(diags, d.diags...)
-
-	acc := &config.Root{}
-	accMeta := &RootMeta{}
-	meta.Root = accMeta
-	mergeRoot(acc, accMeta, rootCfg, rootMeta)
-
-	files := includeFiles(bundleRoot, rootCfg.Include)
-	read := make([]streamFile, len(files))
-	var wg sync.WaitGroup
-	for i, f := range files {
-		wg.Go(func() {
-			read[i] = readStream(f)
-		})
-	}
-	wg.Wait()
-	for i, f := range files {
-		if read[i].err != nil {
-			return nil, nil, diags, includeList{}, read[i].err
-		}
-		cfg, m, d := decodeStream(meta, f, read[i])
-		diags = append(diags, d.diags...)
-		mergeRoot(acc, accMeta, cfg, m)
-	}
-	var inc includeList
-	inc.root = len(rootCfg.Include)
-	for _, f := range files {
-		rel, err := filepath.Rel(bundleRoot, f)
-		if err != nil {
-			return nil, nil, diags, includeList{}, err
-		}
-		inc.files = append(inc.files, rel)
-	}
-	return acc, meta, diags, inc, nil
+	doc, err := parseFile(path)
+	return streamFile{doc: doc, err: err}
 }

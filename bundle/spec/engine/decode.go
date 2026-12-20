@@ -20,11 +20,6 @@ type decoder struct {
 	file  int32
 	path  []pathPart
 	diags diag.Diagnostics
-	// packed is set when the nodes carry the index of their file in their line (see stampFile): the
-	// tree is the merge of several files.
-	packed bool
-	// check is set when the decoder only checks a file: nothing is recorded in the meta.
-	check bool
 }
 
 // pathPart is one step of the path of a value: a key, or a list index when isIndex is set.
@@ -59,9 +54,6 @@ func structPaths(parts []pathPart) []*structpath.PathNode {
 }
 
 func (d *decoder) location(n *yaml.Node) diag.Location {
-	if d.packed {
-		return diag.Location{File: d.meta.Files[n.Line>>fileShift], Line: n.Line & lineMask, Column: n.Column}
-	}
 	return diag.Location{File: d.meta.Files[d.file], Line: n.Line, Column: n.Column}
 }
 
@@ -75,9 +67,6 @@ func (d *decoder) warn(n *yaml.Node, summary string) {
 }
 
 func (d *decoder) pos(n *yaml.Node) Pos {
-	if d.packed {
-		return Pos{File: int32(n.Line >> fileShift), Line: int32(n.Line & lineMask), Col: int32(n.Column)}
-	}
 	return Pos{File: d.file, Line: int32(n.Line), Col: int32(n.Column)}
 }
 
@@ -127,9 +116,6 @@ func isPureRef(s string) bool {
 
 // setRef records s as the pending reference of fm.
 func (d *decoder) setRef(fm *FieldMeta, s string) {
-	if d.check {
-		return
-	}
 	fm.Ref = int32(len(d.meta.Refs))
 	d.meta.Refs = append(d.meta.Refs, s)
 	d.meta.RefSeen = true

@@ -665,7 +665,7 @@ func (c *compiler) mergeRule(sc *scope, r dspec.Result) (string, error) {
 	c.reads[src.shape()] = true
 	fmt.Fprintf(&sb, "\tif st, sm := %s(%s); st != nil && sm != nil {\n", c.refFunc(src), strings.Join(src.keyArgs(), ", "))
 	fmt.Fprintf(&sb, "\t\tdt, dm := %s(%s)\n", c.refFunc(dst), strings.Join(dst.keyArgs(), ", "))
-	fmt.Fprintf(&sb, "\t\tmerge%s(dt, dm, st, sm)\n\t\t%s\n\t}\n", c.ident(dst.unit), c.touch(dst))
+	fmt.Fprintf(&sb, "\t\tmerge%s(s.meta, dt, dm, st, sm)\n\t\t%s\n\t}\n", c.ident(dst.unit), c.touch(dst))
 	return sb.String(), nil
 }
 

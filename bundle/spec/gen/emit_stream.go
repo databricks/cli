@@ -164,7 +164,7 @@ func (e *emitter) streamElemsHelper(f *Field) string {
 	e.splainFuncs[name] = name
 	w := &e.splain
 	fmt.Fprintf(w, "func %s(d *sdec, n int32, m *FieldMeta) (%s, []FieldMeta, bool) {\n", name, f.GoType)
-	w.WriteString("\tsv, ok := d.ssequence(n, m)\n\tif !ok {\n\t\treturn nil, false\n\t}\n")
+	w.WriteString("\tsv, ok := d.ssequence(n, m)\n\tif !ok {\n\t\treturn nil, nil, false\n\t}\n")
 	fmt.Fprintf(w, "\tsize := d.count(sv)\n\tout := make(%s, 0, size)\n\tmetas := make([]FieldMeta, 0, size)\n", f.GoType)
 	w.WriteString("\tfor it, end := sv+1, d.ev[sv].End; it < end; it = d.after(it) {\n\t\td.pushIndex(len(out))\n\t\tvar em FieldMeta\n")
 	w.WriteString("\t\tif x, ok := d.sstr(it, &em); ok {\n\t\t\tout = append(out, string(x))\n\t\t\tmetas = append(metas, em)\n\t\t}\n\t\td.pop()\n\t}\n")

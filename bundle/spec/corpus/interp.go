@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/interp"
 	"github.com/databricks/cli/libs/diag"
@@ -131,6 +132,34 @@ func interpDiffs(old, tree any) []diff {
 	if strictProjection {
 		strictDiffs("", d, v, &out)
 	}
+	return out
+}
+
+// interpEncoderDiffs is interpDiffs for -encoder: the old side is the JSON "bundle validate -o json"
+// prints, which shows a zero a file wrote, a null, and the text of a reference that is pending in a
+// field that is not a string. The interpreter's tree is printed the same way: read into the config
+// types, redacted, and converted back with the tree itself as the reference (convert.FromTyped), so a
+// value of the tree that the types cannot hold is kept as the tree has it.
+func interpEncoderDiffs(old, tree any) []diff {
+	var root config.Root
+	v, _ := convert.Normalize(&root, toDyn(tree))
+	if err := convert.ToTyped(&root, v); err != nil {
+		return []diff{{Class: "config: interp tree does not fit the config types", Message: err.Error()}}
+	}
+	redacted, err := dresources.RedactSensitiveConfigValues(&root)
+	if err != nil {
+		return []diff{{Class: "config: new redact", Message: err.Error()}}
+	}
+	converted, err := convert.FromTyped(redacted, v)
+	if err != nil {
+		return []diff{{Class: "config: new encode", Message: err.Error()}}
+	}
+	nw, err := toAny(converted.AsAny())
+	if err != nil {
+		return []diff{{Class: "config: new encode", Message: err.Error()}}
+	}
+	var out []diff
+	walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), "", old, nw, &out)
 	return out
 }
 

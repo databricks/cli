@@ -42,30 +42,30 @@ func (e *emitter) emitMerge(u *Unit) error {
 	id := e.id(u)
 	fmt.Fprintf(&e.merge, "// merge%s merges src, a later file or target, into dst (spec §4: maps per key, scalars later-wins,\n", id)
 	fmt.Fprintf(&e.merge, "// lists by their merge class). Locations follow the value that is kept.\n")
-	fmt.Fprintf(&e.merge, "func merge%s(dst *%s, dm *%sMeta, src *%s, sm *%sMeta) {\n", id, u.GoType, id, u.GoType, id)
+	fmt.Fprintf(&e.merge, "func merge%s(mm *Meta, dst *%s, dm *%sMeta, src *%s, sm *%sMeta) {\n", id, u.GoType, id, u.GoType, id)
 	for _, f := range u.Fields {
 		c := e.constName(u, f)
 		acc := f.Access
 		switch f.Kind {
 		case KString, KBool, KInt, KFloat, KAny:
-			fmt.Fprintf(&e.merge, "\tif sm.F[%s].Pres == Set {\n\t\tdst.%s = src.%s\n\t\tdm.F[%s] = sm.F[%s]\n", c, acc, acc, c, c)
+			fmt.Fprintf(&e.merge, "\tif sm.F[%s].Pres == Set {\n\t\tdst.%s = src.%s\n%s", c, acc, acc, replacedLocation(c))
 			// the later value decides whether the field is sent as a zero
 			if sendsWrittenZero(f) {
 				fmt.Fprintf(&e.merge, "\t\tif src.%s == %s {\n\t\t\trt.AddForceSend(&dst.%s, %q)\n\t\t} else {\n\t\t\trt.RemoveForceSend(&dst.%s, %q)\n\t\t}\n",
 					acc, zeroOf(f), f.ForceSend, f.Name, f.ForceSend, f.Name)
 			}
-			e.merge.WriteString("\t}\n")
+			e.merge.WriteString("\t}" + mergeNull(c))
 		case KObj:
 			child := e.id(f.Unit)
 			fmt.Fprintf(&e.merge, "\tif sm.%sMeta != nil {\n", f.Name)
 			fmt.Fprintf(&e.merge, "\t\tif dm.%sMeta == nil {\n\t\t\tdm.%sMeta = &%sMeta{}\n\t\t}\n", f.Name, f.Name, child)
 			if f.Ptr {
 				fmt.Fprintf(&e.merge, "\t\tif dst.%s == nil {\n\t\t\tdst.%s = new(%s)\n\t\t}\n", acc, acc, valType(f))
-				fmt.Fprintf(&e.merge, "\t\tmerge%s(dst.%s, dm.%sMeta, src.%s, sm.%sMeta)\n", child, acc, f.Name, acc, f.Name)
+				fmt.Fprintf(&e.merge, "\t\tmerge%s(mm, dst.%s, dm.%sMeta, src.%s, sm.%sMeta)\n", child, acc, f.Name, acc, f.Name)
 			} else {
-				fmt.Fprintf(&e.merge, "\t\tmerge%s(&dst.%s, dm.%sMeta, &src.%s, sm.%sMeta)\n", child, acc, f.Name, acc, f.Name)
+				fmt.Fprintf(&e.merge, "\t\tmerge%s(mm, &dst.%s, dm.%sMeta, &src.%s, sm.%sMeta)\n", child, acc, f.Name, acc, f.Name)
 			}
-			fmt.Fprintf(&e.merge, "\t\tdm.F[%s] = sm.F[%s]\n\t}\n", c, c)
+			fmt.Fprintf(&e.merge, "%s\t}%s", keptLocation(c), mergeNull(c))
 		case KList:
 			if err := e.emitMergeList(u, f, c, acc); err != nil {
 				return err
@@ -105,7 +105,7 @@ func (e *emitter) emitMergeList(u *Unit, f *Field, c, acc string) error {
 		default:
 			return fmt.Errorf("%s.%s: class %s is not for a plain list", u.Name, f.JSON, class)
 		}
-		fmt.Fprintf(w, "\t\tif dm.F[%s].Pres == Absent {\n\t\t\tdm.F[%s] = sm.F[%s]\n\t\t}\n\t}\n", c, c, c)
+		fmt.Fprintf(w, "%s%s\t}%s", keptEmptyList(acc), keptLocation(c), mergeNull(c))
 		return nil
 	}
 	child := e.id(f.Elem.Unit)
@@ -137,15 +137,16 @@ func (e *emitter) emitMergeList(u *Unit, f *Field, c, acc string) error {
 		fmt.Fprintf(w, "\t\t\t\tif dst.%s[q].%s == src.%s[j].%s {\n\t\t\t\t\tidx = q\n\t\t\t\t\tbreak\n\t\t\t\t}\n\t\t\t}\n", acc, key, acc, key)
 		fmt.Fprintf(w, "\t\t\tif idx >= 0 {\n")
 		if ptr {
-			fmt.Fprintf(w, "\t\t\t\tmerge%s(dst.%s[idx], &dm.%sMeta[idx], src.%s[j], &sm.%sMeta[j])\n", child, acc, f.Name, acc, f.Name)
+			fmt.Fprintf(w, "\t\t\t\tmerge%s(mm, dst.%s[idx], &dm.%sMeta[idx], src.%s[j], &sm.%sMeta[j])\n", child, acc, f.Name, acc, f.Name)
 		} else {
-			fmt.Fprintf(w, "\t\t\t\tmerge%s(&dst.%s[idx], &dm.%sMeta[idx], &src.%s[j], &sm.%sMeta[j])\n", child, acc, f.Name, acc, f.Name)
+			fmt.Fprintf(w, "\t\t\t\tmerge%s(mm, &dst.%s[idx], &dm.%sMeta[idx], &src.%s[j], &sm.%sMeta[j])\n", child, acc, f.Name, acc, f.Name)
 		}
+		fmt.Fprintf(w, "\t\t\t\tmm.also(dm.%sMeta[idx].Self.Pos, sm.%sMeta[j].Self.Pos)\n", f.Name, f.Name)
 		fmt.Fprintf(w, "\t\t\t} else {\n\t\t\t\tdst.%s = append(dst.%s, src.%s[j])\n\t\t\t\tdm.%sMeta = append(dm.%sMeta, sm.%sMeta[j])\n\t\t\t}\n\t\t}\n", acc, acc, acc, f.Name, f.Name, f.Name)
 	default:
 		return fmt.Errorf("%s.%s: unknown merge class %q", u.Name, f.JSON, class)
 	}
-	fmt.Fprintf(w, "\t\tif dm.F[%s].Pres == Absent {\n\t\t\tdm.F[%s] = sm.F[%s]\n\t\t}\n\t}\n", c, c, c)
+	fmt.Fprintf(w, "%s%s\t}%s", keptEmptyList(acc), keptLocation(c), mergeNull(c))
 	return nil
 }
 
@@ -157,7 +158,7 @@ func (e *emitter) emitMergeMap(f *Field, c, acc string) error {
 	switch {
 	case isScalar(f.Elem):
 		fmt.Fprintf(w, "\t\tif dm.%sMeta == nil {\n\t\t\tdm.%sMeta = make(%s, len(src.%s))\n\t\t}\n", f.Name, f.Name, metaType, acc)
-		fmt.Fprintf(w, "\t\tfor k, v := range src.%s {\n\t\t\tdst.%s[k] = v\n\t\t\tdm.%sMeta[k] = sm.%sMeta[k]\n\t\t}\n", acc, acc, f.Name, f.Name)
+		fmt.Fprintf(w, "\t\tfor k, v := range src.%s {\n\t\t\tdst.%s[k] = v\n\t\t\tif was, ok := dm.%sMeta[k]; ok {\n\t\t\t\tmm.also(sm.%sMeta[k].Pos, was.Pos)\n\t\t\t}\n\t\t\tdm.%sMeta[k] = sm.%sMeta[k]\n\t\t}\n", acc, acc, f.Name, f.Name, f.Name, f.Name)
 	case f.Elem.Kind != KObj:
 		// a map of lists or maps: its entries are replaced whole, and carry no meta of their own
 		fmt.Fprintf(w, "\t\tfor k, v := range src.%s {\n\t\t\tdst.%s[k] = v\n\t\t}\n", acc, acc)
@@ -165,20 +166,20 @@ func (e *emitter) emitMergeMap(f *Field, c, acc string) error {
 		fmt.Fprintf(w, "\t\tif dm.%sMeta == nil {\n\t\t\tdm.%sMeta = make(%s, len(src.%s))\n\t\t}\n", f.Name, f.Name, metaType, acc)
 		child := e.id(f.Elem.Unit)
 		if f.Elem.Ptr {
-			fmt.Fprintf(w, "\t\tfor k, sv := range src.%s {\n\t\t\tif sv == nil {\n\t\t\t\tcontinue\n\t\t\t}\n", acc)
+			fmt.Fprintf(w, "\t\tfor k, sv := range src.%s {\n\t\t\tif sv == nil {\n%s\t\t\t\tcontinue\n\t\t\t}\n", acc, keptNullEntry(acc))
 			fmt.Fprintf(w, "\t\t\tif dv, ok := dst.%s[k]; ok && dv != nil {\n", acc)
 			fmt.Fprintf(w, "\t\t\t\tif dm.%sMeta[k] == nil {\n\t\t\t\t\tdm.%sMeta[k] = &%sMeta{}\n\t\t\t\t}\n", f.Name, f.Name, child)
-			fmt.Fprintf(w, "\t\t\t\tmerge%s(dv, dm.%sMeta[k], sv, sm.%sMeta[k])\n", child, f.Name, f.Name)
+			fmt.Fprintf(w, "\t\t\t\tmerge%s(mm, dv, dm.%sMeta[k], sv, sm.%sMeta[k])\n%s", child, f.Name, f.Name, entryLocation(f.Name))
 			fmt.Fprintf(w, "\t\t\t} else {\n\t\t\t\tdst.%s[k] = sv\n\t\t\t\tdm.%sMeta[k] = sm.%sMeta[k]\n\t\t\t}\n\t\t}\n", acc, f.Name, f.Name)
 		} else {
 			// a struct value is copied out of the map, merged, and stored back
 			fmt.Fprintf(w, "\t\tfor k, sv := range src.%s {\n\t\t\tif dv, ok := dst.%s[k]; ok {\n", acc, acc)
 			fmt.Fprintf(w, "\t\t\t\tif dm.%sMeta[k] == nil {\n\t\t\t\t\tdm.%sMeta[k] = &%sMeta{}\n\t\t\t\t}\n", f.Name, f.Name, child)
-			fmt.Fprintf(w, "\t\t\t\tmerge%s(&dv, dm.%sMeta[k], &sv, sm.%sMeta[k])\n\t\t\t\tdst.%s[k] = dv\n", child, f.Name, f.Name, acc)
+			fmt.Fprintf(w, "\t\t\t\tmerge%s(mm, &dv, dm.%sMeta[k], &sv, sm.%sMeta[k])\n\t\t\t\tdst.%s[k] = dv\n%s", child, f.Name, f.Name, acc, entryLocation(f.Name))
 			fmt.Fprintf(w, "\t\t\t} else {\n\t\t\t\tdst.%s[k] = sv\n\t\t\t\tdm.%sMeta[k] = sm.%sMeta[k]\n\t\t\t}\n\t\t}\n", acc, f.Name, f.Name)
 		}
 	}
-	fmt.Fprintf(w, "\t\tif dm.F[%s].Pres == Absent {\n\t\t\tdm.F[%s] = sm.F[%s]\n\t\t}\n\t}\n", c, c, c)
+	fmt.Fprintf(w, "%s\t}%s", keptLocation(c), mergeNull(c))
 	return nil
 }
 

@@ -1,0 +1,10 @@
+# run_as.go:57-65: an empty run_as section names no identity.
+bundle:
+  name: run-as-empty
+workspace:
+  host: https://acme.test
+run_as: {}
+resources:
+  jobs:
+    j:
+      name: j

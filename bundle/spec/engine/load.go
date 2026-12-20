@@ -37,68 +37,21 @@ func Load(ctx context.Context, bundleRoot string, in Inputs) (*config.Root, *Met
 	return LoadAt(ctx, bundleRoot, StageInit, in)
 }
 
-// LoadAt is Load stopped at stage. At StageLoad the targets are still in the tree.
+// LoadAt is Load stopped at stage: the stages of a Session run one after the other with all their
+// inputs known up front. At StageLoad the targets are still in the tree. The tree and the meta are
+// nil when the files could not be read.
 func LoadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Diagnostics) {
-	switch {
-	case NodeLoad:
-		return loadAt(ctx, bundleRoot, stage, in, loadByNodes)
-	case StreamLoad:
-		return loadAt(ctx, bundleRoot, stage, in, loadByStreams)
+	se, diags := Open(ctx, bundleRoot, OpenInputs{Env: in.Env})
+	if se.loadErr {
+		return nil, nil, diags
 	}
-	return loadAt(ctx, bundleRoot, stage, in, loadTyped)
-}
-
-// The load designs of the experiment: the typed load, the node load and the stream load.
-const (
-	loadTyped = iota
-	loadByNodes
-	loadByStreams
-)
-
-func loadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs, design int) (*config.Root, *Meta, Diagnostics) {
-	var acc *config.Root
-	var meta *Meta
-	var loadDiags diag.Diagnostics
-	var inc includeList
-	var err error
-	switch design {
-	case loadByNodes:
-		acc, meta, loadDiags, inc, err = loadNodes(bundleRoot, stage, in)
-	case loadByStreams:
-		acc, meta, loadDiags, inc, err = loadStreams(bundleRoot)
-	default:
-		acc, meta, loadDiags, inc, err = loadFiles(bundleRoot)
+	if stage != StageLoad {
+		se.Select(SelectInputs{Target: in.Target})
 	}
-	var diags Diagnostics
-	for _, d := range loadDiags {
-		diags = append(diags, Diagnostic{Diagnostic: d})
+	if stage == StageInit {
+		se.Init(InitInputs{Command: in.Command, Vars: in.Vars, Flags: in.Flags, Host: in.Host, User: in.User, Git: in.Git})
 	}
-	if err != nil {
-		return nil, nil, append(diags, Diagnostic{Diagnostic: diag.Errorf("%s", err)[0]})
-	}
-	s := &state{ctx: ctx, cfg: acc, meta: meta, root: meta.Root, in: in, dir: bundleRoot}
-	s.runLoadRules()
-	// The include list is replaced by the files it named only when its checks passed: the checks read
-	// the entries as written, and the old loader keeps them when it fails.
-	if !s.failed() {
-		acc.Include = inc.expanded(acc.Include)
-	}
-	if stage != StageLoad && !s.failed() {
-		s.runSelectRules()
-	}
-	if stage == StageInit && !s.failed() {
-		// the old pipeline sets the current user just before Initialize, not during the load
-		s.setCurrentUser()
-		s.runRules()
-		s.nativePaths()
-	}
-	diags = append(diags, s.diags...)
-	// The targets are removed when one is selected; a failed selection leaves them in the tree.
-	if stage != StageLoad && acc.Bundle.Target != "" {
-		acc.Targets = nil
-		acc.Environments = nil
-	}
-	return acc, meta, diags
+	return se.s.cfg, se.s.meta, se.Diagnostics()
 }
 
 // includeList is the include list of the root file once its files are loaded: the files it named,
@@ -119,60 +72,78 @@ func (l includeList) expanded(merged []string) []string {
 	return out
 }
 
-// loadFiles reads the root file and its includes, and merges them in order into one tree, with
-// the targets still in it and the include list as written. It is the load of the spec's L1 to L5;
-// the rules do the rest.
-func loadFiles(bundleRoot string) (*config.Root, *Meta, diag.Diagnostics, includeList, error) {
-	meta := &Meta{Files: []string{""}, Refs: []string{""}}
-	var diags diag.Diagnostics
+// loaded is what the files give before any rule runs: the merged tree with the targets still in it
+// and the include list as written, its meta, the warnings of the decoders and the include list.
+type loaded struct {
+	cfg   *config.Root
+	meta  *Meta
+	diags diag.Diagnostics
+	inc   includeList
+	// patterns are the include patterns as the root file wrote them.
+	patterns []string
+}
 
+// loadFiles reads the root file and its includes, and merges them in order into one tree. It is the
+// load of the spec's L1 to L5; the rules do the rest. On an error the tree holds the files merged
+// before it.
+func loadFiles(bundleRoot string) (*loaded, error) {
+	l := &loaded{cfg: &config.Root{}, meta: &Meta{Files: []string{""}, Refs: []string{""}, Root: &RootMeta{}}}
+	if err := l.loadRoot(bundleRoot); err != nil {
+		return l, err
+	}
+	return l, l.loadIncludes(bundleRoot)
+}
+
+// loadRoot reads the root file into the tree. The includes are a step of their own: what runs
+// between the two (the preinit script of the old loader) may write the files they name.
+func (l *loaded) loadRoot(bundleRoot string) error {
 	rootPath, err := findRoot(bundleRoot)
 	if err != nil {
-		return nil, nil, diags, includeList{}, err
+		return err
 	}
-	rootCfg, rootMeta, d, err := decodeFile(meta, rootPath)
-	if err != nil {
-		return nil, nil, diags, includeList{}, err
+	f := readFile(rootPath)
+	if f.err != nil {
+		return f.err
 	}
-	diags = append(diags, d.diags...)
+	rootCfg, rootMeta, d := decodeStream(l.meta, rootPath, f)
+	l.diags = append(l.diags, d.diags...)
+	l.patterns = rootCfg.Include
+	l.inc.root = len(rootCfg.Include)
+	mergeRoot(l.meta, l.cfg, l.meta.Root, rootCfg, rootMeta)
+	return nil
+}
 
-	acc := &config.Root{}
-	accMeta := &RootMeta{}
-	meta.Root = accMeta
-	mergeRoot(acc, accMeta, rootCfg, rootMeta)
-
+// loadIncludes reads the files the root's include list names and merges them in order.
+func (l *loaded) loadIncludes(bundleRoot string) error {
 	// The included files parse concurrently, since they are independent until the merge. The merge
 	// and the file indices follow the include order, so the result does not depend on scheduling.
-	files := includeFiles(bundleRoot, rootCfg.Include)
-	docs := make([]*yaml.Node, len(files))
-	errs := make([]error, len(files))
+	files := includeFiles(bundleRoot, l.patterns)
+	read := make([]streamFile, len(files))
 	var wg sync.WaitGroup
 	for i, f := range files {
 		wg.Go(func() {
-			docs[i], errs[i] = parseFile(f)
+			read[i] = readFile(f)
 		})
 	}
 	wg.Wait()
 	for i, f := range files {
-		if errs[i] != nil {
-			return nil, nil, diags, includeList{}, errs[i]
+		if read[i].err != nil {
+			return read[i].err
 		}
-		cfg, m, d := decodeDoc(meta, f, docs[i])
-		diags = append(diags, d.diags...)
-		mergeRoot(acc, accMeta, cfg, m)
+		cfg, m, d := decodeStream(l.meta, f, read[i])
+		l.diags = append(l.diags, d.diags...)
+		mergeRoot(l.meta, l.cfg, l.meta.Root, cfg, m)
 	}
 	// The files become the include list, relative to the root (as the loader does, see
 	// process_root_includes.go).
-	var inc includeList
-	inc.root = len(rootCfg.Include)
 	for _, f := range files {
 		rel, err := filepath.Rel(bundleRoot, f)
 		if err != nil {
-			return nil, nil, diags, includeList{}, err
+			return err
 		}
-		inc.files = append(inc.files, rel)
+		l.inc.files = append(l.inc.files, rel)
 	}
-	return acc, meta, diags, inc, nil
+	return nil
 }
 
 // findRoot is the one bundle root file in bundleRoot. None or several is an error (spec L1).
@@ -207,17 +178,6 @@ func parseFile(path string) (*yaml.Node, error) {
 		return nil, fmt.Errorf("failed to load %s: %w", path, err)
 	}
 	return &doc, nil
-}
-
-// decodeFile reads a YAML file and decodes it into a new tree. The file gets the next index in the
-// meta's file table, so locations name it.
-func decodeFile(meta *Meta, path string) (*config.Root, *RootMeta, *decoder, error) {
-	doc, err := parseFile(path)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	cfg, m, d := decodeDoc(meta, path, doc)
-	return cfg, m, d, nil
 }
 
 // decodeDoc decodes a parsed file into a new tree. The file gets the next index in the meta's file
