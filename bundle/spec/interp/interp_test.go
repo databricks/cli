@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -461,4 +462,29 @@ func evalQuiet(it *Interp, src string) *Value {
 		return Fail(unsupported + err.Error())
 	}
 	return (&ctx{in: it, bind: map[string]*Value{}}).eval(e)
+}
+
+// X7 and Δ52 on the two probe bundles of testdata: a reference past the end of a list, or through a
+// null, stays as written with no diagnostic, and the other references of the config still resolve.
+func TestUnresolvableReferenceStaysAsWritten(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "initialize.dspec"))
+	require.NoError(t, err)
+	for dir, kept := range map[string]string{
+		"22_ref_past_end":     "${var.l[7]}",
+		"23_ref_through_null": "${var.m.k.z}",
+	} {
+		it, err := New(string(src), filepath.Join("..", "testdata", dir), engine.StageInit, engine.Inputs{
+			Env:  map[string]string{},
+			Host: "https://acme.test",
+			User: &iam.User{UserName: "steve@example.com"},
+		})
+		require.NoError(t, err)
+		out, diags := it.Output()
+		job := out.(map[string]any)["resources"].(map[string]any)["jobs"].(map[string]any)["j"].(map[string]any)
+		assert.Equal(t, kept, job["description"], dir)
+		assert.Equal(t, "job", job["name"], "%s: the other reference resolves", dir)
+		for _, d := range diags {
+			assert.NotContains(t, d.Summary, "reference does not exist", dir)
+		}
+	}
 }

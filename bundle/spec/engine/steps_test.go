@@ -76,7 +76,7 @@ var stepCases = []stepCase{
 	// the checks of run_as read a bool that is a reference
 	{"20_run_as_refs", "embedded", permissionFields, ""},
 	{"20_run_as_refs", "plain", permissionFields, ""},
-	{"21_pipeline_libraries", "dev", []string{"resources.pipelines.*.libraries"}, "pipelines.*.libraries expand: one library per file a local pattern matches"},
+	{"21_pipeline_libraries", "dev", []string{"resources.pipelines.*.libraries"}, ""},
 	{"19_job_lists", "dev", jobListFields, ""},
 	{"19_job_lists", "prod", jobListFields, ""},
 	{"24_artifacts", "dev", []string{"artifacts"}, ""},

@@ -76,6 +76,8 @@ type Interp struct {
 	funcs  map[string]dspec.Def
 	parsed map[string]dspec.Expr
 	rules  []*rule
+	// aliasReports are the reports of old names that wait for their when clause (reportAliases).
+	aliasReports []aliasReport
 	// resourceTypes are the resource types (the let resource_types): a header that starts with one is
 	// relative to resources.
 	resourceTypes map[string]bool
@@ -96,6 +98,10 @@ type Interp struct {
 	lbusy   map[string]bool
 	overlay map[string]*Value
 	stack   []string
+	// Fired counts, by spec line, how often a rule applied: a check or an alias that reported, a drop
+	// whose guard held, any other rule whose expression gave the value of its field. A rule that never
+	// fires over a corpus is not exercised by it.
+	Fired map[int]int
 	// Unsupported counts the rules and fields that a builtin or effect the interpreter does not model
 	// stopped, by reason. They are left out of the output, not reported as differences.
 	Unsupported map[string]int
@@ -140,6 +146,7 @@ func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed 
 		layers:        map[string]layerRes{},
 		lbusy:         map[string]bool{},
 		overlay:       map[string]*Value{},
+		Fired:         map[int]int{},
 		Unsupported:   map[string]int{},
 		skipped:       map[string]int{},
 		modes:         map[string]string{},
@@ -211,12 +218,13 @@ func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool)
 			in.skipped["english: "+res.Reason]++
 			continue
 		}
-		if r.Kind == "alias" {
-			in.compileAlias(r)
+		if p := dspec.Phase(r.Text); p != "" {
+			// a rule of a later phase is not of load, target selection or initialize
+			in.skipped["phase: "+p]++
 			continue
 		}
-		if r.Kind == "expand" {
-			in.skipped[r.Kind+" is a named step"]++
+		if r.Kind == "alias" {
+			in.compileAlias(r)
 			continue
 		}
 		ru, err := in.compileRule(r, inInput(r.Line), known)
@@ -551,6 +559,13 @@ func (in *Interp) inputOf(p path) *Value {
 	if v, ok := in.overlay[p.String()]; ok {
 		return v
 	}
+	// A parent whose layer is known gives all of its children: one it does not have is absent, even
+	// where the files have a value at that path (an expand moved the elements of a list).
+	if len(p) > 0 {
+		if l, ok := in.layers[p[:len(p)-1].String()]; ok && l.v.IsSet() {
+			return Abs
+		}
+	}
 	return in.written(p)
 }
 
@@ -597,6 +612,15 @@ func (in *Interp) layerOf(p path) layerRes {
 		if in.stage == engine.StageInit && inp.K == list && !underTargets(p) {
 			inp = in.foldKeyed(p, inp)
 		}
+		if inp.K == list && parentExists && !underTargets(p) {
+			// expand: the elements are replaced by generated ones before any rule of an element runs.
+			// "." is the list with its references resolved.
+			if r := in.pick(p, "expand", inp); r != nil {
+				if out := in.runValue(r, p, in.resolveDeep(p, inp), false); out.K == list || out.IsFail() {
+					inp = out
+				}
+			}
+		}
 		in.pre[key] = inp
 		res = layerRes{v: inp}
 		if !inp.IsFail() && parentExists && !underTargets(p) {
@@ -607,6 +631,31 @@ func (in *Interp) layerOf(p path) layerRes {
 	in.layers[key] = res
 	in.giveChildren(p, res.v)
 	return res
+}
+
+// resolveDeep is a value with the references of its strings resolved, and nothing else done to it: no
+// rule of a field below runs. An expand reads its list this way.
+func (in *Interp) resolveDeep(p path, v *Value) *Value {
+	switch v.K {
+	case mapv:
+		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, KeyLoc: v.KeyLoc}
+		for _, k := range v.Keys {
+			out.Set(k, in.resolveDeep(p, v.Fields[k]))
+		}
+		return out
+	case list:
+		out := &Value{K: list, Loc: v.Loc}
+		for _, e := range v.Elems {
+			out.Elems = append(out.Elems, in.resolveDeep(p, e))
+		}
+		return out
+	case scalar:
+		if in.stage == engine.StageInit {
+			return in.resolveRefs(p, v)
+		}
+	default:
+	}
+	return v
 }
 
 // managedRule is the managed rule of p whose guard holds, when the parent of p exists.
@@ -799,6 +848,7 @@ func onlyDeep(pats []pattern) bool {
 func (in *Interp) dropRule(p path, dot *Value) *rule {
 	for _, r := range in.matching(p, "drop") {
 		if in.guardOK(r, p, dot) {
+			in.Fired[r.Line]++
 			return r
 		}
 	}
@@ -826,6 +876,7 @@ func (in *Interp) runValue(r *rule, p path, dot *Value, input bool) *Value {
 	if r.body == nil {
 		return Bool(true)
 	}
+	in.Fired[r.Line]++
 	return in.ctxFor(r, p, dot, input).eval(r.body)
 }
 
@@ -925,8 +976,7 @@ func (in *Interp) literalChildren(p path) []string {
 // is evaluated on the final value, and the ones that fail are reported (LANG check).
 func (in *Interp) checkPass(out *Value, phaseAt phase) {
 	for _, r := range in.rules {
-		// deferred: skip: the check is of plan time, not of this phase
-		if r.kind != "check" || r.phase != phaseAt || !in.active(r) || r.deferredSkip {
+		if r.kind != "check" || r.phase != phaseAt || !in.active(r) {
 			continue
 		}
 		for _, pt := range r.pats {
@@ -934,10 +984,31 @@ func (in *Interp) checkPass(out *Value, phaseAt phase) {
 				if _, isLet := in.lets[p.String()]; !isLet && len(p) > 0 && !in.exists(p[:len(p)-1]) {
 					continue
 				}
-				in.checkOne(r, p, in.checkedValue(out, p))
+				v := in.checkedValue(out, p)
+				// deferred: skip: a value that is not known yet (it holds a reference that is not
+				// resolved now) is checked at plan time; a known value is checked now.
+				if r.deferredSkip && in.isDeferred(v) {
+					continue
+				}
+				in.checkOne(r, p, v)
 			}
 		}
 	}
+}
+
+// isDeferred reports whether a value is not known in this phase: a string with a reference that is
+// not resolved now (spec §1 Tmpl and T?).
+func (in *Interp) isDeferred(v *Value) bool {
+	s, ok := v.V.(string)
+	if !ok || v.K != scalar {
+		return false
+	}
+	for _, r := range rt.Refs(s) {
+		if in.refMode(r) != "resolve" {
+			return true
+		}
+	}
+	return false
 }
 
 // checkedValue is the value a check reads as "." at p: the output value, or for a field that is a let
@@ -981,18 +1052,47 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 	}
 	// A check that fails is reported; one that holds, or is poisoned, is not.
 	v := c.eval(r.body)
+	if v.K == list {
+		// A check whose expression is a list reports once per element; "each" is the element.
+		for _, e := range v.Elems {
+			ec := c.with(map[string]*Value{"each": e})
+			in.Fired[r.Line]++
+			in.Diags = append(in.Diags, Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: p, Loc: dot.Loc, Rule: r.Rule})
+		}
+		return
+	}
 	holds, isBool := boolOf(v)
 	if v.IsFail() || !isBool || holds {
 		return
 	}
-	sev := diag.Error
-	switch r.sev {
-	case 'W':
-		sev = diag.Warning
-	case 'R':
-		sev = diag.Recommendation
+	in.Fired[r.Line]++
+	in.Diags = append(in.Diags, Diag{Severity: severityOf(r.sev), Summary: in.message(c, r), Path: p, Loc: dot.Loc, Rule: r.Rule})
+}
+
+// RuleLines are the spec lines of the rules this stage runs, with the kind and the header of each: the
+// rules a firing count is about.
+func (in *Interp) RuleLines() map[int]string {
+	out := map[int]string{}
+	for _, r := range in.rules {
+		if in.active(r) {
+			out[r.Line] = r.kind + " " + r.header
+		}
 	}
-	in.Diags = append(in.Diags, Diag{Severity: sev, Summary: in.message(c, r), Path: p, Loc: dot.Loc, Rule: r.Rule})
+	for _, a := range in.aliases {
+		out[a.Line] = "alias " + a.old
+	}
+	return out
+}
+
+// severityOf is the severity of a rule's letter: E, W or R.
+func severityOf(letter byte) diag.Severity {
+	switch letter {
+	case 'W':
+		return diag.Warning
+	case 'R':
+		return diag.Recommendation
+	}
+	return diag.Error
 }
 
 // message fills the holes of a message with the text of their values (LANG: a string as it is, a
@@ -1041,6 +1141,7 @@ func (in *Interp) Output() (any, []Diag) {
 	}
 	// An error of the load or of the target selection stops the later phases, as the old pipeline
 	// stops; an error of a reference (the kernel) does not stop the checks of Initialize.
+	in.reportAliases()
 	kernel := len(in.Diags)
 	in.checkPass(out, phaseLoad)
 	// The include list becomes the files it named once the load checks pass (the typed engine does the

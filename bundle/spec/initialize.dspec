@@ -19,7 +19,8 @@
 #             A default or fill does not apply to a field whose as-written value is a whole reference (Go set_default.go:34-38).
 #   fill M    per-key default for a map (or keyed list): keys of M missing in F are added.
 #   resolve   ${...} substituted (§5). Kernel, automatic, not written per field.
-#   expand    list only: replaces resolved elements by generated ones, before their xform.
+#   expand    list only: replaces the elements by generated ones, before any rule of an element runs. `.` is the
+#             list with its references resolved; a generated value keeps the location of the value it replaces.
 #   xform     function of the resolved value. At most one per field; `|>` composes inside it.
 #             A step that Go runs on the text before it resolves references (the workspace paths, §8) is an xform
 #             that decides on the text as written (F@userconfig, a Raw op) and writes the resolved value.
@@ -51,6 +52,8 @@
 #   Fields under resources.** are Tmpl / T?.  All others are Str / T.
 #   deferred: skip on a check = not evaluated now, queued for plan time when the value is known.
 #   deferred: keep on an xform = value passes through unchanged.
+#   phase: plan | validate | deploy on a rule = the rule is of that later phase of the CLI. It is written here because
+#   it belongs to the field, and is outside load, target selection and initialize: the engines of this spec do not run it.
 
 ## 2  LAWS   (property-tested on generated bundles; deviations listed in §10)
 K1 deterministic   K2 null = absent   K3 explicit wins (xform on a user-set value only if listed)
@@ -105,7 +108,7 @@ targets.*.variables.* : any
 # L8: the selected target (bundle.target) only, as Go validateVariableOverrides; keys are the root variable names
 # set_variables.go readVariablesFromFile: an absent file is fine; otherwise the file must be a JSON object
 variables : map
-  check     !is_set(tgt_vars) || keys(tgt_vars).all(v, keys(.).exists(r, r == v))               E variable not defined in root but assigned by the selected target
+  check     keys(tgt_vars).filter(v, !(v in keys(.)))                                            E  failed to perform target override for target={bundle.target}: variable {each} is not defined but is assigned a value
   check     !is_set(overrides_text) || is_map(overrides_file)                                    E  not a JSON object   Δ11
   check     !is_map(overrides_file) || keys(overrides_file).all(k, is_set(.[k]))                W  key not in variables; ignored (Go set_variables.go)   Δ11
 # L8: a target default drops the base lookup, a target lookup drops the base default; lookup wins if both
@@ -170,7 +173,7 @@ X7  a reference to a key that no map has, or to a field the schema does not have
       An index past the end of a list, or a step through a null or a scalar → the reference stays as written, with no
       diagnostic: Go's lookup error is then not a missing key, and dyn.MapByPattern drops it (libs/dyn/visit_map.go:84,
       called from resolve_variable_references.go:275). Go drops the other substitutions of that pass with it; here the
-      other references of the config still resolve (not yet a Δ: an owner decision).
+      other references of the config still resolve.   Δ52
 X8  the substituted value is normalized against the field type (L2)
 
 ## 6  EFFECTS   an effect runs only when a demanded value needs it and its inputs are clean
@@ -356,6 +359,7 @@ workspace.current_user.domain_friendly_name : Str
 workspace.sync_mode : enum(in-place, overwrite, immutable)
   default   is_filled(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (sync_dep == "in-place" && !in_ws) ? "overwrite" : ((!is_set(sync_dep) || sync_dep == "in-place") && in_ws && dev) ? "in-place" : absent
   xform     is_filled(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (. == "in-place" && !in_ws) ? "overwrite" : .   (§10 E6)
+  check     !is_filled(.@userconfig) || .@userconfig in ["overwrite", "in-place", "immutable"]   E  invalid value {to_json(.@userconfig)} for workspace.sync_mode (expected one of [overwrite in-place immutable])
   check     !(.@userconfig == "in-place" && !in_ws)                                     W  source-linked deployment is available only in the Databricks Workspace
   check     !(.@userconfig == "in-place" && in_ws && !dev)                              W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release
 # Go runs these steps before any reference is resolved (initialize.go:93-106): the default root, "~/" written out
@@ -382,7 +386,7 @@ workspace.file_path : Str
   default   sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")
   xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), first_filled(., sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")))
   check     !(is_set(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode
-  check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E
+  check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E  workspace.file_path cannot be configured when workspace.sync_mode is immutable
   check     !starts_with(., "/Volumes/")                                                E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
   check     !dev || mentions_user(.) || starts_with(., snapshot)                        E  deferred: skip
 workspace.artifact_path : Str
@@ -484,12 +488,15 @@ let named_kind = {jobs: "raw", pipelines: "raw", models: "raw", clusters: "raw",
 # Kept: bare keys in `bundle run <key>` and `depends_on: {resource: key}` need one key across types (outside §14).
 # Kept: "." and "[" are the path syntax of the engine identity and of references (ref_seg); "*" is --select syntax.
 resources.*.* : map
-  check     is_set(.)                                                                   E not defined
+  check     is_set(.)                                                                   E  {type_singular(type)} {key} is not defined
   check     key_defs(key) <= 1                                                          E  L7 key defined in more than one place (any type, or a script)
-  check     !(contains(key, "*") || contains(key, ".") || contains(key, "["))  when !(command() in ["destroy", "summary", "unbind"])   E
+  check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed
+  check     !(contains(key, ".") || contains(key, "["))        when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" must not contain "." or "["
   check     !(contains(key, "*") || contains(key, ".") || contains(key, "["))  when command() in ["destroy", "summary", "unbind"]      W
-resources.internal_* : map
-  managed   (CLI-internal resources)
+# Go reject_internal_resources.go (the first step of Initialize): the snapshot resources are the CLI's own; a file may
+# not write one (config/resources.go:222-224). The CLI adds them at deploy, outside this spec (§14).
+resources : map
+  check     len(.internal_immutable_snapshots@userconfig) == 0                          E  Internal resources cannot be set in bundle configuration
 # drop_empty_strings.go: omitempty string fields; lifecycle (any depth) and apps.*.description are exempt.
 # "optional" = a string struct field whose JSON tag has omitempty or omitzero (libs/dyn/convert struct_info.go
 # ForceEmpty is false); not a schema fact in LANG, and not checked field by field (report, Unsure 7). Map values are not struct fields.
@@ -500,14 +507,15 @@ resources.*.*.permissions : list                (type in perm_levels §11)
   xform     permission_result(., type, permissions, me)                                       (§10 E14)
   check     (.@userconfig ?? []).all(p, is_filled(p.level) && is_set(principal_key(p)))            when !(type in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
   check     (.@userconfig ?? []).all(p, len([p.user_name, p.service_principal_name, p.group_name].filter(x, is_filled(x))) <= 1)   when !(type in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
-  check     (.).all(p, is_filled(p.level) && is_set(principal_key(p)))                       when type == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go, plan phase)   deferred: skip
+  check     (.).all(p, is_filled(p.level) && is_set(principal_key(p)))                       when type == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go)   phase: plan
 resources.*.*.grants[*]
-  check     is_filled(.principal)                                                       E  grant principal is required (Go required.go errorForInvalidGrants)
-  check     len(.privileges ?? []) > 0                                                  E  grant privileges is required (Go required.go errorForInvalidGrants)
+  check     is_filled(.principal)                                                       E  grant principal is required
+  check     len(.privileges ?? []) > 0                                                  E  grant privileges is required
 resources.*.*.lifecycle.depends_on[*].resource
-  check     is_set(dep_target(.)) && dep_target(.) != type + "." + key                  E names exactly one existing resource, not res itself
+  check     is_set(dep_target(.))                                                       E  invalid lifecycle.depends_on: no such resource: {.}
+  check     !is_set(dep_target(.)) || dep_target(.) != type + "." + key                 E  invalid lifecycle.depends_on: resource "{key}" cannot depend on itself
 resources.** : Raw
-  check     !refs(.).exists(r, schema(r).tf_only == true)                                        E no ${resources.T.K.F} where F exists only in Terraform
+  check     refs(.).filter(r, schema(r).tf_only == true)                                         E  "{each}": Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine
 # schema(r).tf_only: field exists only in the Terraform provider (generated table terraform_dabs_map.TerraformOnlyFields)
 
 # class named: name field and prefix kind per type from the lets above
@@ -588,7 +596,8 @@ jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   defa
 jobs.*.job_clusters[*].new_cluster.num_workers : int?
   default   0                when !is_set(..autoscale)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.num_workers : int?
-  check   . != 0 || is_set(..autoscale) || ..is_single_node == true || is_set(..policy_id) || single_node(..spark_conf, ..custom_tags)      W      deferred: skip
+# Go validate/single_node_cluster.go, a mutator of the validate phase (validate/validate.go), not of initialize
+  check   . != 0 || is_set(..autoscale) || ..is_single_node == true || is_set(..policy_id) || single_node(..spark_conf, ..custom_tags)      W  phase: validate
 
 # class local_path(kind): fields in path_fields (§11) and the file fields the Go path visitors translate too.
 # Every rule: not local (POSIX-absolute, URL scheme) → unchanged; jobs with git_source: unchanged (LP below).
@@ -666,6 +675,11 @@ jobs.*.tasks[*]†.spark_python_task.source : enum?
   default   "GIT"        when is_set(res.git_source) && !is_set(task.spark_python_task.source@userconfig) && !(is_set(task.dbt_task@userconfig) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task@userconfig) && !is_set(task.gen_ai_compute_task.source@userconfig)) && !(is_set(task.notebook_task@userconfig) && !is_set(task.notebook_task.source@userconfig))
 jobs.*.tasks[*]†.sql_task.file.source : enum?
   default   "GIT"        when is_set(res.git_source) && !is_set(task.sql_task.file.source@userconfig) && !(is_set(task.dbt_task@userconfig) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task@userconfig) && !is_set(task.gen_ai_compute_task.source@userconfig)) && !(is_set(task.notebook_task@userconfig) && !is_set(task.notebook_task.source@userconfig)) && !(is_set(task.spark_python_task@userconfig) && !is_set(task.spark_python_task.source@userconfig))
+# the two ids of a deployment are the CLI's (old pipeline: an error at the field, in initialize)
+{jobs,pipelines}.*.deployment.deployment_id
+  check     !is_set(.@userconfig)                                                       E  deployment_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles
+{jobs,pipelines}.*.deployment.version_id
+  check     !is_set(.@userconfig)                                                       E  version_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles
 jobs.*.deployment : map
   managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ6a
 jobs.*.format : enum
@@ -695,11 +709,14 @@ pipelines.*.development : bool?
   check     !is_set(.@userconfig) || .@userconfig == .                                              W  development set by the presets (Go apply_presets.go)   Δ48
   check     !is_set(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   check     bundle.mode != "production" || . != true                 E      deferred: skip
-# expand_pipeline_glob_paths.go stays a named step: the element rules (path translation, checks) must run on the
-# generated libraries, and an xform on the list sees children that already went through those rules.
+# Go expand_pipeline_glob_paths.go:22-73: a library with a local notebook or file path (the notebook first) is replaced
+# by one library per file its path matches as a pattern, in the order of the matches, wheels of one distribution
+# reduced to the latest; the path of each is the match relative to the folder the path was written in. No match, a
+# path that is not local, or no path: the library is kept as written (the path checks report a missing file). Go only
+# globs: a literal name with pattern characters is a pattern here too (no Δ41 for a library). The generated elements
+# then get the rules of an element (path translation, checks).
 pipelines.*.libraries : list
-  expand    each {notebook|file}.path: match_entry(bundle_root, path), i.e. the file itself when it exists, else glob_in → one library per match, sorted, path = rel(bundle_root, match) (Go filepath.Rel and ToSlash, expand_pipeline_glob_paths.go:68-72);
-            wheels: latest version per package only;  no match → kept;  a literal file that also matches a pattern is W (Δ41)
+  expand    .flat_map(l, lib_expand(l))
 pipelines.*.libraries[*].notebook.path : Tmpl
   check     !contains(., "**") || !is_local(.)                                                  W  ** matches one directory level only (Go filepath.Glob)   deferred: skip   Δ44
 pipelines.*.libraries[*].file.path : Tmpl
@@ -810,16 +827,22 @@ dashboards.*.serialized_dashboard, genie_spaces.*.serialized_space : Str
   check     !(is_set(.@userconfig) && is_set(..file_path))                                    E
   check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_dashboard must be a string or map
 dashboards.*.embed_credentials        default false
-dashboards.*.{display_name, warehouse_id}    check is_filled(.)                           E  required (Go required.go: == "")
+# Go validate/required.go:125-150 (the two dashboard fields) and validate_dashboard_etags.go, validate_genie_space_etags.go:
+# reported at the resource
+dashboards.*
+  check     is_filled(.display_name)                                                    E  dashboard display_name is required
+  check     is_filled(.warehouse_id)                                                    E  dashboard warehouse_id is required
+  check     !is_set(.etag@userconfig)                                                   E  dashboard "{key}" has an etag set. Etags must not be set in bundle configuration
+genie_spaces.*
+  check     !is_set(.etag@userconfig)                                                   E  genie space "{key}" has an etag set. Etags must not be set in bundle configuration
 # state is not part of config processing (§14): the tree value is absent, the CLI sets it at deploy
 # dashboards etag is an input: a user value is the update precondition (Go dashboard.go:184)
-genie_spaces.*.etag       managed absent  E  Etags must not be set; the etag is set from state at deploy (Go: validate_genie_space_etags.go)
 cluster_policies.*.definition : Str   xform is_map(.) ? to_json(.) : .
 sql_warehouses.*.auto_stop_mins              default 120
 sql_warehouses.*.enable_photon               default true
 sql_warehouses.*.max_num_clusters            default 1
 sql_warehouses.*.spot_instance_policy        default COST_OPTIMIZED
-sql_warehouses.*.name                        check !is_blank(.)                           E
+sql_warehouses.*                             check !is_blank(.name ?? "")                 E  sql_warehouse name is required
 clusters.*.autotermination_minutes           default 60
 volumes.*.volume_type                        default MANAGED
 # init: computed at initialize, as the managed rule below
@@ -830,51 +853,55 @@ volumes.*.{catalog_name, schema_name} : Raw
 apps.*.description                           default ""
 apps.*
   check     is_set(.source_code_path) != is_set(.git_source)                            E
-  check     !is_set(.source_code_path) || len(resources.apps.*.source_code_path.filter(v, v == .source_code_path)) == 1    E          Δ21
+  check     !is_set(.source_code_path) || len(resources.apps.*.source_code_path.filter(v, v == .source_code_path)) == 1    E  Duplicate app source code path   Δ21
 # bundle/apps/validate.go warnForAppResourcePermissions: the app_ref_* tables are its switch and regexp (§7, §11)
 apps.*.resources[*]
   check     !app_permission_gap(., key)                                                         W  referenced resource has permissions that omit the app service principal
-apps.*.config.env[*]                         check is_set(.value) || is_set(.value_from)   E
+apps.*.config.env[*]                         check is_set(.value) || is_set(.value_from)   E  app environment variable {to_json(.name)} must set value or value_from
 apps.*.thumbnail : Str
   managed   base64(read(..thumbnail_path))   when is_set(..thumbnail_path)
   check     !is_set(.) || starts_with(., "iVBORw0KGgo") || starts_with(., "/9j/")       E thumbnail is not PNG or JPEG
   check     !is_set(.) || len(read(..thumbnail_path)) <= 250000                          E thumbnail over 250000 bytes
 model_serving_endpoints.*.config.served_entities
   alias     ..served_models                  W Using served_models is deprecated
-  check     !(is_set(.@userconfig) && is_set(..served_models@userconfig))                             E  served_models and served_entities both set
+  check     !(is_set(.@userconfig) && is_set(..served_models@userconfig))                             E  Cannot use both served_models and served_entities
 quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule
   drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"
   check     !(presets.trigger_pause_status == "PAUSED" && is_set(.@userconfig) && .@userconfig.pause_status != "UNPAUSED")   W  schedule dropped by trigger_pause_status (Go apply_presets.go)   Δ50
 secrets.*.value : Raw
-  check     is_pure_ref(.)                                                              E
-  check     !is_pure_ref(.) || segments(.)[0] != "var" || !is_set(variables[segments(.)[1]].default)    E
+  check     is_pure_ref(.)                                                              E  Secret value must be a variable reference
+  check     !is_pure_ref(.) || segments(.)[0] != "var" || !is_set(variables[segments(.)[1]].default)    E  Variable used for secret value must not have a default value
   check     !(is_pure_ref(.) && segments(.)[0] == "variables" && len(segments(.)) == 2)          W  variables.X is the variable definition, not its value: empty (Go: expected string, found map)   Δ7
   check     !(is_pure_ref(.) && segments(.)[0] == "variables" && len(segments(.)) >= 3 && segments(.)[2] == "value" && is_set(variables[segments(.)[1]].default))   W  secret comes from a variable that has a default, so it is written in the config; Go rejects this only for the ${var.X} spelling   Δ7
 # Go validate/required.go:213-231 errorForInvalidSecretScopePermissions; the level is checked in the plan phase
 secret_scopes.*.permissions[*]
   check     is_filled(.user_name) || is_filled(.group_name) || is_filled(.service_principal_name)    E  secret scope permission principal is required
-  check     ["READ", "WRITE", "MANAGE"].exists(l, l == .level)                          E  unknown secret scope permission level (Go secret_scope_fixups.go, plan phase)   deferred: skip
-postgres_data_apis.*                         check keys(.@userconfig).all(k, k in ["parent", "lifecycle"])    E
+  check     ["READ", "WRITE", "MANAGE"].exists(l, l == .level)                          E  unknown secret scope permission level (Go secret_scope_fixups.go)   phase: plan
+postgres_data_apis.*                         check keys(.@userconfig).exists(k, !(k in ["parent", "lifecycle"]))    E  postgres_data_apis.{key}: at least one Data API setting besides parent is required, for example db_schemas
 # set at run (§14: not part of config processing), same reading as the dashboards etag
-job_runs.*.idempotency_token, .resolved_job_id     managed absent
+job_runs.*.idempotency_token                       managed absent   E  idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request
+job_runs.*.resolved_job_id                         managed absent
 # resolve_job_run_value_triggers.go: key is the as-written expression of a string trigger, else the value text;
-# value is text(resolved). Duplicate expressions in one job get an extra self key in Go (not modeled, see report).
-job_runs.*.lifecycle.triggers_state.on_value_change : map
-  managed   len(value_triggers(res)) == 0 ? absent : to_map(value_triggers(res).map(t, [is_kind(t.on_value_change@userconfig, "string") ? t.on_value_change@userconfig : text(t.on_value_change), text(t.on_value_change)]))
+# value is text(resolved). The rule is on triggers_state, which the CLI creates (a rule never creates its parent).
+# Duplicate expressions in one job get an extra self key in Go (not modeled, see report).
+job_runs.*.lifecycle.triggers_state : map
+  managed   len(value_triggers(res)) == 0 ? absent : {on_value_change: to_map(value_triggers(res).map(t, [is_kind(t.on_value_change@userconfig, "string") ? t.on_value_change@userconfig : text(t.on_value_change), text(t.on_value_change)]))}
 # Δ36: Go also warns when no synced file matches a file trigger (needs the sync file list; not modeled)
 job_runs.*.lifecycle.triggers[*]
-  check     (is_set(.on_bundle_deploy) ? 1 : 0) + (is_set(.on_file_change) ? 1 : 0) + (is_set(.on_value_change) ? 1 : 0) == 1    E
+  check     (is_set(.on_bundle_deploy) ? 1 : 0) + (is_set(.on_file_change) ? 1 : 0) + (is_set(.on_value_change) ? 1 : 0) == 1    E  lifecycle.triggers entry must set only one of on_bundle_deploy, on_file_change, or on_value_change
   check     !is_set(.on_bundle_deploy) || .on_bundle_deploy == true                     E
   check     !is_set(.on_file_change) || !is_blank(.on_file_change)                      E on_file_change is blank
   check     !is_set(.on_file_change) || !contains(.on_file_change, "**")                E ** is not supported in a file trigger pattern
   check     !is_set(.on_file_change) || !is_abs(.on_file_change)                        E pattern must be relative to its file
   check     !is_set(.on_file_change) || valid_glob(.on_file_change)                     E invalid file trigger pattern
-  check     !is_set(.on_file_change) || under(local_abs(.on_file_change), sync.root)    E pattern is not under the sync root
+  check     !is_set(.on_file_change) || under(local_abs(.on_file_change), sync.root)    E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} is not under the sync root
   check     !is_kind(.on_value_change@userconfig, "string") || refs(.on_value_change@userconfig).filter(r, starts_with(r, "resources.") && len(split(r, ".")) >= 3).all(r, !(schema(r).type in ["map", "list", "object"]))    E  on_value_change watches a map, list or object
 
 ### schema-wide
-# Go validate/required.go:74-80 and validate/enum.go:75. Go reports a missing required field at its parent.
-** : required field (schema)                 check !schema(.).required || is_set(.) || is_pure_ref(.@userconfig)     W  required field "{key}" is not set
+# Go validate/required.go:38-80: a map of the config is checked for the required fields of its schema type; each one
+# that is missing or null is reported at the map, by name (a check that yields a list reports once per element).
+** : any                                     check is_map(.) ? (schema(.).required_fields ?? []).filter(f, !is_set(.[f])) : []     W  required field "{each}" is not set
+# Go validate/enum.go:75
 ** : enum field (schema)                     check !is_filled(.) || !is_kind(., "string") || has_ref(.) || !is_set(schema(.).enum) || . in schema(.).enum      W  invalid value "{.}" for enum field. Valid values are [{join(schema(.).enum, " ")}]
 
 ### artifacts
@@ -912,6 +939,10 @@ let legacy_run_as     = experimental.use_legacy_run_as == true
 # __TEST_DATABRICKS_IMMUTABLE_FOLDER (Go override_immutable_folder.go) is the first branch of workspace.sync_mode
 bundle.environment : Str
   check     !is_filled(legacy_target_env)                                               W  DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET   Δ43
+# Go compute_id_compat.go:38-58: compute_id of a target is its cluster_id too; the warning is given when the target
+# is selected (select_target.go:45), for that target only
+targets.*.cluster_id : Str
+  alias     ..compute_id   when key == bundle.target                                    W  compute_id is deprecated, please use cluster_id instead
 bundle.cluster_id : Str
   alias     bundle.compute_id                                                           W  compute_id is deprecated, please use cluster_id instead
   check     !(is_set(.@userconfig) && is_set(bundle.compute_id@userconfig))                         W  both set; compute_id is used (Go compute_id_compat.go)   Δ5
@@ -1380,6 +1411,16 @@ pipe_depends(p)    = pipe_waits(p).map(t, {resource: replace(t, "^resources[.]",
 alert_from_file(f) = merge(to_map(["custom_summary", "schedule", "evaluation", "effective_run_as", "run_as", "run_as_user_name", "parent_path", "parameters", "custom_template_format", "create_time", "owner_user_name", "update_time", "lifecycle_state", "id"].filter(k, is_set(f[k])).map(k, [k, f[k]])), {query_text: joined_lines(f.query_text, f.query_lines), custom_description: joined_lines(f.custom_description, f.custom_description_lines)})
 joined_lines(text, lines) = len(lines ?? []) == 0 ? text : join(lines.map(l, l + "\n"), "")
 #   joined_lines("select 2", absent) = "select 2"    joined_lines(absent, ["select 2"]) = "select 2" followed by a newline
+
+# pipeline library expansion (§8 pipelines.*.libraries). lib_field is the block that holds the path; lib_is_local is
+# libraries.IsLocalPath (local_path.go:30-47)
+lib_field(l)      = is_filled(l.notebook.path) ? "notebook" : is_filled(l.file.path) ? "file" : absent
+lib_is_local(p)   = lib_local_path(p) && !starts_with(unquote(p), "file://")
+lib_matches(p)    = latest_wheels(glob_in(dir(file_of(p)), p))
+lib_expand(l)     = (!is_set(lib_field(l)) || !lib_is_local(l[lib_field(l)].path) || len(lib_matches(l[lib_field(l)].path)) == 0) ? [l]
+                  : lib_matches(l[lib_field(l)].path).map(m, merge(l, to_map([[lib_field(l), merge(l[lib_field(l)], {path: rel(dir(file_of(l[lib_field(l)].path)), m)})]])))
+#   with src/a.py and src/b.py next to the file:   lib_expand({file: {path: "src/*.py"}})   [{file: {path: "src/a.py"}}, {file: {path: "src/b.py"}}]
+#   lib_expand({file: {path: "nope/*.py"}})   [{file: {path: "nope/*.py"}}]    lib_expand({jar: "x.jar"})   [{jar: "x.jar"}]
 
 # managed triggers_state key/value pairs: the resource's value triggers
 value_triggers(r)  = (r.lifecycle.triggers ?? []).filter(t, is_set(t.on_value_change))

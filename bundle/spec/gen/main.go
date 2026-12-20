@@ -82,6 +82,8 @@ func run(specPath, outDir string, shrink bool) error {
 	cov := coverageOf
 	fmt.Printf("coverage: %d executable rules: compiled %d, claimed by %d steps %d, uncovered %d\n",
 		len(cov.compiled)+len(cov.claimed)+len(cov.uncovered), len(cov.compiled), len(stepDecls), len(cov.claimed), len(cov.uncovered))
+	later := laterPhase(dspec.Classify(spec))
+	fmt.Printf("later phases (outside this engine): plan %d, validate %d, deploy %d\n", later["plan"], later["validate"], later["deploy"])
 	// The allowlist of the uncovered rules is next to the spec. It is checked before any file is
 	// written, so a failed check leaves the generated code as it was.
 	if err := checkUncovered(cov, filepath.Join(filepath.Dir(specPath), "uncovered.txt"), shrink); err != nil {

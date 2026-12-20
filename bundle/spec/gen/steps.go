@@ -324,7 +324,20 @@ type coverage struct {
 // coveredRule reports whether a result is a rule the engine has to implement: an executable rule of
 // a field. A let is inlined where it is used, and an expand is a named step of the kernel.
 func coveredRule(r dspec.Result) bool {
-	return r.Status == dspec.X && r.Rule.Kind != "let" && r.Rule.Kind != "expand" && r.Rule.Field != ""
+	return r.Status == dspec.X && r.Rule.Kind != "let" && r.Rule.Kind != "expand" && r.Rule.Field != "" && dspec.Phase(r.Rule.Text) == ""
+}
+
+// laterPhase counts the executable rules that are marked for a phase after initialize (phase: plan,
+// validate or deploy), by phase. They are outside this engine: not compiled, not claimed by a step
+// and not in the list of uncovered rules.
+func laterPhase(results []dspec.Result) map[string]int {
+	out := map[string]int{}
+	for _, r := range results {
+		if p := dspec.Phase(r.Rule.Text); p != "" && r.Status == dspec.X {
+			out[p]++
+		}
+	}
+	return out
 }
 
 // cover checks the claims of the steps against the compiled rules. A claim of an unknown rule, a

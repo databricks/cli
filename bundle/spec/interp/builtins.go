@@ -703,6 +703,12 @@ func (in *Interp) merge(p path, a, b *Value) *Value {
 		return in.mergeLists(p, a, b)
 	}
 	if a.K == scalar && b.K == scalar {
+		// N6: a scalar keeps b's location; a value of b that no file wrote keeps the location of a
+		if b.Loc.File == "" && a.Loc.File != "" {
+			c := *b
+			c.Loc = a.Loc
+			return &c
+		}
 		return b
 	}
 	return Fail("merge of " + typeOf(a) + " and " + typeOf(b))

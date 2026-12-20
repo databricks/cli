@@ -227,6 +227,18 @@ func (c *ctx) refPath(e dspec.Expr) (path, bool, *Value) {
 		}
 		return nil, false, v.Get(e.Name)
 	case *dspec.Index:
+		// .[k] is an entry of this value, as .k is: it is read from ".", not by the path of the field.
+		if _, isThis := e.X.(dspec.This); isThis {
+			key := c.eval(e.I)
+			if key.IsFail() {
+				return nil, false, key
+			}
+			s, isIdx, ok := segOf(key)
+			if !ok || c.dot == nil {
+				return nil, false, Abs
+			}
+			return nil, false, indexValue(c.dot, s, isIdx)
+		}
 		p, ok, v := c.refPath(e.X)
 		key := c.eval(e.I)
 		if key.IsFail() {
@@ -385,6 +397,12 @@ func (c *ctx) accessor(e *dspec.Accessor) *Value {
 	}
 	if v.IsFail() || v.K == absent || v.Loc.File == "" || v.Null {
 		return v.absentOrFail()
+	}
+	// as written: a string whose references were resolved is its text before that
+	if v.K == scalar && v.Raw != "" && v.V != v.Raw {
+		c := *v
+		c.V = v.Raw
+		return &c
 	}
 	return v
 }

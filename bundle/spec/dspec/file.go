@@ -23,6 +23,7 @@ var (
 	inlineRE   = regexp.MustCompile(`^(.*?\S)\s{2,}(` + kindAlt + `)\b\s*(.*)$`)
 	deltaRE    = regexp.MustCompile(`\s*Δ\d+[a-z]?`)
 	deferRE    = regexp.MustCompile(`\s*deferred:\s*(skip|keep|error)`)
+	phaseRE    = regexp.MustCompile(`\s*phase:\s*(plan|validate|deploy)\b`)
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
 	sevRE      = regexp.MustCompile(`\s{2,}([EWR])(\s|$)`)
 	whenRE     = regexp.MustCompile(`\bwhen\b`)
@@ -79,6 +80,7 @@ type Result struct {
 func splitTail(text string) string {
 	text = deltaRE.ReplaceAllString(text, "")
 	text = deferRE.ReplaceAllString(text, "")
+	text = phaseRE.ReplaceAllString(text, "")
 	text = excRE.ReplaceAllString(text, "")
 	if m := sevRE.FindStringIndex(text); m != nil {
 		text = text[:m[0]]
@@ -91,6 +93,7 @@ func splitTail(text string) string {
 func Severity(line string) (sev byte, msg string) {
 	line = deltaRE.ReplaceAllString(line, "")
 	line = deferRE.ReplaceAllString(line, "")
+	line = phaseRE.ReplaceAllString(line, "")
 	line = excRE.ReplaceAllString(line, "")
 	m := sevRE.FindStringSubmatchIndex(line)
 	if m == nil {
@@ -142,6 +145,15 @@ func Template(msg string) (parts, exprs []string, err error) {
 // Marker returns the Δ marker of a rule's text (Δ6a), or "" when it has none.
 func Marker(text string) string {
 	return strings.TrimSpace(deltaRE.FindString(text))
+}
+
+// Phase returns the phase a rule is marked for ("plan", "validate" or "deploy"), or "" for a rule of
+// the phases this spec is about (load, target selection, initialize). text may hold several lines.
+func Phase(text string) string {
+	if m := phaseRE.FindStringSubmatch(text); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // Deferred returns the deferred mode ("skip", "keep" or "error") of one rule line, or "".
@@ -398,9 +410,6 @@ func isExecutable(kind, text string, known map[string]bool) (bool, string) {
 		rest = append(rest, splitTail(l))
 	}
 	body := strings.TrimSpace(strings.Join(append([]string{splitTail(lines[0])}, rest...), " "))
-	if kind == "expand" {
-		return false, "expand is always a named step"
-	}
 	var guard *string
 	if loc := whenRE.FindStringIndex(body); loc != nil {
 		g := strings.TrimSpace(body[loc[1]:])
