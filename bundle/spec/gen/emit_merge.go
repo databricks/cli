@@ -48,7 +48,13 @@ func (e *emitter) emitMerge(u *Unit) error {
 		acc := f.Access
 		switch f.Kind {
 		case KString, KBool, KInt, KFloat, KAny:
-			fmt.Fprintf(&e.merge, "\tif sm.F[%s].Pres == Set {\n\t\tdst.%s = src.%s\n\t\tdm.F[%s] = sm.F[%s]\n\t}\n", c, acc, acc, c, c)
+			fmt.Fprintf(&e.merge, "\tif sm.F[%s].Pres == Set {\n\t\tdst.%s = src.%s\n\t\tdm.F[%s] = sm.F[%s]\n", c, acc, acc, c, c)
+			// the later value decides whether the field is sent as a zero
+			if sendsWrittenZero(f) {
+				fmt.Fprintf(&e.merge, "\t\tif src.%s == %s {\n\t\t\trt.AddForceSend(&dst.%s, %q)\n\t\t} else {\n\t\t\trt.RemoveForceSend(&dst.%s, %q)\n\t\t}\n",
+					acc, zeroOf(f), f.ForceSend, f.Name, f.ForceSend, f.Name)
+			}
+			e.merge.WriteString("\t}\n")
 		case KObj:
 			child := e.id(f.Unit)
 			fmt.Fprintf(&e.merge, "\tif sm.%sMeta != nil {\n", f.Name)

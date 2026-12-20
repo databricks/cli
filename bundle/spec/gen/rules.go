@@ -134,6 +134,11 @@ var sliceNodes = []string{
 	"resources.*.*.title",
 	"resources.*.*.cluster_name",
 	"resources.*.*.instance_pool_name",
+
+	// the key of an element of a keyed list
+	"resources.jobs.*.tasks[*]",
+	"resources.jobs.*.job_clusters[*]",
+	"resources.jobs.*.parameters[*]",
 }
 
 // handBuiltin is a spec function or let the engine implements in Go, because its body needs a
@@ -623,6 +628,7 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 	}
 	sb.WriteString(c.refLookupFuncs(src))
 	sb.WriteString(c.refWalkers())
+	sb.WriteString(c.dropEmptyWalkers())
 	for _, m := range c.methods {
 		sb.WriteString(m)
 	}

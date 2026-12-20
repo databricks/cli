@@ -127,6 +127,21 @@ func (s *state) runRules() {
 	s.rule_workspace_resource_path()
 	s.rule_workspace_state_path()
 	s.resolveRefs()
+	for _, k0 := range s.keysResourcesJobs().V {
+		for i0 := range s.countResourcesJobsTasks(rt.Some(k0)) {
+			s.rule_resources_jobs_x_tasks_each(rt.Some(k0), i0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		for i0 := range s.countResourcesJobsJobClusters(rt.Some(k0)) {
+			s.rule_resources_jobs_x_job_clusters_each(rt.Some(k0), i0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		for i0 := range s.countResourcesJobsParameters(rt.Some(k0)) {
+			s.rule_resources_jobs_x_parameters_each(rt.Some(k0), i0)
+		}
+	}
 	s.rule_sync_include()
 	s.rule_sync_exclude()
 	s.rule_presets_name_prefix()
@@ -475,7 +490,9 @@ func (s *state) runRules() {
 	s.rule_step_stepJobTasks()
 	s.rule_step_stepClusterFixups()
 	s.rule_step_stepTriggerPause()
+	s.rule_step_stepAppResourceNames()
 	s.rule_step_stepPermissions()
+	s.rule_step_stepDropEmptyStrings()
 	s.rule_step_stepPermissionAdvice()
 }
 
@@ -596,6 +613,24 @@ func (s *state) rule_select_bundle_cluster_id() {
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasUserBundleClusterId()), rt.Bool(s.hasUserBundleComputeId())))) {
 		s.report(Rule{Line: 889, Marker: "Δ5"}, diag.Warning, "both set; compute_id is used (Go compute_id_compat.go)", Pos{}, "bundle", "cluster_id")
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each(k0 rt.Opt[string], i0 int) {
+	if !rt.Truthy(rt.And(rt.Bool(s.hasUserResourcesJobsTasksEachTaskKey(k0, i0)), rt.Ne(s.getUserResourcesJobsTasksEachTaskKey(k0, i0), rt.Some(``)))) {
+		s.report(Rule{Line: 141, Marker: "Δ2"}, diag.Error, "task has no task_key (the Jobs API rejects it; Go merged all such tasks into one silently)", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0)
+	}
+}
+
+func (s *state) rule_resources_jobs_x_job_clusters_each(k0 rt.Opt[string], i0 int) {
+	if !rt.Truthy(rt.And(rt.Bool(s.hasUserResourcesJobsJobClustersEachJobClusterKey(k0, i0)), rt.Ne(s.getUserResourcesJobsJobClustersEachJobClusterKey(k0, i0), rt.Some(``)))) {
+		s.report(Rule{Line: 143, Marker: "Δ2"}, diag.Error, "job cluster has no job_cluster_key (the Jobs API rejects it; Go merged all such clusters into one silently)", Pos{}, "resources", "jobs", keyText(k0), "job_clusters", i0)
+	}
+}
+
+func (s *state) rule_resources_jobs_x_parameters_each(k0 rt.Opt[string], i0 int) {
+	if !rt.Truthy(rt.And(rt.Bool(s.hasUserResourcesJobsParametersEachName(k0, i0)), rt.Ne(s.getUserResourcesJobsParametersEachName(k0, i0), rt.Some(``)))) {
+		s.report(Rule{Line: 145, Marker: "Δ2"}, diag.Error, "job parameter has no name (the Jobs API rejects it; Go merged all such parameters into one silently)", Pos{}, "resources", "jobs", keyText(k0), "parameters", i0)
 	}
 }
 
@@ -2249,6 +2284,14 @@ func (s *state) rule_step_stepClusterFixups() {
 
 func (s *state) rule_step_stepTriggerPause() {
 	s.stepTriggerPause()
+}
+
+func (s *state) rule_step_stepAppResourceNames() {
+	s.stepAppResourceNames()
+}
+
+func (s *state) rule_step_stepDropEmptyStrings() {
+	s.stepDropEmptyStrings()
 }
 
 func (s *state) rule_select_step_stepSelectPermissions() {
@@ -29461,6 +29504,5938 @@ func (s *state) collectRefUpdates() {
 	s.refsOfRoot(s.cfg, s.root)
 }
 
+func dropEmptyOfAppDeployment(o *apps.AppDeployment) {
+	if o.CreateTime == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CreateTime")
+	}
+	if o.Creator == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Creator")
+	}
+	if o.DeploymentArtifacts != nil {
+		dropEmptyOfAppDeploymentArtifacts(&(*o.DeploymentArtifacts))
+	}
+	if o.DeploymentId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DeploymentId")
+	}
+	for i0 := range o.EnvVars {
+		dropEmptyOfEnvVar(&o.EnvVars[i0])
+	}
+	if o.GitSource != nil {
+		dropEmptyOfGitSource(&(*o.GitSource))
+	}
+	if o.HealthCheck != nil {
+		dropEmptyOfAppHealthCheck(&(*o.HealthCheck))
+	}
+	if o.Mode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Mode")
+	}
+	if o.ScanStatus == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ScanStatus")
+	}
+	if o.SourceCodePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceCodePath")
+	}
+	if o.Status != nil {
+		dropEmptyOfAppDeploymentStatus(&(*o.Status))
+	}
+	if o.UpdateTime == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UpdateTime")
+	}
+}
+
+func dropEmptyOfAppDeploymentArtifacts(o *apps.AppDeploymentArtifacts) {
+	if o.SourceCodePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceCodePath")
+	}
+}
+
+func dropEmptyOfAppDeploymentStatus(o *apps.AppDeploymentStatus) {
+	if o.Message == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Message")
+	}
+	if o.State == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "State")
+	}
+}
+
+func dropEmptyOfAppHealthCheck(o *apps.AppHealthCheck) {
+	if o.Path == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Path")
+	}
+	if o.Timeout != nil {
+		dropEmptyOfDuration(&(*o.Timeout))
+	}
+}
+
+func dropEmptyOfAppResource(o *apps.AppResource) {
+	if o.App != nil {
+		dropEmptyOfAppResourceApp(&(*o.App))
+	}
+	if o.Database != nil {
+		dropEmptyOfAppResourceDatabase(&(*o.Database))
+	}
+	if o.Description == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Description")
+	}
+	if o.Experiment != nil {
+		dropEmptyOfAppResourceExperiment(&(*o.Experiment))
+	}
+	if o.GenieSpace != nil {
+		dropEmptyOfAppResourceGenieSpace(&(*o.GenieSpace))
+	}
+	if o.Job != nil {
+		dropEmptyOfAppResourceJob(&(*o.Job))
+	}
+	if o.Postgres != nil {
+		dropEmptyOfAppResourcePostgres(&(*o.Postgres))
+	}
+	if o.Secret != nil {
+		dropEmptyOfAppResourceSecret(&(*o.Secret))
+	}
+	if o.ServingEndpoint != nil {
+		dropEmptyOfAppResourceServingEndpoint(&(*o.ServingEndpoint))
+	}
+	if o.SqlWarehouse != nil {
+		dropEmptyOfAppResourceSqlWarehouse(&(*o.SqlWarehouse))
+	}
+	if o.UcSecurable != nil {
+		dropEmptyOfAppResourceUcSecurable(&(*o.UcSecurable))
+	}
+}
+
+func dropEmptyOfAppResourceApp(o *apps.AppResourceApp) {
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+	if o.Permission == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Permission")
+	}
+}
+
+func dropEmptyOfAppResourceDatabase(o *apps.AppResourceDatabase) {
+}
+
+func dropEmptyOfAppResourceExperiment(o *apps.AppResourceExperiment) {
+}
+
+func dropEmptyOfAppResourceGenieSpace(o *apps.AppResourceGenieSpace) {
+}
+
+func dropEmptyOfAppResourceJob(o *apps.AppResourceJob) {
+}
+
+func dropEmptyOfAppResourcePostgres(o *apps.AppResourcePostgres) {
+	if o.Branch == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Branch")
+	}
+	if o.Database == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Database")
+	}
+	if o.Permission == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Permission")
+	}
+}
+
+func dropEmptyOfAppResourceSecret(o *apps.AppResourceSecret) {
+}
+
+func dropEmptyOfAppResourceServingEndpoint(o *apps.AppResourceServingEndpoint) {
+}
+
+func dropEmptyOfAppResourceSqlWarehouse(o *apps.AppResourceSqlWarehouse) {
+}
+
+func dropEmptyOfAppResourceUcSecurable(o *apps.AppResourceUcSecurable) {
+	if o.SecurableKind == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SecurableKind")
+	}
+}
+
+func dropEmptyOfApplicationStatus(o *apps.ApplicationStatus) {
+	if o.Message == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Message")
+	}
+	if o.State == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "State")
+	}
+}
+
+func dropEmptyOfComputeStatus(o *apps.ComputeStatus) {
+	if o.Message == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Message")
+	}
+	if o.State == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "State")
+	}
+}
+
+func dropEmptyOfEnvVar(o *apps.EnvVar) {
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+	if o.ValueFrom == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ValueFrom")
+	}
+}
+
+func dropEmptyOfGitRepository(o *apps.GitRepository) {
+}
+
+func dropEmptyOfGitSource(o *apps.GitSource) {
+	if o.Branch == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Branch")
+	}
+	if o.Commit == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Commit")
+	}
+	if o.GitRepository != nil {
+		dropEmptyOfGitRepository(&(*o.GitRepository))
+	}
+	if o.ResolvedCommit == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ResolvedCommit")
+	}
+	if o.SourceCodePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceCodePath")
+	}
+	if o.Tag == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Tag")
+	}
+}
+
+func dropEmptyOfTelemetryExportDestination(o *apps.TelemetryExportDestination) {
+	if o.UnityCatalog != nil {
+		dropEmptyOfUnityCatalog(&(*o.UnityCatalog))
+	}
+}
+
+func dropEmptyOfUnityCatalog(o *apps.UnityCatalog) {
+}
+
+func dropEmptyOfAwsSqsQueue(o *catalog.AwsSqsQueue) {
+	if o.ManagedResourceId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ManagedResourceId")
+	}
+	if o.QueueUrl == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "QueueUrl")
+	}
+}
+
+func dropEmptyOfAzureEncryptionSettings(o *catalog.AzureEncryptionSettings) {
+	if o.AzureCmkAccessConnectorId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AzureCmkAccessConnectorId")
+	}
+	if o.AzureCmkManagedIdentityId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AzureCmkManagedIdentityId")
+	}
+}
+
+func dropEmptyOfAzureQueueStorage(o *catalog.AzureQueueStorage) {
+	if o.ManagedResourceId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ManagedResourceId")
+	}
+	if o.QueueUrl == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "QueueUrl")
+	}
+	if o.ResourceGroup == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ResourceGroup")
+	}
+	if o.SubscriptionId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SubscriptionId")
+	}
+}
+
+func dropEmptyOfEncryptionDetails(o *catalog.EncryptionDetails) {
+	if o.SseEncryptionDetails != nil {
+		dropEmptyOfSseEncryptionDetails(&(*o.SseEncryptionDetails))
+	}
+}
+
+func dropEmptyOfEncryptionSettings(o *catalog.EncryptionSettings) {
+	if o.AzureEncryptionSettings != nil {
+		dropEmptyOfAzureEncryptionSettings(&(*o.AzureEncryptionSettings))
+	}
+	if o.AzureKeyVaultKeyId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AzureKeyVaultKeyId")
+	}
+	if o.CustomerManagedKeyId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CustomerManagedKeyId")
+	}
+}
+
+func dropEmptyOfFileEventQueue(o *catalog.FileEventQueue) {
+	if o.ManagedAqs != nil {
+		dropEmptyOfAzureQueueStorage(&(*o.ManagedAqs))
+	}
+	if o.ManagedPubsub != nil {
+		dropEmptyOfGcpPubsub(&(*o.ManagedPubsub))
+	}
+	if o.ManagedSqs != nil {
+		dropEmptyOfAwsSqsQueue(&(*o.ManagedSqs))
+	}
+	if o.ProvidedAqs != nil {
+		dropEmptyOfAzureQueueStorage(&(*o.ProvidedAqs))
+	}
+	if o.ProvidedPubsub != nil {
+		dropEmptyOfGcpPubsub(&(*o.ProvidedPubsub))
+	}
+	if o.ProvidedSqs != nil {
+		dropEmptyOfAwsSqsQueue(&(*o.ProvidedSqs))
+	}
+}
+
+func dropEmptyOfGcpPubsub(o *catalog.GcpPubsub) {
+	if o.ManagedResourceId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ManagedResourceId")
+	}
+	if o.SubscriptionName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SubscriptionName")
+	}
+}
+
+func dropEmptyOfInferenceTableConfig(o *catalog.InferenceTableConfig) {
+	if o.Table == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Table")
+	}
+	if o.TableNamePrefix == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TableNamePrefix")
+	}
+}
+
+func dropEmptyOfMcpServiceConfig(o *catalog.McpServiceConfig) {
+	for i0 := range o.RateLimits {
+		dropEmptyOfRateLimit(&o.RateLimits[i0])
+	}
+	if o.SourceConnection != nil {
+		dropEmptyOfMcpServiceConfigSourceConnection(&(*o.SourceConnection))
+	}
+}
+
+func dropEmptyOfMcpServiceConfigSourceConnection(o *catalog.McpServiceConfigSourceConnection) {
+}
+
+func dropEmptyOfModelProviderServiceConfig(o *catalog.ModelProviderServiceConfig) {
+	if o.AmazonBedrock != nil {
+		dropEmptyOfModelProviderServiceConfigAmazonBedrockProviderConfig(&(*o.AmazonBedrock))
+	}
+	if o.Anthropic != nil {
+		dropEmptyOfModelProviderServiceConfigAnthropicProviderConfig(&(*o.Anthropic))
+	}
+	if o.AzureOpenai != nil {
+		dropEmptyOfModelProviderServiceConfigAzureOpenAiProviderConfig(&(*o.AzureOpenai))
+	}
+	if o.BedrockMantle != nil {
+		dropEmptyOfModelProviderServiceConfigAmazonBedrockProviderConfig(&(*o.BedrockMantle))
+	}
+	if o.Custom != nil {
+		dropEmptyOfModelProviderServiceConfigCustomProviderConfig(&(*o.Custom))
+	}
+	if o.GeminiEnterprise != nil {
+		dropEmptyOfModelProviderServiceConfigGeminiEnterpriseProviderConfig(&(*o.GeminiEnterprise))
+	}
+	if o.InferenceTable != nil {
+		dropEmptyOfInferenceTableConfig(&(*o.InferenceTable))
+	}
+	if o.MicrosoftFoundry != nil {
+		dropEmptyOfModelProviderServiceConfigMicrosoftFoundryProviderConfig(&(*o.MicrosoftFoundry))
+	}
+	if o.Openai != nil {
+		dropEmptyOfModelProviderServiceConfigOpenAiProviderConfig(&(*o.Openai))
+	}
+	if o.Pricing != nil {
+		dropEmptyOfModelProviderServiceConfigProviderPricingConfig(&(*o.Pricing))
+	}
+	if o.ProviderType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ProviderType")
+	}
+	for i0 := range o.RateLimits {
+		dropEmptyOfRateLimit(&o.RateLimits[i0])
+	}
+	for i0 := range o.Targets {
+		dropEmptyOfModelProviderServiceConfigModelTargetConfig(&o.Targets[i0])
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigAmazonBedrockProviderConfig(o *catalog.ModelProviderServiceConfigAmazonBedrockProviderConfig) {
+	if o.Direct != nil {
+		dropEmptyOfModelProviderServiceConfigAmazonBedrockProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigAmazonBedrockProviderDirectConfig(o *catalog.ModelProviderServiceConfigAmazonBedrockProviderDirectConfig) {
+	if o.AwsAccessKey != nil {
+		dropEmptyOfModelProviderServiceConfigAwsAccessKey(&(*o.AwsAccessKey))
+	}
+	if o.Region == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Region")
+	}
+	if o.ServiceCredential != nil {
+		dropEmptyOfModelProviderServiceConfigServiceCredential(&(*o.ServiceCredential))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigAnthropicProviderConfig(o *catalog.ModelProviderServiceConfigAnthropicProviderConfig) {
+	if o.Direct != nil {
+		dropEmptyOfModelProviderServiceConfigAnthropicProviderDirectConfig(&(*o.Direct))
+	}
+	if o.Relayed != nil {
+		dropEmptyOfModelProviderServiceConfigAnthropicProviderRelayedConfig(&(*o.Relayed))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigAnthropicProviderDirectConfig(o *catalog.ModelProviderServiceConfigAnthropicProviderDirectConfig) {
+	if o.ApiKey != nil {
+		dropEmptyOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigAnthropicProviderRelayedConfig(o *catalog.ModelProviderServiceConfigAnthropicProviderRelayedConfig) {
+}
+
+func dropEmptyOfModelProviderServiceConfigAwsAccessKey(o *catalog.ModelProviderServiceConfigAwsAccessKey) {
+	if o.AccessKeyId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AccessKeyId")
+	}
+	if o.SecretAccessKey != nil {
+		dropEmptyOfModelProviderServiceConfigProviderSecret(&(*o.SecretAccessKey))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigAzureOpenAiProviderConfig(o *catalog.ModelProviderServiceConfigAzureOpenAiProviderConfig) {
+	if o.Direct != nil {
+		dropEmptyOfModelProviderServiceConfigAzureOpenAiProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigAzureOpenAiProviderDirectConfig(o *catalog.ModelProviderServiceConfigAzureOpenAiProviderDirectConfig) {
+	if o.ApiKey != nil {
+		dropEmptyOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+	if o.BaseUrl == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BaseUrl")
+	}
+	if o.EntraServicePrincipal != nil {
+		dropEmptyOfModelProviderServiceConfigEntraServicePrincipal(&(*o.EntraServicePrincipal))
+	}
+	if o.ServiceCredential != nil {
+		dropEmptyOfModelProviderServiceConfigServiceCredential(&(*o.ServiceCredential))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigCustomProviderApiKeyHeaderAuth(o *catalog.ModelProviderServiceConfigCustomProviderApiKeyHeaderAuth) {
+	if o.ApiKeyName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ApiKeyName")
+	}
+	if o.ApiKeyValue != nil {
+		dropEmptyOfModelProviderServiceConfigProviderSecret(&(*o.ApiKeyValue))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigCustomProviderConfig(o *catalog.ModelProviderServiceConfigCustomProviderConfig) {
+	if o.Direct != nil {
+		dropEmptyOfModelProviderServiceConfigCustomProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigCustomProviderDirectConfig(o *catalog.ModelProviderServiceConfigCustomProviderDirectConfig) {
+	if o.ApiKey != nil {
+		dropEmptyOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+	if o.BaseUrl == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BaseUrl")
+	}
+	if o.HeaderAuth != nil {
+		dropEmptyOfModelProviderServiceConfigCustomProviderApiKeyHeaderAuth(&(*o.HeaderAuth))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigEntraServicePrincipal(o *catalog.ModelProviderServiceConfigEntraServicePrincipal) {
+	if o.ClientId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ClientId")
+	}
+	if o.ClientSecret != nil {
+		dropEmptyOfModelProviderServiceConfigProviderSecret(&(*o.ClientSecret))
+	}
+	if o.TenantId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TenantId")
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigGeminiEnterpriseProviderConfig(o *catalog.ModelProviderServiceConfigGeminiEnterpriseProviderConfig) {
+	if o.Direct != nil {
+		dropEmptyOfModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig(o *catalog.ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig) {
+	if o.ApiKey != nil {
+		dropEmptyOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+	if o.ProjectId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ProjectId")
+	}
+	if o.Region == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Region")
+	}
+	if o.ServiceCredential != nil {
+		dropEmptyOfModelProviderServiceConfigServiceCredential(&(*o.ServiceCredential))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigMicrosoftFoundryProviderConfig(o *catalog.ModelProviderServiceConfigMicrosoftFoundryProviderConfig) {
+	if o.Direct != nil {
+		dropEmptyOfModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig(o *catalog.ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig) {
+	if o.ApiKey != nil {
+		dropEmptyOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+	if o.BaseUrl == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BaseUrl")
+	}
+	if o.EntraServicePrincipal != nil {
+		dropEmptyOfModelProviderServiceConfigEntraServicePrincipal(&(*o.EntraServicePrincipal))
+	}
+	if o.ServiceCredential != nil {
+		dropEmptyOfModelProviderServiceConfigServiceCredential(&(*o.ServiceCredential))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigModelTargetConfig(o *catalog.ModelProviderServiceConfigModelTargetConfig) {
+	if o.EndpointRoute == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EndpointRoute")
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigOpenAiProviderConfig(o *catalog.ModelProviderServiceConfigOpenAiProviderConfig) {
+	if o.Direct != nil {
+		dropEmptyOfModelProviderServiceConfigOpenAiProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigOpenAiProviderDirectConfig(o *catalog.ModelProviderServiceConfigOpenAiProviderDirectConfig) {
+	if o.ApiKey != nil {
+		dropEmptyOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+	if o.BaseUrl == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BaseUrl")
+	}
+	if o.Organization == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Organization")
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigProviderPricingConfig(o *catalog.ModelProviderServiceConfigProviderPricingConfig) {
+}
+
+func dropEmptyOfModelProviderServiceConfigProviderSecret(o *catalog.ModelProviderServiceConfigProviderSecret) {
+	if o.Plaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Plaintext")
+	}
+	if o.SecretReference != nil {
+		dropEmptyOfModelProviderServiceConfigSecretReference(&(*o.SecretReference))
+	}
+}
+
+func dropEmptyOfModelProviderServiceConfigSecretReference(o *catalog.ModelProviderServiceConfigSecretReference) {
+}
+
+func dropEmptyOfModelProviderServiceConfigServiceCredential(o *catalog.ModelProviderServiceConfigServiceCredential) {
+}
+
+func dropEmptyOfModelServiceConfig(o *catalog.ModelServiceConfig) {
+	if o.InferenceTable != nil {
+		dropEmptyOfInferenceTableConfig(&(*o.InferenceTable))
+	}
+	for i0 := range o.RateLimits {
+		dropEmptyOfRateLimit(&o.RateLimits[i0])
+	}
+	if o.Routing != nil {
+		dropEmptyOfModelServiceConfigRoutingConfig(&(*o.Routing))
+	}
+}
+
+func dropEmptyOfModelServiceConfigDestinationConfig(o *catalog.ModelServiceConfigDestinationConfig) {
+	if o.ExternalModelConfig != nil {
+		dropEmptyOfModelServiceConfigExternalModelConfig(&(*o.ExternalModelConfig))
+	}
+	if o.PayPerTokenConfig != nil {
+		dropEmptyOfModelServiceConfigPayPerTokenConfig(&(*o.PayPerTokenConfig))
+	}
+	if o.ProvisionedThroughputConfig != nil {
+		dropEmptyOfModelServiceConfigProvisionedThroughputConfig(&(*o.ProvisionedThroughputConfig))
+	}
+}
+
+func dropEmptyOfModelServiceConfigExternalModelConfig(o *catalog.ModelServiceConfigExternalModelConfig) {
+	dropEmptyOfModelProviderServiceConfigModelTargetConfig(&o.Target)
+}
+
+func dropEmptyOfModelServiceConfigFallbackConfig(o *catalog.ModelServiceConfigFallbackConfig) {
+	for i0 := range o.Destinations {
+		dropEmptyOfModelServiceConfigDestinationConfig(&o.Destinations[i0])
+	}
+}
+
+func dropEmptyOfModelServiceConfigPayPerTokenConfig(o *catalog.ModelServiceConfigPayPerTokenConfig) {
+}
+
+func dropEmptyOfModelServiceConfigProvisionedThroughputConfig(o *catalog.ModelServiceConfigProvisionedThroughputConfig) {
+	if o.Model == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Model")
+	}
+}
+
+func dropEmptyOfModelServiceConfigRoutingConfig(o *catalog.ModelServiceConfigRoutingConfig) {
+	for i0 := range o.Destinations {
+		dropEmptyOfModelServiceConfigDestinationConfig(&o.Destinations[i0])
+	}
+	if o.Fallback != nil {
+		dropEmptyOfModelServiceConfigFallbackConfig(&(*o.Fallback))
+	}
+}
+
+func dropEmptyOfMonitorCronSchedule(o *catalog.MonitorCronSchedule) {
+}
+
+func dropEmptyOfMonitorDataClassificationConfig(o *catalog.MonitorDataClassificationConfig) {
+}
+
+func dropEmptyOfMonitorDestination(o *catalog.MonitorDestination) {
+}
+
+func dropEmptyOfMonitorInferenceLog(o *catalog.MonitorInferenceLog) {
+	if o.LabelCol == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "LabelCol")
+	}
+	if o.PredictionProbaCol == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PredictionProbaCol")
+	}
+}
+
+func dropEmptyOfMonitorMetric(o *catalog.MonitorMetric) {
+}
+
+func dropEmptyOfMonitorNotifications(o *catalog.MonitorNotifications) {
+	if o.OnFailure != nil {
+		dropEmptyOfMonitorDestination(&(*o.OnFailure))
+	}
+	if o.OnNewClassificationTagDetected != nil {
+		dropEmptyOfMonitorDestination(&(*o.OnNewClassificationTagDetected))
+	}
+}
+
+func dropEmptyOfMonitorSnapshot(o *catalog.MonitorSnapshot) {
+}
+
+func dropEmptyOfMonitorTimeSeries(o *catalog.MonitorTimeSeries) {
+}
+
+func dropEmptyOfPrivilegeAssignment(o *catalog.PrivilegeAssignment) {
+	if o.Principal == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Principal")
+	}
+}
+
+func dropEmptyOfRateLimit(o *catalog.RateLimit) {
+	if o.Principal == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Principal")
+	}
+}
+
+func dropEmptyOfRegisteredModelAlias(o *catalog.RegisteredModelAlias) {
+	if o.AliasName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AliasName")
+	}
+	if o.CatalogName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CatalogName")
+	}
+	if o.Id == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Id")
+	}
+	if o.ModelName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ModelName")
+	}
+	if o.SchemaName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchemaName")
+	}
+}
+
+func dropEmptyOfSchemaInfoSchemaSecretStorage(o *catalog.SchemaInfoSchemaSecretStorage) {
+	if o.ConnectionName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ConnectionName")
+	}
+	if o.StorageType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StorageType")
+	}
+}
+
+func dropEmptyOfSseEncryptionDetails(o *catalog.SseEncryptionDetails) {
+	if o.Algorithm == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Algorithm")
+	}
+	if o.AwsKmsKeyArn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AwsKmsKeyArn")
+	}
+}
+
+func dropEmptyOfAdlsgen2Info(o *compute.Adlsgen2Info) {
+}
+
+func dropEmptyOfAutoScale(o *compute.AutoScale) {
+}
+
+func dropEmptyOfAwsAttributes(o *compute.AwsAttributes) {
+	if o.Availability == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Availability")
+	}
+	if o.EbsVolumeType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EbsVolumeType")
+	}
+	if o.InstanceProfileArn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "InstanceProfileArn")
+	}
+	if o.ZoneId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ZoneId")
+	}
+}
+
+func dropEmptyOfAzureAttributes(o *compute.AzureAttributes) {
+	if o.Availability == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Availability")
+	}
+	if o.CapacityReservationGroup == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CapacityReservationGroup")
+	}
+	if o.LogAnalyticsInfo != nil {
+		dropEmptyOfLogAnalyticsInfo(&(*o.LogAnalyticsInfo))
+	}
+}
+
+func dropEmptyOfClientsTypes(o *compute.ClientsTypes) {
+}
+
+func dropEmptyOfClusterLogConf(o *compute.ClusterLogConf) {
+	if o.Dbfs != nil {
+		dropEmptyOfDbfsStorageInfo(&(*o.Dbfs))
+	}
+	if o.S3 != nil {
+		dropEmptyOfS3StorageInfo(&(*o.S3))
+	}
+	if o.Volumes != nil {
+		dropEmptyOfVolumesStorageInfo(&(*o.Volumes))
+	}
+}
+
+func dropEmptyOfClusterSpec(o *compute.ClusterSpec) {
+	if o.Autoscale != nil {
+		dropEmptyOfAutoScale(&(*o.Autoscale))
+	}
+	if o.AwsAttributes != nil {
+		dropEmptyOfAwsAttributes(&(*o.AwsAttributes))
+	}
+	if o.AzureAttributes != nil {
+		dropEmptyOfAzureAttributes(&(*o.AzureAttributes))
+	}
+	if o.ClusterLogConf != nil {
+		dropEmptyOfClusterLogConf(&(*o.ClusterLogConf))
+	}
+	if o.ClusterName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ClusterName")
+	}
+	if o.DataSecurityMode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DataSecurityMode")
+	}
+	if o.DependencyMode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DependencyMode")
+	}
+	if o.DockerImage != nil {
+		dropEmptyOfDockerImage(&(*o.DockerImage))
+	}
+	if o.DriverInstancePoolId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DriverInstancePoolId")
+	}
+	if o.DriverNodeTypeFlexibility != nil {
+		dropEmptyOfNodeTypeFlexibility(&(*o.DriverNodeTypeFlexibility))
+	}
+	if o.DriverNodeTypeId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DriverNodeTypeId")
+	}
+	if o.GcpAttributes != nil {
+		dropEmptyOfGcpAttributes(&(*o.GcpAttributes))
+	}
+	for i0 := range o.InitScripts {
+		dropEmptyOfInitScriptInfo(&o.InitScripts[i0])
+	}
+	if o.InstancePoolId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "InstancePoolId")
+	}
+	if o.Kind == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Kind")
+	}
+	if o.NodeTypeId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "NodeTypeId")
+	}
+	if o.PolicyId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PolicyId")
+	}
+	if o.RuntimeEngine == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "RuntimeEngine")
+	}
+	if o.SingleUserName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SingleUserName")
+	}
+	if o.SparkVersion == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SparkVersion")
+	}
+	if o.WorkerNodeTypeFlexibility != nil {
+		dropEmptyOfNodeTypeFlexibility(&(*o.WorkerNodeTypeFlexibility))
+	}
+	if o.WorkloadType != nil {
+		dropEmptyOfWorkloadType(&(*o.WorkloadType))
+	}
+}
+
+func dropEmptyOfDbfsStorageInfo(o *compute.DbfsStorageInfo) {
+}
+
+func dropEmptyOfDiskSpec(o *compute.DiskSpec) {
+	if o.DiskType != nil {
+		dropEmptyOfDiskType(&(*o.DiskType))
+	}
+}
+
+func dropEmptyOfDiskType(o *compute.DiskType) {
+}
+
+func dropEmptyOfDockerBasicAuth(o *compute.DockerBasicAuth) {
+	if o.Password == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Password")
+	}
+	if o.Username == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Username")
+	}
+}
+
+func dropEmptyOfDockerImage(o *compute.DockerImage) {
+	if o.BasicAuth != nil {
+		dropEmptyOfDockerBasicAuth(&(*o.BasicAuth))
+	}
+	if o.Url == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Url")
+	}
+}
+
+func dropEmptyOfEnvironment(o *compute.Environment) {
+	if o.BaseEnvironment == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BaseEnvironment")
+	}
+	if o.Client == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Client")
+	}
+	if o.EnvironmentVersion == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EnvironmentVersion")
+	}
+	if o.ImageUri == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ImageUri")
+	}
+	if o.ProjectEnvironment == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ProjectEnvironment")
+	}
+}
+
+func dropEmptyOfGcpAttributes(o *compute.GcpAttributes) {
+	if o.Availability == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Availability")
+	}
+	if o.ConfidentialComputeType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ConfidentialComputeType")
+	}
+	if o.GoogleServiceAccount == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GoogleServiceAccount")
+	}
+	if o.ZoneId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ZoneId")
+	}
+}
+
+func dropEmptyOfGcsStorageInfo(o *compute.GcsStorageInfo) {
+}
+
+func dropEmptyOfInitScriptInfo(o *compute.InitScriptInfo) {
+	if o.Abfss != nil {
+		dropEmptyOfAdlsgen2Info(&(*o.Abfss))
+	}
+	if o.Dbfs != nil {
+		dropEmptyOfDbfsStorageInfo(&(*o.Dbfs))
+	}
+	if o.File != nil {
+		dropEmptyOfLocalFileInfo(&(*o.File))
+	}
+	if o.Gcs != nil {
+		dropEmptyOfGcsStorageInfo(&(*o.Gcs))
+	}
+	if o.S3 != nil {
+		dropEmptyOfS3StorageInfo(&(*o.S3))
+	}
+	if o.Volumes != nil {
+		dropEmptyOfVolumesStorageInfo(&(*o.Volumes))
+	}
+	if o.Workspace != nil {
+		dropEmptyOfWorkspaceStorageInfo(&(*o.Workspace))
+	}
+}
+
+func dropEmptyOfInstancePoolAwsAttributes(o *compute.InstancePoolAwsAttributes) {
+	if o.Availability == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Availability")
+	}
+	if o.InstanceProfileArn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "InstanceProfileArn")
+	}
+	if o.ZoneId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ZoneId")
+	}
+}
+
+func dropEmptyOfInstancePoolAzureAttributes(o *compute.InstancePoolAzureAttributes) {
+	if o.Availability == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Availability")
+	}
+	if o.CapacityReservationGroup == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CapacityReservationGroup")
+	}
+}
+
+func dropEmptyOfInstancePoolGcpAttributes(o *compute.InstancePoolGcpAttributes) {
+	if o.GcpAvailability == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GcpAvailability")
+	}
+	if o.ZoneId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ZoneId")
+	}
+}
+
+func dropEmptyOfLibrary(o *compute.Library) {
+	if o.Cran != nil {
+		dropEmptyOfRCranLibrary(&(*o.Cran))
+	}
+	if o.Egg == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Egg")
+	}
+	if o.Jar == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Jar")
+	}
+	if o.Maven != nil {
+		dropEmptyOfMavenLibrary(&(*o.Maven))
+	}
+	if o.Pypi != nil {
+		dropEmptyOfPythonPyPiLibrary(&(*o.Pypi))
+	}
+	if o.Requirements == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Requirements")
+	}
+	if o.Whl == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Whl")
+	}
+}
+
+func dropEmptyOfLocalFileInfo(o *compute.LocalFileInfo) {
+}
+
+func dropEmptyOfLogAnalyticsInfo(o *compute.LogAnalyticsInfo) {
+	if o.LogAnalyticsPrimaryKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "LogAnalyticsPrimaryKey")
+	}
+	if o.LogAnalyticsWorkspaceId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "LogAnalyticsWorkspaceId")
+	}
+}
+
+func dropEmptyOfMavenLibrary(o *compute.MavenLibrary) {
+	if o.Repo == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Repo")
+	}
+}
+
+func dropEmptyOfNodeTypeFlexibility(o *compute.NodeTypeFlexibility) {
+	if o.AwsContextId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AwsContextId")
+	}
+}
+
+func dropEmptyOfPythonPyPiLibrary(o *compute.PythonPyPiLibrary) {
+	if o.Repo == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Repo")
+	}
+}
+
+func dropEmptyOfRCranLibrary(o *compute.RCranLibrary) {
+	if o.Repo == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Repo")
+	}
+}
+
+func dropEmptyOfS3StorageInfo(o *compute.S3StorageInfo) {
+	if o.CannedAcl == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CannedAcl")
+	}
+	if o.EncryptionType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EncryptionType")
+	}
+	if o.Endpoint == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Endpoint")
+	}
+	if o.KmsKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "KmsKey")
+	}
+	if o.Region == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Region")
+	}
+}
+
+func dropEmptyOfVolumesStorageInfo(o *compute.VolumesStorageInfo) {
+}
+
+func dropEmptyOfWorkloadType(o *compute.WorkloadType) {
+	dropEmptyOfClientsTypes(&o.Clients)
+}
+
+func dropEmptyOfWorkspaceStorageInfo(o *compute.WorkspaceStorageInfo) {
+}
+
+func dropEmptyOfArtifact(o *config.Artifact) {
+	for i0 := range o.Files {
+		dropEmptyOfArtifactFile(&o.Files[i0])
+	}
+	if o.Git != nil {
+		dropEmptyOfArtifactGit(&(*o.Git))
+	}
+}
+
+func dropEmptyOfArtifactFile(o *config.ArtifactFile) {
+}
+
+func dropEmptyOfArtifactGit(o *config.ArtifactGit) {
+}
+
+func dropEmptyOfBundle(o *config.Bundle) {
+	if o.Terraform != nil {
+		dropEmptyOfTerraform(&(*o.Terraform))
+	}
+	dropEmptyOfGit(&o.Git)
+	dropEmptyOfDeployment(&o.Deployment)
+}
+
+func dropEmptyOfDeployment(o *config.Deployment) {
+	dropEmptyOfLock(&o.Lock)
+}
+
+func dropEmptyOfExperimental(o *config.Experimental) {
+	dropEmptyOfPyDABs(&o.PyDABs)
+	dropEmptyOfPython(&o.Python)
+}
+
+func dropEmptyOfGit(o *config.Git) {
+}
+
+func dropEmptyOfLock(o *config.Lock) {
+}
+
+func dropEmptyOfPresets(o *config.Presets) {
+	if o.NamePrefix == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "NamePrefix")
+	}
+	if o.TriggerPauseStatus == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TriggerPauseStatus")
+	}
+}
+
+func dropEmptyOfPyDABs(o *config.PyDABs) {
+}
+
+func dropEmptyOfPython(o *config.Python) {
+}
+
+func dropEmptyOfResources(o *config.Resources) {
+	for _, e0 := range o.Jobs {
+		if e0 != nil {
+			dropEmptyOfJob(e0)
+		}
+	}
+	for _, e0 := range o.JobRuns {
+		if e0 != nil {
+			dropEmptyOfJobRun(e0)
+		}
+	}
+	for _, e0 := range o.Pipelines {
+		if e0 != nil {
+			dropEmptyOfPipeline(e0)
+		}
+	}
+	for _, e0 := range o.Features {
+		if e0 != nil {
+			dropEmptyOfFeature(e0)
+		}
+	}
+	for _, e0 := range o.MaterializationSets {
+		if e0 != nil {
+			dropEmptyOfMaterializationSet(e0)
+		}
+	}
+	for _, e0 := range o.FeatureSpecs {
+		if e0 != nil {
+			dropEmptyOfFeatureSpec(e0)
+		}
+	}
+	for _, e0 := range o.Models {
+		if e0 != nil {
+			dropEmptyOfMlflowModel(e0)
+		}
+	}
+	for _, e0 := range o.Experiments {
+		if e0 != nil {
+			dropEmptyOfMlflowExperiment(e0)
+		}
+	}
+	for _, e0 := range o.ModelServingEndpoints {
+		if e0 != nil {
+			dropEmptyOfModelServingEndpoint(e0)
+		}
+	}
+	for _, e0 := range o.ModelServices {
+		if e0 != nil {
+			dropEmptyOfModelService(e0)
+		}
+	}
+	for _, e0 := range o.McpServices {
+		if e0 != nil {
+			dropEmptyOfMcpService(e0)
+		}
+	}
+	for _, e0 := range o.ModelProviderServices {
+		if e0 != nil {
+			dropEmptyOfModelProviderService(e0)
+		}
+	}
+	for _, e0 := range o.RegisteredModels {
+		if e0 != nil {
+			dropEmptyOfRegisteredModel(e0)
+		}
+	}
+	for _, e0 := range o.QualityMonitors {
+		if e0 != nil {
+			dropEmptyOfQualityMonitor(e0)
+		}
+	}
+	for _, e0 := range o.DataQualityMonitors {
+		if e0 != nil {
+			dropEmptyOfDataQualityMonitor(e0)
+		}
+	}
+	for _, e0 := range o.Catalogs {
+		if e0 != nil {
+			dropEmptyOfCatalog(e0)
+		}
+	}
+	for _, e0 := range o.Schemas {
+		if e0 != nil {
+			dropEmptyOfSchema(e0)
+		}
+	}
+	for _, e0 := range o.Volumes {
+		if e0 != nil {
+			dropEmptyOfVolume(e0)
+		}
+	}
+	for _, e0 := range o.ExternalLocations {
+		if e0 != nil {
+			dropEmptyOfExternalLocation(e0)
+		}
+	}
+	for _, e0 := range o.Clusters {
+		if e0 != nil {
+			dropEmptyOfCluster(e0)
+		}
+	}
+	for _, e0 := range o.Dashboards {
+		if e0 != nil {
+			dropEmptyOfDashboard(e0)
+		}
+	}
+	for _, e0 := range o.GenieSpaces {
+		if e0 != nil {
+			dropEmptyOfGenieSpace(e0)
+		}
+	}
+	for _, e0 := range o.GenieAgents {
+		if e0 != nil {
+			dropEmptyOfGenieAgent(e0)
+		}
+	}
+	for _, e0 := range o.Apps {
+		if e0 != nil {
+			dropEmptyOfApp(e0)
+		}
+	}
+	for _, e0 := range o.SecretScopes {
+		if e0 != nil {
+			dropEmptyOfSecretScope(e0)
+		}
+	}
+	for _, e0 := range o.Alerts {
+		if e0 != nil {
+			dropEmptyOfAlert(e0)
+		}
+	}
+	for _, e0 := range o.SqlWarehouses {
+		if e0 != nil {
+			dropEmptyOfSqlWarehouse(e0)
+		}
+	}
+	for _, e0 := range o.DatabaseInstances {
+		if e0 != nil {
+			dropEmptyOfDatabaseInstance(e0)
+		}
+	}
+	for _, e0 := range o.DatabaseCatalogs {
+		if e0 != nil {
+			dropEmptyOfDatabaseCatalog(e0)
+		}
+	}
+	for _, e0 := range o.SyncedDatabaseTables {
+		if e0 != nil {
+			dropEmptyOfSyncedDatabaseTable(e0)
+		}
+	}
+	for _, e0 := range o.PostgresProjects {
+		if e0 != nil {
+			dropEmptyOfPostgresProject(e0)
+		}
+	}
+	for _, e0 := range o.PostgresBranches {
+		if e0 != nil {
+			dropEmptyOfPostgresBranch(e0)
+		}
+	}
+	for _, e0 := range o.PostgresEndpoints {
+		if e0 != nil {
+			dropEmptyOfPostgresEndpoint(e0)
+		}
+	}
+	for _, e0 := range o.PostgresCatalogs {
+		if e0 != nil {
+			dropEmptyOfPostgresCatalog(e0)
+		}
+	}
+	for _, e0 := range o.PostgresDatabases {
+		if e0 != nil {
+			dropEmptyOfPostgresDatabase(e0)
+		}
+	}
+	for _, e0 := range o.PostgresRoles {
+		if e0 != nil {
+			dropEmptyOfPostgresRole(e0)
+		}
+	}
+	for _, e0 := range o.PostgresSyncedTables {
+		if e0 != nil {
+			dropEmptyOfPostgresSyncedTable(e0)
+		}
+	}
+	for _, e0 := range o.PostgresSnapshotSchedules {
+		if e0 != nil {
+			dropEmptyOfPostgresSnapshotSchedule(e0)
+		}
+	}
+	for _, e0 := range o.PostgresDataApis {
+		if e0 != nil {
+			dropEmptyOfPostgresDataApi(e0)
+		}
+	}
+	for _, e0 := range o.VectorSearchEndpoints {
+		if e0 != nil {
+			dropEmptyOfVectorSearchEndpoint(e0)
+		}
+	}
+	for _, e0 := range o.VectorSearchIndexes {
+		if e0 != nil {
+			dropEmptyOfVectorSearchIndex(e0)
+		}
+	}
+	for _, e0 := range o.InstancePools {
+		if e0 != nil {
+			dropEmptyOfInstancePool(e0)
+		}
+	}
+	for _, e0 := range o.Secrets {
+		if e0 != nil {
+			dropEmptyOfSecret(e0)
+		}
+	}
+	for _, e0 := range o.ClusterPolicies {
+		if e0 != nil {
+			dropEmptyOfClusterPolicy(e0)
+		}
+	}
+	for _, e0 := range o.Snapshots {
+		if e0 != nil {
+			dropEmptyOfSnapshot(e0)
+		}
+	}
+}
+
+func dropEmptyOfRoot(o *config.Root) {
+	for _, e0 := range o.Variables {
+		if e0 != nil {
+			dropEmptyOfVariable(e0)
+		}
+	}
+	dropEmptyOfBundle(&o.Bundle)
+	dropEmptyOfWorkspace(&o.Workspace)
+	for _, e0 := range o.Artifacts {
+		if e0 != nil {
+			dropEmptyOfArtifact(e0)
+		}
+	}
+	dropEmptyOfResources(&o.Resources)
+	for _, e0 := range o.Targets {
+		if e0 != nil {
+			dropEmptyOfTarget(e0)
+		}
+	}
+	for _, e0 := range o.Environments {
+		if e0 != nil {
+			dropEmptyOfTarget(e0)
+		}
+	}
+	dropEmptyOfSync(&o.Sync)
+	if o.RunAs != nil {
+		dropEmptyOfJobRunAs(&(*o.RunAs))
+	}
+	dropEmptyOfPresets(&o.Presets)
+	if o.Experimental != nil {
+		dropEmptyOfExperimental(&(*o.Experimental))
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfPermission(&o.Permissions[i0])
+	}
+	if o.Locations != nil {
+		dropEmptyOfLocations(&(*o.Locations))
+	}
+	if o.References != nil {
+		dropEmptyOfReferences(&(*o.References))
+	}
+	for k0, e0 := range o.Scripts {
+		dropEmptyOfScript(&e0)
+		o.Scripts[k0] = e0
+	}
+	dropEmptyOfPython(&o.Python)
+}
+
+func dropEmptyOfScript(o *config.Script) {
+}
+
+func dropEmptyOfSync(o *config.Sync) {
+}
+
+func dropEmptyOfTarget(o *config.Target) {
+	dropEmptyOfPresets(&o.Presets)
+	if o.Bundle != nil {
+		dropEmptyOfBundle(&(*o.Bundle))
+	}
+	if o.Workspace != nil {
+		dropEmptyOfWorkspace(&(*o.Workspace))
+	}
+	for _, e0 := range o.Artifacts {
+		if e0 != nil {
+			dropEmptyOfArtifact(e0)
+		}
+	}
+	if o.Resources != nil {
+		dropEmptyOfResources(&(*o.Resources))
+	}
+	for _, e0 := range o.Variables {
+		if e0 != nil {
+			dropEmptyOfTargetVariable(e0)
+		}
+	}
+	dropEmptyOfGit(&o.Git)
+	if o.RunAs != nil {
+		dropEmptyOfJobRunAs(&(*o.RunAs))
+	}
+	if o.Sync != nil {
+		dropEmptyOfSync(&(*o.Sync))
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfTerraform(o *config.Terraform) {
+}
+
+func dropEmptyOfUser(o *config.User) {
+	if o.User.DisplayName == "" {
+		rt.RemoveForceSend(&o.User.ForceSendFields, "DisplayName")
+	}
+	for i0 := range o.User.Emails {
+		dropEmptyOfComplexValue(&o.User.Emails[i0])
+	}
+	for i0 := range o.User.Entitlements {
+		dropEmptyOfComplexValue(&o.User.Entitlements[i0])
+	}
+	if o.User.ExternalId == "" {
+		rt.RemoveForceSend(&o.User.ForceSendFields, "ExternalId")
+	}
+	for i0 := range o.User.Groups {
+		dropEmptyOfComplexValue(&o.User.Groups[i0])
+	}
+	if o.User.Id == "" {
+		rt.RemoveForceSend(&o.User.ForceSendFields, "Id")
+	}
+	if o.User.Name != nil {
+		dropEmptyOfName(&(*o.User.Name))
+	}
+	for i0 := range o.User.Roles {
+		dropEmptyOfComplexValue(&o.User.Roles[i0])
+	}
+	if o.User.UserName == "" {
+		rt.RemoveForceSend(&o.User.ForceSendFields, "UserName")
+	}
+}
+
+func dropEmptyOfWorkspace(o *config.Workspace) {
+	if o.CurrentUser != nil {
+		dropEmptyOfUser(&(*o.CurrentUser))
+	}
+}
+
+func dropEmptyOfCustomTag(o *database.CustomTag) {
+	if o.Key == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Key")
+	}
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+}
+
+func dropEmptyOfDatabaseInstanceRef(o *database.DatabaseInstanceRef) {
+	if o.BranchTime == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BranchTime")
+	}
+	if o.EffectiveLsn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EffectiveLsn")
+	}
+	if o.Lsn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Lsn")
+	}
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+	if o.Uid == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Uid")
+	}
+}
+
+func dropEmptyOfDeltaTableSyncInfo(o *database.DeltaTableSyncInfo) {
+	if o.DeltaCommitTimestamp == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DeltaCommitTimestamp")
+	}
+}
+
+func dropEmptyOfNewPipelineSpec(o *database.NewPipelineSpec) {
+	if o.BudgetPolicyId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BudgetPolicyId")
+	}
+	if o.StorageCatalog == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StorageCatalog")
+	}
+	if o.StorageSchema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StorageSchema")
+	}
+}
+
+func dropEmptyOfSyncedTableContinuousUpdateStatus(o *database.SyncedTableContinuousUpdateStatus) {
+	if o.InitialPipelineSyncProgress != nil {
+		dropEmptyOfSyncedTablePipelineProgress(&(*o.InitialPipelineSyncProgress))
+	}
+	if o.Timestamp == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Timestamp")
+	}
+}
+
+func dropEmptyOfSyncedTableFailedStatus(o *database.SyncedTableFailedStatus) {
+	if o.Timestamp == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Timestamp")
+	}
+}
+
+func dropEmptyOfSyncedTablePipelineProgress(o *database.SyncedTablePipelineProgress) {
+	if o.ProvisioningPhase == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ProvisioningPhase")
+	}
+}
+
+func dropEmptyOfSyncedTablePosition(o *database.SyncedTablePosition) {
+	if o.DeltaTableSyncInfo != nil {
+		dropEmptyOfDeltaTableSyncInfo(&(*o.DeltaTableSyncInfo))
+	}
+	if o.SyncEndTimestamp == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SyncEndTimestamp")
+	}
+	if o.SyncStartTimestamp == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SyncStartTimestamp")
+	}
+}
+
+func dropEmptyOfSyncedTableProvisioningStatus(o *database.SyncedTableProvisioningStatus) {
+	if o.InitialPipelineSyncProgress != nil {
+		dropEmptyOfSyncedTablePipelineProgress(&(*o.InitialPipelineSyncProgress))
+	}
+}
+
+func dropEmptyOfSyncedTableSpec(o *database.SyncedTableSpec) {
+	if o.ExistingPipelineId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ExistingPipelineId")
+	}
+	if o.NewPipelineSpec != nil {
+		dropEmptyOfNewPipelineSpec(&(*o.NewPipelineSpec))
+	}
+	if o.SchedulingPolicy == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchedulingPolicy")
+	}
+	if o.SourceTableFullName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceTableFullName")
+	}
+	if o.TimeseriesKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TimeseriesKey")
+	}
+	for i0 := range o.TypeOverrides {
+		dropEmptyOfSyncedTableSpecTypeOverride(&o.TypeOverrides[i0])
+	}
+}
+
+func dropEmptyOfSyncedTableSpecTypeOverride(o *database.SyncedTableSpecTypeOverride) {
+}
+
+func dropEmptyOfSyncedTableStatus(o *database.SyncedTableStatus) {
+	if o.ContinuousUpdateStatus != nil {
+		dropEmptyOfSyncedTableContinuousUpdateStatus(&(*o.ContinuousUpdateStatus))
+	}
+	if o.DetailedState == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DetailedState")
+	}
+	if o.FailedStatus != nil {
+		dropEmptyOfSyncedTableFailedStatus(&(*o.FailedStatus))
+	}
+	if o.LastSync != nil {
+		dropEmptyOfSyncedTablePosition(&(*o.LastSync))
+	}
+	if o.Message == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Message")
+	}
+	if o.PipelineId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PipelineId")
+	}
+	if o.ProvisioningStatus != nil {
+		dropEmptyOfSyncedTableProvisioningStatus(&(*o.ProvisioningStatus))
+	}
+	if o.TriggeredUpdateStatus != nil {
+		dropEmptyOfSyncedTableTriggeredUpdateStatus(&(*o.TriggeredUpdateStatus))
+	}
+}
+
+func dropEmptyOfSyncedTableTriggeredUpdateStatus(o *database.SyncedTableTriggeredUpdateStatus) {
+	if o.Timestamp == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Timestamp")
+	}
+	if o.TriggeredUpdateProgress != nil {
+		dropEmptyOfSyncedTablePipelineProgress(&(*o.TriggeredUpdateProgress))
+	}
+}
+
+func dropEmptyOfAnomalyDetectionConfig(o *dataquality.AnomalyDetectionConfig) {
+	if o.NotificationSettings != nil {
+		dropEmptyOfNotificationSettings(&(*o.NotificationSettings))
+	}
+}
+
+func dropEmptyOfCronSchedule(o *dataquality.CronSchedule) {
+}
+
+func dropEmptyOfDataProfilingConfig(o *dataquality.DataProfilingConfig) {
+	if o.AssetsDir == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AssetsDir")
+	}
+	if o.BaselineTableName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BaselineTableName")
+	}
+	for i0 := range o.CustomMetrics {
+		dropEmptyOfDataProfilingCustomMetric(&o.CustomMetrics[i0])
+	}
+	if o.DashboardId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DashboardId")
+	}
+	if o.DriftMetricsTableName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DriftMetricsTableName")
+	}
+	if o.EffectiveWarehouseId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EffectiveWarehouseId")
+	}
+	if o.InferenceLog != nil {
+		dropEmptyOfInferenceLogConfig(&(*o.InferenceLog))
+	}
+	if o.LatestMonitorFailureMessage == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "LatestMonitorFailureMessage")
+	}
+	if o.MonitoredTableName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MonitoredTableName")
+	}
+	if o.NotificationSettings != nil {
+		dropEmptyOfNotificationSettings(&(*o.NotificationSettings))
+	}
+	if o.ProfileMetricsTableName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ProfileMetricsTableName")
+	}
+	if o.Schedule != nil {
+		dropEmptyOfCronSchedule(&(*o.Schedule))
+	}
+	if o.Snapshot != nil {
+		dropEmptyOfSnapshotConfig(&(*o.Snapshot))
+	}
+	if o.Status == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Status")
+	}
+	if o.TimeSeries != nil {
+		dropEmptyOfTimeSeriesConfig(&(*o.TimeSeries))
+	}
+	if o.WarehouseId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WarehouseId")
+	}
+}
+
+func dropEmptyOfDataProfilingCustomMetric(o *dataquality.DataProfilingCustomMetric) {
+}
+
+func dropEmptyOfInferenceLogConfig(o *dataquality.InferenceLogConfig) {
+	if o.LabelColumn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "LabelColumn")
+	}
+}
+
+func dropEmptyOfNotificationDestination(o *dataquality.NotificationDestination) {
+}
+
+func dropEmptyOfNotificationSettings(o *dataquality.NotificationSettings) {
+	if o.OnFailure != nil {
+		dropEmptyOfNotificationDestination(&(*o.OnFailure))
+	}
+	if o.OnUnhealthyTable != nil {
+		dropEmptyOfNotificationDestination(&(*o.OnUnhealthyTable))
+	}
+}
+
+func dropEmptyOfSnapshotConfig(o *dataquality.SnapshotConfig) {
+}
+
+func dropEmptyOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig) {
+}
+
+func dropEmptyOfDuration(o *duration.Duration) {
+}
+
+func dropEmptyOfLocations(o *dynloc.Locations) {
+}
+
+func dropEmptyOfReferences(o *dynref.References) {
+}
+
+func dropEmptyOfGenieAgentBenchmarkAnswer(o *genieagents.GenieAgentBenchmarkAnswer) {
+}
+
+func dropEmptyOfGenieAgentBenchmarkQuestion(o *genieagents.GenieAgentBenchmarkQuestion) {
+	for i0 := range o.Answer {
+		dropEmptyOfGenieAgentBenchmarkAnswer(&o.Answer[i0])
+	}
+	if o.EvaluationNote == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EvaluationNote")
+	}
+}
+
+func dropEmptyOfGenieAgentBenchmarks(o *genieagents.GenieAgentBenchmarks) {
+	for i0 := range o.Questions {
+		dropEmptyOfGenieAgentBenchmarkQuestion(&o.Questions[i0])
+	}
+}
+
+func dropEmptyOfGenieAgentColumnConfig(o *genieagents.GenieAgentColumnConfig) {
+	if o.Description == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Description")
+	}
+	if o.DisplayName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DisplayName")
+	}
+}
+
+func dropEmptyOfGenieAgentConfig(o *genieagents.GenieAgentConfig) {
+	for i0 := range o.SampleQuestions {
+		dropEmptyOfGenieAgentSampleQuestion(&o.SampleQuestions[i0])
+	}
+}
+
+func dropEmptyOfGenieAgentDefinition(o *genieagents.GenieAgentDefinition) {
+	if o.Benchmarks != nil {
+		dropEmptyOfGenieAgentBenchmarks(&(*o.Benchmarks))
+	}
+	if o.Config != nil {
+		dropEmptyOfGenieAgentConfig(&(*o.Config))
+	}
+	if o.Instructions != nil {
+		dropEmptyOfGenieAgentInstructions(&(*o.Instructions))
+	}
+	if o.Resources != nil {
+		dropEmptyOfGenieAgentResources(&(*o.Resources))
+	}
+}
+
+func dropEmptyOfGenieAgentExampleQuestionSql(o *genieagents.GenieAgentExampleQuestionSql) {
+	for i0 := range o.Parameters {
+		dropEmptyOfGenieAgentSqlParameter(&o.Parameters[i0])
+	}
+	if o.UsageGuidance == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UsageGuidance")
+	}
+}
+
+func dropEmptyOfGenieAgentInstructions(o *genieagents.GenieAgentInstructions) {
+	for i0 := range o.ExampleQuestionSqls {
+		dropEmptyOfGenieAgentExampleQuestionSql(&o.ExampleQuestionSqls[i0])
+	}
+	for i0 := range o.JoinSpecs {
+		dropEmptyOfGenieAgentJoinSpec(&o.JoinSpecs[i0])
+	}
+	if o.SqlSnippets != nil {
+		dropEmptyOfGenieAgentSqlSnippets(&(*o.SqlSnippets))
+	}
+	if o.TextInstruction != nil {
+		dropEmptyOfGenieAgentTextInstruction(&(*o.TextInstruction))
+	}
+}
+
+func dropEmptyOfGenieAgentJoinSource(o *genieagents.GenieAgentJoinSource) {
+	if o.Alias == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Alias")
+	}
+}
+
+func dropEmptyOfGenieAgentJoinSpec(o *genieagents.GenieAgentJoinSpec) {
+	if o.Comment == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Comment")
+	}
+	if o.Instruction == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Instruction")
+	}
+	dropEmptyOfGenieAgentJoinSource(&o.Left)
+	if o.RelationshipType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "RelationshipType")
+	}
+	dropEmptyOfGenieAgentJoinSource(&o.Right)
+}
+
+func dropEmptyOfGenieAgentMcpConnection(o *genieagents.GenieAgentMcpConnection) {
+}
+
+func dropEmptyOfGenieAgentResources(o *genieagents.GenieAgentResources) {
+	for i0 := range o.McpConnections {
+		dropEmptyOfGenieAgentMcpConnection(&o.McpConnections[i0])
+	}
+	for i0 := range o.SqlFunctions {
+		dropEmptyOfGenieAgentSqlFunction(&o.SqlFunctions[i0])
+	}
+	for i0 := range o.Tables {
+		dropEmptyOfGenieAgentTable(&o.Tables[i0])
+	}
+	for i0 := range o.Volumes {
+		dropEmptyOfGenieAgentVolume(&o.Volumes[i0])
+	}
+}
+
+func dropEmptyOfGenieAgentSampleQuestion(o *genieagents.GenieAgentSampleQuestion) {
+}
+
+func dropEmptyOfGenieAgentSqlExpression(o *genieagents.GenieAgentSqlExpression) {
+	if o.Alias == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Alias")
+	}
+	if o.DisplayName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DisplayName")
+	}
+	if o.Instruction == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Instruction")
+	}
+}
+
+func dropEmptyOfGenieAgentSqlFilter(o *genieagents.GenieAgentSqlFilter) {
+	if o.DisplayName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DisplayName")
+	}
+	if o.Instruction == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Instruction")
+	}
+}
+
+func dropEmptyOfGenieAgentSqlFunction(o *genieagents.GenieAgentSqlFunction) {
+}
+
+func dropEmptyOfGenieAgentSqlMeasure(o *genieagents.GenieAgentSqlMeasure) {
+	if o.Alias == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Alias")
+	}
+	if o.DisplayName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DisplayName")
+	}
+	if o.Instruction == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Instruction")
+	}
+}
+
+func dropEmptyOfGenieAgentSqlParameter(o *genieagents.GenieAgentSqlParameter) {
+	if o.DefaultValue != nil {
+		dropEmptyOfGenieAgentSqlParameterDefaultValue(&(*o.DefaultValue))
+	}
+	if o.Description == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Description")
+	}
+	if o.TypeHint == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TypeHint")
+	}
+}
+
+func dropEmptyOfGenieAgentSqlParameterDefaultRange(o *genieagents.GenieAgentSqlParameterDefaultRange) {
+	if o.Max == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Max")
+	}
+	if o.Min == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Min")
+	}
+}
+
+func dropEmptyOfGenieAgentSqlParameterDefaultValue(o *genieagents.GenieAgentSqlParameterDefaultValue) {
+	if o.ValueRange != nil {
+		dropEmptyOfGenieAgentSqlParameterDefaultRange(&(*o.ValueRange))
+	}
+}
+
+func dropEmptyOfGenieAgentSqlSnippets(o *genieagents.GenieAgentSqlSnippets) {
+	for i0 := range o.Expressions {
+		dropEmptyOfGenieAgentSqlExpression(&o.Expressions[i0])
+	}
+	for i0 := range o.Filters {
+		dropEmptyOfGenieAgentSqlFilter(&o.Filters[i0])
+	}
+	for i0 := range o.Measures {
+		dropEmptyOfGenieAgentSqlMeasure(&o.Measures[i0])
+	}
+}
+
+func dropEmptyOfGenieAgentTable(o *genieagents.GenieAgentTable) {
+	for i0 := range o.ColumnConfigs {
+		dropEmptyOfGenieAgentColumnConfig(&o.ColumnConfigs[i0])
+	}
+	if o.Description == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Description")
+	}
+}
+
+func dropEmptyOfGenieAgentTextInstruction(o *genieagents.GenieAgentTextInstruction) {
+}
+
+func dropEmptyOfGenieAgentVolume(o *genieagents.GenieAgentVolume) {
+	if o.Description == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Description")
+	}
+}
+
+func dropEmptyOfComplexValue(o *iam.ComplexValue) {
+	if o.Display == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Display")
+	}
+	if o.Ref == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Ref")
+	}
+	if o.Type == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Type")
+	}
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+}
+
+func dropEmptyOfName(o *iam.Name) {
+	if o.FamilyName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "FamilyName")
+	}
+	if o.GivenName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GivenName")
+	}
+}
+
+func dropEmptyOfAiClassifyFunction(o *jobs.AiClassifyFunction) {
+	if o.InlineLabels != nil {
+		dropEmptyOfAiClassifyFunctionInlineLabels(&(*o.InlineLabels))
+	}
+	if o.Instructions == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Instructions")
+	}
+}
+
+func dropEmptyOfAiClassifyFunctionInlineLabels(o *jobs.AiClassifyFunctionInlineLabels) {
+	for i0 := range o.Labels {
+		dropEmptyOfAiClassifyFunctionLabel(&o.Labels[i0])
+	}
+}
+
+func dropEmptyOfAiClassifyFunctionLabel(o *jobs.AiClassifyFunctionLabel) {
+	if o.Description == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Description")
+	}
+}
+
+func dropEmptyOfAiExtractFunction(o *jobs.AiExtractFunction) {
+	if o.Instructions == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Instructions")
+	}
+	if o.Mode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Mode")
+	}
+	if o.Schema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Schema")
+	}
+}
+
+func dropEmptyOfAiFunctionTask(o *jobs.AiFunctionTask) {
+	if o.AiClassify != nil {
+		dropEmptyOfAiClassifyFunction(&(*o.AiClassify))
+	}
+	if o.AiExtract != nil {
+		dropEmptyOfAiExtractFunction(&(*o.AiExtract))
+	}
+	if o.AiParseDocument != nil {
+		dropEmptyOfAiParseDocumentFunction(&(*o.AiParseDocument))
+	}
+	if o.DeltaTable != nil {
+		dropEmptyOfDeltaTableSource(&(*o.DeltaTable))
+	}
+	dropEmptyOfQualifiedName(&o.Output)
+	if o.Volume != nil {
+		dropEmptyOfVolumeSource(&(*o.Volume))
+	}
+}
+
+func dropEmptyOfAiParseDocumentFunction(o *jobs.AiParseDocumentFunction) {
+	if o.ImageOutputPath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ImageOutputPath")
+	}
+	if o.PageRange == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PageRange")
+	}
+}
+
+func dropEmptyOfAiRuntimeTask(o *jobs.AiRuntimeTask) {
+	if o.CodeSourcePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CodeSourcePath")
+	}
+	for i0 := range o.Deployments {
+		dropEmptyOfDeploymentSpec(&o.Deployments[i0])
+	}
+	if o.DockerImageUrl == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DockerImageUrl")
+	}
+	if o.MlflowArtifactLocation == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MlflowArtifactLocation")
+	}
+	if o.MlflowExperimentDirectory == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MlflowExperimentDirectory")
+	}
+	if o.MlflowRun == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MlflowRun")
+	}
+	if o.PriorityClass == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PriorityClass")
+	}
+	if o.UnityCatalogImagePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UnityCatalogImagePath")
+	}
+}
+
+func dropEmptyOfAlertTask(o *jobs.AlertTask) {
+	if o.AlertId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AlertId")
+	}
+	for i0 := range o.Subscribers {
+		dropEmptyOfAlertTaskSubscriber(&o.Subscribers[i0])
+	}
+	if o.WarehouseId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WarehouseId")
+	}
+	if o.WorkspacePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WorkspacePath")
+	}
+}
+
+func dropEmptyOfAlertTaskSubscriber(o *jobs.AlertTaskSubscriber) {
+	if o.DestinationId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DestinationId")
+	}
+	if o.UserName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UserName")
+	}
+}
+
+func dropEmptyOfCleanRoomsNotebookTask(o *jobs.CleanRoomsNotebookTask) {
+	if o.Etag == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Etag")
+	}
+}
+
+func dropEmptyOfCompute(o *jobs.Compute) {
+}
+
+func dropEmptyOfComputeConfig(o *jobs.ComputeConfig) {
+	if o.GpuNodePoolId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GpuNodePoolId")
+	}
+	if o.GpuType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GpuType")
+	}
+}
+
+func dropEmptyOfComputeSpec(o *jobs.ComputeSpec) {
+	if o.AcceleratorPoolId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AcceleratorPoolId")
+	}
+	if o.ProvisionedCapacityId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ProvisionedCapacityId")
+	}
+}
+
+func dropEmptyOfConditionTask(o *jobs.ConditionTask) {
+}
+
+func dropEmptyOfContinuous(o *jobs.Continuous) {
+	if o.MaintenanceWindow != nil {
+		dropEmptyOfMaintenanceWindow(&(*o.MaintenanceWindow))
+	}
+}
+
+func dropEmptyOfContinuousTriggerConfiguration(o *jobs.ContinuousTriggerConfiguration) {
+	if o.MaintenanceWindow != nil {
+		dropEmptyOfMaintenanceWindow(&(*o.MaintenanceWindow))
+	}
+}
+
+func dropEmptyOfjobs_CronSchedule(o *jobs.CronSchedule) {
+	if o.SqlCondition != nil {
+		dropEmptyOfSqlConditionConfiguration(&(*o.SqlCondition))
+	}
+}
+
+func dropEmptyOfCronTriggerConfiguration(o *jobs.CronTriggerConfiguration) {
+}
+
+func dropEmptyOfDashboardTask(o *jobs.DashboardTask) {
+	if o.DashboardId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DashboardId")
+	}
+	if o.Subscription != nil {
+		dropEmptyOfSubscription(&(*o.Subscription))
+	}
+	if o.WarehouseId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WarehouseId")
+	}
+}
+
+func dropEmptyOfDbtCloudTask(o *jobs.DbtCloudTask) {
+	if o.ConnectionResourceName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ConnectionResourceName")
+	}
+}
+
+func dropEmptyOfDbtPlatformTask(o *jobs.DbtPlatformTask) {
+	if o.ConnectionResourceName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ConnectionResourceName")
+	}
+	if o.DbtPlatformJobId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DbtPlatformJobId")
+	}
+}
+
+func dropEmptyOfDbtTask(o *jobs.DbtTask) {
+	if o.Catalog == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Catalog")
+	}
+	if o.ProfilesDirectory == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ProfilesDirectory")
+	}
+	if o.ProjectDirectory == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ProjectDirectory")
+	}
+	if o.Schema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Schema")
+	}
+	if o.Source == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Source")
+	}
+	if o.WarehouseId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WarehouseId")
+	}
+}
+
+func dropEmptyOfDeltaTableSource(o *jobs.DeltaTableSource) {
+}
+
+func dropEmptyOfDeploymentSpec(o *jobs.DeploymentSpec) {
+	if o.CommandPath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CommandPath")
+	}
+	dropEmptyOfComputeSpec(&o.Compute)
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+}
+
+func dropEmptyOfFileArrivalTriggerConfiguration(o *jobs.FileArrivalTriggerConfiguration) {
+}
+
+func dropEmptyOfForEachTask(o *jobs.ForEachTask) {
+	dropEmptyOfTask(&o.Task)
+}
+
+func dropEmptyOfGenAiComputeTask(o *jobs.GenAiComputeTask) {
+	if o.Command == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Command")
+	}
+	if o.Compute != nil {
+		dropEmptyOfComputeConfig(&(*o.Compute))
+	}
+	if o.MlflowExperimentName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MlflowExperimentName")
+	}
+	if o.Source == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Source")
+	}
+	if o.TrainingScriptPath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TrainingScriptPath")
+	}
+	if o.YamlParameters == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "YamlParameters")
+	}
+	if o.YamlParametersFilePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "YamlParametersFilePath")
+	}
+}
+
+func dropEmptyOfGitSnapshot(o *jobs.GitSnapshot) {
+	if o.UsedCommit == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UsedCommit")
+	}
+}
+
+func dropEmptyOfjobs_GitSource(o *jobs.GitSource) {
+	if o.GitBranch == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GitBranch")
+	}
+	if o.GitCommit == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GitCommit")
+	}
+	if o.GitSnapshot != nil {
+		dropEmptyOfGitSnapshot(&(*o.GitSnapshot))
+	}
+	if o.GitTag == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GitTag")
+	}
+	if o.JobSource != nil {
+		dropEmptyOfJobSource(&(*o.JobSource))
+	}
+	if o.SparseCheckout != nil {
+		dropEmptyOfSparseCheckout(&(*o.SparseCheckout))
+	}
+}
+
+func dropEmptyOfJobCluster(o *jobs.JobCluster) {
+	if o.NewCluster != nil {
+		dropEmptyOfClusterSpec(&(*o.NewCluster))
+	}
+	if o.ServerlessCompute != nil {
+		dropEmptyOfJobClusterServerlessCompute(&(*o.ServerlessCompute))
+	}
+	if o.ServerlessComputeId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ServerlessComputeId")
+	}
+}
+
+func dropEmptyOfJobClusterServerlessCompute(o *jobs.JobClusterServerlessCompute) {
+	if o.PolicyId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PolicyId")
+	}
+}
+
+func dropEmptyOfJobCompletionTriggerConfiguration(o *jobs.JobCompletionTriggerConfiguration) {
+	for i0 := range o.Jobs {
+		dropEmptyOfJobCompletionTriggerConfigurationMonitoredJob(&o.Jobs[i0])
+	}
+}
+
+func dropEmptyOfJobCompletionTriggerConfigurationMonitoredJob(o *jobs.JobCompletionTriggerConfigurationMonitoredJob) {
+	if o.JobId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "JobId")
+	}
+}
+
+func dropEmptyOfJobDeployment(o *jobs.JobDeployment) {
+	if o.DeploymentId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DeploymentId")
+	}
+	if o.MetadataFilePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MetadataFilePath")
+	}
+	if o.VersionId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "VersionId")
+	}
+}
+
+func dropEmptyOfJobEmailNotifications(o *jobs.JobEmailNotifications) {
+}
+
+func dropEmptyOfJobEnvironment(o *jobs.JobEnvironment) {
+	if o.Spec != nil {
+		dropEmptyOfEnvironment(&(*o.Spec))
+	}
+}
+
+func dropEmptyOfJobEnvironmentVariables(o *jobs.JobEnvironmentVariables) {
+	if o.Spec != nil {
+		dropEmptyOfJobEnvironmentVariablesSpec(&(*o.Spec))
+	}
+}
+
+func dropEmptyOfJobEnvironmentVariablesSpec(o *jobs.JobEnvironmentVariablesSpec) {
+}
+
+func dropEmptyOfJobNotificationSettings(o *jobs.JobNotificationSettings) {
+}
+
+func dropEmptyOfJobParameterDefinition(o *jobs.JobParameterDefinition) {
+}
+
+func dropEmptyOfJobRunAs(o *jobs.JobRunAs) {
+	if o.GroupName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GroupName")
+	}
+	if o.ServicePrincipalName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ServicePrincipalName")
+	}
+	if o.UserName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UserName")
+	}
+}
+
+func dropEmptyOfJobSource(o *jobs.JobSource) {
+}
+
+func dropEmptyOfJobsHealthRule(o *jobs.JobsHealthRule) {
+}
+
+func dropEmptyOfJobsHealthRules(o *jobs.JobsHealthRules) {
+	for i0 := range o.Rules {
+		dropEmptyOfJobsHealthRule(&o.Rules[i0])
+	}
+}
+
+func dropEmptyOfMaintenanceWindow(o *jobs.MaintenanceWindow) {
+}
+
+func dropEmptyOfModelTriggerConfiguration(o *jobs.ModelTriggerConfiguration) {
+	if o.SecurableName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SecurableName")
+	}
+}
+
+func dropEmptyOfNotebookTask(o *jobs.NotebookTask) {
+	if o.Source == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Source")
+	}
+	if o.WarehouseId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WarehouseId")
+	}
+}
+
+func dropEmptyOfPeriodicTriggerConfiguration(o *jobs.PeriodicTriggerConfiguration) {
+}
+
+func dropEmptyOfPipelineParams(o *jobs.PipelineParams) {
+}
+
+func dropEmptyOfPipelineTask(o *jobs.PipelineTask) {
+}
+
+func dropEmptyOfPowerBiModel(o *jobs.PowerBiModel) {
+	if o.AuthenticationMethod == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AuthenticationMethod")
+	}
+	if o.ModelName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ModelName")
+	}
+	if o.StorageMode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StorageMode")
+	}
+	if o.WorkspaceName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WorkspaceName")
+	}
+}
+
+func dropEmptyOfPowerBiTable(o *jobs.PowerBiTable) {
+	if o.Catalog == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Catalog")
+	}
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+	if o.Schema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Schema")
+	}
+	if o.StorageMode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StorageMode")
+	}
+}
+
+func dropEmptyOfPowerBiTask(o *jobs.PowerBiTask) {
+	if o.ConnectionResourceName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ConnectionResourceName")
+	}
+	if o.PowerBiModel != nil {
+		dropEmptyOfPowerBiModel(&(*o.PowerBiModel))
+	}
+	for i0 := range o.Tables {
+		dropEmptyOfPowerBiTable(&o.Tables[i0])
+	}
+	if o.WarehouseId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WarehouseId")
+	}
+}
+
+func dropEmptyOfPythonOperatorTask(o *jobs.PythonOperatorTask) {
+	if o.Main == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Main")
+	}
+	for i0 := range o.Parameters {
+		dropEmptyOfPythonOperatorTaskParameter(&o.Parameters[i0])
+	}
+}
+
+func dropEmptyOfPythonOperatorTaskParameter(o *jobs.PythonOperatorTaskParameter) {
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+}
+
+func dropEmptyOfPythonWheelTask(o *jobs.PythonWheelTask) {
+}
+
+func dropEmptyOfQualifiedName(o *jobs.QualifiedName) {
+	if o.Catalog == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Catalog")
+	}
+	if o.Schema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Schema")
+	}
+	if o.Table == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Table")
+	}
+}
+
+func dropEmptyOfQueueSettings(o *jobs.QueueSettings) {
+}
+
+func dropEmptyOfRunJobTask(o *jobs.RunJobTask) {
+	if o.PipelineParams != nil {
+		dropEmptyOfPipelineParams(&(*o.PipelineParams))
+	}
+}
+
+func dropEmptyOfSparkJarTask(o *jobs.SparkJarTask) {
+	if o.JarUri == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "JarUri")
+	}
+	if o.MainClassName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MainClassName")
+	}
+}
+
+func dropEmptyOfSparkPythonTask(o *jobs.SparkPythonTask) {
+}
+
+func dropEmptyOfSparkSubmitTask(o *jobs.SparkSubmitTask) {
+}
+
+func dropEmptyOfSparseCheckout(o *jobs.SparseCheckout) {
+}
+
+func dropEmptyOfSqlConditionConfiguration(o *jobs.SqlConditionConfiguration) {
+	if o.File != nil {
+		dropEmptyOfSqlConditionFile(&(*o.File))
+	}
+	if o.SqlQueryId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SqlQueryId")
+	}
+	if o.TriggerMode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TriggerMode")
+	}
+}
+
+func dropEmptyOfSqlConditionFile(o *jobs.SqlConditionFile) {
+}
+
+func dropEmptyOfSqlTask(o *jobs.SqlTask) {
+	if o.Alert != nil {
+		dropEmptyOfSqlTaskAlert(&(*o.Alert))
+	}
+	if o.Dashboard != nil {
+		dropEmptyOfSqlTaskDashboard(&(*o.Dashboard))
+	}
+	if o.File != nil {
+		dropEmptyOfSqlTaskFile(&(*o.File))
+	}
+	if o.Query != nil {
+		dropEmptyOfSqlTaskQuery(&(*o.Query))
+	}
+}
+
+func dropEmptyOfSqlTaskAlert(o *jobs.SqlTaskAlert) {
+	for i0 := range o.Subscriptions {
+		dropEmptyOfSqlTaskSubscription(&o.Subscriptions[i0])
+	}
+}
+
+func dropEmptyOfSqlTaskDashboard(o *jobs.SqlTaskDashboard) {
+	if o.CustomSubject == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CustomSubject")
+	}
+	for i0 := range o.Subscriptions {
+		dropEmptyOfSqlTaskSubscription(&o.Subscriptions[i0])
+	}
+}
+
+func dropEmptyOfSqlTaskFile(o *jobs.SqlTaskFile) {
+}
+
+func dropEmptyOfSqlTaskQuery(o *jobs.SqlTaskQuery) {
+}
+
+func dropEmptyOfSqlTaskSubscription(o *jobs.SqlTaskSubscription) {
+	if o.DestinationId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DestinationId")
+	}
+	if o.UserName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UserName")
+	}
+}
+
+func dropEmptyOfSubscription(o *jobs.Subscription) {
+	if o.Attachment != nil {
+		dropEmptyOfSubscriptionAttachment(&(*o.Attachment))
+	}
+	if o.CustomSubject == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CustomSubject")
+	}
+	for i0 := range o.Subscribers {
+		dropEmptyOfSubscriptionSubscriber(&o.Subscribers[i0])
+	}
+}
+
+func dropEmptyOfSubscriptionAttachment(o *jobs.SubscriptionAttachment) {
+	if o.DataAttachment != nil {
+		dropEmptyOfSubscriptionAttachmentDataAttachment(&(*o.DataAttachment))
+	}
+	if o.PageAttachment != nil {
+		dropEmptyOfSubscriptionAttachmentPageAttachment(&(*o.PageAttachment))
+	}
+}
+
+func dropEmptyOfSubscriptionAttachmentDataAttachment(o *jobs.SubscriptionAttachmentDataAttachment) {
+	for i0 := range o.Widgets {
+		dropEmptyOfSubscriptionAttachmentDataAttachmentWidget(&o.Widgets[i0])
+	}
+}
+
+func dropEmptyOfSubscriptionAttachmentDataAttachmentWidget(o *jobs.SubscriptionAttachmentDataAttachmentWidget) {
+}
+
+func dropEmptyOfSubscriptionAttachmentPageAttachment(o *jobs.SubscriptionAttachmentPageAttachment) {
+}
+
+func dropEmptyOfSubscriptionSubscriber(o *jobs.SubscriptionSubscriber) {
+	if o.DestinationId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DestinationId")
+	}
+	if o.UserName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UserName")
+	}
+}
+
+func dropEmptyOfTableUpdateTriggerConfiguration(o *jobs.TableUpdateTriggerConfiguration) {
+	if o.Condition == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Condition")
+	}
+}
+
+func dropEmptyOfTask(o *jobs.Task) {
+	if o.AiFunctionTask != nil {
+		dropEmptyOfAiFunctionTask(&(*o.AiFunctionTask))
+	}
+	if o.AiRuntimeTask != nil {
+		dropEmptyOfAiRuntimeTask(&(*o.AiRuntimeTask))
+	}
+	if o.AlertTask != nil {
+		dropEmptyOfAlertTask(&(*o.AlertTask))
+	}
+	if o.CleanRoomsNotebookTask != nil {
+		dropEmptyOfCleanRoomsNotebookTask(&(*o.CleanRoomsNotebookTask))
+	}
+	if o.Compute != nil {
+		dropEmptyOfCompute(&(*o.Compute))
+	}
+	if o.ConditionTask != nil {
+		dropEmptyOfConditionTask(&(*o.ConditionTask))
+	}
+	if o.DashboardTask != nil {
+		dropEmptyOfDashboardTask(&(*o.DashboardTask))
+	}
+	if o.DbtCloudTask != nil {
+		dropEmptyOfDbtCloudTask(&(*o.DbtCloudTask))
+	}
+	if o.DbtPlatformTask != nil {
+		dropEmptyOfDbtPlatformTask(&(*o.DbtPlatformTask))
+	}
+	if o.DbtTask != nil {
+		dropEmptyOfDbtTask(&(*o.DbtTask))
+	}
+	for i0 := range o.DependsOn {
+		dropEmptyOfTaskDependency(&o.DependsOn[i0])
+	}
+	if o.Description == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Description")
+	}
+	if o.EmailNotifications != nil {
+		dropEmptyOfTaskEmailNotifications(&(*o.EmailNotifications))
+	}
+	if o.EnvironmentKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EnvironmentKey")
+	}
+	if o.EnvironmentVariablesKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EnvironmentVariablesKey")
+	}
+	if o.ExistingClusterId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ExistingClusterId")
+	}
+	if o.ForEachTask != nil {
+		dropEmptyOfForEachTask(&(*o.ForEachTask))
+	}
+	if o.GenAiComputeTask != nil {
+		dropEmptyOfGenAiComputeTask(&(*o.GenAiComputeTask))
+	}
+	if o.Health != nil {
+		dropEmptyOfJobsHealthRules(&(*o.Health))
+	}
+	if o.JobClusterKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "JobClusterKey")
+	}
+	for i0 := range o.Libraries {
+		dropEmptyOfLibrary(&o.Libraries[i0])
+	}
+	if o.NewCluster != nil {
+		dropEmptyOfClusterSpec(&(*o.NewCluster))
+	}
+	if o.NotebookTask != nil {
+		dropEmptyOfNotebookTask(&(*o.NotebookTask))
+	}
+	if o.NotificationSettings != nil {
+		dropEmptyOfTaskNotificationSettings(&(*o.NotificationSettings))
+	}
+	if o.PipelineTask != nil {
+		dropEmptyOfPipelineTask(&(*o.PipelineTask))
+	}
+	if o.PowerBiTask != nil {
+		dropEmptyOfPowerBiTask(&(*o.PowerBiTask))
+	}
+	if o.PythonOperatorTask != nil {
+		dropEmptyOfPythonOperatorTask(&(*o.PythonOperatorTask))
+	}
+	if o.PythonWheelTask != nil {
+		dropEmptyOfPythonWheelTask(&(*o.PythonWheelTask))
+	}
+	if o.RunIf == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "RunIf")
+	}
+	if o.RunJobTask != nil {
+		dropEmptyOfRunJobTask(&(*o.RunJobTask))
+	}
+	if o.SparkJarTask != nil {
+		dropEmptyOfSparkJarTask(&(*o.SparkJarTask))
+	}
+	if o.SparkPythonTask != nil {
+		dropEmptyOfSparkPythonTask(&(*o.SparkPythonTask))
+	}
+	if o.SparkSubmitTask != nil {
+		dropEmptyOfSparkSubmitTask(&(*o.SparkSubmitTask))
+	}
+	if o.SqlTask != nil {
+		dropEmptyOfSqlTask(&(*o.SqlTask))
+	}
+	if o.WebhookNotifications != nil {
+		dropEmptyOfWebhookNotifications(&(*o.WebhookNotifications))
+	}
+}
+
+func dropEmptyOfTaskDependency(o *jobs.TaskDependency) {
+	if o.Outcome == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Outcome")
+	}
+}
+
+func dropEmptyOfTaskEmailNotifications(o *jobs.TaskEmailNotifications) {
+}
+
+func dropEmptyOfTaskNotificationSettings(o *jobs.TaskNotificationSettings) {
+}
+
+func dropEmptyOfTriggerConfiguration(o *jobs.TriggerConfiguration) {
+	if o.Continuous != nil {
+		dropEmptyOfContinuousTriggerConfiguration(&(*o.Continuous))
+	}
+	if o.FileArrival != nil {
+		dropEmptyOfFileArrivalTriggerConfiguration(&(*o.FileArrival))
+	}
+	if o.JobCompletion != nil {
+		dropEmptyOfJobCompletionTriggerConfiguration(&(*o.JobCompletion))
+	}
+	if o.Model != nil {
+		dropEmptyOfModelTriggerConfiguration(&(*o.Model))
+	}
+	if o.Overrides != nil {
+		dropEmptyOfTriggerConfigurationOverrides(&(*o.Overrides))
+	}
+	if o.Periodic != nil {
+		dropEmptyOfPeriodicTriggerConfiguration(&(*o.Periodic))
+	}
+	if o.Schedule != nil {
+		dropEmptyOfCronTriggerConfiguration(&(*o.Schedule))
+	}
+	if o.SqlCondition != nil {
+		dropEmptyOfSqlConditionConfiguration(&(*o.SqlCondition))
+	}
+	if o.TableUpdate != nil {
+		dropEmptyOfTableUpdateTriggerConfiguration(&(*o.TableUpdate))
+	}
+}
+
+func dropEmptyOfTriggerConfigurationOverrides(o *jobs.TriggerConfigurationOverrides) {
+}
+
+func dropEmptyOfTriggerSettings(o *jobs.TriggerSettings) {
+	if o.FileArrival != nil {
+		dropEmptyOfFileArrivalTriggerConfiguration(&(*o.FileArrival))
+	}
+	if o.JobCompletion != nil {
+		dropEmptyOfJobCompletionTriggerConfiguration(&(*o.JobCompletion))
+	}
+	if o.Model != nil {
+		dropEmptyOfModelTriggerConfiguration(&(*o.Model))
+	}
+	if o.Periodic != nil {
+		dropEmptyOfPeriodicTriggerConfiguration(&(*o.Periodic))
+	}
+	if o.SqlCondition != nil {
+		dropEmptyOfSqlConditionConfiguration(&(*o.SqlCondition))
+	}
+	if o.TableUpdate != nil {
+		dropEmptyOfTableUpdateTriggerConfiguration(&(*o.TableUpdate))
+	}
+}
+
+func dropEmptyOfVolumeSource(o *jobs.VolumeSource) {
+}
+
+func dropEmptyOfWebhook(o *jobs.Webhook) {
+}
+
+func dropEmptyOfWebhookNotifications(o *jobs.WebhookNotifications) {
+	for i0 := range o.OnDurationWarningThresholdExceeded {
+		dropEmptyOfWebhook(&o.OnDurationWarningThresholdExceeded[i0])
+	}
+	for i0 := range o.OnFailure {
+		dropEmptyOfWebhook(&o.OnFailure[i0])
+	}
+	for i0 := range o.OnMaintenanceComplete {
+		dropEmptyOfWebhook(&o.OnMaintenanceComplete[i0])
+	}
+	for i0 := range o.OnMaintenanceStart {
+		dropEmptyOfWebhook(&o.OnMaintenanceStart[i0])
+	}
+	for i0 := range o.OnStart {
+		dropEmptyOfWebhook(&o.OnStart[i0])
+	}
+	for i0 := range o.OnStreamingBacklogExceeded {
+		dropEmptyOfWebhook(&o.OnStreamingBacklogExceeded[i0])
+	}
+	for i0 := range o.OnSuccess {
+		dropEmptyOfWebhook(&o.OnSuccess[i0])
+	}
+}
+
+func dropEmptyOfAggregationFunction(o *ml.AggregationFunction) {
+	if o.ApproxCountDistinct != nil {
+		dropEmptyOfApproxCountDistinctFunction(&(*o.ApproxCountDistinct))
+	}
+	if o.ApproxPercentile != nil {
+		dropEmptyOfApproxPercentileFunction(&(*o.ApproxPercentile))
+	}
+	if o.Avg != nil {
+		dropEmptyOfAvgFunction(&(*o.Avg))
+	}
+	if o.CountFunction != nil {
+		dropEmptyOfCountFunction(&(*o.CountFunction))
+	}
+	if o.First != nil {
+		dropEmptyOfFirstFunction(&(*o.First))
+	}
+	if o.FirstDistinct != nil {
+		dropEmptyOfFirstDistinctFunction(&(*o.FirstDistinct))
+	}
+	if o.FirstN != nil {
+		dropEmptyOfFirstNFunction(&(*o.FirstN))
+	}
+	if o.Last != nil {
+		dropEmptyOfLastFunction(&(*o.Last))
+	}
+	if o.LastDistinct != nil {
+		dropEmptyOfLastDistinctFunction(&(*o.LastDistinct))
+	}
+	if o.LastN != nil {
+		dropEmptyOfLastNFunction(&(*o.LastN))
+	}
+	if o.Max != nil {
+		dropEmptyOfMaxFunction(&(*o.Max))
+	}
+	if o.Min != nil {
+		dropEmptyOfMinFunction(&(*o.Min))
+	}
+	if o.StddevPop != nil {
+		dropEmptyOfStddevPopFunction(&(*o.StddevPop))
+	}
+	if o.StddevSamp != nil {
+		dropEmptyOfStddevSampFunction(&(*o.StddevSamp))
+	}
+	if o.Sum != nil {
+		dropEmptyOfSumFunction(&(*o.Sum))
+	}
+	if o.TimeWindow != nil {
+		dropEmptyOfTimeWindow(&(*o.TimeWindow))
+	}
+	if o.VarPop != nil {
+		dropEmptyOfVarPopFunction(&(*o.VarPop))
+	}
+	if o.VarSamp != nil {
+		dropEmptyOfVarSampFunction(&(*o.VarSamp))
+	}
+}
+
+func dropEmptyOfApproxCountDistinctFunction(o *ml.ApproxCountDistinctFunction) {
+}
+
+func dropEmptyOfApproxPercentileFunction(o *ml.ApproxPercentileFunction) {
+}
+
+func dropEmptyOfAvgFunction(o *ml.AvgFunction) {
+}
+
+func dropEmptyOfColumnIdentifier(o *ml.ColumnIdentifier) {
+}
+
+func dropEmptyOfColumnSelection(o *ml.ColumnSelection) {
+}
+
+func dropEmptyOfContinuousWindow(o *ml.ContinuousWindow) {
+	if o.Offset == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Offset")
+	}
+}
+
+func dropEmptyOfCountFunction(o *ml.CountFunction) {
+}
+
+func dropEmptyOfml_CronSchedule(o *ml.CronSchedule) {
+	if o.CronExpression == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CronExpression")
+	}
+	if o.Mode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Mode")
+	}
+	if o.TimezoneId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TimezoneId")
+	}
+}
+
+func dropEmptyOfCustomUdf(o *ml.CustomUdf) {
+	for i0 := range o.InputBindings {
+		dropEmptyOfInputBinding(&o.InputBindings[i0])
+	}
+}
+
+func dropEmptyOfDataSource(o *ml.DataSource) {
+	if o.DeltaTableSource != nil {
+		dropEmptyOfml_DeltaTableSource(&(*o.DeltaTableSource))
+	}
+	if o.FeatureViewSource != nil {
+		dropEmptyOfFeatureViewSource(&(*o.FeatureViewSource))
+	}
+	if o.IcebergTableSource != nil {
+		dropEmptyOfIcebergTableSource(&(*o.IcebergTableSource))
+	}
+	if o.KafkaSource != nil {
+		dropEmptyOfKafkaSource(&(*o.KafkaSource))
+	}
+	if o.Lateness != nil {
+		dropEmptyOfSourceLateness(&(*o.Lateness))
+	}
+	if o.RequestSource != nil {
+		dropEmptyOfRequestSource(&(*o.RequestSource))
+	}
+	if o.SdpSource != nil {
+		dropEmptyOfSdpSource(&(*o.SdpSource))
+	}
+	if o.StreamSource != nil {
+		dropEmptyOfStreamSource(&(*o.StreamSource))
+	}
+}
+
+func dropEmptyOfDatePartition(o *ml.DatePartition) {
+	if o.SparkDatetimeFormat == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SparkDatetimeFormat")
+	}
+}
+
+func dropEmptyOfDeclarativeFeature(o *ml.DeclarativeFeature) {
+}
+
+func dropEmptyOfDefaultValue(o *ml.DefaultValue) {
+	if o.DefaultValue == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DefaultValue")
+	}
+}
+
+func dropEmptyOfml_DeltaTableSource(o *ml.DeltaTableSource) {
+	if o.DataframeSchema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DataframeSchema")
+	}
+	if o.DatePartition != nil {
+		dropEmptyOfDatePartition(&(*o.DatePartition))
+	}
+	if o.FilterCondition == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "FilterCondition")
+	}
+	if o.TimeseriesColumn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TimeseriesColumn")
+	}
+	if o.TransformationSql == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TransformationSql")
+	}
+}
+
+func dropEmptyOfEntityBinding(o *ml.EntityBinding) {
+	dropEmptyOfInputReference(&o.Input)
+}
+
+func dropEmptyOfEntityColumn(o *ml.EntityColumn) {
+}
+
+func dropEmptyOfExperimentTag(o *ml.ExperimentTag) {
+	if o.Key == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Key")
+	}
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+}
+
+func dropEmptyOfExperimentTraceLocation(o *ml.ExperimentTraceLocation) {
+	if o.UcTraceLocation != nil {
+		dropEmptyOfUcTraceLocation(&(*o.UcTraceLocation))
+	}
+}
+
+func dropEmptyOfExternalTrigger(o *ml.ExternalTrigger) {
+}
+
+func dropEmptyOfFeatureFunction(o *ml.FeatureFunction) {
+	for i0 := range o.InputBindings {
+		dropEmptyOfFeatureFunctionInputBinding(&o.InputBindings[i0])
+	}
+	if o.Output == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Output")
+	}
+}
+
+func dropEmptyOfFeatureFunctionInputBinding(o *ml.FeatureFunctionInputBinding) {
+}
+
+func dropEmptyOfFeatureLookup(o *ml.FeatureLookup) {
+	for i0 := range o.DefaultValues {
+		dropEmptyOfDefaultValue(&o.DefaultValues[i0])
+	}
+	if o.LookbackWindow != nil {
+		dropEmptyOfDuration(&(*o.LookbackWindow))
+	}
+	for i0 := range o.RenameOutputs {
+		dropEmptyOfRenameOutput(&o.RenameOutputs[i0])
+	}
+}
+
+func dropEmptyOfFeatureReference(o *ml.FeatureReference) {
+}
+
+func dropEmptyOfFeatureViewSource(o *ml.FeatureViewSource) {
+	for i0 := range o.FeatureReferences {
+		dropEmptyOfFeatureReference(&o.FeatureReferences[i0])
+	}
+}
+
+func dropEmptyOfFeatures(o *ml.Features) {
+	if o.DeclarativeFeature != nil {
+		dropEmptyOfDeclarativeFeature(&(*o.DeclarativeFeature))
+	}
+	if o.FeatureFunction != nil {
+		dropEmptyOfFeatureFunction(&(*o.FeatureFunction))
+	}
+	if o.FeatureLookup != nil {
+		dropEmptyOfFeatureLookup(&(*o.FeatureLookup))
+	}
+}
+
+func dropEmptyOfFieldDefinition(o *ml.FieldDefinition) {
+}
+
+func dropEmptyOfFirstDistinctFunction(o *ml.FirstDistinctFunction) {
+}
+
+func dropEmptyOfFirstFunction(o *ml.FirstFunction) {
+}
+
+func dropEmptyOfFirstNFunction(o *ml.FirstNFunction) {
+}
+
+func dropEmptyOfFlatSchema(o *ml.FlatSchema) {
+	for i0 := range o.Fields {
+		dropEmptyOfFieldDefinition(&o.Fields[i0])
+	}
+}
+
+func dropEmptyOfFunction(o *ml.Function) {
+	if o.AggregationFunction != nil {
+		dropEmptyOfAggregationFunction(&(*o.AggregationFunction))
+	}
+	if o.ColumnSelection != nil {
+		dropEmptyOfColumnSelection(&(*o.ColumnSelection))
+	}
+	if o.CustomUdf != nil {
+		dropEmptyOfCustomUdf(&(*o.CustomUdf))
+	}
+	for i0 := range o.ExtraParameters {
+		dropEmptyOfFunctionExtraParameter(&o.ExtraParameters[i0])
+	}
+	if o.Lookup != nil {
+		dropEmptyOfLookup(&(*o.Lookup))
+	}
+	if o.SecondaryKeys != nil {
+		dropEmptyOfSecondaryKeys(&(*o.SecondaryKeys))
+	}
+}
+
+func dropEmptyOfFunctionExtraParameter(o *ml.FunctionExtraParameter) {
+}
+
+func dropEmptyOfIcebergTableSource(o *ml.IcebergTableSource) {
+	if o.DataframeSchema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DataframeSchema")
+	}
+	if o.DatePartition != nil {
+		dropEmptyOfDatePartition(&(*o.DatePartition))
+	}
+	if o.FilterCondition == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "FilterCondition")
+	}
+	if o.TransformationSql == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TransformationSql")
+	}
+}
+
+func dropEmptyOfInputBinding(o *ml.InputBinding) {
+}
+
+func dropEmptyOfInputReference(o *ml.InputReference) {
+	if o.Feature != nil {
+		dropEmptyOfFeatureReference(&(*o.Feature))
+	}
+}
+
+func dropEmptyOfJobContext(o *ml.JobContext) {
+}
+
+func dropEmptyOfKafkaSource(o *ml.KafkaSource) {
+	for i0 := range o.EntityColumnIdentifiers {
+		dropEmptyOfColumnIdentifier(&o.EntityColumnIdentifiers[i0])
+	}
+	if o.FilterCondition == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "FilterCondition")
+	}
+	if o.TimeseriesColumnIdentifier != nil {
+		dropEmptyOfColumnIdentifier(&(*o.TimeseriesColumnIdentifier))
+	}
+}
+
+func dropEmptyOfLastDistinctFunction(o *ml.LastDistinctFunction) {
+}
+
+func dropEmptyOfLastFunction(o *ml.LastFunction) {
+}
+
+func dropEmptyOfLastNFunction(o *ml.LastNFunction) {
+}
+
+func dropEmptyOfLineageContext(o *ml.LineageContext) {
+	if o.JobContext != nil {
+		dropEmptyOfJobContext(&(*o.JobContext))
+	}
+}
+
+func dropEmptyOfLookup(o *ml.Lookup) {
+	for i0 := range o.Entities {
+		dropEmptyOfEntityBinding(&o.Entities[i0])
+	}
+	dropEmptyOfFeatureReference(&o.Feature)
+}
+
+func dropEmptyOfMaterializationDurationWarningNotification(o *ml.MaterializationDurationWarningNotification) {
+	dropEmptyOfDuration(&o.Threshold)
+}
+
+func dropEmptyOfMaterializationFailureNotification(o *ml.MaterializationFailureNotification) {
+}
+
+func dropEmptyOfMaterializationNotifications(o *ml.MaterializationNotifications) {
+	if o.OnDurationWarning != nil {
+		dropEmptyOfMaterializationDurationWarningNotification(&(*o.OnDurationWarning))
+	}
+	if o.OnFailure != nil {
+		dropEmptyOfMaterializationFailureNotification(&(*o.OnFailure))
+	}
+	if o.OnSuccess != nil {
+		dropEmptyOfMaterializationSuccessNotification(&(*o.OnSuccess))
+	}
+}
+
+func dropEmptyOfMaterializationSuccessNotification(o *ml.MaterializationSuccessNotification) {
+}
+
+func dropEmptyOfMaterializedFeature(o *ml.MaterializedFeature) {
+	if o.BudgetPolicyId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BudgetPolicyId")
+	}
+	if o.CronSchedule == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CronSchedule")
+	}
+	if o.CronScheduleTrigger != nil {
+		dropEmptyOfml_CronSchedule(&(*o.CronScheduleTrigger))
+	}
+	if o.ExternalTrigger != nil {
+		dropEmptyOfExternalTrigger(&(*o.ExternalTrigger))
+	}
+	if o.LastMaterializationTime == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "LastMaterializationTime")
+	}
+	if o.LatestBackfillOperation == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "LatestBackfillOperation")
+	}
+	if o.MaterializationSetId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MaterializationSetId")
+	}
+	if o.MaterializedFeatureId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MaterializedFeatureId")
+	}
+	if o.Notifications != nil {
+		dropEmptyOfMaterializationNotifications(&(*o.Notifications))
+	}
+	if o.OfflineStoreConfig != nil {
+		dropEmptyOfOfflineStoreConfig(&(*o.OfflineStoreConfig))
+	}
+	if o.OnlineStoreConfig != nil {
+		dropEmptyOfOnlineStoreConfig(&(*o.OnlineStoreConfig))
+	}
+	if o.Operations != nil {
+		dropEmptyOfMaterializedFeatureOperations(&(*o.Operations))
+	}
+	if o.PipelineId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PipelineId")
+	}
+	if o.PipelineScheduleState == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PipelineScheduleState")
+	}
+	if o.StreamingMode != nil {
+		dropEmptyOfStreamingMode(&(*o.StreamingMode))
+	}
+	if o.TableName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TableName")
+	}
+	if o.TableTrigger != nil {
+		dropEmptyOfTableTrigger(&(*o.TableTrigger))
+	}
+}
+
+func dropEmptyOfMaterializedFeatureOperations(o *ml.MaterializedFeatureOperations) {
+	if o.LatestEntityPurgeOperation == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "LatestEntityPurgeOperation")
+	}
+}
+
+func dropEmptyOfMaxFunction(o *ml.MaxFunction) {
+}
+
+func dropEmptyOfMinFunction(o *ml.MinFunction) {
+}
+
+func dropEmptyOfModelTag(o *ml.ModelTag) {
+	if o.Key == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Key")
+	}
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+}
+
+func dropEmptyOfOfflineStoreConfig(o *ml.OfflineStoreConfig) {
+}
+
+func dropEmptyOfOnlineStoreConfig(o *ml.OnlineStoreConfig) {
+	if o.ServingOptimizations != nil {
+		dropEmptyOfOnlineStoreConfigServingOptimizations(&(*o.ServingOptimizations))
+	}
+}
+
+func dropEmptyOfOnlineStoreConfigServingOptimizations(o *ml.OnlineStoreConfigServingOptimizations) {
+}
+
+func dropEmptyOfPipRequirements(o *ml.PipRequirements) {
+}
+
+func dropEmptyOfRenameOutput(o *ml.RenameOutput) {
+}
+
+func dropEmptyOfRequestSource(o *ml.RequestSource) {
+	if o.DataframeSchema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DataframeSchema")
+	}
+	if o.FlatSchema != nil {
+		dropEmptyOfFlatSchema(&(*o.FlatSchema))
+	}
+}
+
+func dropEmptyOfRollingWindow(o *ml.RollingWindow) {
+	if o.Delay != nil {
+		dropEmptyOfDuration(&(*o.Delay))
+	}
+	if o.WindowDuration != nil {
+		dropEmptyOfDuration(&(*o.WindowDuration))
+	}
+}
+
+func dropEmptyOfSawtoothWindow(o *ml.SawtoothWindow) {
+	if o.Delay != nil {
+		dropEmptyOfDuration(&(*o.Delay))
+	}
+	if o.EffectiveStepDuration != nil {
+		dropEmptyOfDuration(&(*o.EffectiveStepDuration))
+	}
+	if o.RefreshCutoffOffset != nil {
+		dropEmptyOfDuration(&(*o.RefreshCutoffOffset))
+	}
+	if o.StepDuration != nil {
+		dropEmptyOfDuration(&(*o.StepDuration))
+	}
+	if o.StepPolicy == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StepPolicy")
+	}
+	if o.WindowDuration != nil {
+		dropEmptyOfDuration(&(*o.WindowDuration))
+	}
+}
+
+func dropEmptyOfSdpSource(o *ml.SdpSource) {
+	if o.DataframeSchema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DataframeSchema")
+	}
+	if o.DatePartition != nil {
+		dropEmptyOfDatePartition(&(*o.DatePartition))
+	}
+	if o.FilterCondition == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "FilterCondition")
+	}
+	if o.OutputTable == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "OutputTable")
+	}
+	if o.PipelineId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PipelineId")
+	}
+	if o.PipelineState == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PipelineState")
+	}
+	if o.TransformationSql == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TransformationSql")
+	}
+}
+
+func dropEmptyOfSecondaryKeys(o *ml.SecondaryKeys) {
+	dropEmptyOfFeatureReference(&o.Feature)
+}
+
+func dropEmptyOfSlidingWindow(o *ml.SlidingWindow) {
+	if o.Delay != nil {
+		dropEmptyOfDuration(&(*o.Delay))
+	}
+	if o.Offset != nil {
+		dropEmptyOfDuration(&(*o.Offset))
+	}
+	if o.WindowDuration == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WindowDuration")
+	}
+}
+
+func dropEmptyOfSourceLateness(o *ml.SourceLateness) {
+	if o.SettlingDelay != nil {
+		dropEmptyOfDuration(&(*o.SettlingDelay))
+	}
+}
+
+func dropEmptyOfStddevPopFunction(o *ml.StddevPopFunction) {
+}
+
+func dropEmptyOfStddevSampFunction(o *ml.StddevSampFunction) {
+}
+
+func dropEmptyOfStreamSource(o *ml.StreamSource) {
+	if o.DataframeSchema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DataframeSchema")
+	}
+	if o.DatePartition != nil {
+		dropEmptyOfDatePartition(&(*o.DatePartition))
+	}
+	if o.FilterCondition == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "FilterCondition")
+	}
+	if o.TransformationSql == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TransformationSql")
+	}
+}
+
+func dropEmptyOfStreamingMode(o *ml.StreamingMode) {
+	if o.FreshnessTarget == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "FreshnessTarget")
+	}
+	if o.Mode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Mode")
+	}
+}
+
+func dropEmptyOfSumFunction(o *ml.SumFunction) {
+}
+
+func dropEmptyOfTableTrigger(o *ml.TableTrigger) {
+	if o.Condition == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Condition")
+	}
+	if o.MinTimeBetweenTriggers != nil {
+		dropEmptyOfDuration(&(*o.MinTimeBetweenTriggers))
+	}
+	if o.WaitAfterLastChange != nil {
+		dropEmptyOfDuration(&(*o.WaitAfterLastChange))
+	}
+}
+
+func dropEmptyOfTimeWindow(o *ml.TimeWindow) {
+	if o.Continuous != nil {
+		dropEmptyOfContinuousWindow(&(*o.Continuous))
+	}
+	if o.Rolling != nil {
+		dropEmptyOfRollingWindow(&(*o.Rolling))
+	}
+	if o.Sawtooth != nil {
+		dropEmptyOfSawtoothWindow(&(*o.Sawtooth))
+	}
+	if o.Sliding != nil {
+		dropEmptyOfSlidingWindow(&(*o.Sliding))
+	}
+	if o.StartTime != nil {
+		dropEmptyOfTime(&(*o.StartTime))
+	}
+	if o.Tumbling != nil {
+		dropEmptyOfTumblingWindow(&(*o.Tumbling))
+	}
+}
+
+func dropEmptyOfTimeseriesColumn(o *ml.TimeseriesColumn) {
+}
+
+func dropEmptyOfTumblingWindow(o *ml.TumblingWindow) {
+	if o.Delay != nil {
+		dropEmptyOfDuration(&(*o.Delay))
+	}
+	if o.Offset != nil {
+		dropEmptyOfDuration(&(*o.Offset))
+	}
+}
+
+func dropEmptyOfUcTraceLocation(o *ml.UcTraceLocation) {
+	if o.EffectiveTablePrefix == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EffectiveTablePrefix")
+	}
+	if o.TablePrefix == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TablePrefix")
+	}
+}
+
+func dropEmptyOfVarPopFunction(o *ml.VarPopFunction) {
+}
+
+func dropEmptyOfVarSampFunction(o *ml.VarSampFunction) {
+}
+
+func dropEmptyOfAdobeAnalyticsOptions(o *pipelines.AdobeAnalyticsOptions) {
+	dropEmptyOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(&o.CustomReportOptions)
+}
+
+func dropEmptyOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(o *pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions) {
+}
+
+func dropEmptyOfApiSourceConnectorConfig(o *pipelines.ApiSourceConnectorConfig) {
+}
+
+func dropEmptyOfApiSourceConnectorOptions(o *pipelines.ApiSourceConnectorOptions) {
+}
+
+func dropEmptyOfAutoFullRefreshPolicy(o *pipelines.AutoFullRefreshPolicy) {
+}
+
+func dropEmptyOfAvroTransformerOptions(o *pipelines.AvroTransformerOptions) {
+	if o.ParseMode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ParseMode")
+	}
+	if o.Schema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Schema")
+	}
+	if o.SchemaFilePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchemaFilePath")
+	}
+	if o.SchemaRegistry != nil {
+		dropEmptyOfSchemaRegistryConfig(&(*o.SchemaRegistry))
+	}
+}
+
+func dropEmptyOfConfluenceConnectorOptions(o *pipelines.ConfluenceConnectorOptions) {
+}
+
+func dropEmptyOfConfluentSchemaRegistryOptions(o *pipelines.ConfluentSchemaRegistryOptions) {
+	if o.Subject == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Subject")
+	}
+}
+
+func dropEmptyOfConnectionParameters(o *pipelines.ConnectionParameters) {
+	if o.SourceCatalog == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceCatalog")
+	}
+}
+
+func dropEmptyOfConnectorOptions(o *pipelines.ConnectorOptions) {
+	if o.AdobeAnalyticsOptions != nil {
+		dropEmptyOfAdobeAnalyticsOptions(&(*o.AdobeAnalyticsOptions))
+	}
+	if o.ApiSourceConnectorOptions != nil {
+		dropEmptyOfApiSourceConnectorOptions(&(*o.ApiSourceConnectorOptions))
+	}
+	if o.ConfluenceOptions != nil {
+		dropEmptyOfConfluenceConnectorOptions(&(*o.ConfluenceOptions))
+	}
+	if o.GdriveOptions != nil {
+		dropEmptyOfGoogleDriveOptions(&(*o.GdriveOptions))
+	}
+	if o.GoogleAdsOptions != nil {
+		dropEmptyOfGoogleAdsOptions(&(*o.GoogleAdsOptions))
+	}
+	if o.JiraOptions != nil {
+		dropEmptyOfJiraConnectorOptions(&(*o.JiraOptions))
+	}
+	if o.KafkaOptions != nil {
+		dropEmptyOfKafkaOptions(&(*o.KafkaOptions))
+	}
+	if o.LinkedinAdsOptions != nil {
+		dropEmptyOfLinkedInAdsOptions(&(*o.LinkedinAdsOptions))
+	}
+	if o.MarketoOptions != nil {
+		dropEmptyOfMarketoOptions(&(*o.MarketoOptions))
+	}
+	if o.MetaAdsOptions != nil {
+		dropEmptyOfMetaMarketingOptions(&(*o.MetaAdsOptions))
+	}
+	if o.OnedriveOptions != nil {
+		dropEmptyOfOneDriveOptions(&(*o.OnedriveOptions))
+	}
+	if o.OutlookOptions != nil {
+		dropEmptyOfOutlookOptions(&(*o.OutlookOptions))
+	}
+	if o.RabbitmqOptions != nil {
+		dropEmptyOfRabbitmqOptions(&(*o.RabbitmqOptions))
+	}
+	if o.RedditAdsOptions != nil {
+		dropEmptyOfRedditAdsOptions(&(*o.RedditAdsOptions))
+	}
+	if o.SharepointOptions != nil {
+		dropEmptyOfSharepointOptions(&(*o.SharepointOptions))
+	}
+	if o.SmartsheetOptions != nil {
+		dropEmptyOfSmartsheetOptions(&(*o.SmartsheetOptions))
+	}
+	if o.TiktokAdsOptions != nil {
+		dropEmptyOfTikTokAdsOptions(&(*o.TiktokAdsOptions))
+	}
+	if o.ZendeskSupportOptions != nil {
+		dropEmptyOfZendeskSupportOptions(&(*o.ZendeskSupportOptions))
+	}
+}
+
+func dropEmptyOfCronTrigger(o *pipelines.CronTrigger) {
+	if o.QuartzCronSchedule == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "QuartzCronSchedule")
+	}
+	if o.TimezoneId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TimezoneId")
+	}
+}
+
+func dropEmptyOfDataStagingOptions(o *pipelines.DataStagingOptions) {
+	if o.VolumeName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "VolumeName")
+	}
+}
+
+func dropEmptyOfEventLogSpec(o *pipelines.EventLogSpec) {
+	if o.Catalog == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Catalog")
+	}
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+	if o.Schema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Schema")
+	}
+}
+
+func dropEmptyOfFileFilter(o *pipelines.FileFilter) {
+	if o.ModifiedAfter == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ModifiedAfter")
+	}
+	if o.ModifiedBefore == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ModifiedBefore")
+	}
+	if o.PathFilter == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PathFilter")
+	}
+}
+
+func dropEmptyOfFileIngestionOptions(o *pipelines.FileIngestionOptions) {
+	if o.CorruptRecordColumn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CorruptRecordColumn")
+	}
+	for i0 := range o.FileFilters {
+		dropEmptyOfFileFilter(&o.FileFilters[i0])
+	}
+	if o.Format == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Format")
+	}
+	if o.RescuedDataColumn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "RescuedDataColumn")
+	}
+	if o.SchemaEvolutionMode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchemaEvolutionMode")
+	}
+	if o.SchemaHints == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchemaHints")
+	}
+	if o.SingleVariantColumn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SingleVariantColumn")
+	}
+}
+
+func dropEmptyOfFileLibrary(o *pipelines.FileLibrary) {
+	if o.Path == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Path")
+	}
+}
+
+func dropEmptyOfFilters(o *pipelines.Filters) {
+}
+
+func dropEmptyOfGoogleAdsConfig(o *pipelines.GoogleAdsConfig) {
+	if o.ManagerAccountId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ManagerAccountId")
+	}
+}
+
+func dropEmptyOfGoogleAdsCustomReportOptions(o *pipelines.GoogleAdsCustomReportOptions) {
+}
+
+func dropEmptyOfGoogleAdsOptions(o *pipelines.GoogleAdsOptions) {
+	if o.CustomReportOptions != nil {
+		dropEmptyOfGoogleAdsCustomReportOptions(&(*o.CustomReportOptions))
+	}
+	if o.SyncStartDate == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SyncStartDate")
+	}
+}
+
+func dropEmptyOfGoogleDriveOptions(o *pipelines.GoogleDriveOptions) {
+	if o.EntityType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EntityType")
+	}
+	if o.FileIngestionOptions != nil {
+		dropEmptyOfFileIngestionOptions(&(*o.FileIngestionOptions))
+	}
+	if o.Url == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Url")
+	}
+}
+
+func dropEmptyOfIngestionConfig(o *pipelines.IngestionConfig) {
+	if o.Report != nil {
+		dropEmptyOfReportSpec(&(*o.Report))
+	}
+	if o.Schema != nil {
+		dropEmptyOfSchemaSpec(&(*o.Schema))
+	}
+	if o.Table != nil {
+		dropEmptyOfTableSpec(&(*o.Table))
+	}
+}
+
+func dropEmptyOfIngestionGatewayPipelineDefinition(o *pipelines.IngestionGatewayPipelineDefinition) {
+	if o.ConnectionId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ConnectionId")
+	}
+	if o.ConnectionParameters != nil {
+		dropEmptyOfConnectionParameters(&(*o.ConnectionParameters))
+	}
+	if o.GatewayStorageName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GatewayStorageName")
+	}
+}
+
+func dropEmptyOfIngestionPipelineDefinition(o *pipelines.IngestionPipelineDefinition) {
+	if o.ConnectionName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ConnectionName")
+	}
+	if o.ConnectorType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ConnectorType")
+	}
+	if o.DataStagingOptions != nil {
+		dropEmptyOfDataStagingOptions(&(*o.DataStagingOptions))
+	}
+	if o.FullRefreshWindow != nil {
+		dropEmptyOfOperationTimeWindow(&(*o.FullRefreshWindow))
+	}
+	if o.IngestionGatewayId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "IngestionGatewayId")
+	}
+	if o.NetsuiteJarPath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "NetsuiteJarPath")
+	}
+	for i0 := range o.Objects {
+		dropEmptyOfIngestionConfig(&o.Objects[i0])
+	}
+	for i0 := range o.SourceConfigurations {
+		dropEmptyOfSourceConfig(&o.SourceConfigurations[i0])
+	}
+	if o.SourceType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceType")
+	}
+	if o.TableConfiguration != nil {
+		dropEmptyOfTableSpecificConfig(&(*o.TableConfiguration))
+	}
+}
+
+func dropEmptyOfIngestionPipelineDefinitionFanoutOptions(o *pipelines.IngestionPipelineDefinitionFanoutOptions) {
+	if o.FanoutBy == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "FanoutBy")
+	}
+	for i0 := range o.Transforms {
+		dropEmptyOfTransformer(&o.Transforms[i0])
+	}
+}
+
+func dropEmptyOfIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig(o *pipelines.IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig) {
+	if o.DeletionCondition == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DeletionCondition")
+	}
+}
+
+func dropEmptyOfIngestionPipelineDefinitionWorkdayReportParameters(o *pipelines.IngestionPipelineDefinitionWorkdayReportParameters) {
+	for i0 := range o.ReportParameters {
+		dropEmptyOfIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue(&o.ReportParameters[i0])
+	}
+}
+
+func dropEmptyOfIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue(o *pipelines.IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue) {
+	if o.Key == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Key")
+	}
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+}
+
+func dropEmptyOfJiraConnectorOptions(o *pipelines.JiraConnectorOptions) {
+}
+
+func dropEmptyOfJsonTransformerOptions(o *pipelines.JsonTransformerOptions) {
+	if o.Schema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Schema")
+	}
+	if o.SchemaEvolutionMode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchemaEvolutionMode")
+	}
+	if o.SchemaFilePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchemaFilePath")
+	}
+	if o.SchemaHints == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchemaHints")
+	}
+}
+
+func dropEmptyOfKafkaOptions(o *pipelines.KafkaOptions) {
+	if o.KeyTransformer != nil {
+		dropEmptyOfTransformer(&(*o.KeyTransformer))
+	}
+	if o.StartingOffset == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StartingOffset")
+	}
+	if o.TopicPattern == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TopicPattern")
+	}
+	if o.ValueTransformer != nil {
+		dropEmptyOfTransformer(&(*o.ValueTransformer))
+	}
+}
+
+func dropEmptyOfLinkedInAdsOptions(o *pipelines.LinkedInAdsOptions) {
+	if o.CustomReportOptions != nil {
+		dropEmptyOfLinkedInAdsOptionsLinkedInAdsCustomReportOptions(&(*o.CustomReportOptions))
+	}
+	if o.SyncStartDate == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SyncStartDate")
+	}
+}
+
+func dropEmptyOfLinkedInAdsOptionsLinkedInAdsCustomReportOptions(o *pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptions) {
+}
+
+func dropEmptyOfManualTrigger(o *pipelines.ManualTrigger) {
+}
+
+func dropEmptyOfMarketoOptions(o *pipelines.MarketoOptions) {
+	if o.SyncStartDate == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SyncStartDate")
+	}
+}
+
+func dropEmptyOfMetaMarketingOptions(o *pipelines.MetaMarketingOptions) {
+	if o.ActionReportTime == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ActionReportTime")
+	}
+	if o.CustomReportOptions != nil {
+		dropEmptyOfMetaMarketingOptionsMetaMarketingCustomReportOptions(&(*o.CustomReportOptions))
+	}
+	if o.Level == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Level")
+	}
+	if o.StartDate == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StartDate")
+	}
+	if o.TimeIncrement == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TimeIncrement")
+	}
+}
+
+func dropEmptyOfMetaMarketingOptionsMetaMarketingCustomReportOptions(o *pipelines.MetaMarketingOptionsMetaMarketingCustomReportOptions) {
+	if o.ActionReportTime == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ActionReportTime")
+	}
+	if o.Level == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Level")
+	}
+	if o.TimeIncrement == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TimeIncrement")
+	}
+}
+
+func dropEmptyOfNotebookLibrary(o *pipelines.NotebookLibrary) {
+	if o.Path == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Path")
+	}
+}
+
+func dropEmptyOfNotifications(o *pipelines.Notifications) {
+}
+
+func dropEmptyOfOneDriveOptions(o *pipelines.OneDriveOptions) {
+	if o.EntityType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EntityType")
+	}
+	if o.FileIngestionOptions != nil {
+		dropEmptyOfFileIngestionOptions(&(*o.FileIngestionOptions))
+	}
+	if o.Url == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Url")
+	}
+}
+
+func dropEmptyOfOperationTimeWindow(o *pipelines.OperationTimeWindow) {
+	if o.TimeZoneId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TimeZoneId")
+	}
+}
+
+func dropEmptyOfOutlookOptions(o *pipelines.OutlookOptions) {
+	if o.AttachmentMode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AttachmentMode")
+	}
+	if o.BodyFormat == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BodyFormat")
+	}
+	if o.StartDate == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StartDate")
+	}
+}
+
+func dropEmptyOfPathPattern(o *pipelines.PathPattern) {
+	if o.Include == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Include")
+	}
+}
+
+func dropEmptyOfPipelineCluster(o *pipelines.PipelineCluster) {
+	if o.Autoscale != nil {
+		dropEmptyOfPipelineClusterAutoscale(&(*o.Autoscale))
+	}
+	if o.AwsAttributes != nil {
+		dropEmptyOfAwsAttributes(&(*o.AwsAttributes))
+	}
+	if o.AzureAttributes != nil {
+		dropEmptyOfAzureAttributes(&(*o.AzureAttributes))
+	}
+	if o.ClusterLogConf != nil {
+		dropEmptyOfClusterLogConf(&(*o.ClusterLogConf))
+	}
+	if o.DriverInstancePoolId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DriverInstancePoolId")
+	}
+	if o.DriverNodeTypeId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DriverNodeTypeId")
+	}
+	if o.GcpAttributes != nil {
+		dropEmptyOfGcpAttributes(&(*o.GcpAttributes))
+	}
+	for i0 := range o.InitScripts {
+		dropEmptyOfInitScriptInfo(&o.InitScripts[i0])
+	}
+	if o.InstancePoolId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "InstancePoolId")
+	}
+	if o.Label == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Label")
+	}
+	if o.NodeTypeId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "NodeTypeId")
+	}
+	if o.PolicyId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PolicyId")
+	}
+}
+
+func dropEmptyOfPipelineClusterAutoscale(o *pipelines.PipelineClusterAutoscale) {
+}
+
+func dropEmptyOfPipelineDeployment(o *pipelines.PipelineDeployment) {
+	if o.DeploymentId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DeploymentId")
+	}
+	if o.MetadataFilePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MetadataFilePath")
+	}
+	if o.VersionId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "VersionId")
+	}
+}
+
+func dropEmptyOfPipelineLibrary(o *pipelines.PipelineLibrary) {
+	if o.File != nil {
+		dropEmptyOfFileLibrary(&(*o.File))
+	}
+	if o.Glob != nil {
+		dropEmptyOfPathPattern(&(*o.Glob))
+	}
+	if o.Jar == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Jar")
+	}
+	if o.Maven != nil {
+		dropEmptyOfMavenLibrary(&(*o.Maven))
+	}
+	if o.Notebook != nil {
+		dropEmptyOfNotebookLibrary(&(*o.Notebook))
+	}
+	if o.Whl == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Whl")
+	}
+}
+
+func dropEmptyOfPipelineTestEnvironment(o *pipelines.PipelineTestEnvironment) {
+}
+
+func dropEmptyOfPipelineTestSource(o *pipelines.PipelineTestSource) {
+	if o.Glob != nil {
+		dropEmptyOfPathPattern(&(*o.Glob))
+	}
+}
+
+func dropEmptyOfPipelineTesting(o *pipelines.PipelineTesting) {
+	if o.Environment != nil {
+		dropEmptyOfPipelineTestEnvironment(&(*o.Environment))
+	}
+	for i0 := range o.Sources {
+		dropEmptyOfPipelineTestSource(&o.Sources[i0])
+	}
+}
+
+func dropEmptyOfPipelineTrigger(o *pipelines.PipelineTrigger) {
+	if o.Cron != nil {
+		dropEmptyOfCronTrigger(&(*o.Cron))
+	}
+	if o.Manual != nil {
+		dropEmptyOfManualTrigger(&(*o.Manual))
+	}
+}
+
+func dropEmptyOfPipelinesEnvironment(o *pipelines.PipelinesEnvironment) {
+	if o.EnvironmentVersion == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EnvironmentVersion")
+	}
+}
+
+func dropEmptyOfPostgresCatalogConfig(o *pipelines.PostgresCatalogConfig) {
+	if o.SlotConfig != nil {
+		dropEmptyOfPostgresSlotConfig(&(*o.SlotConfig))
+	}
+}
+
+func dropEmptyOfPostgresSlotConfig(o *pipelines.PostgresSlotConfig) {
+	if o.PublicationName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PublicationName")
+	}
+	if o.SlotName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SlotName")
+	}
+}
+
+func dropEmptyOfProtobufTransformerOptions(o *pipelines.ProtobufTransformerOptions) {
+	if o.DescFilePath == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DescFilePath")
+	}
+	if o.MessageName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MessageName")
+	}
+	if o.ParseMode == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ParseMode")
+	}
+	if o.SchemaRegistry != nil {
+		dropEmptyOfSchemaRegistryConfig(&(*o.SchemaRegistry))
+	}
+}
+
+func dropEmptyOfRabbitmqOptions(o *pipelines.RabbitmqOptions) {
+}
+
+func dropEmptyOfRedditAdsOptions(o *pipelines.RedditAdsOptions) {
+	if o.CustomReportOptions != nil {
+		dropEmptyOfRedditAdsOptionsRedditAdsCustomReportOptions(&(*o.CustomReportOptions))
+	}
+	if o.SyncStartDate == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SyncStartDate")
+	}
+}
+
+func dropEmptyOfRedditAdsOptionsRedditAdsCustomReportOptions(o *pipelines.RedditAdsOptionsRedditAdsCustomReportOptions) {
+}
+
+func dropEmptyOfReportSpec(o *pipelines.ReportSpec) {
+	if o.DestinationTable == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DestinationTable")
+	}
+	if o.TableConfiguration != nil {
+		dropEmptyOfTableSpecificConfig(&(*o.TableConfiguration))
+	}
+}
+
+func dropEmptyOfRestartWindow(o *pipelines.RestartWindow) {
+	if o.TimeZoneId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TimeZoneId")
+	}
+}
+
+func dropEmptyOfRunAs(o *pipelines.RunAs) {
+	if o.GroupName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "GroupName")
+	}
+	if o.ServicePrincipalName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ServicePrincipalName")
+	}
+	if o.UserName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UserName")
+	}
+}
+
+func dropEmptyOfSchemaRegistryConfig(o *pipelines.SchemaRegistryConfig) {
+	if o.ConfluentOptions != nil {
+		dropEmptyOfConfluentSchemaRegistryOptions(&(*o.ConfluentOptions))
+	}
+	if o.ConnectionName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ConnectionName")
+	}
+	if o.ProtobufMessageName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ProtobufMessageName")
+	}
+}
+
+func dropEmptyOfSchemaSpec(o *pipelines.SchemaSpec) {
+	if o.ConnectorOptions != nil {
+		dropEmptyOfConnectorOptions(&(*o.ConnectorOptions))
+	}
+	if o.FanoutOptions != nil {
+		dropEmptyOfIngestionPipelineDefinitionFanoutOptions(&(*o.FanoutOptions))
+	}
+	if o.SourceCatalog == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceCatalog")
+	}
+	if o.SourceSchema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceSchema")
+	}
+	if o.TableConfiguration != nil {
+		dropEmptyOfTableSpecificConfig(&(*o.TableConfiguration))
+	}
+}
+
+func dropEmptyOfSharepointOptions(o *pipelines.SharepointOptions) {
+	if o.EntityType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EntityType")
+	}
+	if o.FileIngestionOptions != nil {
+		dropEmptyOfFileIngestionOptions(&(*o.FileIngestionOptions))
+	}
+	if o.Url == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Url")
+	}
+}
+
+func dropEmptyOfSmartsheetOptions(o *pipelines.SmartsheetOptions) {
+}
+
+func dropEmptyOfSourceCatalogConfig(o *pipelines.SourceCatalogConfig) {
+	if o.Postgres != nil {
+		dropEmptyOfPostgresCatalogConfig(&(*o.Postgres))
+	}
+	if o.SourceCatalog == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceCatalog")
+	}
+}
+
+func dropEmptyOfSourceConfig(o *pipelines.SourceConfig) {
+	if o.ApiSourceConnectorConfig != nil {
+		dropEmptyOfApiSourceConnectorConfig(&(*o.ApiSourceConnectorConfig))
+	}
+	if o.Catalog != nil {
+		dropEmptyOfSourceCatalogConfig(&(*o.Catalog))
+	}
+	if o.GoogleAdsConfig != nil {
+		dropEmptyOfGoogleAdsConfig(&(*o.GoogleAdsConfig))
+	}
+}
+
+func dropEmptyOfTableSpec(o *pipelines.TableSpec) {
+	if o.ConnectorOptions != nil {
+		dropEmptyOfConnectorOptions(&(*o.ConnectorOptions))
+	}
+	if o.DestinationTable == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DestinationTable")
+	}
+	if o.SourceCatalog == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceCatalog")
+	}
+	if o.SourceSchema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceSchema")
+	}
+	if o.SourceTable == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceTable")
+	}
+	if o.TableConfiguration != nil {
+		dropEmptyOfTableSpecificConfig(&(*o.TableConfiguration))
+	}
+}
+
+func dropEmptyOfTableSpecificConfig(o *pipelines.TableSpecificConfig) {
+	if o.AutoFullRefreshPolicy != nil {
+		dropEmptyOfAutoFullRefreshPolicy(&(*o.AutoFullRefreshPolicy))
+	}
+	if o.QueryBasedConnectorConfig != nil {
+		dropEmptyOfIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig(&(*o.QueryBasedConnectorConfig))
+	}
+	if o.RowFilter == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "RowFilter")
+	}
+	if o.ScdType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ScdType")
+	}
+	if o.SourceMetadataColumn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceMetadataColumn")
+	}
+	if o.WorkdayReportParameters != nil {
+		dropEmptyOfIngestionPipelineDefinitionWorkdayReportParameters(&(*o.WorkdayReportParameters))
+	}
+}
+
+func dropEmptyOfTikTokAdsOptions(o *pipelines.TikTokAdsOptions) {
+	if o.CustomReportOptions != nil {
+		dropEmptyOfTikTokAdsOptionsTikTokAdsCustomReportOptions(&(*o.CustomReportOptions))
+	}
+	if o.DataLevel == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DataLevel")
+	}
+	if o.ReportType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ReportType")
+	}
+	if o.SyncStartDate == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SyncStartDate")
+	}
+}
+
+func dropEmptyOfTikTokAdsOptionsTikTokAdsCustomReportOptions(o *pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions) {
+	if o.DataLevel == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DataLevel")
+	}
+	if o.ReportType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ReportType")
+	}
+}
+
+func dropEmptyOfTransformer(o *pipelines.Transformer) {
+	if o.AvroOptions != nil {
+		dropEmptyOfAvroTransformerOptions(&(*o.AvroOptions))
+	}
+	if o.Format == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Format")
+	}
+	if o.InputColumn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "InputColumn")
+	}
+	if o.JsonOptions != nil {
+		dropEmptyOfJsonTransformerOptions(&(*o.JsonOptions))
+	}
+	if o.OutputColumn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "OutputColumn")
+	}
+	if o.ProtobufOptions != nil {
+		dropEmptyOfProtobufTransformerOptions(&(*o.ProtobufOptions))
+	}
+}
+
+func dropEmptyOfZendeskSupportOptions(o *pipelines.ZendeskSupportOptions) {
+	if o.StartDate == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StartDate")
+	}
+}
+
+func dropEmptyOfDailySchedule(o *postgres.DailySchedule) {
+}
+
+func dropEmptyOfEndpointGroupSpec(o *postgres.EndpointGroupSpec) {
+}
+
+func dropEmptyOfEndpointSettings(o *postgres.EndpointSettings) {
+}
+
+func dropEmptyOfMonthlySchedule(o *postgres.MonthlySchedule) {
+}
+
+func dropEmptyOfpostgres_NewPipelineSpec(o *postgres.NewPipelineSpec) {
+	if o.BudgetPolicyId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "BudgetPolicyId")
+	}
+	if o.PipelineChannel == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PipelineChannel")
+	}
+	if o.StorageCatalog == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StorageCatalog")
+	}
+	if o.StorageSchema == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StorageSchema")
+	}
+}
+
+func dropEmptyOfProjectCustomTag(o *postgres.ProjectCustomTag) {
+	if o.Key == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Key")
+	}
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+}
+
+func dropEmptyOfProjectDefaultEndpointSettings(o *postgres.ProjectDefaultEndpointSettings) {
+	if o.SuspendTimeoutDuration != nil {
+		dropEmptyOfDuration(&(*o.SuspendTimeoutDuration))
+	}
+}
+
+func dropEmptyOfRoleAttributes(o *postgres.RoleAttributes) {
+}
+
+func dropEmptyOfScheduleCadence(o *postgres.ScheduleCadence) {
+	if o.DailySchedule != nil {
+		dropEmptyOfDailySchedule(&(*o.DailySchedule))
+	}
+	if o.MonthlySchedule != nil {
+		dropEmptyOfMonthlySchedule(&(*o.MonthlySchedule))
+	}
+	dropEmptyOfDuration(&o.Retention)
+	if o.WeeklySchedule != nil {
+		dropEmptyOfWeeklySchedule(&(*o.WeeklySchedule))
+	}
+}
+
+func dropEmptyOfSyncedTableSyncedTableSpecExtraColumn(o *postgres.SyncedTableSyncedTableSpecExtraColumn) {
+	if o.Compute == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Compute")
+	}
+	if o.Maintenance == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Maintenance")
+	}
+}
+
+func dropEmptyOfSyncedTableSyncedTableSpecTypeOverride(o *postgres.SyncedTableSyncedTableSpecTypeOverride) {
+}
+
+func dropEmptyOfWeeklySchedule(o *postgres.WeeklySchedule) {
+}
+
+func dropEmptyOfAlert(o *resources.Alert) {
+	if o.AlertV2.CreateTime == "" {
+		rt.RemoveForceSend(&o.AlertV2.ForceSendFields, "CreateTime")
+	}
+	if o.AlertV2.CustomDescription == "" {
+		rt.RemoveForceSend(&o.AlertV2.ForceSendFields, "CustomDescription")
+	}
+	if o.AlertV2.CustomSummary == "" {
+		rt.RemoveForceSend(&o.AlertV2.ForceSendFields, "CustomSummary")
+	}
+	if o.AlertV2.CustomTemplateFormat == "" {
+		rt.RemoveForceSend(&o.AlertV2.ForceSendFields, "CustomTemplateFormat")
+	}
+	if o.AlertV2.EffectiveRunAs != nil {
+		dropEmptyOfAlertV2RunAs(&(*o.AlertV2.EffectiveRunAs))
+	}
+	dropEmptyOfAlertV2Evaluation(&o.AlertV2.Evaluation)
+	if o.AlertV2.LifecycleState == "" {
+		rt.RemoveForceSend(&o.AlertV2.ForceSendFields, "LifecycleState")
+	}
+	if o.AlertV2.OwnerUserName == "" {
+		rt.RemoveForceSend(&o.AlertV2.ForceSendFields, "OwnerUserName")
+	}
+	for i0 := range o.AlertV2.Parameters {
+		dropEmptyOfAlertStatementParameter(&o.AlertV2.Parameters[i0])
+	}
+	if o.AlertV2.ParentPath == "" {
+		rt.RemoveForceSend(&o.AlertV2.ForceSendFields, "ParentPath")
+	}
+	if o.AlertV2.RunAs != nil {
+		dropEmptyOfAlertV2RunAs(&(*o.AlertV2.RunAs))
+	}
+	if o.AlertV2.RunAsUserName == "" {
+		rt.RemoveForceSend(&o.AlertV2.ForceSendFields, "RunAsUserName")
+	}
+	dropEmptyOfsql_CronSchedule(&o.AlertV2.Schedule)
+	if o.AlertV2.UpdateTime == "" {
+		rt.RemoveForceSend(&o.AlertV2.ForceSendFields, "UpdateTime")
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfApp(o *resources.App) {
+	if o.App.ActiveDeployment != nil {
+		dropEmptyOfAppDeployment(&(*o.App.ActiveDeployment))
+	}
+	if o.App.AppStatus != nil {
+		dropEmptyOfApplicationStatus(&(*o.App.AppStatus))
+	}
+	if o.App.BudgetPolicyId == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "BudgetPolicyId")
+	}
+	if o.App.ComputeSize == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "ComputeSize")
+	}
+	if o.App.ComputeStatus != nil {
+		dropEmptyOfComputeStatus(&(*o.App.ComputeStatus))
+	}
+	if o.App.CreateTime == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "CreateTime")
+	}
+	if o.App.Creator == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "Creator")
+	}
+	if o.App.DefaultGitSource != nil {
+		dropEmptyOfGitSource(&(*o.App.DefaultGitSource))
+	}
+	if o.App.DefaultSourceCodePath == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "DefaultSourceCodePath")
+	}
+	if o.App.EffectiveBudgetPolicyId == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "EffectiveBudgetPolicyId")
+	}
+	for i0 := range o.App.EffectiveResources {
+		dropEmptyOfAppResource(&o.App.EffectiveResources[i0])
+	}
+	if o.App.EffectiveUsagePolicyId == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "EffectiveUsagePolicyId")
+	}
+	if o.App.GitRepository != nil {
+		dropEmptyOfGitRepository(&(*o.App.GitRepository))
+	}
+	if o.App.GitSource != nil {
+		dropEmptyOfGitSource(&(*o.App.GitSource))
+	}
+	if o.App.Oauth2AppClientId == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "Oauth2AppClientId")
+	}
+	if o.App.Oauth2AppIntegrationId == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "Oauth2AppIntegrationId")
+	}
+	if o.App.PendingDeployment != nil {
+		dropEmptyOfAppDeployment(&(*o.App.PendingDeployment))
+	}
+	for i0 := range o.App.Resources {
+		dropEmptyOfAppResource(&o.App.Resources[i0])
+	}
+	if o.App.ServicePrincipalClientId == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "ServicePrincipalClientId")
+	}
+	if o.App.ServicePrincipalName == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "ServicePrincipalName")
+	}
+	if o.App.SourceCodePath == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "SourceCodePath")
+	}
+	if o.App.Space == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "Space")
+	}
+	for i0 := range o.App.TelemetryExportDestinations {
+		dropEmptyOfTelemetryExportDestination(&o.App.TelemetryExportDestinations[i0])
+	}
+	if o.App.ThumbnailUrl == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "ThumbnailUrl")
+	}
+	if o.App.UpdateTime == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "UpdateTime")
+	}
+	if o.App.Updater == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "Updater")
+	}
+	if o.App.UsagePolicyId == "" {
+		rt.RemoveForceSend(&o.App.ForceSendFields, "UsagePolicyId")
+	}
+	if o.Config != nil {
+		dropEmptyOfAppConfig(&(*o.Config))
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfAppPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfAppConfig(o *resources.AppConfig) {
+	for i0 := range o.Env {
+		dropEmptyOfAppEnvVar(&o.Env[i0])
+	}
+}
+
+func dropEmptyOfAppEnvVar(o *resources.AppEnvVar) {
+}
+
+func dropEmptyOfAppPermission(o *resources.AppPermission) {
+}
+
+func dropEmptyOfCatalog(o *resources.Catalog) {
+	if o.CreateCatalog.Comment == "" {
+		rt.RemoveForceSend(&o.CreateCatalog.ForceSendFields, "Comment")
+	}
+	if o.CreateCatalog.ConnectionName == "" {
+		rt.RemoveForceSend(&o.CreateCatalog.ForceSendFields, "ConnectionName")
+	}
+	if o.CreateCatalog.ManagedEncryptionSettings != nil {
+		dropEmptyOfEncryptionSettings(&(*o.CreateCatalog.ManagedEncryptionSettings))
+	}
+	if o.CreateCatalog.ProviderName == "" {
+		rt.RemoveForceSend(&o.CreateCatalog.ForceSendFields, "ProviderName")
+	}
+	if o.CreateCatalog.ShareName == "" {
+		rt.RemoveForceSend(&o.CreateCatalog.ForceSendFields, "ShareName")
+	}
+	if o.CreateCatalog.StorageRoot == "" {
+		rt.RemoveForceSend(&o.CreateCatalog.ForceSendFields, "StorageRoot")
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfCluster(o *resources.Cluster) {
+	if o.ClusterSpec.Autoscale != nil {
+		dropEmptyOfAutoScale(&(*o.ClusterSpec.Autoscale))
+	}
+	if o.ClusterSpec.AwsAttributes != nil {
+		dropEmptyOfAwsAttributes(&(*o.ClusterSpec.AwsAttributes))
+	}
+	if o.ClusterSpec.AzureAttributes != nil {
+		dropEmptyOfAzureAttributes(&(*o.ClusterSpec.AzureAttributes))
+	}
+	if o.ClusterSpec.ClusterLogConf != nil {
+		dropEmptyOfClusterLogConf(&(*o.ClusterSpec.ClusterLogConf))
+	}
+	if o.ClusterSpec.ClusterName == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "ClusterName")
+	}
+	if o.ClusterSpec.DataSecurityMode == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "DataSecurityMode")
+	}
+	if o.ClusterSpec.DependencyMode == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "DependencyMode")
+	}
+	if o.ClusterSpec.DockerImage != nil {
+		dropEmptyOfDockerImage(&(*o.ClusterSpec.DockerImage))
+	}
+	if o.ClusterSpec.DriverInstancePoolId == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "DriverInstancePoolId")
+	}
+	if o.ClusterSpec.DriverNodeTypeFlexibility != nil {
+		dropEmptyOfNodeTypeFlexibility(&(*o.ClusterSpec.DriverNodeTypeFlexibility))
+	}
+	if o.ClusterSpec.DriverNodeTypeId == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "DriverNodeTypeId")
+	}
+	if o.ClusterSpec.GcpAttributes != nil {
+		dropEmptyOfGcpAttributes(&(*o.ClusterSpec.GcpAttributes))
+	}
+	for i0 := range o.ClusterSpec.InitScripts {
+		dropEmptyOfInitScriptInfo(&o.ClusterSpec.InitScripts[i0])
+	}
+	if o.ClusterSpec.InstancePoolId == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "InstancePoolId")
+	}
+	if o.ClusterSpec.Kind == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "Kind")
+	}
+	if o.ClusterSpec.NodeTypeId == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "NodeTypeId")
+	}
+	if o.ClusterSpec.PolicyId == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "PolicyId")
+	}
+	if o.ClusterSpec.RuntimeEngine == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "RuntimeEngine")
+	}
+	if o.ClusterSpec.SingleUserName == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "SingleUserName")
+	}
+	if o.ClusterSpec.SparkVersion == "" {
+		rt.RemoveForceSend(&o.ClusterSpec.ForceSendFields, "SparkVersion")
+	}
+	if o.ClusterSpec.WorkerNodeTypeFlexibility != nil {
+		dropEmptyOfNodeTypeFlexibility(&(*o.ClusterSpec.WorkerNodeTypeFlexibility))
+	}
+	if o.ClusterSpec.WorkloadType != nil {
+		dropEmptyOfWorkloadType(&(*o.ClusterSpec.WorkloadType))
+	}
+	for i0 := range o.Libraries {
+		dropEmptyOfLibrary(&o.Libraries[i0])
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfClusterPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfClusterPermission(o *resources.ClusterPermission) {
+}
+
+func dropEmptyOfClusterPolicy(o *resources.ClusterPolicy) {
+	if o.CreatePolicy.Description == "" {
+		rt.RemoveForceSend(&o.CreatePolicy.ForceSendFields, "Description")
+	}
+	for i0 := range o.CreatePolicy.Libraries {
+		dropEmptyOfLibrary(&o.CreatePolicy.Libraries[i0])
+	}
+	if o.CreatePolicy.Name == "" {
+		rt.RemoveForceSend(&o.CreatePolicy.ForceSendFields, "Name")
+	}
+	if o.CreatePolicy.PolicyFamilyId == "" {
+		rt.RemoveForceSend(&o.CreatePolicy.ForceSendFields, "PolicyFamilyId")
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfClusterPolicyPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfClusterPolicyPermission(o *resources.ClusterPolicyPermission) {
+}
+
+func dropEmptyOfDashboard(o *resources.Dashboard) {
+	if o.DashboardConfig.CreateTime == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "CreateTime")
+	}
+	if o.DashboardConfig.DashboardId == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "DashboardId")
+	}
+	if o.DashboardConfig.DisplayName == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "DisplayName")
+	}
+	if o.DashboardConfig.Etag == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "Etag")
+	}
+	if o.DashboardConfig.LifecycleState == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "LifecycleState")
+	}
+	if o.DashboardConfig.ParentPath == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "ParentPath")
+	}
+	if o.DashboardConfig.Path == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "Path")
+	}
+	if o.DashboardConfig.UpdateTime == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "UpdateTime")
+	}
+	if o.DashboardConfig.WarehouseId == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "WarehouseId")
+	}
+	if o.DashboardConfig.DatasetCatalog == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "DatasetCatalog")
+	}
+	if o.DashboardConfig.DatasetSchema == "" {
+		rt.RemoveForceSend(&o.DashboardConfig.ForceSendFields, "DatasetSchema")
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfDataQualityMonitor(o *resources.DataQualityMonitor) {
+	if o.Monitor.AnomalyDetectionConfig != nil {
+		dropEmptyOfAnomalyDetectionConfig(&(*o.Monitor.AnomalyDetectionConfig))
+	}
+	if o.Monitor.DataProfilingConfig != nil {
+		dropEmptyOfDataProfilingConfig(&(*o.Monitor.DataProfilingConfig))
+	}
+}
+
+func dropEmptyOfDatabaseCatalog(o *resources.DatabaseCatalog) {
+	if o.DatabaseCatalog.Uid == "" {
+		rt.RemoveForceSend(&o.DatabaseCatalog.ForceSendFields, "Uid")
+	}
+}
+
+func dropEmptyOfDatabaseInstance(o *resources.DatabaseInstance) {
+	if o.DatabaseInstance.Capacity == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "Capacity")
+	}
+	for i0 := range o.DatabaseInstance.ChildInstanceRefs {
+		dropEmptyOfDatabaseInstanceRef(&o.DatabaseInstance.ChildInstanceRefs[i0])
+	}
+	if o.DatabaseInstance.CreationTime == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "CreationTime")
+	}
+	if o.DatabaseInstance.Creator == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "Creator")
+	}
+	for i0 := range o.DatabaseInstance.CustomTags {
+		dropEmptyOfCustomTag(&o.DatabaseInstance.CustomTags[i0])
+	}
+	if o.DatabaseInstance.EffectiveCapacity == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "EffectiveCapacity")
+	}
+	for i0 := range o.DatabaseInstance.EffectiveCustomTags {
+		dropEmptyOfCustomTag(&o.DatabaseInstance.EffectiveCustomTags[i0])
+	}
+	if o.DatabaseInstance.EffectiveUsagePolicyId == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "EffectiveUsagePolicyId")
+	}
+	if o.DatabaseInstance.ParentInstanceRef != nil {
+		dropEmptyOfDatabaseInstanceRef(&(*o.DatabaseInstance.ParentInstanceRef))
+	}
+	if o.DatabaseInstance.PgVersion == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "PgVersion")
+	}
+	if o.DatabaseInstance.ReadOnlyDns == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "ReadOnlyDns")
+	}
+	if o.DatabaseInstance.ReadWriteDns == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "ReadWriteDns")
+	}
+	if o.DatabaseInstance.State == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "State")
+	}
+	if o.DatabaseInstance.Uid == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "Uid")
+	}
+	if o.DatabaseInstance.UsagePolicyId == "" {
+		rt.RemoveForceSend(&o.DatabaseInstance.ForceSendFields, "UsagePolicyId")
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfDependsOn(o *resources.DependsOn) {
+}
+
+func dropEmptyOfExternalLocation(o *resources.ExternalLocation) {
+	if o.CreateExternalLocation.Comment == "" {
+		rt.RemoveForceSend(&o.CreateExternalLocation.ForceSendFields, "Comment")
+	}
+	if o.CreateExternalLocation.EffectiveFileEventQueue != nil {
+		dropEmptyOfFileEventQueue(&(*o.CreateExternalLocation.EffectiveFileEventQueue))
+	}
+	if o.CreateExternalLocation.EncryptionDetails != nil {
+		dropEmptyOfEncryptionDetails(&(*o.CreateExternalLocation.EncryptionDetails))
+	}
+	if o.CreateExternalLocation.FileEventQueue != nil {
+		dropEmptyOfFileEventQueue(&(*o.CreateExternalLocation.FileEventQueue))
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfFeature(o *resources.Feature) {
+	if o.Feature.CatalogName == "" {
+		rt.RemoveForceSend(&o.Feature.ForceSendFields, "CatalogName")
+	}
+	if o.Feature.CreatedAt != nil {
+		dropEmptyOfTime(&(*o.Feature.CreatedAt))
+	}
+	if o.Feature.CreatedBy == "" {
+		rt.RemoveForceSend(&o.Feature.ForceSendFields, "CreatedBy")
+	}
+	if o.Feature.Description == "" {
+		rt.RemoveForceSend(&o.Feature.ForceSendFields, "Description")
+	}
+	for i0 := range o.Feature.Entities {
+		dropEmptyOfEntityColumn(&o.Feature.Entities[i0])
+	}
+	if o.Feature.FilterCondition == "" {
+		rt.RemoveForceSend(&o.Feature.ForceSendFields, "FilterCondition")
+	}
+	dropEmptyOfFunction(&o.Feature.Function)
+	if o.Feature.LineageContext != nil {
+		dropEmptyOfLineageContext(&(*o.Feature.LineageContext))
+	}
+	if o.Feature.Name == "" {
+		rt.RemoveForceSend(&o.Feature.ForceSendFields, "Name")
+	}
+	if o.Feature.OutputTypeText == "" {
+		rt.RemoveForceSend(&o.Feature.ForceSendFields, "OutputTypeText")
+	}
+	if o.Feature.SchemaName == "" {
+		rt.RemoveForceSend(&o.Feature.ForceSendFields, "SchemaName")
+	}
+	dropEmptyOfDataSource(&o.Feature.Source)
+	if o.Feature.TimeWindow != nil {
+		dropEmptyOfTimeWindow(&(*o.Feature.TimeWindow))
+	}
+	if o.Feature.TimeseriesColumn != nil {
+		dropEmptyOfTimeseriesColumn(&(*o.Feature.TimeseriesColumn))
+	}
+}
+
+func dropEmptyOfFeatureSpec(o *resources.FeatureSpec) {
+	if o.FeatureSpec.ExtraPipRequirements != nil {
+		dropEmptyOfPipRequirements(&(*o.FeatureSpec.ExtraPipRequirements))
+	}
+	for i0 := range o.FeatureSpec.Features {
+		dropEmptyOfFeatures(&o.FeatureSpec.Features[i0])
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfGenieAgent(o *resources.GenieAgent) {
+	if o.GenieAgentConfig.GenieAgent.CreateTime != nil {
+		dropEmptyOfTime(&(*o.GenieAgentConfig.GenieAgent.CreateTime))
+	}
+	dropEmptyOfGenieAgentDefinition(&o.GenieAgentConfig.GenieAgent.Definition)
+	if o.GenieAgentConfig.GenieAgent.Description == "" {
+		rt.RemoveForceSend(&o.GenieAgentConfig.GenieAgent.ForceSendFields, "Description")
+	}
+	if o.GenieAgentConfig.GenieAgent.EffectiveParentPath == "" {
+		rt.RemoveForceSend(&o.GenieAgentConfig.GenieAgent.ForceSendFields, "EffectiveParentPath")
+	}
+	if o.GenieAgentConfig.GenieAgent.Etag == "" {
+		rt.RemoveForceSend(&o.GenieAgentConfig.GenieAgent.ForceSendFields, "Etag")
+	}
+	if o.GenieAgentConfig.GenieAgent.Name == "" {
+		rt.RemoveForceSend(&o.GenieAgentConfig.GenieAgent.ForceSendFields, "Name")
+	}
+	if o.GenieAgentConfig.GenieAgent.ParentPath == "" {
+		rt.RemoveForceSend(&o.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath")
+	}
+	if o.GenieAgentConfig.GenieAgent.UpdateTime != nil {
+		dropEmptyOfTime(&(*o.GenieAgentConfig.GenieAgent.UpdateTime))
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfGenieSpace(o *resources.GenieSpace) {
+	if o.GenieSpaceConfig.Description == "" {
+		rt.RemoveForceSend(&o.GenieSpaceConfig.ForceSendFields, "Description")
+	}
+	if o.GenieSpaceConfig.Etag == "" {
+		rt.RemoveForceSend(&o.GenieSpaceConfig.ForceSendFields, "Etag")
+	}
+	if o.GenieSpaceConfig.Title == "" {
+		rt.RemoveForceSend(&o.GenieSpaceConfig.ForceSendFields, "Title")
+	}
+	if o.GenieSpaceConfig.WarehouseId == "" {
+		rt.RemoveForceSend(&o.GenieSpaceConfig.ForceSendFields, "WarehouseId")
+	}
+	if o.GenieSpaceConfig.ParentPath == "" {
+		rt.RemoveForceSend(&o.GenieSpaceConfig.ForceSendFields, "ParentPath")
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfInstancePool(o *resources.InstancePool) {
+	if o.CreateInstancePool.AwsAttributes != nil {
+		dropEmptyOfInstancePoolAwsAttributes(&(*o.CreateInstancePool.AwsAttributes))
+	}
+	if o.CreateInstancePool.AzureAttributes != nil {
+		dropEmptyOfInstancePoolAzureAttributes(&(*o.CreateInstancePool.AzureAttributes))
+	}
+	if o.CreateInstancePool.DiskSpec != nil {
+		dropEmptyOfDiskSpec(&(*o.CreateInstancePool.DiskSpec))
+	}
+	if o.CreateInstancePool.GcpAttributes != nil {
+		dropEmptyOfInstancePoolGcpAttributes(&(*o.CreateInstancePool.GcpAttributes))
+	}
+	if o.CreateInstancePool.NodeTypeFlexibility != nil {
+		dropEmptyOfNodeTypeFlexibility(&(*o.CreateInstancePool.NodeTypeFlexibility))
+	}
+	for i0 := range o.CreateInstancePool.PreloadedDockerImages {
+		dropEmptyOfDockerImage(&o.CreateInstancePool.PreloadedDockerImages[i0])
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfInstancePoolPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfInstancePoolPermission(o *resources.InstancePoolPermission) {
+}
+
+func dropEmptyOfJob(o *resources.Job) {
+	if o.JobSettings.BudgetPolicyId == "" {
+		rt.RemoveForceSend(&o.JobSettings.ForceSendFields, "BudgetPolicyId")
+	}
+	if o.JobSettings.Continuous != nil {
+		dropEmptyOfContinuous(&(*o.JobSettings.Continuous))
+	}
+	if o.JobSettings.Deployment != nil {
+		dropEmptyOfJobDeployment(&(*o.JobSettings.Deployment))
+	}
+	if o.JobSettings.Description == "" {
+		rt.RemoveForceSend(&o.JobSettings.ForceSendFields, "Description")
+	}
+	if o.JobSettings.DurationTarget == "" {
+		rt.RemoveForceSend(&o.JobSettings.ForceSendFields, "DurationTarget")
+	}
+	if o.JobSettings.EditMode == "" {
+		rt.RemoveForceSend(&o.JobSettings.ForceSendFields, "EditMode")
+	}
+	if o.JobSettings.EmailNotifications != nil {
+		dropEmptyOfJobEmailNotifications(&(*o.JobSettings.EmailNotifications))
+	}
+	for i0 := range o.JobSettings.EnvironmentVariables {
+		dropEmptyOfJobEnvironmentVariables(&o.JobSettings.EnvironmentVariables[i0])
+	}
+	for i0 := range o.JobSettings.Environments {
+		dropEmptyOfJobEnvironment(&o.JobSettings.Environments[i0])
+	}
+	if o.JobSettings.Format == "" {
+		rt.RemoveForceSend(&o.JobSettings.ForceSendFields, "Format")
+	}
+	if o.JobSettings.GitSource != nil {
+		dropEmptyOfjobs_GitSource(&(*o.JobSettings.GitSource))
+	}
+	if o.JobSettings.Health != nil {
+		dropEmptyOfJobsHealthRules(&(*o.JobSettings.Health))
+	}
+	for i0 := range o.JobSettings.JobClusters {
+		dropEmptyOfJobCluster(&o.JobSettings.JobClusters[i0])
+	}
+	if o.JobSettings.Name == "" {
+		rt.RemoveForceSend(&o.JobSettings.ForceSendFields, "Name")
+	}
+	if o.JobSettings.NotificationSettings != nil {
+		dropEmptyOfJobNotificationSettings(&(*o.JobSettings.NotificationSettings))
+	}
+	for i0 := range o.JobSettings.Parameters {
+		dropEmptyOfJobParameterDefinition(&o.JobSettings.Parameters[i0])
+	}
+	if o.JobSettings.ParentPath == "" {
+		rt.RemoveForceSend(&o.JobSettings.ForceSendFields, "ParentPath")
+	}
+	if o.JobSettings.PerformanceTarget == "" {
+		rt.RemoveForceSend(&o.JobSettings.ForceSendFields, "PerformanceTarget")
+	}
+	if o.JobSettings.Queue != nil {
+		dropEmptyOfQueueSettings(&(*o.JobSettings.Queue))
+	}
+	if o.JobSettings.RunAs != nil {
+		dropEmptyOfJobRunAs(&(*o.JobSettings.RunAs))
+	}
+	if o.JobSettings.Schedule != nil {
+		dropEmptyOfjobs_CronSchedule(&(*o.JobSettings.Schedule))
+	}
+	for i0 := range o.JobSettings.Tasks {
+		dropEmptyOfTask(&o.JobSettings.Tasks[i0])
+	}
+	if o.JobSettings.Trigger != nil {
+		dropEmptyOfTriggerSettings(&(*o.JobSettings.Trigger))
+	}
+	for i0 := range o.JobSettings.Triggers {
+		dropEmptyOfTriggerConfiguration(&o.JobSettings.Triggers[i0])
+	}
+	if o.JobSettings.UsagePolicyId == "" {
+		rt.RemoveForceSend(&o.JobSettings.ForceSendFields, "UsagePolicyId")
+	}
+	if o.JobSettings.WebhookNotifications != nil {
+		dropEmptyOfWebhookNotifications(&(*o.JobSettings.WebhookNotifications))
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfJobPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfJobPermission(o *resources.JobPermission) {
+}
+
+func dropEmptyOfJobRun(o *resources.JobRun) {
+	if o.RunNow.DurationTarget == "" {
+		rt.RemoveForceSend(&o.RunNow.ForceSendFields, "DurationTarget")
+	}
+	if o.RunNow.IdempotencyToken == "" {
+		rt.RemoveForceSend(&o.RunNow.ForceSendFields, "IdempotencyToken")
+	}
+	if o.RunNow.PerformanceTarget == "" {
+		rt.RemoveForceSend(&o.RunNow.ForceSendFields, "PerformanceTarget")
+	}
+	if o.RunNow.PipelineParams != nil {
+		dropEmptyOfPipelineParams(&(*o.RunNow.PipelineParams))
+	}
+	if o.RunNow.Queue != nil {
+		dropEmptyOfQueueSettings(&(*o.RunNow.Queue))
+	}
+}
+
+func dropEmptyOfJobRunLifecycle(o *resources.JobRunLifecycle) {
+	for i0 := range o.Lifecycle.DependsOn {
+		dropEmptyOfDependsOn(&o.Lifecycle.DependsOn[i0])
+	}
+	for i0 := range o.Triggers {
+		dropEmptyOfJobRunTrigger(&o.Triggers[i0])
+	}
+	if o.TriggersState != nil {
+		dropEmptyOfJobRunTriggersState(&(*o.TriggersState))
+	}
+}
+
+func dropEmptyOfJobRunTrigger(o *resources.JobRunTrigger) {
+}
+
+func dropEmptyOfJobRunTriggersState(o *resources.JobRunTriggersState) {
+}
+
+func dropEmptyOfLifecycle(o *resources.Lifecycle) {
+	for i0 := range o.DependsOn {
+		dropEmptyOfDependsOn(&o.DependsOn[i0])
+	}
+}
+
+func dropEmptyOfLifecycleWithStarted(o *resources.LifecycleWithStarted) {
+	for i0 := range o.Lifecycle.DependsOn {
+		dropEmptyOfDependsOn(&o.Lifecycle.DependsOn[i0])
+	}
+}
+
+func dropEmptyOfMaterializationSet(o *resources.MaterializationSet) {
+	if o.MaterializationSet.MaterializationSetId == "" {
+		rt.RemoveForceSend(&o.MaterializationSet.ForceSendFields, "MaterializationSetId")
+	}
+	for i0 := range o.MaterializationSet.MaterializedFeatures {
+		dropEmptyOfMaterializedFeature(&o.MaterializationSet.MaterializedFeatures[i0])
+	}
+}
+
+func dropEmptyOfMcpService(o *resources.McpService) {
+	if o.McpServiceConfig.Comment == "" {
+		rt.RemoveForceSend(&o.McpServiceConfig.ForceSendFields, "Comment")
+	}
+	if o.McpServiceConfig.Config != nil {
+		dropEmptyOfMcpServiceConfig(&(*o.McpServiceConfig.Config))
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfMlflowExperiment(o *resources.MlflowExperiment) {
+	if o.CreateExperiment.ArtifactLocation == "" {
+		rt.RemoveForceSend(&o.CreateExperiment.ForceSendFields, "ArtifactLocation")
+	}
+	for i0 := range o.CreateExperiment.Tags {
+		dropEmptyOfExperimentTag(&o.CreateExperiment.Tags[i0])
+	}
+	if o.CreateExperiment.TraceLocation != nil {
+		dropEmptyOfExperimentTraceLocation(&(*o.CreateExperiment.TraceLocation))
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfMlflowExperimentPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfMlflowExperimentPermission(o *resources.MlflowExperimentPermission) {
+}
+
+func dropEmptyOfMlflowModel(o *resources.MlflowModel) {
+	if o.CreateModelRequest.Description == "" {
+		rt.RemoveForceSend(&o.CreateModelRequest.ForceSendFields, "Description")
+	}
+	for i0 := range o.CreateModelRequest.Tags {
+		dropEmptyOfModelTag(&o.CreateModelRequest.Tags[i0])
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfMlflowModelPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfMlflowModelPermission(o *resources.MlflowModelPermission) {
+}
+
+func dropEmptyOfModelProviderService(o *resources.ModelProviderService) {
+	if o.ModelProviderServiceConfig.Comment == "" {
+		rt.RemoveForceSend(&o.ModelProviderServiceConfig.ForceSendFields, "Comment")
+	}
+	if o.ModelProviderServiceConfig.Config != nil {
+		dropEmptyOfModelProviderServiceConfig(&(*o.ModelProviderServiceConfig.Config))
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfModelService(o *resources.ModelService) {
+	if o.ModelServiceConfig.Comment == "" {
+		rt.RemoveForceSend(&o.ModelServiceConfig.ForceSendFields, "Comment")
+	}
+	if o.ModelServiceConfig.Config != nil {
+		dropEmptyOfModelServiceConfig(&(*o.ModelServiceConfig.Config))
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfModelServingEndpoint(o *resources.ModelServingEndpoint) {
+	if o.CreateServingEndpoint.AiGateway != nil {
+		dropEmptyOfAiGatewayConfig(&(*o.CreateServingEndpoint.AiGateway))
+	}
+	if o.CreateServingEndpoint.BudgetPolicyId == "" {
+		rt.RemoveForceSend(&o.CreateServingEndpoint.ForceSendFields, "BudgetPolicyId")
+	}
+	if o.CreateServingEndpoint.Config != nil {
+		dropEmptyOfEndpointCoreConfigInput(&(*o.CreateServingEndpoint.Config))
+	}
+	if o.CreateServingEndpoint.Description == "" {
+		rt.RemoveForceSend(&o.CreateServingEndpoint.ForceSendFields, "Description")
+	}
+	if o.CreateServingEndpoint.EmailNotifications != nil {
+		dropEmptyOfEmailNotifications(&(*o.CreateServingEndpoint.EmailNotifications))
+	}
+	for i0 := range o.CreateServingEndpoint.RateLimits {
+		dropEmptyOfserving_RateLimit(&o.CreateServingEndpoint.RateLimits[i0])
+	}
+	for i0 := range o.CreateServingEndpoint.Tags {
+		dropEmptyOfEndpointTag(&o.CreateServingEndpoint.Tags[i0])
+	}
+	if o.CreateServingEndpoint.TelemetryConfig != nil {
+		dropEmptyOfTelemetryConfig(&(*o.CreateServingEndpoint.TelemetryConfig))
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfModelServingEndpointPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfModelServingEndpointPermission(o *resources.ModelServingEndpointPermission) {
+}
+
+func dropEmptyOfPermission(o *resources.Permission) {
+}
+
+func dropEmptyOfPipeline(o *resources.Pipeline) {
+	if o.CreatePipeline.BudgetPolicyId == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "BudgetPolicyId")
+	}
+	if o.CreatePipeline.Catalog == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "Catalog")
+	}
+	if o.CreatePipeline.Channel == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "Channel")
+	}
+	for i0 := range o.CreatePipeline.Clusters {
+		dropEmptyOfPipelineCluster(&o.CreatePipeline.Clusters[i0])
+	}
+	if o.CreatePipeline.Deployment != nil {
+		dropEmptyOfPipelineDeployment(&(*o.CreatePipeline.Deployment))
+	}
+	if o.CreatePipeline.Edition == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "Edition")
+	}
+	if o.CreatePipeline.Environment != nil {
+		dropEmptyOfPipelinesEnvironment(&(*o.CreatePipeline.Environment))
+	}
+	if o.CreatePipeline.EventLog != nil {
+		dropEmptyOfEventLogSpec(&(*o.CreatePipeline.EventLog))
+	}
+	if o.CreatePipeline.Filters != nil {
+		dropEmptyOfFilters(&(*o.CreatePipeline.Filters))
+	}
+	if o.CreatePipeline.GatewayDefinition != nil {
+		dropEmptyOfIngestionGatewayPipelineDefinition(&(*o.CreatePipeline.GatewayDefinition))
+	}
+	if o.CreatePipeline.IngestionDefinition != nil {
+		dropEmptyOfIngestionPipelineDefinition(&(*o.CreatePipeline.IngestionDefinition))
+	}
+	for i0 := range o.CreatePipeline.Libraries {
+		dropEmptyOfPipelineLibrary(&o.CreatePipeline.Libraries[i0])
+	}
+	if o.CreatePipeline.Name == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "Name")
+	}
+	for i0 := range o.CreatePipeline.Notifications {
+		dropEmptyOfNotifications(&o.CreatePipeline.Notifications[i0])
+	}
+	if o.CreatePipeline.ParentPath == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "ParentPath")
+	}
+	if o.CreatePipeline.RestartWindow != nil {
+		dropEmptyOfRestartWindow(&(*o.CreatePipeline.RestartWindow))
+	}
+	if o.CreatePipeline.RootPath == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "RootPath")
+	}
+	if o.CreatePipeline.RunAs != nil {
+		dropEmptyOfRunAs(&(*o.CreatePipeline.RunAs))
+	}
+	if o.CreatePipeline.Schema == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "Schema")
+	}
+	if o.CreatePipeline.ServerlessComputeId == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "ServerlessComputeId")
+	}
+	if o.CreatePipeline.Storage == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "Storage")
+	}
+	if o.CreatePipeline.Target == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "Target")
+	}
+	if o.CreatePipeline.Testing != nil {
+		dropEmptyOfPipelineTesting(&(*o.CreatePipeline.Testing))
+	}
+	if o.CreatePipeline.Trigger != nil {
+		dropEmptyOfPipelineTrigger(&(*o.CreatePipeline.Trigger))
+	}
+	if o.CreatePipeline.UsagePolicyId == "" {
+		rt.RemoveForceSend(&o.CreatePipeline.ForceSendFields, "UsagePolicyId")
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfPipelinePermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfPipelinePermission(o *resources.PipelinePermission) {
+}
+
+func dropEmptyOfPostgresBranch(o *resources.PostgresBranch) {
+	if o.PostgresBranchConfig.BranchSpec.ExpireTime != nil {
+		dropEmptyOfTime(&(*o.PostgresBranchConfig.BranchSpec.ExpireTime))
+	}
+	if o.PostgresBranchConfig.BranchSpec.SourceBranch == "" {
+		rt.RemoveForceSend(&o.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranch")
+	}
+	if o.PostgresBranchConfig.BranchSpec.SourceBranchLsn == "" {
+		rt.RemoveForceSend(&o.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranchLsn")
+	}
+	if o.PostgresBranchConfig.BranchSpec.SourceBranchTime != nil {
+		dropEmptyOfTime(&(*o.PostgresBranchConfig.BranchSpec.SourceBranchTime))
+	}
+	if o.PostgresBranchConfig.BranchSpec.SourceSnapshot == "" {
+		rt.RemoveForceSend(&o.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceSnapshot")
+	}
+	if o.PostgresBranchConfig.BranchSpec.Ttl != nil {
+		dropEmptyOfDuration(&(*o.PostgresBranchConfig.BranchSpec.Ttl))
+	}
+}
+
+func dropEmptyOfPostgresCatalog(o *resources.PostgresCatalog) {
+	if o.PostgresCatalogConfig.CatalogCatalogSpec.Branch == "" {
+		rt.RemoveForceSend(&o.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields, "Branch")
+	}
+}
+
+func dropEmptyOfPostgresDataApi(o *resources.PostgresDataApi) {
+	if o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime != nil {
+		dropEmptyOfDuration(&(*o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime))
+	}
+	if o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey == "" {
+		rt.RemoveForceSend(&o.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "JwtRoleClaimKey")
+	}
+	if o.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode == "" {
+		rt.RemoveForceSend(&o.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "OpenapiMode")
+	}
+}
+
+func dropEmptyOfPostgresDatabase(o *resources.PostgresDatabase) {
+	if o.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase == "" {
+		rt.RemoveForceSend(&o.PostgresDatabaseConfig.DatabaseDatabaseSpec.ForceSendFields, "PostgresDatabase")
+	}
+}
+
+func dropEmptyOfPostgresEndpoint(o *resources.PostgresEndpoint) {
+	if o.PostgresEndpointConfig.EndpointSpec.Group != nil {
+		dropEmptyOfEndpointGroupSpec(&(*o.PostgresEndpointConfig.EndpointSpec.Group))
+	}
+	if o.PostgresEndpointConfig.EndpointSpec.Settings != nil {
+		dropEmptyOfEndpointSettings(&(*o.PostgresEndpointConfig.EndpointSpec.Settings))
+	}
+	if o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration != nil {
+		dropEmptyOfDuration(&(*o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration))
+	}
+}
+
+func dropEmptyOfPostgresProject(o *resources.PostgresProject) {
+	if o.PostgresProjectConfig.ProjectSpec.BudgetPolicyId == "" {
+		rt.RemoveForceSend(&o.PostgresProjectConfig.ProjectSpec.ForceSendFields, "BudgetPolicyId")
+	}
+	for i0 := range o.PostgresProjectConfig.ProjectSpec.CustomTags {
+		dropEmptyOfProjectCustomTag(&o.PostgresProjectConfig.ProjectSpec.CustomTags[i0])
+	}
+	if o.PostgresProjectConfig.ProjectSpec.DefaultBranch == "" {
+		rt.RemoveForceSend(&o.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DefaultBranch")
+	}
+	if o.PostgresProjectConfig.ProjectSpec.DefaultEndpointSettings != nil {
+		dropEmptyOfProjectDefaultEndpointSettings(&(*o.PostgresProjectConfig.ProjectSpec.DefaultEndpointSettings))
+	}
+	if o.PostgresProjectConfig.ProjectSpec.DisplayName == "" {
+		rt.RemoveForceSend(&o.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DisplayName")
+	}
+	if o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration != nil {
+		dropEmptyOfDuration(&(*o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration))
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfPostgresRole(o *resources.PostgresRole) {
+	if o.PostgresRoleConfig.RoleRoleSpec.Attributes != nil {
+		dropEmptyOfRoleAttributes(&(*o.PostgresRoleConfig.RoleRoleSpec.Attributes))
+	}
+	if o.PostgresRoleConfig.RoleRoleSpec.AuthMethod == "" {
+		rt.RemoveForceSend(&o.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "AuthMethod")
+	}
+	if o.PostgresRoleConfig.RoleRoleSpec.IdentityType == "" {
+		rt.RemoveForceSend(&o.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "IdentityType")
+	}
+	if o.PostgresRoleConfig.RoleRoleSpec.PostgresRole == "" {
+		rt.RemoveForceSend(&o.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "PostgresRole")
+	}
+}
+
+func dropEmptyOfPostgresSnapshotSchedule(o *resources.PostgresSnapshotSchedule) {
+	for i0 := range o.PostgresSnapshotScheduleConfig.Schedule {
+		dropEmptyOfScheduleCadence(&o.PostgresSnapshotScheduleConfig.Schedule[i0])
+	}
+}
+
+func dropEmptyOfPostgresSyncedTable(o *resources.PostgresSyncedTable) {
+	if o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch == "" {
+		rt.RemoveForceSend(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "Branch")
+	}
+	if o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId == "" {
+		rt.RemoveForceSend(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "ExistingPipelineId")
+	}
+	for i0 := range o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns {
+		dropEmptyOfSyncedTableSyncedTableSpecExtraColumn(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns[i0])
+	}
+	if o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.NewPipelineSpec != nil {
+		dropEmptyOfpostgres_NewPipelineSpec(&(*o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.NewPipelineSpec))
+	}
+	if o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase == "" {
+		rt.RemoveForceSend(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "PostgresDatabase")
+	}
+	if o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy == "" {
+		rt.RemoveForceSend(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "SchedulingPolicy")
+	}
+	if o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName == "" {
+		rt.RemoveForceSend(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "SourceTableFullName")
+	}
+	if o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey == "" {
+		rt.RemoveForceSend(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "TimeseriesKey")
+	}
+	for i0 := range o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides {
+		dropEmptyOfSyncedTableSyncedTableSpecTypeOverride(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides[i0])
+	}
+}
+
+func dropEmptyOfQualityMonitor(o *resources.QualityMonitor) {
+	if o.CreateMonitor.BaselineTableName == "" {
+		rt.RemoveForceSend(&o.CreateMonitor.ForceSendFields, "BaselineTableName")
+	}
+	for i0 := range o.CreateMonitor.CustomMetrics {
+		dropEmptyOfMonitorMetric(&o.CreateMonitor.CustomMetrics[i0])
+	}
+	if o.CreateMonitor.DataClassificationConfig != nil {
+		dropEmptyOfMonitorDataClassificationConfig(&(*o.CreateMonitor.DataClassificationConfig))
+	}
+	if o.CreateMonitor.InferenceLog != nil {
+		dropEmptyOfMonitorInferenceLog(&(*o.CreateMonitor.InferenceLog))
+	}
+	if o.CreateMonitor.LatestMonitorFailureMsg == "" {
+		rt.RemoveForceSend(&o.CreateMonitor.ForceSendFields, "LatestMonitorFailureMsg")
+	}
+	if o.CreateMonitor.Notifications != nil {
+		dropEmptyOfMonitorNotifications(&(*o.CreateMonitor.Notifications))
+	}
+	if o.CreateMonitor.Schedule != nil {
+		dropEmptyOfMonitorCronSchedule(&(*o.CreateMonitor.Schedule))
+	}
+	if o.CreateMonitor.Snapshot != nil {
+		dropEmptyOfMonitorSnapshot(&(*o.CreateMonitor.Snapshot))
+	}
+	if o.CreateMonitor.TimeSeries != nil {
+		dropEmptyOfMonitorTimeSeries(&(*o.CreateMonitor.TimeSeries))
+	}
+	if o.CreateMonitor.WarehouseId == "" {
+		rt.RemoveForceSend(&o.CreateMonitor.ForceSendFields, "WarehouseId")
+	}
+}
+
+func dropEmptyOfRegisteredModel(o *resources.RegisteredModel) {
+	for i0 := range o.CreateRegisteredModelRequest.Aliases {
+		dropEmptyOfRegisteredModelAlias(&o.CreateRegisteredModelRequest.Aliases[i0])
+	}
+	if o.CreateRegisteredModelRequest.CatalogName == "" {
+		rt.RemoveForceSend(&o.CreateRegisteredModelRequest.ForceSendFields, "CatalogName")
+	}
+	if o.CreateRegisteredModelRequest.Comment == "" {
+		rt.RemoveForceSend(&o.CreateRegisteredModelRequest.ForceSendFields, "Comment")
+	}
+	if o.CreateRegisteredModelRequest.CreatedBy == "" {
+		rt.RemoveForceSend(&o.CreateRegisteredModelRequest.ForceSendFields, "CreatedBy")
+	}
+	if o.CreateRegisteredModelRequest.FullName == "" {
+		rt.RemoveForceSend(&o.CreateRegisteredModelRequest.ForceSendFields, "FullName")
+	}
+	if o.CreateRegisteredModelRequest.MetastoreId == "" {
+		rt.RemoveForceSend(&o.CreateRegisteredModelRequest.ForceSendFields, "MetastoreId")
+	}
+	if o.CreateRegisteredModelRequest.Name == "" {
+		rt.RemoveForceSend(&o.CreateRegisteredModelRequest.ForceSendFields, "Name")
+	}
+	if o.CreateRegisteredModelRequest.Owner == "" {
+		rt.RemoveForceSend(&o.CreateRegisteredModelRequest.ForceSendFields, "Owner")
+	}
+	if o.CreateRegisteredModelRequest.SchemaName == "" {
+		rt.RemoveForceSend(&o.CreateRegisteredModelRequest.ForceSendFields, "SchemaName")
+	}
+	if o.CreateRegisteredModelRequest.StorageLocation == "" {
+		rt.RemoveForceSend(&o.CreateRegisteredModelRequest.ForceSendFields, "StorageLocation")
+	}
+	if o.CreateRegisteredModelRequest.UpdatedBy == "" {
+		rt.RemoveForceSend(&o.CreateRegisteredModelRequest.ForceSendFields, "UpdatedBy")
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfSchema(o *resources.Schema) {
+	if o.CreateSchema.Comment == "" {
+		rt.RemoveForceSend(&o.CreateSchema.ForceSendFields, "Comment")
+	}
+	if o.CreateSchema.SecretStorage != nil {
+		dropEmptyOfSchemaInfoSchemaSecretStorage(&(*o.CreateSchema.SecretStorage))
+	}
+	if o.CreateSchema.StorageRoot == "" {
+		rt.RemoveForceSend(&o.CreateSchema.ForceSendFields, "StorageRoot")
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfSecret(o *resources.Secret) {
+	if o.Secret.Comment == "" {
+		rt.RemoveForceSend(&o.Secret.ForceSendFields, "Comment")
+	}
+	if o.Secret.CreateTime != nil {
+		dropEmptyOfTime(&(*o.Secret.CreateTime))
+	}
+	if o.Secret.CreatedBy == "" {
+		rt.RemoveForceSend(&o.Secret.ForceSendFields, "CreatedBy")
+	}
+	if o.Secret.EffectiveOwner == "" {
+		rt.RemoveForceSend(&o.Secret.ForceSendFields, "EffectiveOwner")
+	}
+	if o.Secret.EffectiveValue == "" {
+		rt.RemoveForceSend(&o.Secret.ForceSendFields, "EffectiveValue")
+	}
+	if o.Secret.ExpireTime != nil {
+		dropEmptyOfTime(&(*o.Secret.ExpireTime))
+	}
+	if o.Secret.FullName == "" {
+		rt.RemoveForceSend(&o.Secret.ForceSendFields, "FullName")
+	}
+	if o.Secret.MetastoreId == "" {
+		rt.RemoveForceSend(&o.Secret.ForceSendFields, "MetastoreId")
+	}
+	if o.Secret.Owner == "" {
+		rt.RemoveForceSend(&o.Secret.ForceSendFields, "Owner")
+	}
+	if o.Secret.UpdateTime != nil {
+		dropEmptyOfTime(&(*o.Secret.UpdateTime))
+	}
+	if o.Secret.UpdatedBy == "" {
+		rt.RemoveForceSend(&o.Secret.ForceSendFields, "UpdatedBy")
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfSecretScope(o *resources.SecretScope) {
+	for i0 := range o.Permissions {
+		dropEmptyOfSecretScopePermission(&o.Permissions[i0])
+	}
+	if o.KeyvaultMetadata != nil {
+		dropEmptyOfAzureKeyVaultSecretScopeMetadata(&(*o.KeyvaultMetadata))
+	}
+}
+
+func dropEmptyOfSecretScopePermission(o *resources.SecretScopePermission) {
+}
+
+func dropEmptyOfSnapshot(o *resources.Snapshot) {
+	for i0 := range o.ACL {
+		dropEmptyOfACLEntry(&o.ACL[i0])
+	}
+	for i0 := range o.CanManage {
+		dropEmptyOfManagePrincipal(&o.CanManage[i0])
+	}
+}
+
+func dropEmptyOfSqlWarehouse(o *resources.SqlWarehouse) {
+	if o.CreateWarehouseRequest.Channel != nil {
+		dropEmptyOfChannel(&(*o.CreateWarehouseRequest.Channel))
+	}
+	if o.CreateWarehouseRequest.ClusterSize == "" {
+		rt.RemoveForceSend(&o.CreateWarehouseRequest.ForceSendFields, "ClusterSize")
+	}
+	if o.CreateWarehouseRequest.CreatorName == "" {
+		rt.RemoveForceSend(&o.CreateWarehouseRequest.ForceSendFields, "CreatorName")
+	}
+	if o.CreateWarehouseRequest.CustomerVersionLabel == "" {
+		rt.RemoveForceSend(&o.CreateWarehouseRequest.ForceSendFields, "CustomerVersionLabel")
+	}
+	if o.CreateWarehouseRequest.InstanceProfileArn == "" {
+		rt.RemoveForceSend(&o.CreateWarehouseRequest.ForceSendFields, "InstanceProfileArn")
+	}
+	if o.CreateWarehouseRequest.Name == "" {
+		rt.RemoveForceSend(&o.CreateWarehouseRequest.ForceSendFields, "Name")
+	}
+	if o.CreateWarehouseRequest.SpotInstancePolicy == "" {
+		rt.RemoveForceSend(&o.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy")
+	}
+	if o.CreateWarehouseRequest.Tags != nil {
+		dropEmptyOfEndpointTags(&(*o.CreateWarehouseRequest.Tags))
+	}
+	if o.CreateWarehouseRequest.WarehouseType == "" {
+		rt.RemoveForceSend(&o.CreateWarehouseRequest.ForceSendFields, "WarehouseType")
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfSqlWarehousePermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfSqlWarehousePermission(o *resources.SqlWarehousePermission) {
+}
+
+func dropEmptyOfSyncedDatabaseTable(o *resources.SyncedDatabaseTable) {
+	if o.SyncedDatabaseTable.DataSynchronizationStatus != nil {
+		dropEmptyOfSyncedTableStatus(&(*o.SyncedDatabaseTable.DataSynchronizationStatus))
+	}
+	if o.SyncedDatabaseTable.DatabaseInstanceName == "" {
+		rt.RemoveForceSend(&o.SyncedDatabaseTable.ForceSendFields, "DatabaseInstanceName")
+	}
+	if o.SyncedDatabaseTable.EffectiveDatabaseInstanceName == "" {
+		rt.RemoveForceSend(&o.SyncedDatabaseTable.ForceSendFields, "EffectiveDatabaseInstanceName")
+	}
+	if o.SyncedDatabaseTable.EffectiveLogicalDatabaseName == "" {
+		rt.RemoveForceSend(&o.SyncedDatabaseTable.ForceSendFields, "EffectiveLogicalDatabaseName")
+	}
+	if o.SyncedDatabaseTable.LogicalDatabaseName == "" {
+		rt.RemoveForceSend(&o.SyncedDatabaseTable.ForceSendFields, "LogicalDatabaseName")
+	}
+	if o.SyncedDatabaseTable.Spec != nil {
+		dropEmptyOfSyncedTableSpec(&(*o.SyncedDatabaseTable.Spec))
+	}
+	if o.SyncedDatabaseTable.UnityCatalogProvisioningState == "" {
+		rt.RemoveForceSend(&o.SyncedDatabaseTable.ForceSendFields, "UnityCatalogProvisioningState")
+	}
+}
+
+func dropEmptyOfVectorSearchEndpoint(o *resources.VectorSearchEndpoint) {
+	if o.CreateEndpoint.BudgetPolicyId == "" {
+		rt.RemoveForceSend(&o.CreateEndpoint.ForceSendFields, "BudgetPolicyId")
+	}
+	if o.CreateEndpoint.UsagePolicyId == "" {
+		rt.RemoveForceSend(&o.CreateEndpoint.ForceSendFields, "UsagePolicyId")
+	}
+	for i0 := range o.Permissions {
+		dropEmptyOfVectorSearchEndpointPermission(&o.Permissions[i0])
+	}
+}
+
+func dropEmptyOfVectorSearchEndpointPermission(o *resources.VectorSearchEndpointPermission) {
+}
+
+func dropEmptyOfVectorSearchIndex(o *resources.VectorSearchIndex) {
+	if o.CreateVectorIndexRequest.DeltaSyncIndexSpec != nil {
+		dropEmptyOfDeltaSyncVectorIndexSpecRequest(&(*o.CreateVectorIndexRequest.DeltaSyncIndexSpec))
+	}
+	if o.CreateVectorIndexRequest.DirectAccessIndexSpec != nil {
+		dropEmptyOfDirectAccessVectorIndexSpec(&(*o.CreateVectorIndexRequest.DirectAccessIndexSpec))
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfVolume(o *resources.Volume) {
+	if o.CreateVolumeRequestContent.Comment == "" {
+		rt.RemoveForceSend(&o.CreateVolumeRequestContent.ForceSendFields, "Comment")
+	}
+	if o.CreateVolumeRequestContent.StorageLocation == "" {
+		rt.RemoveForceSend(&o.CreateVolumeRequestContent.ForceSendFields, "StorageLocation")
+	}
+	for i0 := range o.Grants {
+		dropEmptyOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func dropEmptyOfAi21LabsConfig(o *serving.Ai21LabsConfig) {
+	if o.Ai21labsApiKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Ai21labsApiKey")
+	}
+	if o.Ai21labsApiKeyPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Ai21labsApiKeyPlaintext")
+	}
+}
+
+func dropEmptyOfAiGatewayConfig(o *serving.AiGatewayConfig) {
+	if o.FallbackConfig != nil {
+		dropEmptyOfFallbackConfig(&(*o.FallbackConfig))
+	}
+	if o.Guardrails != nil {
+		dropEmptyOfAiGatewayGuardrails(&(*o.Guardrails))
+	}
+	if o.InferenceTableConfig != nil {
+		dropEmptyOfAiGatewayInferenceTableConfig(&(*o.InferenceTableConfig))
+	}
+	for i0 := range o.RateLimits {
+		dropEmptyOfAiGatewayRateLimit(&o.RateLimits[i0])
+	}
+	if o.UsageTrackingConfig != nil {
+		dropEmptyOfAiGatewayUsageTrackingConfig(&(*o.UsageTrackingConfig))
+	}
+}
+
+func dropEmptyOfAiGatewayGuardrailParameters(o *serving.AiGatewayGuardrailParameters) {
+	if o.Pii != nil {
+		dropEmptyOfAiGatewayGuardrailPiiBehavior(&(*o.Pii))
+	}
+}
+
+func dropEmptyOfAiGatewayGuardrailPiiBehavior(o *serving.AiGatewayGuardrailPiiBehavior) {
+}
+
+func dropEmptyOfAiGatewayGuardrails(o *serving.AiGatewayGuardrails) {
+	if o.Input != nil {
+		dropEmptyOfAiGatewayGuardrailParameters(&(*o.Input))
+	}
+	if o.Output != nil {
+		dropEmptyOfAiGatewayGuardrailParameters(&(*o.Output))
+	}
+}
+
+func dropEmptyOfAiGatewayInferenceTableConfig(o *serving.AiGatewayInferenceTableConfig) {
+	if o.CatalogName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CatalogName")
+	}
+	if o.SchemaName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchemaName")
+	}
+	if o.TableNamePrefix == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TableNamePrefix")
+	}
+}
+
+func dropEmptyOfAiGatewayRateLimit(o *serving.AiGatewayRateLimit) {
+	if o.Key == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Key")
+	}
+	if o.Principal == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Principal")
+	}
+}
+
+func dropEmptyOfAiGatewayUsageTrackingConfig(o *serving.AiGatewayUsageTrackingConfig) {
+}
+
+func dropEmptyOfAmazonBedrockConfig(o *serving.AmazonBedrockConfig) {
+	if o.AwsAccessKeyId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AwsAccessKeyId")
+	}
+	if o.AwsAccessKeyIdPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AwsAccessKeyIdPlaintext")
+	}
+	if o.AwsSecretAccessKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AwsSecretAccessKey")
+	}
+	if o.AwsSecretAccessKeyPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AwsSecretAccessKeyPlaintext")
+	}
+	if o.InstanceProfileArn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "InstanceProfileArn")
+	}
+	if o.UcServiceCredentialName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UcServiceCredentialName")
+	}
+}
+
+func dropEmptyOfAnthropicConfig(o *serving.AnthropicConfig) {
+	if o.AnthropicApiKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AnthropicApiKey")
+	}
+	if o.AnthropicApiKeyPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AnthropicApiKeyPlaintext")
+	}
+}
+
+func dropEmptyOfApiKeyAuth(o *serving.ApiKeyAuth) {
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+	if o.ValuePlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ValuePlaintext")
+	}
+}
+
+func dropEmptyOfAutoCaptureConfigInput(o *serving.AutoCaptureConfigInput) {
+	if o.CatalogName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CatalogName")
+	}
+	if o.SchemaName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchemaName")
+	}
+	if o.TableNamePrefix == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TableNamePrefix")
+	}
+}
+
+func dropEmptyOfBearerTokenAuth(o *serving.BearerTokenAuth) {
+	if o.Token == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Token")
+	}
+	if o.TokenPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TokenPlaintext")
+	}
+}
+
+func dropEmptyOfCohereConfig(o *serving.CohereConfig) {
+	if o.CohereApiBase == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CohereApiBase")
+	}
+	if o.CohereApiKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CohereApiKey")
+	}
+	if o.CohereApiKeyPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "CohereApiKeyPlaintext")
+	}
+}
+
+func dropEmptyOfCustomProviderConfig(o *serving.CustomProviderConfig) {
+	if o.ApiKeyAuth != nil {
+		dropEmptyOfApiKeyAuth(&(*o.ApiKeyAuth))
+	}
+	if o.BearerTokenAuth != nil {
+		dropEmptyOfBearerTokenAuth(&(*o.BearerTokenAuth))
+	}
+}
+
+func dropEmptyOfDatabricksModelServingConfig(o *serving.DatabricksModelServingConfig) {
+	if o.DatabricksApiToken == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DatabricksApiToken")
+	}
+	if o.DatabricksApiTokenPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DatabricksApiTokenPlaintext")
+	}
+}
+
+func dropEmptyOfEmailNotifications(o *serving.EmailNotifications) {
+}
+
+func dropEmptyOfEndpointCoreConfigInput(o *serving.EndpointCoreConfigInput) {
+	if o.AutoCaptureConfig != nil {
+		dropEmptyOfAutoCaptureConfigInput(&(*o.AutoCaptureConfig))
+	}
+	for i0 := range o.ServedEntities {
+		dropEmptyOfServedEntityInput(&o.ServedEntities[i0])
+	}
+	for i0 := range o.ServedModels {
+		dropEmptyOfServedModelInput(&o.ServedModels[i0])
+	}
+	if o.TrafficConfig != nil {
+		dropEmptyOfTrafficConfig(&(*o.TrafficConfig))
+	}
+}
+
+func dropEmptyOfEndpointTag(o *serving.EndpointTag) {
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+}
+
+func dropEmptyOfExternalModel(o *serving.ExternalModel) {
+	if o.Ai21labsConfig != nil {
+		dropEmptyOfAi21LabsConfig(&(*o.Ai21labsConfig))
+	}
+	if o.AmazonBedrockConfig != nil {
+		dropEmptyOfAmazonBedrockConfig(&(*o.AmazonBedrockConfig))
+	}
+	if o.AnthropicConfig != nil {
+		dropEmptyOfAnthropicConfig(&(*o.AnthropicConfig))
+	}
+	if o.CohereConfig != nil {
+		dropEmptyOfCohereConfig(&(*o.CohereConfig))
+	}
+	if o.CustomProviderConfig != nil {
+		dropEmptyOfCustomProviderConfig(&(*o.CustomProviderConfig))
+	}
+	if o.DatabricksModelServingConfig != nil {
+		dropEmptyOfDatabricksModelServingConfig(&(*o.DatabricksModelServingConfig))
+	}
+	if o.GoogleCloudVertexAiConfig != nil {
+		dropEmptyOfGoogleCloudVertexAiConfig(&(*o.GoogleCloudVertexAiConfig))
+	}
+	if o.OpenaiConfig != nil {
+		dropEmptyOfOpenAiConfig(&(*o.OpenaiConfig))
+	}
+	if o.PalmConfig != nil {
+		dropEmptyOfPaLmConfig(&(*o.PalmConfig))
+	}
+}
+
+func dropEmptyOfFallbackConfig(o *serving.FallbackConfig) {
+}
+
+func dropEmptyOfGoogleCloudVertexAiConfig(o *serving.GoogleCloudVertexAiConfig) {
+	if o.PrivateKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PrivateKey")
+	}
+	if o.PrivateKeyPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PrivateKeyPlaintext")
+	}
+}
+
+func dropEmptyOfOpenAiConfig(o *serving.OpenAiConfig) {
+	if o.MicrosoftEntraClientId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MicrosoftEntraClientId")
+	}
+	if o.MicrosoftEntraClientSecret == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MicrosoftEntraClientSecret")
+	}
+	if o.MicrosoftEntraClientSecretPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MicrosoftEntraClientSecretPlaintext")
+	}
+	if o.MicrosoftEntraTenantId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MicrosoftEntraTenantId")
+	}
+	if o.OpenaiApiBase == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "OpenaiApiBase")
+	}
+	if o.OpenaiApiKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "OpenaiApiKey")
+	}
+	if o.OpenaiApiKeyPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "OpenaiApiKeyPlaintext")
+	}
+	if o.OpenaiApiType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "OpenaiApiType")
+	}
+	if o.OpenaiApiVersion == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "OpenaiApiVersion")
+	}
+	if o.OpenaiDeploymentName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "OpenaiDeploymentName")
+	}
+	if o.OpenaiOrganization == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "OpenaiOrganization")
+	}
+}
+
+func dropEmptyOfPaLmConfig(o *serving.PaLmConfig) {
+	if o.PalmApiKey == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PalmApiKey")
+	}
+	if o.PalmApiKeyPlaintext == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PalmApiKeyPlaintext")
+	}
+}
+
+func dropEmptyOfserving_RateLimit(o *serving.RateLimit) {
+}
+
+func dropEmptyOfRoute(o *serving.Route) {
+	if o.ServedEntityName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ServedEntityName")
+	}
+	if o.ServedModelName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ServedModelName")
+	}
+}
+
+func dropEmptyOfServedEntityInput(o *serving.ServedEntityInput) {
+	if o.EntityName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EntityName")
+	}
+	if o.EntityVersion == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EntityVersion")
+	}
+	if o.ExternalModel != nil {
+		dropEmptyOfExternalModel(&(*o.ExternalModel))
+	}
+	if o.InstanceProfileArn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "InstanceProfileArn")
+	}
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+	if o.WorkloadSize == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WorkloadSize")
+	}
+	if o.WorkloadType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WorkloadType")
+	}
+}
+
+func dropEmptyOfServedModelInput(o *serving.ServedModelInput) {
+	if o.InstanceProfileArn == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "InstanceProfileArn")
+	}
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+	if o.WorkloadSize == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WorkloadSize")
+	}
+	if o.WorkloadType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "WorkloadType")
+	}
+}
+
+func dropEmptyOfTelemetryConfig(o *serving.TelemetryConfig) {
+	if o.InferenceTableConfig != nil {
+		dropEmptyOfTelemetryInferenceTableConfig(&(*o.InferenceTableConfig))
+	}
+	if o.TableNames != nil {
+		dropEmptyOfUnityCatalogTableNames(&(*o.TableNames))
+	}
+	if o.TelemetryProfileId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TelemetryProfileId")
+	}
+}
+
+func dropEmptyOfTelemetryInferenceTableConfig(o *serving.TelemetryInferenceTableConfig) {
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+}
+
+func dropEmptyOfTrafficConfig(o *serving.TrafficConfig) {
+	for i0 := range o.Routes {
+		dropEmptyOfRoute(&o.Routes[i0])
+	}
+}
+
+func dropEmptyOfUnityCatalogTableNames(o *serving.UnityCatalogTableNames) {
+	if o.AnnotationsTable == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "AnnotationsTable")
+	}
+	if o.LogsTable == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "LogsTable")
+	}
+	if o.MetricsTable == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "MetricsTable")
+	}
+	if o.TracesTable == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "TracesTable")
+	}
+}
+
+func dropEmptyOfACLEntry(o *snapshot.ACLEntry) {
+}
+
+func dropEmptyOfManagePrincipal(o *snapshot.ManagePrincipal) {
+}
+
+func dropEmptyOfAlertStatementParameter(o *sql.AlertStatementParameter) {
+	if o.Type == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Type")
+	}
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+}
+
+func dropEmptyOfAlertV2Evaluation(o *sql.AlertV2Evaluation) {
+	if o.EmptyResultState == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EmptyResultState")
+	}
+	if o.LastEvaluatedAt == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "LastEvaluatedAt")
+	}
+	if o.Notification != nil {
+		dropEmptyOfAlertV2Notification(&(*o.Notification))
+	}
+	dropEmptyOfAlertV2OperandColumn(&o.Source)
+	if o.State == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "State")
+	}
+	if o.Threshold != nil {
+		dropEmptyOfAlertV2Operand(&(*o.Threshold))
+	}
+}
+
+func dropEmptyOfAlertV2Notification(o *sql.AlertV2Notification) {
+	for i0 := range o.Subscriptions {
+		dropEmptyOfAlertV2Subscription(&o.Subscriptions[i0])
+	}
+}
+
+func dropEmptyOfAlertV2Operand(o *sql.AlertV2Operand) {
+	if o.Column != nil {
+		dropEmptyOfAlertV2OperandColumn(&(*o.Column))
+	}
+	if o.Value != nil {
+		dropEmptyOfAlertV2OperandValue(&(*o.Value))
+	}
+}
+
+func dropEmptyOfAlertV2OperandColumn(o *sql.AlertV2OperandColumn) {
+	if o.Aggregation == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Aggregation")
+	}
+	if o.Display == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Display")
+	}
+}
+
+func dropEmptyOfAlertV2OperandValue(o *sql.AlertV2OperandValue) {
+	if o.StringValue == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "StringValue")
+	}
+}
+
+func dropEmptyOfAlertV2RunAs(o *sql.AlertV2RunAs) {
+	if o.ServicePrincipalName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ServicePrincipalName")
+	}
+	if o.UserName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UserName")
+	}
+}
+
+func dropEmptyOfAlertV2Subscription(o *sql.AlertV2Subscription) {
+	if o.DestinationId == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DestinationId")
+	}
+	if o.UserEmail == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "UserEmail")
+	}
+}
+
+func dropEmptyOfChannel(o *sql.Channel) {
+	if o.DbsqlVersion == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "DbsqlVersion")
+	}
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+}
+
+func dropEmptyOfsql_CronSchedule(o *sql.CronSchedule) {
+}
+
+func dropEmptyOfEndpointTagPair(o *sql.EndpointTagPair) {
+	if o.Key == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Key")
+	}
+	if o.Value == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Value")
+	}
+}
+
+func dropEmptyOfEndpointTags(o *sql.EndpointTags) {
+	for i0 := range o.CustomTags {
+		dropEmptyOfEndpointTagPair(&o.CustomTags[i0])
+	}
+}
+
+func dropEmptyOfTime(o *time.Time) {
+}
+
+func dropEmptyOfvariable_Lookup(o *variable.Lookup) {
+}
+
+func dropEmptyOfTargetVariable(o *variable.TargetVariable) {
+	if o.Lookup != nil {
+		dropEmptyOfvariable_Lookup(&(*o.Lookup))
+	}
+}
+
+func dropEmptyOfVariable(o *variable.Variable) {
+	if o.Lookup != nil {
+		dropEmptyOfvariable_Lookup(&(*o.Lookup))
+	}
+}
+
+func dropEmptyOfDeltaSyncVectorIndexSpecRequest(o *vectorsearch.DeltaSyncVectorIndexSpecRequest) {
+	for i0 := range o.EmbeddingSourceColumns {
+		dropEmptyOfEmbeddingSourceColumn(&o.EmbeddingSourceColumns[i0])
+	}
+	for i0 := range o.EmbeddingVectorColumns {
+		dropEmptyOfEmbeddingVectorColumn(&o.EmbeddingVectorColumns[i0])
+	}
+	if o.EmbeddingWritebackTable == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EmbeddingWritebackTable")
+	}
+	if o.PipelineType == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "PipelineType")
+	}
+	if o.SourceTable == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SourceTable")
+	}
+}
+
+func dropEmptyOfDirectAccessVectorIndexSpec(o *vectorsearch.DirectAccessVectorIndexSpec) {
+	for i0 := range o.EmbeddingSourceColumns {
+		dropEmptyOfEmbeddingSourceColumn(&o.EmbeddingSourceColumns[i0])
+	}
+	for i0 := range o.EmbeddingVectorColumns {
+		dropEmptyOfEmbeddingVectorColumn(&o.EmbeddingVectorColumns[i0])
+	}
+	if o.SchemaJson == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "SchemaJson")
+	}
+}
+
+func dropEmptyOfEmbeddingSourceColumn(o *vectorsearch.EmbeddingSourceColumn) {
+	if o.EmbeddingModelEndpointName == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "EmbeddingModelEndpointName")
+	}
+	if o.ModelEndpointNameForQuery == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "ModelEndpointNameForQuery")
+	}
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+}
+
+func dropEmptyOfEmbeddingVectorColumn(o *vectorsearch.EmbeddingVectorColumn) {
+	if o.Name == "" {
+		rt.RemoveForceSend(&o.ForceSendFields, "Name")
+	}
+}
+
+func dropEmptyOfAzureKeyVaultSecretScopeMetadata(o *workspace.AzureKeyVaultSecretScopeMetadata) {
+}
+
+func (s *state) dropEmptyResources() {
+	dropEmptyOfResources(&s.cfg.Resources)
+}
+
 func (s *state) metaIncludeEach(i0 int) FieldMeta {
 	c0, m0 := s.cfg, s.root
 	if i0 >= len(c0.Include) {
@@ -30055,6 +36030,201 @@ func (s *state) hasUserBundleClusterId() bool {
 	}
 	_ = c1
 	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachTaskKey(k0 rt.Opt[string], i0 int) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return false
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return false
+	}
+	m8 := &m6.TasksMeta[i0]
+	if m8.F[fTask_TaskKey].Pres != Set || m8.F[fTask_TaskKey].Pos.Line == 0 {
+		return false
+	}
+	_ = c7
+	return true
+}
+
+func (s *state) getUserResourcesJobsTasksEachTaskKey(k0 rt.Opt[string], i0 int) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return rt.Opt[string]{}
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return rt.Opt[string]{}
+	}
+	m8 := &m6.TasksMeta[i0]
+	if m8.F[fTask_TaskKey].Pres != Set || m8.F[fTask_TaskKey].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.TaskKey))
+}
+
+func (s *state) hasUserResourcesJobsJobClustersEachJobClusterKey(k0 rt.Opt[string], i0 int) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if i0 >= len(c5.JobSettings.JobClusters) {
+		return false
+	}
+	c7 := &c5.JobSettings.JobClusters[i0]
+	if i0 >= len(m6.JobClustersMeta) {
+		return false
+	}
+	m8 := &m6.JobClustersMeta[i0]
+	if m8.F[fJobCluster_JobClusterKey].Pres != Set || m8.F[fJobCluster_JobClusterKey].Pos.Line == 0 {
+		return false
+	}
+	_ = c7
+	return true
+}
+
+func (s *state) getUserResourcesJobsJobClustersEachJobClusterKey(k0 rt.Opt[string], i0 int) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if i0 >= len(c5.JobSettings.JobClusters) {
+		return rt.Opt[string]{}
+	}
+	c7 := &c5.JobSettings.JobClusters[i0]
+	if i0 >= len(m6.JobClustersMeta) {
+		return rt.Opt[string]{}
+	}
+	m8 := &m6.JobClustersMeta[i0]
+	if m8.F[fJobCluster_JobClusterKey].Pres != Set || m8.F[fJobCluster_JobClusterKey].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.JobClusterKey))
+}
+
+func (s *state) hasUserResourcesJobsParametersEachName(k0 rt.Opt[string], i0 int) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if i0 >= len(c5.JobSettings.Parameters) {
+		return false
+	}
+	c7 := &c5.JobSettings.Parameters[i0]
+	if i0 >= len(m6.ParametersMeta) {
+		return false
+	}
+	m8 := &m6.ParametersMeta[i0]
+	if m8.F[fJobParameterDefinition_Name].Pres != Set || m8.F[fJobParameterDefinition_Name].Pos.Line == 0 {
+		return false
+	}
+	_ = c7
+	return true
+}
+
+func (s *state) getUserResourcesJobsParametersEachName(k0 rt.Opt[string], i0 int) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if i0 >= len(c5.JobSettings.Parameters) {
+		return rt.Opt[string]{}
+	}
+	c7 := &c5.JobSettings.Parameters[i0]
+	if i0 >= len(m6.ParametersMeta) {
+		return rt.Opt[string]{}
+	}
+	m8 := &m6.ParametersMeta[i0]
+	if m8.F[fJobParameterDefinition_Name].Pres != Set || m8.F[fJobParameterDefinition_Name].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.Name))
 }
 
 func (s *state) keysTargets() rt.Opt[[]string] {
@@ -59711,6 +65881,72 @@ func (s *state) keysResourcesDashboards() rt.Opt[[]string] {
 	return rt.Some(keys)
 }
 
+func (s *state) countResourcesJobsTasks(k0 rt.Opt[string]) int {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return 0
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return 0
+	}
+	if !k0.Ok {
+		return 0
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return 0
+	}
+	_ = m6
+	return len(c5.JobSettings.Tasks)
+}
+
+func (s *state) countResourcesJobsJobClusters(k0 rt.Opt[string]) int {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return 0
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return 0
+	}
+	if !k0.Ok {
+		return 0
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return 0
+	}
+	_ = m6
+	return len(c5.JobSettings.JobClusters)
+}
+
+func (s *state) countResourcesJobsParameters(k0 rt.Opt[string]) int {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return 0
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return 0
+	}
+	if !k0.Ok {
+		return 0
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return 0
+	}
+	_ = m6
+	return len(c5.JobSettings.Parameters)
+}
+
 func (s *state) keysResourcesApps() rt.Opt[[]string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -60276,28 +66512,6 @@ func (s *state) keysResourcesInstancePools() rt.Opt[[]string] {
 	}
 	slices.Sort(keys)
 	return rt.Some(keys)
-}
-
-func (s *state) countResourcesJobsTasks(k0 rt.Opt[string]) int {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return 0
-	}
-	mc3, mm4 := c1.Jobs, m2.JobsMeta
-	if mc3 == nil || mm4 == nil {
-		return 0
-	}
-	if !k0.Ok {
-		return 0
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return 0
-	}
-	_ = m6
-	return len(c5.JobSettings.Tasks)
 }
 
 func (s *state) countResourcesPipelinesLibraries(k0 rt.Opt[string]) int {

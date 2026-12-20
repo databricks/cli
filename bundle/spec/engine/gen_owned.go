@@ -79,6 +79,7 @@ var OwnedFields = []string{
 	"resources.jobs.*.environments[*].spec.dependencies[*]",
 	"resources.jobs.*.environments[*].spec.project_environment",
 	"resources.jobs.*.format",
+	"resources.jobs.*.job_clusters[*]",
 	"resources.jobs.*.job_clusters[*].new_cluster.aws_attributes",
 	"resources.jobs.*.job_clusters[*].new_cluster.azure_attributes",
 	"resources.jobs.*.job_clusters[*].new_cluster.driver_instance_pool_id",
@@ -91,11 +92,13 @@ var OwnedFields = []string{
 	"resources.jobs.*.job_clusters[*].new_cluster.workload_type.clients.notebooks",
 	"resources.jobs.*.max_concurrent_runs",
 	"resources.jobs.*.name",
+	"resources.jobs.*.parameters[*]",
 	"resources.jobs.*.permissions",
 	"resources.jobs.*.queue",
 	"resources.jobs.*.run_as",
 	"resources.jobs.*.schedule.pause_status",
 	"resources.jobs.*.tags",
+	"resources.jobs.*.tasks[*]",
 	"resources.jobs.*.tasks[*].alert_task.workspace_path",
 	"resources.jobs.*.tasks[*].dbt_task.project_directory",
 	"resources.jobs.*.tasks[*].for_each_task.task.alert_task.workspace_path",
@@ -190,6 +193,10 @@ var OwnedRules = map[int]bool{
 	124: true, // bundle.mode#input#1
 	126: true, // bundle.cluster_id#input#1
 	128: true, // run_as#input#1
+	141: true, // jobs.*.tasks[*]#check#1
+	143: true, // jobs.*.job_clusters[*]#check#1
+	145: true, // jobs.*.parameters[*]#check#1
+	147: true, // apps.*.resources[*]#check#1
 	149: true, // jobs.*.tasks#xform#1
 	283: true, // targets#default#1
 	303: true, // bundle.target#managed#1
@@ -267,6 +274,7 @@ var OwnedRules = map[int]bool{
 	453: true, // run_as#check#5
 	454: true, // run_as#check#6
 	455: true, // run_as#check#7
+	484: true, // resources.*.*.**#drop#1
 	487: true, // resources.*.*.permissions#xform#1
 	488: true, // resources.*.*.permissions#check#1
 	489: true, // resources.*.*.permissions#check#2
@@ -361,6 +369,7 @@ var OwnedRules = map[int]bool{
 var stepRules = map[string]Rule{
 	"bundle, workspace, artifacts, resources, sync, permissions, presets#input#1": {Line: 119, Marker: ""},
 	"run_as#input#1":                    {Line: 128, Marker: ""},
+	"apps.*.resources[*]#check#1":       {Line: 147, Marker: "Δ2"},
 	"jobs.*.tasks#xform#1":              {Line: 149, Marker: ""},
 	"workspace.root_path#check#7":       {Line: 374, Marker: ""},
 	"permissions[*].level#check#1":      {Line: 442, Marker: ""},
@@ -374,6 +383,7 @@ var stepRules = map[string]Rule{
 	"run_as#check#5":                    {Line: 453, Marker: ""},
 	"run_as#check#6":                    {Line: 454, Marker: ""},
 	"run_as#check#7":                    {Line: 455, Marker: ""},
+	"resources.*.*.**#drop#1":           {Line: 484, Marker: ""},
 	"resources.*.*.permissions#xform#1": {Line: 487, Marker: ""},
 	"resources.*.*.permissions#check#1": {Line: 488, Marker: "Δ20"},
 	"resources.*.*.permissions#check#2": {Line: 489, Marker: "Δ23"},

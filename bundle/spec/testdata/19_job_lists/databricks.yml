@@ -17,9 +17,10 @@ resources:
         zone_id: us-east-1a
       workload_type:
         clients:
-          jobs: true
+          jobs: false
     plain:
       cluster_name: plain
+      policy_id: ""
       spark_version: 15.4.x-scala2.12
       node_type_id: i3.xlarge
       driver_instance_pool_id: pool-2
@@ -44,7 +45,7 @@ resources:
             node_type_id: i3.xlarge
             workload_type:
               clients:
-                notebooks: true
+                notebooks: false
       tasks:
         - task_key: zeta
           job_cluster_key: pooled
@@ -68,6 +69,8 @@ resources:
             notebook_path: /Workspace/n
     sorted:
       name: sorted
+      description: ""
+      max_concurrent_runs: 0
       triggers:
         - periodic:
             interval: 1

@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"github.com/databricks/cli/bundle/spec/rt"
 	"go.yaml.in/yaml/v4"
 
 	config "github.com/databricks/cli/bundle/config"
@@ -51,6 +52,9 @@ func (d *decoder) decodeAppDeployment(n *yaml.Node, dst *apps.AppDeployment, m *
 			d.duplicate(k, &m.F[fAppDeployment_CreateTime])
 			if x, ok := d.str(v, &m.F[fAppDeployment_CreateTime]); ok {
 				dst.CreateTime = string(x)
+				if dst.CreateTime == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CreateTime")
+				}
 			}
 			d.pop()
 		case "creator":
@@ -58,6 +62,9 @@ func (d *decoder) decodeAppDeployment(n *yaml.Node, dst *apps.AppDeployment, m *
 			d.duplicate(k, &m.F[fAppDeployment_Creator])
 			if x, ok := d.str(v, &m.F[fAppDeployment_Creator]); ok {
 				dst.Creator = string(x)
+				if dst.Creator == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Creator")
+				}
 			}
 			d.pop()
 		case "deployment_artifacts":
@@ -76,6 +83,9 @@ func (d *decoder) decodeAppDeployment(n *yaml.Node, dst *apps.AppDeployment, m *
 			d.duplicate(k, &m.F[fAppDeployment_DeploymentId])
 			if x, ok := d.str(v, &m.F[fAppDeployment_DeploymentId]); ok {
 				dst.DeploymentId = string(x)
+				if dst.DeploymentId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DeploymentId")
+				}
 			}
 			d.pop()
 		case "env_vars":
@@ -127,6 +137,9 @@ func (d *decoder) decodeAppDeployment(n *yaml.Node, dst *apps.AppDeployment, m *
 			d.duplicate(k, &m.F[fAppDeployment_Mode])
 			if x, ok := d.str(v, &m.F[fAppDeployment_Mode]); ok {
 				dst.Mode = apps.AppDeploymentMode(x)
+				if dst.Mode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Mode")
+				}
 			}
 			d.pop()
 		case "scan_omitted_count_is_lower_bound":
@@ -134,6 +147,9 @@ func (d *decoder) decodeAppDeployment(n *yaml.Node, dst *apps.AppDeployment, m *
 			d.duplicate(k, &m.F[fAppDeployment_ScanOmittedCountIsLowerBound])
 			if x, ok := d.boolean(v, &m.F[fAppDeployment_ScanOmittedCountIsLowerBound]); ok {
 				dst.ScanOmittedCountIsLowerBound = bool(x)
+				if dst.ScanOmittedCountIsLowerBound == false {
+					rt.AddForceSend(&dst.ForceSendFields, "ScanOmittedCountIsLowerBound")
+				}
 			}
 			d.pop()
 		case "scan_omitted_findings_count":
@@ -141,6 +157,9 @@ func (d *decoder) decodeAppDeployment(n *yaml.Node, dst *apps.AppDeployment, m *
 			d.duplicate(k, &m.F[fAppDeployment_ScanOmittedFindingsCount])
 			if x, ok := d.integer(v, &m.F[fAppDeployment_ScanOmittedFindingsCount]); ok {
 				dst.ScanOmittedFindingsCount = int(x)
+				if dst.ScanOmittedFindingsCount == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "ScanOmittedFindingsCount")
+				}
 			}
 			d.pop()
 		case "scan_status":
@@ -148,6 +167,9 @@ func (d *decoder) decodeAppDeployment(n *yaml.Node, dst *apps.AppDeployment, m *
 			d.duplicate(k, &m.F[fAppDeployment_ScanStatus])
 			if x, ok := d.str(v, &m.F[fAppDeployment_ScanStatus]); ok {
 				dst.ScanStatus = apps.AppDeploymentScanStatus(x)
+				if dst.ScanStatus == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ScanStatus")
+				}
 			}
 			d.pop()
 		case "source_code_path":
@@ -155,6 +177,9 @@ func (d *decoder) decodeAppDeployment(n *yaml.Node, dst *apps.AppDeployment, m *
 			d.duplicate(k, &m.F[fAppDeployment_SourceCodePath])
 			if x, ok := d.str(v, &m.F[fAppDeployment_SourceCodePath]); ok {
 				dst.SourceCodePath = string(x)
+				if dst.SourceCodePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceCodePath")
+				}
 			}
 			d.pop()
 		case "status":
@@ -173,6 +198,9 @@ func (d *decoder) decodeAppDeployment(n *yaml.Node, dst *apps.AppDeployment, m *
 			d.duplicate(k, &m.F[fAppDeployment_UpdateTime])
 			if x, ok := d.str(v, &m.F[fAppDeployment_UpdateTime]); ok {
 				dst.UpdateTime = string(x)
+				if dst.UpdateTime == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UpdateTime")
+				}
 			}
 			d.pop()
 		default:
@@ -191,6 +219,9 @@ func (d *decoder) decodeAppDeploymentArtifacts(n *yaml.Node, dst *apps.AppDeploy
 			d.duplicate(k, &m.F[fAppDeploymentArtifacts_SourceCodePath])
 			if x, ok := d.str(v, &m.F[fAppDeploymentArtifacts_SourceCodePath]); ok {
 				dst.SourceCodePath = string(x)
+				if dst.SourceCodePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceCodePath")
+				}
 			}
 			d.pop()
 		default:
@@ -209,6 +240,9 @@ func (d *decoder) decodeAppDeploymentStatus(n *yaml.Node, dst *apps.AppDeploymen
 			d.duplicate(k, &m.F[fAppDeploymentStatus_Message])
 			if x, ok := d.str(v, &m.F[fAppDeploymentStatus_Message]); ok {
 				dst.Message = string(x)
+				if dst.Message == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Message")
+				}
 			}
 			d.pop()
 		case "state":
@@ -216,6 +250,9 @@ func (d *decoder) decodeAppDeploymentStatus(n *yaml.Node, dst *apps.AppDeploymen
 			d.duplicate(k, &m.F[fAppDeploymentStatus_State])
 			if x, ok := d.str(v, &m.F[fAppDeploymentStatus_State]); ok {
 				dst.State = apps.AppDeploymentState(x)
+				if dst.State == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "State")
+				}
 			}
 			d.pop()
 		default:
@@ -234,6 +271,9 @@ func (d *decoder) decodeAppHealthCheck(n *yaml.Node, dst *apps.AppHealthCheck, m
 			d.duplicate(k, &m.F[fAppHealthCheck_Path])
 			if x, ok := d.str(v, &m.F[fAppHealthCheck_Path]); ok {
 				dst.Path = string(x)
+				if dst.Path == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Path")
+				}
 			}
 			d.pop()
 		case "timeout":
@@ -285,6 +325,9 @@ func (d *decoder) decodeAppResource(n *yaml.Node, dst *apps.AppResource, m *AppR
 			d.duplicate(k, &m.F[fAppResource_Description])
 			if x, ok := d.str(v, &m.F[fAppResource_Description]); ok {
 				dst.Description = string(x)
+				if dst.Description == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "experiment":
@@ -398,6 +441,9 @@ func (d *decoder) decodeAppResourceApp(n *yaml.Node, dst *apps.AppResourceApp, m
 			d.duplicate(k, &m.F[fAppResourceApp_Name])
 			if x, ok := d.str(v, &m.F[fAppResourceApp_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "permission":
@@ -405,6 +451,9 @@ func (d *decoder) decodeAppResourceApp(n *yaml.Node, dst *apps.AppResourceApp, m
 			d.duplicate(k, &m.F[fAppResourceApp_Permission])
 			if x, ok := d.str(v, &m.F[fAppResourceApp_Permission]); ok {
 				dst.Permission = apps.AppResourceAppAppPermission(x)
+				if dst.Permission == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Permission")
+				}
 			}
 			d.pop()
 		default:
@@ -537,6 +586,9 @@ func (d *decoder) decodeAppResourcePostgres(n *yaml.Node, dst *apps.AppResourceP
 			d.duplicate(k, &m.F[fAppResourcePostgres_Branch])
 			if x, ok := d.str(v, &m.F[fAppResourcePostgres_Branch]); ok {
 				dst.Branch = string(x)
+				if dst.Branch == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Branch")
+				}
 			}
 			d.pop()
 		case "database":
@@ -544,6 +596,9 @@ func (d *decoder) decodeAppResourcePostgres(n *yaml.Node, dst *apps.AppResourceP
 			d.duplicate(k, &m.F[fAppResourcePostgres_Database])
 			if x, ok := d.str(v, &m.F[fAppResourcePostgres_Database]); ok {
 				dst.Database = string(x)
+				if dst.Database == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Database")
+				}
 			}
 			d.pop()
 		case "permission":
@@ -551,6 +606,9 @@ func (d *decoder) decodeAppResourcePostgres(n *yaml.Node, dst *apps.AppResourceP
 			d.duplicate(k, &m.F[fAppResourcePostgres_Permission])
 			if x, ok := d.str(v, &m.F[fAppResourcePostgres_Permission]); ok {
 				dst.Permission = apps.AppResourcePostgresPostgresPermission(x)
+				if dst.Permission == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Permission")
+				}
 			}
 			d.pop()
 		default:
@@ -665,6 +723,9 @@ func (d *decoder) decodeAppResourceUcSecurable(n *yaml.Node, dst *apps.AppResour
 			d.duplicate(k, &m.F[fAppResourceUcSecurable_SecurableKind])
 			if x, ok := d.str(v, &m.F[fAppResourceUcSecurable_SecurableKind]); ok {
 				dst.SecurableKind = string(x)
+				if dst.SecurableKind == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SecurableKind")
+				}
 			}
 			d.pop()
 		case "securable_type":
@@ -690,6 +751,9 @@ func (d *decoder) decodeApplicationStatus(n *yaml.Node, dst *apps.ApplicationSta
 			d.duplicate(k, &m.F[fApplicationStatus_Message])
 			if x, ok := d.str(v, &m.F[fApplicationStatus_Message]); ok {
 				dst.Message = string(x)
+				if dst.Message == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Message")
+				}
 			}
 			d.pop()
 		case "running_instances":
@@ -697,6 +761,9 @@ func (d *decoder) decodeApplicationStatus(n *yaml.Node, dst *apps.ApplicationSta
 			d.duplicate(k, &m.F[fApplicationStatus_RunningInstances])
 			if x, ok := d.integer(v, &m.F[fApplicationStatus_RunningInstances]); ok {
 				dst.RunningInstances = int(x)
+				if dst.RunningInstances == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "RunningInstances")
+				}
 			}
 			d.pop()
 		case "state":
@@ -704,6 +771,9 @@ func (d *decoder) decodeApplicationStatus(n *yaml.Node, dst *apps.ApplicationSta
 			d.duplicate(k, &m.F[fApplicationStatus_State])
 			if x, ok := d.str(v, &m.F[fApplicationStatus_State]); ok {
 				dst.State = apps.ApplicationState(x)
+				if dst.State == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "State")
+				}
 			}
 			d.pop()
 		default:
@@ -722,6 +792,9 @@ func (d *decoder) decodeComputeStatus(n *yaml.Node, dst *apps.ComputeStatus, m *
 			d.duplicate(k, &m.F[fComputeStatus_ActiveInstances])
 			if x, ok := d.integer(v, &m.F[fComputeStatus_ActiveInstances]); ok {
 				dst.ActiveInstances = int(x)
+				if dst.ActiveInstances == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "ActiveInstances")
+				}
 			}
 			d.pop()
 		case "message":
@@ -729,6 +802,9 @@ func (d *decoder) decodeComputeStatus(n *yaml.Node, dst *apps.ComputeStatus, m *
 			d.duplicate(k, &m.F[fComputeStatus_Message])
 			if x, ok := d.str(v, &m.F[fComputeStatus_Message]); ok {
 				dst.Message = string(x)
+				if dst.Message == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Message")
+				}
 			}
 			d.pop()
 		case "state":
@@ -736,6 +812,9 @@ func (d *decoder) decodeComputeStatus(n *yaml.Node, dst *apps.ComputeStatus, m *
 			d.duplicate(k, &m.F[fComputeStatus_State])
 			if x, ok := d.str(v, &m.F[fComputeStatus_State]); ok {
 				dst.State = apps.ComputeState(x)
+				if dst.State == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "State")
+				}
 			}
 			d.pop()
 		default:
@@ -754,6 +833,9 @@ func (d *decoder) decodeEnvVar(n *yaml.Node, dst *apps.EnvVar, m *EnvVarMeta) {
 			d.duplicate(k, &m.F[fEnvVar_Name])
 			if x, ok := d.str(v, &m.F[fEnvVar_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "value":
@@ -761,6 +843,9 @@ func (d *decoder) decodeEnvVar(n *yaml.Node, dst *apps.EnvVar, m *EnvVarMeta) {
 			d.duplicate(k, &m.F[fEnvVar_Value])
 			if x, ok := d.str(v, &m.F[fEnvVar_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		case "value_from":
@@ -768,6 +853,9 @@ func (d *decoder) decodeEnvVar(n *yaml.Node, dst *apps.EnvVar, m *EnvVarMeta) {
 			d.duplicate(k, &m.F[fEnvVar_ValueFrom])
 			if x, ok := d.str(v, &m.F[fEnvVar_ValueFrom]); ok {
 				dst.ValueFrom = string(x)
+				if dst.ValueFrom == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ValueFrom")
+				}
 			}
 			d.pop()
 		default:
@@ -786,6 +874,9 @@ func (d *decoder) decodeGitRepository(n *yaml.Node, dst *apps.GitRepository, m *
 			d.duplicate(k, &m.F[fGitRepository_AutoDeploy])
 			if x, ok := d.boolean(v, &m.F[fGitRepository_AutoDeploy]); ok {
 				dst.AutoDeploy = bool(x)
+				if dst.AutoDeploy == false {
+					rt.AddForceSend(&dst.ForceSendFields, "AutoDeploy")
+				}
 			}
 			d.pop()
 		case "caller_credential_id":
@@ -793,6 +884,9 @@ func (d *decoder) decodeGitRepository(n *yaml.Node, dst *apps.GitRepository, m *
 			d.duplicate(k, &m.F[fGitRepository_CallerCredentialId])
 			if x, ok := d.integer(v, &m.F[fGitRepository_CallerCredentialId]); ok {
 				dst.CallerCredentialId = int64(x)
+				if dst.CallerCredentialId == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "CallerCredentialId")
+				}
 			}
 			d.pop()
 		case "provider":
@@ -825,6 +919,9 @@ func (d *decoder) decodeGitSource(n *yaml.Node, dst *apps.GitSource, m *GitSourc
 			d.duplicate(k, &m.F[fGitSource_Branch])
 			if x, ok := d.str(v, &m.F[fGitSource_Branch]); ok {
 				dst.Branch = string(x)
+				if dst.Branch == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Branch")
+				}
 			}
 			d.pop()
 		case "commit":
@@ -832,6 +929,9 @@ func (d *decoder) decodeGitSource(n *yaml.Node, dst *apps.GitSource, m *GitSourc
 			d.duplicate(k, &m.F[fGitSource_Commit])
 			if x, ok := d.str(v, &m.F[fGitSource_Commit]); ok {
 				dst.Commit = string(x)
+				if dst.Commit == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Commit")
+				}
 			}
 			d.pop()
 		case "git_repository":
@@ -850,6 +950,9 @@ func (d *decoder) decodeGitSource(n *yaml.Node, dst *apps.GitSource, m *GitSourc
 			d.duplicate(k, &m.F[fGitSource_ResolvedCommit])
 			if x, ok := d.str(v, &m.F[fGitSource_ResolvedCommit]); ok {
 				dst.ResolvedCommit = string(x)
+				if dst.ResolvedCommit == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ResolvedCommit")
+				}
 			}
 			d.pop()
 		case "source_code_path":
@@ -857,6 +960,9 @@ func (d *decoder) decodeGitSource(n *yaml.Node, dst *apps.GitSource, m *GitSourc
 			d.duplicate(k, &m.F[fGitSource_SourceCodePath])
 			if x, ok := d.str(v, &m.F[fGitSource_SourceCodePath]); ok {
 				dst.SourceCodePath = string(x)
+				if dst.SourceCodePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceCodePath")
+				}
 			}
 			d.pop()
 		case "tag":
@@ -864,6 +970,9 @@ func (d *decoder) decodeGitSource(n *yaml.Node, dst *apps.GitSource, m *GitSourc
 			d.duplicate(k, &m.F[fGitSource_Tag])
 			if x, ok := d.str(v, &m.F[fGitSource_Tag]); ok {
 				dst.Tag = string(x)
+				if dst.Tag == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Tag")
+				}
 			}
 			d.pop()
 		default:
@@ -936,6 +1045,9 @@ func (d *decoder) decodeAwsSqsQueue(n *yaml.Node, dst *catalog.AwsSqsQueue, m *A
 			d.duplicate(k, &m.F[fAwsSqsQueue_ManagedResourceId])
 			if x, ok := d.str(v, &m.F[fAwsSqsQueue_ManagedResourceId]); ok {
 				dst.ManagedResourceId = string(x)
+				if dst.ManagedResourceId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ManagedResourceId")
+				}
 			}
 			d.pop()
 		case "queue_url":
@@ -943,6 +1055,9 @@ func (d *decoder) decodeAwsSqsQueue(n *yaml.Node, dst *catalog.AwsSqsQueue, m *A
 			d.duplicate(k, &m.F[fAwsSqsQueue_QueueUrl])
 			if x, ok := d.str(v, &m.F[fAwsSqsQueue_QueueUrl]); ok {
 				dst.QueueUrl = string(x)
+				if dst.QueueUrl == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "QueueUrl")
+				}
 			}
 			d.pop()
 		default:
@@ -961,6 +1076,9 @@ func (d *decoder) decodeAzureEncryptionSettings(n *yaml.Node, dst *catalog.Azure
 			d.duplicate(k, &m.F[fAzureEncryptionSettings_AzureCmkAccessConnectorId])
 			if x, ok := d.str(v, &m.F[fAzureEncryptionSettings_AzureCmkAccessConnectorId]); ok {
 				dst.AzureCmkAccessConnectorId = string(x)
+				if dst.AzureCmkAccessConnectorId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AzureCmkAccessConnectorId")
+				}
 			}
 			d.pop()
 		case "azure_cmk_managed_identity_id":
@@ -968,6 +1086,9 @@ func (d *decoder) decodeAzureEncryptionSettings(n *yaml.Node, dst *catalog.Azure
 			d.duplicate(k, &m.F[fAzureEncryptionSettings_AzureCmkManagedIdentityId])
 			if x, ok := d.str(v, &m.F[fAzureEncryptionSettings_AzureCmkManagedIdentityId]); ok {
 				dst.AzureCmkManagedIdentityId = string(x)
+				if dst.AzureCmkManagedIdentityId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AzureCmkManagedIdentityId")
+				}
 			}
 			d.pop()
 		case "azure_tenant_id":
@@ -993,6 +1114,9 @@ func (d *decoder) decodeAzureQueueStorage(n *yaml.Node, dst *catalog.AzureQueueS
 			d.duplicate(k, &m.F[fAzureQueueStorage_ManagedResourceId])
 			if x, ok := d.str(v, &m.F[fAzureQueueStorage_ManagedResourceId]); ok {
 				dst.ManagedResourceId = string(x)
+				if dst.ManagedResourceId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ManagedResourceId")
+				}
 			}
 			d.pop()
 		case "queue_url":
@@ -1000,6 +1124,9 @@ func (d *decoder) decodeAzureQueueStorage(n *yaml.Node, dst *catalog.AzureQueueS
 			d.duplicate(k, &m.F[fAzureQueueStorage_QueueUrl])
 			if x, ok := d.str(v, &m.F[fAzureQueueStorage_QueueUrl]); ok {
 				dst.QueueUrl = string(x)
+				if dst.QueueUrl == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "QueueUrl")
+				}
 			}
 			d.pop()
 		case "resource_group":
@@ -1007,6 +1134,9 @@ func (d *decoder) decodeAzureQueueStorage(n *yaml.Node, dst *catalog.AzureQueueS
 			d.duplicate(k, &m.F[fAzureQueueStorage_ResourceGroup])
 			if x, ok := d.str(v, &m.F[fAzureQueueStorage_ResourceGroup]); ok {
 				dst.ResourceGroup = string(x)
+				if dst.ResourceGroup == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ResourceGroup")
+				}
 			}
 			d.pop()
 		case "subscription_id":
@@ -1014,6 +1144,9 @@ func (d *decoder) decodeAzureQueueStorage(n *yaml.Node, dst *catalog.AzureQueueS
 			d.duplicate(k, &m.F[fAzureQueueStorage_SubscriptionId])
 			if x, ok := d.str(v, &m.F[fAzureQueueStorage_SubscriptionId]); ok {
 				dst.SubscriptionId = string(x)
+				if dst.SubscriptionId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SubscriptionId")
+				}
 			}
 			d.pop()
 		default:
@@ -1065,6 +1198,9 @@ func (d *decoder) decodeEncryptionSettings(n *yaml.Node, dst *catalog.Encryption
 			d.duplicate(k, &m.F[fEncryptionSettings_AzureKeyVaultKeyId])
 			if x, ok := d.str(v, &m.F[fEncryptionSettings_AzureKeyVaultKeyId]); ok {
 				dst.AzureKeyVaultKeyId = string(x)
+				if dst.AzureKeyVaultKeyId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AzureKeyVaultKeyId")
+				}
 			}
 			d.pop()
 		case "customer_managed_key_id":
@@ -1072,6 +1208,9 @@ func (d *decoder) decodeEncryptionSettings(n *yaml.Node, dst *catalog.Encryption
 			d.duplicate(k, &m.F[fEncryptionSettings_CustomerManagedKeyId])
 			if x, ok := d.str(v, &m.F[fEncryptionSettings_CustomerManagedKeyId]); ok {
 				dst.CustomerManagedKeyId = string(x)
+				if dst.CustomerManagedKeyId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CustomerManagedKeyId")
+				}
 			}
 			d.pop()
 		default:
@@ -1167,6 +1306,9 @@ func (d *decoder) decodeGcpPubsub(n *yaml.Node, dst *catalog.GcpPubsub, m *GcpPu
 			d.duplicate(k, &m.F[fGcpPubsub_ManagedResourceId])
 			if x, ok := d.str(v, &m.F[fGcpPubsub_ManagedResourceId]); ok {
 				dst.ManagedResourceId = string(x)
+				if dst.ManagedResourceId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ManagedResourceId")
+				}
 			}
 			d.pop()
 		case "subscription_name":
@@ -1174,6 +1316,9 @@ func (d *decoder) decodeGcpPubsub(n *yaml.Node, dst *catalog.GcpPubsub, m *GcpPu
 			d.duplicate(k, &m.F[fGcpPubsub_SubscriptionName])
 			if x, ok := d.str(v, &m.F[fGcpPubsub_SubscriptionName]); ok {
 				dst.SubscriptionName = string(x)
+				if dst.SubscriptionName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SubscriptionName")
+				}
 			}
 			d.pop()
 		default:
@@ -1192,6 +1337,9 @@ func (d *decoder) decodeInferenceTableConfig(n *yaml.Node, dst *catalog.Inferenc
 			d.duplicate(k, &m.F[fInferenceTableConfig_Disabled])
 			if x, ok := d.boolean(v, &m.F[fInferenceTableConfig_Disabled]); ok {
 				dst.Disabled = bool(x)
+				if dst.Disabled == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Disabled")
+				}
 			}
 			d.pop()
 		case "is_deleted":
@@ -1199,6 +1347,9 @@ func (d *decoder) decodeInferenceTableConfig(n *yaml.Node, dst *catalog.Inferenc
 			d.duplicate(k, &m.F[fInferenceTableConfig_IsDeleted])
 			if x, ok := d.boolean(v, &m.F[fInferenceTableConfig_IsDeleted]); ok {
 				dst.IsDeleted = bool(x)
+				if dst.IsDeleted == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IsDeleted")
+				}
 			}
 			d.pop()
 		case "parent":
@@ -1213,6 +1364,9 @@ func (d *decoder) decodeInferenceTableConfig(n *yaml.Node, dst *catalog.Inferenc
 			d.duplicate(k, &m.F[fInferenceTableConfig_Table])
 			if x, ok := d.str(v, &m.F[fInferenceTableConfig_Table]); ok {
 				dst.Table = string(x)
+				if dst.Table == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Table")
+				}
 			}
 			d.pop()
 		case "table_name_prefix":
@@ -1220,6 +1374,9 @@ func (d *decoder) decodeInferenceTableConfig(n *yaml.Node, dst *catalog.Inferenc
 			d.duplicate(k, &m.F[fInferenceTableConfig_TableNamePrefix])
 			if x, ok := d.str(v, &m.F[fInferenceTableConfig_TableNamePrefix]); ok {
 				dst.TableNamePrefix = string(x)
+				if dst.TableNamePrefix == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TableNamePrefix")
+				}
 			}
 			d.pop()
 		default:
@@ -1290,6 +1447,9 @@ func (d *decoder) decodeMcpServiceConfigSourceConnection(n *yaml.Node, dst *cata
 			d.duplicate(k, &m.F[fMcpServiceConfigSourceConnection_IsDeleted])
 			if x, ok := d.boolean(v, &m.F[fMcpServiceConfigSourceConnection_IsDeleted]); ok {
 				dst.IsDeleted = bool(x)
+				if dst.IsDeleted == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IsDeleted")
+				}
 			}
 			d.pop()
 		case "name":
@@ -1338,6 +1498,9 @@ func (d *decoder) decodeModelProviderServiceConfig(n *yaml.Node, dst *catalog.Mo
 			d.duplicate(k, &m.F[fModelProviderServiceConfig_AllowAllTargets])
 			if x, ok := d.boolean(v, &m.F[fModelProviderServiceConfig_AllowAllTargets]); ok {
 				dst.AllowAllTargets = bool(x)
+				if dst.AllowAllTargets == false {
+					rt.AddForceSend(&dst.ForceSendFields, "AllowAllTargets")
+				}
 			}
 			d.pop()
 		case "amazon_bedrock":
@@ -1400,6 +1563,9 @@ func (d *decoder) decodeModelProviderServiceConfig(n *yaml.Node, dst *catalog.Mo
 			d.duplicate(k, &m.F[fModelProviderServiceConfig_ForwardHeaders])
 			if x, ok := d.boolean(v, &m.F[fModelProviderServiceConfig_ForwardHeaders]); ok {
 				dst.ForwardHeaders = bool(x)
+				if dst.ForwardHeaders == false {
+					rt.AddForceSend(&dst.ForceSendFields, "ForwardHeaders")
+				}
 			}
 			d.pop()
 		case "forward_query_parameters":
@@ -1407,6 +1573,9 @@ func (d *decoder) decodeModelProviderServiceConfig(n *yaml.Node, dst *catalog.Mo
 			d.duplicate(k, &m.F[fModelProviderServiceConfig_ForwardQueryParameters])
 			if x, ok := d.boolean(v, &m.F[fModelProviderServiceConfig_ForwardQueryParameters]); ok {
 				dst.ForwardQueryParameters = bool(x)
+				if dst.ForwardQueryParameters == false {
+					rt.AddForceSend(&dst.ForceSendFields, "ForwardQueryParameters")
+				}
 			}
 			d.pop()
 		case "forward_unmanaged_paths":
@@ -1414,6 +1583,9 @@ func (d *decoder) decodeModelProviderServiceConfig(n *yaml.Node, dst *catalog.Mo
 			d.duplicate(k, &m.F[fModelProviderServiceConfig_ForwardUnmanagedPaths])
 			if x, ok := d.boolean(v, &m.F[fModelProviderServiceConfig_ForwardUnmanagedPaths]); ok {
 				dst.ForwardUnmanagedPaths = bool(x)
+				if dst.ForwardUnmanagedPaths == false {
+					rt.AddForceSend(&dst.ForceSendFields, "ForwardUnmanagedPaths")
+				}
 			}
 			d.pop()
 		case "gemini_enterprise":
@@ -1476,6 +1648,9 @@ func (d *decoder) decodeModelProviderServiceConfig(n *yaml.Node, dst *catalog.Mo
 			d.duplicate(k, &m.F[fModelProviderServiceConfig_ProviderType])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfig_ProviderType]); ok {
 				dst.ProviderType = catalog.ModelProviderServiceConfigExternalModelProviderType(x)
+				if dst.ProviderType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ProviderType")
+				}
 			}
 			d.pop()
 		case "rate_limits":
@@ -1571,6 +1746,9 @@ func (d *decoder) decodeModelProviderServiceConfigAmazonBedrockProviderDirectCon
 			d.duplicate(k, &m.F[fModelProviderServiceConfigAmazonBedrockProviderDirectConfig_Region])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigAmazonBedrockProviderDirectConfig_Region]); ok {
 				dst.Region = string(x)
+				if dst.Region == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Region")
+				}
 			}
 			d.pop()
 		case "service_credential":
@@ -1662,6 +1840,9 @@ func (d *decoder) decodeModelProviderServiceConfigAwsAccessKey(n *yaml.Node, dst
 			d.duplicate(k, &m.F[fModelProviderServiceConfigAwsAccessKey_AccessKeyId])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigAwsAccessKey_AccessKeyId]); ok {
 				dst.AccessKeyId = string(x)
+				if dst.AccessKeyId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AccessKeyId")
+				}
 			}
 			d.pop()
 		case "secret_access_key":
@@ -1724,6 +1905,9 @@ func (d *decoder) decodeModelProviderServiceConfigAzureOpenAiProviderDirectConfi
 			d.duplicate(k, &m.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_BaseUrl])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_BaseUrl]); ok {
 				dst.BaseUrl = string(x)
+				if dst.BaseUrl == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BaseUrl")
+				}
 			}
 			d.pop()
 		case "entra_service_principal":
@@ -1764,6 +1948,9 @@ func (d *decoder) decodeModelProviderServiceConfigCustomProviderApiKeyHeaderAuth
 			d.duplicate(k, &m.F[fModelProviderServiceConfigCustomProviderApiKeyHeaderAuth_ApiKeyName])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigCustomProviderApiKeyHeaderAuth_ApiKeyName]); ok {
 				dst.ApiKeyName = string(x)
+				if dst.ApiKeyName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ApiKeyName")
+				}
 			}
 			d.pop()
 		case "api_key_value":
@@ -1826,6 +2013,9 @@ func (d *decoder) decodeModelProviderServiceConfigCustomProviderDirectConfig(n *
 			d.duplicate(k, &m.F[fModelProviderServiceConfigCustomProviderDirectConfig_BaseUrl])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigCustomProviderDirectConfig_BaseUrl]); ok {
 				dst.BaseUrl = string(x)
+				if dst.BaseUrl == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BaseUrl")
+				}
 			}
 			d.pop()
 		case "header_auth":
@@ -1855,6 +2045,9 @@ func (d *decoder) decodeModelProviderServiceConfigEntraServicePrincipal(n *yaml.
 			d.duplicate(k, &m.F[fModelProviderServiceConfigEntraServicePrincipal_ClientId])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigEntraServicePrincipal_ClientId]); ok {
 				dst.ClientId = string(x)
+				if dst.ClientId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ClientId")
+				}
 			}
 			d.pop()
 		case "client_secret":
@@ -1873,6 +2066,9 @@ func (d *decoder) decodeModelProviderServiceConfigEntraServicePrincipal(n *yaml.
 			d.duplicate(k, &m.F[fModelProviderServiceConfigEntraServicePrincipal_TenantId])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigEntraServicePrincipal_TenantId]); ok {
 				dst.TenantId = string(x)
+				if dst.TenantId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TenantId")
+				}
 			}
 			d.pop()
 		default:
@@ -1924,6 +2120,9 @@ func (d *decoder) decodeModelProviderServiceConfigGeminiEnterpriseProviderDirect
 			d.duplicate(k, &m.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_ProjectId])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_ProjectId]); ok {
 				dst.ProjectId = string(x)
+				if dst.ProjectId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ProjectId")
+				}
 			}
 			d.pop()
 		case "region":
@@ -1931,6 +2130,9 @@ func (d *decoder) decodeModelProviderServiceConfigGeminiEnterpriseProviderDirect
 			d.duplicate(k, &m.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_Region])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_Region]); ok {
 				dst.Region = string(x)
+				if dst.Region == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Region")
+				}
 			}
 			d.pop()
 		case "service_credential":
@@ -1993,6 +2195,9 @@ func (d *decoder) decodeModelProviderServiceConfigMicrosoftFoundryProviderDirect
 			d.duplicate(k, &m.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_BaseUrl])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_BaseUrl]); ok {
 				dst.BaseUrl = string(x)
+				if dst.BaseUrl == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BaseUrl")
+				}
 			}
 			d.pop()
 		case "entra_service_principal":
@@ -2033,6 +2238,9 @@ func (d *decoder) decodeModelProviderServiceConfigModelTargetConfig(n *yaml.Node
 			d.duplicate(k, &m.F[fModelProviderServiceConfigModelTargetConfig_EndpointRoute])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigModelTargetConfig_EndpointRoute]); ok {
 				dst.EndpointRoute = string(x)
+				if dst.EndpointRoute == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EndpointRoute")
+				}
 			}
 			d.pop()
 		case "model":
@@ -2099,6 +2307,9 @@ func (d *decoder) decodeModelProviderServiceConfigOpenAiProviderDirectConfig(n *
 			d.duplicate(k, &m.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_BaseUrl])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_BaseUrl]); ok {
 				dst.BaseUrl = string(x)
+				if dst.BaseUrl == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BaseUrl")
+				}
 			}
 			d.pop()
 		case "organization":
@@ -2106,6 +2317,9 @@ func (d *decoder) decodeModelProviderServiceConfigOpenAiProviderDirectConfig(n *
 			d.duplicate(k, &m.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_Organization])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_Organization]); ok {
 				dst.Organization = string(x)
+				if dst.Organization == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Organization")
+				}
 			}
 			d.pop()
 		default:
@@ -2124,6 +2338,9 @@ func (d *decoder) decodeModelProviderServiceConfigProviderPricingConfig(n *yaml.
 			d.duplicate(k, &m.F[fModelProviderServiceConfigProviderPricingConfig_DefaultDiscountBasisPoints])
 			if x, ok := d.integer(v, &m.F[fModelProviderServiceConfigProviderPricingConfig_DefaultDiscountBasisPoints]); ok {
 				dst.DefaultDiscountBasisPoints = int(x)
+				if dst.DefaultDiscountBasisPoints == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "DefaultDiscountBasisPoints")
+				}
 			}
 			d.pop()
 		default:
@@ -2142,6 +2359,9 @@ func (d *decoder) decodeModelProviderServiceConfigProviderSecret(n *yaml.Node, d
 			d.duplicate(k, &m.F[fModelProviderServiceConfigProviderSecret_Plaintext])
 			if x, ok := d.str(v, &m.F[fModelProviderServiceConfigProviderSecret_Plaintext]); ok {
 				dst.Plaintext = string(x)
+				if dst.Plaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Plaintext")
+				}
 			}
 			d.pop()
 		case "secret_reference":
@@ -2280,6 +2500,9 @@ func (d *decoder) decodeModelServiceConfigDestinationConfig(n *yaml.Node, dst *c
 			d.duplicate(k, &m.F[fModelServiceConfigDestinationConfig_IsDeleted])
 			if x, ok := d.boolean(v, &m.F[fModelServiceConfigDestinationConfig_IsDeleted]); ok {
 				dst.IsDeleted = bool(x)
+				if dst.IsDeleted == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IsDeleted")
+				}
 			}
 			d.pop()
 		case "name":
@@ -2316,6 +2539,9 @@ func (d *decoder) decodeModelServiceConfigDestinationConfig(n *yaml.Node, dst *c
 			d.duplicate(k, &m.F[fModelServiceConfigDestinationConfig_TrafficPercentage])
 			if x, ok := d.integer(v, &m.F[fModelServiceConfigDestinationConfig_TrafficPercentage]); ok {
 				dst.TrafficPercentage = int(x)
+				if dst.TrafficPercentage == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "TrafficPercentage")
+				}
 			}
 			d.pop()
 		default:
@@ -2412,6 +2638,9 @@ func (d *decoder) decodeModelServiceConfigProvisionedThroughputConfig(n *yaml.No
 			d.duplicate(k, &m.F[fModelServiceConfigProvisionedThroughputConfig_Model])
 			if x, ok := d.str(v, &m.F[fModelServiceConfigProvisionedThroughputConfig_Model]); ok {
 				dst.Model = string(x)
+				if dst.Model == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Model")
+				}
 			}
 			d.pop()
 		case "model_serving_endpoint":
@@ -2513,6 +2742,9 @@ func (d *decoder) decodeMonitorDataClassificationConfig(n *yaml.Node, dst *catal
 			d.duplicate(k, &m.F[fMonitorDataClassificationConfig_Enabled])
 			if x, ok := d.boolean(v, &m.F[fMonitorDataClassificationConfig_Enabled]); ok {
 				dst.Enabled = bool(x)
+				if dst.Enabled == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Enabled")
+				}
 			}
 			d.pop()
 		default:
@@ -2558,6 +2790,9 @@ func (d *decoder) decodeMonitorInferenceLog(n *yaml.Node, dst *catalog.MonitorIn
 			d.duplicate(k, &m.F[fMonitorInferenceLog_LabelCol])
 			if x, ok := d.str(v, &m.F[fMonitorInferenceLog_LabelCol]); ok {
 				dst.LabelCol = string(x)
+				if dst.LabelCol == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "LabelCol")
+				}
 			}
 			d.pop()
 		case "model_id_col":
@@ -2579,6 +2814,9 @@ func (d *decoder) decodeMonitorInferenceLog(n *yaml.Node, dst *catalog.MonitorIn
 			d.duplicate(k, &m.F[fMonitorInferenceLog_PredictionProbaCol])
 			if x, ok := d.str(v, &m.F[fMonitorInferenceLog_PredictionProbaCol]); ok {
 				dst.PredictionProbaCol = string(x)
+				if dst.PredictionProbaCol == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PredictionProbaCol")
+				}
 			}
 			d.pop()
 		case "problem_type":
@@ -2724,6 +2962,9 @@ func (d *decoder) decodePrivilegeAssignment(n *yaml.Node, dst *catalog.Privilege
 			d.duplicate(k, &m.F[fPrivilegeAssignment_Principal])
 			if x, ok := d.str(v, &m.F[fPrivilegeAssignment_Principal]); ok {
 				dst.Principal = string(x)
+				if dst.Principal == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Principal")
+				}
 			}
 			d.pop()
 		case "privileges":
@@ -2756,6 +2997,9 @@ func (d *decoder) decodeRateLimit(n *yaml.Node, dst *catalog.RateLimit, m *RateL
 			d.duplicate(k, &m.F[fRateLimit_Principal])
 			if x, ok := d.str(v, &m.F[fRateLimit_Principal]); ok {
 				dst.Principal = string(x)
+				if dst.Principal == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Principal")
+				}
 			}
 			d.pop()
 		case "renewal_period":
@@ -2770,6 +3014,9 @@ func (d *decoder) decodeRateLimit(n *yaml.Node, dst *catalog.RateLimit, m *RateL
 			d.duplicate(k, &m.F[fRateLimit_Requests])
 			if x, ok := d.integer(v, &m.F[fRateLimit_Requests]); ok {
 				dst.Requests = int64(x)
+				if dst.Requests == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Requests")
+				}
 			}
 			d.pop()
 		case "tokens":
@@ -2777,6 +3024,9 @@ func (d *decoder) decodeRateLimit(n *yaml.Node, dst *catalog.RateLimit, m *RateL
 			d.duplicate(k, &m.F[fRateLimit_Tokens])
 			if x, ok := d.integer(v, &m.F[fRateLimit_Tokens]); ok {
 				dst.Tokens = int64(x)
+				if dst.Tokens == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Tokens")
+				}
 			}
 			d.pop()
 		default:
@@ -2795,6 +3045,9 @@ func (d *decoder) decodeRegisteredModelAlias(n *yaml.Node, dst *catalog.Register
 			d.duplicate(k, &m.F[fRegisteredModelAlias_AliasName])
 			if x, ok := d.str(v, &m.F[fRegisteredModelAlias_AliasName]); ok {
 				dst.AliasName = string(x)
+				if dst.AliasName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AliasName")
+				}
 			}
 			d.pop()
 		case "catalog_name":
@@ -2802,6 +3055,9 @@ func (d *decoder) decodeRegisteredModelAlias(n *yaml.Node, dst *catalog.Register
 			d.duplicate(k, &m.F[fRegisteredModelAlias_CatalogName])
 			if x, ok := d.str(v, &m.F[fRegisteredModelAlias_CatalogName]); ok {
 				dst.CatalogName = string(x)
+				if dst.CatalogName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CatalogName")
+				}
 			}
 			d.pop()
 		case "id":
@@ -2809,6 +3065,9 @@ func (d *decoder) decodeRegisteredModelAlias(n *yaml.Node, dst *catalog.Register
 			d.duplicate(k, &m.F[fRegisteredModelAlias_Id])
 			if x, ok := d.str(v, &m.F[fRegisteredModelAlias_Id]); ok {
 				dst.Id = string(x)
+				if dst.Id == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Id")
+				}
 			}
 			d.pop()
 		case "model_name":
@@ -2816,6 +3075,9 @@ func (d *decoder) decodeRegisteredModelAlias(n *yaml.Node, dst *catalog.Register
 			d.duplicate(k, &m.F[fRegisteredModelAlias_ModelName])
 			if x, ok := d.str(v, &m.F[fRegisteredModelAlias_ModelName]); ok {
 				dst.ModelName = string(x)
+				if dst.ModelName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ModelName")
+				}
 			}
 			d.pop()
 		case "schema_name":
@@ -2823,6 +3085,9 @@ func (d *decoder) decodeRegisteredModelAlias(n *yaml.Node, dst *catalog.Register
 			d.duplicate(k, &m.F[fRegisteredModelAlias_SchemaName])
 			if x, ok := d.str(v, &m.F[fRegisteredModelAlias_SchemaName]); ok {
 				dst.SchemaName = string(x)
+				if dst.SchemaName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchemaName")
+				}
 			}
 			d.pop()
 		case "version_num":
@@ -2830,6 +3095,9 @@ func (d *decoder) decodeRegisteredModelAlias(n *yaml.Node, dst *catalog.Register
 			d.duplicate(k, &m.F[fRegisteredModelAlias_VersionNum])
 			if x, ok := d.integer(v, &m.F[fRegisteredModelAlias_VersionNum]); ok {
 				dst.VersionNum = int(x)
+				if dst.VersionNum == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "VersionNum")
+				}
 			}
 			d.pop()
 		default:
@@ -2848,6 +3116,9 @@ func (d *decoder) decodeSchemaInfoSchemaSecretStorage(n *yaml.Node, dst *catalog
 			d.duplicate(k, &m.F[fSchemaInfoSchemaSecretStorage_ConnectionName])
 			if x, ok := d.str(v, &m.F[fSchemaInfoSchemaSecretStorage_ConnectionName]); ok {
 				dst.ConnectionName = string(x)
+				if dst.ConnectionName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ConnectionName")
+				}
 			}
 			d.pop()
 		case "storage_type":
@@ -2855,6 +3126,9 @@ func (d *decoder) decodeSchemaInfoSchemaSecretStorage(n *yaml.Node, dst *catalog
 			d.duplicate(k, &m.F[fSchemaInfoSchemaSecretStorage_StorageType])
 			if x, ok := d.str(v, &m.F[fSchemaInfoSchemaSecretStorage_StorageType]); ok {
 				dst.StorageType = catalog.SchemaInfoSchemaSecretStorageStorageType(x)
+				if dst.StorageType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StorageType")
+				}
 			}
 			d.pop()
 		default:
@@ -2873,6 +3147,9 @@ func (d *decoder) decodeSseEncryptionDetails(n *yaml.Node, dst *catalog.SseEncry
 			d.duplicate(k, &m.F[fSseEncryptionDetails_Algorithm])
 			if x, ok := d.str(v, &m.F[fSseEncryptionDetails_Algorithm]); ok {
 				dst.Algorithm = catalog.SseEncryptionDetailsAlgorithm(x)
+				if dst.Algorithm == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Algorithm")
+				}
 			}
 			d.pop()
 		case "aws_kms_key_arn":
@@ -2880,6 +3157,9 @@ func (d *decoder) decodeSseEncryptionDetails(n *yaml.Node, dst *catalog.SseEncry
 			d.duplicate(k, &m.F[fSseEncryptionDetails_AwsKmsKeyArn])
 			if x, ok := d.str(v, &m.F[fSseEncryptionDetails_AwsKmsKeyArn]); ok {
 				dst.AwsKmsKeyArn = string(x)
+				if dst.AwsKmsKeyArn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AwsKmsKeyArn")
+				}
 			}
 			d.pop()
 		default:
@@ -2916,6 +3196,9 @@ func (d *decoder) decodeAutoScale(n *yaml.Node, dst *compute.AutoScale, m *AutoS
 			d.duplicate(k, &m.F[fAutoScale_MaxWorkers])
 			if x, ok := d.integer(v, &m.F[fAutoScale_MaxWorkers]); ok {
 				dst.MaxWorkers = int(x)
+				if dst.MaxWorkers == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MaxWorkers")
+				}
 			}
 			d.pop()
 		case "min_workers":
@@ -2923,6 +3206,9 @@ func (d *decoder) decodeAutoScale(n *yaml.Node, dst *compute.AutoScale, m *AutoS
 			d.duplicate(k, &m.F[fAutoScale_MinWorkers])
 			if x, ok := d.integer(v, &m.F[fAutoScale_MinWorkers]); ok {
 				dst.MinWorkers = int(x)
+				if dst.MinWorkers == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinWorkers")
+				}
 			}
 			d.pop()
 		default:
@@ -2941,6 +3227,9 @@ func (d *decoder) decodeAwsAttributes(n *yaml.Node, dst *compute.AwsAttributes, 
 			d.duplicate(k, &m.F[fAwsAttributes_Availability])
 			if x, ok := d.str(v, &m.F[fAwsAttributes_Availability]); ok {
 				dst.Availability = compute.AwsAvailability(x)
+				if dst.Availability == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Availability")
+				}
 			}
 			d.pop()
 		case "ebs_volume_count":
@@ -2948,6 +3237,9 @@ func (d *decoder) decodeAwsAttributes(n *yaml.Node, dst *compute.AwsAttributes, 
 			d.duplicate(k, &m.F[fAwsAttributes_EbsVolumeCount])
 			if x, ok := d.integer(v, &m.F[fAwsAttributes_EbsVolumeCount]); ok {
 				dst.EbsVolumeCount = int(x)
+				if dst.EbsVolumeCount == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "EbsVolumeCount")
+				}
 			}
 			d.pop()
 		case "ebs_volume_iops":
@@ -2955,6 +3247,9 @@ func (d *decoder) decodeAwsAttributes(n *yaml.Node, dst *compute.AwsAttributes, 
 			d.duplicate(k, &m.F[fAwsAttributes_EbsVolumeIops])
 			if x, ok := d.integer(v, &m.F[fAwsAttributes_EbsVolumeIops]); ok {
 				dst.EbsVolumeIops = int(x)
+				if dst.EbsVolumeIops == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "EbsVolumeIops")
+				}
 			}
 			d.pop()
 		case "ebs_volume_size":
@@ -2962,6 +3257,9 @@ func (d *decoder) decodeAwsAttributes(n *yaml.Node, dst *compute.AwsAttributes, 
 			d.duplicate(k, &m.F[fAwsAttributes_EbsVolumeSize])
 			if x, ok := d.integer(v, &m.F[fAwsAttributes_EbsVolumeSize]); ok {
 				dst.EbsVolumeSize = int(x)
+				if dst.EbsVolumeSize == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "EbsVolumeSize")
+				}
 			}
 			d.pop()
 		case "ebs_volume_throughput":
@@ -2969,6 +3267,9 @@ func (d *decoder) decodeAwsAttributes(n *yaml.Node, dst *compute.AwsAttributes, 
 			d.duplicate(k, &m.F[fAwsAttributes_EbsVolumeThroughput])
 			if x, ok := d.integer(v, &m.F[fAwsAttributes_EbsVolumeThroughput]); ok {
 				dst.EbsVolumeThroughput = int(x)
+				if dst.EbsVolumeThroughput == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "EbsVolumeThroughput")
+				}
 			}
 			d.pop()
 		case "ebs_volume_type":
@@ -2976,6 +3277,9 @@ func (d *decoder) decodeAwsAttributes(n *yaml.Node, dst *compute.AwsAttributes, 
 			d.duplicate(k, &m.F[fAwsAttributes_EbsVolumeType])
 			if x, ok := d.str(v, &m.F[fAwsAttributes_EbsVolumeType]); ok {
 				dst.EbsVolumeType = compute.EbsVolumeType(x)
+				if dst.EbsVolumeType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EbsVolumeType")
+				}
 			}
 			d.pop()
 		case "first_on_demand":
@@ -2983,6 +3287,9 @@ func (d *decoder) decodeAwsAttributes(n *yaml.Node, dst *compute.AwsAttributes, 
 			d.duplicate(k, &m.F[fAwsAttributes_FirstOnDemand])
 			if x, ok := d.integer(v, &m.F[fAwsAttributes_FirstOnDemand]); ok {
 				dst.FirstOnDemand = int(x)
+				if dst.FirstOnDemand == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "FirstOnDemand")
+				}
 			}
 			d.pop()
 		case "instance_profile_arn":
@@ -2990,6 +3297,9 @@ func (d *decoder) decodeAwsAttributes(n *yaml.Node, dst *compute.AwsAttributes, 
 			d.duplicate(k, &m.F[fAwsAttributes_InstanceProfileArn])
 			if x, ok := d.str(v, &m.F[fAwsAttributes_InstanceProfileArn]); ok {
 				dst.InstanceProfileArn = string(x)
+				if dst.InstanceProfileArn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "InstanceProfileArn")
+				}
 			}
 			d.pop()
 		case "spot_bid_price_percent":
@@ -2997,6 +3307,9 @@ func (d *decoder) decodeAwsAttributes(n *yaml.Node, dst *compute.AwsAttributes, 
 			d.duplicate(k, &m.F[fAwsAttributes_SpotBidPricePercent])
 			if x, ok := d.integer(v, &m.F[fAwsAttributes_SpotBidPricePercent]); ok {
 				dst.SpotBidPricePercent = int(x)
+				if dst.SpotBidPricePercent == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "SpotBidPricePercent")
+				}
 			}
 			d.pop()
 		case "zone_id":
@@ -3004,6 +3317,9 @@ func (d *decoder) decodeAwsAttributes(n *yaml.Node, dst *compute.AwsAttributes, 
 			d.duplicate(k, &m.F[fAwsAttributes_ZoneId])
 			if x, ok := d.str(v, &m.F[fAwsAttributes_ZoneId]); ok {
 				dst.ZoneId = string(x)
+				if dst.ZoneId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ZoneId")
+				}
 			}
 			d.pop()
 		default:
@@ -3022,6 +3338,9 @@ func (d *decoder) decodeAzureAttributes(n *yaml.Node, dst *compute.AzureAttribut
 			d.duplicate(k, &m.F[fAzureAttributes_Availability])
 			if x, ok := d.str(v, &m.F[fAzureAttributes_Availability]); ok {
 				dst.Availability = compute.AzureAvailability(x)
+				if dst.Availability == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Availability")
+				}
 			}
 			d.pop()
 		case "capacity_reservation_group":
@@ -3029,6 +3348,9 @@ func (d *decoder) decodeAzureAttributes(n *yaml.Node, dst *compute.AzureAttribut
 			d.duplicate(k, &m.F[fAzureAttributes_CapacityReservationGroup])
 			if x, ok := d.str(v, &m.F[fAzureAttributes_CapacityReservationGroup]); ok {
 				dst.CapacityReservationGroup = string(x)
+				if dst.CapacityReservationGroup == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CapacityReservationGroup")
+				}
 			}
 			d.pop()
 		case "first_on_demand":
@@ -3036,6 +3358,9 @@ func (d *decoder) decodeAzureAttributes(n *yaml.Node, dst *compute.AzureAttribut
 			d.duplicate(k, &m.F[fAzureAttributes_FirstOnDemand])
 			if x, ok := d.integer(v, &m.F[fAzureAttributes_FirstOnDemand]); ok {
 				dst.FirstOnDemand = int(x)
+				if dst.FirstOnDemand == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "FirstOnDemand")
+				}
 			}
 			d.pop()
 		case "log_analytics_info":
@@ -3054,6 +3379,9 @@ func (d *decoder) decodeAzureAttributes(n *yaml.Node, dst *compute.AzureAttribut
 			d.duplicate(k, &m.F[fAzureAttributes_SpotBidMaxPrice])
 			if x, ok := d.float(v, &m.F[fAzureAttributes_SpotBidMaxPrice]); ok {
 				dst.SpotBidMaxPrice = float64(x)
+				if dst.SpotBidMaxPrice == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "SpotBidMaxPrice")
+				}
 			}
 			d.pop()
 		default:
@@ -3072,6 +3400,9 @@ func (d *decoder) decodeClientsTypes(n *yaml.Node, dst *compute.ClientsTypes, m 
 			d.duplicate(k, &m.F[fClientsTypes_Jobs])
 			if x, ok := d.boolean(v, &m.F[fClientsTypes_Jobs]); ok {
 				dst.Jobs = bool(x)
+				if dst.Jobs == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Jobs")
+				}
 			}
 			d.pop()
 		case "notebooks":
@@ -3079,6 +3410,9 @@ func (d *decoder) decodeClientsTypes(n *yaml.Node, dst *compute.ClientsTypes, m 
 			d.duplicate(k, &m.F[fClientsTypes_Notebooks])
 			if x, ok := d.boolean(v, &m.F[fClientsTypes_Notebooks]); ok {
 				dst.Notebooks = bool(x)
+				if dst.Notebooks == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Notebooks")
+				}
 			}
 			d.pop()
 		default:
@@ -3141,6 +3475,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_ApplyPolicyDefaultValues])
 			if x, ok := d.boolean(v, &m.F[fClusterSpec_ApplyPolicyDefaultValues]); ok {
 				dst.ApplyPolicyDefaultValues = bool(x)
+				if dst.ApplyPolicyDefaultValues == false {
+					rt.AddForceSend(&dst.ForceSendFields, "ApplyPolicyDefaultValues")
+				}
 			}
 			d.pop()
 		case "autoscale":
@@ -3159,6 +3496,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_AutoterminationMinutes])
 			if x, ok := d.integer(v, &m.F[fClusterSpec_AutoterminationMinutes]); ok {
 				dst.AutoterminationMinutes = int(x)
+				if dst.AutoterminationMinutes == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "AutoterminationMinutes")
+				}
 			}
 			d.pop()
 		case "aws_attributes":
@@ -3199,6 +3539,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_ClusterName])
 			if x, ok := d.str(v, &m.F[fClusterSpec_ClusterName]); ok {
 				dst.ClusterName = string(x)
+				if dst.ClusterName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ClusterName")
+				}
 			}
 			d.pop()
 		case "custom_tags":
@@ -3229,6 +3572,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_DataSecurityMode])
 			if x, ok := d.str(v, &m.F[fClusterSpec_DataSecurityMode]); ok {
 				dst.DataSecurityMode = compute.DataSecurityMode(x)
+				if dst.DataSecurityMode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DataSecurityMode")
+				}
 			}
 			d.pop()
 		case "dependency_mode":
@@ -3236,6 +3582,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_DependencyMode])
 			if x, ok := d.str(v, &m.F[fClusterSpec_DependencyMode]); ok {
 				dst.DependencyMode = compute.DependencyMode(x)
+				if dst.DependencyMode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DependencyMode")
+				}
 			}
 			d.pop()
 		case "docker_image":
@@ -3254,6 +3603,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_DriverInstancePoolId])
 			if x, ok := d.str(v, &m.F[fClusterSpec_DriverInstancePoolId]); ok {
 				dst.DriverInstancePoolId = string(x)
+				if dst.DriverInstancePoolId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DriverInstancePoolId")
+				}
 			}
 			d.pop()
 		case "driver_node_type_flexibility":
@@ -3272,6 +3624,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_DriverNodeTypeId])
 			if x, ok := d.str(v, &m.F[fClusterSpec_DriverNodeTypeId]); ok {
 				dst.DriverNodeTypeId = string(x)
+				if dst.DriverNodeTypeId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DriverNodeTypeId")
+				}
 			}
 			d.pop()
 		case "enable_elastic_disk":
@@ -3279,6 +3634,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_EnableElasticDisk])
 			if x, ok := d.boolean(v, &m.F[fClusterSpec_EnableElasticDisk]); ok {
 				dst.EnableElasticDisk = bool(x)
+				if dst.EnableElasticDisk == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableElasticDisk")
+				}
 			}
 			d.pop()
 		case "enable_local_disk_encryption":
@@ -3286,6 +3644,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_EnableLocalDiskEncryption])
 			if x, ok := d.boolean(v, &m.F[fClusterSpec_EnableLocalDiskEncryption]); ok {
 				dst.EnableLocalDiskEncryption = bool(x)
+				if dst.EnableLocalDiskEncryption == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableLocalDiskEncryption")
+				}
 			}
 			d.pop()
 		case "gcp_attributes":
@@ -3326,6 +3687,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_InstancePoolId])
 			if x, ok := d.str(v, &m.F[fClusterSpec_InstancePoolId]); ok {
 				dst.InstancePoolId = string(x)
+				if dst.InstancePoolId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "InstancePoolId")
+				}
 			}
 			d.pop()
 		case "is_single_node":
@@ -3333,6 +3697,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_IsSingleNode])
 			if x, ok := d.boolean(v, &m.F[fClusterSpec_IsSingleNode]); ok {
 				dst.IsSingleNode = bool(x)
+				if dst.IsSingleNode == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IsSingleNode")
+				}
 			}
 			d.pop()
 		case "kind":
@@ -3340,6 +3707,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_Kind])
 			if x, ok := d.str(v, &m.F[fClusterSpec_Kind]); ok {
 				dst.Kind = compute.Kind(x)
+				if dst.Kind == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Kind")
+				}
 			}
 			d.pop()
 		case "node_type_id":
@@ -3347,6 +3717,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_NodeTypeId])
 			if x, ok := d.str(v, &m.F[fClusterSpec_NodeTypeId]); ok {
 				dst.NodeTypeId = string(x)
+				if dst.NodeTypeId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "NodeTypeId")
+				}
 			}
 			d.pop()
 		case "num_workers":
@@ -3354,6 +3727,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_NumWorkers])
 			if x, ok := d.integer(v, &m.F[fClusterSpec_NumWorkers]); ok {
 				dst.NumWorkers = int(x)
+				if dst.NumWorkers == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "NumWorkers")
+				}
 			}
 			d.pop()
 		case "policy_id":
@@ -3361,6 +3737,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_PolicyId])
 			if x, ok := d.str(v, &m.F[fClusterSpec_PolicyId]); ok {
 				dst.PolicyId = string(x)
+				if dst.PolicyId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PolicyId")
+				}
 			}
 			d.pop()
 		case "remote_disk_throughput":
@@ -3368,6 +3747,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_RemoteDiskThroughput])
 			if x, ok := d.integer(v, &m.F[fClusterSpec_RemoteDiskThroughput]); ok {
 				dst.RemoteDiskThroughput = int(x)
+				if dst.RemoteDiskThroughput == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "RemoteDiskThroughput")
+				}
 			}
 			d.pop()
 		case "runtime_engine":
@@ -3375,6 +3757,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_RuntimeEngine])
 			if x, ok := d.str(v, &m.F[fClusterSpec_RuntimeEngine]); ok {
 				dst.RuntimeEngine = compute.RuntimeEngine(x)
+				if dst.RuntimeEngine == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "RuntimeEngine")
+				}
 			}
 			d.pop()
 		case "single_user_name":
@@ -3382,6 +3767,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_SingleUserName])
 			if x, ok := d.str(v, &m.F[fClusterSpec_SingleUserName]); ok {
 				dst.SingleUserName = string(x)
+				if dst.SingleUserName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SingleUserName")
+				}
 			}
 			d.pop()
 		case "spark_conf":
@@ -3435,6 +3823,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_SparkVersion])
 			if x, ok := d.str(v, &m.F[fClusterSpec_SparkVersion]); ok {
 				dst.SparkVersion = string(x)
+				if dst.SparkVersion == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SparkVersion")
+				}
 			}
 			d.pop()
 		case "ssh_public_keys":
@@ -3450,6 +3841,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_TotalInitialRemoteDiskSize])
 			if x, ok := d.integer(v, &m.F[fClusterSpec_TotalInitialRemoteDiskSize]); ok {
 				dst.TotalInitialRemoteDiskSize = int(x)
+				if dst.TotalInitialRemoteDiskSize == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "TotalInitialRemoteDiskSize")
+				}
 			}
 			d.pop()
 		case "use_ml_runtime":
@@ -3457,6 +3851,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 			d.duplicate(k, &m.F[fClusterSpec_UseMlRuntime])
 			if x, ok := d.boolean(v, &m.F[fClusterSpec_UseMlRuntime]); ok {
 				dst.UseMlRuntime = bool(x)
+				if dst.UseMlRuntime == false {
+					rt.AddForceSend(&dst.ForceSendFields, "UseMlRuntime")
+				}
 			}
 			d.pop()
 		case "worker_node_type_flexibility":
@@ -3515,6 +3912,9 @@ func (d *decoder) decodeDiskSpec(n *yaml.Node, dst *compute.DiskSpec, m *DiskSpe
 			d.duplicate(k, &m.F[fDiskSpec_DiskCount])
 			if x, ok := d.integer(v, &m.F[fDiskSpec_DiskCount]); ok {
 				dst.DiskCount = int(x)
+				if dst.DiskCount == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "DiskCount")
+				}
 			}
 			d.pop()
 		case "disk_iops":
@@ -3522,6 +3922,9 @@ func (d *decoder) decodeDiskSpec(n *yaml.Node, dst *compute.DiskSpec, m *DiskSpe
 			d.duplicate(k, &m.F[fDiskSpec_DiskIops])
 			if x, ok := d.integer(v, &m.F[fDiskSpec_DiskIops]); ok {
 				dst.DiskIops = int(x)
+				if dst.DiskIops == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "DiskIops")
+				}
 			}
 			d.pop()
 		case "disk_size":
@@ -3529,6 +3932,9 @@ func (d *decoder) decodeDiskSpec(n *yaml.Node, dst *compute.DiskSpec, m *DiskSpe
 			d.duplicate(k, &m.F[fDiskSpec_DiskSize])
 			if x, ok := d.integer(v, &m.F[fDiskSpec_DiskSize]); ok {
 				dst.DiskSize = int(x)
+				if dst.DiskSize == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "DiskSize")
+				}
 			}
 			d.pop()
 		case "disk_throughput":
@@ -3536,6 +3942,9 @@ func (d *decoder) decodeDiskSpec(n *yaml.Node, dst *compute.DiskSpec, m *DiskSpe
 			d.duplicate(k, &m.F[fDiskSpec_DiskThroughput])
 			if x, ok := d.integer(v, &m.F[fDiskSpec_DiskThroughput]); ok {
 				dst.DiskThroughput = int(x)
+				if dst.DiskThroughput == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "DiskThroughput")
+				}
 			}
 			d.pop()
 		case "disk_type":
@@ -3590,6 +3999,9 @@ func (d *decoder) decodeDockerBasicAuth(n *yaml.Node, dst *compute.DockerBasicAu
 			d.duplicate(k, &m.F[fDockerBasicAuth_Password])
 			if x, ok := d.str(v, &m.F[fDockerBasicAuth_Password]); ok {
 				dst.Password = string(x)
+				if dst.Password == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Password")
+				}
 			}
 			d.pop()
 		case "username":
@@ -3597,6 +4009,9 @@ func (d *decoder) decodeDockerBasicAuth(n *yaml.Node, dst *compute.DockerBasicAu
 			d.duplicate(k, &m.F[fDockerBasicAuth_Username])
 			if x, ok := d.str(v, &m.F[fDockerBasicAuth_Username]); ok {
 				dst.Username = string(x)
+				if dst.Username == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Username")
+				}
 			}
 			d.pop()
 		default:
@@ -3626,6 +4041,9 @@ func (d *decoder) decodeDockerImage(n *yaml.Node, dst *compute.DockerImage, m *D
 			d.duplicate(k, &m.F[fDockerImage_Url])
 			if x, ok := d.str(v, &m.F[fDockerImage_Url]); ok {
 				dst.Url = string(x)
+				if dst.Url == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Url")
+				}
 			}
 			d.pop()
 		default:
@@ -3644,6 +4062,9 @@ func (d *decoder) decodeEnvironment(n *yaml.Node, dst *compute.Environment, m *E
 			d.duplicate(k, &m.F[fEnvironment_BaseEnvironment])
 			if x, ok := d.str(v, &m.F[fEnvironment_BaseEnvironment]); ok {
 				dst.BaseEnvironment = string(x)
+				if dst.BaseEnvironment == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BaseEnvironment")
+				}
 			}
 			d.pop()
 		case "client":
@@ -3651,6 +4072,9 @@ func (d *decoder) decodeEnvironment(n *yaml.Node, dst *compute.Environment, m *E
 			d.duplicate(k, &m.F[fEnvironment_Client])
 			if x, ok := d.str(v, &m.F[fEnvironment_Client]); ok {
 				dst.Client = string(x)
+				if dst.Client == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Client")
+				}
 			}
 			d.pop()
 		case "dependencies":
@@ -3666,6 +4090,9 @@ func (d *decoder) decodeEnvironment(n *yaml.Node, dst *compute.Environment, m *E
 			d.duplicate(k, &m.F[fEnvironment_EnvironmentVersion])
 			if x, ok := d.str(v, &m.F[fEnvironment_EnvironmentVersion]); ok {
 				dst.EnvironmentVersion = string(x)
+				if dst.EnvironmentVersion == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EnvironmentVersion")
+				}
 			}
 			d.pop()
 		case "image_uri":
@@ -3673,6 +4100,9 @@ func (d *decoder) decodeEnvironment(n *yaml.Node, dst *compute.Environment, m *E
 			d.duplicate(k, &m.F[fEnvironment_ImageUri])
 			if x, ok := d.str(v, &m.F[fEnvironment_ImageUri]); ok {
 				dst.ImageUri = string(x)
+				if dst.ImageUri == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ImageUri")
+				}
 			}
 			d.pop()
 		case "java_dependencies":
@@ -3688,6 +4118,9 @@ func (d *decoder) decodeEnvironment(n *yaml.Node, dst *compute.Environment, m *E
 			d.duplicate(k, &m.F[fEnvironment_ProjectEnvironment])
 			if x, ok := d.str(v, &m.F[fEnvironment_ProjectEnvironment]); ok {
 				dst.ProjectEnvironment = string(x)
+				if dst.ProjectEnvironment == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ProjectEnvironment")
+				}
 			}
 			d.pop()
 		default:
@@ -3706,6 +4139,9 @@ func (d *decoder) decodeGcpAttributes(n *yaml.Node, dst *compute.GcpAttributes, 
 			d.duplicate(k, &m.F[fGcpAttributes_Availability])
 			if x, ok := d.str(v, &m.F[fGcpAttributes_Availability]); ok {
 				dst.Availability = compute.GcpAvailability(x)
+				if dst.Availability == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Availability")
+				}
 			}
 			d.pop()
 		case "boot_disk_size":
@@ -3713,6 +4149,9 @@ func (d *decoder) decodeGcpAttributes(n *yaml.Node, dst *compute.GcpAttributes, 
 			d.duplicate(k, &m.F[fGcpAttributes_BootDiskSize])
 			if x, ok := d.integer(v, &m.F[fGcpAttributes_BootDiskSize]); ok {
 				dst.BootDiskSize = int(x)
+				if dst.BootDiskSize == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "BootDiskSize")
+				}
 			}
 			d.pop()
 		case "confidential_compute_type":
@@ -3720,6 +4159,9 @@ func (d *decoder) decodeGcpAttributes(n *yaml.Node, dst *compute.GcpAttributes, 
 			d.duplicate(k, &m.F[fGcpAttributes_ConfidentialComputeType])
 			if x, ok := d.str(v, &m.F[fGcpAttributes_ConfidentialComputeType]); ok {
 				dst.ConfidentialComputeType = compute.ConfidentialComputeType(x)
+				if dst.ConfidentialComputeType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ConfidentialComputeType")
+				}
 			}
 			d.pop()
 		case "first_on_demand":
@@ -3727,6 +4169,9 @@ func (d *decoder) decodeGcpAttributes(n *yaml.Node, dst *compute.GcpAttributes, 
 			d.duplicate(k, &m.F[fGcpAttributes_FirstOnDemand])
 			if x, ok := d.integer(v, &m.F[fGcpAttributes_FirstOnDemand]); ok {
 				dst.FirstOnDemand = int(x)
+				if dst.FirstOnDemand == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "FirstOnDemand")
+				}
 			}
 			d.pop()
 		case "google_service_account":
@@ -3734,6 +4179,9 @@ func (d *decoder) decodeGcpAttributes(n *yaml.Node, dst *compute.GcpAttributes, 
 			d.duplicate(k, &m.F[fGcpAttributes_GoogleServiceAccount])
 			if x, ok := d.str(v, &m.F[fGcpAttributes_GoogleServiceAccount]); ok {
 				dst.GoogleServiceAccount = string(x)
+				if dst.GoogleServiceAccount == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GoogleServiceAccount")
+				}
 			}
 			d.pop()
 		case "local_ssd_count":
@@ -3741,6 +4189,9 @@ func (d *decoder) decodeGcpAttributes(n *yaml.Node, dst *compute.GcpAttributes, 
 			d.duplicate(k, &m.F[fGcpAttributes_LocalSsdCount])
 			if x, ok := d.integer(v, &m.F[fGcpAttributes_LocalSsdCount]); ok {
 				dst.LocalSsdCount = int(x)
+				if dst.LocalSsdCount == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "LocalSsdCount")
+				}
 			}
 			d.pop()
 		case "use_preemptible_executors":
@@ -3748,6 +4199,9 @@ func (d *decoder) decodeGcpAttributes(n *yaml.Node, dst *compute.GcpAttributes, 
 			d.duplicate(k, &m.F[fGcpAttributes_UsePreemptibleExecutors])
 			if x, ok := d.boolean(v, &m.F[fGcpAttributes_UsePreemptibleExecutors]); ok {
 				dst.UsePreemptibleExecutors = bool(x)
+				if dst.UsePreemptibleExecutors == false {
+					rt.AddForceSend(&dst.ForceSendFields, "UsePreemptibleExecutors")
+				}
 			}
 			d.pop()
 		case "zone_id":
@@ -3755,6 +4209,9 @@ func (d *decoder) decodeGcpAttributes(n *yaml.Node, dst *compute.GcpAttributes, 
 			d.duplicate(k, &m.F[fGcpAttributes_ZoneId])
 			if x, ok := d.str(v, &m.F[fGcpAttributes_ZoneId]); ok {
 				dst.ZoneId = string(x)
+				if dst.ZoneId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ZoneId")
+				}
 			}
 			d.pop()
 		default:
@@ -3879,6 +4336,9 @@ func (d *decoder) decodeInstancePoolAwsAttributes(n *yaml.Node, dst *compute.Ins
 			d.duplicate(k, &m.F[fInstancePoolAwsAttributes_Availability])
 			if x, ok := d.str(v, &m.F[fInstancePoolAwsAttributes_Availability]); ok {
 				dst.Availability = compute.InstancePoolAwsAttributesAvailability(x)
+				if dst.Availability == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Availability")
+				}
 			}
 			d.pop()
 		case "instance_profile_arn":
@@ -3886,6 +4346,9 @@ func (d *decoder) decodeInstancePoolAwsAttributes(n *yaml.Node, dst *compute.Ins
 			d.duplicate(k, &m.F[fInstancePoolAwsAttributes_InstanceProfileArn])
 			if x, ok := d.str(v, &m.F[fInstancePoolAwsAttributes_InstanceProfileArn]); ok {
 				dst.InstanceProfileArn = string(x)
+				if dst.InstanceProfileArn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "InstanceProfileArn")
+				}
 			}
 			d.pop()
 		case "spot_bid_price_percent":
@@ -3893,6 +4356,9 @@ func (d *decoder) decodeInstancePoolAwsAttributes(n *yaml.Node, dst *compute.Ins
 			d.duplicate(k, &m.F[fInstancePoolAwsAttributes_SpotBidPricePercent])
 			if x, ok := d.integer(v, &m.F[fInstancePoolAwsAttributes_SpotBidPricePercent]); ok {
 				dst.SpotBidPricePercent = int(x)
+				if dst.SpotBidPricePercent == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "SpotBidPricePercent")
+				}
 			}
 			d.pop()
 		case "zone_id":
@@ -3900,6 +4366,9 @@ func (d *decoder) decodeInstancePoolAwsAttributes(n *yaml.Node, dst *compute.Ins
 			d.duplicate(k, &m.F[fInstancePoolAwsAttributes_ZoneId])
 			if x, ok := d.str(v, &m.F[fInstancePoolAwsAttributes_ZoneId]); ok {
 				dst.ZoneId = string(x)
+				if dst.ZoneId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ZoneId")
+				}
 			}
 			d.pop()
 		default:
@@ -3918,6 +4387,9 @@ func (d *decoder) decodeInstancePoolAzureAttributes(n *yaml.Node, dst *compute.I
 			d.duplicate(k, &m.F[fInstancePoolAzureAttributes_Availability])
 			if x, ok := d.str(v, &m.F[fInstancePoolAzureAttributes_Availability]); ok {
 				dst.Availability = compute.InstancePoolAzureAttributesAvailability(x)
+				if dst.Availability == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Availability")
+				}
 			}
 			d.pop()
 		case "capacity_reservation_group":
@@ -3925,6 +4397,9 @@ func (d *decoder) decodeInstancePoolAzureAttributes(n *yaml.Node, dst *compute.I
 			d.duplicate(k, &m.F[fInstancePoolAzureAttributes_CapacityReservationGroup])
 			if x, ok := d.str(v, &m.F[fInstancePoolAzureAttributes_CapacityReservationGroup]); ok {
 				dst.CapacityReservationGroup = string(x)
+				if dst.CapacityReservationGroup == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CapacityReservationGroup")
+				}
 			}
 			d.pop()
 		case "spot_bid_max_price":
@@ -3932,6 +4407,9 @@ func (d *decoder) decodeInstancePoolAzureAttributes(n *yaml.Node, dst *compute.I
 			d.duplicate(k, &m.F[fInstancePoolAzureAttributes_SpotBidMaxPrice])
 			if x, ok := d.float(v, &m.F[fInstancePoolAzureAttributes_SpotBidMaxPrice]); ok {
 				dst.SpotBidMaxPrice = float64(x)
+				if dst.SpotBidMaxPrice == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "SpotBidMaxPrice")
+				}
 			}
 			d.pop()
 		default:
@@ -3950,6 +4428,9 @@ func (d *decoder) decodeInstancePoolGcpAttributes(n *yaml.Node, dst *compute.Ins
 			d.duplicate(k, &m.F[fInstancePoolGcpAttributes_GcpAvailability])
 			if x, ok := d.str(v, &m.F[fInstancePoolGcpAttributes_GcpAvailability]); ok {
 				dst.GcpAvailability = compute.GcpAvailability(x)
+				if dst.GcpAvailability == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GcpAvailability")
+				}
 			}
 			d.pop()
 		case "local_ssd_count":
@@ -3957,6 +4438,9 @@ func (d *decoder) decodeInstancePoolGcpAttributes(n *yaml.Node, dst *compute.Ins
 			d.duplicate(k, &m.F[fInstancePoolGcpAttributes_LocalSsdCount])
 			if x, ok := d.integer(v, &m.F[fInstancePoolGcpAttributes_LocalSsdCount]); ok {
 				dst.LocalSsdCount = int(x)
+				if dst.LocalSsdCount == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "LocalSsdCount")
+				}
 			}
 			d.pop()
 		case "zone_id":
@@ -3964,6 +4448,9 @@ func (d *decoder) decodeInstancePoolGcpAttributes(n *yaml.Node, dst *compute.Ins
 			d.duplicate(k, &m.F[fInstancePoolGcpAttributes_ZoneId])
 			if x, ok := d.str(v, &m.F[fInstancePoolGcpAttributes_ZoneId]); ok {
 				dst.ZoneId = string(x)
+				if dst.ZoneId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ZoneId")
+				}
 			}
 			d.pop()
 		default:
@@ -3993,6 +4480,9 @@ func (d *decoder) decodeLibrary(n *yaml.Node, dst *compute.Library, m *LibraryMe
 			d.duplicate(k, &m.F[fLibrary_Egg])
 			if x, ok := d.str(v, &m.F[fLibrary_Egg]); ok {
 				dst.Egg = string(x)
+				if dst.Egg == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Egg")
+				}
 			}
 			d.pop()
 		case "jar":
@@ -4000,6 +4490,9 @@ func (d *decoder) decodeLibrary(n *yaml.Node, dst *compute.Library, m *LibraryMe
 			d.duplicate(k, &m.F[fLibrary_Jar])
 			if x, ok := d.str(v, &m.F[fLibrary_Jar]); ok {
 				dst.Jar = string(x)
+				if dst.Jar == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Jar")
+				}
 			}
 			d.pop()
 		case "maven":
@@ -4029,6 +4522,9 @@ func (d *decoder) decodeLibrary(n *yaml.Node, dst *compute.Library, m *LibraryMe
 			d.duplicate(k, &m.F[fLibrary_Requirements])
 			if x, ok := d.str(v, &m.F[fLibrary_Requirements]); ok {
 				dst.Requirements = string(x)
+				if dst.Requirements == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Requirements")
+				}
 			}
 			d.pop()
 		case "whl":
@@ -4036,6 +4532,9 @@ func (d *decoder) decodeLibrary(n *yaml.Node, dst *compute.Library, m *LibraryMe
 			d.duplicate(k, &m.F[fLibrary_Whl])
 			if x, ok := d.str(v, &m.F[fLibrary_Whl]); ok {
 				dst.Whl = string(x)
+				if dst.Whl == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Whl")
+				}
 			}
 			d.pop()
 		default:
@@ -4072,6 +4571,9 @@ func (d *decoder) decodeLogAnalyticsInfo(n *yaml.Node, dst *compute.LogAnalytics
 			d.duplicate(k, &m.F[fLogAnalyticsInfo_LogAnalyticsPrimaryKey])
 			if x, ok := d.str(v, &m.F[fLogAnalyticsInfo_LogAnalyticsPrimaryKey]); ok {
 				dst.LogAnalyticsPrimaryKey = string(x)
+				if dst.LogAnalyticsPrimaryKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "LogAnalyticsPrimaryKey")
+				}
 			}
 			d.pop()
 		case "log_analytics_workspace_id":
@@ -4079,6 +4581,9 @@ func (d *decoder) decodeLogAnalyticsInfo(n *yaml.Node, dst *compute.LogAnalytics
 			d.duplicate(k, &m.F[fLogAnalyticsInfo_LogAnalyticsWorkspaceId])
 			if x, ok := d.str(v, &m.F[fLogAnalyticsInfo_LogAnalyticsWorkspaceId]); ok {
 				dst.LogAnalyticsWorkspaceId = string(x)
+				if dst.LogAnalyticsWorkspaceId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "LogAnalyticsWorkspaceId")
+				}
 			}
 			d.pop()
 		default:
@@ -4112,6 +4617,9 @@ func (d *decoder) decodeMavenLibrary(n *yaml.Node, dst *compute.MavenLibrary, m 
 			d.duplicate(k, &m.F[fMavenLibrary_Repo])
 			if x, ok := d.str(v, &m.F[fMavenLibrary_Repo]); ok {
 				dst.Repo = string(x)
+				if dst.Repo == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Repo")
+				}
 			}
 			d.pop()
 		default:
@@ -4138,6 +4646,9 @@ func (d *decoder) decodeNodeTypeFlexibility(n *yaml.Node, dst *compute.NodeTypeF
 			d.duplicate(k, &m.F[fNodeTypeFlexibility_AwsContextId])
 			if x, ok := d.str(v, &m.F[fNodeTypeFlexibility_AwsContextId]); ok {
 				dst.AwsContextId = string(x)
+				if dst.AwsContextId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AwsContextId")
+				}
 			}
 			d.pop()
 		default:
@@ -4163,6 +4674,9 @@ func (d *decoder) decodePythonPyPiLibrary(n *yaml.Node, dst *compute.PythonPyPiL
 			d.duplicate(k, &m.F[fPythonPyPiLibrary_Repo])
 			if x, ok := d.str(v, &m.F[fPythonPyPiLibrary_Repo]); ok {
 				dst.Repo = string(x)
+				if dst.Repo == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Repo")
+				}
 			}
 			d.pop()
 		default:
@@ -4188,6 +4702,9 @@ func (d *decoder) decodeRCranLibrary(n *yaml.Node, dst *compute.RCranLibrary, m 
 			d.duplicate(k, &m.F[fRCranLibrary_Repo])
 			if x, ok := d.str(v, &m.F[fRCranLibrary_Repo]); ok {
 				dst.Repo = string(x)
+				if dst.Repo == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Repo")
+				}
 			}
 			d.pop()
 		default:
@@ -4206,6 +4723,9 @@ func (d *decoder) decodeS3StorageInfo(n *yaml.Node, dst *compute.S3StorageInfo, 
 			d.duplicate(k, &m.F[fS3StorageInfo_CannedAcl])
 			if x, ok := d.str(v, &m.F[fS3StorageInfo_CannedAcl]); ok {
 				dst.CannedAcl = string(x)
+				if dst.CannedAcl == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CannedAcl")
+				}
 			}
 			d.pop()
 		case "destination":
@@ -4220,6 +4740,9 @@ func (d *decoder) decodeS3StorageInfo(n *yaml.Node, dst *compute.S3StorageInfo, 
 			d.duplicate(k, &m.F[fS3StorageInfo_EnableEncryption])
 			if x, ok := d.boolean(v, &m.F[fS3StorageInfo_EnableEncryption]); ok {
 				dst.EnableEncryption = bool(x)
+				if dst.EnableEncryption == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableEncryption")
+				}
 			}
 			d.pop()
 		case "encryption_type":
@@ -4227,6 +4750,9 @@ func (d *decoder) decodeS3StorageInfo(n *yaml.Node, dst *compute.S3StorageInfo, 
 			d.duplicate(k, &m.F[fS3StorageInfo_EncryptionType])
 			if x, ok := d.str(v, &m.F[fS3StorageInfo_EncryptionType]); ok {
 				dst.EncryptionType = string(x)
+				if dst.EncryptionType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EncryptionType")
+				}
 			}
 			d.pop()
 		case "endpoint":
@@ -4234,6 +4760,9 @@ func (d *decoder) decodeS3StorageInfo(n *yaml.Node, dst *compute.S3StorageInfo, 
 			d.duplicate(k, &m.F[fS3StorageInfo_Endpoint])
 			if x, ok := d.str(v, &m.F[fS3StorageInfo_Endpoint]); ok {
 				dst.Endpoint = string(x)
+				if dst.Endpoint == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Endpoint")
+				}
 			}
 			d.pop()
 		case "kms_key":
@@ -4241,6 +4770,9 @@ func (d *decoder) decodeS3StorageInfo(n *yaml.Node, dst *compute.S3StorageInfo, 
 			d.duplicate(k, &m.F[fS3StorageInfo_KmsKey])
 			if x, ok := d.str(v, &m.F[fS3StorageInfo_KmsKey]); ok {
 				dst.KmsKey = string(x)
+				if dst.KmsKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "KmsKey")
+				}
 			}
 			d.pop()
 		case "region":
@@ -4248,6 +4780,9 @@ func (d *decoder) decodeS3StorageInfo(n *yaml.Node, dst *compute.S3StorageInfo, 
 			d.duplicate(k, &m.F[fS3StorageInfo_Region])
 			if x, ok := d.str(v, &m.F[fS3StorageInfo_Region]); ok {
 				dst.Region = string(x)
+				if dst.Region == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Region")
+				}
 			}
 			d.pop()
 		default:
@@ -4792,6 +5327,9 @@ func (d *decoder) decodePresets(n *yaml.Node, dst *config.Presets, m *PresetsMet
 			d.duplicate(k, &m.F[fPresets_NamePrefix])
 			if x, ok := d.str(v, &m.F[fPresets_NamePrefix]); ok {
 				dst.NamePrefix = string(x)
+				if dst.NamePrefix == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "NamePrefix")
+				}
 			}
 			d.pop()
 		case "pipelines_development":
@@ -4807,6 +5345,9 @@ func (d *decoder) decodePresets(n *yaml.Node, dst *config.Presets, m *PresetsMet
 			d.duplicate(k, &m.F[fPresets_TriggerPauseStatus])
 			if x, ok := d.str(v, &m.F[fPresets_TriggerPauseStatus]); ok {
 				dst.TriggerPauseStatus = string(x)
+				if dst.TriggerPauseStatus == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TriggerPauseStatus")
+				}
 			}
 			d.pop()
 		case "jobs_max_concurrent_runs":
@@ -4814,6 +5355,9 @@ func (d *decoder) decodePresets(n *yaml.Node, dst *config.Presets, m *PresetsMet
 			d.duplicate(k, &m.F[fPresets_JobsMaxConcurrentRuns])
 			if x, ok := d.integer(v, &m.F[fPresets_JobsMaxConcurrentRuns]); ok {
 				dst.JobsMaxConcurrentRuns = int(x)
+				if dst.JobsMaxConcurrentRuns == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "JobsMaxConcurrentRuns")
+				}
 			}
 			d.pop()
 		case "source_linked_deployment":
@@ -4829,6 +5373,9 @@ func (d *decoder) decodePresets(n *yaml.Node, dst *config.Presets, m *PresetsMet
 			d.duplicate(k, &m.F[fPresets_ArtifactsDynamicVersion])
 			if x, ok := d.boolean(v, &m.F[fPresets_ArtifactsDynamicVersion]); ok {
 				dst.ArtifactsDynamicVersion = bool(x)
+				if dst.ArtifactsDynamicVersion == false {
+					rt.AddForceSend(&dst.ForceSendFields, "ArtifactsDynamicVersion")
+				}
 			}
 			d.pop()
 		case "tags":
@@ -6724,6 +7271,9 @@ func (d *decoder) decodeUser(n *yaml.Node, dst *config.User, m *UserMeta) {
 			d.duplicate(k, &m.F[fUser_Active])
 			if x, ok := d.boolean(v, &m.F[fUser_Active]); ok {
 				dst.User.Active = bool(x)
+				if dst.User.Active == false {
+					rt.AddForceSend(&dst.User.ForceSendFields, "Active")
+				}
 			}
 			d.pop()
 		case "displayName":
@@ -6731,6 +7281,9 @@ func (d *decoder) decodeUser(n *yaml.Node, dst *config.User, m *UserMeta) {
 			d.duplicate(k, &m.F[fUser_DisplayName])
 			if x, ok := d.str(v, &m.F[fUser_DisplayName]); ok {
 				dst.User.DisplayName = string(x)
+				if dst.User.DisplayName == "" {
+					rt.AddForceSend(&dst.User.ForceSendFields, "DisplayName")
+				}
 			}
 			d.pop()
 		case "emails":
@@ -6782,6 +7335,9 @@ func (d *decoder) decodeUser(n *yaml.Node, dst *config.User, m *UserMeta) {
 			d.duplicate(k, &m.F[fUser_ExternalId])
 			if x, ok := d.str(v, &m.F[fUser_ExternalId]); ok {
 				dst.User.ExternalId = string(x)
+				if dst.User.ExternalId == "" {
+					rt.AddForceSend(&dst.User.ForceSendFields, "ExternalId")
+				}
 			}
 			d.pop()
 		case "groups":
@@ -6811,6 +7367,9 @@ func (d *decoder) decodeUser(n *yaml.Node, dst *config.User, m *UserMeta) {
 			d.duplicate(k, &m.F[fUser_Id])
 			if x, ok := d.str(v, &m.F[fUser_Id]); ok {
 				dst.User.Id = string(x)
+				if dst.User.Id == "" {
+					rt.AddForceSend(&dst.User.ForceSendFields, "Id")
+				}
 			}
 			d.pop()
 		case "name":
@@ -6858,6 +7417,9 @@ func (d *decoder) decodeUser(n *yaml.Node, dst *config.User, m *UserMeta) {
 			d.duplicate(k, &m.F[fUser_UserName])
 			if x, ok := d.str(v, &m.F[fUser_UserName]); ok {
 				dst.User.UserName = string(x)
+				if dst.User.UserName == "" {
+					rt.AddForceSend(&dst.User.ForceSendFields, "UserName")
+				}
 			}
 			d.pop()
 		default:
@@ -7047,6 +7609,9 @@ func (d *decoder) decodeCustomTag(n *yaml.Node, dst *database.CustomTag, m *Cust
 			d.duplicate(k, &m.F[fCustomTag_Key])
 			if x, ok := d.str(v, &m.F[fCustomTag_Key]); ok {
 				dst.Key = string(x)
+				if dst.Key == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Key")
+				}
 			}
 			d.pop()
 		case "value":
@@ -7054,6 +7619,9 @@ func (d *decoder) decodeCustomTag(n *yaml.Node, dst *database.CustomTag, m *Cust
 			d.duplicate(k, &m.F[fCustomTag_Value])
 			if x, ok := d.str(v, &m.F[fCustomTag_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		default:
@@ -7072,6 +7640,9 @@ func (d *decoder) decodeDatabaseInstanceRef(n *yaml.Node, dst *database.Database
 			d.duplicate(k, &m.F[fDatabaseInstanceRef_BranchTime])
 			if x, ok := d.str(v, &m.F[fDatabaseInstanceRef_BranchTime]); ok {
 				dst.BranchTime = string(x)
+				if dst.BranchTime == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BranchTime")
+				}
 			}
 			d.pop()
 		case "effective_lsn":
@@ -7079,6 +7650,9 @@ func (d *decoder) decodeDatabaseInstanceRef(n *yaml.Node, dst *database.Database
 			d.duplicate(k, &m.F[fDatabaseInstanceRef_EffectiveLsn])
 			if x, ok := d.str(v, &m.F[fDatabaseInstanceRef_EffectiveLsn]); ok {
 				dst.EffectiveLsn = string(x)
+				if dst.EffectiveLsn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EffectiveLsn")
+				}
 			}
 			d.pop()
 		case "lsn":
@@ -7086,6 +7660,9 @@ func (d *decoder) decodeDatabaseInstanceRef(n *yaml.Node, dst *database.Database
 			d.duplicate(k, &m.F[fDatabaseInstanceRef_Lsn])
 			if x, ok := d.str(v, &m.F[fDatabaseInstanceRef_Lsn]); ok {
 				dst.Lsn = string(x)
+				if dst.Lsn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Lsn")
+				}
 			}
 			d.pop()
 		case "name":
@@ -7093,6 +7670,9 @@ func (d *decoder) decodeDatabaseInstanceRef(n *yaml.Node, dst *database.Database
 			d.duplicate(k, &m.F[fDatabaseInstanceRef_Name])
 			if x, ok := d.str(v, &m.F[fDatabaseInstanceRef_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "uid":
@@ -7100,6 +7680,9 @@ func (d *decoder) decodeDatabaseInstanceRef(n *yaml.Node, dst *database.Database
 			d.duplicate(k, &m.F[fDatabaseInstanceRef_Uid])
 			if x, ok := d.str(v, &m.F[fDatabaseInstanceRef_Uid]); ok {
 				dst.Uid = string(x)
+				if dst.Uid == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Uid")
+				}
 			}
 			d.pop()
 		default:
@@ -7118,6 +7701,9 @@ func (d *decoder) decodeDeltaTableSyncInfo(n *yaml.Node, dst *database.DeltaTabl
 			d.duplicate(k, &m.F[fDeltaTableSyncInfo_DeltaCommitTimestamp])
 			if x, ok := d.str(v, &m.F[fDeltaTableSyncInfo_DeltaCommitTimestamp]); ok {
 				dst.DeltaCommitTimestamp = string(x)
+				if dst.DeltaCommitTimestamp == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DeltaCommitTimestamp")
+				}
 			}
 			d.pop()
 		case "delta_commit_version":
@@ -7125,6 +7711,9 @@ func (d *decoder) decodeDeltaTableSyncInfo(n *yaml.Node, dst *database.DeltaTabl
 			d.duplicate(k, &m.F[fDeltaTableSyncInfo_DeltaCommitVersion])
 			if x, ok := d.integer(v, &m.F[fDeltaTableSyncInfo_DeltaCommitVersion]); ok {
 				dst.DeltaCommitVersion = int64(x)
+				if dst.DeltaCommitVersion == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "DeltaCommitVersion")
+				}
 			}
 			d.pop()
 		default:
@@ -7143,6 +7732,9 @@ func (d *decoder) decodeNewPipelineSpec(n *yaml.Node, dst *database.NewPipelineS
 			d.duplicate(k, &m.F[fNewPipelineSpec_BudgetPolicyId])
 			if x, ok := d.str(v, &m.F[fNewPipelineSpec_BudgetPolicyId]); ok {
 				dst.BudgetPolicyId = string(x)
+				if dst.BudgetPolicyId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BudgetPolicyId")
+				}
 			}
 			d.pop()
 		case "storage_catalog":
@@ -7150,6 +7742,9 @@ func (d *decoder) decodeNewPipelineSpec(n *yaml.Node, dst *database.NewPipelineS
 			d.duplicate(k, &m.F[fNewPipelineSpec_StorageCatalog])
 			if x, ok := d.str(v, &m.F[fNewPipelineSpec_StorageCatalog]); ok {
 				dst.StorageCatalog = string(x)
+				if dst.StorageCatalog == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StorageCatalog")
+				}
 			}
 			d.pop()
 		case "storage_schema":
@@ -7157,6 +7752,9 @@ func (d *decoder) decodeNewPipelineSpec(n *yaml.Node, dst *database.NewPipelineS
 			d.duplicate(k, &m.F[fNewPipelineSpec_StorageSchema])
 			if x, ok := d.str(v, &m.F[fNewPipelineSpec_StorageSchema]); ok {
 				dst.StorageSchema = string(x)
+				if dst.StorageSchema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StorageSchema")
+				}
 			}
 			d.pop()
 		default:
@@ -7186,6 +7784,9 @@ func (d *decoder) decodeSyncedTableContinuousUpdateStatus(n *yaml.Node, dst *dat
 			d.duplicate(k, &m.F[fSyncedTableContinuousUpdateStatus_LastProcessedCommitVersion])
 			if x, ok := d.integer(v, &m.F[fSyncedTableContinuousUpdateStatus_LastProcessedCommitVersion]); ok {
 				dst.LastProcessedCommitVersion = int64(x)
+				if dst.LastProcessedCommitVersion == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "LastProcessedCommitVersion")
+				}
 			}
 			d.pop()
 		case "timestamp":
@@ -7193,6 +7794,9 @@ func (d *decoder) decodeSyncedTableContinuousUpdateStatus(n *yaml.Node, dst *dat
 			d.duplicate(k, &m.F[fSyncedTableContinuousUpdateStatus_Timestamp])
 			if x, ok := d.str(v, &m.F[fSyncedTableContinuousUpdateStatus_Timestamp]); ok {
 				dst.Timestamp = string(x)
+				if dst.Timestamp == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Timestamp")
+				}
 			}
 			d.pop()
 		default:
@@ -7211,6 +7815,9 @@ func (d *decoder) decodeSyncedTableFailedStatus(n *yaml.Node, dst *database.Sync
 			d.duplicate(k, &m.F[fSyncedTableFailedStatus_LastProcessedCommitVersion])
 			if x, ok := d.integer(v, &m.F[fSyncedTableFailedStatus_LastProcessedCommitVersion]); ok {
 				dst.LastProcessedCommitVersion = int64(x)
+				if dst.LastProcessedCommitVersion == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "LastProcessedCommitVersion")
+				}
 			}
 			d.pop()
 		case "timestamp":
@@ -7218,6 +7825,9 @@ func (d *decoder) decodeSyncedTableFailedStatus(n *yaml.Node, dst *database.Sync
 			d.duplicate(k, &m.F[fSyncedTableFailedStatus_Timestamp])
 			if x, ok := d.str(v, &m.F[fSyncedTableFailedStatus_Timestamp]); ok {
 				dst.Timestamp = string(x)
+				if dst.Timestamp == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Timestamp")
+				}
 			}
 			d.pop()
 		default:
@@ -7236,6 +7846,9 @@ func (d *decoder) decodeSyncedTablePipelineProgress(n *yaml.Node, dst *database.
 			d.duplicate(k, &m.F[fSyncedTablePipelineProgress_EstimatedCompletionTimeSeconds])
 			if x, ok := d.float(v, &m.F[fSyncedTablePipelineProgress_EstimatedCompletionTimeSeconds]); ok {
 				dst.EstimatedCompletionTimeSeconds = float64(x)
+				if dst.EstimatedCompletionTimeSeconds == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "EstimatedCompletionTimeSeconds")
+				}
 			}
 			d.pop()
 		case "latest_version_currently_processing":
@@ -7243,6 +7856,9 @@ func (d *decoder) decodeSyncedTablePipelineProgress(n *yaml.Node, dst *database.
 			d.duplicate(k, &m.F[fSyncedTablePipelineProgress_LatestVersionCurrentlyProcessing])
 			if x, ok := d.integer(v, &m.F[fSyncedTablePipelineProgress_LatestVersionCurrentlyProcessing]); ok {
 				dst.LatestVersionCurrentlyProcessing = int64(x)
+				if dst.LatestVersionCurrentlyProcessing == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "LatestVersionCurrentlyProcessing")
+				}
 			}
 			d.pop()
 		case "provisioning_phase":
@@ -7250,6 +7866,9 @@ func (d *decoder) decodeSyncedTablePipelineProgress(n *yaml.Node, dst *database.
 			d.duplicate(k, &m.F[fSyncedTablePipelineProgress_ProvisioningPhase])
 			if x, ok := d.str(v, &m.F[fSyncedTablePipelineProgress_ProvisioningPhase]); ok {
 				dst.ProvisioningPhase = database.ProvisioningPhase(x)
+				if dst.ProvisioningPhase == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ProvisioningPhase")
+				}
 			}
 			d.pop()
 		case "sync_progress_completion":
@@ -7257,6 +7876,9 @@ func (d *decoder) decodeSyncedTablePipelineProgress(n *yaml.Node, dst *database.
 			d.duplicate(k, &m.F[fSyncedTablePipelineProgress_SyncProgressCompletion])
 			if x, ok := d.float(v, &m.F[fSyncedTablePipelineProgress_SyncProgressCompletion]); ok {
 				dst.SyncProgressCompletion = float64(x)
+				if dst.SyncProgressCompletion == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "SyncProgressCompletion")
+				}
 			}
 			d.pop()
 		case "synced_row_count":
@@ -7264,6 +7886,9 @@ func (d *decoder) decodeSyncedTablePipelineProgress(n *yaml.Node, dst *database.
 			d.duplicate(k, &m.F[fSyncedTablePipelineProgress_SyncedRowCount])
 			if x, ok := d.integer(v, &m.F[fSyncedTablePipelineProgress_SyncedRowCount]); ok {
 				dst.SyncedRowCount = int64(x)
+				if dst.SyncedRowCount == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "SyncedRowCount")
+				}
 			}
 			d.pop()
 		case "total_row_count":
@@ -7271,6 +7896,9 @@ func (d *decoder) decodeSyncedTablePipelineProgress(n *yaml.Node, dst *database.
 			d.duplicate(k, &m.F[fSyncedTablePipelineProgress_TotalRowCount])
 			if x, ok := d.integer(v, &m.F[fSyncedTablePipelineProgress_TotalRowCount]); ok {
 				dst.TotalRowCount = int64(x)
+				if dst.TotalRowCount == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "TotalRowCount")
+				}
 			}
 			d.pop()
 		default:
@@ -7300,6 +7928,9 @@ func (d *decoder) decodeSyncedTablePosition(n *yaml.Node, dst *database.SyncedTa
 			d.duplicate(k, &m.F[fSyncedTablePosition_SyncEndTimestamp])
 			if x, ok := d.str(v, &m.F[fSyncedTablePosition_SyncEndTimestamp]); ok {
 				dst.SyncEndTimestamp = string(x)
+				if dst.SyncEndTimestamp == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SyncEndTimestamp")
+				}
 			}
 			d.pop()
 		case "sync_start_timestamp":
@@ -7307,6 +7938,9 @@ func (d *decoder) decodeSyncedTablePosition(n *yaml.Node, dst *database.SyncedTa
 			d.duplicate(k, &m.F[fSyncedTablePosition_SyncStartTimestamp])
 			if x, ok := d.str(v, &m.F[fSyncedTablePosition_SyncStartTimestamp]); ok {
 				dst.SyncStartTimestamp = string(x)
+				if dst.SyncStartTimestamp == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SyncStartTimestamp")
+				}
 			}
 			d.pop()
 		default:
@@ -7347,6 +7981,9 @@ func (d *decoder) decodeSyncedTableSpec(n *yaml.Node, dst *database.SyncedTableS
 			d.duplicate(k, &m.F[fSyncedTableSpec_AcceleratedSync])
 			if x, ok := d.boolean(v, &m.F[fSyncedTableSpec_AcceleratedSync]); ok {
 				dst.AcceleratedSync = bool(x)
+				if dst.AcceleratedSync == false {
+					rt.AddForceSend(&dst.ForceSendFields, "AcceleratedSync")
+				}
 			}
 			d.pop()
 		case "create_database_objects_if_missing":
@@ -7354,6 +7991,9 @@ func (d *decoder) decodeSyncedTableSpec(n *yaml.Node, dst *database.SyncedTableS
 			d.duplicate(k, &m.F[fSyncedTableSpec_CreateDatabaseObjectsIfMissing])
 			if x, ok := d.boolean(v, &m.F[fSyncedTableSpec_CreateDatabaseObjectsIfMissing]); ok {
 				dst.CreateDatabaseObjectsIfMissing = bool(x)
+				if dst.CreateDatabaseObjectsIfMissing == false {
+					rt.AddForceSend(&dst.ForceSendFields, "CreateDatabaseObjectsIfMissing")
+				}
 			}
 			d.pop()
 		case "existing_pipeline_id":
@@ -7361,6 +8001,9 @@ func (d *decoder) decodeSyncedTableSpec(n *yaml.Node, dst *database.SyncedTableS
 			d.duplicate(k, &m.F[fSyncedTableSpec_ExistingPipelineId])
 			if x, ok := d.str(v, &m.F[fSyncedTableSpec_ExistingPipelineId]); ok {
 				dst.ExistingPipelineId = string(x)
+				if dst.ExistingPipelineId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ExistingPipelineId")
+				}
 			}
 			d.pop()
 		case "new_pipeline_spec":
@@ -7387,6 +8030,9 @@ func (d *decoder) decodeSyncedTableSpec(n *yaml.Node, dst *database.SyncedTableS
 			d.duplicate(k, &m.F[fSyncedTableSpec_SchedulingPolicy])
 			if x, ok := d.str(v, &m.F[fSyncedTableSpec_SchedulingPolicy]); ok {
 				dst.SchedulingPolicy = database.SyncedTableSchedulingPolicy(x)
+				if dst.SchedulingPolicy == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchedulingPolicy")
+				}
 			}
 			d.pop()
 		case "source_table_full_name":
@@ -7394,6 +8040,9 @@ func (d *decoder) decodeSyncedTableSpec(n *yaml.Node, dst *database.SyncedTableS
 			d.duplicate(k, &m.F[fSyncedTableSpec_SourceTableFullName])
 			if x, ok := d.str(v, &m.F[fSyncedTableSpec_SourceTableFullName]); ok {
 				dst.SourceTableFullName = string(x)
+				if dst.SourceTableFullName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceTableFullName")
+				}
 			}
 			d.pop()
 		case "timeseries_key":
@@ -7401,6 +8050,9 @@ func (d *decoder) decodeSyncedTableSpec(n *yaml.Node, dst *database.SyncedTableS
 			d.duplicate(k, &m.F[fSyncedTableSpec_TimeseriesKey])
 			if x, ok := d.str(v, &m.F[fSyncedTableSpec_TimeseriesKey]); ok {
 				dst.TimeseriesKey = string(x)
+				if dst.TimeseriesKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TimeseriesKey")
+				}
 			}
 			d.pop()
 		case "type_overrides":
@@ -7455,6 +8107,9 @@ func (d *decoder) decodeSyncedTableSpecTypeOverride(n *yaml.Node, dst *database.
 			d.duplicate(k, &m.F[fSyncedTableSpecTypeOverride_Size])
 			if x, ok := d.integer(v, &m.F[fSyncedTableSpecTypeOverride_Size]); ok {
 				dst.Size = int(x)
+				if dst.Size == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Size")
+				}
 			}
 			d.pop()
 		default:
@@ -7484,6 +8139,9 @@ func (d *decoder) decodeSyncedTableStatus(n *yaml.Node, dst *database.SyncedTabl
 			d.duplicate(k, &m.F[fSyncedTableStatus_DetailedState])
 			if x, ok := d.str(v, &m.F[fSyncedTableStatus_DetailedState]); ok {
 				dst.DetailedState = database.SyncedTableState(x)
+				if dst.DetailedState == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DetailedState")
+				}
 			}
 			d.pop()
 		case "failed_status":
@@ -7513,6 +8171,9 @@ func (d *decoder) decodeSyncedTableStatus(n *yaml.Node, dst *database.SyncedTabl
 			d.duplicate(k, &m.F[fSyncedTableStatus_Message])
 			if x, ok := d.str(v, &m.F[fSyncedTableStatus_Message]); ok {
 				dst.Message = string(x)
+				if dst.Message == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Message")
+				}
 			}
 			d.pop()
 		case "pipeline_id":
@@ -7520,6 +8181,9 @@ func (d *decoder) decodeSyncedTableStatus(n *yaml.Node, dst *database.SyncedTabl
 			d.duplicate(k, &m.F[fSyncedTableStatus_PipelineId])
 			if x, ok := d.str(v, &m.F[fSyncedTableStatus_PipelineId]); ok {
 				dst.PipelineId = string(x)
+				if dst.PipelineId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PipelineId")
+				}
 			}
 			d.pop()
 		case "provisioning_status":
@@ -7560,6 +8224,9 @@ func (d *decoder) decodeSyncedTableTriggeredUpdateStatus(n *yaml.Node, dst *data
 			d.duplicate(k, &m.F[fSyncedTableTriggeredUpdateStatus_LastProcessedCommitVersion])
 			if x, ok := d.integer(v, &m.F[fSyncedTableTriggeredUpdateStatus_LastProcessedCommitVersion]); ok {
 				dst.LastProcessedCommitVersion = int64(x)
+				if dst.LastProcessedCommitVersion == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "LastProcessedCommitVersion")
+				}
 			}
 			d.pop()
 		case "timestamp":
@@ -7567,6 +8234,9 @@ func (d *decoder) decodeSyncedTableTriggeredUpdateStatus(n *yaml.Node, dst *data
 			d.duplicate(k, &m.F[fSyncedTableTriggeredUpdateStatus_Timestamp])
 			if x, ok := d.str(v, &m.F[fSyncedTableTriggeredUpdateStatus_Timestamp]); ok {
 				dst.Timestamp = string(x)
+				if dst.Timestamp == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Timestamp")
+				}
 			}
 			d.pop()
 		case "triggered_update_progress":
@@ -7658,6 +8328,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_AssetsDir])
 			if x, ok := d.str(v, &m.F[fDataProfilingConfig_AssetsDir]); ok {
 				dst.AssetsDir = string(x)
+				if dst.AssetsDir == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AssetsDir")
+				}
 			}
 			d.pop()
 		case "baseline_table_name":
@@ -7665,6 +8338,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_BaselineTableName])
 			if x, ok := d.str(v, &m.F[fDataProfilingConfig_BaselineTableName]); ok {
 				dst.BaselineTableName = string(x)
+				if dst.BaselineTableName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BaselineTableName")
+				}
 			}
 			d.pop()
 		case "custom_metrics":
@@ -7694,6 +8370,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_DashboardId])
 			if x, ok := d.str(v, &m.F[fDataProfilingConfig_DashboardId]); ok {
 				dst.DashboardId = string(x)
+				if dst.DashboardId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DashboardId")
+				}
 			}
 			d.pop()
 		case "drift_metrics_table_name":
@@ -7701,6 +8380,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_DriftMetricsTableName])
 			if x, ok := d.str(v, &m.F[fDataProfilingConfig_DriftMetricsTableName]); ok {
 				dst.DriftMetricsTableName = string(x)
+				if dst.DriftMetricsTableName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DriftMetricsTableName")
+				}
 			}
 			d.pop()
 		case "effective_warehouse_id":
@@ -7708,6 +8390,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_EffectiveWarehouseId])
 			if x, ok := d.str(v, &m.F[fDataProfilingConfig_EffectiveWarehouseId]); ok {
 				dst.EffectiveWarehouseId = string(x)
+				if dst.EffectiveWarehouseId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EffectiveWarehouseId")
+				}
 			}
 			d.pop()
 		case "inference_log":
@@ -7726,6 +8411,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_LatestMonitorFailureMessage])
 			if x, ok := d.str(v, &m.F[fDataProfilingConfig_LatestMonitorFailureMessage]); ok {
 				dst.LatestMonitorFailureMessage = string(x)
+				if dst.LatestMonitorFailureMessage == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "LatestMonitorFailureMessage")
+				}
 			}
 			d.pop()
 		case "monitor_version":
@@ -7733,6 +8421,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_MonitorVersion])
 			if x, ok := d.integer(v, &m.F[fDataProfilingConfig_MonitorVersion]); ok {
 				dst.MonitorVersion = int64(x)
+				if dst.MonitorVersion == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MonitorVersion")
+				}
 			}
 			d.pop()
 		case "monitored_table_name":
@@ -7740,6 +8431,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_MonitoredTableName])
 			if x, ok := d.str(v, &m.F[fDataProfilingConfig_MonitoredTableName]); ok {
 				dst.MonitoredTableName = string(x)
+				if dst.MonitoredTableName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MonitoredTableName")
+				}
 			}
 			d.pop()
 		case "notification_settings":
@@ -7765,6 +8459,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_ProfileMetricsTableName])
 			if x, ok := d.str(v, &m.F[fDataProfilingConfig_ProfileMetricsTableName]); ok {
 				dst.ProfileMetricsTableName = string(x)
+				if dst.ProfileMetricsTableName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ProfileMetricsTableName")
+				}
 			}
 			d.pop()
 		case "schedule":
@@ -7783,6 +8480,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_SkipBuiltinDashboard])
 			if x, ok := d.boolean(v, &m.F[fDataProfilingConfig_SkipBuiltinDashboard]); ok {
 				dst.SkipBuiltinDashboard = bool(x)
+				if dst.SkipBuiltinDashboard == false {
+					rt.AddForceSend(&dst.ForceSendFields, "SkipBuiltinDashboard")
+				}
 			}
 			d.pop()
 		case "slicing_exprs":
@@ -7809,6 +8509,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_Status])
 			if x, ok := d.str(v, &m.F[fDataProfilingConfig_Status]); ok {
 				dst.Status = dataquality.DataProfilingStatus(x)
+				if dst.Status == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Status")
+				}
 			}
 			d.pop()
 		case "time_series":
@@ -7827,6 +8530,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 			d.duplicate(k, &m.F[fDataProfilingConfig_WarehouseId])
 			if x, ok := d.str(v, &m.F[fDataProfilingConfig_WarehouseId]); ok {
 				dst.WarehouseId = string(x)
+				if dst.WarehouseId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WarehouseId")
+				}
 			}
 			d.pop()
 		default:
@@ -7899,6 +8605,9 @@ func (d *decoder) decodeInferenceLogConfig(n *yaml.Node, dst *dataquality.Infere
 			d.duplicate(k, &m.F[fInferenceLogConfig_LabelColumn])
 			if x, ok := d.str(v, &m.F[fInferenceLogConfig_LabelColumn]); ok {
 				dst.LabelColumn = string(x)
+				if dst.LabelColumn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "LabelColumn")
+				}
 			}
 			d.pop()
 		case "model_id_column":
@@ -8193,6 +8902,9 @@ func (d *decoder) decodeGenieAgentBenchmarkQuestion(n *yaml.Node, dst *genieagen
 			d.duplicate(k, &m.F[fGenieAgentBenchmarkQuestion_EvaluationNote])
 			if x, ok := d.str(v, &m.F[fGenieAgentBenchmarkQuestion_EvaluationNote]); ok {
 				dst.EvaluationNote = string(x)
+				if dst.EvaluationNote == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EvaluationNote")
+				}
 			}
 			d.pop()
 		case "id":
@@ -8265,6 +8977,9 @@ func (d *decoder) decodeGenieAgentColumnConfig(n *yaml.Node, dst *genieagents.Ge
 			d.duplicate(k, &m.F[fGenieAgentColumnConfig_Description])
 			if x, ok := d.str(v, &m.F[fGenieAgentColumnConfig_Description]); ok {
 				dst.Description = string(x)
+				if dst.Description == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "display_name":
@@ -8272,6 +8987,9 @@ func (d *decoder) decodeGenieAgentColumnConfig(n *yaml.Node, dst *genieagents.Ge
 			d.duplicate(k, &m.F[fGenieAgentColumnConfig_DisplayName])
 			if x, ok := d.str(v, &m.F[fGenieAgentColumnConfig_DisplayName]); ok {
 				dst.DisplayName = string(x)
+				if dst.DisplayName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DisplayName")
+				}
 			}
 			d.pop()
 		case "enable_entity_matching":
@@ -8279,6 +8997,9 @@ func (d *decoder) decodeGenieAgentColumnConfig(n *yaml.Node, dst *genieagents.Ge
 			d.duplicate(k, &m.F[fGenieAgentColumnConfig_EnableEntityMatching])
 			if x, ok := d.boolean(v, &m.F[fGenieAgentColumnConfig_EnableEntityMatching]); ok {
 				dst.EnableEntityMatching = bool(x)
+				if dst.EnableEntityMatching == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableEntityMatching")
+				}
 			}
 			d.pop()
 		case "enable_format_assistance":
@@ -8286,6 +9007,9 @@ func (d *decoder) decodeGenieAgentColumnConfig(n *yaml.Node, dst *genieagents.Ge
 			d.duplicate(k, &m.F[fGenieAgentColumnConfig_EnableFormatAssistance])
 			if x, ok := d.boolean(v, &m.F[fGenieAgentColumnConfig_EnableFormatAssistance]); ok {
 				dst.EnableFormatAssistance = bool(x)
+				if dst.EnableFormatAssistance == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableFormatAssistance")
+				}
 			}
 			d.pop()
 		case "exclude":
@@ -8293,6 +9017,9 @@ func (d *decoder) decodeGenieAgentColumnConfig(n *yaml.Node, dst *genieagents.Ge
 			d.duplicate(k, &m.F[fGenieAgentColumnConfig_Exclude])
 			if x, ok := d.boolean(v, &m.F[fGenieAgentColumnConfig_Exclude]); ok {
 				dst.Exclude = bool(x)
+				if dst.Exclude == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Exclude")
+				}
 			}
 			d.pop()
 		case "synonyms":
@@ -8450,6 +9177,9 @@ func (d *decoder) decodeGenieAgentExampleQuestionSql(n *yaml.Node, dst *genieage
 			d.duplicate(k, &m.F[fGenieAgentExampleQuestionSql_UsageGuidance])
 			if x, ok := d.str(v, &m.F[fGenieAgentExampleQuestionSql_UsageGuidance]); ok {
 				dst.UsageGuidance = string(x)
+				if dst.UsageGuidance == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UsageGuidance")
+				}
 			}
 			d.pop()
 		default:
@@ -8545,6 +9275,9 @@ func (d *decoder) decodeGenieAgentJoinSource(n *yaml.Node, dst *genieagents.Geni
 			d.duplicate(k, &m.F[fGenieAgentJoinSource_Alias])
 			if x, ok := d.str(v, &m.F[fGenieAgentJoinSource_Alias]); ok {
 				dst.Alias = string(x)
+				if dst.Alias == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Alias")
+				}
 			}
 			d.pop()
 		case "identifier":
@@ -8570,6 +9303,9 @@ func (d *decoder) decodeGenieAgentJoinSpec(n *yaml.Node, dst *genieagents.GenieA
 			d.duplicate(k, &m.F[fGenieAgentJoinSpec_Comment])
 			if x, ok := d.str(v, &m.F[fGenieAgentJoinSpec_Comment]); ok {
 				dst.Comment = string(x)
+				if dst.Comment == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Comment")
+				}
 			}
 			d.pop()
 		case "id":
@@ -8584,6 +9320,9 @@ func (d *decoder) decodeGenieAgentJoinSpec(n *yaml.Node, dst *genieagents.GenieA
 			d.duplicate(k, &m.F[fGenieAgentJoinSpec_Instruction])
 			if x, ok := d.str(v, &m.F[fGenieAgentJoinSpec_Instruction]); ok {
 				dst.Instruction = string(x)
+				if dst.Instruction == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Instruction")
+				}
 			}
 			d.pop()
 		case "left":
@@ -8600,6 +9339,9 @@ func (d *decoder) decodeGenieAgentJoinSpec(n *yaml.Node, dst *genieagents.GenieA
 			d.duplicate(k, &m.F[fGenieAgentJoinSpec_RelationshipType])
 			if x, ok := d.str(v, &m.F[fGenieAgentJoinSpec_RelationshipType]); ok {
 				dst.RelationshipType = genieagents.GenieAgentJoinRelationshipType(x)
+				if dst.RelationshipType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "RelationshipType")
+				}
 			}
 			d.pop()
 		case "right":
@@ -8776,6 +9518,9 @@ func (d *decoder) decodeGenieAgentSqlExpression(n *yaml.Node, dst *genieagents.G
 			d.duplicate(k, &m.F[fGenieAgentSqlExpression_Alias])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlExpression_Alias]); ok {
 				dst.Alias = string(x)
+				if dst.Alias == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Alias")
+				}
 			}
 			d.pop()
 		case "display_name":
@@ -8783,6 +9528,9 @@ func (d *decoder) decodeGenieAgentSqlExpression(n *yaml.Node, dst *genieagents.G
 			d.duplicate(k, &m.F[fGenieAgentSqlExpression_DisplayName])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlExpression_DisplayName]); ok {
 				dst.DisplayName = string(x)
+				if dst.DisplayName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DisplayName")
+				}
 			}
 			d.pop()
 		case "id":
@@ -8797,6 +9545,9 @@ func (d *decoder) decodeGenieAgentSqlExpression(n *yaml.Node, dst *genieagents.G
 			d.duplicate(k, &m.F[fGenieAgentSqlExpression_Instruction])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlExpression_Instruction]); ok {
 				dst.Instruction = string(x)
+				if dst.Instruction == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Instruction")
+				}
 			}
 			d.pop()
 		case "sql":
@@ -8830,6 +9581,9 @@ func (d *decoder) decodeGenieAgentSqlFilter(n *yaml.Node, dst *genieagents.Genie
 			d.duplicate(k, &m.F[fGenieAgentSqlFilter_DisplayName])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlFilter_DisplayName]); ok {
 				dst.DisplayName = string(x)
+				if dst.DisplayName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DisplayName")
+				}
 			}
 			d.pop()
 		case "id":
@@ -8844,6 +9598,9 @@ func (d *decoder) decodeGenieAgentSqlFilter(n *yaml.Node, dst *genieagents.Genie
 			d.duplicate(k, &m.F[fGenieAgentSqlFilter_Instruction])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlFilter_Instruction]); ok {
 				dst.Instruction = string(x)
+				if dst.Instruction == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Instruction")
+				}
 			}
 			d.pop()
 		case "sql":
@@ -8902,6 +9659,9 @@ func (d *decoder) decodeGenieAgentSqlMeasure(n *yaml.Node, dst *genieagents.Geni
 			d.duplicate(k, &m.F[fGenieAgentSqlMeasure_Alias])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlMeasure_Alias]); ok {
 				dst.Alias = string(x)
+				if dst.Alias == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Alias")
+				}
 			}
 			d.pop()
 		case "display_name":
@@ -8909,6 +9669,9 @@ func (d *decoder) decodeGenieAgentSqlMeasure(n *yaml.Node, dst *genieagents.Geni
 			d.duplicate(k, &m.F[fGenieAgentSqlMeasure_DisplayName])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlMeasure_DisplayName]); ok {
 				dst.DisplayName = string(x)
+				if dst.DisplayName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DisplayName")
+				}
 			}
 			d.pop()
 		case "id":
@@ -8923,6 +9686,9 @@ func (d *decoder) decodeGenieAgentSqlMeasure(n *yaml.Node, dst *genieagents.Geni
 			d.duplicate(k, &m.F[fGenieAgentSqlMeasure_Instruction])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlMeasure_Instruction]); ok {
 				dst.Instruction = string(x)
+				if dst.Instruction == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Instruction")
+				}
 			}
 			d.pop()
 		case "sql":
@@ -8967,6 +9733,9 @@ func (d *decoder) decodeGenieAgentSqlParameter(n *yaml.Node, dst *genieagents.Ge
 			d.duplicate(k, &m.F[fGenieAgentSqlParameter_Description])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlParameter_Description]); ok {
 				dst.Description = string(x)
+				if dst.Description == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "name":
@@ -8981,6 +9750,9 @@ func (d *decoder) decodeGenieAgentSqlParameter(n *yaml.Node, dst *genieagents.Ge
 			d.duplicate(k, &m.F[fGenieAgentSqlParameter_TypeHint])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlParameter_TypeHint]); ok {
 				dst.TypeHint = string(x)
+				if dst.TypeHint == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TypeHint")
+				}
 			}
 			d.pop()
 		default:
@@ -8999,6 +9771,9 @@ func (d *decoder) decodeGenieAgentSqlParameterDefaultRange(n *yaml.Node, dst *ge
 			d.duplicate(k, &m.F[fGenieAgentSqlParameterDefaultRange_Max])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlParameterDefaultRange_Max]); ok {
 				dst.Max = string(x)
+				if dst.Max == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Max")
+				}
 			}
 			d.pop()
 		case "min":
@@ -9006,6 +9781,9 @@ func (d *decoder) decodeGenieAgentSqlParameterDefaultRange(n *yaml.Node, dst *ge
 			d.duplicate(k, &m.F[fGenieAgentSqlParameterDefaultRange_Min])
 			if x, ok := d.str(v, &m.F[fGenieAgentSqlParameterDefaultRange_Min]); ok {
 				dst.Min = string(x)
+				if dst.Min == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Min")
+				}
 			}
 			d.pop()
 		default:
@@ -9153,6 +9931,9 @@ func (d *decoder) decodeGenieAgentTable(n *yaml.Node, dst *genieagents.GenieAgen
 			d.duplicate(k, &m.F[fGenieAgentTable_Description])
 			if x, ok := d.str(v, &m.F[fGenieAgentTable_Description]); ok {
 				dst.Description = string(x)
+				if dst.Description == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "identifier":
@@ -9203,6 +9984,9 @@ func (d *decoder) decodeGenieAgentVolume(n *yaml.Node, dst *genieagents.GenieAge
 			d.duplicate(k, &m.F[fGenieAgentVolume_Description])
 			if x, ok := d.str(v, &m.F[fGenieAgentVolume_Description]); ok {
 				dst.Description = string(x)
+				if dst.Description == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "path":
@@ -9228,6 +10012,9 @@ func (d *decoder) decodeComplexValue(n *yaml.Node, dst *iam.ComplexValue, m *Com
 			d.duplicate(k, &m.F[fComplexValue_Display])
 			if x, ok := d.str(v, &m.F[fComplexValue_Display]); ok {
 				dst.Display = string(x)
+				if dst.Display == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Display")
+				}
 			}
 			d.pop()
 		case "primary":
@@ -9235,6 +10022,9 @@ func (d *decoder) decodeComplexValue(n *yaml.Node, dst *iam.ComplexValue, m *Com
 			d.duplicate(k, &m.F[fComplexValue_Primary])
 			if x, ok := d.boolean(v, &m.F[fComplexValue_Primary]); ok {
 				dst.Primary = bool(x)
+				if dst.Primary == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Primary")
+				}
 			}
 			d.pop()
 		case "$ref":
@@ -9242,6 +10032,9 @@ func (d *decoder) decodeComplexValue(n *yaml.Node, dst *iam.ComplexValue, m *Com
 			d.duplicate(k, &m.F[fComplexValue_Ref])
 			if x, ok := d.str(v, &m.F[fComplexValue_Ref]); ok {
 				dst.Ref = string(x)
+				if dst.Ref == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Ref")
+				}
 			}
 			d.pop()
 		case "type":
@@ -9249,6 +10042,9 @@ func (d *decoder) decodeComplexValue(n *yaml.Node, dst *iam.ComplexValue, m *Com
 			d.duplicate(k, &m.F[fComplexValue_Type])
 			if x, ok := d.str(v, &m.F[fComplexValue_Type]); ok {
 				dst.Type = string(x)
+				if dst.Type == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Type")
+				}
 			}
 			d.pop()
 		case "value":
@@ -9256,6 +10052,9 @@ func (d *decoder) decodeComplexValue(n *yaml.Node, dst *iam.ComplexValue, m *Com
 			d.duplicate(k, &m.F[fComplexValue_Value])
 			if x, ok := d.str(v, &m.F[fComplexValue_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		default:
@@ -9274,6 +10073,9 @@ func (d *decoder) decodeName(n *yaml.Node, dst *iam.Name, m *NameMeta) {
 			d.duplicate(k, &m.F[fName_FamilyName])
 			if x, ok := d.str(v, &m.F[fName_FamilyName]); ok {
 				dst.FamilyName = string(x)
+				if dst.FamilyName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "FamilyName")
+				}
 			}
 			d.pop()
 		case "givenName":
@@ -9281,6 +10083,9 @@ func (d *decoder) decodeName(n *yaml.Node, dst *iam.Name, m *NameMeta) {
 			d.duplicate(k, &m.F[fName_GivenName])
 			if x, ok := d.str(v, &m.F[fName_GivenName]); ok {
 				dst.GivenName = string(x)
+				if dst.GivenName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GivenName")
+				}
 			}
 			d.pop()
 		default:
@@ -9299,6 +10104,9 @@ func (d *decoder) decodeAiClassifyFunction(n *yaml.Node, dst *jobs.AiClassifyFun
 			d.duplicate(k, &m.F[fAiClassifyFunction_EnableConfidenceScores])
 			if x, ok := d.boolean(v, &m.F[fAiClassifyFunction_EnableConfidenceScores]); ok {
 				dst.EnableConfidenceScores = bool(x)
+				if dst.EnableConfidenceScores == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableConfidenceScores")
+				}
 			}
 			d.pop()
 		case "enable_rationales":
@@ -9306,6 +10114,9 @@ func (d *decoder) decodeAiClassifyFunction(n *yaml.Node, dst *jobs.AiClassifyFun
 			d.duplicate(k, &m.F[fAiClassifyFunction_EnableRationales])
 			if x, ok := d.boolean(v, &m.F[fAiClassifyFunction_EnableRationales]); ok {
 				dst.EnableRationales = bool(x)
+				if dst.EnableRationales == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableRationales")
+				}
 			}
 			d.pop()
 		case "inline_labels":
@@ -9324,6 +10135,9 @@ func (d *decoder) decodeAiClassifyFunction(n *yaml.Node, dst *jobs.AiClassifyFun
 			d.duplicate(k, &m.F[fAiClassifyFunction_Instructions])
 			if x, ok := d.str(v, &m.F[fAiClassifyFunction_Instructions]); ok {
 				dst.Instructions = string(x)
+				if dst.Instructions == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Instructions")
+				}
 			}
 			d.pop()
 		case "multilabel":
@@ -9331,6 +10145,9 @@ func (d *decoder) decodeAiClassifyFunction(n *yaml.Node, dst *jobs.AiClassifyFun
 			d.duplicate(k, &m.F[fAiClassifyFunction_Multilabel])
 			if x, ok := d.boolean(v, &m.F[fAiClassifyFunction_Multilabel]); ok {
 				dst.Multilabel = bool(x)
+				if dst.Multilabel == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Multilabel")
+				}
 			}
 			d.pop()
 		case "version":
@@ -9389,6 +10206,9 @@ func (d *decoder) decodeAiClassifyFunctionLabel(n *yaml.Node, dst *jobs.AiClassi
 			d.duplicate(k, &m.F[fAiClassifyFunctionLabel_Description])
 			if x, ok := d.str(v, &m.F[fAiClassifyFunctionLabel_Description]); ok {
 				dst.Description = string(x)
+				if dst.Description == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "name":
@@ -9414,6 +10234,9 @@ func (d *decoder) decodeAiExtractFunction(n *yaml.Node, dst *jobs.AiExtractFunct
 			d.duplicate(k, &m.F[fAiExtractFunction_EnableCitations])
 			if x, ok := d.boolean(v, &m.F[fAiExtractFunction_EnableCitations]); ok {
 				dst.EnableCitations = bool(x)
+				if dst.EnableCitations == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableCitations")
+				}
 			}
 			d.pop()
 		case "enable_confidence_scores":
@@ -9421,6 +10244,9 @@ func (d *decoder) decodeAiExtractFunction(n *yaml.Node, dst *jobs.AiExtractFunct
 			d.duplicate(k, &m.F[fAiExtractFunction_EnableConfidenceScores])
 			if x, ok := d.boolean(v, &m.F[fAiExtractFunction_EnableConfidenceScores]); ok {
 				dst.EnableConfidenceScores = bool(x)
+				if dst.EnableConfidenceScores == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableConfidenceScores")
+				}
 			}
 			d.pop()
 		case "instructions":
@@ -9428,6 +10254,9 @@ func (d *decoder) decodeAiExtractFunction(n *yaml.Node, dst *jobs.AiExtractFunct
 			d.duplicate(k, &m.F[fAiExtractFunction_Instructions])
 			if x, ok := d.str(v, &m.F[fAiExtractFunction_Instructions]); ok {
 				dst.Instructions = string(x)
+				if dst.Instructions == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Instructions")
+				}
 			}
 			d.pop()
 		case "mode":
@@ -9435,6 +10264,9 @@ func (d *decoder) decodeAiExtractFunction(n *yaml.Node, dst *jobs.AiExtractFunct
 			d.duplicate(k, &m.F[fAiExtractFunction_Mode])
 			if x, ok := d.str(v, &m.F[fAiExtractFunction_Mode]); ok {
 				dst.Mode = jobs.AiExtractFunctionMode(x)
+				if dst.Mode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Mode")
+				}
 			}
 			d.pop()
 		case "schema":
@@ -9442,6 +10274,9 @@ func (d *decoder) decodeAiExtractFunction(n *yaml.Node, dst *jobs.AiExtractFunct
 			d.duplicate(k, &m.F[fAiExtractFunction_Schema])
 			if x, ok := d.str(v, &m.F[fAiExtractFunction_Schema]); ok {
 				dst.Schema = string(x)
+				if dst.Schema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Schema")
+				}
 			}
 			d.pop()
 		case "version":
@@ -9549,6 +10384,9 @@ func (d *decoder) decodeAiParseDocumentFunction(n *yaml.Node, dst *jobs.AiParseD
 			d.duplicate(k, &m.F[fAiParseDocumentFunction_ImageOutputPath])
 			if x, ok := d.str(v, &m.F[fAiParseDocumentFunction_ImageOutputPath]); ok {
 				dst.ImageOutputPath = string(x)
+				if dst.ImageOutputPath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ImageOutputPath")
+				}
 			}
 			d.pop()
 		case "page_range":
@@ -9556,6 +10394,9 @@ func (d *decoder) decodeAiParseDocumentFunction(n *yaml.Node, dst *jobs.AiParseD
 			d.duplicate(k, &m.F[fAiParseDocumentFunction_PageRange])
 			if x, ok := d.str(v, &m.F[fAiParseDocumentFunction_PageRange]); ok {
 				dst.PageRange = string(x)
+				if dst.PageRange == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PageRange")
+				}
 			}
 			d.pop()
 		case "version":
@@ -9581,6 +10422,9 @@ func (d *decoder) decodeAiRuntimeTask(n *yaml.Node, dst *jobs.AiRuntimeTask, m *
 			d.duplicate(k, &m.F[fAiRuntimeTask_CodeSourcePath])
 			if x, ok := d.str(v, &m.F[fAiRuntimeTask_CodeSourcePath]); ok {
 				dst.CodeSourcePath = string(x)
+				if dst.CodeSourcePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CodeSourcePath")
+				}
 			}
 			d.pop()
 		case "deployments":
@@ -9610,6 +10454,9 @@ func (d *decoder) decodeAiRuntimeTask(n *yaml.Node, dst *jobs.AiRuntimeTask, m *
 			d.duplicate(k, &m.F[fAiRuntimeTask_DockerImageUrl])
 			if x, ok := d.str(v, &m.F[fAiRuntimeTask_DockerImageUrl]); ok {
 				dst.DockerImageUrl = string(x)
+				if dst.DockerImageUrl == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DockerImageUrl")
+				}
 			}
 			d.pop()
 		case "experiment":
@@ -9624,6 +10471,9 @@ func (d *decoder) decodeAiRuntimeTask(n *yaml.Node, dst *jobs.AiRuntimeTask, m *
 			d.duplicate(k, &m.F[fAiRuntimeTask_MlflowArtifactLocation])
 			if x, ok := d.str(v, &m.F[fAiRuntimeTask_MlflowArtifactLocation]); ok {
 				dst.MlflowArtifactLocation = string(x)
+				if dst.MlflowArtifactLocation == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MlflowArtifactLocation")
+				}
 			}
 			d.pop()
 		case "mlflow_experiment_directory":
@@ -9631,6 +10481,9 @@ func (d *decoder) decodeAiRuntimeTask(n *yaml.Node, dst *jobs.AiRuntimeTask, m *
 			d.duplicate(k, &m.F[fAiRuntimeTask_MlflowExperimentDirectory])
 			if x, ok := d.str(v, &m.F[fAiRuntimeTask_MlflowExperimentDirectory]); ok {
 				dst.MlflowExperimentDirectory = string(x)
+				if dst.MlflowExperimentDirectory == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MlflowExperimentDirectory")
+				}
 			}
 			d.pop()
 		case "mlflow_run":
@@ -9638,6 +10491,9 @@ func (d *decoder) decodeAiRuntimeTask(n *yaml.Node, dst *jobs.AiRuntimeTask, m *
 			d.duplicate(k, &m.F[fAiRuntimeTask_MlflowRun])
 			if x, ok := d.str(v, &m.F[fAiRuntimeTask_MlflowRun]); ok {
 				dst.MlflowRun = string(x)
+				if dst.MlflowRun == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MlflowRun")
+				}
 			}
 			d.pop()
 		case "priority_class":
@@ -9645,6 +10501,9 @@ func (d *decoder) decodeAiRuntimeTask(n *yaml.Node, dst *jobs.AiRuntimeTask, m *
 			d.duplicate(k, &m.F[fAiRuntimeTask_PriorityClass])
 			if x, ok := d.str(v, &m.F[fAiRuntimeTask_PriorityClass]); ok {
 				dst.PriorityClass = jobs.AiRuntimeTaskPriorityClass(x)
+				if dst.PriorityClass == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PriorityClass")
+				}
 			}
 			d.pop()
 		case "unity_catalog_image_path":
@@ -9652,6 +10511,9 @@ func (d *decoder) decodeAiRuntimeTask(n *yaml.Node, dst *jobs.AiRuntimeTask, m *
 			d.duplicate(k, &m.F[fAiRuntimeTask_UnityCatalogImagePath])
 			if x, ok := d.str(v, &m.F[fAiRuntimeTask_UnityCatalogImagePath]); ok {
 				dst.UnityCatalogImagePath = string(x)
+				if dst.UnityCatalogImagePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UnityCatalogImagePath")
+				}
 			}
 			d.pop()
 		default:
@@ -9670,6 +10532,9 @@ func (d *decoder) decodeAlertTask(n *yaml.Node, dst *jobs.AlertTask, m *AlertTas
 			d.duplicate(k, &m.F[fAlertTask_AlertId])
 			if x, ok := d.str(v, &m.F[fAlertTask_AlertId]); ok {
 				dst.AlertId = string(x)
+				if dst.AlertId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AlertId")
+				}
 			}
 			d.pop()
 		case "parameters":
@@ -9722,6 +10587,9 @@ func (d *decoder) decodeAlertTask(n *yaml.Node, dst *jobs.AlertTask, m *AlertTas
 			d.duplicate(k, &m.F[fAlertTask_WarehouseId])
 			if x, ok := d.str(v, &m.F[fAlertTask_WarehouseId]); ok {
 				dst.WarehouseId = string(x)
+				if dst.WarehouseId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WarehouseId")
+				}
 			}
 			d.pop()
 		case "workspace_path":
@@ -9729,6 +10597,9 @@ func (d *decoder) decodeAlertTask(n *yaml.Node, dst *jobs.AlertTask, m *AlertTas
 			d.duplicate(k, &m.F[fAlertTask_WorkspacePath])
 			if x, ok := d.str(v, &m.F[fAlertTask_WorkspacePath]); ok {
 				dst.WorkspacePath = string(x)
+				if dst.WorkspacePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WorkspacePath")
+				}
 			}
 			d.pop()
 		default:
@@ -9747,6 +10618,9 @@ func (d *decoder) decodeAlertTaskSubscriber(n *yaml.Node, dst *jobs.AlertTaskSub
 			d.duplicate(k, &m.F[fAlertTaskSubscriber_DestinationId])
 			if x, ok := d.str(v, &m.F[fAlertTaskSubscriber_DestinationId]); ok {
 				dst.DestinationId = string(x)
+				if dst.DestinationId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DestinationId")
+				}
 			}
 			d.pop()
 		case "user_name":
@@ -9754,6 +10628,9 @@ func (d *decoder) decodeAlertTaskSubscriber(n *yaml.Node, dst *jobs.AlertTaskSub
 			d.duplicate(k, &m.F[fAlertTaskSubscriber_UserName])
 			if x, ok := d.str(v, &m.F[fAlertTaskSubscriber_UserName]); ok {
 				dst.UserName = string(x)
+				if dst.UserName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UserName")
+				}
 			}
 			d.pop()
 		default:
@@ -9779,6 +10656,9 @@ func (d *decoder) decodeCleanRoomsNotebookTask(n *yaml.Node, dst *jobs.CleanRoom
 			d.duplicate(k, &m.F[fCleanRoomsNotebookTask_Etag])
 			if x, ok := d.str(v, &m.F[fCleanRoomsNotebookTask_Etag]); ok {
 				dst.Etag = string(x)
+				if dst.Etag == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Etag")
+				}
 			}
 			d.pop()
 		case "notebook_base_parameters":
@@ -9845,6 +10725,9 @@ func (d *decoder) decodeComputeConfig(n *yaml.Node, dst *jobs.ComputeConfig, m *
 			d.duplicate(k, &m.F[fComputeConfig_GpuNodePoolId])
 			if x, ok := d.str(v, &m.F[fComputeConfig_GpuNodePoolId]); ok {
 				dst.GpuNodePoolId = string(x)
+				if dst.GpuNodePoolId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GpuNodePoolId")
+				}
 			}
 			d.pop()
 		case "gpu_type":
@@ -9852,6 +10735,9 @@ func (d *decoder) decodeComputeConfig(n *yaml.Node, dst *jobs.ComputeConfig, m *
 			d.duplicate(k, &m.F[fComputeConfig_GpuType])
 			if x, ok := d.str(v, &m.F[fComputeConfig_GpuType]); ok {
 				dst.GpuType = string(x)
+				if dst.GpuType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GpuType")
+				}
 			}
 			d.pop()
 		case "num_gpus":
@@ -9884,6 +10770,9 @@ func (d *decoder) decodeComputeSpec(n *yaml.Node, dst *jobs.ComputeSpec, m *Comp
 			d.duplicate(k, &m.F[fComputeSpec_AcceleratorPoolId])
 			if x, ok := d.str(v, &m.F[fComputeSpec_AcceleratorPoolId]); ok {
 				dst.AcceleratorPoolId = string(x)
+				if dst.AcceleratorPoolId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AcceleratorPoolId")
+				}
 			}
 			d.pop()
 		case "accelerator_type":
@@ -9898,6 +10787,9 @@ func (d *decoder) decodeComputeSpec(n *yaml.Node, dst *jobs.ComputeSpec, m *Comp
 			d.duplicate(k, &m.F[fComputeSpec_ProvisionedCapacityId])
 			if x, ok := d.str(v, &m.F[fComputeSpec_ProvisionedCapacityId]); ok {
 				dst.ProvisionedCapacityId = string(x)
+				if dst.ProvisionedCapacityId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ProvisionedCapacityId")
+				}
 			}
 			d.pop()
 		default:
@@ -10081,6 +10973,9 @@ func (d *decoder) decodeDashboardTask(n *yaml.Node, dst *jobs.DashboardTask, m *
 			d.duplicate(k, &m.F[fDashboardTask_DashboardId])
 			if x, ok := d.str(v, &m.F[fDashboardTask_DashboardId]); ok {
 				dst.DashboardId = string(x)
+				if dst.DashboardId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DashboardId")
+				}
 			}
 			d.pop()
 		case "filters":
@@ -10122,6 +11017,9 @@ func (d *decoder) decodeDashboardTask(n *yaml.Node, dst *jobs.DashboardTask, m *
 			d.duplicate(k, &m.F[fDashboardTask_WarehouseId])
 			if x, ok := d.str(v, &m.F[fDashboardTask_WarehouseId]); ok {
 				dst.WarehouseId = string(x)
+				if dst.WarehouseId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WarehouseId")
+				}
 			}
 			d.pop()
 		default:
@@ -10140,6 +11038,9 @@ func (d *decoder) decodeDbtCloudTask(n *yaml.Node, dst *jobs.DbtCloudTask, m *Db
 			d.duplicate(k, &m.F[fDbtCloudTask_ConnectionResourceName])
 			if x, ok := d.str(v, &m.F[fDbtCloudTask_ConnectionResourceName]); ok {
 				dst.ConnectionResourceName = string(x)
+				if dst.ConnectionResourceName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ConnectionResourceName")
+				}
 			}
 			d.pop()
 		case "dbt_cloud_job_id":
@@ -10147,6 +11048,9 @@ func (d *decoder) decodeDbtCloudTask(n *yaml.Node, dst *jobs.DbtCloudTask, m *Db
 			d.duplicate(k, &m.F[fDbtCloudTask_DbtCloudJobId])
 			if x, ok := d.integer(v, &m.F[fDbtCloudTask_DbtCloudJobId]); ok {
 				dst.DbtCloudJobId = int64(x)
+				if dst.DbtCloudJobId == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "DbtCloudJobId")
+				}
 			}
 			d.pop()
 		default:
@@ -10165,6 +11069,9 @@ func (d *decoder) decodeDbtPlatformTask(n *yaml.Node, dst *jobs.DbtPlatformTask,
 			d.duplicate(k, &m.F[fDbtPlatformTask_ConnectionResourceName])
 			if x, ok := d.str(v, &m.F[fDbtPlatformTask_ConnectionResourceName]); ok {
 				dst.ConnectionResourceName = string(x)
+				if dst.ConnectionResourceName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ConnectionResourceName")
+				}
 			}
 			d.pop()
 		case "dbt_platform_job_id":
@@ -10172,6 +11079,9 @@ func (d *decoder) decodeDbtPlatformTask(n *yaml.Node, dst *jobs.DbtPlatformTask,
 			d.duplicate(k, &m.F[fDbtPlatformTask_DbtPlatformJobId])
 			if x, ok := d.str(v, &m.F[fDbtPlatformTask_DbtPlatformJobId]); ok {
 				dst.DbtPlatformJobId = string(x)
+				if dst.DbtPlatformJobId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DbtPlatformJobId")
+				}
 			}
 			d.pop()
 		default:
@@ -10190,6 +11100,9 @@ func (d *decoder) decodeDbtTask(n *yaml.Node, dst *jobs.DbtTask, m *DbtTaskMeta)
 			d.duplicate(k, &m.F[fDbtTask_Catalog])
 			if x, ok := d.str(v, &m.F[fDbtTask_Catalog]); ok {
 				dst.Catalog = string(x)
+				if dst.Catalog == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Catalog")
+				}
 			}
 			d.pop()
 		case "commands":
@@ -10205,6 +11118,9 @@ func (d *decoder) decodeDbtTask(n *yaml.Node, dst *jobs.DbtTask, m *DbtTaskMeta)
 			d.duplicate(k, &m.F[fDbtTask_ProfilesDirectory])
 			if x, ok := d.str(v, &m.F[fDbtTask_ProfilesDirectory]); ok {
 				dst.ProfilesDirectory = string(x)
+				if dst.ProfilesDirectory == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ProfilesDirectory")
+				}
 			}
 			d.pop()
 		case "project_directory":
@@ -10212,6 +11128,9 @@ func (d *decoder) decodeDbtTask(n *yaml.Node, dst *jobs.DbtTask, m *DbtTaskMeta)
 			d.duplicate(k, &m.F[fDbtTask_ProjectDirectory])
 			if x, ok := d.str(v, &m.F[fDbtTask_ProjectDirectory]); ok {
 				dst.ProjectDirectory = string(x)
+				if dst.ProjectDirectory == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ProjectDirectory")
+				}
 			}
 			d.pop()
 		case "schema":
@@ -10219,6 +11138,9 @@ func (d *decoder) decodeDbtTask(n *yaml.Node, dst *jobs.DbtTask, m *DbtTaskMeta)
 			d.duplicate(k, &m.F[fDbtTask_Schema])
 			if x, ok := d.str(v, &m.F[fDbtTask_Schema]); ok {
 				dst.Schema = string(x)
+				if dst.Schema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Schema")
+				}
 			}
 			d.pop()
 		case "source":
@@ -10226,6 +11148,9 @@ func (d *decoder) decodeDbtTask(n *yaml.Node, dst *jobs.DbtTask, m *DbtTaskMeta)
 			d.duplicate(k, &m.F[fDbtTask_Source])
 			if x, ok := d.str(v, &m.F[fDbtTask_Source]); ok {
 				dst.Source = jobs.Source(x)
+				if dst.Source == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Source")
+				}
 			}
 			d.pop()
 		case "warehouse_id":
@@ -10233,6 +11158,9 @@ func (d *decoder) decodeDbtTask(n *yaml.Node, dst *jobs.DbtTask, m *DbtTaskMeta)
 			d.duplicate(k, &m.F[fDbtTask_WarehouseId])
 			if x, ok := d.str(v, &m.F[fDbtTask_WarehouseId]); ok {
 				dst.WarehouseId = string(x)
+				if dst.WarehouseId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WarehouseId")
+				}
 			}
 			d.pop()
 		default:
@@ -10284,6 +11212,9 @@ func (d *decoder) decodeDeploymentSpec(n *yaml.Node, dst *jobs.DeploymentSpec, m
 			d.duplicate(k, &m.F[fDeploymentSpec_CommandPath])
 			if x, ok := d.str(v, &m.F[fDeploymentSpec_CommandPath]); ok {
 				dst.CommandPath = string(x)
+				if dst.CommandPath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CommandPath")
+				}
 			}
 			d.pop()
 		case "compute":
@@ -10300,6 +11231,9 @@ func (d *decoder) decodeDeploymentSpec(n *yaml.Node, dst *jobs.DeploymentSpec, m
 			d.duplicate(k, &m.F[fDeploymentSpec_Name])
 			if x, ok := d.str(v, &m.F[fDeploymentSpec_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		default:
@@ -10318,6 +11252,9 @@ func (d *decoder) decodeFileArrivalTriggerConfiguration(n *yaml.Node, dst *jobs.
 			d.duplicate(k, &m.F[fFileArrivalTriggerConfiguration_MinTimeBetweenTriggersSeconds])
 			if x, ok := d.integer(v, &m.F[fFileArrivalTriggerConfiguration_MinTimeBetweenTriggersSeconds]); ok {
 				dst.MinTimeBetweenTriggersSeconds = int(x)
+				if dst.MinTimeBetweenTriggersSeconds == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinTimeBetweenTriggersSeconds")
+				}
 			}
 			d.pop()
 		case "url":
@@ -10332,6 +11269,9 @@ func (d *decoder) decodeFileArrivalTriggerConfiguration(n *yaml.Node, dst *jobs.
 			d.duplicate(k, &m.F[fFileArrivalTriggerConfiguration_WaitAfterLastChangeSeconds])
 			if x, ok := d.integer(v, &m.F[fFileArrivalTriggerConfiguration_WaitAfterLastChangeSeconds]); ok {
 				dst.WaitAfterLastChangeSeconds = int(x)
+				if dst.WaitAfterLastChangeSeconds == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "WaitAfterLastChangeSeconds")
+				}
 			}
 			d.pop()
 		default:
@@ -10350,6 +11290,9 @@ func (d *decoder) decodeForEachTask(n *yaml.Node, dst *jobs.ForEachTask, m *ForE
 			d.duplicate(k, &m.F[fForEachTask_Concurrency])
 			if x, ok := d.integer(v, &m.F[fForEachTask_Concurrency]); ok {
 				dst.Concurrency = int(x)
+				if dst.Concurrency == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Concurrency")
+				}
 			}
 			d.pop()
 		case "inputs":
@@ -10384,6 +11327,9 @@ func (d *decoder) decodeGenAiComputeTask(n *yaml.Node, dst *jobs.GenAiComputeTas
 			d.duplicate(k, &m.F[fGenAiComputeTask_Command])
 			if x, ok := d.str(v, &m.F[fGenAiComputeTask_Command]); ok {
 				dst.Command = string(x)
+				if dst.Command == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Command")
+				}
 			}
 			d.pop()
 		case "compute":
@@ -10409,6 +11355,9 @@ func (d *decoder) decodeGenAiComputeTask(n *yaml.Node, dst *jobs.GenAiComputeTas
 			d.duplicate(k, &m.F[fGenAiComputeTask_MlflowExperimentName])
 			if x, ok := d.str(v, &m.F[fGenAiComputeTask_MlflowExperimentName]); ok {
 				dst.MlflowExperimentName = string(x)
+				if dst.MlflowExperimentName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MlflowExperimentName")
+				}
 			}
 			d.pop()
 		case "source":
@@ -10416,6 +11365,9 @@ func (d *decoder) decodeGenAiComputeTask(n *yaml.Node, dst *jobs.GenAiComputeTas
 			d.duplicate(k, &m.F[fGenAiComputeTask_Source])
 			if x, ok := d.str(v, &m.F[fGenAiComputeTask_Source]); ok {
 				dst.Source = jobs.Source(x)
+				if dst.Source == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Source")
+				}
 			}
 			d.pop()
 		case "training_script_path":
@@ -10423,6 +11375,9 @@ func (d *decoder) decodeGenAiComputeTask(n *yaml.Node, dst *jobs.GenAiComputeTas
 			d.duplicate(k, &m.F[fGenAiComputeTask_TrainingScriptPath])
 			if x, ok := d.str(v, &m.F[fGenAiComputeTask_TrainingScriptPath]); ok {
 				dst.TrainingScriptPath = string(x)
+				if dst.TrainingScriptPath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TrainingScriptPath")
+				}
 			}
 			d.pop()
 		case "yaml_parameters":
@@ -10430,6 +11385,9 @@ func (d *decoder) decodeGenAiComputeTask(n *yaml.Node, dst *jobs.GenAiComputeTas
 			d.duplicate(k, &m.F[fGenAiComputeTask_YamlParameters])
 			if x, ok := d.str(v, &m.F[fGenAiComputeTask_YamlParameters]); ok {
 				dst.YamlParameters = string(x)
+				if dst.YamlParameters == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "YamlParameters")
+				}
 			}
 			d.pop()
 		case "yaml_parameters_file_path":
@@ -10437,6 +11395,9 @@ func (d *decoder) decodeGenAiComputeTask(n *yaml.Node, dst *jobs.GenAiComputeTas
 			d.duplicate(k, &m.F[fGenAiComputeTask_YamlParametersFilePath])
 			if x, ok := d.str(v, &m.F[fGenAiComputeTask_YamlParametersFilePath]); ok {
 				dst.YamlParametersFilePath = string(x)
+				if dst.YamlParametersFilePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "YamlParametersFilePath")
+				}
 			}
 			d.pop()
 		default:
@@ -10455,6 +11416,9 @@ func (d *decoder) decodeGitSnapshot(n *yaml.Node, dst *jobs.GitSnapshot, m *GitS
 			d.duplicate(k, &m.F[fGitSnapshot_UsedCommit])
 			if x, ok := d.str(v, &m.F[fGitSnapshot_UsedCommit]); ok {
 				dst.UsedCommit = string(x)
+				if dst.UsedCommit == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UsedCommit")
+				}
 			}
 			d.pop()
 		default:
@@ -10473,6 +11437,9 @@ func (d *decoder) decodejobs_GitSource(n *yaml.Node, dst *jobs.GitSource, m *job
 			d.duplicate(k, &m.F[fjobs_GitSource_GitBranch])
 			if x, ok := d.str(v, &m.F[fjobs_GitSource_GitBranch]); ok {
 				dst.GitBranch = string(x)
+				if dst.GitBranch == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GitBranch")
+				}
 			}
 			d.pop()
 		case "git_commit":
@@ -10480,6 +11447,9 @@ func (d *decoder) decodejobs_GitSource(n *yaml.Node, dst *jobs.GitSource, m *job
 			d.duplicate(k, &m.F[fjobs_GitSource_GitCommit])
 			if x, ok := d.str(v, &m.F[fjobs_GitSource_GitCommit]); ok {
 				dst.GitCommit = string(x)
+				if dst.GitCommit == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GitCommit")
+				}
 			}
 			d.pop()
 		case "git_provider":
@@ -10505,6 +11475,9 @@ func (d *decoder) decodejobs_GitSource(n *yaml.Node, dst *jobs.GitSource, m *job
 			d.duplicate(k, &m.F[fjobs_GitSource_GitTag])
 			if x, ok := d.str(v, &m.F[fjobs_GitSource_GitTag]); ok {
 				dst.GitTag = string(x)
+				if dst.GitTag == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GitTag")
+				}
 			}
 			d.pop()
 		case "git_url":
@@ -10581,6 +11554,9 @@ func (d *decoder) decodeJobCluster(n *yaml.Node, dst *jobs.JobCluster, m *JobClu
 			d.duplicate(k, &m.F[fJobCluster_ServerlessComputeId])
 			if x, ok := d.str(v, &m.F[fJobCluster_ServerlessComputeId]); ok {
 				dst.ServerlessComputeId = string(x)
+				if dst.ServerlessComputeId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ServerlessComputeId")
+				}
 			}
 			d.pop()
 		default:
@@ -10599,6 +11575,9 @@ func (d *decoder) decodeJobClusterServerlessCompute(n *yaml.Node, dst *jobs.JobC
 			d.duplicate(k, &m.F[fJobClusterServerlessCompute_PolicyId])
 			if x, ok := d.str(v, &m.F[fJobClusterServerlessCompute_PolicyId]); ok {
 				dst.PolicyId = string(x)
+				if dst.PolicyId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PolicyId")
+				}
 			}
 			d.pop()
 		default:
@@ -10657,6 +11636,9 @@ func (d *decoder) decodeJobCompletionTriggerConfigurationMonitoredJob(n *yaml.No
 			d.duplicate(k, &m.F[fJobCompletionTriggerConfigurationMonitoredJob_JobId])
 			if x, ok := d.str(v, &m.F[fJobCompletionTriggerConfigurationMonitoredJob_JobId]); ok {
 				dst.JobId = string(x)
+				if dst.JobId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "JobId")
+				}
 			}
 			d.pop()
 		case "workspace_id":
@@ -10682,6 +11664,9 @@ func (d *decoder) decodeJobDeployment(n *yaml.Node, dst *jobs.JobDeployment, m *
 			d.duplicate(k, &m.F[fJobDeployment_DeploymentId])
 			if x, ok := d.str(v, &m.F[fJobDeployment_DeploymentId]); ok {
 				dst.DeploymentId = string(x)
+				if dst.DeploymentId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DeploymentId")
+				}
 			}
 			d.pop()
 		case "kind":
@@ -10696,6 +11681,9 @@ func (d *decoder) decodeJobDeployment(n *yaml.Node, dst *jobs.JobDeployment, m *
 			d.duplicate(k, &m.F[fJobDeployment_MetadataFilePath])
 			if x, ok := d.str(v, &m.F[fJobDeployment_MetadataFilePath]); ok {
 				dst.MetadataFilePath = string(x)
+				if dst.MetadataFilePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MetadataFilePath")
+				}
 			}
 			d.pop()
 		case "version_id":
@@ -10703,6 +11691,9 @@ func (d *decoder) decodeJobDeployment(n *yaml.Node, dst *jobs.JobDeployment, m *
 			d.duplicate(k, &m.F[fJobDeployment_VersionId])
 			if x, ok := d.str(v, &m.F[fJobDeployment_VersionId]); ok {
 				dst.VersionId = string(x)
+				if dst.VersionId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "VersionId")
+				}
 			}
 			d.pop()
 		default:
@@ -10721,6 +11712,9 @@ func (d *decoder) decodeJobEmailNotifications(n *yaml.Node, dst *jobs.JobEmailNo
 			d.duplicate(k, &m.F[fJobEmailNotifications_NoAlertForSkippedRuns])
 			if x, ok := d.boolean(v, &m.F[fJobEmailNotifications_NoAlertForSkippedRuns]); ok {
 				dst.NoAlertForSkippedRuns = bool(x)
+				if dst.NoAlertForSkippedRuns == false {
+					rt.AddForceSend(&dst.ForceSendFields, "NoAlertForSkippedRuns")
+				}
 			}
 			d.pop()
 		case "on_duration_warning_threshold_exceeded":
@@ -10895,6 +11889,9 @@ func (d *decoder) decodeJobNotificationSettings(n *yaml.Node, dst *jobs.JobNotif
 			d.duplicate(k, &m.F[fJobNotificationSettings_NoAlertForCanceledRuns])
 			if x, ok := d.boolean(v, &m.F[fJobNotificationSettings_NoAlertForCanceledRuns]); ok {
 				dst.NoAlertForCanceledRuns = bool(x)
+				if dst.NoAlertForCanceledRuns == false {
+					rt.AddForceSend(&dst.ForceSendFields, "NoAlertForCanceledRuns")
+				}
 			}
 			d.pop()
 		case "no_alert_for_skipped_runs":
@@ -10902,6 +11899,9 @@ func (d *decoder) decodeJobNotificationSettings(n *yaml.Node, dst *jobs.JobNotif
 			d.duplicate(k, &m.F[fJobNotificationSettings_NoAlertForSkippedRuns])
 			if x, ok := d.boolean(v, &m.F[fJobNotificationSettings_NoAlertForSkippedRuns]); ok {
 				dst.NoAlertForSkippedRuns = bool(x)
+				if dst.NoAlertForSkippedRuns == false {
+					rt.AddForceSend(&dst.ForceSendFields, "NoAlertForSkippedRuns")
+				}
 			}
 			d.pop()
 		default:
@@ -10945,6 +11945,9 @@ func (d *decoder) decodeJobRunAs(n *yaml.Node, dst *jobs.JobRunAs, m *JobRunAsMe
 			d.duplicate(k, &m.F[fJobRunAs_GroupName])
 			if x, ok := d.str(v, &m.F[fJobRunAs_GroupName]); ok {
 				dst.GroupName = string(x)
+				if dst.GroupName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GroupName")
+				}
 			}
 			d.pop()
 		case "service_principal_name":
@@ -10952,6 +11955,9 @@ func (d *decoder) decodeJobRunAs(n *yaml.Node, dst *jobs.JobRunAs, m *JobRunAsMe
 			d.duplicate(k, &m.F[fJobRunAs_ServicePrincipalName])
 			if x, ok := d.str(v, &m.F[fJobRunAs_ServicePrincipalName]); ok {
 				dst.ServicePrincipalName = string(x)
+				if dst.ServicePrincipalName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ServicePrincipalName")
+				}
 			}
 			d.pop()
 		case "user_name":
@@ -10959,6 +11965,9 @@ func (d *decoder) decodeJobRunAs(n *yaml.Node, dst *jobs.JobRunAs, m *JobRunAsMe
 			d.duplicate(k, &m.F[fJobRunAs_UserName])
 			if x, ok := d.str(v, &m.F[fJobRunAs_UserName]); ok {
 				dst.UserName = string(x)
+				if dst.UserName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UserName")
+				}
 			}
 			d.pop()
 		default:
@@ -11121,6 +12130,9 @@ func (d *decoder) decodeModelTriggerConfiguration(n *yaml.Node, dst *jobs.ModelT
 			d.duplicate(k, &m.F[fModelTriggerConfiguration_MinTimeBetweenTriggersSeconds])
 			if x, ok := d.integer(v, &m.F[fModelTriggerConfiguration_MinTimeBetweenTriggersSeconds]); ok {
 				dst.MinTimeBetweenTriggersSeconds = int(x)
+				if dst.MinTimeBetweenTriggersSeconds == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinTimeBetweenTriggersSeconds")
+				}
 			}
 			d.pop()
 		case "securable_name":
@@ -11128,6 +12140,9 @@ func (d *decoder) decodeModelTriggerConfiguration(n *yaml.Node, dst *jobs.ModelT
 			d.duplicate(k, &m.F[fModelTriggerConfiguration_SecurableName])
 			if x, ok := d.str(v, &m.F[fModelTriggerConfiguration_SecurableName]); ok {
 				dst.SecurableName = string(x)
+				if dst.SecurableName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SecurableName")
+				}
 			}
 			d.pop()
 		case "wait_after_last_change_seconds":
@@ -11135,6 +12150,9 @@ func (d *decoder) decodeModelTriggerConfiguration(n *yaml.Node, dst *jobs.ModelT
 			d.duplicate(k, &m.F[fModelTriggerConfiguration_WaitAfterLastChangeSeconds])
 			if x, ok := d.integer(v, &m.F[fModelTriggerConfiguration_WaitAfterLastChangeSeconds]); ok {
 				dst.WaitAfterLastChangeSeconds = int(x)
+				if dst.WaitAfterLastChangeSeconds == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "WaitAfterLastChangeSeconds")
+				}
 			}
 			d.pop()
 		default:
@@ -11183,6 +12201,9 @@ func (d *decoder) decodeNotebookTask(n *yaml.Node, dst *jobs.NotebookTask, m *No
 			d.duplicate(k, &m.F[fNotebookTask_Source])
 			if x, ok := d.str(v, &m.F[fNotebookTask_Source]); ok {
 				dst.Source = jobs.Source(x)
+				if dst.Source == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Source")
+				}
 			}
 			d.pop()
 		case "warehouse_id":
@@ -11190,6 +12211,9 @@ func (d *decoder) decodeNotebookTask(n *yaml.Node, dst *jobs.NotebookTask, m *No
 			d.duplicate(k, &m.F[fNotebookTask_WarehouseId])
 			if x, ok := d.str(v, &m.F[fNotebookTask_WarehouseId]); ok {
 				dst.WarehouseId = string(x)
+				if dst.WarehouseId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WarehouseId")
+				}
 			}
 			d.pop()
 		default:
@@ -11233,6 +12257,9 @@ func (d *decoder) decodePipelineParams(n *yaml.Node, dst *jobs.PipelineParams, m
 			d.duplicate(k, &m.F[fPipelineParams_FullRefresh])
 			if x, ok := d.boolean(v, &m.F[fPipelineParams_FullRefresh]); ok {
 				dst.FullRefresh = bool(x)
+				if dst.FullRefresh == false {
+					rt.AddForceSend(&dst.ForceSendFields, "FullRefresh")
+				}
 			}
 			d.pop()
 		case "full_refresh_selection":
@@ -11283,6 +12310,9 @@ func (d *decoder) decodePipelineTask(n *yaml.Node, dst *jobs.PipelineTask, m *Pi
 			d.duplicate(k, &m.F[fPipelineTask_FullRefresh])
 			if x, ok := d.boolean(v, &m.F[fPipelineTask_FullRefresh]); ok {
 				dst.FullRefresh = bool(x)
+				if dst.FullRefresh == false {
+					rt.AddForceSend(&dst.ForceSendFields, "FullRefresh")
+				}
 			}
 			d.pop()
 		case "full_refresh_selection":
@@ -11363,6 +12393,9 @@ func (d *decoder) decodePowerBiModel(n *yaml.Node, dst *jobs.PowerBiModel, m *Po
 			d.duplicate(k, &m.F[fPowerBiModel_AuthenticationMethod])
 			if x, ok := d.str(v, &m.F[fPowerBiModel_AuthenticationMethod]); ok {
 				dst.AuthenticationMethod = jobs.AuthenticationMethod(x)
+				if dst.AuthenticationMethod == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AuthenticationMethod")
+				}
 			}
 			d.pop()
 		case "model_name":
@@ -11370,6 +12403,9 @@ func (d *decoder) decodePowerBiModel(n *yaml.Node, dst *jobs.PowerBiModel, m *Po
 			d.duplicate(k, &m.F[fPowerBiModel_ModelName])
 			if x, ok := d.str(v, &m.F[fPowerBiModel_ModelName]); ok {
 				dst.ModelName = string(x)
+				if dst.ModelName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ModelName")
+				}
 			}
 			d.pop()
 		case "overwrite_existing":
@@ -11377,6 +12413,9 @@ func (d *decoder) decodePowerBiModel(n *yaml.Node, dst *jobs.PowerBiModel, m *Po
 			d.duplicate(k, &m.F[fPowerBiModel_OverwriteExisting])
 			if x, ok := d.boolean(v, &m.F[fPowerBiModel_OverwriteExisting]); ok {
 				dst.OverwriteExisting = bool(x)
+				if dst.OverwriteExisting == false {
+					rt.AddForceSend(&dst.ForceSendFields, "OverwriteExisting")
+				}
 			}
 			d.pop()
 		case "storage_mode":
@@ -11384,6 +12423,9 @@ func (d *decoder) decodePowerBiModel(n *yaml.Node, dst *jobs.PowerBiModel, m *Po
 			d.duplicate(k, &m.F[fPowerBiModel_StorageMode])
 			if x, ok := d.str(v, &m.F[fPowerBiModel_StorageMode]); ok {
 				dst.StorageMode = jobs.StorageMode(x)
+				if dst.StorageMode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StorageMode")
+				}
 			}
 			d.pop()
 		case "workspace_name":
@@ -11391,6 +12433,9 @@ func (d *decoder) decodePowerBiModel(n *yaml.Node, dst *jobs.PowerBiModel, m *Po
 			d.duplicate(k, &m.F[fPowerBiModel_WorkspaceName])
 			if x, ok := d.str(v, &m.F[fPowerBiModel_WorkspaceName]); ok {
 				dst.WorkspaceName = string(x)
+				if dst.WorkspaceName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WorkspaceName")
+				}
 			}
 			d.pop()
 		default:
@@ -11409,6 +12454,9 @@ func (d *decoder) decodePowerBiTable(n *yaml.Node, dst *jobs.PowerBiTable, m *Po
 			d.duplicate(k, &m.F[fPowerBiTable_Catalog])
 			if x, ok := d.str(v, &m.F[fPowerBiTable_Catalog]); ok {
 				dst.Catalog = string(x)
+				if dst.Catalog == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Catalog")
+				}
 			}
 			d.pop()
 		case "name":
@@ -11416,6 +12464,9 @@ func (d *decoder) decodePowerBiTable(n *yaml.Node, dst *jobs.PowerBiTable, m *Po
 			d.duplicate(k, &m.F[fPowerBiTable_Name])
 			if x, ok := d.str(v, &m.F[fPowerBiTable_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "schema":
@@ -11423,6 +12474,9 @@ func (d *decoder) decodePowerBiTable(n *yaml.Node, dst *jobs.PowerBiTable, m *Po
 			d.duplicate(k, &m.F[fPowerBiTable_Schema])
 			if x, ok := d.str(v, &m.F[fPowerBiTable_Schema]); ok {
 				dst.Schema = string(x)
+				if dst.Schema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Schema")
+				}
 			}
 			d.pop()
 		case "storage_mode":
@@ -11430,6 +12484,9 @@ func (d *decoder) decodePowerBiTable(n *yaml.Node, dst *jobs.PowerBiTable, m *Po
 			d.duplicate(k, &m.F[fPowerBiTable_StorageMode])
 			if x, ok := d.str(v, &m.F[fPowerBiTable_StorageMode]); ok {
 				dst.StorageMode = jobs.StorageMode(x)
+				if dst.StorageMode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StorageMode")
+				}
 			}
 			d.pop()
 		default:
@@ -11448,6 +12505,9 @@ func (d *decoder) decodePowerBiTask(n *yaml.Node, dst *jobs.PowerBiTask, m *Powe
 			d.duplicate(k, &m.F[fPowerBiTask_ConnectionResourceName])
 			if x, ok := d.str(v, &m.F[fPowerBiTask_ConnectionResourceName]); ok {
 				dst.ConnectionResourceName = string(x)
+				if dst.ConnectionResourceName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ConnectionResourceName")
+				}
 			}
 			d.pop()
 		case "power_bi_model":
@@ -11466,6 +12526,9 @@ func (d *decoder) decodePowerBiTask(n *yaml.Node, dst *jobs.PowerBiTask, m *Powe
 			d.duplicate(k, &m.F[fPowerBiTask_RefreshAfterUpdate])
 			if x, ok := d.boolean(v, &m.F[fPowerBiTask_RefreshAfterUpdate]); ok {
 				dst.RefreshAfterUpdate = bool(x)
+				if dst.RefreshAfterUpdate == false {
+					rt.AddForceSend(&dst.ForceSendFields, "RefreshAfterUpdate")
+				}
 			}
 			d.pop()
 		case "tables":
@@ -11495,6 +12558,9 @@ func (d *decoder) decodePowerBiTask(n *yaml.Node, dst *jobs.PowerBiTask, m *Powe
 			d.duplicate(k, &m.F[fPowerBiTask_WarehouseId])
 			if x, ok := d.str(v, &m.F[fPowerBiTask_WarehouseId]); ok {
 				dst.WarehouseId = string(x)
+				if dst.WarehouseId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WarehouseId")
+				}
 			}
 			d.pop()
 		default:
@@ -11513,6 +12579,9 @@ func (d *decoder) decodePythonOperatorTask(n *yaml.Node, dst *jobs.PythonOperato
 			d.duplicate(k, &m.F[fPythonOperatorTask_Main])
 			if x, ok := d.str(v, &m.F[fPythonOperatorTask_Main]); ok {
 				dst.Main = string(x)
+				if dst.Main == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Main")
+				}
 			}
 			d.pop()
 		case "parameters":
@@ -11553,6 +12622,9 @@ func (d *decoder) decodePythonOperatorTaskParameter(n *yaml.Node, dst *jobs.Pyth
 			d.duplicate(k, &m.F[fPythonOperatorTaskParameter_Name])
 			if x, ok := d.str(v, &m.F[fPythonOperatorTaskParameter_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "value":
@@ -11560,6 +12632,9 @@ func (d *decoder) decodePythonOperatorTaskParameter(n *yaml.Node, dst *jobs.Pyth
 			d.duplicate(k, &m.F[fPythonOperatorTaskParameter_Value])
 			if x, ok := d.str(v, &m.F[fPythonOperatorTaskParameter_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		default:
@@ -11634,6 +12709,9 @@ func (d *decoder) decodeQualifiedName(n *yaml.Node, dst *jobs.QualifiedName, m *
 			d.duplicate(k, &m.F[fQualifiedName_Catalog])
 			if x, ok := d.str(v, &m.F[fQualifiedName_Catalog]); ok {
 				dst.Catalog = string(x)
+				if dst.Catalog == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Catalog")
+				}
 			}
 			d.pop()
 		case "schema":
@@ -11641,6 +12719,9 @@ func (d *decoder) decodeQualifiedName(n *yaml.Node, dst *jobs.QualifiedName, m *
 			d.duplicate(k, &m.F[fQualifiedName_Schema])
 			if x, ok := d.str(v, &m.F[fQualifiedName_Schema]); ok {
 				dst.Schema = string(x)
+				if dst.Schema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Schema")
+				}
 			}
 			d.pop()
 		case "table":
@@ -11648,6 +12729,9 @@ func (d *decoder) decodeQualifiedName(n *yaml.Node, dst *jobs.QualifiedName, m *
 			d.duplicate(k, &m.F[fQualifiedName_Table])
 			if x, ok := d.str(v, &m.F[fQualifiedName_Table]); ok {
 				dst.Table = string(x)
+				if dst.Table == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Table")
+				}
 			}
 			d.pop()
 		default:
@@ -11837,6 +12921,9 @@ func (d *decoder) decodeSparkJarTask(n *yaml.Node, dst *jobs.SparkJarTask, m *Sp
 			d.duplicate(k, &m.F[fSparkJarTask_JarUri])
 			if x, ok := d.str(v, &m.F[fSparkJarTask_JarUri]); ok {
 				dst.JarUri = string(x)
+				if dst.JarUri == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "JarUri")
+				}
 			}
 			d.pop()
 		case "main_class_name":
@@ -11844,6 +12931,9 @@ func (d *decoder) decodeSparkJarTask(n *yaml.Node, dst *jobs.SparkJarTask, m *Sp
 			d.duplicate(k, &m.F[fSparkJarTask_MainClassName])
 			if x, ok := d.str(v, &m.F[fSparkJarTask_MainClassName]); ok {
 				dst.MainClassName = string(x)
+				if dst.MainClassName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MainClassName")
+				}
 			}
 			d.pop()
 		case "parameters":
@@ -11859,6 +12949,9 @@ func (d *decoder) decodeSparkJarTask(n *yaml.Node, dst *jobs.SparkJarTask, m *Sp
 			d.duplicate(k, &m.F[fSparkJarTask_RunAsRepl])
 			if x, ok := d.boolean(v, &m.F[fSparkJarTask_RunAsRepl]); ok {
 				dst.RunAsRepl = bool(x)
+				if dst.RunAsRepl == false {
+					rt.AddForceSend(&dst.ForceSendFields, "RunAsRepl")
+				}
 			}
 			d.pop()
 		default:
@@ -11959,6 +13052,9 @@ func (d *decoder) decodeSqlConditionConfiguration(n *yaml.Node, dst *jobs.SqlCon
 			d.duplicate(k, &m.F[fSqlConditionConfiguration_SqlQueryId])
 			if x, ok := d.str(v, &m.F[fSqlConditionConfiguration_SqlQueryId]); ok {
 				dst.SqlQueryId = string(x)
+				if dst.SqlQueryId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SqlQueryId")
+				}
 			}
 			d.pop()
 		case "trigger_mode":
@@ -11966,6 +13062,9 @@ func (d *decoder) decodeSqlConditionConfiguration(n *yaml.Node, dst *jobs.SqlCon
 			d.duplicate(k, &m.F[fSqlConditionConfiguration_TriggerMode])
 			if x, ok := d.str(v, &m.F[fSqlConditionConfiguration_TriggerMode]); ok {
 				dst.TriggerMode = jobs.SqlConditionTriggerMode(x)
+				if dst.TriggerMode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TriggerMode")
+				}
 			}
 			d.pop()
 		case "warehouse_id":
@@ -12108,6 +13207,9 @@ func (d *decoder) decodeSqlTaskAlert(n *yaml.Node, dst *jobs.SqlTaskAlert, m *Sq
 			d.duplicate(k, &m.F[fSqlTaskAlert_PauseSubscriptions])
 			if x, ok := d.boolean(v, &m.F[fSqlTaskAlert_PauseSubscriptions]); ok {
 				dst.PauseSubscriptions = bool(x)
+				if dst.PauseSubscriptions == false {
+					rt.AddForceSend(&dst.ForceSendFields, "PauseSubscriptions")
+				}
 			}
 			d.pop()
 		case "subscriptions":
@@ -12148,6 +13250,9 @@ func (d *decoder) decodeSqlTaskDashboard(n *yaml.Node, dst *jobs.SqlTaskDashboar
 			d.duplicate(k, &m.F[fSqlTaskDashboard_CustomSubject])
 			if x, ok := d.str(v, &m.F[fSqlTaskDashboard_CustomSubject]); ok {
 				dst.CustomSubject = string(x)
+				if dst.CustomSubject == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CustomSubject")
+				}
 			}
 			d.pop()
 		case "dashboard_id":
@@ -12162,6 +13267,9 @@ func (d *decoder) decodeSqlTaskDashboard(n *yaml.Node, dst *jobs.SqlTaskDashboar
 			d.duplicate(k, &m.F[fSqlTaskDashboard_PauseSubscriptions])
 			if x, ok := d.boolean(v, &m.F[fSqlTaskDashboard_PauseSubscriptions]); ok {
 				dst.PauseSubscriptions = bool(x)
+				if dst.PauseSubscriptions == false {
+					rt.AddForceSend(&dst.ForceSendFields, "PauseSubscriptions")
+				}
 			}
 			d.pop()
 		case "subscriptions":
@@ -12245,6 +13353,9 @@ func (d *decoder) decodeSqlTaskSubscription(n *yaml.Node, dst *jobs.SqlTaskSubsc
 			d.duplicate(k, &m.F[fSqlTaskSubscription_DestinationId])
 			if x, ok := d.str(v, &m.F[fSqlTaskSubscription_DestinationId]); ok {
 				dst.DestinationId = string(x)
+				if dst.DestinationId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DestinationId")
+				}
 			}
 			d.pop()
 		case "user_name":
@@ -12252,6 +13363,9 @@ func (d *decoder) decodeSqlTaskSubscription(n *yaml.Node, dst *jobs.SqlTaskSubsc
 			d.duplicate(k, &m.F[fSqlTaskSubscription_UserName])
 			if x, ok := d.str(v, &m.F[fSqlTaskSubscription_UserName]); ok {
 				dst.UserName = string(x)
+				if dst.UserName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UserName")
+				}
 			}
 			d.pop()
 		default:
@@ -12281,6 +13395,9 @@ func (d *decoder) decodeSubscription(n *yaml.Node, dst *jobs.Subscription, m *Su
 			d.duplicate(k, &m.F[fSubscription_CustomSubject])
 			if x, ok := d.str(v, &m.F[fSubscription_CustomSubject]); ok {
 				dst.CustomSubject = string(x)
+				if dst.CustomSubject == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CustomSubject")
+				}
 			}
 			d.pop()
 		case "paused":
@@ -12288,6 +13405,9 @@ func (d *decoder) decodeSubscription(n *yaml.Node, dst *jobs.Subscription, m *Su
 			d.duplicate(k, &m.F[fSubscription_Paused])
 			if x, ok := d.boolean(v, &m.F[fSubscription_Paused]); ok {
 				dst.Paused = bool(x)
+				if dst.Paused == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Paused")
+				}
 			}
 			d.pop()
 		case "subscribers":
@@ -12368,6 +13488,9 @@ func (d *decoder) decodeSubscriptionAttachmentDataAttachment(n *yaml.Node, dst *
 			d.duplicate(k, &m.F[fSubscriptionAttachmentDataAttachment_IncludeAppliedFilters])
 			if x, ok := d.boolean(v, &m.F[fSubscriptionAttachmentDataAttachment_IncludeAppliedFilters]); ok {
 				dst.IncludeAppliedFilters = bool(x)
+				if dst.IncludeAppliedFilters == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IncludeAppliedFilters")
+				}
 			}
 			d.pop()
 		case "widgets":
@@ -12459,6 +13582,9 @@ func (d *decoder) decodeSubscriptionSubscriber(n *yaml.Node, dst *jobs.Subscript
 			d.duplicate(k, &m.F[fSubscriptionSubscriber_DestinationId])
 			if x, ok := d.str(v, &m.F[fSubscriptionSubscriber_DestinationId]); ok {
 				dst.DestinationId = string(x)
+				if dst.DestinationId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DestinationId")
+				}
 			}
 			d.pop()
 		case "user_name":
@@ -12466,6 +13592,9 @@ func (d *decoder) decodeSubscriptionSubscriber(n *yaml.Node, dst *jobs.Subscript
 			d.duplicate(k, &m.F[fSubscriptionSubscriber_UserName])
 			if x, ok := d.str(v, &m.F[fSubscriptionSubscriber_UserName]); ok {
 				dst.UserName = string(x)
+				if dst.UserName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UserName")
+				}
 			}
 			d.pop()
 		default:
@@ -12484,6 +13613,9 @@ func (d *decoder) decodeTableUpdateTriggerConfiguration(n *yaml.Node, dst *jobs.
 			d.duplicate(k, &m.F[fTableUpdateTriggerConfiguration_Condition])
 			if x, ok := d.str(v, &m.F[fTableUpdateTriggerConfiguration_Condition]); ok {
 				dst.Condition = jobs.Condition(x)
+				if dst.Condition == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Condition")
+				}
 			}
 			d.pop()
 		case "min_time_between_triggers_seconds":
@@ -12491,6 +13623,9 @@ func (d *decoder) decodeTableUpdateTriggerConfiguration(n *yaml.Node, dst *jobs.
 			d.duplicate(k, &m.F[fTableUpdateTriggerConfiguration_MinTimeBetweenTriggersSeconds])
 			if x, ok := d.integer(v, &m.F[fTableUpdateTriggerConfiguration_MinTimeBetweenTriggersSeconds]); ok {
 				dst.MinTimeBetweenTriggersSeconds = int(x)
+				if dst.MinTimeBetweenTriggersSeconds == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinTimeBetweenTriggersSeconds")
+				}
 			}
 			d.pop()
 		case "table_names":
@@ -12506,6 +13641,9 @@ func (d *decoder) decodeTableUpdateTriggerConfiguration(n *yaml.Node, dst *jobs.
 			d.duplicate(k, &m.F[fTableUpdateTriggerConfiguration_WaitAfterLastChangeSeconds])
 			if x, ok := d.integer(v, &m.F[fTableUpdateTriggerConfiguration_WaitAfterLastChangeSeconds]); ok {
 				dst.WaitAfterLastChangeSeconds = int(x)
+				if dst.WaitAfterLastChangeSeconds == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "WaitAfterLastChangeSeconds")
+				}
 			}
 			d.pop()
 		default:
@@ -12656,6 +13794,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_Description])
 			if x, ok := d.str(v, &m.F[fTask_Description]); ok {
 				dst.Description = string(x)
+				if dst.Description == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "disable_auto_optimization":
@@ -12663,6 +13804,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_DisableAutoOptimization])
 			if x, ok := d.boolean(v, &m.F[fTask_DisableAutoOptimization]); ok {
 				dst.DisableAutoOptimization = bool(x)
+				if dst.DisableAutoOptimization == false {
+					rt.AddForceSend(&dst.ForceSendFields, "DisableAutoOptimization")
+				}
 			}
 			d.pop()
 		case "disabled":
@@ -12670,6 +13814,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_Disabled])
 			if x, ok := d.boolean(v, &m.F[fTask_Disabled]); ok {
 				dst.Disabled = bool(x)
+				if dst.Disabled == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Disabled")
+				}
 			}
 			d.pop()
 		case "email_notifications":
@@ -12688,6 +13835,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_EnvironmentKey])
 			if x, ok := d.str(v, &m.F[fTask_EnvironmentKey]); ok {
 				dst.EnvironmentKey = string(x)
+				if dst.EnvironmentKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EnvironmentKey")
+				}
 			}
 			d.pop()
 		case "environment_variables_key":
@@ -12695,6 +13845,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_EnvironmentVariablesKey])
 			if x, ok := d.str(v, &m.F[fTask_EnvironmentVariablesKey]); ok {
 				dst.EnvironmentVariablesKey = string(x)
+				if dst.EnvironmentVariablesKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EnvironmentVariablesKey")
+				}
 			}
 			d.pop()
 		case "existing_cluster_id":
@@ -12702,6 +13855,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_ExistingClusterId])
 			if x, ok := d.str(v, &m.F[fTask_ExistingClusterId]); ok {
 				dst.ExistingClusterId = string(x)
+				if dst.ExistingClusterId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ExistingClusterId")
+				}
 			}
 			d.pop()
 		case "for_each_task":
@@ -12742,6 +13898,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_JobClusterKey])
 			if x, ok := d.str(v, &m.F[fTask_JobClusterKey]); ok {
 				dst.JobClusterKey = string(x)
+				if dst.JobClusterKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "JobClusterKey")
+				}
 			}
 			d.pop()
 		case "libraries":
@@ -12771,6 +13930,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_MaxRetries])
 			if x, ok := d.integer(v, &m.F[fTask_MaxRetries]); ok {
 				dst.MaxRetries = int(x)
+				if dst.MaxRetries == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MaxRetries")
+				}
 			}
 			d.pop()
 		case "min_retry_interval_millis":
@@ -12778,6 +13940,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_MinRetryIntervalMillis])
 			if x, ok := d.integer(v, &m.F[fTask_MinRetryIntervalMillis]); ok {
 				dst.MinRetryIntervalMillis = int(x)
+				if dst.MinRetryIntervalMillis == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinRetryIntervalMillis")
+				}
 			}
 			d.pop()
 		case "new_cluster":
@@ -12862,6 +14027,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_RetryOnTimeout])
 			if x, ok := d.boolean(v, &m.F[fTask_RetryOnTimeout]); ok {
 				dst.RetryOnTimeout = bool(x)
+				if dst.RetryOnTimeout == false {
+					rt.AddForceSend(&dst.ForceSendFields, "RetryOnTimeout")
+				}
 			}
 			d.pop()
 		case "run_if":
@@ -12869,6 +14037,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_RunIf])
 			if x, ok := d.str(v, &m.F[fTask_RunIf]); ok {
 				dst.RunIf = jobs.RunIf(x)
+				if dst.RunIf == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "RunIf")
+				}
 			}
 			d.pop()
 		case "run_job_task":
@@ -12938,6 +14109,9 @@ func (d *decoder) decodeTask(n *yaml.Node, dst *jobs.Task, m *TaskMeta) {
 			d.duplicate(k, &m.F[fTask_TimeoutSeconds])
 			if x, ok := d.integer(v, &m.F[fTask_TimeoutSeconds]); ok {
 				dst.TimeoutSeconds = int(x)
+				if dst.TimeoutSeconds == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "TimeoutSeconds")
+				}
 			}
 			d.pop()
 		case "webhook_notifications":
@@ -12967,6 +14141,9 @@ func (d *decoder) decodeTaskDependency(n *yaml.Node, dst *jobs.TaskDependency, m
 			d.duplicate(k, &m.F[fTaskDependency_Outcome])
 			if x, ok := d.str(v, &m.F[fTaskDependency_Outcome]); ok {
 				dst.Outcome = string(x)
+				if dst.Outcome == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Outcome")
+				}
 			}
 			d.pop()
 		case "task_key":
@@ -12992,6 +14169,9 @@ func (d *decoder) decodeTaskEmailNotifications(n *yaml.Node, dst *jobs.TaskEmail
 			d.duplicate(k, &m.F[fTaskEmailNotifications_NoAlertForSkippedRuns])
 			if x, ok := d.boolean(v, &m.F[fTaskEmailNotifications_NoAlertForSkippedRuns]); ok {
 				dst.NoAlertForSkippedRuns = bool(x)
+				if dst.NoAlertForSkippedRuns == false {
+					rt.AddForceSend(&dst.ForceSendFields, "NoAlertForSkippedRuns")
+				}
 			}
 			d.pop()
 		case "on_duration_warning_threshold_exceeded":
@@ -13066,6 +14246,9 @@ func (d *decoder) decodeTaskNotificationSettings(n *yaml.Node, dst *jobs.TaskNot
 			d.duplicate(k, &m.F[fTaskNotificationSettings_AlertOnLastAttempt])
 			if x, ok := d.boolean(v, &m.F[fTaskNotificationSettings_AlertOnLastAttempt]); ok {
 				dst.AlertOnLastAttempt = bool(x)
+				if dst.AlertOnLastAttempt == false {
+					rt.AddForceSend(&dst.ForceSendFields, "AlertOnLastAttempt")
+				}
 			}
 			d.pop()
 		case "no_alert_for_canceled_runs":
@@ -13073,6 +14256,9 @@ func (d *decoder) decodeTaskNotificationSettings(n *yaml.Node, dst *jobs.TaskNot
 			d.duplicate(k, &m.F[fTaskNotificationSettings_NoAlertForCanceledRuns])
 			if x, ok := d.boolean(v, &m.F[fTaskNotificationSettings_NoAlertForCanceledRuns]); ok {
 				dst.NoAlertForCanceledRuns = bool(x)
+				if dst.NoAlertForCanceledRuns == false {
+					rt.AddForceSend(&dst.ForceSendFields, "NoAlertForCanceledRuns")
+				}
 			}
 			d.pop()
 		case "no_alert_for_skipped_runs":
@@ -13080,6 +14266,9 @@ func (d *decoder) decodeTaskNotificationSettings(n *yaml.Node, dst *jobs.TaskNot
 			d.duplicate(k, &m.F[fTaskNotificationSettings_NoAlertForSkippedRuns])
 			if x, ok := d.boolean(v, &m.F[fTaskNotificationSettings_NoAlertForSkippedRuns]); ok {
 				dst.NoAlertForSkippedRuns = bool(x)
+				if dst.NoAlertForSkippedRuns == false {
+					rt.AddForceSend(&dst.ForceSendFields, "NoAlertForSkippedRuns")
+				}
 			}
 			d.pop()
 		default:
@@ -13750,6 +14939,9 @@ func (d *decoder) decodeApproxCountDistinctFunction(n *yaml.Node, dst *ml.Approx
 			d.duplicate(k, &m.F[fApproxCountDistinctFunction_RelativeError])
 			if x, ok := d.float(v, &m.F[fApproxCountDistinctFunction_RelativeError]); ok {
 				dst.RelativeError = float64(x)
+				if dst.RelativeError == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "RelativeError")
+				}
 			}
 			d.pop()
 		case "relative_sd":
@@ -13757,6 +14949,9 @@ func (d *decoder) decodeApproxCountDistinctFunction(n *yaml.Node, dst *ml.Approx
 			d.duplicate(k, &m.F[fApproxCountDistinctFunction_RelativeSd])
 			if x, ok := d.float(v, &m.F[fApproxCountDistinctFunction_RelativeSd]); ok {
 				dst.RelativeSd = float64(x)
+				if dst.RelativeSd == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "RelativeSd")
+				}
 			}
 			d.pop()
 		default:
@@ -13775,6 +14970,9 @@ func (d *decoder) decodeApproxPercentileFunction(n *yaml.Node, dst *ml.ApproxPer
 			d.duplicate(k, &m.F[fApproxPercentileFunction_Accuracy])
 			if x, ok := d.integer(v, &m.F[fApproxPercentileFunction_Accuracy]); ok {
 				dst.Accuracy = int64(x)
+				if dst.Accuracy == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Accuracy")
+				}
 			}
 			d.pop()
 		case "input":
@@ -13796,6 +14994,9 @@ func (d *decoder) decodeApproxPercentileFunction(n *yaml.Node, dst *ml.ApproxPer
 			d.duplicate(k, &m.F[fApproxPercentileFunction_RelativeError])
 			if x, ok := d.float(v, &m.F[fApproxPercentileFunction_RelativeError]); ok {
 				dst.RelativeError = float64(x)
+				if dst.RelativeError == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "RelativeError")
+				}
 			}
 			d.pop()
 		default:
@@ -13868,6 +15069,9 @@ func (d *decoder) decodeContinuousWindow(n *yaml.Node, dst *ml.ContinuousWindow,
 			d.duplicate(k, &m.F[fContinuousWindow_Offset])
 			if x, ok := d.str(v, &m.F[fContinuousWindow_Offset]); ok {
 				dst.Offset = string(x)
+				if dst.Offset == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Offset")
+				}
 			}
 			d.pop()
 		case "window_duration":
@@ -13911,6 +15115,9 @@ func (d *decoder) decodeml_CronSchedule(n *yaml.Node, dst *ml.CronSchedule, m *m
 			d.duplicate(k, &m.F[fml_CronSchedule_CronExpression])
 			if x, ok := d.str(v, &m.F[fml_CronSchedule_CronExpression]); ok {
 				dst.CronExpression = string(x)
+				if dst.CronExpression == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CronExpression")
+				}
 			}
 			d.pop()
 		case "mode":
@@ -13918,6 +15125,9 @@ func (d *decoder) decodeml_CronSchedule(n *yaml.Node, dst *ml.CronSchedule, m *m
 			d.duplicate(k, &m.F[fml_CronSchedule_Mode])
 			if x, ok := d.str(v, &m.F[fml_CronSchedule_Mode]); ok {
 				dst.Mode = ml.CronScheduleMode(x)
+				if dst.Mode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Mode")
+				}
 			}
 			d.pop()
 		case "paused":
@@ -13925,6 +15135,9 @@ func (d *decoder) decodeml_CronSchedule(n *yaml.Node, dst *ml.CronSchedule, m *m
 			d.duplicate(k, &m.F[fml_CronSchedule_Paused])
 			if x, ok := d.boolean(v, &m.F[fml_CronSchedule_Paused]); ok {
 				dst.Paused = bool(x)
+				if dst.Paused == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Paused")
+				}
 			}
 			d.pop()
 		case "timezone_id":
@@ -13932,6 +15145,9 @@ func (d *decoder) decodeml_CronSchedule(n *yaml.Node, dst *ml.CronSchedule, m *m
 			d.duplicate(k, &m.F[fml_CronSchedule_TimezoneId])
 			if x, ok := d.str(v, &m.F[fml_CronSchedule_TimezoneId]); ok {
 				dst.TimezoneId = string(x)
+				if dst.TimezoneId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TimezoneId")
+				}
 			}
 			d.pop()
 		default:
@@ -14096,6 +15312,9 @@ func (d *decoder) decodeDatePartition(n *yaml.Node, dst *ml.DatePartition, m *Da
 			d.duplicate(k, &m.F[fDatePartition_SparkDatetimeFormat])
 			if x, ok := d.str(v, &m.F[fDatePartition_SparkDatetimeFormat]); ok {
 				dst.SparkDatetimeFormat = string(x)
+				if dst.SparkDatetimeFormat == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SparkDatetimeFormat")
+				}
 			}
 			d.pop()
 		default:
@@ -14132,6 +15351,9 @@ func (d *decoder) decodeDefaultValue(n *yaml.Node, dst *ml.DefaultValue, m *Defa
 			d.duplicate(k, &m.F[fDefaultValue_DefaultValue])
 			if x, ok := d.str(v, &m.F[fDefaultValue_DefaultValue]); ok {
 				dst.DefaultValue = string(x)
+				if dst.DefaultValue == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DefaultValue")
+				}
 			}
 			d.pop()
 		case "feature":
@@ -14157,6 +15379,9 @@ func (d *decoder) decodeml_DeltaTableSource(n *yaml.Node, dst *ml.DeltaTableSour
 			d.duplicate(k, &m.F[fml_DeltaTableSource_DataframeSchema])
 			if x, ok := d.str(v, &m.F[fml_DeltaTableSource_DataframeSchema]); ok {
 				dst.DataframeSchema = string(x)
+				if dst.DataframeSchema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DataframeSchema")
+				}
 			}
 			d.pop()
 		case "date_partition":
@@ -14183,6 +15408,9 @@ func (d *decoder) decodeml_DeltaTableSource(n *yaml.Node, dst *ml.DeltaTableSour
 			d.duplicate(k, &m.F[fml_DeltaTableSource_FilterCondition])
 			if x, ok := d.str(v, &m.F[fml_DeltaTableSource_FilterCondition]); ok {
 				dst.FilterCondition = string(x)
+				if dst.FilterCondition == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "FilterCondition")
+				}
 			}
 			d.pop()
 		case "full_name":
@@ -14197,6 +15425,9 @@ func (d *decoder) decodeml_DeltaTableSource(n *yaml.Node, dst *ml.DeltaTableSour
 			d.duplicate(k, &m.F[fml_DeltaTableSource_TimeseriesColumn])
 			if x, ok := d.str(v, &m.F[fml_DeltaTableSource_TimeseriesColumn]); ok {
 				dst.TimeseriesColumn = string(x)
+				if dst.TimeseriesColumn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TimeseriesColumn")
+				}
 			}
 			d.pop()
 		case "transformation_sql":
@@ -14204,6 +15435,9 @@ func (d *decoder) decodeml_DeltaTableSource(n *yaml.Node, dst *ml.DeltaTableSour
 			d.duplicate(k, &m.F[fml_DeltaTableSource_TransformationSql])
 			if x, ok := d.str(v, &m.F[fml_DeltaTableSource_TransformationSql]); ok {
 				dst.TransformationSql = string(x)
+				if dst.TransformationSql == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TransformationSql")
+				}
 			}
 			d.pop()
 		default:
@@ -14267,6 +15501,9 @@ func (d *decoder) decodeExperimentTag(n *yaml.Node, dst *ml.ExperimentTag, m *Ex
 			d.duplicate(k, &m.F[fExperimentTag_Key])
 			if x, ok := d.str(v, &m.F[fExperimentTag_Key]); ok {
 				dst.Key = string(x)
+				if dst.Key == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Key")
+				}
 			}
 			d.pop()
 		case "value":
@@ -14274,6 +15511,9 @@ func (d *decoder) decodeExperimentTag(n *yaml.Node, dst *ml.ExperimentTag, m *Ex
 			d.duplicate(k, &m.F[fExperimentTag_Value])
 			if x, ok := d.str(v, &m.F[fExperimentTag_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		default:
@@ -14343,6 +15583,9 @@ func (d *decoder) decodeFeatureFunction(n *yaml.Node, dst *ml.FeatureFunction, m
 			d.duplicate(k, &m.F[fFeatureFunction_Output])
 			if x, ok := d.str(v, &m.F[fFeatureFunction_Output]); ok {
 				dst.Output = string(x)
+				if dst.Output == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Output")
+				}
 			}
 			d.pop()
 		case "udf":
@@ -14610,6 +15853,9 @@ func (d *decoder) decodeFirstDistinctFunction(n *yaml.Node, dst *ml.FirstDistinc
 			d.duplicate(k, &m.F[fFirstDistinctFunction_IgnoreNulls])
 			if x, ok := d.boolean(v, &m.F[fFirstDistinctFunction_IgnoreNulls]); ok {
 				dst.IgnoreNulls = bool(x)
+				if dst.IgnoreNulls == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IgnoreNulls")
+				}
 			}
 			d.pop()
 		case "input":
@@ -14642,6 +15888,9 @@ func (d *decoder) decodeFirstFunction(n *yaml.Node, dst *ml.FirstFunction, m *Fi
 			d.duplicate(k, &m.F[fFirstFunction_IgnoreNulls])
 			if x, ok := d.boolean(v, &m.F[fFirstFunction_IgnoreNulls]); ok {
 				dst.IgnoreNulls = bool(x)
+				if dst.IgnoreNulls == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IgnoreNulls")
+				}
 			}
 			d.pop()
 		case "input":
@@ -14667,6 +15916,9 @@ func (d *decoder) decodeFirstNFunction(n *yaml.Node, dst *ml.FirstNFunction, m *
 			d.duplicate(k, &m.F[fFirstNFunction_IgnoreNulls])
 			if x, ok := d.boolean(v, &m.F[fFirstNFunction_IgnoreNulls]); ok {
 				dst.IgnoreNulls = bool(x)
+				if dst.IgnoreNulls == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IgnoreNulls")
+				}
 			}
 			d.pop()
 		case "input":
@@ -14852,6 +16104,9 @@ func (d *decoder) decodeIcebergTableSource(n *yaml.Node, dst *ml.IcebergTableSou
 			d.duplicate(k, &m.F[fIcebergTableSource_DataframeSchema])
 			if x, ok := d.str(v, &m.F[fIcebergTableSource_DataframeSchema]); ok {
 				dst.DataframeSchema = string(x)
+				if dst.DataframeSchema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DataframeSchema")
+				}
 			}
 			d.pop()
 		case "date_partition":
@@ -14870,6 +16125,9 @@ func (d *decoder) decodeIcebergTableSource(n *yaml.Node, dst *ml.IcebergTableSou
 			d.duplicate(k, &m.F[fIcebergTableSource_FilterCondition])
 			if x, ok := d.str(v, &m.F[fIcebergTableSource_FilterCondition]); ok {
 				dst.FilterCondition = string(x)
+				if dst.FilterCondition == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "FilterCondition")
+				}
 			}
 			d.pop()
 		case "full_name":
@@ -14884,6 +16142,9 @@ func (d *decoder) decodeIcebergTableSource(n *yaml.Node, dst *ml.IcebergTableSou
 			d.duplicate(k, &m.F[fIcebergTableSource_TransformationSql])
 			if x, ok := d.str(v, &m.F[fIcebergTableSource_TransformationSql]); ok {
 				dst.TransformationSql = string(x)
+				if dst.TransformationSql == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TransformationSql")
+				}
 			}
 			d.pop()
 		default:
@@ -14949,6 +16210,9 @@ func (d *decoder) decodeJobContext(n *yaml.Node, dst *ml.JobContext, m *JobConte
 			d.duplicate(k, &m.F[fJobContext_JobId])
 			if x, ok := d.integer(v, &m.F[fJobContext_JobId]); ok {
 				dst.JobId = int64(x)
+				if dst.JobId == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "JobId")
+				}
 			}
 			d.pop()
 		case "job_run_id":
@@ -14956,6 +16220,9 @@ func (d *decoder) decodeJobContext(n *yaml.Node, dst *ml.JobContext, m *JobConte
 			d.duplicate(k, &m.F[fJobContext_JobRunId])
 			if x, ok := d.integer(v, &m.F[fJobContext_JobRunId]); ok {
 				dst.JobRunId = int64(x)
+				if dst.JobRunId == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "JobRunId")
+				}
 			}
 			d.pop()
 		default:
@@ -14996,6 +16263,9 @@ func (d *decoder) decodeKafkaSource(n *yaml.Node, dst *ml.KafkaSource, m *KafkaS
 			d.duplicate(k, &m.F[fKafkaSource_FilterCondition])
 			if x, ok := d.str(v, &m.F[fKafkaSource_FilterCondition]); ok {
 				dst.FilterCondition = string(x)
+				if dst.FilterCondition == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "FilterCondition")
+				}
 			}
 			d.pop()
 		case "name":
@@ -15032,6 +16302,9 @@ func (d *decoder) decodeLastDistinctFunction(n *yaml.Node, dst *ml.LastDistinctF
 			d.duplicate(k, &m.F[fLastDistinctFunction_IgnoreNulls])
 			if x, ok := d.boolean(v, &m.F[fLastDistinctFunction_IgnoreNulls]); ok {
 				dst.IgnoreNulls = bool(x)
+				if dst.IgnoreNulls == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IgnoreNulls")
+				}
 			}
 			d.pop()
 		case "input":
@@ -15064,6 +16337,9 @@ func (d *decoder) decodeLastFunction(n *yaml.Node, dst *ml.LastFunction, m *Last
 			d.duplicate(k, &m.F[fLastFunction_IgnoreNulls])
 			if x, ok := d.boolean(v, &m.F[fLastFunction_IgnoreNulls]); ok {
 				dst.IgnoreNulls = bool(x)
+				if dst.IgnoreNulls == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IgnoreNulls")
+				}
 			}
 			d.pop()
 		case "input":
@@ -15089,6 +16365,9 @@ func (d *decoder) decodeLastNFunction(n *yaml.Node, dst *ml.LastNFunction, m *La
 			d.duplicate(k, &m.F[fLastNFunction_IgnoreNulls])
 			if x, ok := d.boolean(v, &m.F[fLastNFunction_IgnoreNulls]); ok {
 				dst.IgnoreNulls = bool(x)
+				if dst.IgnoreNulls == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IgnoreNulls")
+				}
 			}
 			d.pop()
 		case "input":
@@ -15132,6 +16411,9 @@ func (d *decoder) decodeLineageContext(n *yaml.Node, dst *ml.LineageContext, m *
 			d.duplicate(k, &m.F[fLineageContext_NotebookId])
 			if x, ok := d.integer(v, &m.F[fLineageContext_NotebookId]); ok {
 				dst.NotebookId = int64(x)
+				if dst.NotebookId == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "NotebookId")
+				}
 			}
 			d.pop()
 		default:
@@ -15326,6 +16608,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_BudgetPolicyId])
 			if x, ok := d.str(v, &m.F[fMaterializedFeature_BudgetPolicyId]); ok {
 				dst.BudgetPolicyId = string(x)
+				if dst.BudgetPolicyId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BudgetPolicyId")
+				}
 			}
 			d.pop()
 		case "cron_schedule":
@@ -15333,6 +16618,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_CronSchedule])
 			if x, ok := d.str(v, &m.F[fMaterializedFeature_CronSchedule]); ok {
 				dst.CronSchedule = string(x)
+				if dst.CronSchedule == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CronSchedule")
+				}
 			}
 			d.pop()
 		case "cron_schedule_trigger":
@@ -15369,6 +16657,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_IsOnline])
 			if x, ok := d.boolean(v, &m.F[fMaterializedFeature_IsOnline]); ok {
 				dst.IsOnline = bool(x)
+				if dst.IsOnline == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IsOnline")
+				}
 			}
 			d.pop()
 		case "job_id":
@@ -15376,6 +16667,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_JobId])
 			if x, ok := d.integer(v, &m.F[fMaterializedFeature_JobId]); ok {
 				dst.JobId = int64(x)
+				if dst.JobId == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "JobId")
+				}
 			}
 			d.pop()
 		case "last_materialization_time":
@@ -15383,6 +16677,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_LastMaterializationTime])
 			if x, ok := d.str(v, &m.F[fMaterializedFeature_LastMaterializationTime]); ok {
 				dst.LastMaterializationTime = string(x)
+				if dst.LastMaterializationTime == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "LastMaterializationTime")
+				}
 			}
 			d.pop()
 		case "latest_backfill_operation":
@@ -15390,6 +16687,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_LatestBackfillOperation])
 			if x, ok := d.str(v, &m.F[fMaterializedFeature_LatestBackfillOperation]); ok {
 				dst.LatestBackfillOperation = string(x)
+				if dst.LatestBackfillOperation == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "LatestBackfillOperation")
+				}
 			}
 			d.pop()
 		case "materialization_set_id":
@@ -15397,6 +16697,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_MaterializationSetId])
 			if x, ok := d.str(v, &m.F[fMaterializedFeature_MaterializationSetId]); ok {
 				dst.MaterializationSetId = string(x)
+				if dst.MaterializationSetId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MaterializationSetId")
+				}
 			}
 			d.pop()
 		case "materialized_feature_id":
@@ -15404,6 +16707,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_MaterializedFeatureId])
 			if x, ok := d.str(v, &m.F[fMaterializedFeature_MaterializedFeatureId]); ok {
 				dst.MaterializedFeatureId = string(x)
+				if dst.MaterializedFeatureId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MaterializedFeatureId")
+				}
 			}
 			d.pop()
 		case "notifications":
@@ -15455,6 +16761,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_PipelineId])
 			if x, ok := d.str(v, &m.F[fMaterializedFeature_PipelineId]); ok {
 				dst.PipelineId = string(x)
+				if dst.PipelineId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PipelineId")
+				}
 			}
 			d.pop()
 		case "pipeline_schedule_state":
@@ -15462,6 +16771,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_PipelineScheduleState])
 			if x, ok := d.str(v, &m.F[fMaterializedFeature_PipelineScheduleState]); ok {
 				dst.PipelineScheduleState = ml.MaterializedFeaturePipelineScheduleState(x)
+				if dst.PipelineScheduleState == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PipelineScheduleState")
+				}
 			}
 			d.pop()
 		case "streaming_mode":
@@ -15480,6 +16792,9 @@ func (d *decoder) decodeMaterializedFeature(n *yaml.Node, dst *ml.MaterializedFe
 			d.duplicate(k, &m.F[fMaterializedFeature_TableName])
 			if x, ok := d.str(v, &m.F[fMaterializedFeature_TableName]); ok {
 				dst.TableName = string(x)
+				if dst.TableName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TableName")
+				}
 			}
 			d.pop()
 		case "table_trigger":
@@ -15532,6 +16847,9 @@ func (d *decoder) decodeMaterializedFeatureOperations(n *yaml.Node, dst *ml.Mate
 			d.duplicate(k, &m.F[fMaterializedFeatureOperations_LatestEntityPurgeOperation])
 			if x, ok := d.str(v, &m.F[fMaterializedFeatureOperations_LatestEntityPurgeOperation]); ok {
 				dst.LatestEntityPurgeOperation = string(x)
+				if dst.LatestEntityPurgeOperation == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "LatestEntityPurgeOperation")
+				}
 			}
 			d.pop()
 		default:
@@ -15586,6 +16904,9 @@ func (d *decoder) decodeModelTag(n *yaml.Node, dst *ml.ModelTag, m *ModelTagMeta
 			d.duplicate(k, &m.F[fModelTag_Key])
 			if x, ok := d.str(v, &m.F[fModelTag_Key]); ok {
 				dst.Key = string(x)
+				if dst.Key == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Key")
+				}
 			}
 			d.pop()
 		case "value":
@@ -15593,6 +16914,9 @@ func (d *decoder) decodeModelTag(n *yaml.Node, dst *ml.ModelTag, m *ModelTagMeta
 			d.duplicate(k, &m.F[fModelTag_Value])
 			if x, ok := d.str(v, &m.F[fModelTag_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		default:
@@ -15693,6 +17017,9 @@ func (d *decoder) decodeOnlineStoreConfigServingOptimizations(n *yaml.Node, dst 
 			d.duplicate(k, &m.F[fOnlineStoreConfigServingOptimizations_SecondaryKeyIndex])
 			if x, ok := d.boolean(v, &m.F[fOnlineStoreConfigServingOptimizations_SecondaryKeyIndex]); ok {
 				dst.SecondaryKeyIndex = bool(x)
+				if dst.SecondaryKeyIndex == false {
+					rt.AddForceSend(&dst.ForceSendFields, "SecondaryKeyIndex")
+				}
 			}
 			d.pop()
 		default:
@@ -15755,6 +17082,9 @@ func (d *decoder) decodeRequestSource(n *yaml.Node, dst *ml.RequestSource, m *Re
 			d.duplicate(k, &m.F[fRequestSource_DataframeSchema])
 			if x, ok := d.str(v, &m.F[fRequestSource_DataframeSchema]); ok {
 				dst.DataframeSchema = string(x)
+				if dst.DataframeSchema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DataframeSchema")
+				}
 			}
 			d.pop()
 		case "flat_schema":
@@ -15861,6 +17191,9 @@ func (d *decoder) decodeSawtoothWindow(n *yaml.Node, dst *ml.SawtoothWindow, m *
 			d.duplicate(k, &m.F[fSawtoothWindow_StepPolicy])
 			if x, ok := d.str(v, &m.F[fSawtoothWindow_StepPolicy]); ok {
 				dst.StepPolicy = ml.SawtoothWindowStepPolicy(x)
+				if dst.StepPolicy == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StepPolicy")
+				}
 			}
 			d.pop()
 		case "window_duration":
@@ -15890,6 +17223,9 @@ func (d *decoder) decodeSdpSource(n *yaml.Node, dst *ml.SdpSource, m *SdpSourceM
 			d.duplicate(k, &m.F[fSdpSource_DataframeSchema])
 			if x, ok := d.str(v, &m.F[fSdpSource_DataframeSchema]); ok {
 				dst.DataframeSchema = string(x)
+				if dst.DataframeSchema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DataframeSchema")
+				}
 			}
 			d.pop()
 		case "date_partition":
@@ -15908,6 +17244,9 @@ func (d *decoder) decodeSdpSource(n *yaml.Node, dst *ml.SdpSource, m *SdpSourceM
 			d.duplicate(k, &m.F[fSdpSource_FilterCondition])
 			if x, ok := d.str(v, &m.F[fSdpSource_FilterCondition]); ok {
 				dst.FilterCondition = string(x)
+				if dst.FilterCondition == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "FilterCondition")
+				}
 			}
 			d.pop()
 		case "input_tables":
@@ -15923,6 +17262,9 @@ func (d *decoder) decodeSdpSource(n *yaml.Node, dst *ml.SdpSource, m *SdpSourceM
 			d.duplicate(k, &m.F[fSdpSource_OutputTable])
 			if x, ok := d.str(v, &m.F[fSdpSource_OutputTable]); ok {
 				dst.OutputTable = string(x)
+				if dst.OutputTable == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "OutputTable")
+				}
 			}
 			d.pop()
 		case "pipeline_id":
@@ -15930,6 +17272,9 @@ func (d *decoder) decodeSdpSource(n *yaml.Node, dst *ml.SdpSource, m *SdpSourceM
 			d.duplicate(k, &m.F[fSdpSource_PipelineId])
 			if x, ok := d.str(v, &m.F[fSdpSource_PipelineId]); ok {
 				dst.PipelineId = string(x)
+				if dst.PipelineId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PipelineId")
+				}
 			}
 			d.pop()
 		case "pipeline_state":
@@ -15937,6 +17282,9 @@ func (d *decoder) decodeSdpSource(n *yaml.Node, dst *ml.SdpSource, m *SdpSourceM
 			d.duplicate(k, &m.F[fSdpSource_PipelineState])
 			if x, ok := d.str(v, &m.F[fSdpSource_PipelineState]); ok {
 				dst.PipelineState = ml.SdpSourceState(x)
+				if dst.PipelineState == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PipelineState")
+				}
 			}
 			d.pop()
 		case "transformation_sql":
@@ -15944,6 +17292,9 @@ func (d *decoder) decodeSdpSource(n *yaml.Node, dst *ml.SdpSource, m *SdpSourceM
 			d.duplicate(k, &m.F[fSdpSource_TransformationSql])
 			if x, ok := d.str(v, &m.F[fSdpSource_TransformationSql]); ok {
 				dst.TransformationSql = string(x)
+				if dst.TransformationSql == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TransformationSql")
+				}
 			}
 			d.pop()
 		default:
@@ -16025,6 +17376,9 @@ func (d *decoder) decodeSlidingWindow(n *yaml.Node, dst *ml.SlidingWindow, m *Sl
 			d.duplicate(k, &m.F[fSlidingWindow_WindowDuration])
 			if x, ok := d.str(v, &m.F[fSlidingWindow_WindowDuration]); ok {
 				dst.WindowDuration = string(x)
+				if dst.WindowDuration == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WindowDuration")
+				}
 			}
 			d.pop()
 		default:
@@ -16101,6 +17455,9 @@ func (d *decoder) decodeStreamSource(n *yaml.Node, dst *ml.StreamSource, m *Stre
 			d.duplicate(k, &m.F[fStreamSource_DataframeSchema])
 			if x, ok := d.str(v, &m.F[fStreamSource_DataframeSchema]); ok {
 				dst.DataframeSchema = string(x)
+				if dst.DataframeSchema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DataframeSchema")
+				}
 			}
 			d.pop()
 		case "date_partition":
@@ -16119,6 +17476,9 @@ func (d *decoder) decodeStreamSource(n *yaml.Node, dst *ml.StreamSource, m *Stre
 			d.duplicate(k, &m.F[fStreamSource_FilterCondition])
 			if x, ok := d.str(v, &m.F[fStreamSource_FilterCondition]); ok {
 				dst.FilterCondition = string(x)
+				if dst.FilterCondition == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "FilterCondition")
+				}
 			}
 			d.pop()
 		case "full_name":
@@ -16133,6 +17493,9 @@ func (d *decoder) decodeStreamSource(n *yaml.Node, dst *ml.StreamSource, m *Stre
 			d.duplicate(k, &m.F[fStreamSource_TransformationSql])
 			if x, ok := d.str(v, &m.F[fStreamSource_TransformationSql]); ok {
 				dst.TransformationSql = string(x)
+				if dst.TransformationSql == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TransformationSql")
+				}
 			}
 			d.pop()
 		default:
@@ -16151,6 +17514,9 @@ func (d *decoder) decodeStreamingMode(n *yaml.Node, dst *ml.StreamingMode, m *St
 			d.duplicate(k, &m.F[fStreamingMode_FreshnessTarget])
 			if x, ok := d.str(v, &m.F[fStreamingMode_FreshnessTarget]); ok {
 				dst.FreshnessTarget = string(x)
+				if dst.FreshnessTarget == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "FreshnessTarget")
+				}
 			}
 			d.pop()
 		case "max_rows_per_second":
@@ -16158,6 +17524,9 @@ func (d *decoder) decodeStreamingMode(n *yaml.Node, dst *ml.StreamingMode, m *St
 			d.duplicate(k, &m.F[fStreamingMode_MaxRowsPerSecond])
 			if x, ok := d.integer(v, &m.F[fStreamingMode_MaxRowsPerSecond]); ok {
 				dst.MaxRowsPerSecond = int(x)
+				if dst.MaxRowsPerSecond == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MaxRowsPerSecond")
+				}
 			}
 			d.pop()
 		case "mode":
@@ -16165,6 +17534,9 @@ func (d *decoder) decodeStreamingMode(n *yaml.Node, dst *ml.StreamingMode, m *St
 			d.duplicate(k, &m.F[fStreamingMode_Mode])
 			if x, ok := d.str(v, &m.F[fStreamingMode_Mode]); ok {
 				dst.Mode = ml.StreamingModeStreamingModeType(x)
+				if dst.Mode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Mode")
+				}
 			}
 			d.pop()
 		case "shuffle_partitions":
@@ -16172,6 +17544,9 @@ func (d *decoder) decodeStreamingMode(n *yaml.Node, dst *ml.StreamingMode, m *St
 			d.duplicate(k, &m.F[fStreamingMode_ShufflePartitions])
 			if x, ok := d.integer(v, &m.F[fStreamingMode_ShufflePartitions]); ok {
 				dst.ShufflePartitions = int(x)
+				if dst.ShufflePartitions == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "ShufflePartitions")
+				}
 			}
 			d.pop()
 		default:
@@ -16208,6 +17583,9 @@ func (d *decoder) decodeTableTrigger(n *yaml.Node, dst *ml.TableTrigger, m *Tabl
 			d.duplicate(k, &m.F[fTableTrigger_Condition])
 			if x, ok := d.str(v, &m.F[fTableTrigger_Condition]); ok {
 				dst.Condition = ml.TableTriggerTableTriggerCondition(x)
+				if dst.Condition == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Condition")
+				}
 			}
 			d.pop()
 		case "min_time_between_triggers":
@@ -16226,6 +17604,9 @@ func (d *decoder) decodeTableTrigger(n *yaml.Node, dst *ml.TableTrigger, m *Tabl
 			d.duplicate(k, &m.F[fTableTrigger_Paused])
 			if x, ok := d.boolean(v, &m.F[fTableTrigger_Paused]); ok {
 				dst.Paused = bool(x)
+				if dst.Paused == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Paused")
+				}
 			}
 			d.pop()
 		case "wait_after_last_change":
@@ -16397,6 +17778,9 @@ func (d *decoder) decodeUcTraceLocation(n *yaml.Node, dst *ml.UcTraceLocation, m
 			d.duplicate(k, &m.F[fUcTraceLocation_EffectiveTablePrefix])
 			if x, ok := d.str(v, &m.F[fUcTraceLocation_EffectiveTablePrefix]); ok {
 				dst.EffectiveTablePrefix = string(x)
+				if dst.EffectiveTablePrefix == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EffectiveTablePrefix")
+				}
 			}
 			d.pop()
 		case "schema":
@@ -16411,6 +17795,9 @@ func (d *decoder) decodeUcTraceLocation(n *yaml.Node, dst *ml.UcTraceLocation, m
 			d.duplicate(k, &m.F[fUcTraceLocation_TablePrefix])
 			if x, ok := d.str(v, &m.F[fUcTraceLocation_TablePrefix]); ok {
 				dst.TablePrefix = string(x)
+				if dst.TablePrefix == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TablePrefix")
+				}
 			}
 			d.pop()
 		default:
@@ -16632,6 +18019,9 @@ func (d *decoder) decodeAutoFullRefreshPolicy(n *yaml.Node, dst *pipelines.AutoF
 			d.duplicate(k, &m.F[fAutoFullRefreshPolicy_MinIntervalHours])
 			if x, ok := d.integer(v, &m.F[fAutoFullRefreshPolicy_MinIntervalHours]); ok {
 				dst.MinIntervalHours = int(x)
+				if dst.MinIntervalHours == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinIntervalHours")
+				}
 			}
 			d.pop()
 		default:
@@ -16650,6 +18040,9 @@ func (d *decoder) decodeAvroTransformerOptions(n *yaml.Node, dst *pipelines.Avro
 			d.duplicate(k, &m.F[fAvroTransformerOptions_ParseMode])
 			if x, ok := d.str(v, &m.F[fAvroTransformerOptions_ParseMode]); ok {
 				dst.ParseMode = pipelines.ParseMode(x)
+				if dst.ParseMode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ParseMode")
+				}
 			}
 			d.pop()
 		case "schema":
@@ -16657,6 +18050,9 @@ func (d *decoder) decodeAvroTransformerOptions(n *yaml.Node, dst *pipelines.Avro
 			d.duplicate(k, &m.F[fAvroTransformerOptions_Schema])
 			if x, ok := d.str(v, &m.F[fAvroTransformerOptions_Schema]); ok {
 				dst.Schema = string(x)
+				if dst.Schema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Schema")
+				}
 			}
 			d.pop()
 		case "schema_file_path":
@@ -16664,6 +18060,9 @@ func (d *decoder) decodeAvroTransformerOptions(n *yaml.Node, dst *pipelines.Avro
 			d.duplicate(k, &m.F[fAvroTransformerOptions_SchemaFilePath])
 			if x, ok := d.str(v, &m.F[fAvroTransformerOptions_SchemaFilePath]); ok {
 				dst.SchemaFilePath = string(x)
+				if dst.SchemaFilePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchemaFilePath")
+				}
 			}
 			d.pop()
 		case "schema_registry":
@@ -16712,6 +18111,9 @@ func (d *decoder) decodeConfluentSchemaRegistryOptions(n *yaml.Node, dst *pipeli
 			d.duplicate(k, &m.F[fConfluentSchemaRegistryOptions_Subject])
 			if x, ok := d.str(v, &m.F[fConfluentSchemaRegistryOptions_Subject]); ok {
 				dst.Subject = string(x)
+				if dst.Subject == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Subject")
+				}
 			}
 			d.pop()
 		default:
@@ -16730,6 +18132,9 @@ func (d *decoder) decodeConnectionParameters(n *yaml.Node, dst *pipelines.Connec
 			d.duplicate(k, &m.F[fConnectionParameters_SourceCatalog])
 			if x, ok := d.str(v, &m.F[fConnectionParameters_SourceCatalog]); ok {
 				dst.SourceCatalog = string(x)
+				if dst.SourceCatalog == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceCatalog")
+				}
 			}
 			d.pop()
 		default:
@@ -16957,6 +18362,9 @@ func (d *decoder) decodeCronTrigger(n *yaml.Node, dst *pipelines.CronTrigger, m 
 			d.duplicate(k, &m.F[fCronTrigger_QuartzCronSchedule])
 			if x, ok := d.str(v, &m.F[fCronTrigger_QuartzCronSchedule]); ok {
 				dst.QuartzCronSchedule = string(x)
+				if dst.QuartzCronSchedule == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "QuartzCronSchedule")
+				}
 			}
 			d.pop()
 		case "timezone_id":
@@ -16964,6 +18372,9 @@ func (d *decoder) decodeCronTrigger(n *yaml.Node, dst *pipelines.CronTrigger, m 
 			d.duplicate(k, &m.F[fCronTrigger_TimezoneId])
 			if x, ok := d.str(v, &m.F[fCronTrigger_TimezoneId]); ok {
 				dst.TimezoneId = string(x)
+				if dst.TimezoneId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TimezoneId")
+				}
 			}
 			d.pop()
 		default:
@@ -16996,6 +18407,9 @@ func (d *decoder) decodeDataStagingOptions(n *yaml.Node, dst *pipelines.DataStag
 			d.duplicate(k, &m.F[fDataStagingOptions_VolumeName])
 			if x, ok := d.str(v, &m.F[fDataStagingOptions_VolumeName]); ok {
 				dst.VolumeName = string(x)
+				if dst.VolumeName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "VolumeName")
+				}
 			}
 			d.pop()
 		default:
@@ -17014,6 +18428,9 @@ func (d *decoder) decodeEventLogSpec(n *yaml.Node, dst *pipelines.EventLogSpec, 
 			d.duplicate(k, &m.F[fEventLogSpec_Catalog])
 			if x, ok := d.str(v, &m.F[fEventLogSpec_Catalog]); ok {
 				dst.Catalog = string(x)
+				if dst.Catalog == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Catalog")
+				}
 			}
 			d.pop()
 		case "name":
@@ -17021,6 +18438,9 @@ func (d *decoder) decodeEventLogSpec(n *yaml.Node, dst *pipelines.EventLogSpec, 
 			d.duplicate(k, &m.F[fEventLogSpec_Name])
 			if x, ok := d.str(v, &m.F[fEventLogSpec_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "schema":
@@ -17028,6 +18448,9 @@ func (d *decoder) decodeEventLogSpec(n *yaml.Node, dst *pipelines.EventLogSpec, 
 			d.duplicate(k, &m.F[fEventLogSpec_Schema])
 			if x, ok := d.str(v, &m.F[fEventLogSpec_Schema]); ok {
 				dst.Schema = string(x)
+				if dst.Schema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Schema")
+				}
 			}
 			d.pop()
 		default:
@@ -17046,6 +18469,9 @@ func (d *decoder) decodeFileFilter(n *yaml.Node, dst *pipelines.FileFilter, m *F
 			d.duplicate(k, &m.F[fFileFilter_ModifiedAfter])
 			if x, ok := d.str(v, &m.F[fFileFilter_ModifiedAfter]); ok {
 				dst.ModifiedAfter = string(x)
+				if dst.ModifiedAfter == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ModifiedAfter")
+				}
 			}
 			d.pop()
 		case "modified_before":
@@ -17053,6 +18479,9 @@ func (d *decoder) decodeFileFilter(n *yaml.Node, dst *pipelines.FileFilter, m *F
 			d.duplicate(k, &m.F[fFileFilter_ModifiedBefore])
 			if x, ok := d.str(v, &m.F[fFileFilter_ModifiedBefore]); ok {
 				dst.ModifiedBefore = string(x)
+				if dst.ModifiedBefore == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ModifiedBefore")
+				}
 			}
 			d.pop()
 		case "path_filter":
@@ -17060,6 +18489,9 @@ func (d *decoder) decodeFileFilter(n *yaml.Node, dst *pipelines.FileFilter, m *F
 			d.duplicate(k, &m.F[fFileFilter_PathFilter])
 			if x, ok := d.str(v, &m.F[fFileFilter_PathFilter]); ok {
 				dst.PathFilter = string(x)
+				if dst.PathFilter == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PathFilter")
+				}
 			}
 			d.pop()
 		default:
@@ -17078,6 +18510,9 @@ func (d *decoder) decodeFileIngestionOptions(n *yaml.Node, dst *pipelines.FileIn
 			d.duplicate(k, &m.F[fFileIngestionOptions_CorruptRecordColumn])
 			if x, ok := d.str(v, &m.F[fFileIngestionOptions_CorruptRecordColumn]); ok {
 				dst.CorruptRecordColumn = string(x)
+				if dst.CorruptRecordColumn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CorruptRecordColumn")
+				}
 			}
 			d.pop()
 		case "file_filters":
@@ -17107,6 +18542,9 @@ func (d *decoder) decodeFileIngestionOptions(n *yaml.Node, dst *pipelines.FileIn
 			d.duplicate(k, &m.F[fFileIngestionOptions_Format])
 			if x, ok := d.str(v, &m.F[fFileIngestionOptions_Format]); ok {
 				dst.Format = pipelines.FileIngestionOptionsFileFormat(x)
+				if dst.Format == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Format")
+				}
 			}
 			d.pop()
 		case "format_options":
@@ -17137,6 +18575,9 @@ func (d *decoder) decodeFileIngestionOptions(n *yaml.Node, dst *pipelines.FileIn
 			d.duplicate(k, &m.F[fFileIngestionOptions_IgnoreCorruptFiles])
 			if x, ok := d.boolean(v, &m.F[fFileIngestionOptions_IgnoreCorruptFiles]); ok {
 				dst.IgnoreCorruptFiles = bool(x)
+				if dst.IgnoreCorruptFiles == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IgnoreCorruptFiles")
+				}
 			}
 			d.pop()
 		case "infer_column_types":
@@ -17144,6 +18585,9 @@ func (d *decoder) decodeFileIngestionOptions(n *yaml.Node, dst *pipelines.FileIn
 			d.duplicate(k, &m.F[fFileIngestionOptions_InferColumnTypes])
 			if x, ok := d.boolean(v, &m.F[fFileIngestionOptions_InferColumnTypes]); ok {
 				dst.InferColumnTypes = bool(x)
+				if dst.InferColumnTypes == false {
+					rt.AddForceSend(&dst.ForceSendFields, "InferColumnTypes")
+				}
 			}
 			d.pop()
 		case "reader_case_sensitive":
@@ -17151,6 +18595,9 @@ func (d *decoder) decodeFileIngestionOptions(n *yaml.Node, dst *pipelines.FileIn
 			d.duplicate(k, &m.F[fFileIngestionOptions_ReaderCaseSensitive])
 			if x, ok := d.boolean(v, &m.F[fFileIngestionOptions_ReaderCaseSensitive]); ok {
 				dst.ReaderCaseSensitive = bool(x)
+				if dst.ReaderCaseSensitive == false {
+					rt.AddForceSend(&dst.ForceSendFields, "ReaderCaseSensitive")
+				}
 			}
 			d.pop()
 		case "rescued_data_column":
@@ -17158,6 +18605,9 @@ func (d *decoder) decodeFileIngestionOptions(n *yaml.Node, dst *pipelines.FileIn
 			d.duplicate(k, &m.F[fFileIngestionOptions_RescuedDataColumn])
 			if x, ok := d.str(v, &m.F[fFileIngestionOptions_RescuedDataColumn]); ok {
 				dst.RescuedDataColumn = string(x)
+				if dst.RescuedDataColumn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "RescuedDataColumn")
+				}
 			}
 			d.pop()
 		case "schema_evolution_mode":
@@ -17165,6 +18615,9 @@ func (d *decoder) decodeFileIngestionOptions(n *yaml.Node, dst *pipelines.FileIn
 			d.duplicate(k, &m.F[fFileIngestionOptions_SchemaEvolutionMode])
 			if x, ok := d.str(v, &m.F[fFileIngestionOptions_SchemaEvolutionMode]); ok {
 				dst.SchemaEvolutionMode = pipelines.FileIngestionOptionsSchemaEvolutionMode(x)
+				if dst.SchemaEvolutionMode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchemaEvolutionMode")
+				}
 			}
 			d.pop()
 		case "schema_hints":
@@ -17172,6 +18625,9 @@ func (d *decoder) decodeFileIngestionOptions(n *yaml.Node, dst *pipelines.FileIn
 			d.duplicate(k, &m.F[fFileIngestionOptions_SchemaHints])
 			if x, ok := d.str(v, &m.F[fFileIngestionOptions_SchemaHints]); ok {
 				dst.SchemaHints = string(x)
+				if dst.SchemaHints == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchemaHints")
+				}
 			}
 			d.pop()
 		case "single_variant_column":
@@ -17179,6 +18635,9 @@ func (d *decoder) decodeFileIngestionOptions(n *yaml.Node, dst *pipelines.FileIn
 			d.duplicate(k, &m.F[fFileIngestionOptions_SingleVariantColumn])
 			if x, ok := d.str(v, &m.F[fFileIngestionOptions_SingleVariantColumn]); ok {
 				dst.SingleVariantColumn = string(x)
+				if dst.SingleVariantColumn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SingleVariantColumn")
+				}
 			}
 			d.pop()
 		default:
@@ -17197,6 +18656,9 @@ func (d *decoder) decodeFileLibrary(n *yaml.Node, dst *pipelines.FileLibrary, m 
 			d.duplicate(k, &m.F[fFileLibrary_Path])
 			if x, ok := d.str(v, &m.F[fFileLibrary_Path]); ok {
 				dst.Path = string(x)
+				if dst.Path == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Path")
+				}
 			}
 			d.pop()
 		default:
@@ -17242,6 +18704,9 @@ func (d *decoder) decodeGoogleAdsConfig(n *yaml.Node, dst *pipelines.GoogleAdsCo
 			d.duplicate(k, &m.F[fGoogleAdsConfig_ManagerAccountId])
 			if x, ok := d.str(v, &m.F[fGoogleAdsConfig_ManagerAccountId]); ok {
 				dst.ManagerAccountId = string(x)
+				if dst.ManagerAccountId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ManagerAccountId")
+				}
 			}
 			d.pop()
 		default:
@@ -17313,6 +18778,9 @@ func (d *decoder) decodeGoogleAdsOptions(n *yaml.Node, dst *pipelines.GoogleAdsO
 			d.duplicate(k, &m.F[fGoogleAdsOptions_LookbackWindowDays])
 			if x, ok := d.integer(v, &m.F[fGoogleAdsOptions_LookbackWindowDays]); ok {
 				dst.LookbackWindowDays = int(x)
+				if dst.LookbackWindowDays == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "LookbackWindowDays")
+				}
 			}
 			d.pop()
 		case "manager_account_id":
@@ -17327,6 +18795,9 @@ func (d *decoder) decodeGoogleAdsOptions(n *yaml.Node, dst *pipelines.GoogleAdsO
 			d.duplicate(k, &m.F[fGoogleAdsOptions_SyncStartDate])
 			if x, ok := d.str(v, &m.F[fGoogleAdsOptions_SyncStartDate]); ok {
 				dst.SyncStartDate = string(x)
+				if dst.SyncStartDate == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SyncStartDate")
+				}
 			}
 			d.pop()
 		default:
@@ -17345,6 +18816,9 @@ func (d *decoder) decodeGoogleDriveOptions(n *yaml.Node, dst *pipelines.GoogleDr
 			d.duplicate(k, &m.F[fGoogleDriveOptions_EntityType])
 			if x, ok := d.str(v, &m.F[fGoogleDriveOptions_EntityType]); ok {
 				dst.EntityType = pipelines.GoogleDriveOptionsGoogleDriveEntityType(x)
+				if dst.EntityType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EntityType")
+				}
 			}
 			d.pop()
 		case "file_ingestion_options":
@@ -17363,6 +18837,9 @@ func (d *decoder) decodeGoogleDriveOptions(n *yaml.Node, dst *pipelines.GoogleDr
 			d.duplicate(k, &m.F[fGoogleDriveOptions_Url])
 			if x, ok := d.str(v, &m.F[fGoogleDriveOptions_Url]); ok {
 				dst.Url = string(x)
+				if dst.Url == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Url")
+				}
 			}
 			d.pop()
 		default:
@@ -17425,6 +18902,9 @@ func (d *decoder) decodeIngestionGatewayPipelineDefinition(n *yaml.Node, dst *pi
 			d.duplicate(k, &m.F[fIngestionGatewayPipelineDefinition_ConnectionId])
 			if x, ok := d.str(v, &m.F[fIngestionGatewayPipelineDefinition_ConnectionId]); ok {
 				dst.ConnectionId = string(x)
+				if dst.ConnectionId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ConnectionId")
+				}
 			}
 			d.pop()
 		case "connection_name":
@@ -17457,6 +18937,9 @@ func (d *decoder) decodeIngestionGatewayPipelineDefinition(n *yaml.Node, dst *pi
 			d.duplicate(k, &m.F[fIngestionGatewayPipelineDefinition_GatewayStorageName])
 			if x, ok := d.str(v, &m.F[fIngestionGatewayPipelineDefinition_GatewayStorageName]); ok {
 				dst.GatewayStorageName = string(x)
+				if dst.GatewayStorageName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GatewayStorageName")
+				}
 			}
 			d.pop()
 		case "gateway_storage_schema":
@@ -17482,6 +18965,9 @@ func (d *decoder) decodeIngestionPipelineDefinition(n *yaml.Node, dst *pipelines
 			d.duplicate(k, &m.F[fIngestionPipelineDefinition_ConnectionName])
 			if x, ok := d.str(v, &m.F[fIngestionPipelineDefinition_ConnectionName]); ok {
 				dst.ConnectionName = string(x)
+				if dst.ConnectionName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ConnectionName")
+				}
 			}
 			d.pop()
 		case "connector_type":
@@ -17489,6 +18975,9 @@ func (d *decoder) decodeIngestionPipelineDefinition(n *yaml.Node, dst *pipelines
 			d.duplicate(k, &m.F[fIngestionPipelineDefinition_ConnectorType])
 			if x, ok := d.str(v, &m.F[fIngestionPipelineDefinition_ConnectorType]); ok {
 				dst.ConnectorType = pipelines.ConnectorType(x)
+				if dst.ConnectorType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ConnectorType")
+				}
 			}
 			d.pop()
 		case "data_staging_options":
@@ -17518,6 +19007,9 @@ func (d *decoder) decodeIngestionPipelineDefinition(n *yaml.Node, dst *pipelines
 			d.duplicate(k, &m.F[fIngestionPipelineDefinition_IngestFromUcForeignCatalog])
 			if x, ok := d.boolean(v, &m.F[fIngestionPipelineDefinition_IngestFromUcForeignCatalog]); ok {
 				dst.IngestFromUcForeignCatalog = bool(x)
+				if dst.IngestFromUcForeignCatalog == false {
+					rt.AddForceSend(&dst.ForceSendFields, "IngestFromUcForeignCatalog")
+				}
 			}
 			d.pop()
 		case "ingestion_gateway_id":
@@ -17525,6 +19017,9 @@ func (d *decoder) decodeIngestionPipelineDefinition(n *yaml.Node, dst *pipelines
 			d.duplicate(k, &m.F[fIngestionPipelineDefinition_IngestionGatewayId])
 			if x, ok := d.str(v, &m.F[fIngestionPipelineDefinition_IngestionGatewayId]); ok {
 				dst.IngestionGatewayId = string(x)
+				if dst.IngestionGatewayId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "IngestionGatewayId")
+				}
 			}
 			d.pop()
 		case "netsuite_jar_path":
@@ -17532,6 +19027,9 @@ func (d *decoder) decodeIngestionPipelineDefinition(n *yaml.Node, dst *pipelines
 			d.duplicate(k, &m.F[fIngestionPipelineDefinition_NetsuiteJarPath])
 			if x, ok := d.str(v, &m.F[fIngestionPipelineDefinition_NetsuiteJarPath]); ok {
 				dst.NetsuiteJarPath = string(x)
+				if dst.NetsuiteJarPath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "NetsuiteJarPath")
+				}
 			}
 			d.pop()
 		case "objects":
@@ -17583,6 +19081,9 @@ func (d *decoder) decodeIngestionPipelineDefinition(n *yaml.Node, dst *pipelines
 			d.duplicate(k, &m.F[fIngestionPipelineDefinition_SourceType])
 			if x, ok := d.str(v, &m.F[fIngestionPipelineDefinition_SourceType]); ok {
 				dst.SourceType = pipelines.IngestionSourceType(x)
+				if dst.SourceType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceType")
+				}
 			}
 			d.pop()
 		case "table_configuration":
@@ -17612,6 +19113,9 @@ func (d *decoder) decodeIngestionPipelineDefinitionFanoutOptions(n *yaml.Node, d
 			d.duplicate(k, &m.F[fIngestionPipelineDefinitionFanoutOptions_FanoutBy])
 			if x, ok := d.str(v, &m.F[fIngestionPipelineDefinitionFanoutOptions_FanoutBy]); ok {
 				dst.FanoutBy = string(x)
+				if dst.FanoutBy == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "FanoutBy")
+				}
 			}
 			d.pop()
 		case "transforms":
@@ -17660,6 +19164,9 @@ func (d *decoder) decodeIngestionPipelineDefinitionTableSpecificConfigQueryBased
 			d.duplicate(k, &m.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_DeletionCondition])
 			if x, ok := d.str(v, &m.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_DeletionCondition]); ok {
 				dst.DeletionCondition = string(x)
+				if dst.DeletionCondition == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DeletionCondition")
+				}
 			}
 			d.pop()
 		case "hard_deletion_sync_min_interval_in_seconds":
@@ -17667,6 +19174,9 @@ func (d *decoder) decodeIngestionPipelineDefinitionTableSpecificConfigQueryBased
 			d.duplicate(k, &m.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_HardDeletionSyncMinIntervalInSeconds])
 			if x, ok := d.integer(v, &m.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_HardDeletionSyncMinIntervalInSeconds]); ok {
 				dst.HardDeletionSyncMinIntervalInSeconds = int64(x)
+				if dst.HardDeletionSyncMinIntervalInSeconds == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "HardDeletionSyncMinIntervalInSeconds")
+				}
 			}
 			d.pop()
 		default:
@@ -17685,6 +19195,9 @@ func (d *decoder) decodeIngestionPipelineDefinitionWorkdayReportParameters(n *ya
 			d.duplicate(k, &m.F[fIngestionPipelineDefinitionWorkdayReportParameters_Incremental])
 			if x, ok := d.boolean(v, &m.F[fIngestionPipelineDefinitionWorkdayReportParameters_Incremental]); ok {
 				dst.Incremental = bool(x)
+				if dst.Incremental == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Incremental")
+				}
 			}
 			d.pop()
 		case "parameters":
@@ -17748,6 +19261,9 @@ func (d *decoder) decodeIngestionPipelineDefinitionWorkdayReportParametersQueryK
 			d.duplicate(k, &m.F[fIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue_Key])
 			if x, ok := d.str(v, &m.F[fIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue_Key]); ok {
 				dst.Key = string(x)
+				if dst.Key == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Key")
+				}
 			}
 			d.pop()
 		case "value":
@@ -17755,6 +19271,9 @@ func (d *decoder) decodeIngestionPipelineDefinitionWorkdayReportParametersQueryK
 			d.duplicate(k, &m.F[fIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue_Value])
 			if x, ok := d.str(v, &m.F[fIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		default:
@@ -17792,6 +19311,9 @@ func (d *decoder) decodeJsonTransformerOptions(n *yaml.Node, dst *pipelines.Json
 			d.duplicate(k, &m.F[fJsonTransformerOptions_AsVariant])
 			if x, ok := d.boolean(v, &m.F[fJsonTransformerOptions_AsVariant]); ok {
 				dst.AsVariant = bool(x)
+				if dst.AsVariant == false {
+					rt.AddForceSend(&dst.ForceSendFields, "AsVariant")
+				}
 			}
 			d.pop()
 		case "schema":
@@ -17799,6 +19321,9 @@ func (d *decoder) decodeJsonTransformerOptions(n *yaml.Node, dst *pipelines.Json
 			d.duplicate(k, &m.F[fJsonTransformerOptions_Schema])
 			if x, ok := d.str(v, &m.F[fJsonTransformerOptions_Schema]); ok {
 				dst.Schema = string(x)
+				if dst.Schema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Schema")
+				}
 			}
 			d.pop()
 		case "schema_evolution_mode":
@@ -17806,6 +19331,9 @@ func (d *decoder) decodeJsonTransformerOptions(n *yaml.Node, dst *pipelines.Json
 			d.duplicate(k, &m.F[fJsonTransformerOptions_SchemaEvolutionMode])
 			if x, ok := d.str(v, &m.F[fJsonTransformerOptions_SchemaEvolutionMode]); ok {
 				dst.SchemaEvolutionMode = pipelines.FileIngestionOptionsSchemaEvolutionMode(x)
+				if dst.SchemaEvolutionMode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchemaEvolutionMode")
+				}
 			}
 			d.pop()
 		case "schema_file_path":
@@ -17813,6 +19341,9 @@ func (d *decoder) decodeJsonTransformerOptions(n *yaml.Node, dst *pipelines.Json
 			d.duplicate(k, &m.F[fJsonTransformerOptions_SchemaFilePath])
 			if x, ok := d.str(v, &m.F[fJsonTransformerOptions_SchemaFilePath]); ok {
 				dst.SchemaFilePath = string(x)
+				if dst.SchemaFilePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchemaFilePath")
+				}
 			}
 			d.pop()
 		case "schema_hints":
@@ -17820,6 +19351,9 @@ func (d *decoder) decodeJsonTransformerOptions(n *yaml.Node, dst *pipelines.Json
 			d.duplicate(k, &m.F[fJsonTransformerOptions_SchemaHints])
 			if x, ok := d.str(v, &m.F[fJsonTransformerOptions_SchemaHints]); ok {
 				dst.SchemaHints = string(x)
+				if dst.SchemaHints == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchemaHints")
+				}
 			}
 			d.pop()
 		default:
@@ -17872,6 +19406,9 @@ func (d *decoder) decodeKafkaOptions(n *yaml.Node, dst *pipelines.KafkaOptions, 
 			d.duplicate(k, &m.F[fKafkaOptions_MaxOffsetsPerTrigger])
 			if x, ok := d.integer(v, &m.F[fKafkaOptions_MaxOffsetsPerTrigger]); ok {
 				dst.MaxOffsetsPerTrigger = int64(x)
+				if dst.MaxOffsetsPerTrigger == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MaxOffsetsPerTrigger")
+				}
 			}
 			d.pop()
 		case "starting_offset":
@@ -17879,6 +19416,9 @@ func (d *decoder) decodeKafkaOptions(n *yaml.Node, dst *pipelines.KafkaOptions, 
 			d.duplicate(k, &m.F[fKafkaOptions_StartingOffset])
 			if x, ok := d.str(v, &m.F[fKafkaOptions_StartingOffset]); ok {
 				dst.StartingOffset = string(x)
+				if dst.StartingOffset == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StartingOffset")
+				}
 			}
 			d.pop()
 		case "topic_pattern":
@@ -17886,6 +19426,9 @@ func (d *decoder) decodeKafkaOptions(n *yaml.Node, dst *pipelines.KafkaOptions, 
 			d.duplicate(k, &m.F[fKafkaOptions_TopicPattern])
 			if x, ok := d.str(v, &m.F[fKafkaOptions_TopicPattern]); ok {
 				dst.TopicPattern = string(x)
+				if dst.TopicPattern == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TopicPattern")
+				}
 			}
 			d.pop()
 		case "topics":
@@ -17934,6 +19477,9 @@ func (d *decoder) decodeLinkedInAdsOptions(n *yaml.Node, dst *pipelines.LinkedIn
 			d.duplicate(k, &m.F[fLinkedInAdsOptions_LookbackWindowDays])
 			if x, ok := d.integer(v, &m.F[fLinkedInAdsOptions_LookbackWindowDays]); ok {
 				dst.LookbackWindowDays = int(x)
+				if dst.LookbackWindowDays == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "LookbackWindowDays")
+				}
 			}
 			d.pop()
 		case "sync_start_date":
@@ -17941,6 +19487,9 @@ func (d *decoder) decodeLinkedInAdsOptions(n *yaml.Node, dst *pipelines.LinkedIn
 			d.duplicate(k, &m.F[fLinkedInAdsOptions_SyncStartDate])
 			if x, ok := d.str(v, &m.F[fLinkedInAdsOptions_SyncStartDate]); ok {
 				dst.SyncStartDate = string(x)
+				if dst.SyncStartDate == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SyncStartDate")
+				}
 			}
 			d.pop()
 		default:
@@ -18006,6 +19555,9 @@ func (d *decoder) decodeMarketoOptions(n *yaml.Node, dst *pipelines.MarketoOptio
 			d.duplicate(k, &m.F[fMarketoOptions_SyncStartDate])
 			if x, ok := d.str(v, &m.F[fMarketoOptions_SyncStartDate]); ok {
 				dst.SyncStartDate = string(x)
+				if dst.SyncStartDate == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SyncStartDate")
+				}
 			}
 			d.pop()
 		default:
@@ -18040,6 +19592,9 @@ func (d *decoder) decodeMetaMarketingOptions(n *yaml.Node, dst *pipelines.MetaMa
 			d.duplicate(k, &m.F[fMetaMarketingOptions_ActionReportTime])
 			if x, ok := d.str(v, &m.F[fMetaMarketingOptions_ActionReportTime]); ok {
 				dst.ActionReportTime = string(x)
+				if dst.ActionReportTime == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ActionReportTime")
+				}
 			}
 			d.pop()
 		case "breakdowns":
@@ -18055,6 +19610,9 @@ func (d *decoder) decodeMetaMarketingOptions(n *yaml.Node, dst *pipelines.MetaMa
 			d.duplicate(k, &m.F[fMetaMarketingOptions_CustomInsightsLookbackWindow])
 			if x, ok := d.integer(v, &m.F[fMetaMarketingOptions_CustomInsightsLookbackWindow]); ok {
 				dst.CustomInsightsLookbackWindow = int(x)
+				if dst.CustomInsightsLookbackWindow == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "CustomInsightsLookbackWindow")
+				}
 			}
 			d.pop()
 		case "custom_report_options":
@@ -18073,6 +19631,9 @@ func (d *decoder) decodeMetaMarketingOptions(n *yaml.Node, dst *pipelines.MetaMa
 			d.duplicate(k, &m.F[fMetaMarketingOptions_Level])
 			if x, ok := d.str(v, &m.F[fMetaMarketingOptions_Level]); ok {
 				dst.Level = string(x)
+				if dst.Level == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Level")
+				}
 			}
 			d.pop()
 		case "start_date":
@@ -18080,6 +19641,9 @@ func (d *decoder) decodeMetaMarketingOptions(n *yaml.Node, dst *pipelines.MetaMa
 			d.duplicate(k, &m.F[fMetaMarketingOptions_StartDate])
 			if x, ok := d.str(v, &m.F[fMetaMarketingOptions_StartDate]); ok {
 				dst.StartDate = string(x)
+				if dst.StartDate == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StartDate")
+				}
 			}
 			d.pop()
 		case "time_increment":
@@ -18087,6 +19651,9 @@ func (d *decoder) decodeMetaMarketingOptions(n *yaml.Node, dst *pipelines.MetaMa
 			d.duplicate(k, &m.F[fMetaMarketingOptions_TimeIncrement])
 			if x, ok := d.str(v, &m.F[fMetaMarketingOptions_TimeIncrement]); ok {
 				dst.TimeIncrement = string(x)
+				if dst.TimeIncrement == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TimeIncrement")
+				}
 			}
 			d.pop()
 		default:
@@ -18121,6 +19688,9 @@ func (d *decoder) decodeMetaMarketingOptionsMetaMarketingCustomReportOptions(n *
 			d.duplicate(k, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionReportTime])
 			if x, ok := d.str(v, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionReportTime]); ok {
 				dst.ActionReportTime = string(x)
+				if dst.ActionReportTime == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ActionReportTime")
+				}
 			}
 			d.pop()
 		case "breakdowns":
@@ -18136,6 +19706,9 @@ func (d *decoder) decodeMetaMarketingOptionsMetaMarketingCustomReportOptions(n *
 			d.duplicate(k, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Level])
 			if x, ok := d.str(v, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Level]); ok {
 				dst.Level = string(x)
+				if dst.Level == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Level")
+				}
 			}
 			d.pop()
 		case "time_increment":
@@ -18143,6 +19716,9 @@ func (d *decoder) decodeMetaMarketingOptionsMetaMarketingCustomReportOptions(n *
 			d.duplicate(k, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_TimeIncrement])
 			if x, ok := d.str(v, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_TimeIncrement]); ok {
 				dst.TimeIncrement = string(x)
+				if dst.TimeIncrement == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TimeIncrement")
+				}
 			}
 			d.pop()
 		default:
@@ -18161,6 +19737,9 @@ func (d *decoder) decodeNotebookLibrary(n *yaml.Node, dst *pipelines.NotebookLib
 			d.duplicate(k, &m.F[fNotebookLibrary_Path])
 			if x, ok := d.str(v, &m.F[fNotebookLibrary_Path]); ok {
 				dst.Path = string(x)
+				if dst.Path == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Path")
+				}
 			}
 			d.pop()
 		default:
@@ -18206,6 +19785,9 @@ func (d *decoder) decodeOneDriveOptions(n *yaml.Node, dst *pipelines.OneDriveOpt
 			d.duplicate(k, &m.F[fOneDriveOptions_EntityType])
 			if x, ok := d.str(v, &m.F[fOneDriveOptions_EntityType]); ok {
 				dst.EntityType = pipelines.OneDriveOptionsOneDriveEntityType(x)
+				if dst.EntityType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EntityType")
+				}
 			}
 			d.pop()
 		case "file_ingestion_options":
@@ -18224,6 +19806,9 @@ func (d *decoder) decodeOneDriveOptions(n *yaml.Node, dst *pipelines.OneDriveOpt
 			d.duplicate(k, &m.F[fOneDriveOptions_Url])
 			if x, ok := d.str(v, &m.F[fOneDriveOptions_Url]); ok {
 				dst.Url = string(x)
+				if dst.Url == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Url")
+				}
 			}
 			d.pop()
 		default:
@@ -18256,6 +19841,9 @@ func (d *decoder) decodeOperationTimeWindow(n *yaml.Node, dst *pipelines.Operati
 			d.duplicate(k, &m.F[fOperationTimeWindow_TimeZoneId])
 			if x, ok := d.str(v, &m.F[fOperationTimeWindow_TimeZoneId]); ok {
 				dst.TimeZoneId = string(x)
+				if dst.TimeZoneId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TimeZoneId")
+				}
 			}
 			d.pop()
 		default:
@@ -18274,6 +19862,9 @@ func (d *decoder) decodeOutlookOptions(n *yaml.Node, dst *pipelines.OutlookOptio
 			d.duplicate(k, &m.F[fOutlookOptions_AttachmentMode])
 			if x, ok := d.str(v, &m.F[fOutlookOptions_AttachmentMode]); ok {
 				dst.AttachmentMode = pipelines.OutlookAttachmentMode(x)
+				if dst.AttachmentMode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AttachmentMode")
+				}
 			}
 			d.pop()
 		case "body_format":
@@ -18281,6 +19872,9 @@ func (d *decoder) decodeOutlookOptions(n *yaml.Node, dst *pipelines.OutlookOptio
 			d.duplicate(k, &m.F[fOutlookOptions_BodyFormat])
 			if x, ok := d.str(v, &m.F[fOutlookOptions_BodyFormat]); ok {
 				dst.BodyFormat = pipelines.OutlookBodyFormat(x)
+				if dst.BodyFormat == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BodyFormat")
+				}
 			}
 			d.pop()
 		case "folder_filter":
@@ -18336,6 +19930,9 @@ func (d *decoder) decodeOutlookOptions(n *yaml.Node, dst *pipelines.OutlookOptio
 			d.duplicate(k, &m.F[fOutlookOptions_StartDate])
 			if x, ok := d.str(v, &m.F[fOutlookOptions_StartDate]); ok {
 				dst.StartDate = string(x)
+				if dst.StartDate == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StartDate")
+				}
 			}
 			d.pop()
 		case "subject_filter":
@@ -18362,6 +19959,9 @@ func (d *decoder) decodePathPattern(n *yaml.Node, dst *pipelines.PathPattern, m 
 			d.duplicate(k, &m.F[fPathPattern_Include])
 			if x, ok := d.str(v, &m.F[fPathPattern_Include]); ok {
 				dst.Include = string(x)
+				if dst.Include == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Include")
+				}
 			}
 			d.pop()
 		default:
@@ -18380,6 +19980,9 @@ func (d *decoder) decodePipelineCluster(n *yaml.Node, dst *pipelines.PipelineClu
 			d.duplicate(k, &m.F[fPipelineCluster_ApplyPolicyDefaultValues])
 			if x, ok := d.boolean(v, &m.F[fPipelineCluster_ApplyPolicyDefaultValues]); ok {
 				dst.ApplyPolicyDefaultValues = bool(x)
+				if dst.ApplyPolicyDefaultValues == false {
+					rt.AddForceSend(&dst.ForceSendFields, "ApplyPolicyDefaultValues")
+				}
 			}
 			d.pop()
 		case "autoscale":
@@ -18454,6 +20057,9 @@ func (d *decoder) decodePipelineCluster(n *yaml.Node, dst *pipelines.PipelineClu
 			d.duplicate(k, &m.F[fPipelineCluster_DriverInstancePoolId])
 			if x, ok := d.str(v, &m.F[fPipelineCluster_DriverInstancePoolId]); ok {
 				dst.DriverInstancePoolId = string(x)
+				if dst.DriverInstancePoolId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DriverInstancePoolId")
+				}
 			}
 			d.pop()
 		case "driver_node_type_id":
@@ -18461,6 +20067,9 @@ func (d *decoder) decodePipelineCluster(n *yaml.Node, dst *pipelines.PipelineClu
 			d.duplicate(k, &m.F[fPipelineCluster_DriverNodeTypeId])
 			if x, ok := d.str(v, &m.F[fPipelineCluster_DriverNodeTypeId]); ok {
 				dst.DriverNodeTypeId = string(x)
+				if dst.DriverNodeTypeId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DriverNodeTypeId")
+				}
 			}
 			d.pop()
 		case "enable_local_disk_encryption":
@@ -18468,6 +20077,9 @@ func (d *decoder) decodePipelineCluster(n *yaml.Node, dst *pipelines.PipelineClu
 			d.duplicate(k, &m.F[fPipelineCluster_EnableLocalDiskEncryption])
 			if x, ok := d.boolean(v, &m.F[fPipelineCluster_EnableLocalDiskEncryption]); ok {
 				dst.EnableLocalDiskEncryption = bool(x)
+				if dst.EnableLocalDiskEncryption == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableLocalDiskEncryption")
+				}
 			}
 			d.pop()
 		case "gcp_attributes":
@@ -18508,6 +20120,9 @@ func (d *decoder) decodePipelineCluster(n *yaml.Node, dst *pipelines.PipelineClu
 			d.duplicate(k, &m.F[fPipelineCluster_InstancePoolId])
 			if x, ok := d.str(v, &m.F[fPipelineCluster_InstancePoolId]); ok {
 				dst.InstancePoolId = string(x)
+				if dst.InstancePoolId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "InstancePoolId")
+				}
 			}
 			d.pop()
 		case "label":
@@ -18515,6 +20130,9 @@ func (d *decoder) decodePipelineCluster(n *yaml.Node, dst *pipelines.PipelineClu
 			d.duplicate(k, &m.F[fPipelineCluster_Label])
 			if x, ok := d.str(v, &m.F[fPipelineCluster_Label]); ok {
 				dst.Label = string(x)
+				if dst.Label == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Label")
+				}
 			}
 			d.pop()
 		case "node_type_id":
@@ -18522,6 +20140,9 @@ func (d *decoder) decodePipelineCluster(n *yaml.Node, dst *pipelines.PipelineClu
 			d.duplicate(k, &m.F[fPipelineCluster_NodeTypeId])
 			if x, ok := d.str(v, &m.F[fPipelineCluster_NodeTypeId]); ok {
 				dst.NodeTypeId = string(x)
+				if dst.NodeTypeId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "NodeTypeId")
+				}
 			}
 			d.pop()
 		case "num_workers":
@@ -18529,6 +20150,9 @@ func (d *decoder) decodePipelineCluster(n *yaml.Node, dst *pipelines.PipelineClu
 			d.duplicate(k, &m.F[fPipelineCluster_NumWorkers])
 			if x, ok := d.integer(v, &m.F[fPipelineCluster_NumWorkers]); ok {
 				dst.NumWorkers = int(x)
+				if dst.NumWorkers == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "NumWorkers")
+				}
 			}
 			d.pop()
 		case "policy_id":
@@ -18536,6 +20160,9 @@ func (d *decoder) decodePipelineCluster(n *yaml.Node, dst *pipelines.PipelineClu
 			d.duplicate(k, &m.F[fPipelineCluster_PolicyId])
 			if x, ok := d.str(v, &m.F[fPipelineCluster_PolicyId]); ok {
 				dst.PolicyId = string(x)
+				if dst.PolicyId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PolicyId")
+				}
 			}
 			d.pop()
 		case "spark_conf":
@@ -18640,6 +20267,9 @@ func (d *decoder) decodePipelineDeployment(n *yaml.Node, dst *pipelines.Pipeline
 			d.duplicate(k, &m.F[fPipelineDeployment_DeploymentId])
 			if x, ok := d.str(v, &m.F[fPipelineDeployment_DeploymentId]); ok {
 				dst.DeploymentId = string(x)
+				if dst.DeploymentId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DeploymentId")
+				}
 			}
 			d.pop()
 		case "kind":
@@ -18654,6 +20284,9 @@ func (d *decoder) decodePipelineDeployment(n *yaml.Node, dst *pipelines.Pipeline
 			d.duplicate(k, &m.F[fPipelineDeployment_MetadataFilePath])
 			if x, ok := d.str(v, &m.F[fPipelineDeployment_MetadataFilePath]); ok {
 				dst.MetadataFilePath = string(x)
+				if dst.MetadataFilePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MetadataFilePath")
+				}
 			}
 			d.pop()
 		case "version_id":
@@ -18661,6 +20294,9 @@ func (d *decoder) decodePipelineDeployment(n *yaml.Node, dst *pipelines.Pipeline
 			d.duplicate(k, &m.F[fPipelineDeployment_VersionId])
 			if x, ok := d.str(v, &m.F[fPipelineDeployment_VersionId]); ok {
 				dst.VersionId = string(x)
+				if dst.VersionId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "VersionId")
+				}
 			}
 			d.pop()
 		default:
@@ -18701,6 +20337,9 @@ func (d *decoder) decodePipelineLibrary(n *yaml.Node, dst *pipelines.PipelineLib
 			d.duplicate(k, &m.F[fPipelineLibrary_Jar])
 			if x, ok := d.str(v, &m.F[fPipelineLibrary_Jar]); ok {
 				dst.Jar = string(x)
+				if dst.Jar == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Jar")
+				}
 			}
 			d.pop()
 		case "maven":
@@ -18730,6 +20369,9 @@ func (d *decoder) decodePipelineLibrary(n *yaml.Node, dst *pipelines.PipelineLib
 			d.duplicate(k, &m.F[fPipelineLibrary_Whl])
 			if x, ok := d.str(v, &m.F[fPipelineLibrary_Whl]); ok {
 				dst.Whl = string(x)
+				if dst.Whl == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Whl")
+				}
 			}
 			d.pop()
 		default:
@@ -18874,6 +20516,9 @@ func (d *decoder) decodePipelinesEnvironment(n *yaml.Node, dst *pipelines.Pipeli
 			d.duplicate(k, &m.F[fPipelinesEnvironment_EnvironmentVersion])
 			if x, ok := d.str(v, &m.F[fPipelinesEnvironment_EnvironmentVersion]); ok {
 				dst.EnvironmentVersion = string(x)
+				if dst.EnvironmentVersion == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EnvironmentVersion")
+				}
 			}
 			d.pop()
 		default:
@@ -18914,6 +20559,9 @@ func (d *decoder) decodePostgresSlotConfig(n *yaml.Node, dst *pipelines.Postgres
 			d.duplicate(k, &m.F[fPostgresSlotConfig_PublicationName])
 			if x, ok := d.str(v, &m.F[fPostgresSlotConfig_PublicationName]); ok {
 				dst.PublicationName = string(x)
+				if dst.PublicationName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PublicationName")
+				}
 			}
 			d.pop()
 		case "slot_name":
@@ -18921,6 +20569,9 @@ func (d *decoder) decodePostgresSlotConfig(n *yaml.Node, dst *pipelines.Postgres
 			d.duplicate(k, &m.F[fPostgresSlotConfig_SlotName])
 			if x, ok := d.str(v, &m.F[fPostgresSlotConfig_SlotName]); ok {
 				dst.SlotName = string(x)
+				if dst.SlotName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SlotName")
+				}
 			}
 			d.pop()
 		default:
@@ -18939,6 +20590,9 @@ func (d *decoder) decodeProtobufTransformerOptions(n *yaml.Node, dst *pipelines.
 			d.duplicate(k, &m.F[fProtobufTransformerOptions_DescFilePath])
 			if x, ok := d.str(v, &m.F[fProtobufTransformerOptions_DescFilePath]); ok {
 				dst.DescFilePath = string(x)
+				if dst.DescFilePath == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DescFilePath")
+				}
 			}
 			d.pop()
 		case "message_name":
@@ -18946,6 +20600,9 @@ func (d *decoder) decodeProtobufTransformerOptions(n *yaml.Node, dst *pipelines.
 			d.duplicate(k, &m.F[fProtobufTransformerOptions_MessageName])
 			if x, ok := d.str(v, &m.F[fProtobufTransformerOptions_MessageName]); ok {
 				dst.MessageName = string(x)
+				if dst.MessageName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MessageName")
+				}
 			}
 			d.pop()
 		case "parse_mode":
@@ -18953,6 +20610,9 @@ func (d *decoder) decodeProtobufTransformerOptions(n *yaml.Node, dst *pipelines.
 			d.duplicate(k, &m.F[fProtobufTransformerOptions_ParseMode])
 			if x, ok := d.str(v, &m.F[fProtobufTransformerOptions_ParseMode]); ok {
 				dst.ParseMode = pipelines.ParseMode(x)
+				if dst.ParseMode == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ParseMode")
+				}
 			}
 			d.pop()
 		case "recursive_fields_max_depth":
@@ -18960,6 +20620,9 @@ func (d *decoder) decodeProtobufTransformerOptions(n *yaml.Node, dst *pipelines.
 			d.duplicate(k, &m.F[fProtobufTransformerOptions_RecursiveFieldsMaxDepth])
 			if x, ok := d.integer(v, &m.F[fProtobufTransformerOptions_RecursiveFieldsMaxDepth]); ok {
 				dst.RecursiveFieldsMaxDepth = int(x)
+				if dst.RecursiveFieldsMaxDepth == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "RecursiveFieldsMaxDepth")
+				}
 			}
 			d.pop()
 		case "schema_registry":
@@ -19018,6 +20681,9 @@ func (d *decoder) decodeRedditAdsOptions(n *yaml.Node, dst *pipelines.RedditAdsO
 			d.duplicate(k, &m.F[fRedditAdsOptions_LookbackWindowDays])
 			if x, ok := d.integer(v, &m.F[fRedditAdsOptions_LookbackWindowDays]); ok {
 				dst.LookbackWindowDays = int(x)
+				if dst.LookbackWindowDays == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "LookbackWindowDays")
+				}
 			}
 			d.pop()
 		case "sync_start_date":
@@ -19025,6 +20691,9 @@ func (d *decoder) decodeRedditAdsOptions(n *yaml.Node, dst *pipelines.RedditAdsO
 			d.duplicate(k, &m.F[fRedditAdsOptions_SyncStartDate])
 			if x, ok := d.str(v, &m.F[fRedditAdsOptions_SyncStartDate]); ok {
 				dst.SyncStartDate = string(x)
+				if dst.SyncStartDate == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SyncStartDate")
+				}
 			}
 			d.pop()
 		default:
@@ -19084,6 +20753,9 @@ func (d *decoder) decodeReportSpec(n *yaml.Node, dst *pipelines.ReportSpec, m *R
 			d.duplicate(k, &m.F[fReportSpec_DestinationTable])
 			if x, ok := d.str(v, &m.F[fReportSpec_DestinationTable]); ok {
 				dst.DestinationTable = string(x)
+				if dst.DestinationTable == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DestinationTable")
+				}
 			}
 			d.pop()
 		case "source_url":
@@ -19134,6 +20806,9 @@ func (d *decoder) decodeRestartWindow(n *yaml.Node, dst *pipelines.RestartWindow
 			d.duplicate(k, &m.F[fRestartWindow_TimeZoneId])
 			if x, ok := d.str(v, &m.F[fRestartWindow_TimeZoneId]); ok {
 				dst.TimeZoneId = string(x)
+				if dst.TimeZoneId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TimeZoneId")
+				}
 			}
 			d.pop()
 		default:
@@ -19152,6 +20827,9 @@ func (d *decoder) decodeRunAs(n *yaml.Node, dst *pipelines.RunAs, m *RunAsMeta) 
 			d.duplicate(k, &m.F[fRunAs_GroupName])
 			if x, ok := d.str(v, &m.F[fRunAs_GroupName]); ok {
 				dst.GroupName = string(x)
+				if dst.GroupName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "GroupName")
+				}
 			}
 			d.pop()
 		case "service_principal_name":
@@ -19159,6 +20837,9 @@ func (d *decoder) decodeRunAs(n *yaml.Node, dst *pipelines.RunAs, m *RunAsMeta) 
 			d.duplicate(k, &m.F[fRunAs_ServicePrincipalName])
 			if x, ok := d.str(v, &m.F[fRunAs_ServicePrincipalName]); ok {
 				dst.ServicePrincipalName = string(x)
+				if dst.ServicePrincipalName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ServicePrincipalName")
+				}
 			}
 			d.pop()
 		case "user_name":
@@ -19166,6 +20847,9 @@ func (d *decoder) decodeRunAs(n *yaml.Node, dst *pipelines.RunAs, m *RunAsMeta) 
 			d.duplicate(k, &m.F[fRunAs_UserName])
 			if x, ok := d.str(v, &m.F[fRunAs_UserName]); ok {
 				dst.UserName = string(x)
+				if dst.UserName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UserName")
+				}
 			}
 			d.pop()
 		default:
@@ -19195,6 +20879,9 @@ func (d *decoder) decodeSchemaRegistryConfig(n *yaml.Node, dst *pipelines.Schema
 			d.duplicate(k, &m.F[fSchemaRegistryConfig_ConnectionName])
 			if x, ok := d.str(v, &m.F[fSchemaRegistryConfig_ConnectionName]); ok {
 				dst.ConnectionName = string(x)
+				if dst.ConnectionName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ConnectionName")
+				}
 			}
 			d.pop()
 		case "protobuf_message_name":
@@ -19202,6 +20889,9 @@ func (d *decoder) decodeSchemaRegistryConfig(n *yaml.Node, dst *pipelines.Schema
 			d.duplicate(k, &m.F[fSchemaRegistryConfig_ProtobufMessageName])
 			if x, ok := d.str(v, &m.F[fSchemaRegistryConfig_ProtobufMessageName]); ok {
 				dst.ProtobufMessageName = string(x)
+				if dst.ProtobufMessageName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ProtobufMessageName")
+				}
 			}
 			d.pop()
 		default:
@@ -19256,6 +20946,9 @@ func (d *decoder) decodeSchemaSpec(n *yaml.Node, dst *pipelines.SchemaSpec, m *S
 			d.duplicate(k, &m.F[fSchemaSpec_SourceCatalog])
 			if x, ok := d.str(v, &m.F[fSchemaSpec_SourceCatalog]); ok {
 				dst.SourceCatalog = string(x)
+				if dst.SourceCatalog == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceCatalog")
+				}
 			}
 			d.pop()
 		case "source_schema":
@@ -19263,6 +20956,9 @@ func (d *decoder) decodeSchemaSpec(n *yaml.Node, dst *pipelines.SchemaSpec, m *S
 			d.duplicate(k, &m.F[fSchemaSpec_SourceSchema])
 			if x, ok := d.str(v, &m.F[fSchemaSpec_SourceSchema]); ok {
 				dst.SourceSchema = string(x)
+				if dst.SourceSchema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceSchema")
+				}
 			}
 			d.pop()
 		case "table_configuration":
@@ -19292,6 +20988,9 @@ func (d *decoder) decodeSharepointOptions(n *yaml.Node, dst *pipelines.Sharepoin
 			d.duplicate(k, &m.F[fSharepointOptions_EntityType])
 			if x, ok := d.str(v, &m.F[fSharepointOptions_EntityType]); ok {
 				dst.EntityType = pipelines.SharepointOptionsSharepointEntityType(x)
+				if dst.EntityType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EntityType")
+				}
 			}
 			d.pop()
 		case "file_ingestion_options":
@@ -19310,6 +21009,9 @@ func (d *decoder) decodeSharepointOptions(n *yaml.Node, dst *pipelines.Sharepoin
 			d.duplicate(k, &m.F[fSharepointOptions_Url])
 			if x, ok := d.str(v, &m.F[fSharepointOptions_Url]); ok {
 				dst.Url = string(x)
+				if dst.Url == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Url")
+				}
 			}
 			d.pop()
 		default:
@@ -19328,6 +21030,9 @@ func (d *decoder) decodeSmartsheetOptions(n *yaml.Node, dst *pipelines.Smartshee
 			d.duplicate(k, &m.F[fSmartsheetOptions_EnforceSchema])
 			if x, ok := d.boolean(v, &m.F[fSmartsheetOptions_EnforceSchema]); ok {
 				dst.EnforceSchema = bool(x)
+				if dst.EnforceSchema == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnforceSchema")
+				}
 			}
 			d.pop()
 		default:
@@ -19357,6 +21062,9 @@ func (d *decoder) decodeSourceCatalogConfig(n *yaml.Node, dst *pipelines.SourceC
 			d.duplicate(k, &m.F[fSourceCatalogConfig_SourceCatalog])
 			if x, ok := d.str(v, &m.F[fSourceCatalogConfig_SourceCatalog]); ok {
 				dst.SourceCatalog = string(x)
+				if dst.SourceCatalog == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceCatalog")
+				}
 			}
 			d.pop()
 		default:
@@ -19444,6 +21152,9 @@ func (d *decoder) decodeTableSpec(n *yaml.Node, dst *pipelines.TableSpec, m *Tab
 			d.duplicate(k, &m.F[fTableSpec_DestinationTable])
 			if x, ok := d.str(v, &m.F[fTableSpec_DestinationTable]); ok {
 				dst.DestinationTable = string(x)
+				if dst.DestinationTable == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DestinationTable")
+				}
 			}
 			d.pop()
 		case "source_catalog":
@@ -19451,6 +21162,9 @@ func (d *decoder) decodeTableSpec(n *yaml.Node, dst *pipelines.TableSpec, m *Tab
 			d.duplicate(k, &m.F[fTableSpec_SourceCatalog])
 			if x, ok := d.str(v, &m.F[fTableSpec_SourceCatalog]); ok {
 				dst.SourceCatalog = string(x)
+				if dst.SourceCatalog == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceCatalog")
+				}
 			}
 			d.pop()
 		case "source_schema":
@@ -19458,6 +21172,9 @@ func (d *decoder) decodeTableSpec(n *yaml.Node, dst *pipelines.TableSpec, m *Tab
 			d.duplicate(k, &m.F[fTableSpec_SourceSchema])
 			if x, ok := d.str(v, &m.F[fTableSpec_SourceSchema]); ok {
 				dst.SourceSchema = string(x)
+				if dst.SourceSchema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceSchema")
+				}
 			}
 			d.pop()
 		case "source_table":
@@ -19465,6 +21182,9 @@ func (d *decoder) decodeTableSpec(n *yaml.Node, dst *pipelines.TableSpec, m *Tab
 			d.duplicate(k, &m.F[fTableSpec_SourceTable])
 			if x, ok := d.str(v, &m.F[fTableSpec_SourceTable]); ok {
 				dst.SourceTable = string(x)
+				if dst.SourceTable == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceTable")
+				}
 			}
 			d.pop()
 		case "table_configuration":
@@ -19513,6 +21233,9 @@ func (d *decoder) decodeTableSpecificConfig(n *yaml.Node, dst *pipelines.TableSp
 			d.duplicate(k, &m.F[fTableSpecificConfig_EnableAutoClustering])
 			if x, ok := d.boolean(v, &m.F[fTableSpecificConfig_EnableAutoClustering]); ok {
 				dst.EnableAutoClustering = bool(x)
+				if dst.EnableAutoClustering == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableAutoClustering")
+				}
 			}
 			d.pop()
 		case "exclude_columns":
@@ -19555,6 +21278,9 @@ func (d *decoder) decodeTableSpecificConfig(n *yaml.Node, dst *pipelines.TableSp
 			d.duplicate(k, &m.F[fTableSpecificConfig_RowFilter])
 			if x, ok := d.str(v, &m.F[fTableSpecificConfig_RowFilter]); ok {
 				dst.RowFilter = string(x)
+				if dst.RowFilter == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "RowFilter")
+				}
 			}
 			d.pop()
 		case "salesforce_include_formula_fields":
@@ -19562,6 +21288,9 @@ func (d *decoder) decodeTableSpecificConfig(n *yaml.Node, dst *pipelines.TableSp
 			d.duplicate(k, &m.F[fTableSpecificConfig_SalesforceIncludeFormulaFields])
 			if x, ok := d.boolean(v, &m.F[fTableSpecificConfig_SalesforceIncludeFormulaFields]); ok {
 				dst.SalesforceIncludeFormulaFields = bool(x)
+				if dst.SalesforceIncludeFormulaFields == false {
+					rt.AddForceSend(&dst.ForceSendFields, "SalesforceIncludeFormulaFields")
+				}
 			}
 			d.pop()
 		case "scd_type":
@@ -19569,6 +21298,9 @@ func (d *decoder) decodeTableSpecificConfig(n *yaml.Node, dst *pipelines.TableSp
 			d.duplicate(k, &m.F[fTableSpecificConfig_ScdType])
 			if x, ok := d.str(v, &m.F[fTableSpecificConfig_ScdType]); ok {
 				dst.ScdType = pipelines.TableSpecificConfigScdType(x)
+				if dst.ScdType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ScdType")
+				}
 			}
 			d.pop()
 		case "sequence_by":
@@ -19584,6 +21316,9 @@ func (d *decoder) decodeTableSpecificConfig(n *yaml.Node, dst *pipelines.TableSp
 			d.duplicate(k, &m.F[fTableSpecificConfig_SourceMetadataColumn])
 			if x, ok := d.str(v, &m.F[fTableSpecificConfig_SourceMetadataColumn]); ok {
 				dst.SourceMetadataColumn = string(x)
+				if dst.SourceMetadataColumn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceMetadataColumn")
+				}
 			}
 			d.pop()
 		case "table_properties":
@@ -19647,6 +21382,9 @@ func (d *decoder) decodeTikTokAdsOptions(n *yaml.Node, dst *pipelines.TikTokAdsO
 			d.duplicate(k, &m.F[fTikTokAdsOptions_DataLevel])
 			if x, ok := d.str(v, &m.F[fTikTokAdsOptions_DataLevel]); ok {
 				dst.DataLevel = pipelines.TikTokAdsOptionsTikTokDataLevel(x)
+				if dst.DataLevel == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DataLevel")
+				}
 			}
 			d.pop()
 		case "dimensions":
@@ -19662,6 +21400,9 @@ func (d *decoder) decodeTikTokAdsOptions(n *yaml.Node, dst *pipelines.TikTokAdsO
 			d.duplicate(k, &m.F[fTikTokAdsOptions_LookbackWindowDays])
 			if x, ok := d.integer(v, &m.F[fTikTokAdsOptions_LookbackWindowDays]); ok {
 				dst.LookbackWindowDays = int(x)
+				if dst.LookbackWindowDays == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "LookbackWindowDays")
+				}
 			}
 			d.pop()
 		case "metrics":
@@ -19677,6 +21418,9 @@ func (d *decoder) decodeTikTokAdsOptions(n *yaml.Node, dst *pipelines.TikTokAdsO
 			d.duplicate(k, &m.F[fTikTokAdsOptions_QueryLifetime])
 			if x, ok := d.boolean(v, &m.F[fTikTokAdsOptions_QueryLifetime]); ok {
 				dst.QueryLifetime = bool(x)
+				if dst.QueryLifetime == false {
+					rt.AddForceSend(&dst.ForceSendFields, "QueryLifetime")
+				}
 			}
 			d.pop()
 		case "report_type":
@@ -19684,6 +21428,9 @@ func (d *decoder) decodeTikTokAdsOptions(n *yaml.Node, dst *pipelines.TikTokAdsO
 			d.duplicate(k, &m.F[fTikTokAdsOptions_ReportType])
 			if x, ok := d.str(v, &m.F[fTikTokAdsOptions_ReportType]); ok {
 				dst.ReportType = pipelines.TikTokAdsOptionsTikTokReportType(x)
+				if dst.ReportType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ReportType")
+				}
 			}
 			d.pop()
 		case "sync_start_date":
@@ -19691,6 +21438,9 @@ func (d *decoder) decodeTikTokAdsOptions(n *yaml.Node, dst *pipelines.TikTokAdsO
 			d.duplicate(k, &m.F[fTikTokAdsOptions_SyncStartDate])
 			if x, ok := d.str(v, &m.F[fTikTokAdsOptions_SyncStartDate]); ok {
 				dst.SyncStartDate = string(x)
+				if dst.SyncStartDate == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SyncStartDate")
+				}
 			}
 			d.pop()
 		default:
@@ -19709,6 +21459,9 @@ func (d *decoder) decodeTikTokAdsOptionsTikTokAdsCustomReportOptions(n *yaml.Nod
 			d.duplicate(k, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_DataLevel])
 			if x, ok := d.str(v, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_DataLevel]); ok {
 				dst.DataLevel = pipelines.TikTokAdsOptionsTikTokDataLevel(x)
+				if dst.DataLevel == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DataLevel")
+				}
 			}
 			d.pop()
 		case "dimensions":
@@ -19732,6 +21485,9 @@ func (d *decoder) decodeTikTokAdsOptionsTikTokAdsCustomReportOptions(n *yaml.Nod
 			d.duplicate(k, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_QueryLifetime])
 			if x, ok := d.boolean(v, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_QueryLifetime]); ok {
 				dst.QueryLifetime = bool(x)
+				if dst.QueryLifetime == false {
+					rt.AddForceSend(&dst.ForceSendFields, "QueryLifetime")
+				}
 			}
 			d.pop()
 		case "report_type":
@@ -19739,6 +21495,9 @@ func (d *decoder) decodeTikTokAdsOptionsTikTokAdsCustomReportOptions(n *yaml.Nod
 			d.duplicate(k, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_ReportType])
 			if x, ok := d.str(v, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_ReportType]); ok {
 				dst.ReportType = pipelines.TikTokAdsOptionsTikTokReportType(x)
+				if dst.ReportType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ReportType")
+				}
 			}
 			d.pop()
 		default:
@@ -19768,6 +21527,9 @@ func (d *decoder) decodeTransformer(n *yaml.Node, dst *pipelines.Transformer, m 
 			d.duplicate(k, &m.F[fTransformer_Format])
 			if x, ok := d.str(v, &m.F[fTransformer_Format]); ok {
 				dst.Format = pipelines.TransformerFormat(x)
+				if dst.Format == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Format")
+				}
 			}
 			d.pop()
 		case "input_column":
@@ -19775,6 +21537,9 @@ func (d *decoder) decodeTransformer(n *yaml.Node, dst *pipelines.Transformer, m 
 			d.duplicate(k, &m.F[fTransformer_InputColumn])
 			if x, ok := d.str(v, &m.F[fTransformer_InputColumn]); ok {
 				dst.InputColumn = string(x)
+				if dst.InputColumn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "InputColumn")
+				}
 			}
 			d.pop()
 		case "json_options":
@@ -19793,6 +21558,9 @@ func (d *decoder) decodeTransformer(n *yaml.Node, dst *pipelines.Transformer, m 
 			d.duplicate(k, &m.F[fTransformer_OutputColumn])
 			if x, ok := d.str(v, &m.F[fTransformer_OutputColumn]); ok {
 				dst.OutputColumn = string(x)
+				if dst.OutputColumn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "OutputColumn")
+				}
 			}
 			d.pop()
 		case "protobuf_options":
@@ -19822,6 +21590,9 @@ func (d *decoder) decodeZendeskSupportOptions(n *yaml.Node, dst *pipelines.Zende
 			d.duplicate(k, &m.F[fZendeskSupportOptions_StartDate])
 			if x, ok := d.str(v, &m.F[fZendeskSupportOptions_StartDate]); ok {
 				dst.StartDate = string(x)
+				if dst.StartDate == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StartDate")
+				}
 			}
 			d.pop()
 		default:
@@ -19840,6 +21611,9 @@ func (d *decoder) decodeDailySchedule(n *yaml.Node, dst *postgres.DailySchedule,
 			d.duplicate(k, &m.F[fDailySchedule_Hour])
 			if x, ok := d.integer(v, &m.F[fDailySchedule_Hour]); ok {
 				dst.Hour = int(x)
+				if dst.Hour == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Hour")
+				}
 			}
 			d.pop()
 		default:
@@ -19858,6 +21632,9 @@ func (d *decoder) decodeEndpointGroupSpec(n *yaml.Node, dst *postgres.EndpointGr
 			d.duplicate(k, &m.F[fEndpointGroupSpec_EnableReadableSecondaries])
 			if x, ok := d.boolean(v, &m.F[fEndpointGroupSpec_EnableReadableSecondaries]); ok {
 				dst.EnableReadableSecondaries = bool(x)
+				if dst.EnableReadableSecondaries == false {
+					rt.AddForceSend(&dst.ForceSendFields, "EnableReadableSecondaries")
+				}
 			}
 			d.pop()
 		case "max":
@@ -19931,6 +21708,9 @@ func (d *decoder) decodeMonthlySchedule(n *yaml.Node, dst *postgres.MonthlySched
 			d.duplicate(k, &m.F[fMonthlySchedule_Hour])
 			if x, ok := d.integer(v, &m.F[fMonthlySchedule_Hour]); ok {
 				dst.Hour = int(x)
+				if dst.Hour == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Hour")
+				}
 			}
 			d.pop()
 		default:
@@ -19949,6 +21729,9 @@ func (d *decoder) decodepostgres_NewPipelineSpec(n *yaml.Node, dst *postgres.New
 			d.duplicate(k, &m.F[fpostgres_NewPipelineSpec_BudgetPolicyId])
 			if x, ok := d.str(v, &m.F[fpostgres_NewPipelineSpec_BudgetPolicyId]); ok {
 				dst.BudgetPolicyId = string(x)
+				if dst.BudgetPolicyId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "BudgetPolicyId")
+				}
 			}
 			d.pop()
 		case "pipeline_channel":
@@ -19956,6 +21739,9 @@ func (d *decoder) decodepostgres_NewPipelineSpec(n *yaml.Node, dst *postgres.New
 			d.duplicate(k, &m.F[fpostgres_NewPipelineSpec_PipelineChannel])
 			if x, ok := d.str(v, &m.F[fpostgres_NewPipelineSpec_PipelineChannel]); ok {
 				dst.PipelineChannel = postgres.NewPipelineSpecPipelineChannel(x)
+				if dst.PipelineChannel == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PipelineChannel")
+				}
 			}
 			d.pop()
 		case "storage_catalog":
@@ -19963,6 +21749,9 @@ func (d *decoder) decodepostgres_NewPipelineSpec(n *yaml.Node, dst *postgres.New
 			d.duplicate(k, &m.F[fpostgres_NewPipelineSpec_StorageCatalog])
 			if x, ok := d.str(v, &m.F[fpostgres_NewPipelineSpec_StorageCatalog]); ok {
 				dst.StorageCatalog = string(x)
+				if dst.StorageCatalog == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StorageCatalog")
+				}
 			}
 			d.pop()
 		case "storage_schema":
@@ -19970,6 +21759,9 @@ func (d *decoder) decodepostgres_NewPipelineSpec(n *yaml.Node, dst *postgres.New
 			d.duplicate(k, &m.F[fpostgres_NewPipelineSpec_StorageSchema])
 			if x, ok := d.str(v, &m.F[fpostgres_NewPipelineSpec_StorageSchema]); ok {
 				dst.StorageSchema = string(x)
+				if dst.StorageSchema == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StorageSchema")
+				}
 			}
 			d.pop()
 		default:
@@ -19988,6 +21780,9 @@ func (d *decoder) decodeProjectCustomTag(n *yaml.Node, dst *postgres.ProjectCust
 			d.duplicate(k, &m.F[fProjectCustomTag_Key])
 			if x, ok := d.str(v, &m.F[fProjectCustomTag_Key]); ok {
 				dst.Key = string(x)
+				if dst.Key == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Key")
+				}
 			}
 			d.pop()
 		case "value":
@@ -19995,6 +21790,9 @@ func (d *decoder) decodeProjectCustomTag(n *yaml.Node, dst *postgres.ProjectCust
 			d.duplicate(k, &m.F[fProjectCustomTag_Value])
 			if x, ok := d.str(v, &m.F[fProjectCustomTag_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		default:
@@ -20013,6 +21811,9 @@ func (d *decoder) decodeProjectDefaultEndpointSettings(n *yaml.Node, dst *postgr
 			d.duplicate(k, &m.F[fProjectDefaultEndpointSettings_AutoscalingLimitMaxCu])
 			if x, ok := d.float(v, &m.F[fProjectDefaultEndpointSettings_AutoscalingLimitMaxCu]); ok {
 				dst.AutoscalingLimitMaxCu = float64(x)
+				if dst.AutoscalingLimitMaxCu == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "AutoscalingLimitMaxCu")
+				}
 			}
 			d.pop()
 		case "autoscaling_limit_min_cu":
@@ -20020,6 +21821,9 @@ func (d *decoder) decodeProjectDefaultEndpointSettings(n *yaml.Node, dst *postgr
 			d.duplicate(k, &m.F[fProjectDefaultEndpointSettings_AutoscalingLimitMinCu])
 			if x, ok := d.float(v, &m.F[fProjectDefaultEndpointSettings_AutoscalingLimitMinCu]); ok {
 				dst.AutoscalingLimitMinCu = float64(x)
+				if dst.AutoscalingLimitMinCu == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "AutoscalingLimitMinCu")
+				}
 			}
 			d.pop()
 		case "no_suspension":
@@ -20027,6 +21831,9 @@ func (d *decoder) decodeProjectDefaultEndpointSettings(n *yaml.Node, dst *postgr
 			d.duplicate(k, &m.F[fProjectDefaultEndpointSettings_NoSuspension])
 			if x, ok := d.boolean(v, &m.F[fProjectDefaultEndpointSettings_NoSuspension]); ok {
 				dst.NoSuspension = bool(x)
+				if dst.NoSuspension == false {
+					rt.AddForceSend(&dst.ForceSendFields, "NoSuspension")
+				}
 			}
 			d.pop()
 		case "pg_settings":
@@ -20079,6 +21886,9 @@ func (d *decoder) decodeRoleAttributes(n *yaml.Node, dst *postgres.RoleAttribute
 			d.duplicate(k, &m.F[fRoleAttributes_Bypassrls])
 			if x, ok := d.boolean(v, &m.F[fRoleAttributes_Bypassrls]); ok {
 				dst.Bypassrls = bool(x)
+				if dst.Bypassrls == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Bypassrls")
+				}
 			}
 			d.pop()
 		case "createdb":
@@ -20086,6 +21896,9 @@ func (d *decoder) decodeRoleAttributes(n *yaml.Node, dst *postgres.RoleAttribute
 			d.duplicate(k, &m.F[fRoleAttributes_Createdb])
 			if x, ok := d.boolean(v, &m.F[fRoleAttributes_Createdb]); ok {
 				dst.Createdb = bool(x)
+				if dst.Createdb == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Createdb")
+				}
 			}
 			d.pop()
 		case "createrole":
@@ -20093,6 +21906,9 @@ func (d *decoder) decodeRoleAttributes(n *yaml.Node, dst *postgres.RoleAttribute
 			d.duplicate(k, &m.F[fRoleAttributes_Createrole])
 			if x, ok := d.boolean(v, &m.F[fRoleAttributes_Createrole]); ok {
 				dst.Createrole = bool(x)
+				if dst.Createrole == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Createrole")
+				}
 			}
 			d.pop()
 		default:
@@ -20178,6 +21994,9 @@ func (d *decoder) decodeSyncedTableSyncedTableSpecExtraColumn(n *yaml.Node, dst 
 			d.duplicate(k, &m.F[fSyncedTableSyncedTableSpecExtraColumn_Compute])
 			if x, ok := d.str(v, &m.F[fSyncedTableSyncedTableSpecExtraColumn_Compute]); ok {
 				dst.Compute = string(x)
+				if dst.Compute == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Compute")
+				}
 			}
 			d.pop()
 		case "maintenance":
@@ -20185,6 +22004,9 @@ func (d *decoder) decodeSyncedTableSyncedTableSpecExtraColumn(n *yaml.Node, dst 
 			d.duplicate(k, &m.F[fSyncedTableSyncedTableSpecExtraColumn_Maintenance])
 			if x, ok := d.str(v, &m.F[fSyncedTableSyncedTableSpecExtraColumn_Maintenance]); ok {
 				dst.Maintenance = postgres.SyncedTableSyncedTableSpecExtraColumnMaintenance(x)
+				if dst.Maintenance == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Maintenance")
+				}
 			}
 			d.pop()
 		default:
@@ -20217,6 +22039,9 @@ func (d *decoder) decodeSyncedTableSyncedTableSpecTypeOverride(n *yaml.Node, dst
 			d.duplicate(k, &m.F[fSyncedTableSyncedTableSpecTypeOverride_Size])
 			if x, ok := d.integer(v, &m.F[fSyncedTableSyncedTableSpecTypeOverride_Size]); ok {
 				dst.Size = int(x)
+				if dst.Size == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Size")
+				}
 			}
 			d.pop()
 		default:
@@ -20242,6 +22067,9 @@ func (d *decoder) decodeWeeklySchedule(n *yaml.Node, dst *postgres.WeeklySchedul
 			d.duplicate(k, &m.F[fWeeklySchedule_Hour])
 			if x, ok := d.integer(v, &m.F[fWeeklySchedule_Hour]); ok {
 				dst.Hour = int(x)
+				if dst.Hour == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Hour")
+				}
 			}
 			d.pop()
 		default:
@@ -20283,6 +22111,9 @@ func (d *decoder) decodeAlert(n *yaml.Node, dst *resources.Alert, m *AlertMeta) 
 			d.duplicate(k, &m.F[fAlert_CreateTime])
 			if x, ok := d.str(v, &m.F[fAlert_CreateTime]); ok {
 				dst.AlertV2.CreateTime = string(x)
+				if dst.AlertV2.CreateTime == "" {
+					rt.AddForceSend(&dst.AlertV2.ForceSendFields, "CreateTime")
+				}
 			}
 			d.pop()
 		case "custom_description":
@@ -20290,6 +22121,9 @@ func (d *decoder) decodeAlert(n *yaml.Node, dst *resources.Alert, m *AlertMeta) 
 			d.duplicate(k, &m.F[fAlert_CustomDescription])
 			if x, ok := d.str(v, &m.F[fAlert_CustomDescription]); ok {
 				dst.AlertV2.CustomDescription = string(x)
+				if dst.AlertV2.CustomDescription == "" {
+					rt.AddForceSend(&dst.AlertV2.ForceSendFields, "CustomDescription")
+				}
 			}
 			d.pop()
 		case "custom_summary":
@@ -20297,6 +22131,9 @@ func (d *decoder) decodeAlert(n *yaml.Node, dst *resources.Alert, m *AlertMeta) 
 			d.duplicate(k, &m.F[fAlert_CustomSummary])
 			if x, ok := d.str(v, &m.F[fAlert_CustomSummary]); ok {
 				dst.AlertV2.CustomSummary = string(x)
+				if dst.AlertV2.CustomSummary == "" {
+					rt.AddForceSend(&dst.AlertV2.ForceSendFields, "CustomSummary")
+				}
 			}
 			d.pop()
 		case "custom_template_format":
@@ -20304,6 +22141,9 @@ func (d *decoder) decodeAlert(n *yaml.Node, dst *resources.Alert, m *AlertMeta) 
 			d.duplicate(k, &m.F[fAlert_CustomTemplateFormat])
 			if x, ok := d.str(v, &m.F[fAlert_CustomTemplateFormat]); ok {
 				dst.AlertV2.CustomTemplateFormat = sql.CustomTemplateFormat(x)
+				if dst.AlertV2.CustomTemplateFormat == "" {
+					rt.AddForceSend(&dst.AlertV2.ForceSendFields, "CustomTemplateFormat")
+				}
 			}
 			d.pop()
 		case "display_name":
@@ -20338,6 +22178,9 @@ func (d *decoder) decodeAlert(n *yaml.Node, dst *resources.Alert, m *AlertMeta) 
 			d.duplicate(k, &m.F[fAlert_LifecycleState])
 			if x, ok := d.str(v, &m.F[fAlert_LifecycleState]); ok {
 				dst.AlertV2.LifecycleState = sql.AlertLifecycleState(x)
+				if dst.AlertV2.LifecycleState == "" {
+					rt.AddForceSend(&dst.AlertV2.ForceSendFields, "LifecycleState")
+				}
 			}
 			d.pop()
 		case "owner_user_name":
@@ -20345,6 +22188,9 @@ func (d *decoder) decodeAlert(n *yaml.Node, dst *resources.Alert, m *AlertMeta) 
 			d.duplicate(k, &m.F[fAlert_OwnerUserName])
 			if x, ok := d.str(v, &m.F[fAlert_OwnerUserName]); ok {
 				dst.AlertV2.OwnerUserName = string(x)
+				if dst.AlertV2.OwnerUserName == "" {
+					rt.AddForceSend(&dst.AlertV2.ForceSendFields, "OwnerUserName")
+				}
 			}
 			d.pop()
 		case "parameters":
@@ -20374,6 +22220,9 @@ func (d *decoder) decodeAlert(n *yaml.Node, dst *resources.Alert, m *AlertMeta) 
 			d.duplicate(k, &m.F[fAlert_ParentPath])
 			if x, ok := d.str(v, &m.F[fAlert_ParentPath]); ok {
 				dst.AlertV2.ParentPath = string(x)
+				if dst.AlertV2.ParentPath == "" {
+					rt.AddForceSend(&dst.AlertV2.ForceSendFields, "ParentPath")
+				}
 			}
 			d.pop()
 		case "query_text":
@@ -20399,6 +22248,9 @@ func (d *decoder) decodeAlert(n *yaml.Node, dst *resources.Alert, m *AlertMeta) 
 			d.duplicate(k, &m.F[fAlert_RunAsUserName])
 			if x, ok := d.str(v, &m.F[fAlert_RunAsUserName]); ok {
 				dst.AlertV2.RunAsUserName = string(x)
+				if dst.AlertV2.RunAsUserName == "" {
+					rt.AddForceSend(&dst.AlertV2.ForceSendFields, "RunAsUserName")
+				}
 			}
 			d.pop()
 		case "schedule":
@@ -20415,6 +22267,9 @@ func (d *decoder) decodeAlert(n *yaml.Node, dst *resources.Alert, m *AlertMeta) 
 			d.duplicate(k, &m.F[fAlert_UpdateTime])
 			if x, ok := d.str(v, &m.F[fAlert_UpdateTime]); ok {
 				dst.AlertV2.UpdateTime = string(x)
+				if dst.AlertV2.UpdateTime == "" {
+					rt.AddForceSend(&dst.AlertV2.ForceSendFields, "UpdateTime")
+				}
 			}
 			d.pop()
 		case "warehouse_id":
@@ -20505,6 +22360,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_BudgetPolicyId])
 			if x, ok := d.str(v, &m.F[fApp_BudgetPolicyId]); ok {
 				dst.App.BudgetPolicyId = string(x)
+				if dst.App.BudgetPolicyId == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "BudgetPolicyId")
+				}
 			}
 			d.pop()
 		case "compute_max_instances":
@@ -20512,6 +22370,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_ComputeMaxInstances])
 			if x, ok := d.integer(v, &m.F[fApp_ComputeMaxInstances]); ok {
 				dst.App.ComputeMaxInstances = int(x)
+				if dst.App.ComputeMaxInstances == 0 {
+					rt.AddForceSend(&dst.App.ForceSendFields, "ComputeMaxInstances")
+				}
 			}
 			d.pop()
 		case "compute_min_instances":
@@ -20519,6 +22380,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_ComputeMinInstances])
 			if x, ok := d.integer(v, &m.F[fApp_ComputeMinInstances]); ok {
 				dst.App.ComputeMinInstances = int(x)
+				if dst.App.ComputeMinInstances == 0 {
+					rt.AddForceSend(&dst.App.ForceSendFields, "ComputeMinInstances")
+				}
 			}
 			d.pop()
 		case "compute_size":
@@ -20526,6 +22390,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_ComputeSize])
 			if x, ok := d.str(v, &m.F[fApp_ComputeSize]); ok {
 				dst.App.ComputeSize = apps.ComputeSize(x)
+				if dst.App.ComputeSize == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "ComputeSize")
+				}
 			}
 			d.pop()
 		case "compute_status":
@@ -20544,6 +22411,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_CreateTime])
 			if x, ok := d.str(v, &m.F[fApp_CreateTime]); ok {
 				dst.App.CreateTime = string(x)
+				if dst.App.CreateTime == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "CreateTime")
+				}
 			}
 			d.pop()
 		case "creator":
@@ -20551,6 +22421,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_Creator])
 			if x, ok := d.str(v, &m.F[fApp_Creator]); ok {
 				dst.App.Creator = string(x)
+				if dst.App.Creator == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "Creator")
+				}
 			}
 			d.pop()
 		case "default_git_source":
@@ -20569,6 +22442,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_DefaultSourceCodePath])
 			if x, ok := d.str(v, &m.F[fApp_DefaultSourceCodePath]); ok {
 				dst.App.DefaultSourceCodePath = string(x)
+				if dst.App.DefaultSourceCodePath == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "DefaultSourceCodePath")
+				}
 			}
 			d.pop()
 		case "description":
@@ -20576,6 +22452,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_Description])
 			if x, ok := d.str(v, &m.F[fApp_Description]); ok {
 				dst.App.Description = string(x)
+				if dst.App.Description == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "effective_budget_policy_id":
@@ -20583,6 +22462,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_EffectiveBudgetPolicyId])
 			if x, ok := d.str(v, &m.F[fApp_EffectiveBudgetPolicyId]); ok {
 				dst.App.EffectiveBudgetPolicyId = string(x)
+				if dst.App.EffectiveBudgetPolicyId == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "EffectiveBudgetPolicyId")
+				}
 			}
 			d.pop()
 		case "effective_resources":
@@ -20612,6 +22494,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_EffectiveUsagePolicyId])
 			if x, ok := d.str(v, &m.F[fApp_EffectiveUsagePolicyId]); ok {
 				dst.App.EffectiveUsagePolicyId = string(x)
+				if dst.App.EffectiveUsagePolicyId == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "EffectiveUsagePolicyId")
+				}
 			}
 			d.pop()
 		case "effective_user_api_scopes":
@@ -20627,6 +22512,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_ForwardUserAccessToken])
 			if x, ok := d.boolean(v, &m.F[fApp_ForwardUserAccessToken]); ok {
 				dst.App.ForwardUserAccessToken = bool(x)
+				if dst.App.ForwardUserAccessToken == false {
+					rt.AddForceSend(&dst.App.ForceSendFields, "ForwardUserAccessToken")
+				}
 			}
 			d.pop()
 		case "git_repository":
@@ -20663,6 +22551,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_Oauth2AppClientId])
 			if x, ok := d.str(v, &m.F[fApp_Oauth2AppClientId]); ok {
 				dst.App.Oauth2AppClientId = string(x)
+				if dst.App.Oauth2AppClientId == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "Oauth2AppClientId")
+				}
 			}
 			d.pop()
 		case "oauth2_app_integration_id":
@@ -20670,6 +22561,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_Oauth2AppIntegrationId])
 			if x, ok := d.str(v, &m.F[fApp_Oauth2AppIntegrationId]); ok {
 				dst.App.Oauth2AppIntegrationId = string(x)
+				if dst.App.Oauth2AppIntegrationId == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "Oauth2AppIntegrationId")
+				}
 			}
 			d.pop()
 		case "pending_deployment":
@@ -20710,6 +22604,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_ServicePrincipalClientId])
 			if x, ok := d.str(v, &m.F[fApp_ServicePrincipalClientId]); ok {
 				dst.App.ServicePrincipalClientId = string(x)
+				if dst.App.ServicePrincipalClientId == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "ServicePrincipalClientId")
+				}
 			}
 			d.pop()
 		case "service_principal_id":
@@ -20717,6 +22614,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_ServicePrincipalId])
 			if x, ok := d.integer(v, &m.F[fApp_ServicePrincipalId]); ok {
 				dst.App.ServicePrincipalId = int64(x)
+				if dst.App.ServicePrincipalId == 0 {
+					rt.AddForceSend(&dst.App.ForceSendFields, "ServicePrincipalId")
+				}
 			}
 			d.pop()
 		case "service_principal_name":
@@ -20724,6 +22624,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_ServicePrincipalName])
 			if x, ok := d.str(v, &m.F[fApp_ServicePrincipalName]); ok {
 				dst.App.ServicePrincipalName = string(x)
+				if dst.App.ServicePrincipalName == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "ServicePrincipalName")
+				}
 			}
 			d.pop()
 		case "source_code_path":
@@ -20731,6 +22634,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_SourceCodePath])
 			if x, ok := d.str(v, &m.F[fApp_SourceCodePath]); ok {
 				dst.App.SourceCodePath = string(x)
+				if dst.App.SourceCodePath == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "SourceCodePath")
+				}
 			}
 			d.pop()
 		case "space":
@@ -20738,6 +22644,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_Space])
 			if x, ok := d.str(v, &m.F[fApp_Space]); ok {
 				dst.App.Space = string(x)
+				if dst.App.Space == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "Space")
+				}
 			}
 			d.pop()
 		case "telemetry_export_destinations":
@@ -20767,6 +22676,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_ThumbnailUrl])
 			if x, ok := d.str(v, &m.F[fApp_ThumbnailUrl]); ok {
 				dst.App.ThumbnailUrl = string(x)
+				if dst.App.ThumbnailUrl == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "ThumbnailUrl")
+				}
 			}
 			d.pop()
 		case "update_time":
@@ -20774,6 +22686,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_UpdateTime])
 			if x, ok := d.str(v, &m.F[fApp_UpdateTime]); ok {
 				dst.App.UpdateTime = string(x)
+				if dst.App.UpdateTime == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "UpdateTime")
+				}
 			}
 			d.pop()
 		case "updater":
@@ -20781,6 +22696,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_Updater])
 			if x, ok := d.str(v, &m.F[fApp_Updater]); ok {
 				dst.App.Updater = string(x)
+				if dst.App.Updater == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "Updater")
+				}
 			}
 			d.pop()
 		case "usage_policy_id":
@@ -20788,6 +22706,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 			d.duplicate(k, &m.F[fApp_UsagePolicyId])
 			if x, ok := d.str(v, &m.F[fApp_UsagePolicyId]); ok {
 				dst.App.UsagePolicyId = string(x)
+				if dst.App.UsagePolicyId == "" {
+					rt.AddForceSend(&dst.App.ForceSendFields, "UsagePolicyId")
+				}
 			}
 			d.pop()
 		case "user_api_scopes":
@@ -21035,6 +22956,9 @@ func (d *decoder) decodeCatalog(n *yaml.Node, dst *resources.Catalog, m *Catalog
 			d.duplicate(k, &m.F[fCatalog_Comment])
 			if x, ok := d.str(v, &m.F[fCatalog_Comment]); ok {
 				dst.CreateCatalog.Comment = string(x)
+				if dst.CreateCatalog.Comment == "" {
+					rt.AddForceSend(&dst.CreateCatalog.ForceSendFields, "Comment")
+				}
 			}
 			d.pop()
 		case "connection_name":
@@ -21042,6 +22966,9 @@ func (d *decoder) decodeCatalog(n *yaml.Node, dst *resources.Catalog, m *Catalog
 			d.duplicate(k, &m.F[fCatalog_ConnectionName])
 			if x, ok := d.str(v, &m.F[fCatalog_ConnectionName]); ok {
 				dst.CreateCatalog.ConnectionName = string(x)
+				if dst.CreateCatalog.ConnectionName == "" {
+					rt.AddForceSend(&dst.CreateCatalog.ForceSendFields, "ConnectionName")
+				}
 			}
 			d.pop()
 		case "custom_max_retention_hours":
@@ -21049,6 +22976,9 @@ func (d *decoder) decodeCatalog(n *yaml.Node, dst *resources.Catalog, m *Catalog
 			d.duplicate(k, &m.F[fCatalog_CustomMaxRetentionHours])
 			if x, ok := d.integer(v, &m.F[fCatalog_CustomMaxRetentionHours]); ok {
 				dst.CreateCatalog.CustomMaxRetentionHours = int64(x)
+				if dst.CreateCatalog.CustomMaxRetentionHours == 0 {
+					rt.AddForceSend(&dst.CreateCatalog.ForceSendFields, "CustomMaxRetentionHours")
+				}
 			}
 			d.pop()
 		case "managed_encryption_settings":
@@ -21120,6 +23050,9 @@ func (d *decoder) decodeCatalog(n *yaml.Node, dst *resources.Catalog, m *Catalog
 			d.duplicate(k, &m.F[fCatalog_ProviderName])
 			if x, ok := d.str(v, &m.F[fCatalog_ProviderName]); ok {
 				dst.CreateCatalog.ProviderName = string(x)
+				if dst.CreateCatalog.ProviderName == "" {
+					rt.AddForceSend(&dst.CreateCatalog.ForceSendFields, "ProviderName")
+				}
 			}
 			d.pop()
 		case "share_name":
@@ -21127,6 +23060,9 @@ func (d *decoder) decodeCatalog(n *yaml.Node, dst *resources.Catalog, m *Catalog
 			d.duplicate(k, &m.F[fCatalog_ShareName])
 			if x, ok := d.str(v, &m.F[fCatalog_ShareName]); ok {
 				dst.CreateCatalog.ShareName = string(x)
+				if dst.CreateCatalog.ShareName == "" {
+					rt.AddForceSend(&dst.CreateCatalog.ForceSendFields, "ShareName")
+				}
 			}
 			d.pop()
 		case "storage_root":
@@ -21134,6 +23070,9 @@ func (d *decoder) decodeCatalog(n *yaml.Node, dst *resources.Catalog, m *Catalog
 			d.duplicate(k, &m.F[fCatalog_StorageRoot])
 			if x, ok := d.str(v, &m.F[fCatalog_StorageRoot]); ok {
 				dst.CreateCatalog.StorageRoot = string(x)
+				if dst.CreateCatalog.StorageRoot == "" {
+					rt.AddForceSend(&dst.CreateCatalog.ForceSendFields, "StorageRoot")
+				}
 			}
 			d.pop()
 		case "isolation_mode":
@@ -21202,6 +23141,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_ApplyPolicyDefaultValues])
 			if x, ok := d.boolean(v, &m.F[fCluster_ApplyPolicyDefaultValues]); ok {
 				dst.ClusterSpec.ApplyPolicyDefaultValues = bool(x)
+				if dst.ClusterSpec.ApplyPolicyDefaultValues == false {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "ApplyPolicyDefaultValues")
+				}
 			}
 			d.pop()
 		case "autoscale":
@@ -21220,6 +23162,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_AutoterminationMinutes])
 			if x, ok := d.integer(v, &m.F[fCluster_AutoterminationMinutes]); ok {
 				dst.ClusterSpec.AutoterminationMinutes = int(x)
+				if dst.ClusterSpec.AutoterminationMinutes == 0 {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "AutoterminationMinutes")
+				}
 			}
 			d.pop()
 		case "aws_attributes":
@@ -21260,6 +23205,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_ClusterName])
 			if x, ok := d.str(v, &m.F[fCluster_ClusterName]); ok {
 				dst.ClusterSpec.ClusterName = string(x)
+				if dst.ClusterSpec.ClusterName == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "ClusterName")
+				}
 			}
 			d.pop()
 		case "custom_tags":
@@ -21290,6 +23238,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_DataSecurityMode])
 			if x, ok := d.str(v, &m.F[fCluster_DataSecurityMode]); ok {
 				dst.ClusterSpec.DataSecurityMode = compute.DataSecurityMode(x)
+				if dst.ClusterSpec.DataSecurityMode == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "DataSecurityMode")
+				}
 			}
 			d.pop()
 		case "dependency_mode":
@@ -21297,6 +23248,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_DependencyMode])
 			if x, ok := d.str(v, &m.F[fCluster_DependencyMode]); ok {
 				dst.ClusterSpec.DependencyMode = compute.DependencyMode(x)
+				if dst.ClusterSpec.DependencyMode == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "DependencyMode")
+				}
 			}
 			d.pop()
 		case "docker_image":
@@ -21315,6 +23269,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_DriverInstancePoolId])
 			if x, ok := d.str(v, &m.F[fCluster_DriverInstancePoolId]); ok {
 				dst.ClusterSpec.DriverInstancePoolId = string(x)
+				if dst.ClusterSpec.DriverInstancePoolId == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "DriverInstancePoolId")
+				}
 			}
 			d.pop()
 		case "driver_node_type_flexibility":
@@ -21333,6 +23290,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_DriverNodeTypeId])
 			if x, ok := d.str(v, &m.F[fCluster_DriverNodeTypeId]); ok {
 				dst.ClusterSpec.DriverNodeTypeId = string(x)
+				if dst.ClusterSpec.DriverNodeTypeId == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "DriverNodeTypeId")
+				}
 			}
 			d.pop()
 		case "enable_elastic_disk":
@@ -21340,6 +23300,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_EnableElasticDisk])
 			if x, ok := d.boolean(v, &m.F[fCluster_EnableElasticDisk]); ok {
 				dst.ClusterSpec.EnableElasticDisk = bool(x)
+				if dst.ClusterSpec.EnableElasticDisk == false {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "EnableElasticDisk")
+				}
 			}
 			d.pop()
 		case "enable_local_disk_encryption":
@@ -21347,6 +23310,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_EnableLocalDiskEncryption])
 			if x, ok := d.boolean(v, &m.F[fCluster_EnableLocalDiskEncryption]); ok {
 				dst.ClusterSpec.EnableLocalDiskEncryption = bool(x)
+				if dst.ClusterSpec.EnableLocalDiskEncryption == false {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "EnableLocalDiskEncryption")
+				}
 			}
 			d.pop()
 		case "gcp_attributes":
@@ -21387,6 +23353,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_InstancePoolId])
 			if x, ok := d.str(v, &m.F[fCluster_InstancePoolId]); ok {
 				dst.ClusterSpec.InstancePoolId = string(x)
+				if dst.ClusterSpec.InstancePoolId == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "InstancePoolId")
+				}
 			}
 			d.pop()
 		case "is_single_node":
@@ -21394,6 +23363,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_IsSingleNode])
 			if x, ok := d.boolean(v, &m.F[fCluster_IsSingleNode]); ok {
 				dst.ClusterSpec.IsSingleNode = bool(x)
+				if dst.ClusterSpec.IsSingleNode == false {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "IsSingleNode")
+				}
 			}
 			d.pop()
 		case "kind":
@@ -21401,6 +23373,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_Kind])
 			if x, ok := d.str(v, &m.F[fCluster_Kind]); ok {
 				dst.ClusterSpec.Kind = compute.Kind(x)
+				if dst.ClusterSpec.Kind == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "Kind")
+				}
 			}
 			d.pop()
 		case "node_type_id":
@@ -21408,6 +23383,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_NodeTypeId])
 			if x, ok := d.str(v, &m.F[fCluster_NodeTypeId]); ok {
 				dst.ClusterSpec.NodeTypeId = string(x)
+				if dst.ClusterSpec.NodeTypeId == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "NodeTypeId")
+				}
 			}
 			d.pop()
 		case "num_workers":
@@ -21415,6 +23393,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_NumWorkers])
 			if x, ok := d.integer(v, &m.F[fCluster_NumWorkers]); ok {
 				dst.ClusterSpec.NumWorkers = int(x)
+				if dst.ClusterSpec.NumWorkers == 0 {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "NumWorkers")
+				}
 			}
 			d.pop()
 		case "policy_id":
@@ -21422,6 +23403,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_PolicyId])
 			if x, ok := d.str(v, &m.F[fCluster_PolicyId]); ok {
 				dst.ClusterSpec.PolicyId = string(x)
+				if dst.ClusterSpec.PolicyId == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "PolicyId")
+				}
 			}
 			d.pop()
 		case "remote_disk_throughput":
@@ -21429,6 +23413,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_RemoteDiskThroughput])
 			if x, ok := d.integer(v, &m.F[fCluster_RemoteDiskThroughput]); ok {
 				dst.ClusterSpec.RemoteDiskThroughput = int(x)
+				if dst.ClusterSpec.RemoteDiskThroughput == 0 {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "RemoteDiskThroughput")
+				}
 			}
 			d.pop()
 		case "runtime_engine":
@@ -21436,6 +23423,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_RuntimeEngine])
 			if x, ok := d.str(v, &m.F[fCluster_RuntimeEngine]); ok {
 				dst.ClusterSpec.RuntimeEngine = compute.RuntimeEngine(x)
+				if dst.ClusterSpec.RuntimeEngine == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "RuntimeEngine")
+				}
 			}
 			d.pop()
 		case "single_user_name":
@@ -21443,6 +23433,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_SingleUserName])
 			if x, ok := d.str(v, &m.F[fCluster_SingleUserName]); ok {
 				dst.ClusterSpec.SingleUserName = string(x)
+				if dst.ClusterSpec.SingleUserName == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "SingleUserName")
+				}
 			}
 			d.pop()
 		case "spark_conf":
@@ -21496,6 +23489,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_SparkVersion])
 			if x, ok := d.str(v, &m.F[fCluster_SparkVersion]); ok {
 				dst.ClusterSpec.SparkVersion = string(x)
+				if dst.ClusterSpec.SparkVersion == "" {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "SparkVersion")
+				}
 			}
 			d.pop()
 		case "ssh_public_keys":
@@ -21511,6 +23507,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_TotalInitialRemoteDiskSize])
 			if x, ok := d.integer(v, &m.F[fCluster_TotalInitialRemoteDiskSize]); ok {
 				dst.ClusterSpec.TotalInitialRemoteDiskSize = int(x)
+				if dst.ClusterSpec.TotalInitialRemoteDiskSize == 0 {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "TotalInitialRemoteDiskSize")
+				}
 			}
 			d.pop()
 		case "use_ml_runtime":
@@ -21518,6 +23517,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 			d.duplicate(k, &m.F[fCluster_UseMlRuntime])
 			if x, ok := d.boolean(v, &m.F[fCluster_UseMlRuntime]); ok {
 				dst.ClusterSpec.UseMlRuntime = bool(x)
+				if dst.ClusterSpec.UseMlRuntime == false {
+					rt.AddForceSend(&dst.ClusterSpec.ForceSendFields, "UseMlRuntime")
+				}
 			}
 			d.pop()
 		case "worker_node_type_flexibility":
@@ -21682,6 +23684,9 @@ func (d *decoder) decodeClusterPolicy(n *yaml.Node, dst *resources.ClusterPolicy
 			d.duplicate(k, &m.F[fClusterPolicy_Description])
 			if x, ok := d.str(v, &m.F[fClusterPolicy_Description]); ok {
 				dst.CreatePolicy.Description = string(x)
+				if dst.CreatePolicy.Description == "" {
+					rt.AddForceSend(&dst.CreatePolicy.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "libraries":
@@ -21711,6 +23716,9 @@ func (d *decoder) decodeClusterPolicy(n *yaml.Node, dst *resources.ClusterPolicy
 			d.duplicate(k, &m.F[fClusterPolicy_MaxClustersPerUser])
 			if x, ok := d.integer(v, &m.F[fClusterPolicy_MaxClustersPerUser]); ok {
 				dst.CreatePolicy.MaxClustersPerUser = int64(x)
+				if dst.CreatePolicy.MaxClustersPerUser == 0 {
+					rt.AddForceSend(&dst.CreatePolicy.ForceSendFields, "MaxClustersPerUser")
+				}
 			}
 			d.pop()
 		case "name":
@@ -21718,6 +23726,9 @@ func (d *decoder) decodeClusterPolicy(n *yaml.Node, dst *resources.ClusterPolicy
 			d.duplicate(k, &m.F[fClusterPolicy_Name])
 			if x, ok := d.str(v, &m.F[fClusterPolicy_Name]); ok {
 				dst.CreatePolicy.Name = string(x)
+				if dst.CreatePolicy.Name == "" {
+					rt.AddForceSend(&dst.CreatePolicy.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "policy_family_id":
@@ -21725,6 +23736,9 @@ func (d *decoder) decodeClusterPolicy(n *yaml.Node, dst *resources.ClusterPolicy
 			d.duplicate(k, &m.F[fClusterPolicy_PolicyFamilyId])
 			if x, ok := d.str(v, &m.F[fClusterPolicy_PolicyFamilyId]); ok {
 				dst.CreatePolicy.PolicyFamilyId = string(x)
+				if dst.CreatePolicy.PolicyFamilyId == "" {
+					rt.AddForceSend(&dst.CreatePolicy.ForceSendFields, "PolicyFamilyId")
+				}
 			}
 			d.pop()
 		case "definition":
@@ -21848,6 +23862,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_CreateTime])
 			if x, ok := d.str(v, &m.F[fDashboard_CreateTime]); ok {
 				dst.DashboardConfig.CreateTime = string(x)
+				if dst.DashboardConfig.CreateTime == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "CreateTime")
+				}
 			}
 			d.pop()
 		case "dashboard_id":
@@ -21855,6 +23872,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_DashboardId])
 			if x, ok := d.str(v, &m.F[fDashboard_DashboardId]); ok {
 				dst.DashboardConfig.DashboardId = string(x)
+				if dst.DashboardConfig.DashboardId == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "DashboardId")
+				}
 			}
 			d.pop()
 		case "display_name":
@@ -21862,6 +23882,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_DisplayName])
 			if x, ok := d.str(v, &m.F[fDashboard_DisplayName]); ok {
 				dst.DashboardConfig.DisplayName = string(x)
+				if dst.DashboardConfig.DisplayName == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "DisplayName")
+				}
 			}
 			d.pop()
 		case "etag":
@@ -21869,6 +23892,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_Etag])
 			if x, ok := d.str(v, &m.F[fDashboard_Etag]); ok {
 				dst.DashboardConfig.Etag = string(x)
+				if dst.DashboardConfig.Etag == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "Etag")
+				}
 			}
 			d.pop()
 		case "lifecycle_state":
@@ -21876,6 +23902,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_LifecycleState])
 			if x, ok := d.str(v, &m.F[fDashboard_LifecycleState]); ok {
 				dst.DashboardConfig.LifecycleState = dashboards.LifecycleState(x)
+				if dst.DashboardConfig.LifecycleState == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "LifecycleState")
+				}
 			}
 			d.pop()
 		case "parent_path":
@@ -21883,6 +23912,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_ParentPath])
 			if x, ok := d.str(v, &m.F[fDashboard_ParentPath]); ok {
 				dst.DashboardConfig.ParentPath = string(x)
+				if dst.DashboardConfig.ParentPath == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "ParentPath")
+				}
 			}
 			d.pop()
 		case "path":
@@ -21890,6 +23922,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_Path])
 			if x, ok := d.str(v, &m.F[fDashboard_Path]); ok {
 				dst.DashboardConfig.Path = string(x)
+				if dst.DashboardConfig.Path == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "Path")
+				}
 			}
 			d.pop()
 		case "update_time":
@@ -21897,6 +23932,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_UpdateTime])
 			if x, ok := d.str(v, &m.F[fDashboard_UpdateTime]); ok {
 				dst.DashboardConfig.UpdateTime = string(x)
+				if dst.DashboardConfig.UpdateTime == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "UpdateTime")
+				}
 			}
 			d.pop()
 		case "warehouse_id":
@@ -21904,6 +23942,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_WarehouseId])
 			if x, ok := d.str(v, &m.F[fDashboard_WarehouseId]); ok {
 				dst.DashboardConfig.WarehouseId = string(x)
+				if dst.DashboardConfig.WarehouseId == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "WarehouseId")
+				}
 			}
 			d.pop()
 		case "serialized_dashboard":
@@ -21918,6 +23959,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_EmbedCredentials])
 			if x, ok := d.boolean(v, &m.F[fDashboard_EmbedCredentials]); ok {
 				dst.DashboardConfig.EmbedCredentials = bool(x)
+				if dst.DashboardConfig.EmbedCredentials == false {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "EmbedCredentials")
+				}
 			}
 			d.pop()
 		case "dataset_catalog":
@@ -21925,6 +23969,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_DatasetCatalog])
 			if x, ok := d.str(v, &m.F[fDashboard_DatasetCatalog]); ok {
 				dst.DashboardConfig.DatasetCatalog = string(x)
+				if dst.DashboardConfig.DatasetCatalog == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "DatasetCatalog")
+				}
 			}
 			d.pop()
 		case "dataset_schema":
@@ -21932,6 +23979,9 @@ func (d *decoder) decodeDashboard(n *yaml.Node, dst *resources.Dashboard, m *Das
 			d.duplicate(k, &m.F[fDashboard_DatasetSchema])
 			if x, ok := d.str(v, &m.F[fDashboard_DatasetSchema]); ok {
 				dst.DashboardConfig.DatasetSchema = string(x)
+				if dst.DashboardConfig.DatasetSchema == "" {
+					rt.AddForceSend(&dst.DashboardConfig.ForceSendFields, "DatasetSchema")
+				}
 			}
 			d.pop()
 		case "permissions":
@@ -22086,6 +24136,9 @@ func (d *decoder) decodeDatabaseCatalog(n *yaml.Node, dst *resources.DatabaseCat
 			d.duplicate(k, &m.F[fDatabaseCatalog_CreateDatabaseIfNotExists])
 			if x, ok := d.boolean(v, &m.F[fDatabaseCatalog_CreateDatabaseIfNotExists]); ok {
 				dst.DatabaseCatalog.CreateDatabaseIfNotExists = bool(x)
+				if dst.DatabaseCatalog.CreateDatabaseIfNotExists == false {
+					rt.AddForceSend(&dst.DatabaseCatalog.ForceSendFields, "CreateDatabaseIfNotExists")
+				}
 			}
 			d.pop()
 		case "database_instance_name":
@@ -22114,6 +24167,9 @@ func (d *decoder) decodeDatabaseCatalog(n *yaml.Node, dst *resources.DatabaseCat
 			d.duplicate(k, &m.F[fDatabaseCatalog_Uid])
 			if x, ok := d.str(v, &m.F[fDatabaseCatalog_Uid]); ok {
 				dst.DatabaseCatalog.Uid = string(x)
+				if dst.DatabaseCatalog.Uid == "" {
+					rt.AddForceSend(&dst.DatabaseCatalog.ForceSendFields, "Uid")
+				}
 			}
 			d.pop()
 		default:
@@ -22162,6 +24218,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_Capacity])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_Capacity]); ok {
 				dst.DatabaseInstance.Capacity = string(x)
+				if dst.DatabaseInstance.Capacity == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "Capacity")
+				}
 			}
 			d.pop()
 		case "child_instance_refs":
@@ -22191,6 +24250,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_CreationTime])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_CreationTime]); ok {
 				dst.DatabaseInstance.CreationTime = string(x)
+				if dst.DatabaseInstance.CreationTime == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "CreationTime")
+				}
 			}
 			d.pop()
 		case "creator":
@@ -22198,6 +24260,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_Creator])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_Creator]); ok {
 				dst.DatabaseInstance.Creator = string(x)
+				if dst.DatabaseInstance.Creator == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "Creator")
+				}
 			}
 			d.pop()
 		case "custom_tags":
@@ -22227,6 +24292,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_EffectiveCapacity])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_EffectiveCapacity]); ok {
 				dst.DatabaseInstance.EffectiveCapacity = string(x)
+				if dst.DatabaseInstance.EffectiveCapacity == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "EffectiveCapacity")
+				}
 			}
 			d.pop()
 		case "effective_custom_tags":
@@ -22256,6 +24324,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_EffectiveEnablePgNativeLogin])
 			if x, ok := d.boolean(v, &m.F[fDatabaseInstance_EffectiveEnablePgNativeLogin]); ok {
 				dst.DatabaseInstance.EffectiveEnablePgNativeLogin = bool(x)
+				if dst.DatabaseInstance.EffectiveEnablePgNativeLogin == false {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "EffectiveEnablePgNativeLogin")
+				}
 			}
 			d.pop()
 		case "effective_enable_readable_secondaries":
@@ -22263,6 +24334,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_EffectiveEnableReadableSecondaries])
 			if x, ok := d.boolean(v, &m.F[fDatabaseInstance_EffectiveEnableReadableSecondaries]); ok {
 				dst.DatabaseInstance.EffectiveEnableReadableSecondaries = bool(x)
+				if dst.DatabaseInstance.EffectiveEnableReadableSecondaries == false {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "EffectiveEnableReadableSecondaries")
+				}
 			}
 			d.pop()
 		case "effective_node_count":
@@ -22270,6 +24344,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_EffectiveNodeCount])
 			if x, ok := d.integer(v, &m.F[fDatabaseInstance_EffectiveNodeCount]); ok {
 				dst.DatabaseInstance.EffectiveNodeCount = int(x)
+				if dst.DatabaseInstance.EffectiveNodeCount == 0 {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "EffectiveNodeCount")
+				}
 			}
 			d.pop()
 		case "effective_retention_window_in_days":
@@ -22277,6 +24354,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_EffectiveRetentionWindowInDays])
 			if x, ok := d.integer(v, &m.F[fDatabaseInstance_EffectiveRetentionWindowInDays]); ok {
 				dst.DatabaseInstance.EffectiveRetentionWindowInDays = int(x)
+				if dst.DatabaseInstance.EffectiveRetentionWindowInDays == 0 {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "EffectiveRetentionWindowInDays")
+				}
 			}
 			d.pop()
 		case "effective_stopped":
@@ -22284,6 +24364,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_EffectiveStopped])
 			if x, ok := d.boolean(v, &m.F[fDatabaseInstance_EffectiveStopped]); ok {
 				dst.DatabaseInstance.EffectiveStopped = bool(x)
+				if dst.DatabaseInstance.EffectiveStopped == false {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "EffectiveStopped")
+				}
 			}
 			d.pop()
 		case "effective_usage_policy_id":
@@ -22291,6 +24374,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_EffectiveUsagePolicyId])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_EffectiveUsagePolicyId]); ok {
 				dst.DatabaseInstance.EffectiveUsagePolicyId = string(x)
+				if dst.DatabaseInstance.EffectiveUsagePolicyId == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "EffectiveUsagePolicyId")
+				}
 			}
 			d.pop()
 		case "enable_pg_native_login":
@@ -22298,6 +24384,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_EnablePgNativeLogin])
 			if x, ok := d.boolean(v, &m.F[fDatabaseInstance_EnablePgNativeLogin]); ok {
 				dst.DatabaseInstance.EnablePgNativeLogin = bool(x)
+				if dst.DatabaseInstance.EnablePgNativeLogin == false {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "EnablePgNativeLogin")
+				}
 			}
 			d.pop()
 		case "enable_readable_secondaries":
@@ -22305,6 +24394,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_EnableReadableSecondaries])
 			if x, ok := d.boolean(v, &m.F[fDatabaseInstance_EnableReadableSecondaries]); ok {
 				dst.DatabaseInstance.EnableReadableSecondaries = bool(x)
+				if dst.DatabaseInstance.EnableReadableSecondaries == false {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "EnableReadableSecondaries")
+				}
 			}
 			d.pop()
 		case "name":
@@ -22319,6 +24411,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_NodeCount])
 			if x, ok := d.integer(v, &m.F[fDatabaseInstance_NodeCount]); ok {
 				dst.DatabaseInstance.NodeCount = int(x)
+				if dst.DatabaseInstance.NodeCount == 0 {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "NodeCount")
+				}
 			}
 			d.pop()
 		case "parent_instance_ref":
@@ -22337,6 +24432,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_PgVersion])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_PgVersion]); ok {
 				dst.DatabaseInstance.PgVersion = string(x)
+				if dst.DatabaseInstance.PgVersion == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "PgVersion")
+				}
 			}
 			d.pop()
 		case "read_only_dns":
@@ -22344,6 +24442,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_ReadOnlyDns])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_ReadOnlyDns]); ok {
 				dst.DatabaseInstance.ReadOnlyDns = string(x)
+				if dst.DatabaseInstance.ReadOnlyDns == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "ReadOnlyDns")
+				}
 			}
 			d.pop()
 		case "read_write_dns":
@@ -22351,6 +24452,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_ReadWriteDns])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_ReadWriteDns]); ok {
 				dst.DatabaseInstance.ReadWriteDns = string(x)
+				if dst.DatabaseInstance.ReadWriteDns == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "ReadWriteDns")
+				}
 			}
 			d.pop()
 		case "retention_window_in_days":
@@ -22358,6 +24462,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_RetentionWindowInDays])
 			if x, ok := d.integer(v, &m.F[fDatabaseInstance_RetentionWindowInDays]); ok {
 				dst.DatabaseInstance.RetentionWindowInDays = int(x)
+				if dst.DatabaseInstance.RetentionWindowInDays == 0 {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "RetentionWindowInDays")
+				}
 			}
 			d.pop()
 		case "state":
@@ -22365,6 +24472,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_State])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_State]); ok {
 				dst.DatabaseInstance.State = database.DatabaseInstanceState(x)
+				if dst.DatabaseInstance.State == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "State")
+				}
 			}
 			d.pop()
 		case "stopped":
@@ -22372,6 +24482,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_Stopped])
 			if x, ok := d.boolean(v, &m.F[fDatabaseInstance_Stopped]); ok {
 				dst.DatabaseInstance.Stopped = bool(x)
+				if dst.DatabaseInstance.Stopped == false {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "Stopped")
+				}
 			}
 			d.pop()
 		case "uid":
@@ -22379,6 +24492,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_Uid])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_Uid]); ok {
 				dst.DatabaseInstance.Uid = string(x)
+				if dst.DatabaseInstance.Uid == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "Uid")
+				}
 			}
 			d.pop()
 		case "usage_policy_id":
@@ -22386,6 +24502,9 @@ func (d *decoder) decodeDatabaseInstance(n *yaml.Node, dst *resources.DatabaseIn
 			d.duplicate(k, &m.F[fDatabaseInstance_UsagePolicyId])
 			if x, ok := d.str(v, &m.F[fDatabaseInstance_UsagePolicyId]); ok {
 				dst.DatabaseInstance.UsagePolicyId = string(x)
+				if dst.DatabaseInstance.UsagePolicyId == "" {
+					rt.AddForceSend(&dst.DatabaseInstance.ForceSendFields, "UsagePolicyId")
+				}
 			}
 			d.pop()
 		case "permissions":
@@ -22467,6 +24586,9 @@ func (d *decoder) decodeExternalLocation(n *yaml.Node, dst *resources.ExternalLo
 			d.duplicate(k, &m.F[fExternalLocation_Comment])
 			if x, ok := d.str(v, &m.F[fExternalLocation_Comment]); ok {
 				dst.CreateExternalLocation.Comment = string(x)
+				if dst.CreateExternalLocation.Comment == "" {
+					rt.AddForceSend(&dst.CreateExternalLocation.ForceSendFields, "Comment")
+				}
 			}
 			d.pop()
 		case "credential_name":
@@ -22481,6 +24603,9 @@ func (d *decoder) decodeExternalLocation(n *yaml.Node, dst *resources.ExternalLo
 			d.duplicate(k, &m.F[fExternalLocation_EffectiveEnableFileEvents])
 			if x, ok := d.boolean(v, &m.F[fExternalLocation_EffectiveEnableFileEvents]); ok {
 				dst.CreateExternalLocation.EffectiveEnableFileEvents = bool(x)
+				if dst.CreateExternalLocation.EffectiveEnableFileEvents == false {
+					rt.AddForceSend(&dst.CreateExternalLocation.ForceSendFields, "EffectiveEnableFileEvents")
+				}
 			}
 			d.pop()
 		case "effective_file_event_queue":
@@ -22499,6 +24624,9 @@ func (d *decoder) decodeExternalLocation(n *yaml.Node, dst *resources.ExternalLo
 			d.duplicate(k, &m.F[fExternalLocation_EnableFileEvents])
 			if x, ok := d.boolean(v, &m.F[fExternalLocation_EnableFileEvents]); ok {
 				dst.CreateExternalLocation.EnableFileEvents = bool(x)
+				if dst.CreateExternalLocation.EnableFileEvents == false {
+					rt.AddForceSend(&dst.CreateExternalLocation.ForceSendFields, "EnableFileEvents")
+				}
 			}
 			d.pop()
 		case "encryption_details":
@@ -22517,6 +24645,9 @@ func (d *decoder) decodeExternalLocation(n *yaml.Node, dst *resources.ExternalLo
 			d.duplicate(k, &m.F[fExternalLocation_Fallback])
 			if x, ok := d.boolean(v, &m.F[fExternalLocation_Fallback]); ok {
 				dst.CreateExternalLocation.Fallback = bool(x)
+				if dst.CreateExternalLocation.Fallback == false {
+					rt.AddForceSend(&dst.CreateExternalLocation.ForceSendFields, "Fallback")
+				}
 			}
 			d.pop()
 		case "file_event_queue":
@@ -22542,6 +24673,9 @@ func (d *decoder) decodeExternalLocation(n *yaml.Node, dst *resources.ExternalLo
 			d.duplicate(k, &m.F[fExternalLocation_ReadOnly])
 			if x, ok := d.boolean(v, &m.F[fExternalLocation_ReadOnly]); ok {
 				dst.CreateExternalLocation.ReadOnly = bool(x)
+				if dst.CreateExternalLocation.ReadOnly == false {
+					rt.AddForceSend(&dst.CreateExternalLocation.ForceSendFields, "ReadOnly")
+				}
 			}
 			d.pop()
 		case "skip_validation":
@@ -22549,6 +24683,9 @@ func (d *decoder) decodeExternalLocation(n *yaml.Node, dst *resources.ExternalLo
 			d.duplicate(k, &m.F[fExternalLocation_SkipValidation])
 			if x, ok := d.boolean(v, &m.F[fExternalLocation_SkipValidation]); ok {
 				dst.CreateExternalLocation.SkipValidation = bool(x)
+				if dst.CreateExternalLocation.SkipValidation == false {
+					rt.AddForceSend(&dst.CreateExternalLocation.ForceSendFields, "SkipValidation")
+				}
 			}
 			d.pop()
 		case "url":
@@ -22626,6 +24763,9 @@ func (d *decoder) decodeFeature(n *yaml.Node, dst *resources.Feature, m *Feature
 			d.duplicate(k, &m.F[fFeature_CatalogName])
 			if x, ok := d.str(v, &m.F[fFeature_CatalogName]); ok {
 				dst.Feature.CatalogName = string(x)
+				if dst.Feature.CatalogName == "" {
+					rt.AddForceSend(&dst.Feature.ForceSendFields, "CatalogName")
+				}
 			}
 			d.pop()
 		case "created_at":
@@ -22644,6 +24784,9 @@ func (d *decoder) decodeFeature(n *yaml.Node, dst *resources.Feature, m *Feature
 			d.duplicate(k, &m.F[fFeature_CreatedBy])
 			if x, ok := d.str(v, &m.F[fFeature_CreatedBy]); ok {
 				dst.Feature.CreatedBy = string(x)
+				if dst.Feature.CreatedBy == "" {
+					rt.AddForceSend(&dst.Feature.ForceSendFields, "CreatedBy")
+				}
 			}
 			d.pop()
 		case "description":
@@ -22651,6 +24794,9 @@ func (d *decoder) decodeFeature(n *yaml.Node, dst *resources.Feature, m *Feature
 			d.duplicate(k, &m.F[fFeature_Description])
 			if x, ok := d.str(v, &m.F[fFeature_Description]); ok {
 				dst.Feature.Description = string(x)
+				if dst.Feature.Description == "" {
+					rt.AddForceSend(&dst.Feature.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "entities":
@@ -22680,6 +24826,9 @@ func (d *decoder) decodeFeature(n *yaml.Node, dst *resources.Feature, m *Feature
 			d.duplicate(k, &m.F[fFeature_FilterCondition])
 			if x, ok := d.str(v, &m.F[fFeature_FilterCondition]); ok {
 				dst.Feature.FilterCondition = string(x)
+				if dst.Feature.FilterCondition == "" {
+					rt.AddForceSend(&dst.Feature.ForceSendFields, "FilterCondition")
+				}
 			}
 			d.pop()
 		case "full_name":
@@ -22722,6 +24871,9 @@ func (d *decoder) decodeFeature(n *yaml.Node, dst *resources.Feature, m *Feature
 			d.duplicate(k, &m.F[fFeature_Name])
 			if x, ok := d.str(v, &m.F[fFeature_Name]); ok {
 				dst.Feature.Name = string(x)
+				if dst.Feature.Name == "" {
+					rt.AddForceSend(&dst.Feature.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "output_type_text":
@@ -22729,6 +24881,9 @@ func (d *decoder) decodeFeature(n *yaml.Node, dst *resources.Feature, m *Feature
 			d.duplicate(k, &m.F[fFeature_OutputTypeText])
 			if x, ok := d.str(v, &m.F[fFeature_OutputTypeText]); ok {
 				dst.Feature.OutputTypeText = string(x)
+				if dst.Feature.OutputTypeText == "" {
+					rt.AddForceSend(&dst.Feature.ForceSendFields, "OutputTypeText")
+				}
 			}
 			d.pop()
 		case "schema_name":
@@ -22736,6 +24891,9 @@ func (d *decoder) decodeFeature(n *yaml.Node, dst *resources.Feature, m *Feature
 			d.duplicate(k, &m.F[fFeature_SchemaName])
 			if x, ok := d.str(v, &m.F[fFeature_SchemaName]); ok {
 				dst.Feature.SchemaName = string(x)
+				if dst.Feature.SchemaName == "" {
+					rt.AddForceSend(&dst.Feature.ForceSendFields, "SchemaName")
+				}
 			}
 			d.pop()
 		case "source":
@@ -22946,6 +25104,9 @@ func (d *decoder) decodeGenieAgent(n *yaml.Node, dst *resources.GenieAgent, m *G
 			d.duplicate(k, &m.F[fGenieAgent_Description])
 			if x, ok := d.str(v, &m.F[fGenieAgent_Description]); ok {
 				dst.GenieAgentConfig.GenieAgent.Description = string(x)
+				if dst.GenieAgentConfig.GenieAgent.Description == "" {
+					rt.AddForceSend(&dst.GenieAgentConfig.GenieAgent.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "display_name":
@@ -22960,6 +25121,9 @@ func (d *decoder) decodeGenieAgent(n *yaml.Node, dst *resources.GenieAgent, m *G
 			d.duplicate(k, &m.F[fGenieAgent_EffectiveParentPath])
 			if x, ok := d.str(v, &m.F[fGenieAgent_EffectiveParentPath]); ok {
 				dst.GenieAgentConfig.GenieAgent.EffectiveParentPath = string(x)
+				if dst.GenieAgentConfig.GenieAgent.EffectiveParentPath == "" {
+					rt.AddForceSend(&dst.GenieAgentConfig.GenieAgent.ForceSendFields, "EffectiveParentPath")
+				}
 			}
 			d.pop()
 		case "etag":
@@ -22967,6 +25131,9 @@ func (d *decoder) decodeGenieAgent(n *yaml.Node, dst *resources.GenieAgent, m *G
 			d.duplicate(k, &m.F[fGenieAgent_Etag])
 			if x, ok := d.str(v, &m.F[fGenieAgent_Etag]); ok {
 				dst.GenieAgentConfig.GenieAgent.Etag = string(x)
+				if dst.GenieAgentConfig.GenieAgent.Etag == "" {
+					rt.AddForceSend(&dst.GenieAgentConfig.GenieAgent.ForceSendFields, "Etag")
+				}
 			}
 			d.pop()
 		case "name":
@@ -22974,6 +25141,9 @@ func (d *decoder) decodeGenieAgent(n *yaml.Node, dst *resources.GenieAgent, m *G
 			d.duplicate(k, &m.F[fGenieAgent_Name])
 			if x, ok := d.str(v, &m.F[fGenieAgent_Name]); ok {
 				dst.GenieAgentConfig.GenieAgent.Name = string(x)
+				if dst.GenieAgentConfig.GenieAgent.Name == "" {
+					rt.AddForceSend(&dst.GenieAgentConfig.GenieAgent.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "parent_path":
@@ -22981,6 +25151,9 @@ func (d *decoder) decodeGenieAgent(n *yaml.Node, dst *resources.GenieAgent, m *G
 			d.duplicate(k, &m.F[fGenieAgent_ParentPath])
 			if x, ok := d.str(v, &m.F[fGenieAgent_ParentPath]); ok {
 				dst.GenieAgentConfig.GenieAgent.ParentPath = string(x)
+				if dst.GenieAgentConfig.GenieAgent.ParentPath == "" {
+					rt.AddForceSend(&dst.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath")
+				}
 			}
 			d.pop()
 		case "update_time":
@@ -23076,6 +25249,9 @@ func (d *decoder) decodeGenieSpace(n *yaml.Node, dst *resources.GenieSpace, m *G
 			d.duplicate(k, &m.F[fGenieSpace_Description])
 			if x, ok := d.str(v, &m.F[fGenieSpace_Description]); ok {
 				dst.GenieSpaceConfig.Description = string(x)
+				if dst.GenieSpaceConfig.Description == "" {
+					rt.AddForceSend(&dst.GenieSpaceConfig.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "etag":
@@ -23083,6 +25259,9 @@ func (d *decoder) decodeGenieSpace(n *yaml.Node, dst *resources.GenieSpace, m *G
 			d.duplicate(k, &m.F[fGenieSpace_Etag])
 			if x, ok := d.str(v, &m.F[fGenieSpace_Etag]); ok {
 				dst.GenieSpaceConfig.Etag = string(x)
+				if dst.GenieSpaceConfig.Etag == "" {
+					rt.AddForceSend(&dst.GenieSpaceConfig.ForceSendFields, "Etag")
+				}
 			}
 			d.pop()
 		case "title":
@@ -23090,6 +25269,9 @@ func (d *decoder) decodeGenieSpace(n *yaml.Node, dst *resources.GenieSpace, m *G
 			d.duplicate(k, &m.F[fGenieSpace_Title])
 			if x, ok := d.str(v, &m.F[fGenieSpace_Title]); ok {
 				dst.GenieSpaceConfig.Title = string(x)
+				if dst.GenieSpaceConfig.Title == "" {
+					rt.AddForceSend(&dst.GenieSpaceConfig.ForceSendFields, "Title")
+				}
 			}
 			d.pop()
 		case "warehouse_id":
@@ -23097,6 +25279,9 @@ func (d *decoder) decodeGenieSpace(n *yaml.Node, dst *resources.GenieSpace, m *G
 			d.duplicate(k, &m.F[fGenieSpace_WarehouseId])
 			if x, ok := d.str(v, &m.F[fGenieSpace_WarehouseId]); ok {
 				dst.GenieSpaceConfig.WarehouseId = string(x)
+				if dst.GenieSpaceConfig.WarehouseId == "" {
+					rt.AddForceSend(&dst.GenieSpaceConfig.ForceSendFields, "WarehouseId")
+				}
 			}
 			d.pop()
 		case "parent_path":
@@ -23104,6 +25289,9 @@ func (d *decoder) decodeGenieSpace(n *yaml.Node, dst *resources.GenieSpace, m *G
 			d.duplicate(k, &m.F[fGenieSpace_ParentPath])
 			if x, ok := d.str(v, &m.F[fGenieSpace_ParentPath]); ok {
 				dst.GenieSpaceConfig.ParentPath = string(x)
+				if dst.GenieSpaceConfig.ParentPath == "" {
+					rt.AddForceSend(&dst.GenieSpaceConfig.ForceSendFields, "ParentPath")
+				}
 			}
 			d.pop()
 		case "serialized_space":
@@ -23244,6 +25432,9 @@ func (d *decoder) decodeInstancePool(n *yaml.Node, dst *resources.InstancePool, 
 			d.duplicate(k, &m.F[fInstancePool_EnableElasticDisk])
 			if x, ok := d.boolean(v, &m.F[fInstancePool_EnableElasticDisk]); ok {
 				dst.CreateInstancePool.EnableElasticDisk = bool(x)
+				if dst.CreateInstancePool.EnableElasticDisk == false {
+					rt.AddForceSend(&dst.CreateInstancePool.ForceSendFields, "EnableElasticDisk")
+				}
 			}
 			d.pop()
 		case "gcp_attributes":
@@ -23262,6 +25453,9 @@ func (d *decoder) decodeInstancePool(n *yaml.Node, dst *resources.InstancePool, 
 			d.duplicate(k, &m.F[fInstancePool_IdleInstanceAutoterminationMinutes])
 			if x, ok := d.integer(v, &m.F[fInstancePool_IdleInstanceAutoterminationMinutes]); ok {
 				dst.CreateInstancePool.IdleInstanceAutoterminationMinutes = int(x)
+				if dst.CreateInstancePool.IdleInstanceAutoterminationMinutes == 0 {
+					rt.AddForceSend(&dst.CreateInstancePool.ForceSendFields, "IdleInstanceAutoterminationMinutes")
+				}
 			}
 			d.pop()
 		case "instance_pool_name":
@@ -23276,6 +25470,9 @@ func (d *decoder) decodeInstancePool(n *yaml.Node, dst *resources.InstancePool, 
 			d.duplicate(k, &m.F[fInstancePool_MaxCapacity])
 			if x, ok := d.integer(v, &m.F[fInstancePool_MaxCapacity]); ok {
 				dst.CreateInstancePool.MaxCapacity = int(x)
+				if dst.CreateInstancePool.MaxCapacity == 0 {
+					rt.AddForceSend(&dst.CreateInstancePool.ForceSendFields, "MaxCapacity")
+				}
 			}
 			d.pop()
 		case "min_idle_instances":
@@ -23283,6 +25480,9 @@ func (d *decoder) decodeInstancePool(n *yaml.Node, dst *resources.InstancePool, 
 			d.duplicate(k, &m.F[fInstancePool_MinIdleInstances])
 			if x, ok := d.integer(v, &m.F[fInstancePool_MinIdleInstances]); ok {
 				dst.CreateInstancePool.MinIdleInstances = int(x)
+				if dst.CreateInstancePool.MinIdleInstances == 0 {
+					rt.AddForceSend(&dst.CreateInstancePool.ForceSendFields, "MinIdleInstances")
+				}
 			}
 			d.pop()
 		case "node_type_flexibility":
@@ -23338,6 +25538,9 @@ func (d *decoder) decodeInstancePool(n *yaml.Node, dst *resources.InstancePool, 
 			d.duplicate(k, &m.F[fInstancePool_RemoteDiskThroughput])
 			if x, ok := d.integer(v, &m.F[fInstancePool_RemoteDiskThroughput]); ok {
 				dst.CreateInstancePool.RemoteDiskThroughput = int(x)
+				if dst.CreateInstancePool.RemoteDiskThroughput == 0 {
+					rt.AddForceSend(&dst.CreateInstancePool.ForceSendFields, "RemoteDiskThroughput")
+				}
 			}
 			d.pop()
 		case "total_initial_remote_disk_size":
@@ -23345,6 +25548,9 @@ func (d *decoder) decodeInstancePool(n *yaml.Node, dst *resources.InstancePool, 
 			d.duplicate(k, &m.F[fInstancePool_TotalInitialRemoteDiskSize])
 			if x, ok := d.integer(v, &m.F[fInstancePool_TotalInitialRemoteDiskSize]); ok {
 				dst.CreateInstancePool.TotalInitialRemoteDiskSize = int(x)
+				if dst.CreateInstancePool.TotalInitialRemoteDiskSize == 0 {
+					rt.AddForceSend(&dst.CreateInstancePool.ForceSendFields, "TotalInitialRemoteDiskSize")
+				}
 			}
 			d.pop()
 		case "permissions":
@@ -23454,6 +25660,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_BudgetPolicyId])
 			if x, ok := d.str(v, &m.F[fJob_BudgetPolicyId]); ok {
 				dst.JobSettings.BudgetPolicyId = string(x)
+				if dst.JobSettings.BudgetPolicyId == "" {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "BudgetPolicyId")
+				}
 			}
 			d.pop()
 		case "continuous":
@@ -23483,6 +25692,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_Description])
 			if x, ok := d.str(v, &m.F[fJob_Description]); ok {
 				dst.JobSettings.Description = string(x)
+				if dst.JobSettings.Description == "" {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "duration_target":
@@ -23490,6 +25702,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_DurationTarget])
 			if x, ok := d.str(v, &m.F[fJob_DurationTarget]); ok {
 				dst.JobSettings.DurationTarget = string(x)
+				if dst.JobSettings.DurationTarget == "" {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "DurationTarget")
+				}
 			}
 			d.pop()
 		case "edit_mode":
@@ -23497,6 +25712,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_EditMode])
 			if x, ok := d.str(v, &m.F[fJob_EditMode]); ok {
 				dst.JobSettings.EditMode = jobs.JobEditMode(x)
+				if dst.JobSettings.EditMode == "" {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "EditMode")
+				}
 			}
 			d.pop()
 		case "email_notifications":
@@ -23559,6 +25777,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_Format])
 			if x, ok := d.str(v, &m.F[fJob_Format]); ok {
 				dst.JobSettings.Format = jobs.Format(x)
+				if dst.JobSettings.Format == "" {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "Format")
+				}
 			}
 			d.pop()
 		case "git_source":
@@ -23610,6 +25831,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_MaxConcurrentRuns])
 			if x, ok := d.integer(v, &m.F[fJob_MaxConcurrentRuns]); ok {
 				dst.JobSettings.MaxConcurrentRuns = int(x)
+				if dst.JobSettings.MaxConcurrentRuns == 0 {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "MaxConcurrentRuns")
+				}
 			}
 			d.pop()
 		case "name":
@@ -23617,6 +25841,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_Name])
 			if x, ok := d.str(v, &m.F[fJob_Name]); ok {
 				dst.JobSettings.Name = string(x)
+				if dst.JobSettings.Name == "" {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "notification_settings":
@@ -23657,6 +25884,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_ParentPath])
 			if x, ok := d.str(v, &m.F[fJob_ParentPath]); ok {
 				dst.JobSettings.ParentPath = string(x)
+				if dst.JobSettings.ParentPath == "" {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "ParentPath")
+				}
 			}
 			d.pop()
 		case "performance_target":
@@ -23664,6 +25894,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_PerformanceTarget])
 			if x, ok := d.str(v, &m.F[fJob_PerformanceTarget]); ok {
 				dst.JobSettings.PerformanceTarget = jobs.PerformanceTarget(x)
+				if dst.JobSettings.PerformanceTarget == "" {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "PerformanceTarget")
+				}
 			}
 			d.pop()
 		case "queue":
@@ -23749,6 +25982,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_TimeoutSeconds])
 			if x, ok := d.integer(v, &m.F[fJob_TimeoutSeconds]); ok {
 				dst.JobSettings.TimeoutSeconds = int(x)
+				if dst.JobSettings.TimeoutSeconds == 0 {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "TimeoutSeconds")
+				}
 			}
 			d.pop()
 		case "trigger":
@@ -23789,6 +26025,9 @@ func (d *decoder) decodeJob(n *yaml.Node, dst *resources.Job, m *JobMeta) {
 			d.duplicate(k, &m.F[fJob_UsagePolicyId])
 			if x, ok := d.str(v, &m.F[fJob_UsagePolicyId]); ok {
 				dst.JobSettings.UsagePolicyId = string(x)
+				if dst.JobSettings.UsagePolicyId == "" {
+					rt.AddForceSend(&dst.JobSettings.ForceSendFields, "UsagePolicyId")
+				}
 			}
 			d.pop()
 		case "webhook_notifications":
@@ -23908,6 +26147,9 @@ func (d *decoder) decodeJobRun(n *yaml.Node, dst *resources.JobRun, m *JobRunMet
 			d.duplicate(k, &m.F[fJobRun_DurationTarget])
 			if x, ok := d.str(v, &m.F[fJobRun_DurationTarget]); ok {
 				dst.RunNow.DurationTarget = string(x)
+				if dst.RunNow.DurationTarget == "" {
+					rt.AddForceSend(&dst.RunNow.ForceSendFields, "DurationTarget")
+				}
 			}
 			d.pop()
 		case "idempotency_token":
@@ -23915,6 +26157,9 @@ func (d *decoder) decodeJobRun(n *yaml.Node, dst *resources.JobRun, m *JobRunMet
 			d.duplicate(k, &m.F[fJobRun_IdempotencyToken])
 			if x, ok := d.str(v, &m.F[fJobRun_IdempotencyToken]); ok {
 				dst.RunNow.IdempotencyToken = string(x)
+				if dst.RunNow.IdempotencyToken == "" {
+					rt.AddForceSend(&dst.RunNow.ForceSendFields, "IdempotencyToken")
+				}
 			}
 			d.pop()
 		case "jar_params":
@@ -23991,6 +26236,9 @@ func (d *decoder) decodeJobRun(n *yaml.Node, dst *resources.JobRun, m *JobRunMet
 			d.duplicate(k, &m.F[fJobRun_PerformanceTarget])
 			if x, ok := d.str(v, &m.F[fJobRun_PerformanceTarget]); ok {
 				dst.RunNow.PerformanceTarget = jobs.PerformanceTarget(x)
+				if dst.RunNow.PerformanceTarget == "" {
+					rt.AddForceSend(&dst.RunNow.ForceSendFields, "PerformanceTarget")
+				}
 			}
 			d.pop()
 		case "pipeline_params":
@@ -24111,6 +26359,9 @@ func (d *decoder) decodeJobRunLifecycle(n *yaml.Node, dst *resources.JobRunLifec
 			d.duplicate(k, &m.F[fJobRunLifecycle_PreventDestroy])
 			if x, ok := d.boolean(v, &m.F[fJobRunLifecycle_PreventDestroy]); ok {
 				dst.Lifecycle.PreventDestroy = bool(x)
+				if dst.Lifecycle.PreventDestroy == false {
+					rt.AddForceSend(&dst.Lifecycle.ForceSendFields, "PreventDestroy")
+				}
 			}
 			d.pop()
 		case "depends_on":
@@ -24282,6 +26533,9 @@ func (d *decoder) decodeLifecycle(n *yaml.Node, dst *resources.Lifecycle, m *Lif
 			d.duplicate(k, &m.F[fLifecycle_PreventDestroy])
 			if x, ok := d.boolean(v, &m.F[fLifecycle_PreventDestroy]); ok {
 				dst.PreventDestroy = bool(x)
+				if dst.PreventDestroy == false {
+					rt.AddForceSend(&dst.ForceSendFields, "PreventDestroy")
+				}
 			}
 			d.pop()
 		case "depends_on":
@@ -24322,6 +26576,9 @@ func (d *decoder) decodeLifecycleWithStarted(n *yaml.Node, dst *resources.Lifecy
 			d.duplicate(k, &m.F[fLifecycleWithStarted_PreventDestroy])
 			if x, ok := d.boolean(v, &m.F[fLifecycleWithStarted_PreventDestroy]); ok {
 				dst.Lifecycle.PreventDestroy = bool(x)
+				if dst.Lifecycle.PreventDestroy == false {
+					rt.AddForceSend(&dst.Lifecycle.ForceSendFields, "PreventDestroy")
+				}
 			}
 			d.pop()
 		case "depends_on":
@@ -24400,6 +26657,9 @@ func (d *decoder) decodeMaterializationSet(n *yaml.Node, dst *resources.Material
 			d.duplicate(k, &m.F[fMaterializationSet_MaterializationSetId])
 			if x, ok := d.str(v, &m.F[fMaterializationSet_MaterializationSetId]); ok {
 				dst.MaterializationSet.MaterializationSetId = string(x)
+				if dst.MaterializationSet.MaterializationSetId == "" {
+					rt.AddForceSend(&dst.MaterializationSet.ForceSendFields, "MaterializationSetId")
+				}
 			}
 			d.pop()
 		case "materialized_features":
@@ -24484,6 +26744,9 @@ func (d *decoder) decodeMcpService(n *yaml.Node, dst *resources.McpService, m *M
 			d.duplicate(k, &m.F[fMcpService_Comment])
 			if x, ok := d.str(v, &m.F[fMcpService_Comment]); ok {
 				dst.McpServiceConfig.Comment = string(x)
+				if dst.McpServiceConfig.Comment == "" {
+					rt.AddForceSend(&dst.McpServiceConfig.ForceSendFields, "Comment")
+				}
 			}
 			d.pop()
 		case "config":
@@ -24565,6 +26828,9 @@ func (d *decoder) decodeMlflowExperiment(n *yaml.Node, dst *resources.MlflowExpe
 			d.duplicate(k, &m.F[fMlflowExperiment_ArtifactLocation])
 			if x, ok := d.str(v, &m.F[fMlflowExperiment_ArtifactLocation]); ok {
 				dst.CreateExperiment.ArtifactLocation = string(x)
+				if dst.CreateExperiment.ArtifactLocation == "" {
+					rt.AddForceSend(&dst.CreateExperiment.ForceSendFields, "ArtifactLocation")
+				}
 			}
 			d.pop()
 		case "name":
@@ -24714,6 +26980,9 @@ func (d *decoder) decodeMlflowModel(n *yaml.Node, dst *resources.MlflowModel, m 
 			d.duplicate(k, &m.F[fMlflowModel_Description])
 			if x, ok := d.str(v, &m.F[fMlflowModel_Description]); ok {
 				dst.CreateModelRequest.Description = string(x)
+				if dst.CreateModelRequest.Description == "" {
+					rt.AddForceSend(&dst.CreateModelRequest.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "name":
@@ -24866,6 +27135,9 @@ func (d *decoder) decodeModelProviderService(n *yaml.Node, dst *resources.ModelP
 			d.duplicate(k, &m.F[fModelProviderService_Comment])
 			if x, ok := d.str(v, &m.F[fModelProviderService_Comment]); ok {
 				dst.ModelProviderServiceConfig.Comment = string(x)
+				if dst.ModelProviderServiceConfig.Comment == "" {
+					rt.AddForceSend(&dst.ModelProviderServiceConfig.ForceSendFields, "Comment")
+				}
 			}
 			d.pop()
 		case "config":
@@ -24954,6 +27226,9 @@ func (d *decoder) decodeModelService(n *yaml.Node, dst *resources.ModelService, 
 			d.duplicate(k, &m.F[fModelService_Comment])
 			if x, ok := d.str(v, &m.F[fModelService_Comment]); ok {
 				dst.ModelServiceConfig.Comment = string(x)
+				if dst.ModelServiceConfig.Comment == "" {
+					rt.AddForceSend(&dst.ModelServiceConfig.ForceSendFields, "Comment")
+				}
 			}
 			d.pop()
 		case "config":
@@ -25053,6 +27328,9 @@ func (d *decoder) decodeModelServingEndpoint(n *yaml.Node, dst *resources.ModelS
 			d.duplicate(k, &m.F[fModelServingEndpoint_BudgetPolicyId])
 			if x, ok := d.str(v, &m.F[fModelServingEndpoint_BudgetPolicyId]); ok {
 				dst.CreateServingEndpoint.BudgetPolicyId = string(x)
+				if dst.CreateServingEndpoint.BudgetPolicyId == "" {
+					rt.AddForceSend(&dst.CreateServingEndpoint.ForceSendFields, "BudgetPolicyId")
+				}
 			}
 			d.pop()
 		case "config":
@@ -25071,6 +27349,9 @@ func (d *decoder) decodeModelServingEndpoint(n *yaml.Node, dst *resources.ModelS
 			d.duplicate(k, &m.F[fModelServingEndpoint_Description])
 			if x, ok := d.str(v, &m.F[fModelServingEndpoint_Description]); ok {
 				dst.CreateServingEndpoint.Description = string(x)
+				if dst.CreateServingEndpoint.Description == "" {
+					rt.AddForceSend(&dst.CreateServingEndpoint.ForceSendFields, "Description")
+				}
 			}
 			d.pop()
 		case "email_notifications":
@@ -25118,6 +27399,9 @@ func (d *decoder) decodeModelServingEndpoint(n *yaml.Node, dst *resources.ModelS
 			d.duplicate(k, &m.F[fModelServingEndpoint_RouteOptimized])
 			if x, ok := d.boolean(v, &m.F[fModelServingEndpoint_RouteOptimized]); ok {
 				dst.CreateServingEndpoint.RouteOptimized = bool(x)
+				if dst.CreateServingEndpoint.RouteOptimized == false {
+					rt.AddForceSend(&dst.CreateServingEndpoint.ForceSendFields, "RouteOptimized")
+				}
 			}
 			d.pop()
 		case "tags":
@@ -25292,6 +27576,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_AllowDuplicateNames])
 			if x, ok := d.boolean(v, &m.F[fPipeline_AllowDuplicateNames]); ok {
 				dst.CreatePipeline.AllowDuplicateNames = bool(x)
+				if dst.CreatePipeline.AllowDuplicateNames == false {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "AllowDuplicateNames")
+				}
 			}
 			d.pop()
 		case "budget_policy_id":
@@ -25299,6 +27586,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_BudgetPolicyId])
 			if x, ok := d.str(v, &m.F[fPipeline_BudgetPolicyId]); ok {
 				dst.CreatePipeline.BudgetPolicyId = string(x)
+				if dst.CreatePipeline.BudgetPolicyId == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "BudgetPolicyId")
+				}
 			}
 			d.pop()
 		case "catalog":
@@ -25306,6 +27596,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Catalog])
 			if x, ok := d.str(v, &m.F[fPipeline_Catalog]); ok {
 				dst.CreatePipeline.Catalog = string(x)
+				if dst.CreatePipeline.Catalog == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Catalog")
+				}
 			}
 			d.pop()
 		case "channel":
@@ -25313,6 +27606,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Channel])
 			if x, ok := d.str(v, &m.F[fPipeline_Channel]); ok {
 				dst.CreatePipeline.Channel = string(x)
+				if dst.CreatePipeline.Channel == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Channel")
+				}
 			}
 			d.pop()
 		case "clusters":
@@ -25365,6 +27661,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Continuous])
 			if x, ok := d.boolean(v, &m.F[fPipeline_Continuous]); ok {
 				dst.CreatePipeline.Continuous = bool(x)
+				if dst.CreatePipeline.Continuous == false {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Continuous")
+				}
 			}
 			d.pop()
 		case "deployment":
@@ -25383,6 +27682,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Development])
 			if x, ok := d.boolean(v, &m.F[fPipeline_Development]); ok {
 				dst.CreatePipeline.Development = bool(x)
+				if dst.CreatePipeline.Development == false {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Development")
+				}
 			}
 			d.pop()
 		case "dry_run":
@@ -25390,6 +27692,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_DryRun])
 			if x, ok := d.boolean(v, &m.F[fPipeline_DryRun]); ok {
 				dst.CreatePipeline.DryRun = bool(x)
+				if dst.CreatePipeline.DryRun == false {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "DryRun")
+				}
 			}
 			d.pop()
 		case "edition":
@@ -25397,6 +27702,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Edition])
 			if x, ok := d.str(v, &m.F[fPipeline_Edition]); ok {
 				dst.CreatePipeline.Edition = string(x)
+				if dst.CreatePipeline.Edition == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Edition")
+				}
 			}
 			d.pop()
 		case "environment":
@@ -25481,6 +27789,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Name])
 			if x, ok := d.str(v, &m.F[fPipeline_Name]); ok {
 				dst.CreatePipeline.Name = string(x)
+				if dst.CreatePipeline.Name == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "notifications":
@@ -25533,6 +27844,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_ParentPath])
 			if x, ok := d.str(v, &m.F[fPipeline_ParentPath]); ok {
 				dst.CreatePipeline.ParentPath = string(x)
+				if dst.CreatePipeline.ParentPath == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "ParentPath")
+				}
 			}
 			d.pop()
 		case "photon":
@@ -25540,6 +27854,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Photon])
 			if x, ok := d.boolean(v, &m.F[fPipeline_Photon]); ok {
 				dst.CreatePipeline.Photon = bool(x)
+				if dst.CreatePipeline.Photon == false {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Photon")
+				}
 			}
 			d.pop()
 		case "restart_window":
@@ -25558,6 +27875,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_RootPath])
 			if x, ok := d.str(v, &m.F[fPipeline_RootPath]); ok {
 				dst.CreatePipeline.RootPath = string(x)
+				if dst.CreatePipeline.RootPath == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "RootPath")
+				}
 			}
 			d.pop()
 		case "run_as":
@@ -25576,6 +27896,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Schema])
 			if x, ok := d.str(v, &m.F[fPipeline_Schema]); ok {
 				dst.CreatePipeline.Schema = string(x)
+				if dst.CreatePipeline.Schema == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Schema")
+				}
 			}
 			d.pop()
 		case "serverless":
@@ -25583,6 +27906,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Serverless])
 			if x, ok := d.boolean(v, &m.F[fPipeline_Serverless]); ok {
 				dst.CreatePipeline.Serverless = bool(x)
+				if dst.CreatePipeline.Serverless == false {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Serverless")
+				}
 			}
 			d.pop()
 		case "serverless_compute_id":
@@ -25590,6 +27916,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_ServerlessComputeId])
 			if x, ok := d.str(v, &m.F[fPipeline_ServerlessComputeId]); ok {
 				dst.CreatePipeline.ServerlessComputeId = string(x)
+				if dst.CreatePipeline.ServerlessComputeId == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "ServerlessComputeId")
+				}
 			}
 			d.pop()
 		case "storage":
@@ -25597,6 +27926,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Storage])
 			if x, ok := d.str(v, &m.F[fPipeline_Storage]); ok {
 				dst.CreatePipeline.Storage = string(x)
+				if dst.CreatePipeline.Storage == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Storage")
+				}
 			}
 			d.pop()
 		case "tags":
@@ -25627,6 +27959,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_Target])
 			if x, ok := d.str(v, &m.F[fPipeline_Target]); ok {
 				dst.CreatePipeline.Target = string(x)
+				if dst.CreatePipeline.Target == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "Target")
+				}
 			}
 			d.pop()
 		case "testing":
@@ -25656,6 +27991,9 @@ func (d *decoder) decodePipeline(n *yaml.Node, dst *resources.Pipeline, m *Pipel
 			d.duplicate(k, &m.F[fPipeline_UsagePolicyId])
 			if x, ok := d.str(v, &m.F[fPipeline_UsagePolicyId]); ok {
 				dst.CreatePipeline.UsagePolicyId = string(x)
+				if dst.CreatePipeline.UsagePolicyId == "" {
+					rt.AddForceSend(&dst.CreatePipeline.ForceSendFields, "UsagePolicyId")
+				}
 			}
 			d.pop()
 		case "id":
@@ -25791,6 +28129,9 @@ func (d *decoder) decodePostgresBranch(n *yaml.Node, dst *resources.PostgresBran
 			d.duplicate(k, &m.F[fPostgresBranch_IsProtected])
 			if x, ok := d.boolean(v, &m.F[fPostgresBranch_IsProtected]); ok {
 				dst.PostgresBranchConfig.BranchSpec.IsProtected = bool(x)
+				if dst.PostgresBranchConfig.BranchSpec.IsProtected == false {
+					rt.AddForceSend(&dst.PostgresBranchConfig.BranchSpec.ForceSendFields, "IsProtected")
+				}
 			}
 			d.pop()
 		case "no_expiry":
@@ -25798,6 +28139,9 @@ func (d *decoder) decodePostgresBranch(n *yaml.Node, dst *resources.PostgresBran
 			d.duplicate(k, &m.F[fPostgresBranch_NoExpiry])
 			if x, ok := d.boolean(v, &m.F[fPostgresBranch_NoExpiry]); ok {
 				dst.PostgresBranchConfig.BranchSpec.NoExpiry = bool(x)
+				if dst.PostgresBranchConfig.BranchSpec.NoExpiry == false {
+					rt.AddForceSend(&dst.PostgresBranchConfig.BranchSpec.ForceSendFields, "NoExpiry")
+				}
 			}
 			d.pop()
 		case "source_branch":
@@ -25805,6 +28149,9 @@ func (d *decoder) decodePostgresBranch(n *yaml.Node, dst *resources.PostgresBran
 			d.duplicate(k, &m.F[fPostgresBranch_SourceBranch])
 			if x, ok := d.str(v, &m.F[fPostgresBranch_SourceBranch]); ok {
 				dst.PostgresBranchConfig.BranchSpec.SourceBranch = string(x)
+				if dst.PostgresBranchConfig.BranchSpec.SourceBranch == "" {
+					rt.AddForceSend(&dst.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranch")
+				}
 			}
 			d.pop()
 		case "source_branch_lsn":
@@ -25812,6 +28159,9 @@ func (d *decoder) decodePostgresBranch(n *yaml.Node, dst *resources.PostgresBran
 			d.duplicate(k, &m.F[fPostgresBranch_SourceBranchLsn])
 			if x, ok := d.str(v, &m.F[fPostgresBranch_SourceBranchLsn]); ok {
 				dst.PostgresBranchConfig.BranchSpec.SourceBranchLsn = string(x)
+				if dst.PostgresBranchConfig.BranchSpec.SourceBranchLsn == "" {
+					rt.AddForceSend(&dst.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranchLsn")
+				}
 			}
 			d.pop()
 		case "source_branch_time":
@@ -25830,6 +28180,9 @@ func (d *decoder) decodePostgresBranch(n *yaml.Node, dst *resources.PostgresBran
 			d.duplicate(k, &m.F[fPostgresBranch_SourceSnapshot])
 			if x, ok := d.str(v, &m.F[fPostgresBranch_SourceSnapshot]); ok {
 				dst.PostgresBranchConfig.BranchSpec.SourceSnapshot = string(x)
+				if dst.PostgresBranchConfig.BranchSpec.SourceSnapshot == "" {
+					rt.AddForceSend(&dst.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceSnapshot")
+				}
 			}
 			d.pop()
 		case "ttl":
@@ -25919,6 +28272,9 @@ func (d *decoder) decodePostgresCatalog(n *yaml.Node, dst *resources.PostgresCat
 			d.duplicate(k, &m.F[fPostgresCatalog_Branch])
 			if x, ok := d.str(v, &m.F[fPostgresCatalog_Branch]); ok {
 				dst.PostgresCatalogConfig.CatalogCatalogSpec.Branch = string(x)
+				if dst.PostgresCatalogConfig.CatalogCatalogSpec.Branch == "" {
+					rt.AddForceSend(&dst.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields, "Branch")
+				}
 			}
 			d.pop()
 		case "create_database_if_missing":
@@ -25926,6 +28282,9 @@ func (d *decoder) decodePostgresCatalog(n *yaml.Node, dst *resources.PostgresCat
 			d.duplicate(k, &m.F[fPostgresCatalog_CreateDatabaseIfMissing])
 			if x, ok := d.boolean(v, &m.F[fPostgresCatalog_CreateDatabaseIfMissing]); ok {
 				dst.PostgresCatalogConfig.CatalogCatalogSpec.CreateDatabaseIfMissing = bool(x)
+				if dst.PostgresCatalogConfig.CatalogCatalogSpec.CreateDatabaseIfMissing == false {
+					rt.AddForceSend(&dst.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields, "CreateDatabaseIfMissing")
+				}
 			}
 			d.pop()
 		case "postgres_database":
@@ -25988,6 +28347,9 @@ func (d *decoder) decodePostgresDataApi(n *yaml.Node, dst *resources.PostgresDat
 			d.duplicate(k, &m.F[fPostgresDataApi_DbAggregatesEnabled])
 			if x, ok := d.boolean(v, &m.F[fPostgresDataApi_DbAggregatesEnabled]); ok {
 				dst.PostgresDataApiConfig.DataApiDataApiSpec.DbAggregatesEnabled = bool(x)
+				if dst.PostgresDataApiConfig.DataApiDataApiSpec.DbAggregatesEnabled == false {
+					rt.AddForceSend(&dst.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "DbAggregatesEnabled")
+				}
 			}
 			d.pop()
 		case "db_extra_search_path":
@@ -26003,6 +28365,9 @@ func (d *decoder) decodePostgresDataApi(n *yaml.Node, dst *resources.PostgresDat
 			d.duplicate(k, &m.F[fPostgresDataApi_DbMaxRows])
 			if x, ok := d.integer(v, &m.F[fPostgresDataApi_DbMaxRows]); ok {
 				dst.PostgresDataApiConfig.DataApiDataApiSpec.DbMaxRows = int(x)
+				if dst.PostgresDataApiConfig.DataApiDataApiSpec.DbMaxRows == 0 {
+					rt.AddForceSend(&dst.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "DbMaxRows")
+				}
 			}
 			d.pop()
 		case "db_schemas":
@@ -26029,6 +28394,9 @@ func (d *decoder) decodePostgresDataApi(n *yaml.Node, dst *resources.PostgresDat
 			d.duplicate(k, &m.F[fPostgresDataApi_JwtRoleClaimKey])
 			if x, ok := d.str(v, &m.F[fPostgresDataApi_JwtRoleClaimKey]); ok {
 				dst.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey = string(x)
+				if dst.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey == "" {
+					rt.AddForceSend(&dst.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "JwtRoleClaimKey")
+				}
 			}
 			d.pop()
 		case "openapi_mode":
@@ -26036,6 +28404,9 @@ func (d *decoder) decodePostgresDataApi(n *yaml.Node, dst *resources.PostgresDat
 			d.duplicate(k, &m.F[fPostgresDataApi_OpenapiMode])
 			if x, ok := d.str(v, &m.F[fPostgresDataApi_OpenapiMode]); ok {
 				dst.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode = postgres.OpenApiMode(x)
+				if dst.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode == "" {
+					rt.AddForceSend(&dst.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "OpenapiMode")
+				}
 			}
 			d.pop()
 		case "server_cors_allowed_origins":
@@ -26051,6 +28422,9 @@ func (d *decoder) decodePostgresDataApi(n *yaml.Node, dst *resources.PostgresDat
 			d.duplicate(k, &m.F[fPostgresDataApi_ServerTimingEnabled])
 			if x, ok := d.boolean(v, &m.F[fPostgresDataApi_ServerTimingEnabled]); ok {
 				dst.PostgresDataApiConfig.DataApiDataApiSpec.ServerTimingEnabled = bool(x)
+				if dst.PostgresDataApiConfig.DataApiDataApiSpec.ServerTimingEnabled == false {
+					rt.AddForceSend(&dst.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "ServerTimingEnabled")
+				}
 			}
 			d.pop()
 		case "parent":
@@ -26106,6 +28480,9 @@ func (d *decoder) decodePostgresDatabase(n *yaml.Node, dst *resources.PostgresDa
 			d.duplicate(k, &m.F[fPostgresDatabase_PostgresDatabase])
 			if x, ok := d.str(v, &m.F[fPostgresDatabase_PostgresDatabase]); ok {
 				dst.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase = string(x)
+				if dst.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase == "" {
+					rt.AddForceSend(&dst.PostgresDatabaseConfig.DatabaseDatabaseSpec.ForceSendFields, "PostgresDatabase")
+				}
 			}
 			d.pop()
 		case "role":
@@ -26183,6 +28560,9 @@ func (d *decoder) decodePostgresEndpoint(n *yaml.Node, dst *resources.PostgresEn
 			d.duplicate(k, &m.F[fPostgresEndpoint_AutoscalingLimitMaxCu])
 			if x, ok := d.float(v, &m.F[fPostgresEndpoint_AutoscalingLimitMaxCu]); ok {
 				dst.PostgresEndpointConfig.EndpointSpec.AutoscalingLimitMaxCu = float64(x)
+				if dst.PostgresEndpointConfig.EndpointSpec.AutoscalingLimitMaxCu == 0 {
+					rt.AddForceSend(&dst.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "AutoscalingLimitMaxCu")
+				}
 			}
 			d.pop()
 		case "autoscaling_limit_min_cu":
@@ -26190,6 +28570,9 @@ func (d *decoder) decodePostgresEndpoint(n *yaml.Node, dst *resources.PostgresEn
 			d.duplicate(k, &m.F[fPostgresEndpoint_AutoscalingLimitMinCu])
 			if x, ok := d.float(v, &m.F[fPostgresEndpoint_AutoscalingLimitMinCu]); ok {
 				dst.PostgresEndpointConfig.EndpointSpec.AutoscalingLimitMinCu = float64(x)
+				if dst.PostgresEndpointConfig.EndpointSpec.AutoscalingLimitMinCu == 0 {
+					rt.AddForceSend(&dst.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "AutoscalingLimitMinCu")
+				}
 			}
 			d.pop()
 		case "disabled":
@@ -26197,6 +28580,9 @@ func (d *decoder) decodePostgresEndpoint(n *yaml.Node, dst *resources.PostgresEn
 			d.duplicate(k, &m.F[fPostgresEndpoint_Disabled])
 			if x, ok := d.boolean(v, &m.F[fPostgresEndpoint_Disabled]); ok {
 				dst.PostgresEndpointConfig.EndpointSpec.Disabled = bool(x)
+				if dst.PostgresEndpointConfig.EndpointSpec.Disabled == false {
+					rt.AddForceSend(&dst.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "Disabled")
+				}
 			}
 			d.pop()
 		case "endpoint_type":
@@ -26222,6 +28608,9 @@ func (d *decoder) decodePostgresEndpoint(n *yaml.Node, dst *resources.PostgresEn
 			d.duplicate(k, &m.F[fPostgresEndpoint_NoSuspension])
 			if x, ok := d.boolean(v, &m.F[fPostgresEndpoint_NoSuspension]); ok {
 				dst.PostgresEndpointConfig.EndpointSpec.NoSuspension = bool(x)
+				if dst.PostgresEndpointConfig.EndpointSpec.NoSuspension == false {
+					rt.AddForceSend(&dst.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "NoSuspension")
+				}
 			}
 			d.pop()
 		case "settings":
@@ -26314,6 +28703,9 @@ func (d *decoder) decodePostgresProject(n *yaml.Node, dst *resources.PostgresPro
 			d.duplicate(k, &m.F[fPostgresProject_BudgetPolicyId])
 			if x, ok := d.str(v, &m.F[fPostgresProject_BudgetPolicyId]); ok {
 				dst.PostgresProjectConfig.ProjectSpec.BudgetPolicyId = string(x)
+				if dst.PostgresProjectConfig.ProjectSpec.BudgetPolicyId == "" {
+					rt.AddForceSend(&dst.PostgresProjectConfig.ProjectSpec.ForceSendFields, "BudgetPolicyId")
+				}
 			}
 			d.pop()
 		case "custom_tags":
@@ -26343,6 +28735,9 @@ func (d *decoder) decodePostgresProject(n *yaml.Node, dst *resources.PostgresPro
 			d.duplicate(k, &m.F[fPostgresProject_DefaultBranch])
 			if x, ok := d.str(v, &m.F[fPostgresProject_DefaultBranch]); ok {
 				dst.PostgresProjectConfig.ProjectSpec.DefaultBranch = string(x)
+				if dst.PostgresProjectConfig.ProjectSpec.DefaultBranch == "" {
+					rt.AddForceSend(&dst.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DefaultBranch")
+				}
 			}
 			d.pop()
 		case "default_endpoint_settings":
@@ -26361,6 +28756,9 @@ func (d *decoder) decodePostgresProject(n *yaml.Node, dst *resources.PostgresPro
 			d.duplicate(k, &m.F[fPostgresProject_DisplayName])
 			if x, ok := d.str(v, &m.F[fPostgresProject_DisplayName]); ok {
 				dst.PostgresProjectConfig.ProjectSpec.DisplayName = string(x)
+				if dst.PostgresProjectConfig.ProjectSpec.DisplayName == "" {
+					rt.AddForceSend(&dst.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DisplayName")
+				}
 			}
 			d.pop()
 		case "enable_pg_native_login":
@@ -26368,6 +28766,9 @@ func (d *decoder) decodePostgresProject(n *yaml.Node, dst *resources.PostgresPro
 			d.duplicate(k, &m.F[fPostgresProject_EnablePgNativeLogin])
 			if x, ok := d.boolean(v, &m.F[fPostgresProject_EnablePgNativeLogin]); ok {
 				dst.PostgresProjectConfig.ProjectSpec.EnablePgNativeLogin = bool(x)
+				if dst.PostgresProjectConfig.ProjectSpec.EnablePgNativeLogin == false {
+					rt.AddForceSend(&dst.PostgresProjectConfig.ProjectSpec.ForceSendFields, "EnablePgNativeLogin")
+				}
 			}
 			d.pop()
 		case "history_retention_duration":
@@ -26386,6 +28787,9 @@ func (d *decoder) decodePostgresProject(n *yaml.Node, dst *resources.PostgresPro
 			d.duplicate(k, &m.F[fPostgresProject_PgVersion])
 			if x, ok := d.integer(v, &m.F[fPostgresProject_PgVersion]); ok {
 				dst.PostgresProjectConfig.ProjectSpec.PgVersion = int(x)
+				if dst.PostgresProjectConfig.ProjectSpec.PgVersion == 0 {
+					rt.AddForceSend(&dst.PostgresProjectConfig.ProjectSpec.ForceSendFields, "PgVersion")
+				}
 			}
 			d.pop()
 		case "project_id":
@@ -26489,6 +28893,9 @@ func (d *decoder) decodePostgresRole(n *yaml.Node, dst *resources.PostgresRole, 
 			d.duplicate(k, &m.F[fPostgresRole_AuthMethod])
 			if x, ok := d.str(v, &m.F[fPostgresRole_AuthMethod]); ok {
 				dst.PostgresRoleConfig.RoleRoleSpec.AuthMethod = postgres.RoleAuthMethod(x)
+				if dst.PostgresRoleConfig.RoleRoleSpec.AuthMethod == "" {
+					rt.AddForceSend(&dst.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "AuthMethod")
+				}
 			}
 			d.pop()
 		case "identity_type":
@@ -26496,6 +28903,9 @@ func (d *decoder) decodePostgresRole(n *yaml.Node, dst *resources.PostgresRole, 
 			d.duplicate(k, &m.F[fPostgresRole_IdentityType])
 			if x, ok := d.str(v, &m.F[fPostgresRole_IdentityType]); ok {
 				dst.PostgresRoleConfig.RoleRoleSpec.IdentityType = postgres.RoleIdentityType(x)
+				if dst.PostgresRoleConfig.RoleRoleSpec.IdentityType == "" {
+					rt.AddForceSend(&dst.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "IdentityType")
+				}
 			}
 			d.pop()
 		case "membership_roles":
@@ -26510,6 +28920,9 @@ func (d *decoder) decodePostgresRole(n *yaml.Node, dst *resources.PostgresRole, 
 			d.duplicate(k, &m.F[fPostgresRole_PostgresRole])
 			if x, ok := d.str(v, &m.F[fPostgresRole_PostgresRole]); ok {
 				dst.PostgresRoleConfig.RoleRoleSpec.PostgresRole = string(x)
+				if dst.PostgresRoleConfig.RoleRoleSpec.PostgresRole == "" {
+					rt.AddForceSend(&dst.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "PostgresRole")
+				}
 			}
 			d.pop()
 		case "role_id":
@@ -26650,6 +29063,9 @@ func (d *decoder) decodePostgresSyncedTable(n *yaml.Node, dst *resources.Postgre
 			d.duplicate(k, &m.F[fPostgresSyncedTable_AcceleratedSync])
 			if x, ok := d.boolean(v, &m.F[fPostgresSyncedTable_AcceleratedSync]); ok {
 				dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.AcceleratedSync = bool(x)
+				if dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.AcceleratedSync == false {
+					rt.AddForceSend(&dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "AcceleratedSync")
+				}
 			}
 			d.pop()
 		case "branch":
@@ -26657,6 +29073,9 @@ func (d *decoder) decodePostgresSyncedTable(n *yaml.Node, dst *resources.Postgre
 			d.duplicate(k, &m.F[fPostgresSyncedTable_Branch])
 			if x, ok := d.str(v, &m.F[fPostgresSyncedTable_Branch]); ok {
 				dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch = string(x)
+				if dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch == "" {
+					rt.AddForceSend(&dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "Branch")
+				}
 			}
 			d.pop()
 		case "create_database_objects_if_missing":
@@ -26664,6 +29083,9 @@ func (d *decoder) decodePostgresSyncedTable(n *yaml.Node, dst *resources.Postgre
 			d.duplicate(k, &m.F[fPostgresSyncedTable_CreateDatabaseObjectsIfMissing])
 			if x, ok := d.boolean(v, &m.F[fPostgresSyncedTable_CreateDatabaseObjectsIfMissing]); ok {
 				dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.CreateDatabaseObjectsIfMissing = bool(x)
+				if dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.CreateDatabaseObjectsIfMissing == false {
+					rt.AddForceSend(&dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "CreateDatabaseObjectsIfMissing")
+				}
 			}
 			d.pop()
 		case "existing_pipeline_id":
@@ -26671,6 +29093,9 @@ func (d *decoder) decodePostgresSyncedTable(n *yaml.Node, dst *resources.Postgre
 			d.duplicate(k, &m.F[fPostgresSyncedTable_ExistingPipelineId])
 			if x, ok := d.str(v, &m.F[fPostgresSyncedTable_ExistingPipelineId]); ok {
 				dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId = string(x)
+				if dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId == "" {
+					rt.AddForceSend(&dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "ExistingPipelineId")
+				}
 			}
 			d.pop()
 		case "extra_columns":
@@ -26711,6 +29136,9 @@ func (d *decoder) decodePostgresSyncedTable(n *yaml.Node, dst *resources.Postgre
 			d.duplicate(k, &m.F[fPostgresSyncedTable_PostgresDatabase])
 			if x, ok := d.str(v, &m.F[fPostgresSyncedTable_PostgresDatabase]); ok {
 				dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase = string(x)
+				if dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase == "" {
+					rt.AddForceSend(&dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "PostgresDatabase")
+				}
 			}
 			d.pop()
 		case "primary_key_columns":
@@ -26726,6 +29154,9 @@ func (d *decoder) decodePostgresSyncedTable(n *yaml.Node, dst *resources.Postgre
 			d.duplicate(k, &m.F[fPostgresSyncedTable_SchedulingPolicy])
 			if x, ok := d.str(v, &m.F[fPostgresSyncedTable_SchedulingPolicy]); ok {
 				dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy = postgres.SyncedTableSyncedTableSpecSyncedTableSchedulingPolicy(x)
+				if dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy == "" {
+					rt.AddForceSend(&dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "SchedulingPolicy")
+				}
 			}
 			d.pop()
 		case "source_table_full_name":
@@ -26733,6 +29164,9 @@ func (d *decoder) decodePostgresSyncedTable(n *yaml.Node, dst *resources.Postgre
 			d.duplicate(k, &m.F[fPostgresSyncedTable_SourceTableFullName])
 			if x, ok := d.str(v, &m.F[fPostgresSyncedTable_SourceTableFullName]); ok {
 				dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName = string(x)
+				if dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName == "" {
+					rt.AddForceSend(&dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "SourceTableFullName")
+				}
 			}
 			d.pop()
 		case "timeseries_key":
@@ -26740,6 +29174,9 @@ func (d *decoder) decodePostgresSyncedTable(n *yaml.Node, dst *resources.Postgre
 			d.duplicate(k, &m.F[fPostgresSyncedTable_TimeseriesKey])
 			if x, ok := d.str(v, &m.F[fPostgresSyncedTable_TimeseriesKey]); ok {
 				dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey = string(x)
+				if dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey == "" {
+					rt.AddForceSend(&dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "TimeseriesKey")
+				}
 			}
 			d.pop()
 		case "type_overrides":
@@ -26824,6 +29261,9 @@ func (d *decoder) decodeQualityMonitor(n *yaml.Node, dst *resources.QualityMonit
 			d.duplicate(k, &m.F[fQualityMonitor_BaselineTableName])
 			if x, ok := d.str(v, &m.F[fQualityMonitor_BaselineTableName]); ok {
 				dst.CreateMonitor.BaselineTableName = string(x)
+				if dst.CreateMonitor.BaselineTableName == "" {
+					rt.AddForceSend(&dst.CreateMonitor.ForceSendFields, "BaselineTableName")
+				}
 			}
 			d.pop()
 		case "custom_metrics":
@@ -26875,6 +29315,9 @@ func (d *decoder) decodeQualityMonitor(n *yaml.Node, dst *resources.QualityMonit
 			d.duplicate(k, &m.F[fQualityMonitor_LatestMonitorFailureMsg])
 			if x, ok := d.str(v, &m.F[fQualityMonitor_LatestMonitorFailureMsg]); ok {
 				dst.CreateMonitor.LatestMonitorFailureMsg = string(x)
+				if dst.CreateMonitor.LatestMonitorFailureMsg == "" {
+					rt.AddForceSend(&dst.CreateMonitor.ForceSendFields, "LatestMonitorFailureMsg")
+				}
 			}
 			d.pop()
 		case "notifications":
@@ -26911,6 +29354,9 @@ func (d *decoder) decodeQualityMonitor(n *yaml.Node, dst *resources.QualityMonit
 			d.duplicate(k, &m.F[fQualityMonitor_SkipBuiltinDashboard])
 			if x, ok := d.boolean(v, &m.F[fQualityMonitor_SkipBuiltinDashboard]); ok {
 				dst.CreateMonitor.SkipBuiltinDashboard = bool(x)
+				if dst.CreateMonitor.SkipBuiltinDashboard == false {
+					rt.AddForceSend(&dst.CreateMonitor.ForceSendFields, "SkipBuiltinDashboard")
+				}
 			}
 			d.pop()
 		case "slicing_exprs":
@@ -26948,6 +29394,9 @@ func (d *decoder) decodeQualityMonitor(n *yaml.Node, dst *resources.QualityMonit
 			d.duplicate(k, &m.F[fQualityMonitor_WarehouseId])
 			if x, ok := d.str(v, &m.F[fQualityMonitor_WarehouseId]); ok {
 				dst.CreateMonitor.WarehouseId = string(x)
+				if dst.CreateMonitor.WarehouseId == "" {
+					rt.AddForceSend(&dst.CreateMonitor.ForceSendFields, "WarehouseId")
+				}
 			}
 			d.pop()
 		case "table_name":
@@ -27025,6 +29474,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_BrowseOnly])
 			if x, ok := d.boolean(v, &m.F[fRegisteredModel_BrowseOnly]); ok {
 				dst.CreateRegisteredModelRequest.BrowseOnly = bool(x)
+				if dst.CreateRegisteredModelRequest.BrowseOnly == false {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "BrowseOnly")
+				}
 			}
 			d.pop()
 		case "catalog_name":
@@ -27032,6 +29484,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_CatalogName])
 			if x, ok := d.str(v, &m.F[fRegisteredModel_CatalogName]); ok {
 				dst.CreateRegisteredModelRequest.CatalogName = string(x)
+				if dst.CreateRegisteredModelRequest.CatalogName == "" {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "CatalogName")
+				}
 			}
 			d.pop()
 		case "comment":
@@ -27039,6 +29494,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_Comment])
 			if x, ok := d.str(v, &m.F[fRegisteredModel_Comment]); ok {
 				dst.CreateRegisteredModelRequest.Comment = string(x)
+				if dst.CreateRegisteredModelRequest.Comment == "" {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "Comment")
+				}
 			}
 			d.pop()
 		case "created_at":
@@ -27046,6 +29504,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_CreatedAt])
 			if x, ok := d.integer(v, &m.F[fRegisteredModel_CreatedAt]); ok {
 				dst.CreateRegisteredModelRequest.CreatedAt = int64(x)
+				if dst.CreateRegisteredModelRequest.CreatedAt == 0 {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "CreatedAt")
+				}
 			}
 			d.pop()
 		case "created_by":
@@ -27053,6 +29514,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_CreatedBy])
 			if x, ok := d.str(v, &m.F[fRegisteredModel_CreatedBy]); ok {
 				dst.CreateRegisteredModelRequest.CreatedBy = string(x)
+				if dst.CreateRegisteredModelRequest.CreatedBy == "" {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "CreatedBy")
+				}
 			}
 			d.pop()
 		case "full_name":
@@ -27060,6 +29524,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_FullName])
 			if x, ok := d.str(v, &m.F[fRegisteredModel_FullName]); ok {
 				dst.CreateRegisteredModelRequest.FullName = string(x)
+				if dst.CreateRegisteredModelRequest.FullName == "" {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "FullName")
+				}
 			}
 			d.pop()
 		case "metastore_id":
@@ -27067,6 +29534,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_MetastoreId])
 			if x, ok := d.str(v, &m.F[fRegisteredModel_MetastoreId]); ok {
 				dst.CreateRegisteredModelRequest.MetastoreId = string(x)
+				if dst.CreateRegisteredModelRequest.MetastoreId == "" {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "MetastoreId")
+				}
 			}
 			d.pop()
 		case "name":
@@ -27074,6 +29544,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_Name])
 			if x, ok := d.str(v, &m.F[fRegisteredModel_Name]); ok {
 				dst.CreateRegisteredModelRequest.Name = string(x)
+				if dst.CreateRegisteredModelRequest.Name == "" {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "owner":
@@ -27081,6 +29554,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_Owner])
 			if x, ok := d.str(v, &m.F[fRegisteredModel_Owner]); ok {
 				dst.CreateRegisteredModelRequest.Owner = string(x)
+				if dst.CreateRegisteredModelRequest.Owner == "" {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "Owner")
+				}
 			}
 			d.pop()
 		case "schema_name":
@@ -27088,6 +29564,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_SchemaName])
 			if x, ok := d.str(v, &m.F[fRegisteredModel_SchemaName]); ok {
 				dst.CreateRegisteredModelRequest.SchemaName = string(x)
+				if dst.CreateRegisteredModelRequest.SchemaName == "" {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "SchemaName")
+				}
 			}
 			d.pop()
 		case "storage_location":
@@ -27095,6 +29574,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_StorageLocation])
 			if x, ok := d.str(v, &m.F[fRegisteredModel_StorageLocation]); ok {
 				dst.CreateRegisteredModelRequest.StorageLocation = string(x)
+				if dst.CreateRegisteredModelRequest.StorageLocation == "" {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "StorageLocation")
+				}
 			}
 			d.pop()
 		case "updated_at":
@@ -27102,6 +29584,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_UpdatedAt])
 			if x, ok := d.integer(v, &m.F[fRegisteredModel_UpdatedAt]); ok {
 				dst.CreateRegisteredModelRequest.UpdatedAt = int64(x)
+				if dst.CreateRegisteredModelRequest.UpdatedAt == 0 {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "UpdatedAt")
+				}
 			}
 			d.pop()
 		case "updated_by":
@@ -27109,6 +29594,9 @@ func (d *decoder) decodeRegisteredModel(n *yaml.Node, dst *resources.RegisteredM
 			d.duplicate(k, &m.F[fRegisteredModel_UpdatedBy])
 			if x, ok := d.str(v, &m.F[fRegisteredModel_UpdatedBy]); ok {
 				dst.CreateRegisteredModelRequest.UpdatedBy = string(x)
+				if dst.CreateRegisteredModelRequest.UpdatedBy == "" {
+					rt.AddForceSend(&dst.CreateRegisteredModelRequest.ForceSendFields, "UpdatedBy")
+				}
 			}
 			d.pop()
 		case "grants":
@@ -27186,6 +29674,9 @@ func (d *decoder) decodeSchema(n *yaml.Node, dst *resources.Schema, m *SchemaMet
 			d.duplicate(k, &m.F[fSchema_Comment])
 			if x, ok := d.str(v, &m.F[fSchema_Comment]); ok {
 				dst.CreateSchema.Comment = string(x)
+				if dst.CreateSchema.Comment == "" {
+					rt.AddForceSend(&dst.CreateSchema.ForceSendFields, "Comment")
+				}
 			}
 			d.pop()
 		case "custom_max_retention_hours":
@@ -27193,6 +29684,9 @@ func (d *decoder) decodeSchema(n *yaml.Node, dst *resources.Schema, m *SchemaMet
 			d.duplicate(k, &m.F[fSchema_CustomMaxRetentionHours])
 			if x, ok := d.integer(v, &m.F[fSchema_CustomMaxRetentionHours]); ok {
 				dst.CreateSchema.CustomMaxRetentionHours = int64(x)
+				if dst.CreateSchema.CustomMaxRetentionHours == 0 {
+					rt.AddForceSend(&dst.CreateSchema.ForceSendFields, "CustomMaxRetentionHours")
+				}
 			}
 			d.pop()
 		case "name":
@@ -27241,6 +29735,9 @@ func (d *decoder) decodeSchema(n *yaml.Node, dst *resources.Schema, m *SchemaMet
 			d.duplicate(k, &m.F[fSchema_StorageRoot])
 			if x, ok := d.str(v, &m.F[fSchema_StorageRoot]); ok {
 				dst.CreateSchema.StorageRoot = string(x)
+				if dst.CreateSchema.StorageRoot == "" {
+					rt.AddForceSend(&dst.CreateSchema.ForceSendFields, "StorageRoot")
+				}
 			}
 			d.pop()
 		case "grants":
@@ -27318,6 +29815,9 @@ func (d *decoder) decodeSecret(n *yaml.Node, dst *resources.Secret, m *SecretMet
 			d.duplicate(k, &m.F[fSecret_Comment])
 			if x, ok := d.str(v, &m.F[fSecret_Comment]); ok {
 				dst.Secret.Comment = string(x)
+				if dst.Secret.Comment == "" {
+					rt.AddForceSend(&dst.Secret.ForceSendFields, "Comment")
+				}
 			}
 			d.pop()
 		case "create_time":
@@ -27336,6 +29836,9 @@ func (d *decoder) decodeSecret(n *yaml.Node, dst *resources.Secret, m *SecretMet
 			d.duplicate(k, &m.F[fSecret_CreatedBy])
 			if x, ok := d.str(v, &m.F[fSecret_CreatedBy]); ok {
 				dst.Secret.CreatedBy = string(x)
+				if dst.Secret.CreatedBy == "" {
+					rt.AddForceSend(&dst.Secret.ForceSendFields, "CreatedBy")
+				}
 			}
 			d.pop()
 		case "effective_owner":
@@ -27343,6 +29846,9 @@ func (d *decoder) decodeSecret(n *yaml.Node, dst *resources.Secret, m *SecretMet
 			d.duplicate(k, &m.F[fSecret_EffectiveOwner])
 			if x, ok := d.str(v, &m.F[fSecret_EffectiveOwner]); ok {
 				dst.Secret.EffectiveOwner = string(x)
+				if dst.Secret.EffectiveOwner == "" {
+					rt.AddForceSend(&dst.Secret.ForceSendFields, "EffectiveOwner")
+				}
 			}
 			d.pop()
 		case "effective_value":
@@ -27350,6 +29856,9 @@ func (d *decoder) decodeSecret(n *yaml.Node, dst *resources.Secret, m *SecretMet
 			d.duplicate(k, &m.F[fSecret_EffectiveValue])
 			if x, ok := d.str(v, &m.F[fSecret_EffectiveValue]); ok {
 				dst.Secret.EffectiveValue = string(x)
+				if dst.Secret.EffectiveValue == "" {
+					rt.AddForceSend(&dst.Secret.ForceSendFields, "EffectiveValue")
+				}
 			}
 			d.pop()
 		case "expire_time":
@@ -27368,6 +29877,9 @@ func (d *decoder) decodeSecret(n *yaml.Node, dst *resources.Secret, m *SecretMet
 			d.duplicate(k, &m.F[fSecret_FullName])
 			if x, ok := d.str(v, &m.F[fSecret_FullName]); ok {
 				dst.Secret.FullName = string(x)
+				if dst.Secret.FullName == "" {
+					rt.AddForceSend(&dst.Secret.ForceSendFields, "FullName")
+				}
 			}
 			d.pop()
 		case "metastore_id":
@@ -27375,6 +29887,9 @@ func (d *decoder) decodeSecret(n *yaml.Node, dst *resources.Secret, m *SecretMet
 			d.duplicate(k, &m.F[fSecret_MetastoreId])
 			if x, ok := d.str(v, &m.F[fSecret_MetastoreId]); ok {
 				dst.Secret.MetastoreId = string(x)
+				if dst.Secret.MetastoreId == "" {
+					rt.AddForceSend(&dst.Secret.ForceSendFields, "MetastoreId")
+				}
 			}
 			d.pop()
 		case "name":
@@ -27389,6 +29904,9 @@ func (d *decoder) decodeSecret(n *yaml.Node, dst *resources.Secret, m *SecretMet
 			d.duplicate(k, &m.F[fSecret_Owner])
 			if x, ok := d.str(v, &m.F[fSecret_Owner]); ok {
 				dst.Secret.Owner = string(x)
+				if dst.Secret.Owner == "" {
+					rt.AddForceSend(&dst.Secret.ForceSendFields, "Owner")
+				}
 			}
 			d.pop()
 		case "schema_name":
@@ -27414,6 +29932,9 @@ func (d *decoder) decodeSecret(n *yaml.Node, dst *resources.Secret, m *SecretMet
 			d.duplicate(k, &m.F[fSecret_UpdatedBy])
 			if x, ok := d.str(v, &m.F[fSecret_UpdatedBy]); ok {
 				dst.Secret.UpdatedBy = string(x)
+				if dst.Secret.UpdatedBy == "" {
+					rt.AddForceSend(&dst.Secret.ForceSendFields, "UpdatedBy")
+				}
 			}
 			d.pop()
 		case "value":
@@ -27685,6 +30206,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_AutoStopMins])
 			if x, ok := d.integer(v, &m.F[fSqlWarehouse_AutoStopMins]); ok {
 				dst.CreateWarehouseRequest.AutoStopMins = int(x)
+				if dst.CreateWarehouseRequest.AutoStopMins == 0 {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "AutoStopMins")
+				}
 			}
 			d.pop()
 		case "channel":
@@ -27703,6 +30227,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_ClusterSize])
 			if x, ok := d.str(v, &m.F[fSqlWarehouse_ClusterSize]); ok {
 				dst.CreateWarehouseRequest.ClusterSize = string(x)
+				if dst.CreateWarehouseRequest.ClusterSize == "" {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "ClusterSize")
+				}
 			}
 			d.pop()
 		case "creator_name":
@@ -27710,6 +30237,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_CreatorName])
 			if x, ok := d.str(v, &m.F[fSqlWarehouse_CreatorName]); ok {
 				dst.CreateWarehouseRequest.CreatorName = string(x)
+				if dst.CreateWarehouseRequest.CreatorName == "" {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "CreatorName")
+				}
 			}
 			d.pop()
 		case "customer_version_label":
@@ -27717,6 +30247,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_CustomerVersionLabel])
 			if x, ok := d.str(v, &m.F[fSqlWarehouse_CustomerVersionLabel]); ok {
 				dst.CreateWarehouseRequest.CustomerVersionLabel = string(x)
+				if dst.CreateWarehouseRequest.CustomerVersionLabel == "" {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "CustomerVersionLabel")
+				}
 			}
 			d.pop()
 		case "enable_photon":
@@ -27724,6 +30257,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_EnablePhoton])
 			if x, ok := d.boolean(v, &m.F[fSqlWarehouse_EnablePhoton]); ok {
 				dst.CreateWarehouseRequest.EnablePhoton = bool(x)
+				if dst.CreateWarehouseRequest.EnablePhoton == false {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "EnablePhoton")
+				}
 			}
 			d.pop()
 		case "enable_serverless_compute":
@@ -27731,6 +30267,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_EnableServerlessCompute])
 			if x, ok := d.boolean(v, &m.F[fSqlWarehouse_EnableServerlessCompute]); ok {
 				dst.CreateWarehouseRequest.EnableServerlessCompute = bool(x)
+				if dst.CreateWarehouseRequest.EnableServerlessCompute == false {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "EnableServerlessCompute")
+				}
 			}
 			d.pop()
 		case "instance_profile_arn":
@@ -27738,6 +30277,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_InstanceProfileArn])
 			if x, ok := d.str(v, &m.F[fSqlWarehouse_InstanceProfileArn]); ok {
 				dst.CreateWarehouseRequest.InstanceProfileArn = string(x)
+				if dst.CreateWarehouseRequest.InstanceProfileArn == "" {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "InstanceProfileArn")
+				}
 			}
 			d.pop()
 		case "max_dbu":
@@ -27745,6 +30287,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_MaxDbu])
 			if x, ok := d.integer(v, &m.F[fSqlWarehouse_MaxDbu]); ok {
 				dst.CreateWarehouseRequest.MaxDbu = int(x)
+				if dst.CreateWarehouseRequest.MaxDbu == 0 {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "MaxDbu")
+				}
 			}
 			d.pop()
 		case "max_num_clusters":
@@ -27752,6 +30297,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_MaxNumClusters])
 			if x, ok := d.integer(v, &m.F[fSqlWarehouse_MaxNumClusters]); ok {
 				dst.CreateWarehouseRequest.MaxNumClusters = int(x)
+				if dst.CreateWarehouseRequest.MaxNumClusters == 0 {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters")
+				}
 			}
 			d.pop()
 		case "min_num_clusters":
@@ -27759,6 +30307,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_MinNumClusters])
 			if x, ok := d.integer(v, &m.F[fSqlWarehouse_MinNumClusters]); ok {
 				dst.CreateWarehouseRequest.MinNumClusters = int(x)
+				if dst.CreateWarehouseRequest.MinNumClusters == 0 {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "MinNumClusters")
+				}
 			}
 			d.pop()
 		case "name":
@@ -27766,6 +30317,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_Name])
 			if x, ok := d.str(v, &m.F[fSqlWarehouse_Name]); ok {
 				dst.CreateWarehouseRequest.Name = string(x)
+				if dst.CreateWarehouseRequest.Name == "" {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "reyden_cluster_size_multiplier":
@@ -27773,6 +30327,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_ReydenClusterSizeMultiplier])
 			if x, ok := d.float(v, &m.F[fSqlWarehouse_ReydenClusterSizeMultiplier]); ok {
 				dst.CreateWarehouseRequest.ReydenClusterSizeMultiplier = float64(x)
+				if dst.CreateWarehouseRequest.ReydenClusterSizeMultiplier == 0 {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "ReydenClusterSizeMultiplier")
+				}
 			}
 			d.pop()
 		case "spot_instance_policy":
@@ -27780,6 +30337,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_SpotInstancePolicy])
 			if x, ok := d.str(v, &m.F[fSqlWarehouse_SpotInstancePolicy]); ok {
 				dst.CreateWarehouseRequest.SpotInstancePolicy = sql.SpotInstancePolicy(x)
+				if dst.CreateWarehouseRequest.SpotInstancePolicy == "" {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy")
+				}
 			}
 			d.pop()
 		case "statement_timeout":
@@ -27787,6 +30347,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_StatementTimeout])
 			if x, ok := d.integer(v, &m.F[fSqlWarehouse_StatementTimeout]); ok {
 				dst.CreateWarehouseRequest.StatementTimeout = int(x)
+				if dst.CreateWarehouseRequest.StatementTimeout == 0 {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "StatementTimeout")
+				}
 			}
 			d.pop()
 		case "tags":
@@ -27805,6 +30368,9 @@ func (d *decoder) decodeSqlWarehouse(n *yaml.Node, dst *resources.SqlWarehouse, 
 			d.duplicate(k, &m.F[fSqlWarehouse_WarehouseType])
 			if x, ok := d.str(v, &m.F[fSqlWarehouse_WarehouseType]); ok {
 				dst.CreateWarehouseRequest.WarehouseType = sql.CreateWarehouseRequestWarehouseType(x)
+				if dst.CreateWarehouseRequest.WarehouseType == "" {
+					rt.AddForceSend(&dst.CreateWarehouseRequest.ForceSendFields, "WarehouseType")
+				}
 			}
 			d.pop()
 		case "lifecycle":
@@ -27936,6 +30502,9 @@ func (d *decoder) decodeSyncedDatabaseTable(n *yaml.Node, dst *resources.SyncedD
 			d.duplicate(k, &m.F[fSyncedDatabaseTable_DatabaseInstanceName])
 			if x, ok := d.str(v, &m.F[fSyncedDatabaseTable_DatabaseInstanceName]); ok {
 				dst.SyncedDatabaseTable.DatabaseInstanceName = string(x)
+				if dst.SyncedDatabaseTable.DatabaseInstanceName == "" {
+					rt.AddForceSend(&dst.SyncedDatabaseTable.ForceSendFields, "DatabaseInstanceName")
+				}
 			}
 			d.pop()
 		case "effective_database_instance_name":
@@ -27943,6 +30512,9 @@ func (d *decoder) decodeSyncedDatabaseTable(n *yaml.Node, dst *resources.SyncedD
 			d.duplicate(k, &m.F[fSyncedDatabaseTable_EffectiveDatabaseInstanceName])
 			if x, ok := d.str(v, &m.F[fSyncedDatabaseTable_EffectiveDatabaseInstanceName]); ok {
 				dst.SyncedDatabaseTable.EffectiveDatabaseInstanceName = string(x)
+				if dst.SyncedDatabaseTable.EffectiveDatabaseInstanceName == "" {
+					rt.AddForceSend(&dst.SyncedDatabaseTable.ForceSendFields, "EffectiveDatabaseInstanceName")
+				}
 			}
 			d.pop()
 		case "effective_logical_database_name":
@@ -27950,6 +30522,9 @@ func (d *decoder) decodeSyncedDatabaseTable(n *yaml.Node, dst *resources.SyncedD
 			d.duplicate(k, &m.F[fSyncedDatabaseTable_EffectiveLogicalDatabaseName])
 			if x, ok := d.str(v, &m.F[fSyncedDatabaseTable_EffectiveLogicalDatabaseName]); ok {
 				dst.SyncedDatabaseTable.EffectiveLogicalDatabaseName = string(x)
+				if dst.SyncedDatabaseTable.EffectiveLogicalDatabaseName == "" {
+					rt.AddForceSend(&dst.SyncedDatabaseTable.ForceSendFields, "EffectiveLogicalDatabaseName")
+				}
 			}
 			d.pop()
 		case "logical_database_name":
@@ -27957,6 +30532,9 @@ func (d *decoder) decodeSyncedDatabaseTable(n *yaml.Node, dst *resources.SyncedD
 			d.duplicate(k, &m.F[fSyncedDatabaseTable_LogicalDatabaseName])
 			if x, ok := d.str(v, &m.F[fSyncedDatabaseTable_LogicalDatabaseName]); ok {
 				dst.SyncedDatabaseTable.LogicalDatabaseName = string(x)
+				if dst.SyncedDatabaseTable.LogicalDatabaseName == "" {
+					rt.AddForceSend(&dst.SyncedDatabaseTable.ForceSendFields, "LogicalDatabaseName")
+				}
 			}
 			d.pop()
 		case "name":
@@ -27982,6 +30560,9 @@ func (d *decoder) decodeSyncedDatabaseTable(n *yaml.Node, dst *resources.SyncedD
 			d.duplicate(k, &m.F[fSyncedDatabaseTable_UnityCatalogProvisioningState])
 			if x, ok := d.str(v, &m.F[fSyncedDatabaseTable_UnityCatalogProvisioningState]); ok {
 				dst.SyncedDatabaseTable.UnityCatalogProvisioningState = database.ProvisioningInfoState(x)
+				if dst.SyncedDatabaseTable.UnityCatalogProvisioningState == "" {
+					rt.AddForceSend(&dst.SyncedDatabaseTable.ForceSendFields, "UnityCatalogProvisioningState")
+				}
 			}
 			d.pop()
 		default:
@@ -28030,6 +30611,9 @@ func (d *decoder) decodeVectorSearchEndpoint(n *yaml.Node, dst *resources.Vector
 			d.duplicate(k, &m.F[fVectorSearchEndpoint_BudgetPolicyId])
 			if x, ok := d.str(v, &m.F[fVectorSearchEndpoint_BudgetPolicyId]); ok {
 				dst.CreateEndpoint.BudgetPolicyId = string(x)
+				if dst.CreateEndpoint.BudgetPolicyId == "" {
+					rt.AddForceSend(&dst.CreateEndpoint.ForceSendFields, "BudgetPolicyId")
+				}
 			}
 			d.pop()
 		case "endpoint_type":
@@ -28051,6 +30635,9 @@ func (d *decoder) decodeVectorSearchEndpoint(n *yaml.Node, dst *resources.Vector
 			d.duplicate(k, &m.F[fVectorSearchEndpoint_TargetQps])
 			if x, ok := d.integer(v, &m.F[fVectorSearchEndpoint_TargetQps]); ok {
 				dst.CreateEndpoint.TargetQps = int64(x)
+				if dst.CreateEndpoint.TargetQps == 0 {
+					rt.AddForceSend(&dst.CreateEndpoint.ForceSendFields, "TargetQps")
+				}
 			}
 			d.pop()
 		case "usage_policy_id":
@@ -28058,6 +30645,9 @@ func (d *decoder) decodeVectorSearchEndpoint(n *yaml.Node, dst *resources.Vector
 			d.duplicate(k, &m.F[fVectorSearchEndpoint_UsagePolicyId])
 			if x, ok := d.str(v, &m.F[fVectorSearchEndpoint_UsagePolicyId]); ok {
 				dst.CreateEndpoint.UsagePolicyId = string(x)
+				if dst.CreateEndpoint.UsagePolicyId == "" {
+					rt.AddForceSend(&dst.CreateEndpoint.ForceSendFields, "UsagePolicyId")
+				}
 			}
 			d.pop()
 		case "permissions":
@@ -28294,6 +30884,9 @@ func (d *decoder) decodeVolume(n *yaml.Node, dst *resources.Volume, m *VolumeMet
 			d.duplicate(k, &m.F[fVolume_Comment])
 			if x, ok := d.str(v, &m.F[fVolume_Comment]); ok {
 				dst.CreateVolumeRequestContent.Comment = string(x)
+				if dst.CreateVolumeRequestContent.Comment == "" {
+					rt.AddForceSend(&dst.CreateVolumeRequestContent.ForceSendFields, "Comment")
+				}
 			}
 			d.pop()
 		case "name":
@@ -28315,6 +30908,9 @@ func (d *decoder) decodeVolume(n *yaml.Node, dst *resources.Volume, m *VolumeMet
 			d.duplicate(k, &m.F[fVolume_StorageLocation])
 			if x, ok := d.str(v, &m.F[fVolume_StorageLocation]); ok {
 				dst.CreateVolumeRequestContent.StorageLocation = string(x)
+				if dst.CreateVolumeRequestContent.StorageLocation == "" {
+					rt.AddForceSend(&dst.CreateVolumeRequestContent.ForceSendFields, "StorageLocation")
+				}
 			}
 			d.pop()
 		case "volume_type":
@@ -28369,6 +30965,9 @@ func (d *decoder) decodeAi21LabsConfig(n *yaml.Node, dst *serving.Ai21LabsConfig
 			d.duplicate(k, &m.F[fAi21LabsConfig_Ai21labsApiKey])
 			if x, ok := d.str(v, &m.F[fAi21LabsConfig_Ai21labsApiKey]); ok {
 				dst.Ai21labsApiKey = string(x)
+				if dst.Ai21labsApiKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Ai21labsApiKey")
+				}
 			}
 			d.pop()
 		case "ai21labs_api_key_plaintext":
@@ -28376,6 +30975,9 @@ func (d *decoder) decodeAi21LabsConfig(n *yaml.Node, dst *serving.Ai21LabsConfig
 			d.duplicate(k, &m.F[fAi21LabsConfig_Ai21labsApiKeyPlaintext])
 			if x, ok := d.str(v, &m.F[fAi21LabsConfig_Ai21labsApiKeyPlaintext]); ok {
 				dst.Ai21labsApiKeyPlaintext = string(x)
+				if dst.Ai21labsApiKeyPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Ai21labsApiKeyPlaintext")
+				}
 			}
 			d.pop()
 		default:
@@ -28490,6 +31092,9 @@ func (d *decoder) decodeAiGatewayGuardrailParameters(n *yaml.Node, dst *serving.
 			d.duplicate(k, &m.F[fAiGatewayGuardrailParameters_Safety])
 			if x, ok := d.boolean(v, &m.F[fAiGatewayGuardrailParameters_Safety]); ok {
 				dst.Safety = bool(x)
+				if dst.Safety == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Safety")
+				}
 			}
 			d.pop()
 		case "valid_topics":
@@ -28567,6 +31172,9 @@ func (d *decoder) decodeAiGatewayInferenceTableConfig(n *yaml.Node, dst *serving
 			d.duplicate(k, &m.F[fAiGatewayInferenceTableConfig_CatalogName])
 			if x, ok := d.str(v, &m.F[fAiGatewayInferenceTableConfig_CatalogName]); ok {
 				dst.CatalogName = string(x)
+				if dst.CatalogName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CatalogName")
+				}
 			}
 			d.pop()
 		case "enabled":
@@ -28574,6 +31182,9 @@ func (d *decoder) decodeAiGatewayInferenceTableConfig(n *yaml.Node, dst *serving
 			d.duplicate(k, &m.F[fAiGatewayInferenceTableConfig_Enabled])
 			if x, ok := d.boolean(v, &m.F[fAiGatewayInferenceTableConfig_Enabled]); ok {
 				dst.Enabled = bool(x)
+				if dst.Enabled == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Enabled")
+				}
 			}
 			d.pop()
 		case "schema_name":
@@ -28581,6 +31192,9 @@ func (d *decoder) decodeAiGatewayInferenceTableConfig(n *yaml.Node, dst *serving
 			d.duplicate(k, &m.F[fAiGatewayInferenceTableConfig_SchemaName])
 			if x, ok := d.str(v, &m.F[fAiGatewayInferenceTableConfig_SchemaName]); ok {
 				dst.SchemaName = string(x)
+				if dst.SchemaName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchemaName")
+				}
 			}
 			d.pop()
 		case "table_name_prefix":
@@ -28588,6 +31202,9 @@ func (d *decoder) decodeAiGatewayInferenceTableConfig(n *yaml.Node, dst *serving
 			d.duplicate(k, &m.F[fAiGatewayInferenceTableConfig_TableNamePrefix])
 			if x, ok := d.str(v, &m.F[fAiGatewayInferenceTableConfig_TableNamePrefix]); ok {
 				dst.TableNamePrefix = string(x)
+				if dst.TableNamePrefix == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TableNamePrefix")
+				}
 			}
 			d.pop()
 		default:
@@ -28606,6 +31223,9 @@ func (d *decoder) decodeAiGatewayRateLimit(n *yaml.Node, dst *serving.AiGatewayR
 			d.duplicate(k, &m.F[fAiGatewayRateLimit_Calls])
 			if x, ok := d.integer(v, &m.F[fAiGatewayRateLimit_Calls]); ok {
 				dst.Calls = int64(x)
+				if dst.Calls == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Calls")
+				}
 			}
 			d.pop()
 		case "key":
@@ -28613,6 +31233,9 @@ func (d *decoder) decodeAiGatewayRateLimit(n *yaml.Node, dst *serving.AiGatewayR
 			d.duplicate(k, &m.F[fAiGatewayRateLimit_Key])
 			if x, ok := d.str(v, &m.F[fAiGatewayRateLimit_Key]); ok {
 				dst.Key = serving.AiGatewayRateLimitKey(x)
+				if dst.Key == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Key")
+				}
 			}
 			d.pop()
 		case "principal":
@@ -28620,6 +31243,9 @@ func (d *decoder) decodeAiGatewayRateLimit(n *yaml.Node, dst *serving.AiGatewayR
 			d.duplicate(k, &m.F[fAiGatewayRateLimit_Principal])
 			if x, ok := d.str(v, &m.F[fAiGatewayRateLimit_Principal]); ok {
 				dst.Principal = string(x)
+				if dst.Principal == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Principal")
+				}
 			}
 			d.pop()
 		case "renewal_period":
@@ -28634,6 +31260,9 @@ func (d *decoder) decodeAiGatewayRateLimit(n *yaml.Node, dst *serving.AiGatewayR
 			d.duplicate(k, &m.F[fAiGatewayRateLimit_Tokens])
 			if x, ok := d.integer(v, &m.F[fAiGatewayRateLimit_Tokens]); ok {
 				dst.Tokens = int64(x)
+				if dst.Tokens == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "Tokens")
+				}
 			}
 			d.pop()
 		default:
@@ -28652,6 +31281,9 @@ func (d *decoder) decodeAiGatewayUsageTrackingConfig(n *yaml.Node, dst *serving.
 			d.duplicate(k, &m.F[fAiGatewayUsageTrackingConfig_Enabled])
 			if x, ok := d.boolean(v, &m.F[fAiGatewayUsageTrackingConfig_Enabled]); ok {
 				dst.Enabled = bool(x)
+				if dst.Enabled == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Enabled")
+				}
 			}
 			d.pop()
 		default:
@@ -28670,6 +31302,9 @@ func (d *decoder) decodeAmazonBedrockConfig(n *yaml.Node, dst *serving.AmazonBed
 			d.duplicate(k, &m.F[fAmazonBedrockConfig_AwsAccessKeyId])
 			if x, ok := d.str(v, &m.F[fAmazonBedrockConfig_AwsAccessKeyId]); ok {
 				dst.AwsAccessKeyId = string(x)
+				if dst.AwsAccessKeyId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AwsAccessKeyId")
+				}
 			}
 			d.pop()
 		case "aws_access_key_id_plaintext":
@@ -28677,6 +31312,9 @@ func (d *decoder) decodeAmazonBedrockConfig(n *yaml.Node, dst *serving.AmazonBed
 			d.duplicate(k, &m.F[fAmazonBedrockConfig_AwsAccessKeyIdPlaintext])
 			if x, ok := d.str(v, &m.F[fAmazonBedrockConfig_AwsAccessKeyIdPlaintext]); ok {
 				dst.AwsAccessKeyIdPlaintext = string(x)
+				if dst.AwsAccessKeyIdPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AwsAccessKeyIdPlaintext")
+				}
 			}
 			d.pop()
 		case "aws_region":
@@ -28691,6 +31329,9 @@ func (d *decoder) decodeAmazonBedrockConfig(n *yaml.Node, dst *serving.AmazonBed
 			d.duplicate(k, &m.F[fAmazonBedrockConfig_AwsSecretAccessKey])
 			if x, ok := d.str(v, &m.F[fAmazonBedrockConfig_AwsSecretAccessKey]); ok {
 				dst.AwsSecretAccessKey = string(x)
+				if dst.AwsSecretAccessKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AwsSecretAccessKey")
+				}
 			}
 			d.pop()
 		case "aws_secret_access_key_plaintext":
@@ -28698,6 +31339,9 @@ func (d *decoder) decodeAmazonBedrockConfig(n *yaml.Node, dst *serving.AmazonBed
 			d.duplicate(k, &m.F[fAmazonBedrockConfig_AwsSecretAccessKeyPlaintext])
 			if x, ok := d.str(v, &m.F[fAmazonBedrockConfig_AwsSecretAccessKeyPlaintext]); ok {
 				dst.AwsSecretAccessKeyPlaintext = string(x)
+				if dst.AwsSecretAccessKeyPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AwsSecretAccessKeyPlaintext")
+				}
 			}
 			d.pop()
 		case "bedrock_provider":
@@ -28712,6 +31356,9 @@ func (d *decoder) decodeAmazonBedrockConfig(n *yaml.Node, dst *serving.AmazonBed
 			d.duplicate(k, &m.F[fAmazonBedrockConfig_InstanceProfileArn])
 			if x, ok := d.str(v, &m.F[fAmazonBedrockConfig_InstanceProfileArn]); ok {
 				dst.InstanceProfileArn = string(x)
+				if dst.InstanceProfileArn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "InstanceProfileArn")
+				}
 			}
 			d.pop()
 		case "uc_service_credential_name":
@@ -28719,6 +31366,9 @@ func (d *decoder) decodeAmazonBedrockConfig(n *yaml.Node, dst *serving.AmazonBed
 			d.duplicate(k, &m.F[fAmazonBedrockConfig_UcServiceCredentialName])
 			if x, ok := d.str(v, &m.F[fAmazonBedrockConfig_UcServiceCredentialName]); ok {
 				dst.UcServiceCredentialName = string(x)
+				if dst.UcServiceCredentialName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UcServiceCredentialName")
+				}
 			}
 			d.pop()
 		default:
@@ -28737,6 +31387,9 @@ func (d *decoder) decodeAnthropicConfig(n *yaml.Node, dst *serving.AnthropicConf
 			d.duplicate(k, &m.F[fAnthropicConfig_AnthropicApiKey])
 			if x, ok := d.str(v, &m.F[fAnthropicConfig_AnthropicApiKey]); ok {
 				dst.AnthropicApiKey = string(x)
+				if dst.AnthropicApiKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AnthropicApiKey")
+				}
 			}
 			d.pop()
 		case "anthropic_api_key_plaintext":
@@ -28744,6 +31397,9 @@ func (d *decoder) decodeAnthropicConfig(n *yaml.Node, dst *serving.AnthropicConf
 			d.duplicate(k, &m.F[fAnthropicConfig_AnthropicApiKeyPlaintext])
 			if x, ok := d.str(v, &m.F[fAnthropicConfig_AnthropicApiKeyPlaintext]); ok {
 				dst.AnthropicApiKeyPlaintext = string(x)
+				if dst.AnthropicApiKeyPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AnthropicApiKeyPlaintext")
+				}
 			}
 			d.pop()
 		default:
@@ -28769,6 +31425,9 @@ func (d *decoder) decodeApiKeyAuth(n *yaml.Node, dst *serving.ApiKeyAuth, m *Api
 			d.duplicate(k, &m.F[fApiKeyAuth_Value])
 			if x, ok := d.str(v, &m.F[fApiKeyAuth_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		case "value_plaintext":
@@ -28776,6 +31435,9 @@ func (d *decoder) decodeApiKeyAuth(n *yaml.Node, dst *serving.ApiKeyAuth, m *Api
 			d.duplicate(k, &m.F[fApiKeyAuth_ValuePlaintext])
 			if x, ok := d.str(v, &m.F[fApiKeyAuth_ValuePlaintext]); ok {
 				dst.ValuePlaintext = string(x)
+				if dst.ValuePlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ValuePlaintext")
+				}
 			}
 			d.pop()
 		default:
@@ -28794,6 +31456,9 @@ func (d *decoder) decodeAutoCaptureConfigInput(n *yaml.Node, dst *serving.AutoCa
 			d.duplicate(k, &m.F[fAutoCaptureConfigInput_CatalogName])
 			if x, ok := d.str(v, &m.F[fAutoCaptureConfigInput_CatalogName]); ok {
 				dst.CatalogName = string(x)
+				if dst.CatalogName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CatalogName")
+				}
 			}
 			d.pop()
 		case "enabled":
@@ -28801,6 +31466,9 @@ func (d *decoder) decodeAutoCaptureConfigInput(n *yaml.Node, dst *serving.AutoCa
 			d.duplicate(k, &m.F[fAutoCaptureConfigInput_Enabled])
 			if x, ok := d.boolean(v, &m.F[fAutoCaptureConfigInput_Enabled]); ok {
 				dst.Enabled = bool(x)
+				if dst.Enabled == false {
+					rt.AddForceSend(&dst.ForceSendFields, "Enabled")
+				}
 			}
 			d.pop()
 		case "schema_name":
@@ -28808,6 +31476,9 @@ func (d *decoder) decodeAutoCaptureConfigInput(n *yaml.Node, dst *serving.AutoCa
 			d.duplicate(k, &m.F[fAutoCaptureConfigInput_SchemaName])
 			if x, ok := d.str(v, &m.F[fAutoCaptureConfigInput_SchemaName]); ok {
 				dst.SchemaName = string(x)
+				if dst.SchemaName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchemaName")
+				}
 			}
 			d.pop()
 		case "table_name_prefix":
@@ -28815,6 +31486,9 @@ func (d *decoder) decodeAutoCaptureConfigInput(n *yaml.Node, dst *serving.AutoCa
 			d.duplicate(k, &m.F[fAutoCaptureConfigInput_TableNamePrefix])
 			if x, ok := d.str(v, &m.F[fAutoCaptureConfigInput_TableNamePrefix]); ok {
 				dst.TableNamePrefix = string(x)
+				if dst.TableNamePrefix == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TableNamePrefix")
+				}
 			}
 			d.pop()
 		default:
@@ -28833,6 +31507,9 @@ func (d *decoder) decodeBearerTokenAuth(n *yaml.Node, dst *serving.BearerTokenAu
 			d.duplicate(k, &m.F[fBearerTokenAuth_Token])
 			if x, ok := d.str(v, &m.F[fBearerTokenAuth_Token]); ok {
 				dst.Token = string(x)
+				if dst.Token == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Token")
+				}
 			}
 			d.pop()
 		case "token_plaintext":
@@ -28840,6 +31517,9 @@ func (d *decoder) decodeBearerTokenAuth(n *yaml.Node, dst *serving.BearerTokenAu
 			d.duplicate(k, &m.F[fBearerTokenAuth_TokenPlaintext])
 			if x, ok := d.str(v, &m.F[fBearerTokenAuth_TokenPlaintext]); ok {
 				dst.TokenPlaintext = string(x)
+				if dst.TokenPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TokenPlaintext")
+				}
 			}
 			d.pop()
 		default:
@@ -28858,6 +31538,9 @@ func (d *decoder) decodeCohereConfig(n *yaml.Node, dst *serving.CohereConfig, m 
 			d.duplicate(k, &m.F[fCohereConfig_CohereApiBase])
 			if x, ok := d.str(v, &m.F[fCohereConfig_CohereApiBase]); ok {
 				dst.CohereApiBase = string(x)
+				if dst.CohereApiBase == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CohereApiBase")
+				}
 			}
 			d.pop()
 		case "cohere_api_key":
@@ -28865,6 +31548,9 @@ func (d *decoder) decodeCohereConfig(n *yaml.Node, dst *serving.CohereConfig, m 
 			d.duplicate(k, &m.F[fCohereConfig_CohereApiKey])
 			if x, ok := d.str(v, &m.F[fCohereConfig_CohereApiKey]); ok {
 				dst.CohereApiKey = string(x)
+				if dst.CohereApiKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CohereApiKey")
+				}
 			}
 			d.pop()
 		case "cohere_api_key_plaintext":
@@ -28872,6 +31558,9 @@ func (d *decoder) decodeCohereConfig(n *yaml.Node, dst *serving.CohereConfig, m 
 			d.duplicate(k, &m.F[fCohereConfig_CohereApiKeyPlaintext])
 			if x, ok := d.str(v, &m.F[fCohereConfig_CohereApiKeyPlaintext]); ok {
 				dst.CohereApiKeyPlaintext = string(x)
+				if dst.CohereApiKeyPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "CohereApiKeyPlaintext")
+				}
 			}
 			d.pop()
 		default:
@@ -28930,6 +31619,9 @@ func (d *decoder) decodeDatabricksModelServingConfig(n *yaml.Node, dst *serving.
 			d.duplicate(k, &m.F[fDatabricksModelServingConfig_DatabricksApiToken])
 			if x, ok := d.str(v, &m.F[fDatabricksModelServingConfig_DatabricksApiToken]); ok {
 				dst.DatabricksApiToken = string(x)
+				if dst.DatabricksApiToken == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DatabricksApiToken")
+				}
 			}
 			d.pop()
 		case "databricks_api_token_plaintext":
@@ -28937,6 +31629,9 @@ func (d *decoder) decodeDatabricksModelServingConfig(n *yaml.Node, dst *serving.
 			d.duplicate(k, &m.F[fDatabricksModelServingConfig_DatabricksApiTokenPlaintext])
 			if x, ok := d.str(v, &m.F[fDatabricksModelServingConfig_DatabricksApiTokenPlaintext]); ok {
 				dst.DatabricksApiTokenPlaintext = string(x)
+				if dst.DatabricksApiTokenPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DatabricksApiTokenPlaintext")
+				}
 			}
 			d.pop()
 		case "databricks_workspace_url":
@@ -29073,6 +31768,9 @@ func (d *decoder) decodeEndpointTag(n *yaml.Node, dst *serving.EndpointTag, m *E
 			d.duplicate(k, &m.F[fEndpointTag_Value])
 			if x, ok := d.str(v, &m.F[fEndpointTag_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		default:
@@ -29240,6 +31938,9 @@ func (d *decoder) decodeGoogleCloudVertexAiConfig(n *yaml.Node, dst *serving.Goo
 			d.duplicate(k, &m.F[fGoogleCloudVertexAiConfig_PrivateKey])
 			if x, ok := d.str(v, &m.F[fGoogleCloudVertexAiConfig_PrivateKey]); ok {
 				dst.PrivateKey = string(x)
+				if dst.PrivateKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PrivateKey")
+				}
 			}
 			d.pop()
 		case "private_key_plaintext":
@@ -29247,6 +31948,9 @@ func (d *decoder) decodeGoogleCloudVertexAiConfig(n *yaml.Node, dst *serving.Goo
 			d.duplicate(k, &m.F[fGoogleCloudVertexAiConfig_PrivateKeyPlaintext])
 			if x, ok := d.str(v, &m.F[fGoogleCloudVertexAiConfig_PrivateKeyPlaintext]); ok {
 				dst.PrivateKeyPlaintext = string(x)
+				if dst.PrivateKeyPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PrivateKeyPlaintext")
+				}
 			}
 			d.pop()
 		case "project_id":
@@ -29279,6 +31983,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_MicrosoftEntraClientId])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_MicrosoftEntraClientId]); ok {
 				dst.MicrosoftEntraClientId = string(x)
+				if dst.MicrosoftEntraClientId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MicrosoftEntraClientId")
+				}
 			}
 			d.pop()
 		case "microsoft_entra_client_secret":
@@ -29286,6 +31993,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_MicrosoftEntraClientSecret])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_MicrosoftEntraClientSecret]); ok {
 				dst.MicrosoftEntraClientSecret = string(x)
+				if dst.MicrosoftEntraClientSecret == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MicrosoftEntraClientSecret")
+				}
 			}
 			d.pop()
 		case "microsoft_entra_client_secret_plaintext":
@@ -29293,6 +32003,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_MicrosoftEntraClientSecretPlaintext])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_MicrosoftEntraClientSecretPlaintext]); ok {
 				dst.MicrosoftEntraClientSecretPlaintext = string(x)
+				if dst.MicrosoftEntraClientSecretPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MicrosoftEntraClientSecretPlaintext")
+				}
 			}
 			d.pop()
 		case "microsoft_entra_tenant_id":
@@ -29300,6 +32013,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_MicrosoftEntraTenantId])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_MicrosoftEntraTenantId]); ok {
 				dst.MicrosoftEntraTenantId = string(x)
+				if dst.MicrosoftEntraTenantId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MicrosoftEntraTenantId")
+				}
 			}
 			d.pop()
 		case "openai_api_base":
@@ -29307,6 +32023,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_OpenaiApiBase])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_OpenaiApiBase]); ok {
 				dst.OpenaiApiBase = string(x)
+				if dst.OpenaiApiBase == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "OpenaiApiBase")
+				}
 			}
 			d.pop()
 		case "openai_api_key":
@@ -29314,6 +32033,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_OpenaiApiKey])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_OpenaiApiKey]); ok {
 				dst.OpenaiApiKey = string(x)
+				if dst.OpenaiApiKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "OpenaiApiKey")
+				}
 			}
 			d.pop()
 		case "openai_api_key_plaintext":
@@ -29321,6 +32043,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_OpenaiApiKeyPlaintext])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_OpenaiApiKeyPlaintext]); ok {
 				dst.OpenaiApiKeyPlaintext = string(x)
+				if dst.OpenaiApiKeyPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "OpenaiApiKeyPlaintext")
+				}
 			}
 			d.pop()
 		case "openai_api_type":
@@ -29328,6 +32053,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_OpenaiApiType])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_OpenaiApiType]); ok {
 				dst.OpenaiApiType = string(x)
+				if dst.OpenaiApiType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "OpenaiApiType")
+				}
 			}
 			d.pop()
 		case "openai_api_version":
@@ -29335,6 +32063,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_OpenaiApiVersion])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_OpenaiApiVersion]); ok {
 				dst.OpenaiApiVersion = string(x)
+				if dst.OpenaiApiVersion == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "OpenaiApiVersion")
+				}
 			}
 			d.pop()
 		case "openai_deployment_name":
@@ -29342,6 +32073,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_OpenaiDeploymentName])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_OpenaiDeploymentName]); ok {
 				dst.OpenaiDeploymentName = string(x)
+				if dst.OpenaiDeploymentName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "OpenaiDeploymentName")
+				}
 			}
 			d.pop()
 		case "openai_organization":
@@ -29349,6 +32083,9 @@ func (d *decoder) decodeOpenAiConfig(n *yaml.Node, dst *serving.OpenAiConfig, m 
 			d.duplicate(k, &m.F[fOpenAiConfig_OpenaiOrganization])
 			if x, ok := d.str(v, &m.F[fOpenAiConfig_OpenaiOrganization]); ok {
 				dst.OpenaiOrganization = string(x)
+				if dst.OpenaiOrganization == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "OpenaiOrganization")
+				}
 			}
 			d.pop()
 		default:
@@ -29367,6 +32104,9 @@ func (d *decoder) decodePaLmConfig(n *yaml.Node, dst *serving.PaLmConfig, m *PaL
 			d.duplicate(k, &m.F[fPaLmConfig_PalmApiKey])
 			if x, ok := d.str(v, &m.F[fPaLmConfig_PalmApiKey]); ok {
 				dst.PalmApiKey = string(x)
+				if dst.PalmApiKey == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PalmApiKey")
+				}
 			}
 			d.pop()
 		case "palm_api_key_plaintext":
@@ -29374,6 +32114,9 @@ func (d *decoder) decodePaLmConfig(n *yaml.Node, dst *serving.PaLmConfig, m *PaL
 			d.duplicate(k, &m.F[fPaLmConfig_PalmApiKeyPlaintext])
 			if x, ok := d.str(v, &m.F[fPaLmConfig_PalmApiKeyPlaintext]); ok {
 				dst.PalmApiKeyPlaintext = string(x)
+				if dst.PalmApiKeyPlaintext == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PalmApiKeyPlaintext")
+				}
 			}
 			d.pop()
 		default:
@@ -29424,6 +32167,9 @@ func (d *decoder) decodeRoute(n *yaml.Node, dst *serving.Route, m *RouteMeta) {
 			d.duplicate(k, &m.F[fRoute_ServedEntityName])
 			if x, ok := d.str(v, &m.F[fRoute_ServedEntityName]); ok {
 				dst.ServedEntityName = string(x)
+				if dst.ServedEntityName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ServedEntityName")
+				}
 			}
 			d.pop()
 		case "served_model_name":
@@ -29431,6 +32177,9 @@ func (d *decoder) decodeRoute(n *yaml.Node, dst *serving.Route, m *RouteMeta) {
 			d.duplicate(k, &m.F[fRoute_ServedModelName])
 			if x, ok := d.str(v, &m.F[fRoute_ServedModelName]); ok {
 				dst.ServedModelName = string(x)
+				if dst.ServedModelName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ServedModelName")
+				}
 			}
 			d.pop()
 		case "traffic_percentage":
@@ -29456,6 +32205,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_BurstScalingEnabled])
 			if x, ok := d.boolean(v, &m.F[fServedEntityInput_BurstScalingEnabled]); ok {
 				dst.BurstScalingEnabled = bool(x)
+				if dst.BurstScalingEnabled == false {
+					rt.AddForceSend(&dst.ForceSendFields, "BurstScalingEnabled")
+				}
 			}
 			d.pop()
 		case "entity_name":
@@ -29463,6 +32215,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_EntityName])
 			if x, ok := d.str(v, &m.F[fServedEntityInput_EntityName]); ok {
 				dst.EntityName = string(x)
+				if dst.EntityName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EntityName")
+				}
 			}
 			d.pop()
 		case "entity_version":
@@ -29470,6 +32225,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_EntityVersion])
 			if x, ok := d.str(v, &m.F[fServedEntityInput_EntityVersion]); ok {
 				dst.EntityVersion = string(x)
+				if dst.EntityVersion == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EntityVersion")
+				}
 			}
 			d.pop()
 		case "environment_vars":
@@ -29511,6 +32269,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_InstanceProfileArn])
 			if x, ok := d.str(v, &m.F[fServedEntityInput_InstanceProfileArn]); ok {
 				dst.InstanceProfileArn = string(x)
+				if dst.InstanceProfileArn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "InstanceProfileArn")
+				}
 			}
 			d.pop()
 		case "max_provisioned_concurrency":
@@ -29518,6 +32279,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_MaxProvisionedConcurrency])
 			if x, ok := d.integer(v, &m.F[fServedEntityInput_MaxProvisionedConcurrency]); ok {
 				dst.MaxProvisionedConcurrency = int(x)
+				if dst.MaxProvisionedConcurrency == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MaxProvisionedConcurrency")
+				}
 			}
 			d.pop()
 		case "max_provisioned_throughput":
@@ -29525,6 +32289,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_MaxProvisionedThroughput])
 			if x, ok := d.integer(v, &m.F[fServedEntityInput_MaxProvisionedThroughput]); ok {
 				dst.MaxProvisionedThroughput = int(x)
+				if dst.MaxProvisionedThroughput == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MaxProvisionedThroughput")
+				}
 			}
 			d.pop()
 		case "max_replicas":
@@ -29532,6 +32299,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_MaxReplicas])
 			if x, ok := d.integer(v, &m.F[fServedEntityInput_MaxReplicas]); ok {
 				dst.MaxReplicas = int(x)
+				if dst.MaxReplicas == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MaxReplicas")
+				}
 			}
 			d.pop()
 		case "min_provisioned_concurrency":
@@ -29539,6 +32309,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_MinProvisionedConcurrency])
 			if x, ok := d.integer(v, &m.F[fServedEntityInput_MinProvisionedConcurrency]); ok {
 				dst.MinProvisionedConcurrency = int(x)
+				if dst.MinProvisionedConcurrency == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinProvisionedConcurrency")
+				}
 			}
 			d.pop()
 		case "min_provisioned_throughput":
@@ -29546,6 +32319,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_MinProvisionedThroughput])
 			if x, ok := d.integer(v, &m.F[fServedEntityInput_MinProvisionedThroughput]); ok {
 				dst.MinProvisionedThroughput = int(x)
+				if dst.MinProvisionedThroughput == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinProvisionedThroughput")
+				}
 			}
 			d.pop()
 		case "min_replicas":
@@ -29553,6 +32329,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_MinReplicas])
 			if x, ok := d.integer(v, &m.F[fServedEntityInput_MinReplicas]); ok {
 				dst.MinReplicas = int(x)
+				if dst.MinReplicas == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinReplicas")
+				}
 			}
 			d.pop()
 		case "name":
@@ -29560,6 +32339,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_Name])
 			if x, ok := d.str(v, &m.F[fServedEntityInput_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "provisioned_model_units":
@@ -29567,6 +32349,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_ProvisionedModelUnits])
 			if x, ok := d.integer(v, &m.F[fServedEntityInput_ProvisionedModelUnits]); ok {
 				dst.ProvisionedModelUnits = int64(x)
+				if dst.ProvisionedModelUnits == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "ProvisionedModelUnits")
+				}
 			}
 			d.pop()
 		case "scale_to_zero_enabled":
@@ -29574,6 +32359,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_ScaleToZeroEnabled])
 			if x, ok := d.boolean(v, &m.F[fServedEntityInput_ScaleToZeroEnabled]); ok {
 				dst.ScaleToZeroEnabled = bool(x)
+				if dst.ScaleToZeroEnabled == false {
+					rt.AddForceSend(&dst.ForceSendFields, "ScaleToZeroEnabled")
+				}
 			}
 			d.pop()
 		case "workload_size":
@@ -29581,6 +32369,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_WorkloadSize])
 			if x, ok := d.str(v, &m.F[fServedEntityInput_WorkloadSize]); ok {
 				dst.WorkloadSize = string(x)
+				if dst.WorkloadSize == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WorkloadSize")
+				}
 			}
 			d.pop()
 		case "workload_type":
@@ -29588,6 +32379,9 @@ func (d *decoder) decodeServedEntityInput(n *yaml.Node, dst *serving.ServedEntit
 			d.duplicate(k, &m.F[fServedEntityInput_WorkloadType])
 			if x, ok := d.str(v, &m.F[fServedEntityInput_WorkloadType]); ok {
 				dst.WorkloadType = serving.ServingModelWorkloadType(x)
+				if dst.WorkloadType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WorkloadType")
+				}
 			}
 			d.pop()
 		default:
@@ -29606,6 +32400,9 @@ func (d *decoder) decodeServedModelInput(n *yaml.Node, dst *serving.ServedModelI
 			d.duplicate(k, &m.F[fServedModelInput_BurstScalingEnabled])
 			if x, ok := d.boolean(v, &m.F[fServedModelInput_BurstScalingEnabled]); ok {
 				dst.BurstScalingEnabled = bool(x)
+				if dst.BurstScalingEnabled == false {
+					rt.AddForceSend(&dst.ForceSendFields, "BurstScalingEnabled")
+				}
 			}
 			d.pop()
 		case "environment_vars":
@@ -29636,6 +32433,9 @@ func (d *decoder) decodeServedModelInput(n *yaml.Node, dst *serving.ServedModelI
 			d.duplicate(k, &m.F[fServedModelInput_InstanceProfileArn])
 			if x, ok := d.str(v, &m.F[fServedModelInput_InstanceProfileArn]); ok {
 				dst.InstanceProfileArn = string(x)
+				if dst.InstanceProfileArn == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "InstanceProfileArn")
+				}
 			}
 			d.pop()
 		case "max_provisioned_concurrency":
@@ -29643,6 +32443,9 @@ func (d *decoder) decodeServedModelInput(n *yaml.Node, dst *serving.ServedModelI
 			d.duplicate(k, &m.F[fServedModelInput_MaxProvisionedConcurrency])
 			if x, ok := d.integer(v, &m.F[fServedModelInput_MaxProvisionedConcurrency]); ok {
 				dst.MaxProvisionedConcurrency = int(x)
+				if dst.MaxProvisionedConcurrency == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MaxProvisionedConcurrency")
+				}
 			}
 			d.pop()
 		case "max_provisioned_throughput":
@@ -29650,6 +32453,9 @@ func (d *decoder) decodeServedModelInput(n *yaml.Node, dst *serving.ServedModelI
 			d.duplicate(k, &m.F[fServedModelInput_MaxProvisionedThroughput])
 			if x, ok := d.integer(v, &m.F[fServedModelInput_MaxProvisionedThroughput]); ok {
 				dst.MaxProvisionedThroughput = int(x)
+				if dst.MaxProvisionedThroughput == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MaxProvisionedThroughput")
+				}
 			}
 			d.pop()
 		case "min_provisioned_concurrency":
@@ -29657,6 +32463,9 @@ func (d *decoder) decodeServedModelInput(n *yaml.Node, dst *serving.ServedModelI
 			d.duplicate(k, &m.F[fServedModelInput_MinProvisionedConcurrency])
 			if x, ok := d.integer(v, &m.F[fServedModelInput_MinProvisionedConcurrency]); ok {
 				dst.MinProvisionedConcurrency = int(x)
+				if dst.MinProvisionedConcurrency == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinProvisionedConcurrency")
+				}
 			}
 			d.pop()
 		case "min_provisioned_throughput":
@@ -29664,6 +32473,9 @@ func (d *decoder) decodeServedModelInput(n *yaml.Node, dst *serving.ServedModelI
 			d.duplicate(k, &m.F[fServedModelInput_MinProvisionedThroughput])
 			if x, ok := d.integer(v, &m.F[fServedModelInput_MinProvisionedThroughput]); ok {
 				dst.MinProvisionedThroughput = int(x)
+				if dst.MinProvisionedThroughput == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "MinProvisionedThroughput")
+				}
 			}
 			d.pop()
 		case "model_name":
@@ -29685,6 +32497,9 @@ func (d *decoder) decodeServedModelInput(n *yaml.Node, dst *serving.ServedModelI
 			d.duplicate(k, &m.F[fServedModelInput_Name])
 			if x, ok := d.str(v, &m.F[fServedModelInput_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "provisioned_model_units":
@@ -29692,6 +32507,9 @@ func (d *decoder) decodeServedModelInput(n *yaml.Node, dst *serving.ServedModelI
 			d.duplicate(k, &m.F[fServedModelInput_ProvisionedModelUnits])
 			if x, ok := d.integer(v, &m.F[fServedModelInput_ProvisionedModelUnits]); ok {
 				dst.ProvisionedModelUnits = int64(x)
+				if dst.ProvisionedModelUnits == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "ProvisionedModelUnits")
+				}
 			}
 			d.pop()
 		case "scale_to_zero_enabled":
@@ -29706,6 +32524,9 @@ func (d *decoder) decodeServedModelInput(n *yaml.Node, dst *serving.ServedModelI
 			d.duplicate(k, &m.F[fServedModelInput_WorkloadSize])
 			if x, ok := d.str(v, &m.F[fServedModelInput_WorkloadSize]); ok {
 				dst.WorkloadSize = string(x)
+				if dst.WorkloadSize == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WorkloadSize")
+				}
 			}
 			d.pop()
 		case "workload_type":
@@ -29713,6 +32534,9 @@ func (d *decoder) decodeServedModelInput(n *yaml.Node, dst *serving.ServedModelI
 			d.duplicate(k, &m.F[fServedModelInput_WorkloadType])
 			if x, ok := d.str(v, &m.F[fServedModelInput_WorkloadType]); ok {
 				dst.WorkloadType = serving.ServedModelInputWorkloadType(x)
+				if dst.WorkloadType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "WorkloadType")
+				}
 			}
 			d.pop()
 		default:
@@ -29760,6 +32584,9 @@ func (d *decoder) decodeTelemetryConfig(n *yaml.Node, dst *serving.TelemetryConf
 			d.duplicate(k, &m.F[fTelemetryConfig_TelemetryProfileId])
 			if x, ok := d.str(v, &m.F[fTelemetryConfig_TelemetryProfileId]); ok {
 				dst.TelemetryProfileId = string(x)
+				if dst.TelemetryProfileId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TelemetryProfileId")
+				}
 			}
 			d.pop()
 		default:
@@ -29778,6 +32605,9 @@ func (d *decoder) decodeTelemetryInferenceTableConfig(n *yaml.Node, dst *serving
 			d.duplicate(k, &m.F[fTelemetryInferenceTableConfig_Name])
 			if x, ok := d.str(v, &m.F[fTelemetryInferenceTableConfig_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		case "sampling_fraction":
@@ -29785,6 +32615,9 @@ func (d *decoder) decodeTelemetryInferenceTableConfig(n *yaml.Node, dst *serving
 			d.duplicate(k, &m.F[fTelemetryInferenceTableConfig_SamplingFraction])
 			if x, ok := d.float(v, &m.F[fTelemetryInferenceTableConfig_SamplingFraction]); ok {
 				dst.SamplingFraction = float64(x)
+				if dst.SamplingFraction == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "SamplingFraction")
+				}
 			}
 			d.pop()
 		default:
@@ -29836,6 +32669,9 @@ func (d *decoder) decodeUnityCatalogTableNames(n *yaml.Node, dst *serving.UnityC
 			d.duplicate(k, &m.F[fUnityCatalogTableNames_AnnotationsTable])
 			if x, ok := d.str(v, &m.F[fUnityCatalogTableNames_AnnotationsTable]); ok {
 				dst.AnnotationsTable = string(x)
+				if dst.AnnotationsTable == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "AnnotationsTable")
+				}
 			}
 			d.pop()
 		case "logs_table":
@@ -29843,6 +32679,9 @@ func (d *decoder) decodeUnityCatalogTableNames(n *yaml.Node, dst *serving.UnityC
 			d.duplicate(k, &m.F[fUnityCatalogTableNames_LogsTable])
 			if x, ok := d.str(v, &m.F[fUnityCatalogTableNames_LogsTable]); ok {
 				dst.LogsTable = string(x)
+				if dst.LogsTable == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "LogsTable")
+				}
 			}
 			d.pop()
 		case "metrics_table":
@@ -29850,6 +32689,9 @@ func (d *decoder) decodeUnityCatalogTableNames(n *yaml.Node, dst *serving.UnityC
 			d.duplicate(k, &m.F[fUnityCatalogTableNames_MetricsTable])
 			if x, ok := d.str(v, &m.F[fUnityCatalogTableNames_MetricsTable]); ok {
 				dst.MetricsTable = string(x)
+				if dst.MetricsTable == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "MetricsTable")
+				}
 			}
 			d.pop()
 		case "traces_table":
@@ -29857,6 +32699,9 @@ func (d *decoder) decodeUnityCatalogTableNames(n *yaml.Node, dst *serving.UnityC
 			d.duplicate(k, &m.F[fUnityCatalogTableNames_TracesTable])
 			if x, ok := d.str(v, &m.F[fUnityCatalogTableNames_TracesTable]); ok {
 				dst.TracesTable = string(x)
+				if dst.TracesTable == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "TracesTable")
+				}
 			}
 			d.pop()
 		default:
@@ -29953,6 +32798,9 @@ func (d *decoder) decodeAlertStatementParameter(n *yaml.Node, dst *sql.AlertStat
 			d.duplicate(k, &m.F[fAlertStatementParameter_Type])
 			if x, ok := d.str(v, &m.F[fAlertStatementParameter_Type]); ok {
 				dst.Type = string(x)
+				if dst.Type == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Type")
+				}
 			}
 			d.pop()
 		case "value":
@@ -29960,6 +32808,9 @@ func (d *decoder) decodeAlertStatementParameter(n *yaml.Node, dst *sql.AlertStat
 			d.duplicate(k, &m.F[fAlertStatementParameter_Value])
 			if x, ok := d.str(v, &m.F[fAlertStatementParameter_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		default:
@@ -29985,6 +32836,9 @@ func (d *decoder) decodeAlertV2Evaluation(n *yaml.Node, dst *sql.AlertV2Evaluati
 			d.duplicate(k, &m.F[fAlertV2Evaluation_EmptyResultState])
 			if x, ok := d.str(v, &m.F[fAlertV2Evaluation_EmptyResultState]); ok {
 				dst.EmptyResultState = sql.AlertEvaluationState(x)
+				if dst.EmptyResultState == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EmptyResultState")
+				}
 			}
 			d.pop()
 		case "last_evaluated_at":
@@ -29992,6 +32846,9 @@ func (d *decoder) decodeAlertV2Evaluation(n *yaml.Node, dst *sql.AlertV2Evaluati
 			d.duplicate(k, &m.F[fAlertV2Evaluation_LastEvaluatedAt])
 			if x, ok := d.str(v, &m.F[fAlertV2Evaluation_LastEvaluatedAt]); ok {
 				dst.LastEvaluatedAt = string(x)
+				if dst.LastEvaluatedAt == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "LastEvaluatedAt")
+				}
 			}
 			d.pop()
 		case "notification":
@@ -30019,6 +32876,9 @@ func (d *decoder) decodeAlertV2Evaluation(n *yaml.Node, dst *sql.AlertV2Evaluati
 			d.duplicate(k, &m.F[fAlertV2Evaluation_State])
 			if x, ok := d.str(v, &m.F[fAlertV2Evaluation_State]); ok {
 				dst.State = sql.AlertEvaluationState(x)
+				if dst.State == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "State")
+				}
 			}
 			d.pop()
 		case "threshold":
@@ -30048,6 +32908,9 @@ func (d *decoder) decodeAlertV2Notification(n *yaml.Node, dst *sql.AlertV2Notifi
 			d.duplicate(k, &m.F[fAlertV2Notification_NotifyOnOk])
 			if x, ok := d.boolean(v, &m.F[fAlertV2Notification_NotifyOnOk]); ok {
 				dst.NotifyOnOk = bool(x)
+				if dst.NotifyOnOk == false {
+					rt.AddForceSend(&dst.ForceSendFields, "NotifyOnOk")
+				}
 			}
 			d.pop()
 		case "retrigger_seconds":
@@ -30055,6 +32918,9 @@ func (d *decoder) decodeAlertV2Notification(n *yaml.Node, dst *sql.AlertV2Notifi
 			d.duplicate(k, &m.F[fAlertV2Notification_RetriggerSeconds])
 			if x, ok := d.integer(v, &m.F[fAlertV2Notification_RetriggerSeconds]); ok {
 				dst.RetriggerSeconds = int(x)
+				if dst.RetriggerSeconds == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "RetriggerSeconds")
+				}
 			}
 			d.pop()
 		case "subscriptions":
@@ -30128,6 +32994,9 @@ func (d *decoder) decodeAlertV2OperandColumn(n *yaml.Node, dst *sql.AlertV2Opera
 			d.duplicate(k, &m.F[fAlertV2OperandColumn_Aggregation])
 			if x, ok := d.str(v, &m.F[fAlertV2OperandColumn_Aggregation]); ok {
 				dst.Aggregation = sql.Aggregation(x)
+				if dst.Aggregation == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Aggregation")
+				}
 			}
 			d.pop()
 		case "display":
@@ -30135,6 +33004,9 @@ func (d *decoder) decodeAlertV2OperandColumn(n *yaml.Node, dst *sql.AlertV2Opera
 			d.duplicate(k, &m.F[fAlertV2OperandColumn_Display])
 			if x, ok := d.str(v, &m.F[fAlertV2OperandColumn_Display]); ok {
 				dst.Display = string(x)
+				if dst.Display == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Display")
+				}
 			}
 			d.pop()
 		case "name":
@@ -30160,6 +33032,9 @@ func (d *decoder) decodeAlertV2OperandValue(n *yaml.Node, dst *sql.AlertV2Operan
 			d.duplicate(k, &m.F[fAlertV2OperandValue_BoolValue])
 			if x, ok := d.boolean(v, &m.F[fAlertV2OperandValue_BoolValue]); ok {
 				dst.BoolValue = bool(x)
+				if dst.BoolValue == false {
+					rt.AddForceSend(&dst.ForceSendFields, "BoolValue")
+				}
 			}
 			d.pop()
 		case "double_value":
@@ -30167,6 +33042,9 @@ func (d *decoder) decodeAlertV2OperandValue(n *yaml.Node, dst *sql.AlertV2Operan
 			d.duplicate(k, &m.F[fAlertV2OperandValue_DoubleValue])
 			if x, ok := d.float(v, &m.F[fAlertV2OperandValue_DoubleValue]); ok {
 				dst.DoubleValue = float64(x)
+				if dst.DoubleValue == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "DoubleValue")
+				}
 			}
 			d.pop()
 		case "string_value":
@@ -30174,6 +33052,9 @@ func (d *decoder) decodeAlertV2OperandValue(n *yaml.Node, dst *sql.AlertV2Operan
 			d.duplicate(k, &m.F[fAlertV2OperandValue_StringValue])
 			if x, ok := d.str(v, &m.F[fAlertV2OperandValue_StringValue]); ok {
 				dst.StringValue = string(x)
+				if dst.StringValue == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "StringValue")
+				}
 			}
 			d.pop()
 		default:
@@ -30192,6 +33073,9 @@ func (d *decoder) decodeAlertV2RunAs(n *yaml.Node, dst *sql.AlertV2RunAs, m *Ale
 			d.duplicate(k, &m.F[fAlertV2RunAs_ServicePrincipalName])
 			if x, ok := d.str(v, &m.F[fAlertV2RunAs_ServicePrincipalName]); ok {
 				dst.ServicePrincipalName = string(x)
+				if dst.ServicePrincipalName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ServicePrincipalName")
+				}
 			}
 			d.pop()
 		case "user_name":
@@ -30199,6 +33083,9 @@ func (d *decoder) decodeAlertV2RunAs(n *yaml.Node, dst *sql.AlertV2RunAs, m *Ale
 			d.duplicate(k, &m.F[fAlertV2RunAs_UserName])
 			if x, ok := d.str(v, &m.F[fAlertV2RunAs_UserName]); ok {
 				dst.UserName = string(x)
+				if dst.UserName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UserName")
+				}
 			}
 			d.pop()
 		default:
@@ -30217,6 +33104,9 @@ func (d *decoder) decodeAlertV2Subscription(n *yaml.Node, dst *sql.AlertV2Subscr
 			d.duplicate(k, &m.F[fAlertV2Subscription_DestinationId])
 			if x, ok := d.str(v, &m.F[fAlertV2Subscription_DestinationId]); ok {
 				dst.DestinationId = string(x)
+				if dst.DestinationId == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DestinationId")
+				}
 			}
 			d.pop()
 		case "user_email":
@@ -30224,6 +33114,9 @@ func (d *decoder) decodeAlertV2Subscription(n *yaml.Node, dst *sql.AlertV2Subscr
 			d.duplicate(k, &m.F[fAlertV2Subscription_UserEmail])
 			if x, ok := d.str(v, &m.F[fAlertV2Subscription_UserEmail]); ok {
 				dst.UserEmail = string(x)
+				if dst.UserEmail == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "UserEmail")
+				}
 			}
 			d.pop()
 		default:
@@ -30242,6 +33135,9 @@ func (d *decoder) decodeChannel(n *yaml.Node, dst *sql.Channel, m *ChannelMeta) 
 			d.duplicate(k, &m.F[fChannel_DbsqlVersion])
 			if x, ok := d.str(v, &m.F[fChannel_DbsqlVersion]); ok {
 				dst.DbsqlVersion = string(x)
+				if dst.DbsqlVersion == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "DbsqlVersion")
+				}
 			}
 			d.pop()
 		case "name":
@@ -30249,6 +33145,9 @@ func (d *decoder) decodeChannel(n *yaml.Node, dst *sql.Channel, m *ChannelMeta) 
 			d.duplicate(k, &m.F[fChannel_Name])
 			if x, ok := d.str(v, &m.F[fChannel_Name]); ok {
 				dst.Name = sql.ChannelName(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		default:
@@ -30299,6 +33198,9 @@ func (d *decoder) decodeEndpointTagPair(n *yaml.Node, dst *sql.EndpointTagPair, 
 			d.duplicate(k, &m.F[fEndpointTagPair_Key])
 			if x, ok := d.str(v, &m.F[fEndpointTagPair_Key]); ok {
 				dst.Key = string(x)
+				if dst.Key == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Key")
+				}
 			}
 			d.pop()
 		case "value":
@@ -30306,6 +33208,9 @@ func (d *decoder) decodeEndpointTagPair(n *yaml.Node, dst *sql.EndpointTagPair, 
 			d.duplicate(k, &m.F[fEndpointTagPair_Value])
 			if x, ok := d.str(v, &m.F[fEndpointTagPair_Value]); ok {
 				dst.Value = string(x)
+				if dst.Value == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Value")
+				}
 			}
 			d.pop()
 		default:
@@ -30642,6 +33547,9 @@ func (d *decoder) decodeDeltaSyncVectorIndexSpecRequest(n *yaml.Node, dst *vecto
 			d.duplicate(k, &m.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingWritebackTable])
 			if x, ok := d.str(v, &m.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingWritebackTable]); ok {
 				dst.EmbeddingWritebackTable = string(x)
+				if dst.EmbeddingWritebackTable == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EmbeddingWritebackTable")
+				}
 			}
 			d.pop()
 		case "pipeline_type":
@@ -30649,6 +33557,9 @@ func (d *decoder) decodeDeltaSyncVectorIndexSpecRequest(n *yaml.Node, dst *vecto
 			d.duplicate(k, &m.F[fDeltaSyncVectorIndexSpecRequest_PipelineType])
 			if x, ok := d.str(v, &m.F[fDeltaSyncVectorIndexSpecRequest_PipelineType]); ok {
 				dst.PipelineType = vectorsearch.PipelineType(x)
+				if dst.PipelineType == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "PipelineType")
+				}
 			}
 			d.pop()
 		case "source_table":
@@ -30656,6 +33567,9 @@ func (d *decoder) decodeDeltaSyncVectorIndexSpecRequest(n *yaml.Node, dst *vecto
 			d.duplicate(k, &m.F[fDeltaSyncVectorIndexSpecRequest_SourceTable])
 			if x, ok := d.str(v, &m.F[fDeltaSyncVectorIndexSpecRequest_SourceTable]); ok {
 				dst.SourceTable = string(x)
+				if dst.SourceTable == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SourceTable")
+				}
 			}
 			d.pop()
 		default:
@@ -30718,6 +33632,9 @@ func (d *decoder) decodeDirectAccessVectorIndexSpec(n *yaml.Node, dst *vectorsea
 			d.duplicate(k, &m.F[fDirectAccessVectorIndexSpec_SchemaJson])
 			if x, ok := d.str(v, &m.F[fDirectAccessVectorIndexSpec_SchemaJson]); ok {
 				dst.SchemaJson = string(x)
+				if dst.SchemaJson == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "SchemaJson")
+				}
 			}
 			d.pop()
 		default:
@@ -30736,6 +33653,9 @@ func (d *decoder) decodeEmbeddingSourceColumn(n *yaml.Node, dst *vectorsearch.Em
 			d.duplicate(k, &m.F[fEmbeddingSourceColumn_EmbeddingModelEndpointName])
 			if x, ok := d.str(v, &m.F[fEmbeddingSourceColumn_EmbeddingModelEndpointName]); ok {
 				dst.EmbeddingModelEndpointName = string(x)
+				if dst.EmbeddingModelEndpointName == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "EmbeddingModelEndpointName")
+				}
 			}
 			d.pop()
 		case "model_endpoint_name_for_query":
@@ -30743,6 +33663,9 @@ func (d *decoder) decodeEmbeddingSourceColumn(n *yaml.Node, dst *vectorsearch.Em
 			d.duplicate(k, &m.F[fEmbeddingSourceColumn_ModelEndpointNameForQuery])
 			if x, ok := d.str(v, &m.F[fEmbeddingSourceColumn_ModelEndpointNameForQuery]); ok {
 				dst.ModelEndpointNameForQuery = string(x)
+				if dst.ModelEndpointNameForQuery == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "ModelEndpointNameForQuery")
+				}
 			}
 			d.pop()
 		case "name":
@@ -30750,6 +33673,9 @@ func (d *decoder) decodeEmbeddingSourceColumn(n *yaml.Node, dst *vectorsearch.Em
 			d.duplicate(k, &m.F[fEmbeddingSourceColumn_Name])
 			if x, ok := d.str(v, &m.F[fEmbeddingSourceColumn_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		default:
@@ -30768,6 +33694,9 @@ func (d *decoder) decodeEmbeddingVectorColumn(n *yaml.Node, dst *vectorsearch.Em
 			d.duplicate(k, &m.F[fEmbeddingVectorColumn_EmbeddingDimension])
 			if x, ok := d.integer(v, &m.F[fEmbeddingVectorColumn_EmbeddingDimension]); ok {
 				dst.EmbeddingDimension = int(x)
+				if dst.EmbeddingDimension == 0 {
+					rt.AddForceSend(&dst.ForceSendFields, "EmbeddingDimension")
+				}
 			}
 			d.pop()
 		case "name":
@@ -30775,6 +33704,9 @@ func (d *decoder) decodeEmbeddingVectorColumn(n *yaml.Node, dst *vectorsearch.Em
 			d.duplicate(k, &m.F[fEmbeddingVectorColumn_Name])
 			if x, ok := d.str(v, &m.F[fEmbeddingVectorColumn_Name]); ok {
 				dst.Name = string(x)
+				if dst.Name == "" {
+					rt.AddForceSend(&dst.ForceSendFields, "Name")
+				}
 			}
 			d.pop()
 		default:

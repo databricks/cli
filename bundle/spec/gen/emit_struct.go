@@ -217,9 +217,21 @@ func (e *emitter) emitScalar(w *strings.Builder, f *Field, acc, mf string) error
 		fmt.Fprintf(w, "\t\t\t%s = x\n", acc)
 	} else {
 		fmt.Fprintf(w, "\t\t\t%s = %s(x)\n", acc, valType(f))
+		// A zero that a file wrote is sent: the struct lists the field in ForceSendFields, as Go's
+		// conversion of the file does (libs/dyn/convert to_typed.go).
+		if sendsWrittenZero(f) {
+			fmt.Fprintf(w, "\t\t\tif %s == %s {\n\t\t\t\trt.AddForceSend(&dst.%s, %q)\n\t\t\t}\n", acc, zeroOf(f), f.ForceSend, f.Name)
+		}
 	}
 	w.WriteString("\t\t}\n")
 	return nil
+}
+
+// sendsWrittenZero is whether a written zero of a field is listed in ForceSendFields: a bool or a
+// number that the JSON would leave out. An empty string is not listed here: the rule that drops the
+// empty strings of a resource is not built, and without it the string would stay in the result.
+func sendsWrittenZero(f *Field) bool {
+	return forceSendable(f)
 }
 
 // scalarDecoder is the decoder helper of a scalar kind (see decode.go).

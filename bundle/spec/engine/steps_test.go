@@ -41,6 +41,8 @@ var permissionFields = []string{"permissions", "run_as", "resources.*.*.permissi
 // jobListFields are the fields of the job and cluster steps.
 var jobListFields = slices.Concat(
 	[]string{"resources.jobs.*.tasks.*.task_key", "resources.jobs.*.job_clusters.*.job_cluster_key", "resources.jobs.*.triggers.*.pause_status"},
+	// a written zero is sent, a written empty string of a resource is not
+	[]string{"resources.jobs.*.description", "resources.jobs.*.max_concurrent_runs", "resources.clusters.*.policy_id"},
 	clusterFields("resources.clusters.*"),
 	clusterFields("resources.jobs.*.job_clusters.*.new_cluster"),
 	clusterFields("resources.jobs.*.tasks.*.new_cluster"),

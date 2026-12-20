@@ -17,10 +17,6 @@ variables#check#2
 variables#check#3
 variables.*.lookup#input#1
 bundle.git#input#1
-jobs.*.tasks[*]#check#1
-jobs.*.job_clusters[*]#check#1
-jobs.*.parameters[*]#check#1
-apps.*.resources[*]#check#1
 var.*#alias#1
 **#check#1
 **#check#2
@@ -45,7 +41,6 @@ resources.*.*#check#2
 resources.*.*#check#3
 resources.*.*#check#4
 resources.*.*#check#5
-resources.*.*.**#drop#1
 resources.*.*.permissions#check#3
 resources.*.*.grants[*]#check#1
 resources.*.*.grants[*]#check#2
