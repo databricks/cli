@@ -31,6 +31,7 @@ resources.*.*#check#1
 targets.*.resources.*.*#check#1
 bundle.name#check#1
 bundle.engine#check#1
+bundle.engine#check#2
 bundle.terraform#check#1
 workspace.file_path#check#4
 workspace.artifact_path#check#1
