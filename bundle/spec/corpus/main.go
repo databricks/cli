@@ -70,6 +70,8 @@ type result struct {
 	Diffs     []diff `json:"-"`
 	// Expected are the Δn markers of the expected differences of the pair (expected.go)
 	Expected []string `json:"expected,omitempty"`
+	// Unsupported counts the fields the interpreter left out, by reason (side interp only).
+	Unsupported map[string]int `json:"unsupported,omitempty"`
 }
 
 // diff is one difference of the configs (JSON) or of the diagnostics.
@@ -96,17 +98,29 @@ func main() {
 	out := flag.String("out", "/tmp/spec-corpus", "the folder for report.json and report.txt")
 	jobs := flag.Int("j", runtime.NumCPU(), "pairs run in parallel")
 	filter := flag.String("filter", "", "only bundles whose path matches this regexp")
+	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
-	if err := run(*root, *stage, *out, *jobs, *filter); err != nil {
+	if err := run(*root, *stage, *out, *jobs, *filter, *side); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(root, stage, out string, jobs int, filter string) error {
+func run(root, stage, out string, jobs int, filter, side string) error {
 	st, err := parseStage(stage)
 	if err != nil {
 		return err
+	}
+	if side != sideTyped && side != sideInterp && side != sideVsTyped {
+		return fmt.Errorf("unknown side %q: want typed, interp or vs-typed", side)
+	}
+	var specSrc string
+	if side != sideTyped {
+		b, err := os.ReadFile(filepath.Join(root, "bundle", "spec", "initialize.dspec"))
+		if err != nil {
+			return err
+		}
+		specSrc = string(b)
 	}
 	pairs, err := discover(filepath.Join(root, "acceptance", "bundle"), filter)
 	if err != nil {
@@ -127,7 +141,7 @@ func run(root, stage, out string, jobs int, filter string) error {
 	for range jobs {
 		wg.Go(func() {
 			for i := range ch {
-				results[i] = comparePair(pairs[i], st, host)
+				results[i] = comparePair(pairs[i], st, host, side, specSrc)
 			}
 		})
 	}
@@ -364,7 +378,7 @@ var pythonRe = regexp.MustCompile(`(?m)^python:`)
 // those bundles (an effect the comparison does not model).
 var scriptsRe = regexp.MustCompile(`(?m)^\s*scripts:`)
 
-func comparePair(p pair, st engine.Stage, host string) (res result) {
+func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res result) {
 	res.Name = p.rel + "/" + p.target
 	if p.target == "" {
 		res.Name = p.rel
@@ -394,14 +408,37 @@ func comparePair(p pair, st engine.Stage, host string) (res result) {
 		}
 	}()
 
-	oldCfg, oldDiags, oldErr := runOld(dir, p.target, st)
-	if oldErr == nil && st == engine.StageInit {
+	inputs := engine.Inputs{Target: p.target, Host: host, User: testUser, Git: gitInfo}
+	var oldCfg any
+	var oldDiags diag.Diagnostics
+	var oldErr error
+	if side == sideVsTyped {
+		// The reference is the typed engine itself: the interpreter is compared with the compiled code.
+		cfg, _, ds := engine.LoadAt(dir, st, inputs)
+		oldCfg, oldDiags = cfg, plainDiags(ds)
+	} else {
+		oldCfg, oldDiags, oldErr = runOld(dir, p.target, st)
+	}
+	if oldErr == nil && st == engine.StageInit && side != sideVsTyped {
 		if skip := needsWorkspace(oldDiags); skip != "" {
 			res.Status, res.Skip = "skipped", skip
 			return res
 		}
 	}
-	newCfg, _, newDiags := engine.LoadAt(dir, st, engine.Inputs{Target: p.target, Host: host, User: testUser, Git: gitInfo})
+	var newCfg any
+	var newDiags engine.Diagnostics
+	if side == sideInterp || side == sideVsTyped {
+		tree, unsup, ds, err := runInterp(specSrc, dir, st, inputs)
+		if err != nil {
+			res.Status, res.Skip = "skipped", "interp: "+err.Error()
+			return res
+		}
+		newCfg, newDiags = tree, ds
+		res.Unsupported = unsup
+	} else {
+		cfg, _, ds := engine.LoadAt(dir, st, inputs)
+		newCfg, newDiags = cfg, ds
+	}
 
 	// An error pair (the old side reports an error) compares diagnostics only: the old pipeline stops at
 	// its first failing mutator, so the config it leaves is a partial state, not a contract (P1).
@@ -410,7 +447,11 @@ func comparePair(p pair, st engine.Stage, host string) (res result) {
 		res.Diffs = errorDiffs(oldDiags, newDiags)
 	} else {
 		diags, expected := diagDiffs(oldDiags, newDiags)
-		res.Diffs = append(configDiffs(oldCfg, newCfg), diags...)
+		cfgDiffs := interpDiffs(oldCfg, newCfg)
+		if side == sideTyped {
+			cfgDiffs = configDiffs(oldCfg, newCfg.(*config.Root))
+		}
+		res.Diffs = append(cfgDiffs, diags...)
 		res.Expected = expected
 	}
 	res.Status = "clean"
@@ -811,15 +852,20 @@ type report struct {
 	// Expected counts the pairs with each expected difference (expected.go), by marker.
 	Expected map[string]int `json:"expected"`
 	Classes  []class        `json:"classes"`
-	Results  []result       `json:"results"`
+	// Unsupported sums the fields the interpreter left out, by reason (side interp only).
+	Unsupported map[string]int `json:"unsupported,omitempty"`
+	Results     []result       `json:"results"`
 }
 
 // summarize groups the differences of every pair into classes, ordered by the number of pairs.
 func summarize(stage string, pairs []pair, results []result) report {
-	rep := report{Stage: stage, Pairs: len(pairs), Skipped: map[string]int{}, Expected: map[string]int{}}
+	rep := report{Stage: stage, Pairs: len(pairs), Skipped: map[string]int{}, Expected: map[string]int{}, Unsupported: map[string]int{}}
 	byKey := map[string]*class{}
 	for i, r := range results {
 		rep.Results = append(rep.Results, r)
+		for reason, n := range r.Unsupported {
+			rep.Unsupported[reason] += n
+		}
 		for _, m := range slices.Compact(slices.Sorted(slices.Values(r.Expected))) {
 			rep.Expected[m]++
 		}
@@ -884,6 +930,14 @@ func renderText(rep report) string {
 	}
 	slices.Sort(reasons)
 	fmt.Fprintf(&b, "skipped %d: %s\n\n", rep.Pairs-rep.Clean-rep.Differ-rep.ErrClean-rep.ErrDiffer-rep.Panics, strings.Join(reasons, "; "))
+	if len(rep.Unsupported) > 0 {
+		var fields []string
+		for r, n := range rep.Unsupported {
+			fields = append(fields, fmt.Sprintf("%d %s", n, r))
+		}
+		slices.Sort(fields)
+		fmt.Fprintf(&b, "left out by the interpreter (unsupported): %s\n\n", strings.Join(fields, "; "))
+	}
 	var markers []string
 	for m, n := range rep.Expected {
 		markers = append(markers, fmt.Sprintf("%s %d", m, n))
