@@ -181,7 +181,8 @@ func discover(dir, filter string) ([]pair, error) {
 		// A root file the loader rejects has no targets here: the comparison reports the error.
 		targets, _ := targetNames(p)
 		if len(targets) == 0 {
-			targets = []string{""}
+			// the default target DefineDefaultTarget creates when a bundle has no targets
+			targets = []string{"default"}
 		}
 		for _, t := range targets {
 			pairs = append(pairs, pair{dir: bdir, rel: rel, target: t})

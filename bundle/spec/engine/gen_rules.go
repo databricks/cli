@@ -764,7 +764,7 @@ func (s *state) keysTargets() rt.Opt[[]string] {
 	c0, m0 := s.cfg, s.root
 	mc1, mm2 := c0.Targets, m0.TargetsMeta
 	if mc1 == nil || mm2 == nil {
-		return rt.Opt[[]string]{}
+		return rt.Some([]string{})
 	}
 	keys := make([]string, 0, len(mc1))
 	for k := range mc1 {
@@ -1091,11 +1091,11 @@ func (s *state) keysResourcesJobs() rt.Opt[[]string] {
 	c1 := &c0.Resources
 	m2 := m0.ResourcesMeta
 	if m2 == nil {
-		return rt.Opt[[]string]{}
+		return rt.Some([]string{})
 	}
 	mc3, mm4 := c1.Jobs, m2.JobsMeta
 	if mc3 == nil || mm4 == nil {
-		return rt.Opt[[]string]{}
+		return rt.Some([]string{})
 	}
 	keys := make([]string, 0, len(mc3))
 	for k := range mc3 {
@@ -2034,7 +2034,7 @@ func (s *state) keysVariables() rt.Opt[[]string] {
 	c0, m0 := s.cfg, s.root
 	mc1, mm2 := c0.Variables, m0.VariablesMeta
 	if mc1 == nil || mm2 == nil {
-		return rt.Opt[[]string]{}
+		return rt.Some([]string{})
 	}
 	keys := make([]string, 0, len(mc1))
 	for k := range mc1 {

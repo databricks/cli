@@ -233,7 +233,8 @@ func (c *compiler) genKeys(p *ppath) string {
 		return name
 	}
 	c.emitted[name] = true
-	w := &walker{c: c, fail: "return rt.Opt[[]string]{}"}
+	// the keys of a missing map are none: an empty list, not an absent value
+	w := &walker{c: c, fail: "return rt.Some([]string{})"}
 	w.walkTo(c.lower(p, true))
 	// the walk leaves the map vars pending; a wildcard path ends at the map field
 	mc, mm := w.mapC, w.mapM
