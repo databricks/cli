@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"unicode/utf8"
 
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/log"
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 	"google.golang.org/grpc/codes"
@@ -30,7 +31,7 @@ const maxBatchBytes = 10*1024*1024 - 64*1024
 func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
 	batches := splitBatches(rows, maxBatchBytes)
 	attempts := &attemptTracker{TokenSource: tokens}
-	client, err := sdk.New(endpoint, workspaceURL, sdk.WithTLSConfig(attempts.tlsConfig(insecureSkipVerify)))
+	client, err := sdk.New(endpoint, workspaceURL, sdk.WithTLSConfig(attempts.tlsConfig(insecureSkipVerify)), sdk.WithApplicationName("databricks-cli/"+build.GetInfo().Version))
 	if err != nil {
 		return 0, setupError(ctx, err, len(rows))
 	}
