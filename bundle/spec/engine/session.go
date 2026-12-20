@@ -37,10 +37,11 @@ type Session struct {
 	done int
 	// loadErr is set when the files could not be read: there are no rules to run on the tree.
 	loadErr bool
-	inc     includeList
 	res     Result
-	// targets and environments are the sections Select took out of the tree. The rules of Init read
-	// what the selected target wrote, so Init puts them back while it runs.
+	// targets and environments are the sections Select took out of the tree when it selected a
+	// target (dropped). The rules of Init read what the selected target wrote, so Init puts them
+	// back while it runs.
+	dropped      bool
 	targets      map[string]*config.Target
 	environments map[string]*config.Target
 }
@@ -114,7 +115,7 @@ const nameTargetSuffix = "${bundle.name}/${bundle.target}"
 func Open(ctx context.Context, bundleRoot string, in OpenInputs) (*Session, Diagnostics) {
 	l, err := loadFiles(bundleRoot)
 	s := &state{ctx: ctx, cfg: l.cfg, meta: l.meta, root: l.meta.Root, in: Inputs{Env: in.Env}, dir: bundleRoot}
-	se := &Session{s: s, done: 1, inc: l.inc}
+	se := &Session{s: s, done: 1}
 	for _, d := range l.diags {
 		s.diags = append(s.diags, Diagnostic{Diagnostic: d})
 	}
@@ -199,6 +200,7 @@ func (se *Session) Select(in SelectInputs) Diagnostics {
 // are not part of the configuration a command prints.
 func (se *Session) dropTargets() {
 	cfg := se.s.cfg
+	se.dropped = true
 	se.targets, se.environments = cfg.Targets, cfg.Environments
 	cfg.Targets, cfg.Environments = nil, nil
 }
@@ -225,9 +227,13 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 	se.res.RootPathIsNameTargetScoped = written == "" || strings.HasSuffix(strings.TrimSuffix(written, "/"), nameTargetSuffix)
 	// the old pipeline sets the current user just before Initialize, not during the load
 	s.setCurrentUser()
-	s.cfg.Targets, s.cfg.Environments = se.targets, se.environments
+	if se.dropped {
+		s.cfg.Targets, s.cfg.Environments = se.targets, se.environments
+	}
 	s.runRules()
-	se.dropTargets()
+	if se.dropped {
+		se.dropTargets()
+	}
 	s.nativePaths()
 	if !s.failed() {
 		if root := s.let_sync_root(); root.Ok {

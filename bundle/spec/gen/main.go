@@ -94,6 +94,7 @@ func run(specPath, outDir string, shrink bool) error {
 		{"gen_decode.go", e.decode.String() + e.plain.String()},
 		{"gen_merge.go", e.merge.String() + e.equal.String()},
 		{"gen_json.go", e.emitJSON(units)},
+		{"gen_locate.go", e.emitLocate(units)},
 		{"gen_rules.go", rules},
 	}
 	for _, f := range files {
