@@ -31,11 +31,12 @@ For a stacked PR (`gh pr view --json baseRefName` is not `main`), fetch that
 branch and take `BASE` from `git merge-base "$TARGET" origin/<baseRefName>`
 instead, so the parent PR's hunks are not reviewed again here.
 
-The PR head can move during a review, so check it again before printing.
-Run `gh pr view <N> --json headRefOid` and compare it with
-`git rev-parse "$TARGET"`, so the draft is not written against a stale head.
-If it moved, fetch `pull/<N>/head`, then review the new commits or name in
-the review body which head the review covers.
+When the change has a PR and `TARGET` is its head, record that head now, so
+section 4 can tell whether it moved. `<N>` is the PR number:
+
+```bash
+START_HEAD=$(gh pr view <N> --json headRefOid --jq .headRefOid)
+```
 
 If the change has a PR, read its title and description to learn the intent.
 Do not read existing review comments before forming your own view. List the
@@ -507,6 +508,13 @@ short list if there are several.
    cannot be an open thread. Do not repeat it inline. Name it in one body
    line when it still holds at TARGET, is not a nit, and the description
    does not already answer it.
+7. Check the PR head again. Skip this step when `START_HEAD` was not set.
+   Run `gh pr view <N> --json headRefOid --jq .headRefOid` and compare it
+   with `START_HEAD`, so the draft is not written against a stale head. If it
+   moved, run `git fetch origin pull/<N>/head`, set
+   `TARGET=$(git rev-parse FETCH_HEAD)`, recompute `BASE` as in section 1,
+   and review the commits after `START_HEAD`. If you do not review them, name
+   the head the review covers in the review body.
 
 ## 5. Output
 
