@@ -298,7 +298,7 @@ func BuildStateFromTF(
 		// The state comes from the config, which terraform may not have fully applied.
 		state, err := adapter.StateWithoutApply(sv.Value)
 		if err != nil {
-			return warningsSeen, fmt.Errorf("%s: preparing state: %w", node, err)
+			return warningsSeen, safeerr.Errorf("%s: preparing state: %w", key, err)
 		}
 
 		// Compact hashed_fields fields so the migrated state stays small. Not needed for
