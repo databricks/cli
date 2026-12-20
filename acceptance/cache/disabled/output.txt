@@ -1,0 +1,21 @@
+
+=== Running bundle validate with DATABRICKS_CACHE_ENABLED=false
+
+=== Both invocations call the current-user API
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Me"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Me"
+}
+
+=== Cache directory disk state after disabled runs
+dir_exists=true
+files_written=true
+
+=== cache clear still succeeds while DATABRICKS_CACHE_ENABLED=false
+
+>>> [CLI] cache clear
+Cache cleared successfully from [TEST_TMP_DIR]/.cache
