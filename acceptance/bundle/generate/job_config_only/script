@@ -4,4 +4,9 @@ trace cat resources/out.job.yml
 # Only the job is read: no workspace files are looked up or downloaded.
 trace print_requests.py --get --oneline //api
 
+# A file with the old generated name is left in place, with a warning.
+mv resources/out.job.yml resources/out.yml
+trace $CLI bundle generate job --existing-job-id 1234 --key out --config-only
+trace find.py 'resources/.*'
+
 rm -r resources

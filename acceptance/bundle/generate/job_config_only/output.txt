@@ -17,3 +17,15 @@ resources:
 
 >>> print_requests.py --get --oneline //api
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "1234"}}
+
+>>> [CLI] bundle generate job --existing-job-id 1234 --key out --config-only
+Job configuration successfully saved to resources/out.job.yml
+Warning: Job configuration with the old file name left in place
+
+--config-only does not rename resources/out.yml to resources/out.job.yml. If it still defines resources.jobs.out,
+bundle commands will report a duplicate resource key. Remove it or merge it into the new file.
+
+
+>>> find.py resources/.*
+resources/out.job.yml
+resources/out.yml

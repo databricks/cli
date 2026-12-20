@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/cmd/bundle/deployment"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
@@ -160,6 +161,7 @@ After generation, you can deploy this job to other targets using:
 		// User might continuously run generate command to update their bundle jobs with any changes made in Databricks UI.
 		// Due to changing in the generated file names, we need to first rename existing resource file to the new name.
 		// Otherwise users can end up with duplicated resources.
+		// --config-only writes only the new file, so it warns about a legacy one below instead.
 		if !configOnly {
 			err = os.Rename(oldFilename, filename)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -179,6 +181,18 @@ After generation, you can deploy this job to other targets using:
 		}
 
 		cmdio.LogString(ctx, "Job configuration successfully saved to "+filepath.ToSlash(filename))
+
+		if configOnly {
+			if _, err := os.Stat(oldFilename); err == nil {
+				logdiag.LogDiag(ctx, diag.Diagnostic{
+					Severity: diag.Warning,
+					Summary:  "Job configuration with the old file name left in place",
+					Detail: fmt.Sprintf("--config-only does not rename %s to %s. If it still defines resources.jobs.%s,\n"+
+						"bundle commands will report a duplicate resource key. Remove it or merge it into the new file.",
+						filepath.ToSlash(oldFilename), filepath.ToSlash(filename), jobKey),
+				})
+			}
+		}
 
 		warnIfNotIncluded(ctx, b, filename)
 
