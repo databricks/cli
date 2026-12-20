@@ -127,7 +127,7 @@ macros      xs.all(v, e)  xs.exists(v, e)  xs.exists_one(v, e)  xs.filter(v, e) 
 ## Builtins
 
 `is_set has_ref is_pure_ref refs segments lit len keys values flag env under is_abs rel abs dir base
-slash read exists stat glob to_json is_map is_list is_string origin contains starts_with ends_with
+slash read exists stat glob to_json is_map is_list is_string contains starts_with ends_with
 matches lower upper split join base64 satisfies min max sort unique lookup cluster_get type_of
 first_set count sum is_kind`
 
@@ -145,7 +145,6 @@ Meaning where not obvious:
   of the machine in the output (`artifacts.*.path`) is written with the separators of the OS, as Go
   `filepath.Join` writes it (artifacts/prepare.go:94); that is the kernel's last step, not a rule.
 - `flag(name)`, `env(name)` command-line flag and environment variable, absent when not given.
-- `origin(x)` one of `file target flag env overrides lookup rule python`.
 - `stat(p)` one of `absent file notebook dir`. `read(p)` file content. `glob(p)` sorted matches.
 - `is_kind(x, k)` k one of `string bool int float map list`.
 - `first_set(a, b, ...)` first argument that is set.

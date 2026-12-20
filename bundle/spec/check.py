@@ -24,7 +24,7 @@ SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
 
 BUILTINS = set(
     """is_set has_ref is_pure_ref refs segments lit len keys values flag env under is_abs rel abs dir
-    base slash read exists stat glob to_json is_map is_list is_string origin contains starts_with
+    base slash read exists stat glob to_json is_map is_list is_string contains starts_with
     ends_with matches lower upper split join base64 satisfies min max sort unique lookup cluster_get
     type_of first_set first_filled count sum is_kind
     at flatten replace trim ancestors file_of to_map version strip_ext command schema merge
