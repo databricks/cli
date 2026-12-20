@@ -11,6 +11,7 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
+	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -263,5 +264,52 @@ func TestResolveLocalIDResourceName(t *testing.T) {
 	for _, name := range []string{"sandboxes/", "sandboxes/../other", "sandboxes/a/b", "sandboxes/a%2fb", "sandboxes/a?b"} {
 		_, err := resolveLocalID(ctx, "p", name)
 		assert.ErrorContains(t, err, "invalid sandbox ID")
+	}
+}
+
+func TestCheckCachedName(t *testing.T) {
+	tests := []struct {
+		name        string
+		cached      string
+		displayName string
+		wantErr     bool
+	}{
+		{
+			name:        "unchanged",
+			cached:      "my-project",
+			displayName: "my-project",
+		},
+		{
+			name:        "cached as typed at create, server keeps the spaces",
+			cached:      "my project ",
+			displayName: "my project ",
+		},
+		{
+			name:        "cached trimmed by list, server keeps the spaces",
+			cached:      "my project",
+			displayName: " my project ",
+		},
+		{
+			name:        "renamed",
+			cached:      "my-project",
+			displayName: "old-project",
+			wantErr:     true,
+		},
+		{
+			name:    "name cleared",
+			cached:  "my-project",
+			wantErr: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sb := &sdk.Sandbox{Name: "sandboxes/happy-panda-1234", DisplayName: tc.displayName}
+			err := checkCachedName(tc.cached, sb)
+			if tc.wantErr {
+				assert.ErrorContains(t, err, "sandboxes/<id>")
+			} else {
+				assert.NoError(t, err)
+			}
+		})
 	}
 }

@@ -10,9 +10,10 @@ sandboxes/happy-panda-1234 old-project
 sandboxes/sad-otter-5678 my-project
 
 === Delete by the name the server now gives sad-otter-5678
-  ✓ Removed happy-panda-1234
+Error: the local cache maps "my-project" to sandbox happy-panda-1234, which is now named "old-project" — run `databricks sandbox list` to refresh the cache, or pass sandboxes/<id>
 
 === Which sandboxes are left
+sandboxes/happy-panda-1234 old-project
 sandboxes/sad-otter-5678 my-project
 
 === Delete by the same name again
@@ -20,3 +21,4 @@ Error: no sandbox named "my-project" — `databricks sandbox list` shows availab
 
 === After a refresh the name resolves to sad-otter-5678
   ✓ Removed sad-otter-5678
+sandboxes/happy-panda-1234 old-project

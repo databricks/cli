@@ -36,26 +36,34 @@ func cacheProfile(w *databricks.WorkspaceClient) string {
 //     hasn't run `sandbox list` since) or a typo. Either way the next
 //     API call surfaces a clean 404 instead of us refusing locally.
 //
-// This is intentionally an offline shortcut: a stale cache only fails
-// to find a name; it never causes the CLI to act on the wrong sandbox.
-// Run `sandbox list` to refresh.
+// This is intentionally an offline shortcut, so a cached name can be
+// stale: after a rename elsewhere it may map to a sandbox that no longer
+// has that name. Callers that already read the sandbox can check it with
+// checkCachedName. Run `sandbox list` to refresh.
 func resolveLocalID(ctx context.Context, profile, arg string) (string, error) {
+	id, _, err := resolveLocalIDByName(ctx, profile, arg)
+	return id, err
+}
+
+// resolveLocalIDByName is resolveLocalID that also reports whether the ID
+// came from a cached name match.
+func resolveLocalIDByName(ctx context.Context, profile, arg string) (string, bool, error) {
 	if id, ok := strings.CutPrefix(arg, "sandboxes/"); ok {
 		arg = id
 		if err := validateSandboxID(arg); err != nil {
-			return "", err
+			return "", false, err
 		}
-		return arg, nil
+		return arg, false, nil
 	}
 	if arg == "" {
-		return "", errors.New("empty sandbox identifier")
+		return "", false, errors.New("empty sandbox identifier")
 	}
 
 	sbs := getSandboxes(ctx, profile)
 
 	for _, s := range sbs {
 		if s.ID == arg {
-			return arg, nil
+			return arg, false, nil
 		}
 	}
 
@@ -68,19 +76,29 @@ func resolveLocalID(ctx context.Context, profile, arg string) (string, error) {
 
 	switch len(matches) {
 	case 0:
-		return arg, nil
+		return arg, false, nil
 	case 1:
-		return matches[0].ID, nil
+		return matches[0].ID, true, nil
 	default:
 		ids := make([]string, len(matches))
 		for i, m := range matches {
 			ids[i] = m.ID
 		}
-		return "", fmt.Errorf(
+		return "", false, fmt.Errorf(
 			"name %q is ambiguous in local cache; sandboxes with this name: %s — pass the ID directly",
 			arg, strings.Join(ids, ", "),
 		)
 	}
+}
+
+// checkCachedName returns an error when sb, found through the cached name,
+// no longer has that name on the server. The cache may hold the trimmed
+// label (list) or the name as typed (create), so either form matches.
+func checkCachedName(name string, sb *sdk.Sandbox) error {
+	if name == sandboxLabel(sb) || name == sb.DisplayName {
+		return nil
+	}
+	return fmt.Errorf("the local cache maps %q to sandbox %s, which is now named %q — run `databricks sandbox list` to refresh the cache, or pass sandboxes/<id>", name, sandboxResourceID(sb), sandboxLabel(sb))
 }
 
 // defaultSandboxHint ends the errors for a missing or stale default sandbox.
