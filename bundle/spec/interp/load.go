@@ -148,7 +148,31 @@ func (in *Interp) parseFile(path string) (v *Value, ok bool) {
 		in.loadError(*l.err)
 		return nil, false
 	}
+	if d := targetsShape(path, v); d != nil {
+		in.loadError(*d)
+		return nil, false
+	}
 	return v, true
+}
+
+// targetsShape is the error of a file whose targets section the loader cannot take (L2): a scalar, or
+// a target whose variables block is a scalar (Go config/root.go scalarTargetsError and the walk of
+// rewriteTargetShorthands; environments is walked only when it is a map with a variables map).
+func targetsShape(file string, v *Value) *Diag {
+	t := v.Get("targets")
+	if t.K == scalar {
+		return &Diag{Severity: diag.Error, Summary: "expected map, found " + kindName(t), Path: parsePath("targets"), Loc: t.Loc}
+	}
+	targets := t.Elems
+	for _, k := range t.Keys {
+		targets = append(targets, t.Fields[k])
+	}
+	for _, tg := range targets {
+		if vars := tg.Get("variables"); vars.K == scalar {
+			return &Diag{Severity: diag.Error, Summary: fmt.Sprintf("failed to rewrite %s: expected a map or sequence, found %s", file, kindName(vars))}
+		}
+	}
+	return nil
 }
 
 // loadError reports a file the loader cannot read; no rule runs on a bundle that did not load.
@@ -389,7 +413,10 @@ func (in *Interp) normalizeFile(file string, v *Value) *Value {
 	if !in.typed {
 		return in.normalizeLeaves(v)
 	}
+	// a rule of the load (L8) reads the paths of the file it runs on
+	in.fileTree = v
 	n, ok := in.normalize(schemaRoot, nil, v)
+	in.fileTree = nil
 	if !ok {
 		return NewMap()
 	}

@@ -44,6 +44,8 @@ type Diag struct {
 	Rule   Rule
 	// elem is the index (from 1) of the element a list check reported: two elements with one text are two facts.
 	elem int
+	// ofRefs marks an error of the reference kernel (X4, X7): it does not stop the checks of Initialize.
+	ofRefs bool
 }
 
 // phase is the stage at which a rule runs (see the package comment).
@@ -90,9 +92,11 @@ type Interp struct {
 	specSrc string
 	stage   engine.Stage
 	lets    map[string]dspec.Def
-	funcs   map[string]dspec.Def
-	parsed  map[string]dspec.Expr
-	rules   []*rule
+	// given are the lets whose value the caller gave (NewWithLets).
+	given  map[string]*Value
+	funcs  map[string]dspec.Def
+	parsed map[string]dspec.Expr
+	rules  []*rule
 	// aliasReports are the reports of old names that wait for their when clause (reportAliases).
 	aliasReports []aliasReport
 	// resourceTypes are the resource types (the let resource_types): a header that starts with one is
@@ -102,6 +106,8 @@ type Interp struct {
 	aliases []*aliasRule
 	// tree is the merged input tree as the files wrote it (after the load and the normalization).
 	tree *Value
+	// fileTree is the value of the file being read against the schema: a rule of the load reads it.
+	fileTree *Value
 	// memoF and memoR hold the final value and the value before xform (@resolved) of a path.
 	memoF map[string]*Value
 	memoR map[string]*Value
@@ -111,6 +117,12 @@ type Interp struct {
 	// unexpanded is the input of a list an expand rule replaced: what F@userconfig of the list reads.
 	unexpanded map[string]*Value
 	busy       map[string]bool
+	// cyclic are the fields on a cycle of references (X4); stringCycle is set when one runs through
+	// strings only (an error), warnedDeep when the warning of the last round is given.
+	cyclic      map[string]bool
+	roundMemo   map[string]*Value
+	stringCycle bool
+	warnedDeep  bool
 	// layers are the input layers of the fields (layerOf); lbusy marks one being computed; overlay holds
 	// the input that a parent layer gave a child.
 	layers  map[string]layerRes
@@ -152,12 +164,32 @@ type Interp struct {
 // else the folder the environment names or the nearest one above dir that has one (L1). The rules that
 // the stage runs are the ones of its phases; the others are not compiled for it.
 func New(specSrc, dir string, stage engine.Stage, in engine.Inputs) (*Interp, error) {
-	return newInterp(specSrc, dir, stage, in, true)
+	return newInterp(specSrc, dir, stage, in, true, nil)
+}
+
+// NewWithLets is New with the values of some lets of the spec given by the caller (a bool, a string or
+// an int64 each): a test gives a let that reads the machine, such as in_ws, where the machine of the
+// test cannot be what the rule needs.
+func NewWithLets(specSrc, dir string, stage engine.Stage, in engine.Inputs, lets map[string]any) (*Interp, error) {
+	given := map[string]*Value{}
+	for name, v := range lets {
+		switch x := v.(type) {
+		case bool:
+			given[name] = Bool(x)
+		case string:
+			given[name] = Str(x)
+		case int64:
+			given[name] = Int(x)
+		default:
+			return nil, fmt.Errorf("let %s: a value of type %T cannot be given", name, v)
+		}
+	}
+	return newInterp(specSrc, dir, stage, in, true, given)
 }
 
 // newInterp is New; typed says whether the files are read against the schema of the bundle config (L2).
 // A test of the rule kinds runs a small spec over fields the schema does not have, without it.
-func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed bool) (*Interp, error) {
+func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed bool, given map[string]*Value) (*Interp, error) {
 	f := dspec.Parse(specSrc)
 	_, known := dspec.Statuses(f)
 	it := &Interp{
@@ -167,6 +199,7 @@ func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed 
 		cwd:           dir,
 		windows:       runtime.GOOS == "windows",
 		specSrc:       specSrc,
+		given:         given,
 		Marks:         map[string]int{},
 		stage:         stage,
 		lets:          map[string]dspec.Def{},
@@ -177,6 +210,8 @@ func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed 
 		pre:           map[string]*Value{},
 		unexpanded:    map[string]*Value{},
 		busy:          map[string]bool{},
+		cyclic:        map[string]bool{},
+		roundMemo:     map[string]*Value{},
 		layers:        map[string]layerRes{},
 		lbusy:         map[string]bool{},
 		overlay:       map[string]*Value{},
@@ -529,6 +564,9 @@ func namedPaths(p path) map[string]path {
 // written is the value of a path as the files wrote it (the input tree), absent when none.
 func (in *Interp) written(p path) *Value {
 	v := in.tree
+	if in.fileTree != nil {
+		v = in.fileTree
+	}
 	for _, s := range p {
 		if v == nil {
 			return Abs
@@ -691,6 +729,11 @@ func (in *Interp) layerOf(p path) layerRes {
 		inp := raw
 		if r := in.pick(p, "input", raw); r != nil {
 			inp = in.runValue(r, p, raw, true)
+			if inp.IsFail() && r.phase == phaseSelect && len(p) == 1 && strings.HasPrefix(inp.Msg, "cannot merge ") {
+				// N2: a kind mismatch in the merge of the target has the text of Go's target override
+				t, _ := in.final(parsePath("bundle.target")).Text()
+				inp = Fail(fmt.Sprintf("failed to perform target override for target=%s: failed to merge target=%s field=%s: %s", t, t, p[0].Key, inp.Msg))
+			}
 		}
 		if in.stage == engine.StageInit && inp.K == list && !underTargets(p) {
 			inp = in.foldKeyed(p, inp)
@@ -806,15 +849,21 @@ func (in *Interp) exists(p path) bool {
 // its fill: the entries of the fill value that the field does not have are added. An absent field is
 // created by its fill when the fill has an entry to add (Go: `if x == nil { x = make(...) }`).
 func (in *Interp) defaultAndFill(p path, raw, inp *Value) *Value {
-	if isPureRef(raw) {
+	overRef := isPureRef(raw) && len(p) == 1 && p[0].Key == "targets"
+	if isPureRef(raw) && !overRef {
 		return inp
 	}
-	if !inp.IsSet() {
+	if !inp.IsSet() || overRef {
 		for _, r := range in.matching(p, "default") {
 			if !in.guardOK(r, p, inp) {
 				continue
 			}
 			inp = in.runValue(r, p, inp, false)
+			if overRef && in.stage == engine.StageInit {
+				// §0: the default target is defined over a targets section written as one whole
+				// reference; the reference is still looked up, and one that names nothing is reported
+				in.resolveRefs(p, raw)
+			}
 			break
 		}
 	}
@@ -1354,7 +1403,7 @@ func (in *Interp) Output() (any, []Diag) {
 	// Failures at fields the output reads: E-effect, reported at the field that made them.
 	for key, v := range in.memoF {
 		if v.IsFail() && v.Origin == key && !isUnsupported(v.Msg) {
-			in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: "E-effect: " + v.Msg, Path: parsePath(key)})
+			in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: v.Msg, Path: parsePath(key)})
 		}
 	}
 	// An error of the load or of the target selection stops the later phases, as the old pipeline
@@ -1396,7 +1445,7 @@ func (in *Interp) loadChecks(out *Value) {
 		in.checkPass(out, phaseLoad)
 		return
 	}
-	sub, err := newInterp(in.specSrc, in.cwd, engine.StageLoad, in.inputs, in.typed)
+	sub, err := newInterp(in.specSrc, in.cwd, engine.StageLoad, in.inputs, in.typed, in.given)
 	if err != nil {
 		return
 	}
@@ -1421,7 +1470,7 @@ func (in *Interp) loadChecks(out *Value) {
 // from index from on), or an earlier one that is not of a reference.
 func (in *Interp) stopped(from int) bool {
 	for i, d := range in.Diags {
-		if d.Severity == diag.Error && (i >= from || !strings.HasPrefix(d.Summary, "reference does not exist")) {
+		if d.Severity == diag.Error && (i >= from || !(d.ofRefs || strings.HasPrefix(d.Summary, "reference does not exist"))) {
 			return true
 		}
 	}

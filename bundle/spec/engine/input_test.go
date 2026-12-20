@@ -85,13 +85,13 @@ func TestInputRuleWrite(t *testing.T) {
 	fm := &meta.Root.BundleMeta.F[fBundle_ClusterId]
 
 	s.setInBundleClusterId(rt.Some("z"))
-	assert.False(t, s.hasUserBundleClusterId(), "a field no file wrote has no input")
+	assert.False(t, fm.hasInput(meta), "a field no file wrote has no input")
 
 	*fm = placed(nil, Pos{File: 1, Line: 3, Col: 1}, Set)
 	cfg.Bundle.ClusterId = "a"
 	s.setInBundleClusterId(rt.Some("a"))
 	assert.Equal(t, int32(3), fm.Pos(s.meta).Line, "the same value keeps its location")
-	assert.True(t, s.hasUserBundleClusterId())
+	assert.True(t, fm.hasInput(meta))
 
 	s.setInBundleClusterId(rt.Some("b"))
 	assert.Zero(t, fm.Pos(s.meta).Line)
@@ -99,7 +99,7 @@ func TestInputRuleWrite(t *testing.T) {
 	assert.Equal(t, "b", cfg.Bundle.ClusterId)
 
 	s.setInBundleClusterId(rt.Opt[string]{})
-	assert.False(t, s.hasUserBundleClusterId())
+	assert.False(t, fm.hasInput(meta))
 	assert.Empty(t, cfg.Bundle.ClusterId)
 }
 
