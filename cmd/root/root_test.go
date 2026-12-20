@@ -325,3 +325,37 @@ func TestExecuteRaisesTheSignalAutoInstallCaught(t *testing.T) {
 	assert.Equal(t, []os.Signal{os.Interrupt}, raised)
 	assert.Contains(t, logged, "no telemetry logs to upload", "the telemetry upload runs before the CLI ends")
 }
+
+// A signal that a command caught to report its progress ends the CLI only after
+// the command's error is printed and the telemetry is uploaded.
+func TestExecuteRaisesTheSignalACommandCaught(t *testing.T) {
+	keepDefaultLogger(t)
+	prevRaise := raise
+	t.Cleanup(func() { raise = prevRaise })
+	logFile := filepath.Join(t.TempDir(), "run.log")
+	var stderr bytes.Buffer
+	var raised []os.Signal
+	var printed, logged string
+	raise = func(sig os.Signal) {
+		raised = append(raised, sig)
+		printed = stderr.String()
+		content, err := os.ReadFile(logFile)
+		require.NoError(t, err)
+		logged = string(content)
+	}
+
+	cmd := newRootCommand(t.Context())
+	cmd.AddCommand(&cobra.Command{
+		Use: "stopped",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			SetCaughtSignal(cmd.Context(), os.Interrupt)
+			return errors.New("records 1-10 written; the command was interrupted")
+		},
+	})
+	cmd.SetErr(&stderr)
+	require.Error(t, execute(t.Context(), cmd, []string{"stopped", "--log-file", logFile, "--log-level", "debug"}))
+
+	assert.Equal(t, []os.Signal{os.Interrupt}, raised)
+	assert.Contains(t, printed, "Error: records 1-10 written; the command was interrupted")
+	assert.Contains(t, logged, "no telemetry logs to upload", "the telemetry upload runs before the CLI ends")
+}
