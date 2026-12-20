@@ -515,6 +515,16 @@ func TestWriteBatchesReportsSuccessfulRetryRange(t *testing.T) {
 	assert.Equal(t, []string{"batch 1 of 1: attempt 2 of 5"}, retryLines)
 }
 
+func TestWriteBatchesRetryWithoutConnectionIsNotDuplicated(t *testing.T) {
+	attempts := newTestTracker(false)
+	attempts.token = "tok"
+	writer := &retryingWriter{attempts: attempts, retryAt: 0, failAt: -1}
+
+	_, maybeDuplicated, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{{[]byte("1")}})
+	require.NoError(t, err)
+	assert.Empty(t, maybeDuplicated)
+}
+
 func TestWriteBatchesIncludesDuplicateRangesInFailure(t *testing.T) {
 	attempts := newTestTracker(true)
 	attempts.token = "tok"

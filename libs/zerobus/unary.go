@@ -66,7 +66,9 @@ func setupError(ctx context.Context, err error, total int) error {
 // attempts of the current batch did: how many got headers and so went on to
 // send the batch, and how many the server then rejected on auth. It also
 // records whether a TLS connection to the endpoint was ever made: without one,
-// no batch was sent.
+// no batch was sent. It counts the attempts of the current batch, reports each
+// retry through logRetry, and marks the batch maybeDuplicated when a retry
+// follows an attempt that may have sent it.
 type attemptTracker struct {
 	*TokenSource
 	connected       atomic.Bool
@@ -83,7 +85,7 @@ type attemptTracker struct {
 func (a *attemptTracker) GetHeaders(ctx context.Context, tableName string) (map[string]string, error) {
 	attempt := int(a.attempt.Add(1))
 	if attempt > 1 {
-		if a.earlierAttemptSent() {
+		if a.connected.Load() && a.earlierAttemptSent() {
 			a.maybeDuplicated.Store(true)
 		}
 		a.logRetry(fmt.Sprintf("batch %d of %d: attempt %d of %d", a.batch, a.batches, attempt, a.maxAttempts))
@@ -173,6 +175,10 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 		if _, err := unary.IngestRecords(ctx, batch); err != nil {
 			log.Debugf(ctx, "zerobus: batch %d of %d failed: %v", i+1, len(batches), err)
 			f := describeFailure(ctx, err, attempts, endpoint, writtenBatches, firstRecord-1, len(batch))
+			if len(batches) > 1 && f.code == ExitInterrupted {
+				// A stop can race with the batch in flight.
+				f.outcome = BatchUnknown
+			}
 			if attempts.maybeDuplicated.Load() && f.outcome == BatchUnknown {
 				maybeDuplicated = append(maybeDuplicated, DuplicateRange{First: firstRecord, Last: lastRecord, Batch: i + 1})
 			}
