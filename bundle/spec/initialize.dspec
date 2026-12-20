@@ -255,7 +255,7 @@ N7  presence: what a written value is once the files are loaded. Decided here, o
 #   recording field is a value; a field that does not record is not measured (the corpus tool does not run Python).
 #   A value a rule writes is the value of the field; a zero in a field that does not record is absent in the output
 #   by the same conversion.
-#   Not yet said by the rules: the two tree defaults (jobs.*.queue, workload_type.clients); bundle 101 differs there.
+#   Not yet said by the rules: the tree default jobs.*.queue under `queue: null`; bundle 101 differs there.
 #   Measured on the old pipeline, one cell or row per test bundle: testdata/94 (target), 95-97 (included file: zeros,
 #   nulls, empty blocks), 98-100 (root file), 101 (the two tree defaults), 102-103 (any), 104 (required fields); and
 #   acceptance/bundle/override/written_zero_values, includes/written_zero_values, validate/written_empty_blocks,
@@ -310,7 +310,9 @@ X8  a value substituted for a whole reference is read against the type of the fi
 # Effects return values, and a failed effect is a failure value (LANG "Effects and failure"). The rules below
 # say what happens to that failure; a field left with one is E-effect (default).
 net  current_user          needs workspace auth fields        gives user.{user_name, display_name, groups, ...}
-       cached 30 min per (host, credential).  Failure → E (default)
+       cached 30 min per (host, credential).  Failure → E (default). Not asked when a file wrote
+       workspace.current_user, in the root or in the selected target: the section is then the user as written,
+       and the two managed short names of §8 are not set (Go populate_current_user.go:29-31)
 net  lookup(l)             needs variables.*.lookup           gives the id, via lookup(l) (§11). 0 or >1 match → failure
                            except service_principal: the first match (resolve_service_principal.go reads one item)
 net  cluster_get(id)       needs id                           gives spark_version.   Failure is tested by failed(...)
@@ -512,7 +514,12 @@ workspace.{host, profile, auth_type, metadata_service_url, client_id, google_ser
            azure_workspace_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment,
            azure_login_app_id, account_id, workspace_id}
   check     !has_ref(.@userconfig)                                                            W  Variable interpolation is not supported for fields that configure authentication
-# Go populate_current_user.go:40-43: the user itself is the effect value (copied at init); its short names are derived from it
+# Go populate_current_user.go:29-43: the current user is the effect value (copied into the field at init, as the
+# SDK writes a user), and its short names are derived from it, unless a file wrote the section (§6). The field is
+# read-only in the schema (config/workspace.go:60), but nothing refuses it: a section a file wrote is the current
+# user as it stands. The workspace is not asked and nothing is derived, so a section without userName fails the root
+# path rule below (testdata/125). In development mode Go then panics where it normalizes the tags
+# (apply_presets.go:243: no tagging was set up); the rules here have no such state.
 workspace.current_user.short_name : Str
   managed   short_name(user)
 workspace.current_user.domain_friendly_name : Str
@@ -540,7 +547,7 @@ workspace.sync_mode : enum(in-place, overwrite, immutable)
 workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
   xform     starts_with(root_raw, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", first_filled(., "~/.bundle/" + bundle.name + "/" + bundle.target)) : ws_path(root_raw, .)
-  check     is_abs(.)                                                                   E  Δ9
+  check     is_abs(.)                                                                   E  workspace.root_path {.} is not an absolute path   Δ9
   check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
   check     !dev || is_filled(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45

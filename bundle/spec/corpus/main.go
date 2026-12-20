@@ -693,7 +693,7 @@ func interpOnly(p pair, res result, specSrc, dir, top string, in engine.Inputs) 
 			delete(b, "git")
 		}
 	}
-	labels := []string{}
+	var labels []string
 	for _, d := range fromInterp(ds) {
 		labels = append(labels, diagLabel(d.Diagnostic))
 	}

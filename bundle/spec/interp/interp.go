@@ -153,6 +153,8 @@ type Interp struct {
 	rootIncludes int
 	// managedFields are the fields a managed rule gave a value, for the report of the values files wrote.
 	managedFields []managedField
+	// userWritten is set when a file wrote workspace.current_user: the effect is not asked (§6).
+	userWritten bool
 	// loadFailed is set when a file could not be read (L2): the tree is not a bundle and no rule runs.
 	loadFailed bool
 	// skippedLines are the executable rules the stage does not run, by reason (for the report).
@@ -821,6 +823,10 @@ func (in *Interp) managedRule(p path, parentExists bool) *rule {
 	if !parentExists || len(in.matching(p, "managed")) == 0 {
 		return nil
 	}
+	if in.userWritten && len(p) > 2 && p[0].Key == "workspace" && p[1].Key == "current_user" {
+		// §6: a current user that a file wrote is taken as written; nothing is derived
+		return nil
+	}
 	return in.pick(p, "managed", in.written(p))
 }
 
@@ -1470,7 +1476,7 @@ func (in *Interp) loadChecks(out *Value) {
 // from index from on), or an earlier one that is not of a reference.
 func (in *Interp) stopped(from int) bool {
 	for i, d := range in.Diags {
-		if d.Severity == diag.Error && (i >= from || !(d.ofRefs || strings.HasPrefix(d.Summary, "reference does not exist"))) {
+		if d.Severity == diag.Error && (i >= from || (!d.ofRefs && !strings.HasPrefix(d.Summary, "reference does not exist"))) {
 			return true
 		}
 	}
@@ -1573,10 +1579,31 @@ func pathParts(p path) []any {
 
 // setCurrentUser writes workspace.current_user as the workspace reports the user: the SDK's JSON of
 // the user (populate_current_user.go). The old pipeline sets it just before Initialize, so it is set
-// at the init stage only.
+// at the init stage only, and only when no file wrote the section, in the root or in the selected
+// target: a section a file wrote is the current user (spec §6, §8).
 func (in *Interp) setCurrentUser() {
-	if in.inputs.User == nil {
+	if in.inputs.User == nil || in.loadFailed {
 		return
+	}
+	if in.written(parsePath("workspace.current_user")).IsSet() {
+		in.userWritten = true
+		return
+	}
+	targets := in.written(parsePath("targets"))
+	for _, k := range targets.Keys {
+		if !targets.Fields[k].Get("workspace").Get("current_user").IsSet() {
+			continue
+		}
+		// A target writes the section: it counts when that target is the selected one, which a run of
+		// the target stage on the same bundle gives (as the load checks are given by a run of the load).
+		sub, err := newInterp(in.specSrc, in.cwd, engine.StageTarget, in.inputs, in.typed, in.given)
+		if err != nil {
+			return
+		}
+		if t, ok := sub.final(parsePath("bundle.target")).Text(); ok && t == k {
+			in.userWritten = true
+			return
+		}
 	}
 	b, err := json.Marshal(in.inputs.User)
 	if err != nil {
