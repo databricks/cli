@@ -388,10 +388,12 @@ targets.*.resources.*.* : map
 bundle.name : Str
   check     !has_ref(.@userconfig)                                                            W  Please do not use variable interpolation in the name of your bundle. The name of your bundle\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\nruntime can have unexpected consequences like duplicate deployments or resources not being\ncleaned up during bundle destroy.
 # Go select_target.go:25-37: the name is set only when the target exists; a failed selection leaves it unset
+# Δ53: Go names the default targets in the order of a Go map, which differs from run to run
+# (select_default_target.go:34-47 ranges over the targets); here they are sorted (K1)
 bundle.target : Str
   managed   target_name   when target_name in keys(targets)
   check     is_set(target_name)                                                         E  please specify target
-  check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets are marked as default ({join(sort(default_targets), ", ")})
+  check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets are marked as default ({join(sort(default_targets), ", ")})   Δ53
   check     !is_set(target_name) || target_name in keys(targets)                        E  {target_name}: no such target. Available targets: {join(sort(keys(targets)), ", ")}
 bundle.environment : Str
   managed   bundle.target
@@ -683,7 +685,8 @@ alerts.*.parent_path : Tmpl
 # class uc_name (capture_uc_dependencies.go, runs in ProcessStaticResources before the name prefix): a literal UC name
 # equal to the name of a bundle catalog or schema becomes a reference to it. A catalog is found by its name; a schema by
 # its name and by the catalog written in the same resource (findSchema), so a schema of another catalog is not captured.
-# Ambiguity is an error (Δ15). Dotted UC names (vector_search_indexes, features, feature_specs) are not converted here (Δ33).
+# Ambiguity is an error (Δ15). A name written with dots (catalog.schema.object, catalog.schema, schemas/catalog.schema)
+# and a volume path are taken apart and captured part by part (:94-155); a value that holds a reference is left.
 {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name : Tmpl
   xform     uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
   check     len(catalog_hits(.@resolved)) <= 1                            E  {.@resolved} is the name of more than one catalog of the bundle: {join(catalog_hits(.@resolved), ", ")}   Δ15
@@ -696,6 +699,25 @@ pipelines.*.{schema,target} : Tmpl
 quality_monitors.*.output_schema_name : Tmpl
   xform     uc_pair(.)                                                    deferred: keep   Δ15   (§10 E12)
   check     uc_pair_ok(.@resolved)                                        E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
+# capture_uc_dependencies.go:123-135 resolveThreePartName, called for the tables, functions and joins of a genie
+# agent (:163-178), a vector search index (:232-237), a feature (:238-243) and a feature spec (:260-265)
+{vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier} : Tmpl
+  xform     uc_triple(.)                                                  deferred: keep   Δ15   (§10 E12)
+  check     uc_triple_ok(.@resolved)                                      E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
+# :137-155 resolveVolumePath: /Volumes/<catalog>/<schema>/<volume>[/...]; the volume is found by its three names
+genie_agents.*.definition.resources.volumes[*].path : Tmpl
+  xform     uc_volume_path(.)                                             deferred: keep   Δ15   (§10 E12)
+# :244-259 the stores of a materialized feature, :266-279 the two inference table blocks of a serving endpoint
+{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name : Tmpl
+  xform     uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
+  check     len(catalog_hits(.@resolved)) <= 1                            E  {.@resolved} is the name of more than one catalog of the bundle: {join(catalog_hits(.@resolved), ", ")}   Δ15
+{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name : Tmpl
+  xform     uc_ref(schema_hits(., ..catalog_name@resolved), .)            deferred: keep   Δ15   (§10 E12)
+  check     len(schema_hits(.@resolved, ..catalog_name@resolved)) <= 1    E  {.@resolved} is the name of more than one schema of the bundle in catalog {..catalog_name@resolved}: {join(schema_hits(.@resolved, ..catalog_name@resolved), ", ")}   Δ15
+# :106-121 resolveAiGatewayParent, :280-300
+{model_services,mcp_services,model_provider_services}.*.parent : Tmpl
+  xform     starts_with(., "schemas/") ? "schemas/" + uc_pair(replace(., "^schemas/", "")) : .    deferred: keep   Δ15   (§10 E12)
+  check     !starts_with(.@resolved, "schemas/") || uc_pair_ok(replace(.@resolved, "^schemas/", ""))    E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
 
 # class cluster_spec: clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster (Go cluster_fixups.go; the pool rules below do NOT reach for_each_task.task)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}
@@ -1122,6 +1144,10 @@ targets.*.cluster_id : Str
 bundle.cluster_id : Str
   alias     bundle.compute_id                                                           W  compute_id is deprecated, please use cluster_id instead
   check     !(is_set(.@userconfig) && is_set(bundle.compute_id@userconfig))                         W  both set; compute_id is used (Go compute_id_compat.go)   Δ5
+# Go rewrites the old key into the new one (compute_id_compat.go rewriteComputeIdToClusterId): it leaves the tree
+# also when cluster_id is written next to it (acceptance/bundle/spec/compute_id_and_cluster_id)
+bundle.compute_id : Str
+  drop      when is_set(.)
 targets : map
   alias     environments
   check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used
@@ -1473,6 +1499,16 @@ uc_ref(hits, v)    = len(hits) == 1 ? "${resources." + hits[0] + ".name}" : v
 uc_pair(v)         = (len(split(v, ".")) == 2 && !contains(v, "${")) ? uc_ref(catalog_hits(split(v, ".")[0]), split(v, ".")[0]) + "." + uc_ref(schema_hits(split(v, ".")[1], split(v, ".")[0]), split(v, ".")[1]) : v
 #   uc_pair("main.sch") = "${resources.catalogs.c1.name}.${resources.schemas.s.name}"    uc_pair("a.b.c") = "a.b.c"
 uc_pair_ok(v)      = !(len(split(v, ".")) == 2 && !contains(v, "${")) || (len(catalog_hits(split(v, ".")[0])) <= 1 && len(schema_hits(split(v, ".")[1], split(v, ".")[0])) <= 1)
+uc_triple(v)       = (len(split(v, ".")) == 3 && !contains(v, "${")) ? uc_ref(catalog_hits(split(v, ".")[0]), split(v, ".")[0]) + "." + uc_ref(schema_hits(split(v, ".")[1], split(v, ".")[0]), split(v, ".")[1]) + "." + split(v, ".")[2] : v
+#   with catalog c named main and schema s named sales in it, "main.sales.orders" becomes
+#   "${resources.catalogs.c.name}.${resources.schemas.s.name}.orders"; with neither in the bundle:
+#   uc_triple("main.sales.orders") = "main.sales.orders"      uc_triple("main.orders") = "main.orders"
+uc_triple_ok(v)    = !(len(split(v, ".")) == 3 && !contains(v, "${")) || (len(catalog_hits(split(v, ".")[0])) <= 1 && len(schema_hits(split(v, ".")[1], split(v, ".")[0])) <= 1)
+volume_hits(v, c, s) = keys(resources.volumes).filter(k, resources.volumes[k].name@resolved == v && resources.volumes[k].catalog_name@resolved == c && resources.volumes[k].schema_name@resolved == s).map(k, "volumes." + k)
+uc_volume_path(p)  = (!starts_with(p, "/Volumes/") || contains(p, "${") || len(split(p, "/")) < 5 || split(p, "/")[2] == "" || split(p, "/")[3] == "" || split(p, "/")[4] == "") ? p : "/Volumes/" + uc_ref(catalog_hits(split(p, "/")[2]), split(p, "/")[2]) + "/" + uc_ref(schema_hits(split(p, "/")[3], split(p, "/")[2]), split(p, "/")[3]) + "/" + uc_ref(volume_hits(split(p, "/")[4], split(p, "/")[2], split(p, "/")[3]), split(p, "/")[4]) + replace(p, "^/Volumes/[^/]*/[^/]*/[^/]*", "")
+#   with volume v named raw in that schema, "/Volumes/main/sales/raw/in.csv" becomes
+#   "/Volumes/${resources.catalogs.c.name}/${resources.schemas.s.name}/${resources.volumes.v.name}/in.csv"
+#   uc_volume_path("/Volumes/main/sales") = "/Volumes/main/sales"      uc_volume_path("/tmp/x") = "/tmp/x"
 #   uc_pair_ok("main.sch") with one catalog and one schema of that pair: true    uc_pair_ok("a.b.c") = true
 # L7 (unique_resource_keys.go): how many places define key k, under any resource type, plus scripts, before target merge
 key_defs(k)        = sum(resource_types.map(t, defs("resources." + t + "." + k))) + defs("scripts." + k)

@@ -594,9 +594,9 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	// its first failing mutator, so the config it leaves is a partial state, not a contract (P1).
 	res.ErrorPair = hasError(oldDiags)
 	if res.ErrorPair {
-		res.Diffs = errorDiffs(oldDiags, newDiags)
+		res.Diffs, res.Expected = errorDiffs(oldDiags, newDiags, plainTree(newCfg))
 	} else {
-		diags, expected := diagDiffs(oldDiags, newDiags)
+		diags, expected := diagDiffs(oldDiags, newDiags, plainTree(newCfg))
 		if len(expected) > 0 {
 			// a config difference may be expected only where its marker was also reported
 			withDiags := map[string]int{}
@@ -1066,13 +1066,17 @@ var (
 // diagDiffs matches the diagnostics of the two sides as a multiset. A diagnostic matches when its
 // severity and message are equal and, when the old side has a path, its path pattern is equal too:
 // the old pipeline leaves the path unset on some diagnostics, and the engine always sets it (P2).
-func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics) ([]diff, []string) {
+func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any) ([]diff, []string) {
 	used := make([]bool, len(nw))
 	var out []diff
 	var expected []string
 	for _, o := range old {
 		if j := matchDiag(o, nw, used); j >= 0 {
 			used[j] = true
+			continue
+		}
+		if e := expectedOld(o, nw, newCfg); e != nil {
+			expected = append(expected, e.marker)
 			continue
 		}
 		out = append(out, diff{Class: "diagnostic missing in new: " + diagLabel(o), Message: o.Summary})
@@ -1092,9 +1096,10 @@ func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics) ([]diff, []string) {
 
 // errorDiffs is the comparison of an error pair (P1): every error the old side reports must be
 // reported by the new side. The new side may report more errors, and warnings are not compared.
-func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics) []diff {
+func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any) ([]diff, []string) {
 	used := make([]bool, len(nw))
 	var out []diff
+	var expected []string
 	for _, o := range old {
 		if o.Severity != diag.Error {
 			continue
@@ -1103,9 +1108,25 @@ func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics) []diff {
 			used[j] = true
 			continue
 		}
+		if e := expectedOld(o, nw, newCfg); e != nil {
+			expected = append(expected, e.marker)
+			continue
+		}
 		out = append(out, diff{Class: "diagnostic missing in new: " + diagLabel(o), Message: o.Summary})
 	}
-	return out
+	return out, expected
+}
+
+// plainTree is the config of the new side as a JSON tree, for the tests of the expected differences.
+func plainTree(cfg any) any {
+	if _, ok := cfg.(map[string]any); ok {
+		return cfg
+	}
+	tree, err := toAny(cfg)
+	if err != nil {
+		return nil
+	}
+	return tree
 }
 
 // matchDiag is the first unused diagnostic of nw that matches o, or -1.

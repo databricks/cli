@@ -1,0 +1,59 @@
+# capture_uc_dependencies.go: a UC name written with dots, a schemas/ parent and a volume path are taken apart,
+# and each part that names a catalog, schema or volume of the bundle becomes a reference to it.
+bundle:
+  name: uc-dotted-names
+workspace:
+  host: https://acme.test
+variables:
+  cat:
+    default: main
+resources:
+  catalogs:
+    c:
+      name: main
+  schemas:
+    s:
+      catalog_name: main
+      name: sales
+  volumes:
+    v:
+      catalog_name: main
+      schema_name: sales
+      name: raw
+  vector_search_indexes:
+    both:
+      name: main.sales.idx
+      endpoint_name: e
+      primary_key: id
+      index_type: DELTA_SYNC
+    catalog_only:
+      name: main.other.idx
+      endpoint_name: e
+      primary_key: id
+      index_type: DELTA_SYNC
+    two_parts:
+      name: main.sales
+      endpoint_name: e
+      primary_key: id
+      index_type: DELTA_SYNC
+    by_variable:
+      name: ${var.cat}.sales.idx
+      endpoint_name: e
+      primary_key: id
+      index_type: DELTA_SYNC
+  quality_monitors:
+    q:
+      table_name: main.sales.t
+      assets_dir: /Workspace/x
+      output_schema_name: main.sales
+  model_serving_endpoints:
+    e:
+      name: e
+      ai_gateway:
+        inference_table_config:
+          catalog_name: main
+          schema_name: sales
+      config:
+        auto_capture_config:
+          catalog_name: main
+          schema_name: sales

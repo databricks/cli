@@ -749,9 +749,12 @@ func (in *Interp) mergeLists(p path, a, b *Value) *Value {
 				break
 			}
 		}
-		if !dup {
-			out.Elems = append(out.Elems, x)
+		if dup {
+			// N3 set: the exact duplicate is not appended
+			in.Marks["Δ3"]++
+			continue
 		}
+		out.Elems = append(out.Elems, x)
 	}
 	return out
 }
@@ -771,7 +774,8 @@ func (in *Interp) foldKeyed(p path, l *Value) *Value {
 		merged := false
 		for i := range out.Elems {
 			if keys[i] == k {
-				out.Elems[i] = in.merge(p, out.Elems[i], x)
+				// the lists of the element merge by their own class (the privileges of a grant are a set)
+				out.Elems[i] = in.merge(p.with(seg{IsIdx: true, Idx: i}), out.Elems[i], x)
 				merged = true
 				break
 			}
