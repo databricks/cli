@@ -1,0 +1,15 @@
+# The token endpoint answers a table that the service principal may not use, or
+# that doesn't exist, with HTTP 401 and invalid_authorization_details. The
+# OAuth error, not the status, says that the grant is missing.
+
+# Plaintext keeps the token cache in the test HOME; the default mode would use the OS keyring.
+Env.DATABRICKS_AUTH_STORAGE = "plaintext"
+
+Ignore = [
+    "home",
+]
+
+[[Server]]
+Pattern = "POST /oidc/v1/token"
+Response.StatusCode = 401
+Response.Body = '{"error": "invalid_authorization_details", "error_description": "User is not authorized to the requested authorizations"}'

@@ -260,7 +260,8 @@ Exit codes:
       valid (not https, or not a host that starts with a numeric workspace
       ID); the config file or the profile can't be loaded, or the profile is
       for the account console, has no valid host, or (with DATABRICKS_HOST
-      unset) no host; --target or --environment is set; the command runs in a
+      unset) no host; the workspace host is not found or its TLS certificate
+      is not valid; --target or --environment is set; the command runs in a
       bundle directory without --profile; or the token storage setting
       (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid
   11  the profile is not an OAuth M2M (service principal) profile, sets
