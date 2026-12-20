@@ -85,23 +85,15 @@ See https://docs.databricks.com/en/dev-tools/bundles/templates.html for more inf
 			Branch:            branch,
 		}
 
-		tmpl, err := r.Resolve(ctx)
+		result, err := r.Initialize(ctx)
 		if err != nil {
 			return err
 		}
-		defer tmpl.Reader.Cleanup(ctx)
-
-		err = tmpl.Writer.Materialize(ctx, tmpl.Reader)
-		if err != nil {
-			return err
-		}
-		tmpl.Writer.WriteLocalBundleMarkers(ctx)
-		tmpl.Writer.LogTelemetry(ctx)
 
 		// Gated on JSON output to keep the text output unchanged: the success
 		// message is already printed by Materialize.
 		if root.OutputType(cmd) == flags.OutputJSON {
-			return cmdio.Render(ctx, tmpl.Writer.InitResult())
+			return cmdio.Render(ctx, result)
 		}
 		return nil
 	}

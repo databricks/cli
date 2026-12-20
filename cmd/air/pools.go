@@ -369,38 +369,102 @@ func workloadViewOff(err error) bool {
 	return hasErrorCode(err, "FEATURE_DISABLED", "ENDPOINT_NOT_FOUND")
 }
 
+// poolsFailure is a failed pools call together with how the command reports
+// it. The interactive view's reload shows only the error, so loading and
+// reporting are kept apart.
+type poolsFailure struct {
+	err    error
+	report func(ctx context.Context, cmd *cobra.Command) error
+}
+
+func (f *poolsFailure) Error() string { return f.err.Error() }
+
+func (f *poolsFailure) Unwrap() error { return f.err }
+
+// reportPoolsFailure reports a failure of loadNamedPool or loadAllPools.
+func reportPoolsFailure(ctx context.Context, cmd *cobra.Command, err error) error {
+	if f, ok := errors.AsType[*poolsFailure](err); ok {
+		return f.report(ctx, cmd)
+	}
+	return poolAPIError(ctx, cmd, "get GPU Pools", err)
+}
+
+// errViewOff is the reload error where the workload view has been turned off
+// since the command started.
+var errViewOff = errors.New("the GPU Pool workload view is not enabled for this workspace")
+
 func showNamedPool(ctx context.Context, cmd *cobra.Command, api *poolsClient, id string) error {
-	pw, err := api.workloads(ctx, id)
-	if workloadViewOff(err) {
+	data, err := loadNamedPool(ctx, api, id)
+	if errors.Is(err, errViewOff) {
 		return showViewOff(ctx, cmd, api, id)
 	}
 	if err != nil {
-		return workloadViewError(ctx, cmd, id, fmt.Sprintf("get workloads of GPU Pool %q", id), err)
+		return reportPoolsFailure(ctx, cmd, err)
+	}
+	return showPoolWorkloads(ctx, cmd, true, data, func(ctx context.Context) ([]poolWorkloadsData, error) {
+		return loadNamedPool(ctx, api, id)
+	})
+}
+
+// loadNamedPool reads one pool and its workloads.
+func loadNamedPool(ctx context.Context, api *poolsClient, id string) ([]poolWorkloadsData, error) {
+	pw, err := api.workloads(ctx, id)
+	if workloadViewOff(err) {
+		return nil, errViewOff
+	}
+	if err != nil {
+		return nil, &poolsFailure{err, func(ctx context.Context, cmd *cobra.Command) error {
+			return workloadViewError(ctx, cmd, id, fmt.Sprintf("get workloads of GPU Pool %q", id), err)
+		}}
 	}
 	pool, err := api.get(ctx, id)
 	if err != nil {
-		return workloadViewError(ctx, cmd, id, fmt.Sprintf("get GPU Pool %q", id), err)
+		return nil, &poolsFailure{err, func(ctx context.Context, cmd *cobra.Command) error {
+			return workloadViewError(ctx, cmd, id, fmt.Sprintf("get GPU Pool %q", id), err)
+		}}
 	}
-	return showPoolWorkloads(ctx, cmd, true, []poolWorkloadsData{poolWorkloadsFrom(poolDetailFrom(*pool), pw)})
+	return []poolWorkloadsData{poolWorkloadsFrom(poolDetailFrom(*pool), pw)}, nil
 }
 
 // showAllPools shows every pool the caller can use, one workloads call per
-// pool. The payload is a list of pools whether or not the view is on. A pool
-// whose workloads cannot be read is shown with a note rather than failing the
-// command.
+// pool. The payload is a list of pools whether or not the view is on.
 func showAllPools(ctx context.Context, cmd *cobra.Command, api *poolsClient) error {
+	data, viewOff, err := loadAllPools(ctx, api)
+	if err != nil {
+		return reportPoolsFailure(ctx, cmd, err)
+	}
+	if viewOff && root.OutputType(cmd) == flags.OutputText {
+		renderPoolWorkloads(cmd.OutOrStdout(), data)
+		cmdio.LogString(ctx, "Workload view is not enabled for this workspace yet.")
+		return nil
+	}
+	var reload func(context.Context) ([]poolWorkloadsData, error)
+	if !viewOff {
+		reload = func(ctx context.Context) ([]poolWorkloadsData, error) {
+			data, _, err := loadAllPools(ctx, api)
+			return data, err
+		}
+	}
+	return showPoolWorkloads(ctx, cmd, false, data, reload)
+}
+
+// loadAllPools reads every pool the caller can use and its workloads. A pool
+// whose workloads cannot be read gets a note rather than failing the load.
+// viewOff reports that the first pool found the workload view off.
+func loadAllPools(ctx context.Context, api *poolsClient) (data []poolWorkloadsData, viewOff bool, err error) {
 	pools, err := api.list(ctx)
 	if err != nil {
-		return poolAPIError(ctx, cmd, "list GPU Pools", err)
+		return nil, false, &poolsFailure{err, func(ctx context.Context, cmd *cobra.Command) error {
+			return poolAPIError(ctx, cmd, "list GPU Pools", err)
+		}}
 	}
 	if len(pools) == 0 {
-		return noPoolsError(ctx, cmd)
+		return nil, false, &poolsFailure{errors.New("no GPU Pools found in this workspace"), noPoolsError}
 	}
 
 	// viewOff is decided by the first pool only: a later pool answering a
 	// view-off code, after others returned workloads, is shown without them.
-	viewOff := false
-	data := make([]poolWorkloadsData, 0, len(pools))
+	data = make([]poolWorkloadsData, 0, len(pools))
 	for i, p := range pools {
 		id := poolID(p.Name)
 		var pw poolWorkloads
@@ -416,7 +480,9 @@ func showAllPools(ctx context.Context, cmd *cobra.Command, api *poolsClient) err
 			case errors.Is(err, apierr.ErrNotFound):
 				code, note = "NOT_FOUND", "Workloads could not be read: not found."
 			case err != nil:
-				return poolAPIError(ctx, cmd, fmt.Sprintf("get workloads of GPU Pool %q", id), err)
+				return nil, false, &poolsFailure{err, func(ctx context.Context, cmd *cobra.Command) error {
+					return poolAPIError(ctx, cmd, fmt.Sprintf("get workloads of GPU Pool %q", id), err)
+				}}
 			}
 		}
 
@@ -426,7 +492,9 @@ func showAllPools(ctx context.Context, cmd *cobra.Command, api *poolsClient) err
 		case err == nil:
 			detail = poolDetailFrom(*pool)
 		case !errors.Is(err, apierr.ErrPermissionDenied) && !errors.Is(err, apierr.ErrNotFound):
-			return poolAPIError(ctx, cmd, fmt.Sprintf("get GPU Pool %q", id), err)
+			return nil, false, &poolsFailure{err, func(ctx context.Context, cmd *cobra.Command) error {
+				return poolAPIError(ctx, cmd, fmt.Sprintf("get GPU Pool %q", id), err)
+			}}
 		}
 
 		switch {
@@ -438,12 +506,7 @@ func showAllPools(ctx context.Context, cmd *cobra.Command, api *poolsClient) err
 			data = append(data, poolWorkloadsFrom(detail, pw))
 		}
 	}
-	if viewOff && root.OutputType(cmd) == flags.OutputText {
-		renderPoolWorkloads(cmd.OutOrStdout(), data)
-		cmdio.LogString(ctx, "Workload view is not enabled for this workspace yet.")
-		return nil
-	}
-	return showPoolWorkloads(ctx, cmd, false, data)
+	return data, viewOff, nil
 }
 
 // showViewOff prints one pool as `air pools get` did before the workload view.
