@@ -135,6 +135,18 @@ func (s *state) failed() bool {
 
 // report adds a diagnostic for a rule. The location is the value's, when it was written.
 func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, parts ...any) {
+	node := pathOf(parts)
+	d := Diagnostic{Severity: sev, Summary: summary, Paths: []*structpath.PathNode{node}, Rule: rule}
+	if pos.Line > 0 {
+		file, line, col := s.meta.Loc(pos)
+		d.Locations = []diag.Location{{File: file, Line: line, Column: col}}
+	}
+	s.diags = append(s.diags, d)
+}
+
+// pathOf is the path of a field from its parts: a string is a field name or a map key, an int the
+// index of an element.
+func pathOf(parts []any) *structpath.PathNode {
 	var node *structpath.PathNode
 	for _, p := range parts {
 		switch p := p.(type) {
@@ -147,10 +159,10 @@ func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, pa
 			panic("a path part is a field name or an element index")
 		}
 	}
-	d := Diagnostic{Severity: sev, Summary: summary, Paths: []*structpath.PathNode{node}, Rule: rule}
-	if pos.Line > 0 {
-		file, line, col := s.meta.Loc(pos)
-		d.Locations = []diag.Location{{File: file, Line: line, Column: col}}
-	}
-	s.diags = append(s.diags, d)
+	return node
+}
+
+// fieldPath is the spec's field: the path of a field as text.
+func fieldPath(parts ...any) string {
+	return pathOf(parts).String()
 }

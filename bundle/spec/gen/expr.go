@@ -189,6 +189,12 @@ func (c *compiler) name(n string, sc *scope) (val, error) {
 		return val{path: sc.task}, nil
 	case "true", "false":
 		return boolVal(fmt.Sprintf("rt.Bool(%s)", n)), nil
+	case "field":
+		// the path of the node's own field as text (LANG.md), as Go writes a path in a message
+		if sc.this == nil || sc.this.path == nil {
+			return val{}, errors.New("field outside a rule")
+		}
+		return val{opt: fmt.Sprintf("rt.Some(fieldPath(%s))", c.pathParts(sc)), ty: "string"}, nil
 	}
 	// an enum name (ENUM_NAME in LANG) is a string literal: config fields are lowercase
 	if enumName.MatchString(n) {

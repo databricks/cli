@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -142,22 +144,43 @@ func (c *compiler) compileNode(n *nodeRules) (out string, err error) {
 		params = append(params, slotDecl(k))
 	}
 	params = append(params, anchorParams()...)
+	// A rule the skeleton cannot compile is left out with its reason, and is then an uncovered rule
+	// (uncovered.txt), so one rule does not stop the generation of the others. What the rule read
+	// before it failed orders nothing.
+	var code strings.Builder
+	var kept []dspec.Result
+	for _, r := range n.rules {
+		reads, refReads, preReads, strReads := maps.Clone(c.reads), maps.Clone(c.refReads), maps.Clone(c.preReads), maps.Clone(c.strReads)
+		text, err := c.compileRule(sc, r)
+		if err != nil {
+			c.reads, c.refReads, c.preReads, c.strReads = reads, refReads, preReads, strReads
+			skipCompiled(n.pattern, r, err)
+			continue
+		}
+		kept = append(kept, r)
+		code.WriteString(text)
+	}
+	n.rules = kept
 	var body strings.Builder
 	fmt.Fprintf(&body, "// %s runs the rules of %s (spec lines", fnName(n), n.pattern)
 	for _, r := range n.rules {
 		fmt.Fprintf(&body, " %d", r.Rule.Line)
 	}
 	body.WriteString(").\n")
-	fmt.Fprintf(&body, "func (s *state) %s(%s) {\n", fnName(n), strings.Join(params, ", "))
-	for _, r := range n.rules {
-		code, err := c.compileRule(sc, r)
-		if err != nil {
-			return "", fmt.Errorf("spec line %d: %w", r.Rule.Line, err)
-		}
-		body.WriteString(code)
-	}
-	body.WriteString("}\n\n")
+	fmt.Fprintf(&body, "func (s *state) %s(%s) {\n%s}\n\n", fnName(n), strings.Join(params, ", "), code.String())
 	return body.String(), nil
+}
+
+// skipCompiled takes a rule that failed to compile for a pattern out of the compiled rules and
+// prints why.
+func skipCompiled(pattern string, r dspec.Result, err error) {
+	fmt.Printf("not compiled: spec line %d for %s: %v\n", r.Rule.Line, pattern, err)
+	pats := slices.DeleteFunc(compiledPatterns[r.Rule.Line], func(p string) bool { return p == pattern })
+	compiledPatterns[r.Rule.Line] = pats
+	if len(pats) == 0 {
+		delete(compiledPatterns, r.Rule.Line)
+		delete(compiledLines, r.Rule.Line)
+	}
 }
 
 // unitOfSegs is the struct a path of segments ends at: the element of a map when the last segment

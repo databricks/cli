@@ -158,3 +158,10 @@ func TestPipelineLibraryPatternWithBackslashes(t *testing.T) {
 	_, pattern = s.libraryPattern(FieldMeta{Pos: Pos{File: 2, Line: 3, Col: 1}, Pres: Set}, "../src/*.sql")
 	assert.Equal(t, "C:/b/x/src/*.sql", pattern)
 }
+
+// field in a message is the path of the field as Go writes it: names with dots, an element as its
+// index, and a key that is not a field name in brackets.
+func TestFieldPath(t *testing.T) {
+	assert.Equal(t, "resources.pipelines.p.libraries[0].file.path", fieldPath("resources", "pipelines", "p", "libraries", 0, "file", "path"))
+	assert.Equal(t, "resources.jobs['a.b'].name", fieldPath("resources", "jobs", "a.b", "name"))
+}
