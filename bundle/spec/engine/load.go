@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
@@ -80,12 +81,25 @@ func loadFiles(bundleRoot string) (*config.Root, *Meta, diag.Diagnostics, error)
 	meta.Root = accMeta
 	mergeRoot(acc, accMeta, rootCfg, rootMeta)
 
+	// The included files parse concurrently, since they are independent until the merge. The merge
+	// and the file indices follow the include order, so the result does not depend on scheduling.
 	files := includeFiles(bundleRoot, rootCfg.Include)
-	for _, f := range files {
-		cfg, m, d, err := decodeFile(meta, f)
-		if err != nil {
-			return nil, nil, diags, err
+	docs := make([]*yaml.Node, len(files))
+	errs := make([]error, len(files))
+	var wg sync.WaitGroup
+	for i, f := range files {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			docs[i], errs[i] = parseFile(f)
+		}()
+	}
+	wg.Wait()
+	for i, f := range files {
+		if errs[i] != nil {
+			return nil, nil, diags, errs[i]
 		}
+		cfg, m, d := decodeDoc(meta, f, docs[i])
 		diags = append(diags, d.diags...)
 		mergeRoot(acc, accMeta, cfg, m)
 	}
@@ -124,29 +138,45 @@ func findRoot(bundleRoot string) (string, error) {
 	return "", fmt.Errorf("several bundle root files in %s", bundleRoot)
 }
 
-// decodeFile reads a YAML file and decodes it into a new tree. The file gets the next index in the
-// meta's file table, so locations name it.
-func decodeFile(meta *Meta, path string) (*config.Root, *RootMeta, *decoder, error) {
+// parseFile reads and parses a YAML file. It touches no shared state, so files parse concurrently.
+func parseFile(path string) (*yaml.Node, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to load %s: %w", path, err)
+		return nil, fmt.Errorf("failed to load %s: %w", path, err)
 	}
 	if err := checkAliases(&doc, map[*yaml.Node]bool{}); err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to load %s: %w", path, err)
+		return nil, fmt.Errorf("failed to load %s: %w", path, err)
 	}
+	return &doc, nil
+}
+
+// decodeFile reads a YAML file and decodes it into a new tree. The file gets the next index in the
+// meta's file table, so locations name it.
+func decodeFile(meta *Meta, path string) (*config.Root, *RootMeta, *decoder, error) {
+	doc, err := parseFile(path)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	cfg, m, d := decodeDoc(meta, path, doc)
+	return cfg, m, d, nil
+}
+
+// decodeDoc decodes a parsed file into a new tree. The file gets the next index in the meta's file
+// table, so the caller decodes files in order to keep the indices in the load order.
+func decodeDoc(meta *Meta, path string, doc *yaml.Node) (*config.Root, *RootMeta, *decoder) {
 	meta.Files = append(meta.Files, path)
 	d := &decoder{meta: meta, file: int32(len(meta.Files) - 1)}
 	cfg := &config.Root{}
 	m := &RootMeta{}
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return cfg, m, d, nil
+		return cfg, m, d
 	}
 	d.decodeRoot(doc.Content[0], cfg, m)
-	return cfg, m, d, nil
+	return cfg, m, d
 }
 
 // checkAliases fails on an alias that refers to itself through the anchors it expands, which the
