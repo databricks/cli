@@ -125,6 +125,56 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
 		},
 		{
+			// The server rejected the first attempt, so it did not write the batch.
+			name:           "an auth rejection then success is retried with a new token and is not duplicated",
+			answers:        []func(context.Context) error{fail(codes.Unauthenticated), succeed},
+			written:        2,
+			wantRetryLines: []string{"batch 1 of 2: attempt 2 of 5"},
+		},
+		{
+			name:                "an auth rejection after an unavailable attempt keeps the duplicate range",
+			answers:             []func(context.Context) error{fail(codes.Unavailable), fail(codes.Unauthenticated), succeed},
+			written:             2,
+			wantRetryLines:      []string{"batch 1 of 2: attempt 2 of 5", "batch 1 of 2: attempt 3 of 5"},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
+		},
+		{
+			name: "success on the last attempt may duplicate a batch",
+			answers: []func(context.Context) error{
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				succeed,
+			},
+			written: 2,
+			wantRetryLines: []string{
+				"batch 1 of 2: attempt 2 of 5",
+				"batch 1 of 2: attempt 3 of 5",
+				"batch 1 of 2: attempt 4 of 5",
+				"batch 1 of 2: attempt 5 of 5",
+			},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
+		},
+		{
+			name: "a batch that fails on every attempt is unknown",
+			answers: []func(context.Context) error{
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+			},
+			exitCode: ExitUnavailable,
+			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+			wantRetryLines: []string{
+				"batch 1 of 2: attempt 2 of 5",
+				"batch 1 of 2: attempt 3 of 5",
+				"batch 1 of 2: attempt 4 of 5",
+				"batch 1 of 2: attempt 5 of 5",
+			},
+		},
+		{
 			name:           "a rejection after a retried attempt was not written",
 			written:        1,
 			answers:        []func(context.Context) error{fail(codes.Unavailable), fail(codes.InvalidArgument)},
@@ -264,6 +314,22 @@ func TestIngestUnaryReportsServerRejection(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchRejected}, writeErr.Progress)
 	assert.Contains(t, err.Error(), `(server message: "server says InvalidArgument")`)
+}
+
+// IngestUnary has no backoff option, so this test waits for the SDK's default
+// backoff once.
+func TestIngestUnaryReportsRetryAndDuplicateRange(t *testing.T) {
+	endpoint := startZerobusServer(t, fail(codes.Unavailable), succeed)
+	tokens := startTokenServer(t, false)
+	var retryLines []string
+
+	count, maybeDuplicated, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, func(line string) {
+		retryLines = append(retryLines, line)
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+	assert.Equal(t, []string{"batch 1 of 1: attempt 2 of 5"}, retryLines)
+	assert.Equal(t, []DuplicateRange{{First: 1, Last: 1, Batch: 1}}, maybeDuplicated)
 }
 
 func TestIngestUnarySetsApplicationName(t *testing.T) {
