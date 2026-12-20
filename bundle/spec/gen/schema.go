@@ -160,11 +160,25 @@ func (s *Schema) unit(t reflect.Type, from string) (*Unit, error) {
 	return u, nil
 }
 
+// embeddedStruct is the struct an embedded field holds: its type, or the type a pointer points to
+// (config.User embeds *iam.User). The generated accessors read promoted fields through the pointer
+// without a nil check, so the engine keeps such a pointer set whenever the outer value exists
+// (setCurrentUser); nil when the field is not a struct.
+func embeddedStruct(t reflect.Type) reflect.Type {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct {
+		return nil
+	}
+	return t
+}
+
 // flatten adds the JSON keys of t to u, promoting the keys of embedded structs as encoding/json does.
 func (s *Schema) flatten(u *Unit, t reflect.Type, prefix string, depth int, depths map[string]int, from string) error {
 	for sf := range t.Fields() {
-		if sf.Anonymous && sf.Type.Kind() == reflect.Struct {
-			if err := s.flatten(u, sf.Type, prefix+sf.Name+".", depth+1, depths, from); err != nil {
+		if sf.Anonymous && embeddedStruct(sf.Type) != nil {
+			if err := s.flatten(u, embeddedStruct(sf.Type), prefix+sf.Name+".", depth+1, depths, from); err != nil {
 				return err
 			}
 			continue
@@ -215,8 +229,8 @@ func jsonKey(sf reflect.StructField) string {
 // that encoding/json uses for it: the shallowest one.
 func jsonDepths(t reflect.Type, depth int, out map[string]int) map[string]int {
 	for sf := range t.Fields() {
-		if sf.Anonymous && sf.Type.Kind() == reflect.Struct {
-			jsonDepths(sf.Type, depth+1, out)
+		if sf.Anonymous && embeddedStruct(sf.Type) != nil {
+			jsonDepths(embeddedStruct(sf.Type), depth+1, out)
 			continue
 		}
 		if !sf.IsExported() {

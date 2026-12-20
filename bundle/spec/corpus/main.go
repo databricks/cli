@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -40,6 +41,7 @@ import (
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"go.yaml.in/yaml/v4"
@@ -48,7 +50,9 @@ import (
 // rootNames are the bundle root file names, as the loader looks for them.
 var rootNames = map[string]bool{"databricks.yml": true, "databricks.yaml": true, "bundle.yml": true, "bundle.yaml": true}
 
-var testUser = &config.User{User: &iam.User{UserName: "steve@example.com", DisplayName: "Steve"}}
+// testUser is the current user the fake workspace serves. Both sides receive it through their own
+// calls: the old pipeline through its current user call, the engine through its effect input.
+var testUser = &iam.User{UserName: "steve@example.com", DisplayName: "Steve", Id: "1"}
 
 // pair is one bundle under one target.
 type pair struct {
@@ -224,7 +228,8 @@ func fakeWorkspace() (string, func()) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"userName":"steve@example.com","displayName":"Steve","id":"1"}`)
+			data, _ := json.Marshal(testUser)
+			_, _ = w.Write(data)
 			return
 		}
 		http.NotFound(w, r)
@@ -234,10 +239,19 @@ func fakeWorkspace() (string, func()) {
 
 var hostLine = regexp.MustCompile(`(?m)^(\s*host:\s*).*$`)
 
-// materialize copies a bundle to a temp folder and points its hosts at the fake workspace.
+// materialize copies a bundle into a temp folder, in a git repository of its own (the bundle is one
+// folder below the repository root, so bundle_root_path is not ".") and points its hosts at the fake
+// workspace. It returns the bundle folder; the repository is its parent.
 func materialize(src, host string) (string, error) {
-	dst, err := os.MkdirTemp("", "spec-corpus-")
+	root, err := os.MkdirTemp("", "spec-corpus-")
 	if err != nil {
+		return "", err
+	}
+	dst := filepath.Join(root, "bundle")
+	if err := os.Mkdir(dst, 0o755); err != nil {
+		return "", err
+	}
+	if err := initRepo(root); err != nil {
 		return "", err
 	}
 	err = filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
@@ -261,7 +275,47 @@ func materialize(src, host string) (string, error) {
 		}
 		return os.WriteFile(target, data, 0o644)
 	})
-	return dst, err
+	if err != nil {
+		return "", err
+	}
+	return dst, commitAll(root)
+}
+
+// initRepo makes root a git repository on main, with a fixed origin, so the git effect is set.
+func initRepo(root string) error {
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"symbolic-ref", "HEAD", "refs/heads/main"},
+		{"remote", "add", "origin", "https://git.example.test/corpus/bundles.git"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			return fmt.Errorf("git %v: %w: %s", args, err, out)
+		}
+	}
+	return nil
+}
+
+// commitAll commits the copied files, so the repository has a latest commit.
+func commitAll(root string) error {
+	for _, args := range [][]string{
+		{"add", "-A"},
+		{"-c", "user.name=corpus", "-c", "user.email=corpus@example.test", "commit", "-q", "-m", "corpus", "--allow-empty"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			return fmt.Errorf("git %v: %w: %s", args, err, out)
+		}
+	}
+	return nil
+}
+
+// repoInfo is the git effect of the bundle folder: what the old pipeline reads from the same
+// repository (libs/git), given to the engine as its input.
+func repoInfo(dir string) (*engine.GitInfo, error) {
+	info, err := git.FetchRepositoryInfo(context.Background(), dir, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &engine.GitInfo{Worktree: info.WorktreeRoot, Branch: info.CurrentBranch, Commit: info.LatestCommit, OriginURL: info.OriginURL}, nil
 }
 
 // usesScripts reports whether a YAML file of the bundle has a scripts section.
@@ -325,7 +379,12 @@ func comparePair(p pair, st engine.Stage, host string) (res result) {
 		res.Status, res.Skip = "skipped", "copy failed: "+err.Error()
 		return res
 	}
-	defer os.RemoveAll(dir)
+	defer os.RemoveAll(filepath.Dir(dir))
+	gitInfo, err := repoInfo(dir)
+	if err != nil {
+		res.Status, res.Skip = "skipped", "git: "+err.Error()
+		return res
+	}
 	defer func() {
 		if rec := recover(); rec != nil {
 			res.Status, res.Skip = "panic", fmt.Sprint(rec)
@@ -339,7 +398,7 @@ func comparePair(p pair, st engine.Stage, host string) (res result) {
 			return res
 		}
 	}
-	newCfg, _, newDiags := engine.LoadAt(dir, p.target, st, nil, nil, testUser)
+	newCfg, _, newDiags := engine.LoadAt(dir, st, engine.Inputs{Target: p.target, User: testUser, Git: gitInfo})
 
 	res.Diffs = append(configDiffs(oldCfg, newCfg), diagDiffs(oldDiags, newDiags)...)
 	res.Status = "clean"
@@ -366,7 +425,6 @@ func runOld(dir, target string, st engine.Stage) (any, diag.Diagnostics, error) 
 	case engine.StageInit:
 		phases.LoadNamedTarget(ctx, b, target)
 		if !logdiag.HasError(ctx) {
-			b.Config.Workspace.CurrentUser = testUser
 			phases.Initialize(ctx, b)
 		}
 	}

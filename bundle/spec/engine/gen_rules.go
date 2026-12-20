@@ -74,6 +74,13 @@ func (s *state) runRules() {
 	for _, k0 := range s.keysVariables().V {
 		s.rule_variables_x_value(rt.Some(k0))
 	}
+	s.rule_bundle_git_branch()
+	s.rule_bundle_git_commit()
+	s.rule_bundle_git_origin_url()
+	s.rule_bundle_git_actual_branch()
+	s.rule_bundle_git_bundle_root_path()
+	s.rule_workspace_current_user_short_name()
+	s.rule_workspace_current_user_domain_friendly_name()
 	s.rule_workspace_sync_mode()
 	s.rule_workspace_root_path()
 	s.rule_workspace_file_path()
@@ -203,6 +210,47 @@ func (s *state) rule_select_bundle_environment() {
 	}
 }
 
+func (s *state) rule_bundle_git_branch() {
+	if !s.getBundleGitBranch().Ok {
+		s.setBundleGitBranch(s.gitField("branch"))
+		s.resolveBundleGitBranch()
+	}
+}
+
+func (s *state) rule_bundle_git_commit() {
+	if !s.getBundleGitCommit().Ok {
+		s.setBundleGitCommit(s.gitField("commit"))
+		s.resolveBundleGitCommit()
+	}
+}
+
+func (s *state) rule_bundle_git_origin_url() {
+	if !s.getBundleGitOriginUrl().Ok {
+		s.setBundleGitOriginUrl(s.gitField("origin_url"))
+		s.resolveBundleGitOriginUrl()
+	}
+}
+
+func (s *state) rule_bundle_git_actual_branch() {
+	s.setBundleGitActualBranch(s.gitField("branch"))
+	s.resolveBundleGitActualBranch()
+}
+
+func (s *state) rule_bundle_git_bundle_root_path() {
+	s.setBundleGitBundleRootPath(rt.Rel(rt.Or(s.gitField("worktree"), s.bundleRoot()), s.bundleRoot()))
+	s.resolveBundleGitBundleRootPath()
+}
+
+func (s *state) rule_workspace_current_user_short_name() {
+	s.setWorkspaceCurrentUserShortName(rt.Trim(rt.ReplaceAll(rt.Lower(rt.At(rt.Split(rt.Cond(rt.Truthy(rt.And(rt.Matches(s.userField("user_name"), re1()), rt.And(rt.IsSet(s.userField("display_name")), rt.Ne(s.userField("display_name"), rt.Some(``))))), s.userField("display_name"), s.userField("user_name")), rt.Some(`@`)), 0)), re2(), `_`), rt.Some(`_`)))
+	s.resolveWorkspaceCurrentUserShortName()
+}
+
+func (s *state) rule_workspace_current_user_domain_friendly_name() {
+	s.setWorkspaceCurrentUserDomainFriendlyName(rt.Lower(rt.ReplaceAll(rt.StripMarks(rt.Trim(rt.ReplaceAll(rt.Lower(rt.At(rt.Split(rt.Cond(rt.Truthy(rt.And(rt.Matches(s.userField("user_name"), re1()), rt.And(rt.IsSet(s.userField("display_name")), rt.Ne(s.userField("display_name"), rt.Some(``))))), s.userField("display_name"), s.userField("user_name")), rt.Some(`@`)), 0)), re2(), `_`), rt.Some(`_`))), re3(), `-`)))
+	s.resolveWorkspaceCurrentUserDomainFriendlyName()
+}
+
 func (s *state) rule_workspace_sync_mode() {
 	if !s.getWorkspaceSyncMode().Ok {
 		s.setWorkspaceSyncMode(rt.Cond(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(false))), rt.Some(`overwrite`), rt.Cond(rt.Truthy(rt.And(s.inWorkspace(), rt.Eq(s.getBundleMode(), rt.Some(`development`)))), rt.Some(`in-place`), rt.Opt[string]{})))))
@@ -211,7 +259,7 @@ func (s *state) rule_workspace_sync_mode() {
 	s.setWorkspaceSyncMode(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V)), rt.Ne(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V), rt.Some(``)))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.And(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`)), rt.Not(s.inWorkspace()))), rt.Some(`overwrite`), s.getWorkspaceSyncMode())))
 	s.resolveWorkspaceSyncMode()
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`)), rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`)))))) {
-		s.report(diag.Warning, "spec line 328", Pos{}, "workspace", "sync_mode")
+		s.report(diag.Warning, "spec line 331", Pos{}, "workspace", "sync_mode")
 	}
 }
 
@@ -220,10 +268,10 @@ func (s *state) rule_workspace_root_path() {
 		s.setWorkspaceRootPath(rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`))
 		s.resolveWorkspaceRootPath()
 	}
-	s.setWorkspaceRootPath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`/Workspace/`)), rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath())))), rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`${`)))), rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Concat(rt.Some(`/Workspace`), rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()))))
+	s.setWorkspaceRootPath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`/Workspace/`)), rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath())))), rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`${`)))), rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Concat(rt.Some(`/Workspace`), rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()))))
 	s.resolveWorkspaceRootPath()
 	if !rt.Truthy(rt.IsAbs(s.getWorkspaceRootPath())) {
-		s.report(diag.Error, "spec line 332", Pos{}, "workspace", "root_path")
+		s.report(diag.Error, "spec line 335", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Or2(rt.Eq(rt.Lit(s.getWorkspaceRootPath()), rt.Some(`/Workspace`)), rt.Eq(rt.Lit(s.getWorkspaceRootPath()), rt.Some(`/Volumes`))))) {
 		s.report(diag.Warning, "an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)", Pos{}, "workspace", "root_path")
@@ -231,26 +279,26 @@ func (s *state) rule_workspace_root_path() {
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), s.macroExists11(rt.Split(s.getWorkspaceRootPath(), rt.Some(`/`))))) {
 		s.report(diag.Warning, "no path segment names the current user; a substring match is accepted (Go)", Pos{}, "workspace", "root_path")
 	}
-	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.And(rt.IsSet(s.meField("short_name")), rt.Ne(s.meField("short_name"), rt.Some(``))))) {
+	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.And(rt.Bool(s.hasWorkspaceCurrentUserShortName()), rt.Ne(s.getWorkspaceCurrentUserShortName(), rt.Some(``))))) {
 		s.report(diag.Warning, "the user name is empty: the dev user-path check cannot run", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceRootPath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 336", Pos{}, "workspace", "root_path")
+		s.report(diag.Error, "spec line 339", Pos{}, "workspace", "root_path")
 	}
-	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceRootPath(), s.meField("user_name")), rt.Contains(s.getWorkspaceRootPath(), s.meField("short_name"))))) {
-		s.report(diag.Error, "spec line 337", Pos{}, "workspace", "root_path")
+	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) {
+		s.report(diag.Error, "spec line 340", Pos{}, "workspace", "root_path")
 	}
-	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Or2(rt.Matches(s.meField("user_name"), re1()), s.macroAll12(s.keysResourcesJobs())))) {
+	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Or2(rt.Matches(s.getWorkspaceCurrentUserUserName(), re1()), s.macroAll12(s.keysResourcesJobs())))) {
 		s.report(diag.Error, "production: must set root_path on the target", Pos{}, "workspace", "root_path")
 	}
-	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Not(rt.Or2(rt.Matches(s.meField("user_name"), re1()), s.macroAll13(s.keysResourcesJobs()))))) {
+	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Not(rt.Or2(rt.Matches(s.getWorkspaceCurrentUserUserName(), re1()), s.macroAll13(s.keysResourcesJobs()))))) {
 		s.report(diag.Warning, "production: should set root_path (run_as or SP)", Pos{}, "workspace", "root_path")
 	}
 }
 
 func (s *state) rule_workspace_file_path() {
 	if !s.getWorkspaceFilePath().Ok {
-		s.setWorkspaceFilePath(rt.Cond(rt.Truthy(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`immutable`))), rt.Concat(rt.Some(`${resources.internal_immutable_snapshots.immutable.full_path}`), rt.Some(`/files`)), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`files`)), re2(), `/`), re3(), `$1`)))
+		s.setWorkspaceFilePath(rt.Cond(rt.Truthy(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`immutable`))), rt.Concat(rt.Some(`${resources.internal_immutable_snapshots.immutable.full_path}`), rt.Some(`/files`)), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`files`)), re4(), `/`), re5(), `$1`)))
 		s.resolveWorkspaceFilePath()
 	}
 	s.setWorkspaceFilePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceFilePath()))), rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`${`)))), s.getWorkspaceFilePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceFilePath())))
@@ -259,16 +307,16 @@ func (s *state) rule_workspace_file_path() {
 		s.report(diag.Warning, "ignored", Pos{}, "workspace", "file_path")
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasWorkspaceFilePath()), rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`immutable`))))) {
-		s.report(diag.Error, "spec line 345", Pos{}, "workspace", "file_path")
+		s.report(diag.Error, "spec line 348", Pos{}, "workspace", "file_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceFilePath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 346", Pos{}, "workspace", "file_path")
+		s.report(diag.Error, "spec line 349", Pos{}, "workspace", "file_path")
 	}
 }
 
 func (s *state) rule_workspace_artifact_path() {
 	if !s.getWorkspaceArtifactPath().Ok {
-		s.setWorkspaceArtifactPath(rt.Cond(rt.Truthy(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`immutable`))), rt.Concat(rt.Some(`${resources.internal_immutable_snapshots.immutable.full_path}`), rt.Some(`/artifacts`)), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`artifacts`)), re2(), `/`), re3(), `$1`)))
+		s.setWorkspaceArtifactPath(rt.Cond(rt.Truthy(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`immutable`))), rt.Concat(rt.Some(`${resources.internal_immutable_snapshots.immutable.full_path}`), rt.Some(`/artifacts`)), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`artifacts`)), re4(), `/`), re5(), `$1`)))
 		s.resolveWorkspaceArtifactPath()
 	}
 	s.setWorkspaceArtifactPath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceArtifactPath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceArtifactPath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceArtifactPath()))), rt.StartsWith(s.getWorkspaceArtifactPath(), rt.Some(`${`)))), s.getWorkspaceArtifactPath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceArtifactPath())))
@@ -277,31 +325,31 @@ func (s *state) rule_workspace_artifact_path() {
 
 func (s *state) rule_workspace_resource_path() {
 	if !s.getWorkspaceResourcePath().Ok {
-		s.setWorkspaceResourcePath(rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`resources`)), re2(), `/`), re3(), `$1`))
+		s.setWorkspaceResourcePath(rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`resources`)), re4(), `/`), re5(), `$1`))
 		s.resolveWorkspaceResourcePath()
 	}
 	s.setWorkspaceResourcePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceResourcePath()))), rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`${`)))), s.getWorkspaceResourcePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceResourcePath())))
 	s.resolveWorkspaceResourcePath()
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceResourcePath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 355", Pos{}, "workspace", "resource_path")
+		s.report(diag.Error, "spec line 358", Pos{}, "workspace", "resource_path")
 	}
-	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceResourcePath(), s.meField("user_name")), rt.Contains(s.getWorkspaceResourcePath(), s.meField("short_name"))))) {
-		s.report(diag.Error, "spec line 356", Pos{}, "workspace", "resource_path")
+	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName())))) {
+		s.report(diag.Error, "spec line 359", Pos{}, "workspace", "resource_path")
 	}
 }
 
 func (s *state) rule_workspace_state_path() {
 	if !s.getWorkspaceStatePath().Ok {
-		s.setWorkspaceStatePath(rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`state`)), re2(), `/`), re3(), `$1`))
+		s.setWorkspaceStatePath(rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`state`)), re4(), `/`), re5(), `$1`))
 		s.resolveWorkspaceStatePath()
 	}
 	s.setWorkspaceStatePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceStatePath()))), rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`${`)))), s.getWorkspaceStatePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceStatePath())))
 	s.resolveWorkspaceStatePath()
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceStatePath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 360", Pos{}, "workspace", "state_path")
+		s.report(diag.Error, "spec line 363", Pos{}, "workspace", "state_path")
 	}
-	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceStatePath(), s.meField("user_name")), rt.Contains(s.getWorkspaceStatePath(), s.meField("short_name"))))) {
-		s.report(diag.Error, "spec line 361", Pos{}, "workspace", "state_path")
+	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserShortName())))) {
+		s.report(diag.Error, "spec line 364", Pos{}, "workspace", "state_path")
 	}
 }
 
@@ -315,16 +363,16 @@ func (s *state) rule_variables_x_value(k0 rt.Opt[string]) {
 func (s *state) rule_presets_name_prefix() {
 	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
 		if !s.getPresetsNamePrefix().Ok {
-			s.setPresetsNamePrefix(rt.Concat(rt.Concat(rt.Some(`[dev `), s.meField("short_name")), rt.Some(`] `)))
+			s.setPresetsNamePrefix(rt.Concat(rt.Concat(rt.Some(`[dev `), s.getWorkspaceCurrentUserShortName()), rt.Some(`] `)))
 			s.resolvePresetsNamePrefix()
 		}
 	}
 	if rt.Truthy(rt.And(rt.Eq(s.getBundleMode(), rt.Some(`development`)), rt.Eq(s.getPresetsNamePrefix(), rt.Some(``)))) {
-		s.setPresetsNamePrefix(rt.Concat(rt.Concat(rt.Some(`[dev `), s.meField("short_name")), rt.Some(`] `)))
+		s.setPresetsNamePrefix(rt.Concat(rt.Concat(rt.Some(`[dev `), s.getWorkspaceCurrentUserShortName()), rt.Some(`] `)))
 		s.resolvePresetsNamePrefix()
 	}
-	if !rt.Truthy(rt.Or2(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Eq(s.getPresetsNamePrefix(), rt.Some(``))), rt.Or2(rt.Or2(rt.Contains(s.getPresetsNamePrefix(), s.meField("user_name")), rt.Contains(s.getPresetsNamePrefix(), s.meField("short_name"))), rt.And(rt.And(rt.IsSet(s.meField("domain_friendly_name")), rt.Ne(s.meField("domain_friendly_name"), rt.Some(``))), rt.Contains(s.getPresetsNamePrefix(), s.meField("domain_friendly_name")))))) {
-		s.report(diag.Error, "spec line 387", Pos{}, "presets", "name_prefix")
+	if !rt.Truthy(rt.Or2(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Eq(s.getPresetsNamePrefix(), rt.Some(``))), rt.Or2(rt.Or2(rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserShortName())), rt.And(rt.And(rt.Bool(s.hasWorkspaceCurrentUserDomainFriendlyName()), rt.Ne(s.getWorkspaceCurrentUserDomainFriendlyName(), rt.Some(``))), rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserDomainFriendlyName()))))) {
+		s.report(diag.Error, "spec line 390", Pos{}, "presets", "name_prefix")
 	}
 }
 
@@ -351,13 +399,13 @@ func (s *state) rule_presets_trigger_pause_status() {
 		s.resolvePresetsTriggerPauseStatus()
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getBundleMode(), rt.Some(`development`)), rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`))))) {
-		s.report(diag.Error, "spec line 396", Pos{}, "presets", "trigger_pause_status")
+		s.report(diag.Error, "spec line 399", Pos{}, "presets", "trigger_pause_status")
 	}
 }
 
 func (s *state) rule_resources_jobs_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("jobs"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesJobsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesJobsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re4(), ``), rt.Some(` `))), re5(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re4(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesJobsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesJobsName(k0))))))
+		s.setResourcesJobsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesJobsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesJobsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesJobsName(k0))))))
 		s.resolveResourcesJobsName(k0)
 	}
 	if !s.getResourcesJobsName(k0).Ok {
@@ -1179,6 +1227,368 @@ func (s *state) resolveBundleEnvironment() {
 	}
 }
 
+func (s *state) setBundleGitBranch(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	if m0.BundleMeta == nil {
+		m0.BundleMeta = &BundleMeta{}
+	}
+	m2 := m0.BundleMeta
+	c3 := &c1.Git
+	if m2.GitMeta == nil {
+		m2.GitMeta = &GitMeta{}
+	}
+	m4 := m2.GitMeta
+	if v.Ok {
+		c3.Branch = string(v.V)
+		m4.F[fGit_Branch] = FieldMeta{Pos: m4.F[fGit_Branch].Pos, Pres: Set}
+	} else {
+		c3.Branch = ""
+		m4.F[fGit_Branch].Pres = Absent
+	}
+}
+
+func (s *state) getBundleGitBranch() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fGit_Branch].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.Branch))
+}
+
+func (s *state) resolveBundleGitBranch() {
+	v := s.getBundleGitBranch()
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setBundleGitBranch(r)
+	}
+}
+
+func (s *state) setBundleGitCommit(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	if m0.BundleMeta == nil {
+		m0.BundleMeta = &BundleMeta{}
+	}
+	m2 := m0.BundleMeta
+	c3 := &c1.Git
+	if m2.GitMeta == nil {
+		m2.GitMeta = &GitMeta{}
+	}
+	m4 := m2.GitMeta
+	if v.Ok {
+		c3.Commit = string(v.V)
+		m4.F[fGit_Commit] = FieldMeta{Pos: m4.F[fGit_Commit].Pos, Pres: Set}
+	} else {
+		c3.Commit = ""
+		m4.F[fGit_Commit].Pres = Absent
+	}
+}
+
+func (s *state) getBundleGitCommit() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fGit_Commit].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.Commit))
+}
+
+func (s *state) resolveBundleGitCommit() {
+	v := s.getBundleGitCommit()
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setBundleGitCommit(r)
+	}
+}
+
+func (s *state) setBundleGitOriginUrl(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	if m0.BundleMeta == nil {
+		m0.BundleMeta = &BundleMeta{}
+	}
+	m2 := m0.BundleMeta
+	c3 := &c1.Git
+	if m2.GitMeta == nil {
+		m2.GitMeta = &GitMeta{}
+	}
+	m4 := m2.GitMeta
+	if v.Ok {
+		c3.OriginURL = string(v.V)
+		m4.F[fGit_OriginUrl] = FieldMeta{Pos: m4.F[fGit_OriginUrl].Pos, Pres: Set}
+	} else {
+		c3.OriginURL = ""
+		m4.F[fGit_OriginUrl].Pres = Absent
+	}
+}
+
+func (s *state) getBundleGitOriginUrl() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fGit_OriginUrl].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.OriginURL))
+}
+
+func (s *state) resolveBundleGitOriginUrl() {
+	v := s.getBundleGitOriginUrl()
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setBundleGitOriginUrl(r)
+	}
+}
+
+func (s *state) setBundleGitActualBranch(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	if m0.BundleMeta == nil {
+		m0.BundleMeta = &BundleMeta{}
+	}
+	m2 := m0.BundleMeta
+	c3 := &c1.Git
+	if m2.GitMeta == nil {
+		m2.GitMeta = &GitMeta{}
+	}
+	m4 := m2.GitMeta
+	if v.Ok {
+		c3.ActualBranch = string(v.V)
+		m4.F[fGit_ActualBranch] = FieldMeta{Pos: m4.F[fGit_ActualBranch].Pos, Pres: Set}
+	} else {
+		c3.ActualBranch = ""
+		m4.F[fGit_ActualBranch].Pres = Absent
+	}
+}
+
+func (s *state) getBundleGitActualBranch() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fGit_ActualBranch].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.ActualBranch))
+}
+
+func (s *state) resolveBundleGitActualBranch() {
+	v := s.getBundleGitActualBranch()
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setBundleGitActualBranch(r)
+	}
+}
+
+func (s *state) setBundleGitBundleRootPath(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	if m0.BundleMeta == nil {
+		m0.BundleMeta = &BundleMeta{}
+	}
+	m2 := m0.BundleMeta
+	c3 := &c1.Git
+	if m2.GitMeta == nil {
+		m2.GitMeta = &GitMeta{}
+	}
+	m4 := m2.GitMeta
+	if v.Ok {
+		c3.BundleRootPath = string(v.V)
+		m4.F[fGit_BundleRootPath] = FieldMeta{Pos: m4.F[fGit_BundleRootPath].Pos, Pres: Set}
+	} else {
+		c3.BundleRootPath = ""
+		m4.F[fGit_BundleRootPath].Pres = Absent
+	}
+}
+
+func (s *state) getBundleGitBundleRootPath() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fGit_BundleRootPath].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.BundleRootPath))
+}
+
+func (s *state) resolveBundleGitBundleRootPath() {
+	v := s.getBundleGitBundleRootPath()
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setBundleGitBundleRootPath(r)
+	}
+}
+
+func (s *state) setWorkspaceCurrentUserShortName(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	if m0.WorkspaceMeta == nil {
+		m0.WorkspaceMeta = &WorkspaceMeta{}
+	}
+	m2 := m0.WorkspaceMeta
+	if c1.CurrentUser == nil {
+		return
+	}
+	c3 := c1.CurrentUser
+	if m2.CurrentUserMeta == nil {
+		m2.CurrentUserMeta = &UserMeta{}
+	}
+	m4 := m2.CurrentUserMeta
+	if v.Ok {
+		c3.ShortName = string(v.V)
+		m4.F[fUser_ShortName] = FieldMeta{Pos: m4.F[fUser_ShortName].Pos, Pres: Set}
+	} else {
+		c3.ShortName = ""
+		m4.F[fUser_ShortName].Pres = Absent
+	}
+}
+
+func (s *state) getWorkspaceCurrentUserShortName() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fUser_ShortName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.ShortName))
+}
+
+func (s *state) resolveWorkspaceCurrentUserShortName() {
+	v := s.getWorkspaceCurrentUserShortName()
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setWorkspaceCurrentUserShortName(r)
+	}
+}
+
+func (s *state) setWorkspaceCurrentUserDomainFriendlyName(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	if m0.WorkspaceMeta == nil {
+		m0.WorkspaceMeta = &WorkspaceMeta{}
+	}
+	m2 := m0.WorkspaceMeta
+	if c1.CurrentUser == nil {
+		return
+	}
+	c3 := c1.CurrentUser
+	if m2.CurrentUserMeta == nil {
+		m2.CurrentUserMeta = &UserMeta{}
+	}
+	m4 := m2.CurrentUserMeta
+	if v.Ok {
+		c3.DomainFriendlyName = string(v.V)
+		m4.F[fUser_DomainFriendlyName] = FieldMeta{Pos: m4.F[fUser_DomainFriendlyName].Pos, Pres: Set}
+	} else {
+		c3.DomainFriendlyName = ""
+		m4.F[fUser_DomainFriendlyName].Pres = Absent
+	}
+}
+
+func (s *state) getWorkspaceCurrentUserDomainFriendlyName() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fUser_DomainFriendlyName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.DomainFriendlyName))
+}
+
+func (s *state) resolveWorkspaceCurrentUserDomainFriendlyName() {
+	v := s.getWorkspaceCurrentUserDomainFriendlyName()
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setWorkspaceCurrentUserDomainFriendlyName(r)
+	}
+}
+
 func (s *state) getExperimentalImmutableFolder() rt.Opt[bool] {
 	c0, m0 := s.cfg, s.root
 	if c0.Experimental == nil {
@@ -1294,16 +1704,59 @@ func (s *state) resolveWorkspaceRootPath() {
 	}
 }
 
+func (s *state) getWorkspaceCurrentUserUserName() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fUser_UserName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.User.UserName))
+}
+
 func (s *state) macroExists11(xs rt.Opt[[]string]) rt.Opt[bool] {
 	if !xs.Ok {
 		return rt.Opt[bool]{}
 	}
 	for _, kv := range xs.V {
-		if rt.Truthy(rt.Or2(rt.Eq(rt.Some(kv), s.meField("user_name")), rt.Eq(rt.Some(kv), s.meField("short_name")))) {
+		if rt.Truthy(rt.Or2(rt.Eq(rt.Some(kv), s.getWorkspaceCurrentUserUserName()), rt.Eq(rt.Some(kv), s.getWorkspaceCurrentUserShortName()))) {
 			return rt.Bool(true)
 		}
 	}
 	return rt.Bool(false)
+}
+
+func (s *state) hasWorkspaceCurrentUserShortName() bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return false
+	}
+	if c1.CurrentUser == nil {
+		return false
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return false
+	}
+	if m4.F[fUser_ShortName].Pres != Set {
+		return false
+	}
+	_ = c3
+	return true
 }
 
 func (s *state) hasTargetsWorkspaceRootPath(k0 rt.Opt[string]) bool {
@@ -1687,6 +2140,28 @@ func (s *state) resolvePresetsNamePrefix() {
 	if r.V != v.V {
 		s.setPresetsNamePrefix(r)
 	}
+}
+
+func (s *state) hasWorkspaceCurrentUserDomainFriendlyName() bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return false
+	}
+	if c1.CurrentUser == nil {
+		return false
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return false
+	}
+	if m4.F[fUser_DomainFriendlyName].Pres != Set {
+		return false
+	}
+	_ = c3
+	return true
 }
 
 func (s *state) setPresetsJobsMaxConcurrentRuns(v rt.Opt[int64]) {
@@ -2620,10 +3095,12 @@ var re1 = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`^(\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}|(urn:uuid:)?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$`)
 })
 
-var re2 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`/+`) })
+var re2 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[^\p{L}\p{Nd}]+`) })
 
-var re3 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`(.)/$`) })
+var re3 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[^a-zA-Z0-9]`) })
 
-var re4 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\x5b`) })
+var re4 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`/+`) })
 
-var re5 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[^\p{L}\p{Nd}]+`) })
+var re5 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`(.)/$`) })
+
+var re6 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\x5b`) })

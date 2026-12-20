@@ -15,6 +15,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
+
+	"golang.org/x/text/runes"
+	"golang.org/x/text/transform"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Opt is a value that may be absent.
@@ -178,6 +183,19 @@ func Lower(s Opt[string]) Opt[string] {
 		return s
 	}
 	return Some(strings.ToLower(s.V))
+}
+
+// StripMarks is strip_marks(s): the string decomposed, its combining marks removed, and recomposed
+// (libs/textutil NormalizeMarks, which the old pipeline applies to user names).
+func StripMarks(s Opt[string]) Opt[string] {
+	if !s.Ok {
+		return s
+	}
+	out, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s.V)
+	if err != nil {
+		return Opt[string]{}
+	}
+	return Some(out)
 }
 
 // Split is split(s, sep).

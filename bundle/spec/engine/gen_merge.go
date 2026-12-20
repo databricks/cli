@@ -4375,15 +4375,69 @@ func mergeUser(dst *config.User, dm *UserMeta, src *config.User, sm *UserMeta) {
 		dst.DomainFriendlyName = src.DomainFriendlyName
 		dm.F[fUser_DomainFriendlyName] = sm.F[fUser_DomainFriendlyName]
 	}
-	if sm.UserMeta != nil {
-		if dm.UserMeta == nil {
-			dm.UserMeta = &iam_UserMeta{}
+	if sm.F[fUser_Active].Pres == Set {
+		dst.User.Active = src.User.Active
+		dm.F[fUser_Active] = sm.F[fUser_Active]
+	}
+	if sm.F[fUser_DisplayName].Pres == Set {
+		dst.User.DisplayName = src.User.DisplayName
+		dm.F[fUser_DisplayName] = sm.F[fUser_DisplayName]
+	}
+	if sm.F[fUser_Emails].Pres == Set {
+		dst.User.Emails = append(dst.User.Emails, src.User.Emails...)
+		dm.EmailsMeta = append(dm.EmailsMeta, sm.EmailsMeta...)
+		if dm.F[fUser_Emails].Pres == Absent {
+			dm.F[fUser_Emails] = sm.F[fUser_Emails]
 		}
-		if dst.User == nil {
-			dst.User = new(iam.User)
+	}
+	if sm.F[fUser_Entitlements].Pres == Set {
+		dst.User.Entitlements = append(dst.User.Entitlements, src.User.Entitlements...)
+		dm.EntitlementsMeta = append(dm.EntitlementsMeta, sm.EntitlementsMeta...)
+		if dm.F[fUser_Entitlements].Pres == Absent {
+			dm.F[fUser_Entitlements] = sm.F[fUser_Entitlements]
 		}
-		mergeiam_User(dst.User, dm.UserMeta, src.User, sm.UserMeta)
-		dm.F[fUser_User] = sm.F[fUser_User]
+	}
+	if sm.F[fUser_ExternalId].Pres == Set {
+		dst.User.ExternalId = src.User.ExternalId
+		dm.F[fUser_ExternalId] = sm.F[fUser_ExternalId]
+	}
+	if sm.F[fUser_Groups].Pres == Set {
+		dst.User.Groups = append(dst.User.Groups, src.User.Groups...)
+		dm.GroupsMeta = append(dm.GroupsMeta, sm.GroupsMeta...)
+		if dm.F[fUser_Groups].Pres == Absent {
+			dm.F[fUser_Groups] = sm.F[fUser_Groups]
+		}
+	}
+	if sm.F[fUser_Id].Pres == Set {
+		dst.User.Id = src.User.Id
+		dm.F[fUser_Id] = sm.F[fUser_Id]
+	}
+	if sm.NameMeta != nil {
+		if dm.NameMeta == nil {
+			dm.NameMeta = &NameMeta{}
+		}
+		if dst.User.Name == nil {
+			dst.User.Name = new(iam.Name)
+		}
+		mergeName(dst.User.Name, dm.NameMeta, src.User.Name, sm.NameMeta)
+		dm.F[fUser_Name] = sm.F[fUser_Name]
+	}
+	if sm.F[fUser_Roles].Pres == Set {
+		dst.User.Roles = append(dst.User.Roles, src.User.Roles...)
+		dm.RolesMeta = append(dm.RolesMeta, sm.RolesMeta...)
+		if dm.F[fUser_Roles].Pres == Absent {
+			dm.F[fUser_Roles] = sm.F[fUser_Roles]
+		}
+	}
+	if sm.F[fUser_Schemas].Pres == Set {
+		dst.User.Schemas = append(dst.User.Schemas, src.User.Schemas...)
+		if dm.F[fUser_Schemas].Pres == Absent {
+			dm.F[fUser_Schemas] = sm.F[fUser_Schemas]
+		}
+	}
+	if sm.F[fUser_UserName].Pres == Set {
+		dst.User.UserName = src.User.UserName
+		dm.F[fUser_UserName] = sm.F[fUser_UserName]
 	}
 }
 
@@ -5669,73 +5723,6 @@ func mergeName(dst *iam.Name, dm *NameMeta, src *iam.Name, sm *NameMeta) {
 	if sm.F[fName_GivenName].Pres == Set {
 		dst.GivenName = src.GivenName
 		dm.F[fName_GivenName] = sm.F[fName_GivenName]
-	}
-}
-
-func mergeiam_User(dst *iam.User, dm *iam_UserMeta, src *iam.User, sm *iam_UserMeta) {
-	if sm.F[fiam_User_Active].Pres == Set {
-		dst.Active = src.Active
-		dm.F[fiam_User_Active] = sm.F[fiam_User_Active]
-	}
-	if sm.F[fiam_User_DisplayName].Pres == Set {
-		dst.DisplayName = src.DisplayName
-		dm.F[fiam_User_DisplayName] = sm.F[fiam_User_DisplayName]
-	}
-	if sm.F[fiam_User_Emails].Pres == Set {
-		dst.Emails = append(dst.Emails, src.Emails...)
-		dm.EmailsMeta = append(dm.EmailsMeta, sm.EmailsMeta...)
-		if dm.F[fiam_User_Emails].Pres == Absent {
-			dm.F[fiam_User_Emails] = sm.F[fiam_User_Emails]
-		}
-	}
-	if sm.F[fiam_User_Entitlements].Pres == Set {
-		dst.Entitlements = append(dst.Entitlements, src.Entitlements...)
-		dm.EntitlementsMeta = append(dm.EntitlementsMeta, sm.EntitlementsMeta...)
-		if dm.F[fiam_User_Entitlements].Pres == Absent {
-			dm.F[fiam_User_Entitlements] = sm.F[fiam_User_Entitlements]
-		}
-	}
-	if sm.F[fiam_User_ExternalId].Pres == Set {
-		dst.ExternalId = src.ExternalId
-		dm.F[fiam_User_ExternalId] = sm.F[fiam_User_ExternalId]
-	}
-	if sm.F[fiam_User_Groups].Pres == Set {
-		dst.Groups = append(dst.Groups, src.Groups...)
-		dm.GroupsMeta = append(dm.GroupsMeta, sm.GroupsMeta...)
-		if dm.F[fiam_User_Groups].Pres == Absent {
-			dm.F[fiam_User_Groups] = sm.F[fiam_User_Groups]
-		}
-	}
-	if sm.F[fiam_User_Id].Pres == Set {
-		dst.Id = src.Id
-		dm.F[fiam_User_Id] = sm.F[fiam_User_Id]
-	}
-	if sm.NameMeta != nil {
-		if dm.NameMeta == nil {
-			dm.NameMeta = &NameMeta{}
-		}
-		if dst.Name == nil {
-			dst.Name = new(iam.Name)
-		}
-		mergeName(dst.Name, dm.NameMeta, src.Name, sm.NameMeta)
-		dm.F[fiam_User_Name] = sm.F[fiam_User_Name]
-	}
-	if sm.F[fiam_User_Roles].Pres == Set {
-		dst.Roles = append(dst.Roles, src.Roles...)
-		dm.RolesMeta = append(dm.RolesMeta, sm.RolesMeta...)
-		if dm.F[fiam_User_Roles].Pres == Absent {
-			dm.F[fiam_User_Roles] = sm.F[fiam_User_Roles]
-		}
-	}
-	if sm.F[fiam_User_Schemas].Pres == Set {
-		dst.Schemas = append(dst.Schemas, src.Schemas...)
-		if dm.F[fiam_User_Schemas].Pres == Absent {
-			dm.F[fiam_User_Schemas] = sm.F[fiam_User_Schemas]
-		}
-	}
-	if sm.F[fiam_User_UserName].Pres == Set {
-		dst.UserName = src.UserName
-		dm.F[fiam_User_UserName] = sm.F[fiam_User_UserName]
 	}
 }
 

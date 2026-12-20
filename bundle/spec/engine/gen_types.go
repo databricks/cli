@@ -1679,15 +1679,29 @@ const (
 )
 
 type UserMeta struct {
-	Self     FieldMeta
-	F        [3]FieldMeta
-	UserMeta *iam_UserMeta // User
+	Self             FieldMeta
+	F                [13]FieldMeta
+	EmailsMeta       []ComplexValueMeta // emails
+	EntitlementsMeta []ComplexValueMeta // entitlements
+	GroupsMeta       []ComplexValueMeta // groups
+	NameMeta         *NameMeta          // name
+	RolesMeta        []ComplexValueMeta // roles
 }
 
 const (
 	fUser_ShortName = iota
 	fUser_DomainFriendlyName
-	fUser_User
+	fUser_Active
+	fUser_DisplayName
+	fUser_Emails
+	fUser_Entitlements
+	fUser_ExternalId
+	fUser_Groups
+	fUser_Id
+	fUser_Name
+	fUser_Roles
+	fUser_Schemas
+	fUser_UserName
 )
 
 type WorkspaceMeta struct {
@@ -2355,30 +2369,6 @@ type NameMeta struct {
 const (
 	fName_FamilyName = iota
 	fName_GivenName
-)
-
-type iam_UserMeta struct {
-	Self             FieldMeta
-	F                [11]FieldMeta
-	EmailsMeta       []ComplexValueMeta // emails
-	EntitlementsMeta []ComplexValueMeta // entitlements
-	GroupsMeta       []ComplexValueMeta // groups
-	NameMeta         *NameMeta          // name
-	RolesMeta        []ComplexValueMeta // roles
-}
-
-const (
-	fiam_User_Active = iota
-	fiam_User_DisplayName
-	fiam_User_Emails
-	fiam_User_Entitlements
-	fiam_User_ExternalId
-	fiam_User_Groups
-	fiam_User_Id
-	fiam_User_Name
-	fiam_User_Roles
-	fiam_User_Schemas
-	fiam_User_UserName
 )
 
 type AiClassifyFunctionMeta struct {

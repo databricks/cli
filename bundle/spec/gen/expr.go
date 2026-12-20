@@ -161,8 +161,8 @@ func (c *compiler) name(n string, sc *scope) (val, error) {
 		// that me.<field> reads the engine's value.
 		root := c.schema.Units["config.Root"]
 		ws := fieldByJSON(root, "workspace")
-		cu := &Field{JSON: "current_user", Kind: KObj}
-		return val{path: &ppath{segs: []pseg{{field: ws, owner: root}, {field: cu, owner: ws.Unit}}}}, nil
+		cu := fieldByJSON(ws.Unit, "current_user")
+		return val{path: &ppath{segs: []pseg{{field: ws, owner: root}, {field: cu, owner: ws.Unit}}, unit: cu.Unit}}, nil
 	}
 	if h, ok := handBuiltins[n]; ok {
 		if h.ty == "bool" {
@@ -177,8 +177,9 @@ func (c *compiler) name(n string, sc *scope) (val, error) {
 		}
 		return c.eval(body, sc)
 	}
-	if n == "user" {
-		return val{}, errors.New("user is only an input of the managed current user rule")
+	if n == "user" || n == "git" {
+		// effects (spec §6): the engine's input values, read through the effect accessors
+		return val{effect: n}, nil
 	}
 	root := c.schema.Units["config.Root"]
 	return c.selectFieldUnit(root, n, sc)
@@ -191,11 +192,6 @@ func (c *compiler) selectFieldUnit(u *Unit, name string, sc *scope) (val, error)
 		return val{}, fmt.Errorf("%s has no field %q in the slice", u.Name, name)
 	}
 	return val{path: &ppath{segs: []pseg{{field: f, owner: u}}, unit: f.Unit, leaf: leafOf(f)}, ty: fieldTy(f)}, nil
-}
-
-// isCurrentUser is the path of workspace.current_user, which the engine sets from its input.
-func isCurrentUser(p *ppath) bool {
-	return len(p.segs) == 2 && p.segs[0].field != nil && p.segs[0].field.JSON == "workspace" && p.segs[1].field != nil && p.segs[1].field.JSON == "current_user"
 }
 
 // leafOf is the field when it is a scalar. An object, a map or a list is a path, not a leaf.
@@ -218,23 +214,27 @@ func fieldByJSON(u *Unit, name string) *Field {
 	return nil
 }
 
+// currentUserKeys are the spec's names for the fields of the current user that the SCIM user carries
+// in camel case (iam.User); the spec writes them as the bundle YAML does, in snake case.
+var currentUserKeys = map[string]string{"user_name": "userName", "display_name": "displayName"}
+
 // selectField is base.name for a path or a value that is a path.
 func (c *compiler) selectField(base val, name string) (val, error) {
 	if base.null {
 		return val{null: true}, nil
 	}
+	if base.effect != "" {
+		return val{opt: fmt.Sprintf("s.%sField(%q)", base.effect, name), ty: "string"}, nil
+	}
 	if base.path == nil {
 		return val{}, fmt.Errorf("field %s of a scalar", name)
 	}
 	p := base.path
-	if p.unit == nil && isCurrentUser(p) {
-		if name != "user_name" && name != "display_name" && name != "short_name" && name != "domain_friendly_name" {
-			return val{}, fmt.Errorf("current user field %s is not in the slice", name)
-		}
-		return val{opt: fmt.Sprintf("s.meField(%q)", name), ty: "string"}, nil
-	}
 	if p.unit == nil {
 		return val{}, fmt.Errorf("field %s of a leaf path", name)
+	}
+	if key, ok := currentUserKeys[name]; ok && p.unit.Name == "config.User" {
+		name = key
 	}
 	f := fieldByJSON(p.unit, name)
 	if f == nil {
@@ -579,7 +579,7 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		return val{opt: fmt.Sprintf("s.flag(%s)", goLiteral(lit.Text[1:len(lit.Text)-1])), ty: "string"}, nil
 	case "under", "starts_with", "ends_with", "contains", "rel", "trim", "split", "stat", "read", "lit":
 		return c.stringBuiltin(x.Name, args)
-	case "abs", "dir", "base", "lower", "is_abs":
+	case "abs", "dir", "base", "lower", "is_abs", "strip_marks":
 		return c.stringBuiltin(x.Name, args)
 	case "matches", "replace":
 		return c.regexBuiltin(x.Name, x.Args, args, sc)
@@ -664,6 +664,8 @@ func (c *compiler) stringBuiltin(name string, args []val) (val, error) {
 		return val{opt: fmt.Sprintf("rt.Base(%s)", s[0]), ty: "string"}, nil
 	case "lower":
 		return val{opt: fmt.Sprintf("rt.Lower(%s)", s[0]), ty: "string"}, nil
+	case "strip_marks":
+		return val{opt: fmt.Sprintf("rt.StripMarks(%s)", s[0]), ty: "string"}, nil
 	case "trim":
 		return val{opt: fmt.Sprintf("rt.Trim(%s, %s)", s[0], s[1]), ty: "string"}, nil
 	case "split":

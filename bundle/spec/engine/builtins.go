@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/rt"
 )
 
@@ -34,7 +34,7 @@ func (s *state) overridesFile() rt.Opt[any] {
 	if target == "" {
 		return rt.Opt[any]{}
 	}
-	b, err := os.ReadFile(filepath.Join(s.in.BundleRoot, ".databricks", "bundle", target, "variable-overrides.json"))
+	b, err := os.ReadFile(filepath.Join(s.dir, ".databricks", "bundle", target, "variable-overrides.json"))
 	if err != nil {
 		return rt.Opt[any]{}
 	}
@@ -53,35 +53,9 @@ func (s *state) inWorkspace() rt.Opt[bool] {
 	return rt.Bool(false)
 }
 
-// meField reads a field of the current user: user_name and display_name from the input, and the
-// short name and the domain name derived from them (spec short_name and domain_name, ASCII only).
-func (s *state) meField(name string) rt.Opt[string] {
-	if s.in.User == nil || s.in.User.User == nil {
-		return rt.Opt[string]{}
-	}
-	switch name {
-	case "user_name":
-		return rt.Some(s.in.User.UserName)
-	case "display_name":
-		return rt.Some(s.in.User.DisplayName)
-	case "short_name":
-		return rt.Some(shortName(s.in.User.UserName))
-	case "domain_friendly_name":
-		return rt.Some(strings.ToLower(nonAlnum.ReplaceAllString(shortName(s.in.User.UserName), "-")))
-	}
-	return rt.Opt[string]{}
-}
-
-var (
-	nonAlnum       = regexp.MustCompile(`[^a-zA-Z0-9]`)
-	nonAlnumOrSign = regexp.MustCompile(`[^a-zA-Z0-9]+`)
-)
-
-// shortName is short_name(u): the user name before its "@", snake cased.
-func shortName(user string) string {
-	name, _, _ := strings.Cut(user, "@")
-	name = strings.ToLower(nonAlnumOrSign.ReplaceAllString(name, "_"))
-	return strings.Trim(name, "_")
+// bundleRoot is bundle_root: the folder that holds the root bundle file, as the caller gave it.
+func (s *state) bundleRoot() rt.Opt[string] {
+	return rt.Some(s.dir)
 }
 
 // keyText is a map key of a path, for a diagnostic.
@@ -89,10 +63,24 @@ func keyText(k rt.Opt[string]) string {
 	return k.V
 }
 
-// setCurrentUser writes the current user into the tree, as the workspace.current_user rule does.
+// setCurrentUser writes the effect user into the tree, as the old pipeline sets it before Initialize.
+// The fields the rules read are marked as written, so the accessors see them; the short names are
+// not copied: the rules of workspace.current_user derive them from the effect.
 func (s *state) setCurrentUser() {
 	if s.in.User == nil {
+		s.cfg.Workspace.CurrentUser = nil
 		return
 	}
-	s.cfg.Workspace.CurrentUser = s.in.User
+	s.cfg.Workspace.CurrentUser = &config.User{User: s.in.User}
+	if s.root.WorkspaceMeta == nil {
+		s.root.WorkspaceMeta = &WorkspaceMeta{}
+	}
+	um := &UserMeta{Self: FieldMeta{Pres: Set}}
+	if s.in.User.UserName != "" {
+		um.F[fUser_UserName].Pres = Set
+	}
+	if s.in.User.DisplayName != "" {
+		um.F[fUser_DisplayName].Pres = Set
+	}
+	s.root.WorkspaceMeta.CurrentUserMeta = um
 }

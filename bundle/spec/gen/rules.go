@@ -10,8 +10,8 @@ import (
 )
 
 // sliceNodes are the node patterns this skeleton compiles, after expansion (see expandHeader). A
-// header that names none of them is skipped and counted. workspace.current_user is not here: the
-// engine sets the current user from its input, and the rules read it through meField.
+// header that names none of them is skipped and counted. The engine copies the effect user into
+// workspace.current_user at init; the rules derive its short names from the effect.
 var sliceNodes = []string{
 	"targets",
 	"bundle.target",
@@ -19,7 +19,14 @@ var sliceNodes = []string{
 	"bundle.mode",
 	"bundle.cluster_id",
 	"bundle",
+	"bundle.git.branch",
+	"bundle.git.commit",
+	"bundle.git.origin_url",
+	"bundle.git.actual_branch",
+	"bundle.git.bundle_root_path",
 	"workspace",
+	"workspace.current_user.short_name",
+	"workspace.current_user.domain_friendly_name",
 	"resources",
 	"sync",
 	"presets",
@@ -86,6 +93,9 @@ type val struct {
 	cond string
 	keys bool
 	null bool
+	// effect is the name of an effect value ("user", "git"): its fields are read through the
+	// engine's effect accessors, and it is never a path in the tree.
+	effect string
 }
 
 // ppath is a path from the root: field and key segments. leaf is the scalar field it ends at.

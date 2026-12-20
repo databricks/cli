@@ -8,8 +8,10 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/libs/dbr"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/require"
 )
@@ -71,7 +73,7 @@ func oldFull(b *testing.B, dir, target string) *bundle.Bundle {
 	bd, err := bundle.Load(ctx, dir)
 	require.NoError(b, err)
 	phases.LoadNamedTarget(ctx, bd, target)
-	bd.Config.Workspace.CurrentUser = testUser
+	bd.Config.Workspace.CurrentUser = &config.User{User: testUser, ShortName: iamutil.GetShortUserName(testUser), DomainFriendlyName: iamutil.GetShortUserDomainFriendlyName(testUser)}
 	phases.Initialize(ctx, bd)
 	logdiag.FlushCollected(ctx)
 	return bd
@@ -94,7 +96,7 @@ func benchNew(b *testing.B, dir string, full bool) {
 	b.ReportAllocs()
 	for b.Loop() {
 		if full {
-			Load(b.Context(), dir, "dev", nil, nil, testUser)
+			Load(b.Context(), dir, Inputs{Target: "dev", User: testUser})
 		} else {
 			_, _, _, err := loadFiles(dir)
 			require.NoError(b, err)

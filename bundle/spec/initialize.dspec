@@ -317,8 +317,11 @@ workspace.{host, profile, auth_type, metadata_service_url, client_id, google_ser
            azure_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment,
            azure_login_app_id, account_id, workspace_id}
   check     !has_ref(.@userconfig)                                                            W
-workspace.current_user : map
-  managed   user + {short_name: short_name(user), domain_friendly_name: domain_name(short_name(user))}
+# Go populate_current_user.go:40-43: the user itself is the effect value (copied at init); its short names are derived from it
+workspace.current_user.short_name : Str
+  managed   short_name(user)
+workspace.current_user.domain_friendly_name : Str
+  managed   domain_name(short_name(user))
 workspace.sync_mode : enum(in-place, overwrite, immutable)
   default   experimental.immutable_folder == true ? "immutable"
           : presets.source_linked_deployment == true ? "in-place"

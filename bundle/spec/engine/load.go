@@ -29,21 +29,21 @@ const (
 	StageInit
 )
 
-// Load loads the bundle at bundleRoot for target: it finds the root file, decodes it and its
+// Load loads the bundle at bundleRoot with the inputs in: it finds the root file, decodes it and its
 // includes, merges them in order, selects the target, and runs the rules of the slice. The returned
 // tree has its targets removed, as the loader leaves it. ctx is not used: the engine does no I/O
 // that a context would cancel.
-func Load(_ context.Context, bundleRoot, target string, vars []string, env map[string]string, currentUser *config.User) (*config.Root, *Meta, diag.Diagnostics) {
-	return LoadAt(bundleRoot, target, StageInit, vars, env, currentUser)
+func Load(_ context.Context, bundleRoot string, in Inputs) (*config.Root, *Meta, diag.Diagnostics) {
+	return LoadAt(bundleRoot, StageInit, in)
 }
 
 // LoadAt is Load stopped at stage. At StageLoad the targets are still in the tree.
-func LoadAt(bundleRoot, target string, stage Stage, vars []string, env map[string]string, currentUser *config.User) (*config.Root, *Meta, diag.Diagnostics) {
+func LoadAt(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, diag.Diagnostics) {
 	acc, meta, diags, err := loadFiles(bundleRoot)
 	if err != nil {
 		return nil, nil, diags.Extend(diag.Errorf("%s", err))
 	}
-	s := &state{cfg: acc, meta: meta, root: meta.Root, in: Inputs{Target: target, Vars: vars, Env: env, User: currentUser, BundleRoot: bundleRoot}}
+	s := &state{cfg: acc, meta: meta, root: meta.Root, in: in, dir: bundleRoot}
 	s.runLoadRules()
 	if stage != StageLoad && !s.failed() {
 		s.runSelectRules()

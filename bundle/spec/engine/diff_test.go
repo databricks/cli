@@ -169,7 +169,8 @@ func fakeWorkspace(t interface{ Cleanup(func()) }) string {
 	return srv.URL
 }
 
-var testUser = &config.User{User: &iam.User{UserName: "steve@example.com", DisplayName: "Steve"}}
+// testUser is the user the fake workspace serves, as both sides receive it.
+var testUser = &iam.User{UserName: "steve@example.com", DisplayName: "Steve", Id: "1"}
 
 // projectOld and projectNew build the projection of each pipeline's result.
 func projectOld(cfg *config.Root) projection {
@@ -214,11 +215,10 @@ func TestDifferential(t *testing.T) {
 			b, err := bundle.Load(ctx, dir)
 			require.NoError(t, err)
 			phases.LoadNamedTarget(ctx, b, c.target)
-			b.Config.Workspace.CurrentUser = testUser
 			phases.Initialize(ctx, b)
 			oldDiags := logdiag.FlushCollected(ctx)
 
-			newCfg, _, newDiags := Load(t.Context(), dir, c.target, nil, c.env, testUser)
+			newCfg, _, newDiags := Load(t.Context(), dir, Inputs{Target: c.target, Env: c.env, User: testUser})
 
 			oldProj, newProj := projectOld(&b.Config), projectNew(newCfg)
 			oj, _ := json.MarshalIndent(oldProj, "", " ")

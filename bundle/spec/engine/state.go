@@ -5,10 +5,12 @@ import (
 	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
-// Inputs are the values the rules read from outside the files: the command line, the
-// environment and the current user. The engine never calls an API for the user.
+// Inputs are the values the rules read from outside the files: the command line, the environment
+// and the effects of the spec (§6). The engine makes no call of its own; the caller gives both the
+// old pipeline and the engine the same values.
 type Inputs struct {
 	// Target is --target, or "" when not given.
 	Target string
@@ -16,10 +18,10 @@ type Inputs struct {
 	Vars []string
 	// Env is the process environment the engine reads (DATABRICKS_*, BUNDLE_VAR_*).
 	Env map[string]string
-	// User is the current user, with its user name and display name (the fields of config.User).
-	User *config.User
-	// BundleRoot is the folder that holds the root bundle file.
-	BundleRoot string
+	// User is the effect user: the current user as the workspace reports it. nil when unknown.
+	User *iam.User
+	// Git is the effect git: the repository of the bundle root. nil when the folder is not in one.
+	Git *GitInfo
 }
 
 // state is what the generated rules run on: the typed tree and its meta, the inputs and the
@@ -29,6 +31,7 @@ type state struct {
 	meta  *Meta
 	root  *RootMeta
 	in    Inputs
+	dir   string // the folder of the bundle root file
 	diags diag.Diagnostics
 }
 

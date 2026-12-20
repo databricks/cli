@@ -6700,15 +6700,145 @@ func (d *decoder) decodeUser(n *yaml.Node, dst *config.User, m *UserMeta) {
 				dst.DomainFriendlyName = string(x)
 			}
 			d.pop()
-		case "User":
+		case "active":
 			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fUser_User])
-			if mv, ok := d.object(v, &m.F[fUser_User]); ok {
-				c := new(iam.User)
-				cm := &iam_UserMeta{}
-				d.decodeiam_User(mv, c, cm)
-				dst.User = c
-				m.UserMeta = cm
+			d.duplicate(k, &m.F[fUser_Active])
+			if x, ok := d.boolean(v, &m.F[fUser_Active]); ok {
+				dst.User.Active = bool(x)
+			}
+			d.pop()
+		case "displayName":
+			d.pushKey(k.Value)
+			d.duplicate(k, &m.F[fUser_DisplayName])
+			if x, ok := d.str(v, &m.F[fUser_DisplayName]); ok {
+				dst.User.DisplayName = string(x)
+			}
+			d.pop()
+		case "emails":
+			d.pushKey(k.Value)
+			d.duplicate(k, &m.F[fUser_Emails])
+			if items, ok := d.sequence(v, &m.F[fUser_Emails]); ok {
+				out := make([]iam.ComplexValue, 0, len(items))
+				outm := make([]ComplexValueMeta, 0, len(items))
+				var scratch FieldMeta
+				for _, it := range items {
+					d.pushIndex(len(out))
+					if mv, ok := d.object(it, &scratch); ok {
+						em := ComplexValueMeta{}
+						var ev iam.ComplexValue
+						d.decodeComplexValue(mv, &ev, &em)
+						out = append(out, ev)
+						outm = append(outm, em)
+					}
+					d.pop()
+				}
+				dst.User.Emails = out
+				m.EmailsMeta = outm
+			}
+			d.pop()
+		case "entitlements":
+			d.pushKey(k.Value)
+			d.duplicate(k, &m.F[fUser_Entitlements])
+			if items, ok := d.sequence(v, &m.F[fUser_Entitlements]); ok {
+				out := make([]iam.ComplexValue, 0, len(items))
+				outm := make([]ComplexValueMeta, 0, len(items))
+				var scratch FieldMeta
+				for _, it := range items {
+					d.pushIndex(len(out))
+					if mv, ok := d.object(it, &scratch); ok {
+						em := ComplexValueMeta{}
+						var ev iam.ComplexValue
+						d.decodeComplexValue(mv, &ev, &em)
+						out = append(out, ev)
+						outm = append(outm, em)
+					}
+					d.pop()
+				}
+				dst.User.Entitlements = out
+				m.EntitlementsMeta = outm
+			}
+			d.pop()
+		case "externalId":
+			d.pushKey(k.Value)
+			d.duplicate(k, &m.F[fUser_ExternalId])
+			if x, ok := d.str(v, &m.F[fUser_ExternalId]); ok {
+				dst.User.ExternalId = string(x)
+			}
+			d.pop()
+		case "groups":
+			d.pushKey(k.Value)
+			d.duplicate(k, &m.F[fUser_Groups])
+			if items, ok := d.sequence(v, &m.F[fUser_Groups]); ok {
+				out := make([]iam.ComplexValue, 0, len(items))
+				outm := make([]ComplexValueMeta, 0, len(items))
+				var scratch FieldMeta
+				for _, it := range items {
+					d.pushIndex(len(out))
+					if mv, ok := d.object(it, &scratch); ok {
+						em := ComplexValueMeta{}
+						var ev iam.ComplexValue
+						d.decodeComplexValue(mv, &ev, &em)
+						out = append(out, ev)
+						outm = append(outm, em)
+					}
+					d.pop()
+				}
+				dst.User.Groups = out
+				m.GroupsMeta = outm
+			}
+			d.pop()
+		case "id":
+			d.pushKey(k.Value)
+			d.duplicate(k, &m.F[fUser_Id])
+			if x, ok := d.str(v, &m.F[fUser_Id]); ok {
+				dst.User.Id = string(x)
+			}
+			d.pop()
+		case "name":
+			d.pushKey(k.Value)
+			d.duplicate(k, &m.F[fUser_Name])
+			if mv, ok := d.object(v, &m.F[fUser_Name]); ok {
+				c := new(iam.Name)
+				cm := &NameMeta{}
+				d.decodeName(mv, c, cm)
+				dst.User.Name = c
+				m.NameMeta = cm
+			}
+			d.pop()
+		case "roles":
+			d.pushKey(k.Value)
+			d.duplicate(k, &m.F[fUser_Roles])
+			if items, ok := d.sequence(v, &m.F[fUser_Roles]); ok {
+				out := make([]iam.ComplexValue, 0, len(items))
+				outm := make([]ComplexValueMeta, 0, len(items))
+				var scratch FieldMeta
+				for _, it := range items {
+					d.pushIndex(len(out))
+					if mv, ok := d.object(it, &scratch); ok {
+						em := ComplexValueMeta{}
+						var ev iam.ComplexValue
+						d.decodeComplexValue(mv, &ev, &em)
+						out = append(out, ev)
+						outm = append(outm, em)
+					}
+					d.pop()
+				}
+				dst.User.Roles = out
+				m.RolesMeta = outm
+			}
+			d.pop()
+		case "schemas":
+			d.pushKey(k.Value)
+			d.duplicate(k, &m.F[fUser_Schemas])
+			if x, ok := decodeValueSliceiamUserSchema(d, v, &m.F[fUser_Schemas]); ok {
+				dst.User.Schemas = x
+			}
+			d.pop()
+		case "userName":
+			d.pushKey(k.Value)
+			d.duplicate(k, &m.F[fUser_UserName])
+			if x, ok := d.str(v, &m.F[fUser_UserName]); ok {
+				dst.User.UserName = string(x)
 			}
 			d.pop()
 		default:
@@ -9120,158 +9250,6 @@ func (d *decoder) decodeName(n *yaml.Node, dst *iam.Name, m *NameMeta) {
 			d.duplicate(k, &m.F[fName_GivenName])
 			if x, ok := d.str(v, &m.F[fName_GivenName]); ok {
 				dst.GivenName = string(x)
-			}
-			d.pop()
-		default:
-			d.unknown(k)
-		}
-	}
-}
-
-func (d *decoder) decodeiam_User(n *yaml.Node, dst *iam.User, m *iam_UserMeta) {
-	m.Self = FieldMeta{Pos: d.pos(n), Pres: Set}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		k, v := n.Content[i], n.Content[i+1]
-		switch k.Value {
-		case "active":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_Active])
-			if x, ok := d.boolean(v, &m.F[fiam_User_Active]); ok {
-				dst.Active = bool(x)
-			}
-			d.pop()
-		case "displayName":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_DisplayName])
-			if x, ok := d.str(v, &m.F[fiam_User_DisplayName]); ok {
-				dst.DisplayName = string(x)
-			}
-			d.pop()
-		case "emails":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_Emails])
-			if items, ok := d.sequence(v, &m.F[fiam_User_Emails]); ok {
-				out := make([]iam.ComplexValue, 0, len(items))
-				outm := make([]ComplexValueMeta, 0, len(items))
-				var scratch FieldMeta
-				for _, it := range items {
-					d.pushIndex(len(out))
-					if mv, ok := d.object(it, &scratch); ok {
-						em := ComplexValueMeta{}
-						var ev iam.ComplexValue
-						d.decodeComplexValue(mv, &ev, &em)
-						out = append(out, ev)
-						outm = append(outm, em)
-					}
-					d.pop()
-				}
-				dst.Emails = out
-				m.EmailsMeta = outm
-			}
-			d.pop()
-		case "entitlements":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_Entitlements])
-			if items, ok := d.sequence(v, &m.F[fiam_User_Entitlements]); ok {
-				out := make([]iam.ComplexValue, 0, len(items))
-				outm := make([]ComplexValueMeta, 0, len(items))
-				var scratch FieldMeta
-				for _, it := range items {
-					d.pushIndex(len(out))
-					if mv, ok := d.object(it, &scratch); ok {
-						em := ComplexValueMeta{}
-						var ev iam.ComplexValue
-						d.decodeComplexValue(mv, &ev, &em)
-						out = append(out, ev)
-						outm = append(outm, em)
-					}
-					d.pop()
-				}
-				dst.Entitlements = out
-				m.EntitlementsMeta = outm
-			}
-			d.pop()
-		case "externalId":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_ExternalId])
-			if x, ok := d.str(v, &m.F[fiam_User_ExternalId]); ok {
-				dst.ExternalId = string(x)
-			}
-			d.pop()
-		case "groups":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_Groups])
-			if items, ok := d.sequence(v, &m.F[fiam_User_Groups]); ok {
-				out := make([]iam.ComplexValue, 0, len(items))
-				outm := make([]ComplexValueMeta, 0, len(items))
-				var scratch FieldMeta
-				for _, it := range items {
-					d.pushIndex(len(out))
-					if mv, ok := d.object(it, &scratch); ok {
-						em := ComplexValueMeta{}
-						var ev iam.ComplexValue
-						d.decodeComplexValue(mv, &ev, &em)
-						out = append(out, ev)
-						outm = append(outm, em)
-					}
-					d.pop()
-				}
-				dst.Groups = out
-				m.GroupsMeta = outm
-			}
-			d.pop()
-		case "id":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_Id])
-			if x, ok := d.str(v, &m.F[fiam_User_Id]); ok {
-				dst.Id = string(x)
-			}
-			d.pop()
-		case "name":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_Name])
-			if mv, ok := d.object(v, &m.F[fiam_User_Name]); ok {
-				c := new(iam.Name)
-				cm := &NameMeta{}
-				d.decodeName(mv, c, cm)
-				dst.Name = c
-				m.NameMeta = cm
-			}
-			d.pop()
-		case "roles":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_Roles])
-			if items, ok := d.sequence(v, &m.F[fiam_User_Roles]); ok {
-				out := make([]iam.ComplexValue, 0, len(items))
-				outm := make([]ComplexValueMeta, 0, len(items))
-				var scratch FieldMeta
-				for _, it := range items {
-					d.pushIndex(len(out))
-					if mv, ok := d.object(it, &scratch); ok {
-						em := ComplexValueMeta{}
-						var ev iam.ComplexValue
-						d.decodeComplexValue(mv, &ev, &em)
-						out = append(out, ev)
-						outm = append(outm, em)
-					}
-					d.pop()
-				}
-				dst.Roles = out
-				m.RolesMeta = outm
-			}
-			d.pop()
-		case "schemas":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_Schemas])
-			if x, ok := decodeValueSliceiamUserSchema(d, v, &m.F[fiam_User_Schemas]); ok {
-				dst.Schemas = x
-			}
-			d.pop()
-		case "userName":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fiam_User_UserName])
-			if x, ok := d.str(v, &m.F[fiam_User_UserName]); ok {
-				dst.UserName = string(x)
 			}
 			d.pop()
 		default:
@@ -30717,6 +30695,23 @@ func decodeValueSlicecatalogPrivilege(d *decoder, n *yaml.Node, m *FieldMeta) ([
 	return out, true
 }
 
+func decodeValueSliceiamUserSchema(d *decoder, n *yaml.Node, m *FieldMeta) ([]iam.UserSchema, bool) {
+	items, ok := d.sequence(n, m)
+	if !ok {
+		return nil, false
+	}
+	out := make([]iam.UserSchema, 0, len(items))
+	for _, it := range items {
+		d.pushIndex(len(out))
+		var em FieldMeta
+		if x, ok := d.str(it, &em); ok {
+			out = append(out, iam.UserSchema(x))
+		}
+		d.pop()
+	}
+	return out, true
+}
+
 func decodeValueSlicedataqualityAggregationGranularity(d *decoder, n *yaml.Node, m *FieldMeta) ([]dataquality.AggregationGranularity, bool) {
 	items, ok := d.sequence(n, m)
 	if !ok {
@@ -30825,23 +30820,6 @@ func decodeValueMapSlicestring(d *decoder, n *yaml.Node, m *FieldMeta) (map[stri
 		var em FieldMeta
 		if x, ok := decodeValueSlicestring(d, vv, &em); ok {
 			out[kk.Value] = x
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func decodeValueSliceiamUserSchema(d *decoder, n *yaml.Node, m *FieldMeta) ([]iam.UserSchema, bool) {
-	items, ok := d.sequence(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make([]iam.UserSchema, 0, len(items))
-	for _, it := range items {
-		d.pushIndex(len(out))
-		var em FieldMeta
-		if x, ok := d.str(it, &em); ok {
-			out = append(out, iam.UserSchema(x))
 		}
 		d.pop()
 	}
