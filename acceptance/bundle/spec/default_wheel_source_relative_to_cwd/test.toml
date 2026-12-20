@@ -3,6 +3,11 @@ Badness = "With a relative bundle root run from the parent folder, the default w
 # Windows prints local paths with backslashes.
 Ignore = ["pkg/.databricks"]
 
+# In JSON output each backslash is escaped, so replace the doubled form first.
+[[Repls]]
+Old = '\\\\'
+New = '/'
+
 [[Repls]]
 Old = '\\'
 New = '/'
