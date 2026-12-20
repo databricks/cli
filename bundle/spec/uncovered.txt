@@ -1,6 +1,8 @@
 # Executable rules of initialize.dspec that the engine does not implement yet: neither compiled by
 # the generator nor claimed by a step. One rule id per line (see ruleIDs in gen/steps.go). The
-# generator fails when a rule is missing here or when an entry is covered: this list only shrinks.
+# generator fails when a rule is missing here or when an entry is covered, so the list is always
+# exact. An entry leaves when the engine implements its rule. An entry is added, by hand, only when
+# the spec gains a rule the generator cannot compile yet.
 root_file#check#1
 root_file#check#2
 root_file#check#3
