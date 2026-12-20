@@ -45,11 +45,12 @@ const m2mAuthType = "oauth-m2m"
 const m2mDocsURL = "https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
 
 type ingestResult struct {
-	Table    string `json:"table"`
-	Records  int    `json:"records"`
-	Bytes    int    `json:"bytes"`
-	Batches  int    `json:"batches"`
-	IngestMs int64  `json:"ingest_ms"`
+	Table           string        `json:"table"`
+	Records         int           `json:"records"`
+	Bytes           int           `json:"bytes"`
+	Batches         int           `json:"batches"`
+	IngestMs        int64         `json:"ingest_ms"`
+	MaybeDuplicated []ingestRange `json:"maybe_duplicated,omitempty"`
 }
 
 const ingestTemplate = `Ingested {{.Records}} record{{if ne .Records 1}}s{{end}} ({{.Bytes}} bytes) into {{.Table}} in {{.Batches}} batch{{if ne .Batches 1}}es{{end}} in {{.IngestMs}} ms.
@@ -81,9 +82,10 @@ type ingestJSONErrorEnvelope struct {
 // batch or many. Each field is a list of 1-based, inclusive record ranges, and
 // a field is omitted when it is empty. Adjacent ranges of one kind are merged.
 type ingestJSONRecords struct {
-	Written []ingestRange `json:"written,omitempty"`
-	Failed  []ingestRange `json:"failed,omitempty"`
-	NotSent []ingestRange `json:"not_sent,omitempty"`
+	Written         []ingestRange `json:"written,omitempty"`
+	Failed          []ingestRange `json:"failed,omitempty"`
+	NotSent         []ingestRange `json:"not_sent,omitempty"`
+	MaybeDuplicated []ingestRange `json:"maybe_duplicated,omitempty"`
 }
 
 // ingestRange is a 1-based, inclusive record range, rendered as [first, last].
@@ -117,6 +119,7 @@ func recordsFromProgress(p zb.WriteProgress) *ingestJSONRecords {
 	if end := p.Written + p.Failed; end < p.Total {
 		out.NotSent = []ingestRange{{First: end + 1, Last: p.Total}}
 	}
+	out.MaybeDuplicated = ingestRanges(p.MaybeDuplicated)
 	return out
 }
 
@@ -124,7 +127,7 @@ func recordsFromProgress(p zb.WriteProgress) *ingestJSONRecords {
 // multi-batch write. The written ranges are the records between the failed
 // batches and the batches not sent.
 func batchesFromError(e *zb.BatchesError) ([]ingestJSONBatch, *ingestJSONRecords) {
-	records := &ingestJSONRecords{}
+	records := &ingestJSONRecords{MaybeDuplicated: ingestRanges(e.MaybeDuplicated)}
 	batches := make([]ingestJSONBatch, 0, len(e.Failures))
 	next := 1
 	for _, failure := range e.Failures {
@@ -149,6 +152,39 @@ func batchesFromError(e *zb.BatchesError) ([]ingestJSONBatch, *ingestJSONRecords
 		records.Written = appendRange(records.Written, ingestRange{First: next, Last: e.TotalRecords})
 	}
 	return batches, records
+}
+
+func ingestRanges(ranges []zb.DuplicateRange) []ingestRange {
+	if len(ranges) == 0 {
+		return nil
+	}
+	out := make([]ingestRange, 0, len(ranges))
+	for _, r := range ranges {
+		out = append(out, ingestRange{First: r.First, Last: r.Last})
+	}
+	return out
+}
+
+func warnMaybeDuplicated(ctx context.Context, ranges []zb.DuplicateRange) {
+	if len(ranges) == 0 {
+		return
+	}
+	labels := make([]string, 0, len(ranges))
+	records := 0
+	for _, r := range ranges {
+		label := fmt.Sprintf("records %d-%d (batch %d)", r.First, r.Last, r.Batch)
+		if r.First == r.Last {
+			label = fmt.Sprintf("record %d (batch %d)", r.First, r.Batch)
+		}
+		labels = append(labels, label)
+		records += r.Last - r.First + 1
+	}
+	verb := "were"
+	if records == 1 {
+		verb = "was"
+	}
+	message := fmt.Sprintf("%s %s sent more than once and may be in the table two times. Check the table for duplicates.", strings.Join(labels, ", "), verb)
+	logdiag.LogDiag(ctx, diag.Warningf("%s", message)[0])
 }
 
 // ingestUnary is a variable so tests can replace the write to Zerobus.
@@ -202,13 +238,15 @@ validates them against the table schema.
 
 Records are sent with the Zerobus SDK unary client, packed into batches of up
 to about 10 MB, one after another. Each batch lands completely or not at all,
-so input up to 10 MB is all-or-nothing. A batch retried after a timeout or
-lost connection can be written twice. If a batch fails with code 15 or 17, the
-command tries the next batch. It stops after any other failure. For multi-batch
-input, it prints one error line per failed batch, then a summary. A rejected
-batch was not written.
-A failed batch may or may not have been written; the error says which.
-Records are numbered from 1 in input order; this is not the line number.
+so input up to 10 MB is all-or-nothing. A batch retried after a timeout or lost
+connection can be written twice. A retry prints a line like "batch 2 of 3:
+attempt 2 of 5" to stderr. The command warns and reports maybe_duplicated for
+batches that may have been written more than once. If a batch fails with code
+15 or 17, the command tries the next batch. It stops after any other failure.
+For multi-batch input, it prints one error line per failed batch, then a summary.
+A rejected batch was not written. A failed batch may or may not have been
+written; the error says which. Records are numbered from 1 in input order;
+this is not the line number.
 
 This command supports only OAuth machine-to-machine (M2M) profiles for now:
 a profile in ~/.databrickscfg with the client ID and secret of a service
@@ -286,8 +324,10 @@ object. For a failed write, of one batch or many, error.batches lists each
 failed batch with its record range, exit code, outcome and message. The
 outcome is not_sent, rejected or unknown. error.records lists the 1-based
 inclusive record ranges written, failed and not_sent. Adjacent ranges merge,
-and an empty list is omitted. Unknown flags are printed as text, and warnings
-and batch error lines go to stderr.
+and an empty list is omitted. Unknown flags are printed as text, and warnings,
+retry and batch error lines go to stderr. maybe_duplicated lists record ranges
+that may have been written twice. It appears in records on errors and at the
+top level on success, and is omitted when empty.
 
 Examples:
 
@@ -500,7 +540,7 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config), Store: store, CacheError: cacheError}
 	ingestCtx, caught := catchStop(ctx)
-	batches, err := ingestUnary(ingestCtx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(line string) {
+	batches, maybeDuplicated, err := ingestUnary(ingestCtx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(line string) {
 		cmdio.LogString(ctx, line)
 	}, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
@@ -508,18 +548,25 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	// Root ends the CLI by the signal after the report.
 	root.SetCaughtSignal(ctx, caught())
 	if err != nil {
+		if writeErr, ok := errors.AsType[*zb.WriteError](err); ok {
+			warnMaybeDuplicated(ctx, writeErr.Progress.MaybeDuplicated)
+		} else if batchErr, ok := errors.AsType[*zb.BatchesError](err); ok {
+			warnMaybeDuplicated(ctx, batchErr.MaybeDuplicated)
+		}
 		return err
 	}
+	warnMaybeDuplicated(ctx, maybeDuplicated)
 
 	// The records are already written, so say so: a user who reads only "failed"
 	// would re-run the command and duplicate them. Exit 1 is kept, since the
 	// failure is not an input or server error.
 	err = cmdio.RenderWithTemplate(ctx, ingestResult{
-		Table:    table,
-		Records:  len(rows),
-		Bytes:    zb.JSONArrayLen(rows),
-		Batches:  batches,
-		IngestMs: time.Since(start).Milliseconds(),
+		Table:           table,
+		Records:         len(rows),
+		Bytes:           zb.JSONArrayLen(rows),
+		Batches:         batches,
+		IngestMs:        time.Since(start).Milliseconds(),
+		MaybeDuplicated: ingestRanges(maybeDuplicated),
 	}, "", ingestTemplate)
 	if err != nil {
 		return fmt.Errorf("the records were written to %s, but printing the result failed: %w", table, err)

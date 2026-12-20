@@ -28,21 +28,21 @@ const (
 // large as maxBatchBytes allows and sent one after another. It tries later batches
 // after exit codes 15 and 17, and stops after any other failure. Each batch is
 // all-or-nothing, and SDK retries can result in duplicate writes. It returns the
-// number of batches written. For multi-batch input, onBatchError reports each
+// number of batches written and ranges that may have been written twice. For multi-batch input, onBatchError reports each
 // failed batch as it fails. logRetry reports each retry attempt. insecureSkipVerify turns off TLS certificate checks
 // for the Zerobus endpoint, as the profile's skip_verify does for the workspace host.
-func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, logRetry, onBatchError func(string)) (int, error) {
+func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, logRetry, onBatchError func(string)) (int, []DuplicateRange, error) {
 	batches := splitBatches(rows, maxBatchBytes)
 	attempts := &attemptTracker{TokenSource: tokens, logRetry: logRetry}
 	client, err := sdk.New(endpoint, workspaceURL, sdk.WithTLSConfig(attempts.tlsConfig(insecureSkipVerify)), sdk.WithApplicationName("databricks-cli/"+build.GetInfo().Version))
 	if err != nil {
-		return 0, setupError(ctx, err, len(rows))
+		return 0, nil, setupError(ctx, err, len(rows))
 	}
 	defer client.Close()
 	defer tokens.deleteRejected(ctx)
 	unary, err := client.NewUnaryClientWithProvider(tokens.Table, attempts, sdk.WithUnaryJSON(), sdk.WithUnaryRecoveryRetries(unaryRecoveryRetries), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
 	if err != nil {
-		return 0, setupError(ctx, err, len(rows))
+		return 0, nil, setupError(ctx, err, len(rows))
 	}
 
 	return writeBatches(ctx, unary, attempts, endpoint, batches, onBatchError)
@@ -67,19 +67,23 @@ func setupError(ctx context.Context, err error, total int) error {
 // no batch was sent.
 type attemptTracker struct {
 	*TokenSource
-	connected   atomic.Bool
-	sent        atomic.Int32
-	rejected    atomic.Int32
-	attempt     atomic.Int32
-	batch       int
-	batches     int
-	maxAttempts int
-	logRetry    func(string)
+	connected       atomic.Bool
+	sent            atomic.Int32
+	rejected        atomic.Int32
+	attempt         atomic.Int32
+	maybeDuplicated atomic.Bool
+	batch           int
+	batches         int
+	maxAttempts     int
+	logRetry        func(string)
 }
 
 func (a *attemptTracker) GetHeaders(ctx context.Context, tableName string) (map[string]string, error) {
 	attempt := int(a.attempt.Add(1))
 	if attempt > 1 {
+		if a.earlierAttemptSent() {
+			a.maybeDuplicated.Store(true)
+		}
 		a.logRetry(fmt.Sprintf("batch %d of %d: attempt %d of %d", a.batch, a.batches, attempt, a.maxAttempts))
 	}
 	headers, err := a.TokenSource.GetHeaders(ctx, tableName)
@@ -113,6 +117,7 @@ func (a *attemptTracker) startBatch(batch, batches, maxAttempts int) {
 	a.sent.Store(0)
 	a.rejected.Store(0)
 	a.attempt.Store(0)
+	a.maybeDuplicated.Store(false)
 	a.batch = batch
 	a.batches = batches
 	a.maxAttempts = maxAttempts
@@ -133,7 +138,7 @@ type recordsWriter interface {
 // writeBatches validates every record before sending any batch. It reports each
 // failure through onBatchError, tries later batches after exit codes 15 and 17,
 // and stops after any other failure. It returns the number of batches written.
-func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTracker, endpoint string, batches [][][]byte, onBatchError func(string)) (int, error) {
+func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTracker, endpoint string, batches [][][]byte, onBatchError func(string)) (int, []DuplicateRange, error) {
 	totalRecords := 0
 	for _, batch := range batches {
 		totalRecords += len(batch)
@@ -144,17 +149,18 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 			record++
 			if len(row)+2 > maxBatchBytes {
 				err := fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix record %d, then run the command again", record, len(row)+2, maxBatchBytes, record)
-				return 0, &WriteError{Progress: WriteProgress{Total: totalRecords}, Err: WithExit(ExitInvalidInput, err)}
+				return 0, nil, &WriteError{Progress: WriteProgress{Total: totalRecords}, Err: WithExit(ExitInvalidInput, err)}
 			}
 			if !utf8.Valid(row) {
 				err := fmt.Errorf("no records written: record %d is not valid UTF-8. Fix record %d, then run the command again", record, record)
-				return 0, &WriteError{Progress: WriteProgress{Total: totalRecords}, Err: WithExit(ExitInvalidInput, err)}
+				return 0, nil, &WriteError{Progress: WriteProgress{Total: totalRecords}, Err: WithExit(ExitInvalidInput, err)}
 			}
 		}
 	}
 
 	var failures []BatchFailure
 	writtenBatches, recordOffset, attemptedBatches := 0, 0, 0
+	var maybeDuplicated []DuplicateRange
 	for i, batch := range batches {
 		attempts.startBatch(i+1, len(batches), unaryRecoveryRetries+1)
 		attemptedBatches = i + 1
@@ -165,8 +171,11 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 		if _, err := unary.IngestRecords(ctx, batch); err != nil {
 			log.Debugf(ctx, "zerobus: batch %d of %d failed: %v", i+1, len(batches), err)
 			f := describeFailure(ctx, err, attempts, endpoint, writtenBatches, firstRecord-1, len(batch))
+			if attempts.maybeDuplicated.Load() && f.outcome == BatchUnknown {
+				maybeDuplicated = append(maybeDuplicated, DuplicateRange{First: firstRecord, Last: lastRecord, Batch: i + 1})
+			}
 			if len(batches) == 1 {
-				return 0, failureError(f, err, totalRecords)
+				return 0, maybeDuplicated, failureError(f, err, totalRecords, maybeDuplicated)
 			}
 			failure := BatchFailure{
 				Batch: i + 1, First: firstRecord, Last: lastRecord, Code: f.code,
@@ -181,10 +190,13 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 			}
 			continue
 		}
+		if attempts.maybeDuplicated.Load() {
+			maybeDuplicated = append(maybeDuplicated, DuplicateRange{First: firstRecord, Last: lastRecord, Batch: i + 1})
+		}
 		writtenBatches++
 	}
 	if len(failures) == 0 {
-		return writtenBatches, nil
+		return writtenBatches, maybeDuplicated, nil
 	}
 
 	notSent := len(batches) - attemptedBatches
@@ -195,15 +207,16 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 	}
 	exitCode := batchFailuresExitCode(failures, writtenBatches)
 	batchErr := &BatchesError{
-		Failures:     failures,
-		Written:      writtenBatches,
-		Total:        len(batches),
-		TotalRecords: totalRecords,
-		NotSent:      notSent,
-		NotSentFirst: notSentFirst,
-		NotSentLast:  notSentLast,
+		Failures:        failures,
+		Written:         writtenBatches,
+		Total:           len(batches),
+		TotalRecords:    totalRecords,
+		MaybeDuplicated: maybeDuplicated,
+		NotSent:         notSent,
+		NotSentFirst:    notSentFirst,
+		NotSentLast:     notSentLast,
 	}
-	return writtenBatches, WithExit(exitCode, batchErr)
+	return writtenBatches, maybeDuplicated, WithExit(exitCode, batchErr)
 }
 
 // stopsBatches reports whether a failed batch with this exit code ends the run.
@@ -447,7 +460,7 @@ func validationMessage(err *sdk.ValidationError, recordOffset, count int) (strin
 
 // failureError reports the outcome and next step for a single failed batch.
 // An unknown outcome requires checking the table before sending again.
-func failureError(f batchFailure, err error, total int) error {
+func failureError(f batchFailure, err error, total int, maybeDuplicated []DuplicateRange) error {
 	var msg string
 	if f.outcome == BatchUnknown {
 		msg = recordRange(1, total) + " failed, so " + plural(total, "it", "they") + " may or may not have been written"
@@ -472,7 +485,7 @@ func failureError(f batchFailure, err error, total int) error {
 	}
 
 	return &WriteError{
-		Progress: WriteProgress{Failed: total, Total: total, Outcome: f.outcome},
+		Progress: WriteProgress{Failed: total, Total: total, Outcome: f.outcome, MaybeDuplicated: maybeDuplicated},
 		Err:      WithExit(f.code, &messageError{message: msg, err: err}),
 	}
 }

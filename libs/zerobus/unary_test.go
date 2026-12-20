@@ -81,6 +81,32 @@ func (w *failingWriter) IngestRecords(ctx context.Context, records [][]byte) (*s
 	return &sdk.UnaryIngestResult{}, nil
 }
 
+type retryingWriter struct {
+	attempts *attemptTracker
+	retryAt  int
+	failAt   int
+	calls    int
+}
+
+func (w *retryingWriter) IngestRecords(ctx context.Context, _ [][]byte) (*sdk.UnaryIngestResult, error) {
+	call := w.calls
+	w.calls++
+	if _, err := w.attempts.GetHeaders(ctx, w.attempts.Table); err != nil {
+		return nil, err
+	}
+	if call == w.retryAt {
+		if _, err := w.attempts.GetHeaders(ctx, w.attempts.Table); err != nil {
+			return nil, err
+		}
+	}
+	if call == w.failAt {
+		return nil, status.Error(codes.Unavailable, "down")
+	}
+	return &sdk.UnaryIngestResult{}, nil
+}
+
+// newTestTracker returns a tracker whose TLS connection to the endpoint was made
+// when connected is true.
 func newTestTracker(connected bool) *attemptTracker {
 	a := &attemptTracker{TokenSource: &TokenSource{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Table: "c.s.t"}, logRetry: discardRetry}
 	a.connected.Store(connected)
@@ -334,7 +360,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 				writer.cancelAt = 0
 			}
 			var lines []string
-			written, err := writeBatches(ctx, writer, attempts, testEndpoint, input, func(line string) {
+			written, _, err := writeBatches(ctx, writer, attempts, testEndpoint, input, func(line string) {
 				lines = append(lines, line)
 			})
 			assert.Equal(t, tc.wantWritten, written)
@@ -462,7 +488,7 @@ func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
 				rows = [][]byte{[]byte("1")}
 			}
 			var lines []string
-			written, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{rows}, func(line string) {
+			written, _, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{rows}, func(line string) {
 				lines = append(lines, line)
 			})
 			assert.Zero(t, written)
@@ -471,6 +497,40 @@ func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
 			assert.Len(t, writer.calls, 1)
 		})
 	}
+}
+
+func TestWriteBatchesReportsSuccessfulRetryRange(t *testing.T) {
+	attempts := newTestTracker(true)
+	attempts.token = "tok"
+	var retryLines []string
+	attempts.logRetry = func(line string) {
+		retryLines = append(retryLines, line)
+	}
+	writer := &retryingWriter{attempts: attempts, retryAt: 0, failAt: -1}
+
+	count, maybeDuplicated, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{{[]byte("1"), []byte("2")}}, func(string) {})
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+	assert.Equal(t, []DuplicateRange{{First: 1, Last: 2, Batch: 1}}, maybeDuplicated)
+	assert.Equal(t, []string{"batch 1 of 1: attempt 2 of 5"}, retryLines)
+}
+
+func TestWriteBatchesIncludesDuplicateRangesInFailure(t *testing.T) {
+	attempts := newTestTracker(true)
+	attempts.token = "tok"
+	writer := &retryingWriter{attempts: attempts, retryAt: 1, failAt: 2}
+	batches := [][][]byte{{[]byte("1")}, {[]byte("2")}, {[]byte("3")}}
+
+	_, _, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches, func(string) {})
+	writeErr, ok := errors.AsType[*WriteError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, WriteProgress{
+		Written:         2,
+		Failed:          1,
+		Total:           3,
+		Outcome:         BatchUnknown,
+		MaybeDuplicated: []DuplicateRange{{First: 2, Last: 2, Batch: 2}},
+	}, writeErr.Progress)
 }
 
 func TestWriteBatchesInterrupted(t *testing.T) {
@@ -520,7 +580,7 @@ func TestWriteBatchesInterrupted(t *testing.T) {
 			}
 			w := &failingWriter{attempts: attempts, failAt: tc.failAt, err: err}
 			var lines []string
-			_, err = writeBatches(ctx, w, attempts, testEndpoint, batches, func(line string) { lines = append(lines, line) })
+			_, _, err = writeBatches(ctx, w, attempts, testEndpoint, batches, func(line string) { lines = append(lines, line) })
 			require.Equal(t, []string{tc.want}, lines)
 			exitErr, ok := errors.AsType[*ExitError](err)
 			require.True(t, ok)
@@ -609,7 +669,7 @@ func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
 			attempts := newTestTracker(false)
 			w := &failingWriter{attempts: attempts, failAt: -1}
 			batches := [][][]byte{{[]byte("{}"), []byte("{}")}, {tc.row}}
-			count, err := writeBatches(t.Context(), w, attempts, testEndpoint, batches, func(string) {})
+			count, _, err := writeBatches(t.Context(), w, attempts, testEndpoint, batches, func(string) {})
 			assert.Zero(t, count)
 			assert.EqualError(t, err, tc.want)
 			exit, ok := errors.AsType[*ExitError](err)
@@ -702,7 +762,7 @@ func TestWriteBatchesReportsProgress(t *testing.T) {
 			}
 			attempts := newTestTracker(true)
 			w := &failingWriter{attempts: attempts, failAt: tc.failAt, err: tc.err}
-			_, err := writeBatches(t.Context(), w, attempts, testEndpoint, input, func(string) {})
+			_, _, err := writeBatches(t.Context(), w, attempts, testEndpoint, input, func(string) {})
 			require.Error(t, err)
 			if len(input) == 1 || tc.err == nil {
 				writeErr, ok := errors.AsType[*WriteError](err)
@@ -748,7 +808,7 @@ func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tokens := &TokenSource{Table: tc.table}
-			_, err := IngestUnary(t.Context(), tc.endpoint, "https://workspace.test", tokens, rows, false, discardRetry, func(string) {})
+			_, _, err := IngestUnary(t.Context(), tc.endpoint, "https://workspace.test", tokens, rows, false, discardRetry, func(string) {})
 			require.Error(t, err)
 			writeErr, ok := errors.AsType[*WriteError](err)
 			require.True(t, ok)
@@ -769,7 +829,7 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	tokens := &TokenSource{Host: server.URL, WorkspaceID: "1", Table: "main.default.events", HTTPClient: server.Client()}
 	endpoint := "https://1.zerobus.region.cloud.databricks.test"
 
-	_, err := IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{[]byte(`{"id":1}`)}, false, discardRetry, func(string) {})
+	_, _, err := IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{[]byte(`{"id":1}`)}, false, discardRetry, func(string) {})
 	var tokenErr *TokenError
 	require.ErrorAs(t, err, &tokenErr)
 	assert.Equal(t, http.StatusBadRequest, tokenErr.StatusCode)
@@ -780,7 +840,7 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchNotSent}, writeErr.Progress)
 
 	large := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes) + `"}`)
-	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false, discardRetry, func(string) {})
+	_, _, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false, discardRetry, func(string) {})
 	var exit *ExitError
 	require.ErrorAs(t, err, &exit)
 	assert.Equal(t, ExitInvalidInput, exit.Code)
@@ -789,7 +849,7 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 
 	atLimit := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes-10) + `"}`)
 	require.Equal(t, maxBatchBytes, len(atLimit)+2)
-	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{atLimit}, false, discardRetry, func(string) {})
+	_, _, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{atLimit}, false, discardRetry, func(string) {})
 	require.ErrorAs(t, err, &tokenErr)
 	assert.Equal(t, 2, requests)
 }

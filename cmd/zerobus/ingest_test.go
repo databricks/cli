@@ -140,6 +140,7 @@ func TestRunIngestResult(t *testing.T) {
 		batchLines         []string
 		stderrContains     []string
 		retryLine          bool
+		maybeDuplicated    []zb.DuplicateRange
 	}{
 		"not found passes through without a hint": {
 			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
@@ -171,6 +172,13 @@ func TestRunIngestResult(t *testing.T) {
 		},
 		"JSON success with two batches": {
 			json: true,
+		},
+		"text success warns about a possible duplicate": {
+			maybeDuplicated: []zb.DuplicateRange{{First: 1, Last: 1, Batch: 1}},
+		},
+		"JSON success reports and warns about a possible duplicate": {
+			json:            true,
+			maybeDuplicated: []zb.DuplicateRange{{First: 1, Last: 1, Batch: 1}},
 		},
 		"a retry line stays on stderr with JSON output": {
 			json:      true,
@@ -214,7 +222,7 @@ func TestRunIngestResult(t *testing.T) {
 			original := ingestUnary
 			t.Cleanup(func() { ingestUnary = original })
 			called := false
-			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool, logRetry, onBatchError func(string)) (int, error) {
+			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool, logRetry, onBatchError func(string)) (int, []zb.DuplicateRange, error) {
 				assert.Equal(t, tc.insecureSkipVerify, insecureSkipVerify)
 				called = true
 				assert.Equal(t, endpoint, gotEndpoint)
@@ -230,7 +238,7 @@ func TestRunIngestResult(t *testing.T) {
 				if tc.retryLine {
 					logRetry("batch 1 of 2: attempt 2 of 5")
 				}
-				return 2, tc.writeErr
+				return 2, tc.maybeDuplicated, tc.writeErr
 			}
 			var out bytes.Buffer
 			var stderr bytes.Buffer
@@ -266,8 +274,11 @@ func TestRunIngestResult(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 				if tc.retryLine {
-					assert.Equal(t, "batch 1 of 2: attempt 2 of 5\n", stderr.String())
-				} else {
+					assert.Contains(t, stderr.String(), "batch 1 of 2: attempt 2 of 5")
+				}
+				if len(tc.maybeDuplicated) > 0 {
+					assert.Contains(t, stderr.String(), "record 1 (batch 1) was sent more than once and may be in the table two times. Check the table for duplicates.")
+				} else if !tc.retryLine {
 					assert.Empty(t, stderr.String())
 				}
 				if tc.json {
@@ -277,7 +288,11 @@ func TestRunIngestResult(t *testing.T) {
 					require.True(t, ok)
 					assert.GreaterOrEqual(t, ms, float64(0))
 					delete(result, "ingest_ms")
-					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(2)}, result)
+					want := map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(2)}
+					if len(tc.maybeDuplicated) > 0 {
+						want["maybe_duplicated"] = []any{[]any{float64(1), float64(1)}}
+					}
+					assert.Equal(t, want, result)
 				} else {
 					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in 2 batches in [0-9]+ ms\.\n$`, out.String())
 				}
@@ -317,7 +332,8 @@ func TestRunIngestJSONErrors(t *testing.T) {
 		records map[string]any
 		// batches is the "batches" list of the JSON error; empty means the key is absent.
 		// "$message" stands for the top-level message, as JSON.
-		batches string
+		batches       string
+		stderrWarning string
 	}{
 		"a configuration error has no records": {
 			storage:  "bogus",
@@ -366,6 +382,16 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			exitCode: 16,
 			records:  map[string]any{"written": [][]int{{1, 2}}, "failed": [][]int{{3, 4}}, "not_sent": [][]int{{5, 5}}},
 			batches:  `[{"batch":2,"records":[3,4],"exit_code":12,"outcome":"not_sent","message":"batch 2 not sent"}]`,
+		},
+		"a partial write reports a prior duplicate batch": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 2, Code: 17, Outcome: zb.BatchUnknown, Message: "batch 2 unknown"}},
+				Written:  1, Total: 2, TotalRecords: 2,
+				MaybeDuplicated: []zb.DuplicateRange{{First: 1, Last: 1, Batch: 1}},
+			}),
+			exitCode:      16,
+			records:       map[string]any{"written": 1, "failed": 1, "not_sent": 0, "total": 2, "maybe_duplicated": []any{[]any{1.0, 1.0}}},
+			stderrWarning: "record 1 (batch 1) was sent more than once and may be in the table two times. Check the table for duplicates.",
 		},
 		"a partial write of unknown outcome continues": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
@@ -448,14 +474,17 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			if tc.storage != "" {
 				t.Setenv("DATABRICKS_AUTH_STORAGE", tc.storage)
 			}
-			ingestUnary = func(context.Context, string, string, *zb.TokenSource, []json.RawMessage, bool, func(string)) (int, error) {
-				return 0, tc.writeErr
+			ingestUnary = func(context.Context, string, string, *zb.TokenSource, []json.RawMessage, bool, func(string)) (int, []zb.DuplicateRange, error) {
+				return 0, nil, tc.writeErr
 			}
 			out, stderr, err := runIngestWithRecords(t, `{"id":1}`)
 			require.Error(t, err)
 			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
 			// Root prints no text; the JSON error object goes to stdout.
 			assert.NotContains(t, stderr, "Error:")
+			if tc.stderrWarning != "" {
+				assert.Contains(t, stderr, tc.stderrWarning)
+			}
 			var got struct {
 				Error struct {
 					ExitCode int             `json:"exit_code"`
@@ -546,6 +575,19 @@ func TestBatchesFromError(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWarnMaybeDuplicatedNamesEveryBatch(t *testing.T) {
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
+	ctx = logdiag.InitContext(ctx)
+
+	warnMaybeDuplicated(ctx, []zb.DuplicateRange{
+		{First: 1, Last: 2, Batch: 1},
+		{First: 3, Last: 4, Batch: 2},
+	})
+
+	assert.Contains(t, stderr.String(), "records 1-2 (batch 1), records 3-4 (batch 2) were sent more than once and may be in the table two times. Check the table for duplicates.")
 }
 
 func TestResolveClientSetsConfigUsed(t *testing.T) {
@@ -948,7 +990,7 @@ func TestRunIngestCachesToken(t *testing.T) {
 	calls := 0
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
-	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, error) {
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, []zb.DuplicateRange, error) {
 		calls++
 		tok, err := tokens.Token(ctx)
 		if reject {
@@ -958,10 +1000,10 @@ func TestRunIngestCachesToken(t *testing.T) {
 		}
 		got = tok
 		if err != nil {
-			return 1, err
+			return 1, nil, err
 		}
 		stored, err = tokens.Store.Lookup("zerobus|v1|" + tokens.Host + "|1|id|main.default.events")
-		return 1, err
+		return 1, nil, err
 	}
 	// The rows run in order: each row reads the token that the earlier rows left in the cache.
 	for _, tc := range []struct {
@@ -1024,10 +1066,10 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
 	first := true
-	ingestUnary = func(ctx context.Context, endpoint, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, error) {
+	ingestUnary = func(ctx context.Context, endpoint, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, []zb.DuplicateRange, error) {
 		_, err := tokens.Token(ctx)
 		if err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		if first {
 			first = false
@@ -1036,7 +1078,7 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 			rows := []json.RawMessage{[]byte(strings.Repeat("a", 10*1024*1024))}
 			return zb.IngestUnary(ctx, endpoint, host, tokens, rows, false, func(string) {})
 		}
-		return 1, nil
+		return 1, nil, nil
 	}
 	_, _, err := runIngest(t)
 	assert.ErrorContains(t, err, "over the Zerobus payload size limit")
@@ -1091,9 +1133,9 @@ func TestCacheWarningNamesKeyring(t *testing.T) {
 func TestRunIngestStorageErrors(t *testing.T) {
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
-	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, error) {
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, []zb.DuplicateRange, error) {
 		_, err := tokens.Token(ctx)
-		return 1, err
+		return 1, nil, err
 	}
 	for _, tc := range []struct {
 		name       string
