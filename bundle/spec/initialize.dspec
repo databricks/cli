@@ -174,7 +174,7 @@ jobs.*.parameters[*]
 apps.*.resources[*]
   check     is_filled(.name@userconfig)                                 W  app resource has no name; all such resources are merged into one, as Go does silently   Δ2
 jobs.*.tasks : list
-  xform     sorted_by_task_key(.)
+  xform     sorted_by_task_key(.)       when is_set(.)
 N4  classes: merge_class (§7). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
     The fold writes the key into each element: an element without a key has the key "" (a cluster the label "default")
     in the result (Go libs/dyn/merge/elements_by_key.go:54-58), so it is not a missing required field.
