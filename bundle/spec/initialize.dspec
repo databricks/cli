@@ -174,6 +174,7 @@ net  lookup(l)             needs variables.*.lookup           gives the id, via 
 net  cluster_get(id)       needs id                           gives spark_version.   Failure is tested by failed(...)
                            where it must be skipped (existing_dbr_below, §8); not caught by ??
 fs   git                   needs git_ok (§7)                  gives git.{branch, commit, origin_url, worktree}
+in   host                  no effect: the caller gives the resolved host (Inputs.Host, as it gives the user)   gives host (absent when none)
 fs   stat, read, glob      needs local path                   gives kind | bytes | matches
 proc python(phase)         §9
 proc script(hook)          needs script_ok(hook)  (funcs);  exit status script_exit(hook); non-zero → E (§3, §9)
@@ -223,9 +224,9 @@ let cluster_over = (dev && is_filled(env("DATABRICKS_CLUSTER_ID"))) ? env("DATAB
 # the SDK environment table (common/environment/environments.go), default aws (libs/tags/cloud.go ForCloud).
 # The suffix is matched on the canonical host (config.go CanonicalHostName: scheme and authority, no path,
 # query or trailing slash), as host_name; the raw host is not what the SDK matches.
-let host_name    = replace(replace(workspace.host, "^[A-Za-z][A-Za-z0-9+.-]*://", ""), "[/?#].*$", "")
+let host_name    = replace(replace(host, "^[A-Za-z][A-Za-z0-9+.-]*://", ""), "[/?#].*$", "")
 # Δ34: the SDK may read the cloud from host metadata (a network call) before this table; not modeled (offline).
-let cloud        = is_filled(workspace.azure_workspace_resource_id) ? "azure" : !is_filled(workspace.host) ? absent : [".dev.azuredatabricks.net", ".staging.azuredatabricks.net", ".azuredatabricks.net", ".databricks.azure.us", ".databricks.azure.cn"].exists(z, ends_with(host_name, z)) ? "azure" : [".dev.gcp.databricks.com", ".staging.gcp.databricks.com", ".gcp.databricks.com"].exists(z, ends_with(host_name, z)) ? "gcp" : "aws"
+let cloud        = is_filled(workspace.azure_workspace_resource_id) ? "azure" : !is_filled(host) ? absent : [".dev.azuredatabricks.net", ".staging.azuredatabricks.net", ".azuredatabricks.net", ".databricks.azure.us", ".databricks.azure.cn"].exists(z, ends_with(host_name, z)) ? "azure" : [".dev.gcp.databricks.com", ".staging.gcp.databricks.com", ".gcp.databricks.com"].exists(z, ends_with(host_name, z)) ? "gcp" : "aws"
 # the as-written resources, for reads that must not see this run's own writes (lifecycle.depends_on, §8)
 let res_user     = resources@userconfig
 # resource groups with a grants or permissions node: ResourcesTypes has "<group>.grants" for a Grants field and
@@ -479,7 +480,7 @@ resources.*.*.instance_pool_name : Tmpl
 # jobs and pipelines replace an empty value with the preset (Go); the others add absent keys only
 # jobs and pipelines replace an empty tag value with the preset (Go apply_presets.go:69, 121); the others add absent keys only
 resources.{jobs,pipelines}.*.tags : map
-  xform     keys(presets.tags ?? {}).exists(k, !is_filled(.[k])) ? merge(., to_map(keys(presets.tags).filter(k, !is_filled(.[k])).map(k, [k, presets.tags[k]]))) : .
+  xform     merge(., to_map(keys(presets.tags).filter(k, !is_filled(.[k])).map(k, [k, presets.tags[k]])))
 resources.{models,experiments}.*.tags : list
   fill      tag_list(presets.tags)
 # cloud: keys and values through tag_key, tag_value (per cloud charset and length); a map (clusters, instance pools) or a list (sql warehouses)

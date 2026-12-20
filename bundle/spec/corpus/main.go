@@ -401,7 +401,7 @@ func comparePair(p pair, st engine.Stage, host string) (res result) {
 			return res
 		}
 	}
-	newCfg, _, newDiags := engine.LoadAt(dir, st, engine.Inputs{Target: p.target, User: testUser, Git: gitInfo})
+	newCfg, _, newDiags := engine.LoadAt(dir, st, engine.Inputs{Target: p.target, Host: host, User: testUser, Git: gitInfo})
 
 	// An error pair (the old side reports an error) compares diagnostics only: the old pipeline stops at
 	// its first failing mutator, so the config it leaves is a partial state, not a contract (P1).

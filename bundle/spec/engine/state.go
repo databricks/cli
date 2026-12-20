@@ -18,6 +18,10 @@ type Inputs struct {
 	Vars []string
 	// Env is the process environment the engine reads (DATABRICKS_*, BUNDLE_VAR_*).
 	Env map[string]string
+	// Host is the effect host: the workspace host the SDK resolves for this run (the file's
+	// workspace.host, else DATABRICKS_HOST, else the profile), as the config carries it after
+	// URL normalization. Its cloud picks the tag charset (spec §11 tag_key). "" when none.
+	Host string
 	// User is the effect user: the current user as the workspace reports it. nil when unknown.
 	User *iam.User
 	// Git is the effect git: the repository of the bundle root. nil when the folder is not in one.

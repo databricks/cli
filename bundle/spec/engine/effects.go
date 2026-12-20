@@ -13,6 +13,11 @@ type GitInfo struct {
 	OriginURL string
 }
 
+// hostValue is the effect host (spec `host`): the resolved workspace host, absent when unknown.
+func (s *state) hostValue() rt.Opt[string] {
+	return nonEmpty(s.in.Host)
+}
+
 // userField is a field of the effect user (spec `user`). Its fields are read here, and every
 // derived value is a rule of the spec.
 func (s *state) userField(name string) rt.Opt[string] {

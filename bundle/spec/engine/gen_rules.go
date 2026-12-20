@@ -13,6 +13,7 @@ import (
 	config "github.com/databricks/cli/bundle/config"
 	catalog "github.com/databricks/databricks-sdk-go/service/catalog"
 	jobs "github.com/databricks/databricks-sdk-go/service/jobs"
+	ml "github.com/databricks/databricks-sdk-go/service/ml"
 	pipelines "github.com/databricks/databricks-sdk-go/service/pipelines"
 	sql "github.com/databricks/databricks-sdk-go/service/sql"
 )
@@ -189,6 +190,24 @@ func (s *state) runRules() {
 	for _, k0 := range s.keysResourcesInstancePools().V {
 		s.rule_resources_instance_pools_x_instance_pool_name(rt.Some(k0))
 	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		s.rule_resources_jobs_x_tags(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		s.rule_resources_pipelines_x_tags(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesModels().V {
+		s.rule_resources_models_x_tags(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesExperiments().V {
+		s.rule_resources_experiments_x_tags(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesClusters().V {
+		s.rule_resources_clusters_x_custom_tags(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesInstancePools().V {
+		s.rule_resources_instance_pools_x_custom_tags(rt.Some(k0))
+	}
 	for _, k0 := range s.keysResourcesDashboards().V {
 		s.rule_resources_dashboards_x_parent_path(rt.Some(k0))
 	}
@@ -323,13 +342,13 @@ func (s *state) rule_select_bundle_cluster_id() {
 	s.setBundleClusterId(rt.Cond(rt.Truthy(rt.Bool(s.hasUserBundleComputeId())), s.getUserBundleComputeId(), rt.Or(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsClusterId(s.getBundleTarget())), s.getBundleClusterId())))
 	s.resolveBundleClusterId()
 	if !rt.Truthy(rt.Not(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``))), rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`)))))) {
-		s.report(Rule{Line: 294, Marker: ""}, diag.Warning, "DATABRICKS_CLUSTER_ID outside development: no cluster override applies (Go override_compute.go)", Pos{}, "bundle", "cluster_id")
+		s.report(Rule{Line: 295, Marker: ""}, diag.Warning, "DATABRICKS_CLUSTER_ID outside development: no cluster override applies (Go override_compute.go)", Pos{}, "bundle", "cluster_id")
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.Or2(rt.IsSet(s.flag(`cluster-id`)), rt.IsSet(s.flag(`compute-id`)))), rt.Or(s.flag(`cluster-id`), s.flag(`compute-id`)), s.getBundleClusterId())), rt.Ne(rt.Cond(rt.Truthy(rt.Or2(rt.IsSet(s.flag(`cluster-id`)), rt.IsSet(s.flag(`compute-id`)))), rt.Or(s.flag(`cluster-id`), s.flag(`compute-id`)), s.getBundleClusterId()), rt.Some(``)))))) {
-		s.report(Rule{Line: 295, Marker: ""}, diag.Warning, "cluster override for mode: production is not recommended (Go override_compute.go, checked before DATABRICKS_CLUSTER_ID)", Pos{}, "bundle", "cluster_id")
+		s.report(Rule{Line: 296, Marker: ""}, diag.Warning, "cluster override for mode: production is not recommended (Go override_compute.go, checked before DATABRICKS_CLUSTER_ID)", Pos{}, "bundle", "cluster_id")
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasUserBundleClusterId()), rt.Bool(s.hasUserBundleComputeId())))) {
-		s.report(Rule{Line: 830, Marker: "Δ5"}, diag.Warning, "both set; compute_id is used (Go compute_id_compat.go)", Pos{}, "bundle", "cluster_id")
+		s.report(Rule{Line: 831, Marker: "Δ5"}, diag.Warning, "both set; compute_id is used (Go compute_id_compat.go)", Pos{}, "bundle", "cluster_id")
 	}
 }
 
@@ -354,13 +373,13 @@ func (s *state) rule_select_bundle_target() {
 		s.resolveBundleTarget()
 	}
 	if !rt.Truthy(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter4(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter5(s.keysTargets()), 0), rt.Opt[string]{})))))) {
-		s.report(Rule{Line: 283, Marker: ""}, diag.Error, "please specify target", Pos{}, "bundle", "target")
+		s.report(Rule{Line: 284, Marker: ""}, diag.Error, "please specify target", Pos{}, "bundle", "target")
 	}
 	if !rt.Truthy(rt.Or2(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1))), rt.Le(rt.Len(s.macroFilter6(s.keysTargets())), rt.Some(int64(1))))) {
-		s.report(Rule{Line: 284, Marker: ""}, diag.Error, "multiple targets marked default", Pos{}, "bundle", "target")
+		s.report(Rule{Line: 285, Marker: ""}, diag.Error, "multiple targets marked default", Pos{}, "bundle", "target")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter7(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter8(s.keysTargets()), 0), rt.Opt[string]{})))))), rt.In(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter9(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter10(s.keysTargets()), 0), rt.Opt[string]{})))), s.keysTargets()))) {
-		s.report(Rule{Line: 285, Marker: ""}, diag.Error, "no such target; lists targets", Pos{}, "bundle", "target")
+		s.report(Rule{Line: 286, Marker: ""}, diag.Error, "no such target; lists targets", Pos{}, "bundle", "target")
 	}
 }
 
@@ -368,7 +387,7 @@ func (s *state) rule_select_bundle_environment() {
 	s.setBundleEnvironment(s.getBundleTarget())
 	s.resolveBundleEnvironment()
 	if !rt.Truthy(rt.Not(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``))))) {
-		s.report(Rule{Line: 827, Marker: "Δ43"}, diag.Warning, "DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET", Pos{}, "bundle", "environment")
+		s.report(Rule{Line: 828, Marker: "Δ43"}, diag.Warning, "DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET", Pos{}, "bundle", "environment")
 	}
 }
 
@@ -421,20 +440,20 @@ func (s *state) rule_sync_paths() {
 func (s *state) rule_sync_include() {
 	s.setSyncInclude(s.macroMap30(s.listSyncInclude(), s.metasSyncInclude()))
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasSyncInclude())), s.macroAll31(s.listSyncInclude(), s.metasSyncInclude()))) {
-		s.report(Rule{Line: 316, Marker: "Δ8"}, diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "include")
+		s.report(Rule{Line: 317, Marker: "Δ8"}, diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "include")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasUserSyncInclude())), s.macroAll38(s.listUserSyncInclude(), s.metasUserSyncInclude()))) {
-		s.report(Rule{Line: 317, Marker: "Δ42"}, diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "include")
+		s.report(Rule{Line: 318, Marker: "Δ42"}, diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "include")
 	}
 }
 
 func (s *state) rule_sync_exclude() {
 	s.setSyncExclude(s.macroMap45(s.listSyncExclude(), s.metasSyncExclude()))
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasSyncExclude())), s.macroAll46(s.listSyncExclude(), s.metasSyncExclude()))) {
-		s.report(Rule{Line: 316, Marker: "Δ8"}, diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "exclude")
+		s.report(Rule{Line: 317, Marker: "Δ8"}, diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "exclude")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasUserSyncExclude())), s.macroAll53(s.listUserSyncExclude(), s.metasUserSyncExclude()))) {
-		s.report(Rule{Line: 317, Marker: "Δ42"}, diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "exclude")
+		s.report(Rule{Line: 318, Marker: "Δ42"}, diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "exclude")
 	}
 }
 
@@ -456,7 +475,7 @@ func (s *state) rule_workspace_sync_mode() {
 	s.setWorkspaceSyncMode(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V)), rt.Ne(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V), rt.Some(``)))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.And(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`)), rt.Not(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter62(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter65(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`)))))), rt.Some(`overwrite`), s.getWorkspaceSyncMode())))
 	s.resolveWorkspaceSyncMode()
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`)), rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`)))))) {
-		s.report(Rule{Line: 335, Marker: ""}, diag.Warning, "spec line 335", Pos{}, "workspace", "sync_mode")
+		s.report(Rule{Line: 336, Marker: ""}, diag.Warning, "spec line 336", Pos{}, "workspace", "sync_mode")
 	}
 }
 
@@ -468,28 +487,28 @@ func (s *state) rule_workspace_root_path() {
 	s.setWorkspaceRootPath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`/Workspace/`)), rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath())))), rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`${`)))), rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Concat(rt.Some(`/Workspace`), rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()))))
 	s.resolveWorkspaceRootPath()
 	if !rt.Truthy(rt.IsAbs(s.getWorkspaceRootPath())) {
-		s.report(Rule{Line: 339, Marker: "Δ9"}, diag.Error, "spec line 339", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 340, Marker: "Δ9"}, diag.Error, "spec line 340", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Or2(rt.Eq(rt.Lit(s.getUserWorkspaceRootPath()), rt.Some(`/Workspace`)), rt.Eq(rt.Lit(s.getUserWorkspaceRootPath()), rt.Some(`/Volumes`))))) {
-		s.report(Rule{Line: 340, Marker: "Δ27"}, diag.Warning, "an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 341, Marker: "Δ27"}, diag.Warning, "an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), s.macroExists66(rt.Split(s.getWorkspaceRootPath(), rt.Some(`/`))))) {
-		s.report(Rule{Line: 341, Marker: "Δ45"}, diag.Warning, "no path segment names the current user; a substring match is accepted (Go)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 342, Marker: "Δ45"}, diag.Warning, "no path segment names the current user; a substring match is accepted (Go)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.And(rt.Bool(s.hasWorkspaceCurrentUserShortName()), rt.Ne(s.getWorkspaceCurrentUserShortName(), rt.Some(``))))) {
-		s.report(Rule{Line: 342, Marker: "Δ45"}, diag.Warning, "the user name is empty: the dev user-path check cannot run", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 343, Marker: "Δ45"}, diag.Warning, "the user name is empty: the dev user-path check cannot run", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceRootPath(), rt.Some(`/Volumes`)))) {
-		s.report(Rule{Line: 343, Marker: ""}, diag.Error, "spec line 343", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 344, Marker: ""}, diag.Error, "spec line 344", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) {
-		s.report(Rule{Line: 344, Marker: ""}, diag.Error, "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 345, Marker: ""}, diag.Error, "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Or2(rt.Matches(s.getWorkspaceCurrentUserUserName(), re1()), s.macroAll67(s.keysResourcesJobs())))) {
-		s.report(Rule{Line: 346, Marker: ""}, diag.Error, "target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:170)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 347, Marker: ""}, diag.Error, "target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:170)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Not(rt.Or2(rt.Matches(s.getWorkspaceCurrentUserUserName(), re1()), s.macroAll68(s.keysResourcesJobs()))))) {
-		s.report(Rule{Line: 347, Marker: ""}, diag.Recommendation, "target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:163)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 348, Marker: ""}, diag.Recommendation, "target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:163)", Pos{}, "workspace", "root_path")
 	}
 }
 
@@ -501,13 +520,13 @@ func (s *state) rule_workspace_file_path() {
 	s.setWorkspaceFilePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceFilePath()))), rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`${`)))), s.getWorkspaceFilePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceFilePath())))
 	s.resolveWorkspaceFilePath()
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasUserWorkspaceFilePath()), rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`))))) {
-		s.report(Rule{Line: 351, Marker: ""}, diag.Warning, "ignored", Pos{}, "workspace", "file_path")
+		s.report(Rule{Line: 352, Marker: ""}, diag.Warning, "ignored", Pos{}, "workspace", "file_path")
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasUserWorkspaceFilePath()), rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`immutable`))))) {
-		s.report(Rule{Line: 352, Marker: ""}, diag.Error, "spec line 352", Pos{}, "workspace", "file_path")
+		s.report(Rule{Line: 353, Marker: ""}, diag.Error, "spec line 353", Pos{}, "workspace", "file_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceFilePath(), rt.Some(`/Volumes`)))) {
-		s.report(Rule{Line: 353, Marker: ""}, diag.Error, "spec line 353", Pos{}, "workspace", "file_path")
+		s.report(Rule{Line: 354, Marker: ""}, diag.Error, "spec line 354", Pos{}, "workspace", "file_path")
 	}
 }
 
@@ -528,10 +547,10 @@ func (s *state) rule_workspace_resource_path() {
 	s.setWorkspaceResourcePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceResourcePath()))), rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`${`)))), s.getWorkspaceResourcePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceResourcePath())))
 	s.resolveWorkspaceResourcePath()
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceResourcePath(), rt.Some(`/Volumes`)))) {
-		s.report(Rule{Line: 362, Marker: ""}, diag.Error, "spec line 362", Pos{}, "workspace", "resource_path")
+		s.report(Rule{Line: 363, Marker: ""}, diag.Error, "spec line 363", Pos{}, "workspace", "resource_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName())))) {
-		s.report(Rule{Line: 363, Marker: ""}, diag.Error, "resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "resource_path")
+		s.report(Rule{Line: 364, Marker: ""}, diag.Error, "resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "resource_path")
 	}
 }
 
@@ -543,17 +562,17 @@ func (s *state) rule_workspace_state_path() {
 	s.setWorkspaceStatePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceStatePath()))), rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`${`)))), s.getWorkspaceStatePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceStatePath())))
 	s.resolveWorkspaceStatePath()
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceStatePath(), rt.Some(`/Volumes`)))) {
-		s.report(Rule{Line: 367, Marker: ""}, diag.Error, "spec line 367", Pos{}, "workspace", "state_path")
+		s.report(Rule{Line: 368, Marker: ""}, diag.Error, "spec line 368", Pos{}, "workspace", "state_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserShortName())))) {
-		s.report(Rule{Line: 368, Marker: ""}, diag.Error, "state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "state_path")
+		s.report(Rule{Line: 369, Marker: ""}, diag.Error, "state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "state_path")
 	}
 }
 
 func (s *state) rule_variables_x_value(k0 rt.Opt[string]) {
 	s.setVariablesValue(k0, rt.Or(rt.Or(rt.Or(rt.Or(s.varFlag(k0), rt.ToAny(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V))), rt.Opt[any]{}), rt.IndexAny(s.overridesFile(), k0)), s.getVariablesDefault(k0)))
 	if !rt.Truthy(rt.Bool(s.hasVariablesValue(k0))) {
-		s.report(Rule{Line: 374, Marker: ""}, diag.Error, "required", Pos{}, "variables", keyText(k0), "value")
+		s.report(Rule{Line: 375, Marker: ""}, diag.Error, "required", Pos{}, "variables", keyText(k0), "value")
 	}
 }
 
@@ -569,14 +588,14 @@ func (s *state) rule_presets_name_prefix() {
 		s.resolvePresetsNamePrefix()
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Eq(s.getPresetsNamePrefix(), rt.Some(``))), rt.Or2(rt.Or2(rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserShortName())), rt.And(rt.And(rt.Bool(s.hasWorkspaceCurrentUserDomainFriendlyName()), rt.Ne(s.getWorkspaceCurrentUserDomainFriendlyName(), rt.Some(``))), rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserDomainFriendlyName()))))) {
-		s.report(Rule{Line: 394, Marker: ""}, diag.Error, "prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:79)", Pos{}, "presets", "name_prefix")
+		s.report(Rule{Line: 395, Marker: ""}, diag.Error, "prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:79)", Pos{}, "presets", "name_prefix")
 	}
 }
 
 func (s *state) rule_presets_tags() {
 	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
 		if !s.entryHasPresetsTags(rt.Some(`dev`)) {
-			s.entrySetPresetsTags(rt.Some(`dev`), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasWorkspaceHost()), rt.Ne(s.getWorkspaceHost(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists69(rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists70(rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`azure`))), rt.ReplaceAll(s.getWorkspaceCurrentUserShortName(), re8(), `_`), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasWorkspaceHost()), rt.Ne(s.getWorkspaceHost(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists71(rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists72(rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`gcp`))), rt.Trim(rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(s.getWorkspaceCurrentUserShortName()), re8(), `_`), re9(), `_`), rt.Some(`-._`)), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasWorkspaceHost()), rt.Ne(s.getWorkspaceHost(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists73(rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists74(rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`aws`))), rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(s.getWorkspaceCurrentUserShortName()), re8(), `_`), re10(), `_`), rt.Opt[string]{}))))
+			s.entrySetPresetsTags(rt.Some(`dev`), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists69(rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists70(rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`azure`))), rt.ReplaceAll(s.getWorkspaceCurrentUserShortName(), re8(), `_`), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists71(rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists72(rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`gcp`))), rt.Trim(rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(s.getWorkspaceCurrentUserShortName()), re8(), `_`), re9(), `_`), rt.Some(`-._`)), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists73(rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists74(rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`aws`))), rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(s.getWorkspaceCurrentUserShortName()), re8(), `_`), re10(), `_`), rt.Opt[string]{}))))
 		}
 	}
 }
@@ -604,7 +623,7 @@ func (s *state) rule_presets_trigger_pause_status() {
 		s.resolvePresetsTriggerPauseStatus()
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getBundleMode(), rt.Some(`development`)), rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`))))) {
-		s.report(Rule{Line: 403, Marker: ""}, diag.Error, "target with 'mode: development' cannot set trigger pause status to UNPAUSED by default (Go validate_target_mode.go:57)", Pos{}, "presets", "trigger_pause_status")
+		s.report(Rule{Line: 404, Marker: ""}, diag.Error, "target with 'mode: development' cannot set trigger pause status to UNPAUSED by default (Go validate_target_mode.go:57)", Pos{}, "presets", "trigger_pause_status")
 	}
 }
 
@@ -752,7 +771,7 @@ func (s *state) rule_resources_sql_warehouses_x_name(k0 rt.Opt[string]) {
 		s.resolveResourcesSqlWarehousesName(k0)
 	}
 	if !rt.Truthy(rt.Not(rt.Matches(s.getResourcesSqlWarehousesName(k0), re12()))) {
-		s.report(Rule{Line: 738, Marker: ""}, diag.Error, "spec line 738", Pos{}, "resources", "sql_warehouses", keyText(k0), "name")
+		s.report(Rule{Line: 739, Marker: ""}, diag.Error, "spec line 739", Pos{}, "resources", "sql_warehouses", keyText(k0), "name")
 	}
 }
 
@@ -797,7 +816,7 @@ func (s *state) rule_resources_dashboards_x_display_name(k0 rt.Opt[string]) {
 		s.resolveResourcesDashboardsDisplayName(k0)
 	}
 	if !rt.Truthy(rt.And(rt.Bool(s.hasResourcesDashboardsDisplayName(k0)), rt.Ne(s.getResourcesDashboardsDisplayName(k0), rt.Some(``)))) {
-		s.report(Rule{Line: 729, Marker: ""}, diag.Error, "required (Go required.go: == \"\")", Pos{}, "resources", "dashboards", keyText(k0), "display_name")
+		s.report(Rule{Line: 730, Marker: ""}, diag.Error, "required (Go required.go: == \"\")", Pos{}, "resources", "dashboards", keyText(k0), "display_name")
 	}
 }
 
@@ -833,6 +852,72 @@ func (s *state) rule_resources_instance_pools_x_instance_pool_name(k0 rt.Opt[str
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`instance_pool_name`), rt.Some(`instance_pool_name`)), rt.Not(rt.And(rt.Eq(rt.Some("instance_pools"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
 		s.setResourcesInstancePoolsInstancePoolName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesInstancePoolsInstancePoolName(k0))))))
 		s.resolveResourcesInstancePoolsInstancePoolName(k0)
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tags(k0 rt.Opt[string]) {
+	for _, kv76 := range s.macroFilter75(k0, s.keysPresetsTags()).V {
+		_ = kv76
+		if kk := rt.Some(kv76); kk.Ok {
+			s.entrySetResourcesJobsTags(k0, kk, s.entryGetPresetsTags(rt.Some(kv76)))
+		}
+	}
+}
+
+func (s *state) rule_resources_pipelines_x_tags(k0 rt.Opt[string]) {
+	for _, kv78 := range s.macroFilter77(k0, s.keysPresetsTags()).V {
+		_ = kv78
+		if kk := rt.Some(kv78); kk.Ok {
+			s.entrySetResourcesPipelinesTags(k0, kk, s.entryGetPresetsTags(rt.Some(kv78)))
+		}
+	}
+}
+
+func (s *state) rule_resources_models_x_tags(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.Bool(s.mapPresentPresetsTags())) {
+		for _, kv79 := range s.keysPresetsTags().V {
+			_ = kv79
+			if kk := rt.Some(kv79); kk.Ok && !s.listPairsResourcesModelsTagsHas(k0, kk) {
+				s.listPairsResourcesModelsTagsAdd(k0, kk, s.entryGetPresetsTags(rt.Some(kv79)))
+			}
+		}
+	} else {
+	}
+}
+
+func (s *state) rule_resources_experiments_x_tags(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.Bool(s.mapPresentPresetsTags())) {
+		for _, kv80 := range s.keysPresetsTags().V {
+			_ = kv80
+			if kk := rt.Some(kv80); kk.Ok && !s.listPairsResourcesExperimentsTagsHas(k0, kk) {
+				s.listPairsResourcesExperimentsTagsAdd(k0, kk, s.entryGetPresetsTags(rt.Some(kv80)))
+			}
+		}
+	} else {
+	}
+}
+
+func (s *state) rule_resources_clusters_x_custom_tags(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.Bool(s.mapPresentPresetsTags())) {
+		for _, kv81 := range s.keysPresetsTags().V {
+			_ = kv81
+			if kk := rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists82(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists83(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`azure`))), rt.ReplaceAll(rt.ReplaceAll(rt.Some(kv81), re8(), `_`), re13(), `_`), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists84(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists85(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`gcp`))), rt.Trim(rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(rt.Some(kv81)), re8(), `_`), re9(), `_`), rt.Some(`-._`)), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists86(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists87(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`aws`))), rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(rt.Some(kv81)), re8(), `_`), re10(), `_`), rt.Opt[string]{}))); kk.Ok && !s.entryHasResourcesClustersCustomTags(k0, kk) {
+				s.entrySetResourcesClustersCustomTags(k0, kk, rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists88(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists89(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`azure`))), rt.ReplaceAll(s.entryGetPresetsTags(rt.Some(kv81)), re8(), `_`), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists90(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists91(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`gcp`))), rt.Trim(rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(s.entryGetPresetsTags(rt.Some(kv81))), re8(), `_`), re9(), `_`), rt.Some(`-._`)), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists92(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists93(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`aws`))), rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(s.entryGetPresetsTags(rt.Some(kv81))), re8(), `_`), re10(), `_`), rt.Opt[string]{}))))
+			}
+		}
+	} else {
+	}
+}
+
+func (s *state) rule_resources_instance_pools_x_custom_tags(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.Bool(s.mapPresentPresetsTags())) {
+		for _, kv94 := range s.keysPresetsTags().V {
+			_ = kv94
+			if kk := rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists95(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists96(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`azure`))), rt.ReplaceAll(rt.ReplaceAll(rt.Some(kv94), re8(), `_`), re13(), `_`), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists97(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists98(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`gcp`))), rt.Trim(rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(rt.Some(kv94)), re8(), `_`), re9(), `_`), rt.Some(`-._`)), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists99(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists100(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`aws`))), rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(rt.Some(kv94)), re8(), `_`), re10(), `_`), rt.Opt[string]{}))); kk.Ok && !s.entryHasResourcesInstancePoolsCustomTags(k0, kk) {
+				s.entrySetResourcesInstancePoolsCustomTags(k0, kk, rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists101(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists102(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`azure`))), rt.ReplaceAll(s.entryGetPresetsTags(rt.Some(kv94)), re8(), `_`), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists103(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists104(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`gcp`))), rt.Trim(rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(s.entryGetPresetsTags(rt.Some(kv94))), re8(), `_`), re9(), `_`), rt.Some(`-._`)), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.IsSet(s.hostValue()), rt.Ne(s.hostValue(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists105(k0, rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists106(k0, rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`aws`))), rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(s.entryGetPresetsTags(rt.Some(kv94))), re8(), `_`), re10(), `_`), rt.Opt[string]{}))))
+			}
+		}
+	} else {
 	}
 }
 
@@ -925,7 +1010,7 @@ func (s *state) rule_resources_jobs_x_trigger(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasResourcesJobsDeployment(k0))) {
-		s.report(Rule{Line: 598, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "deployment")
+		s.report(Rule{Line: 599, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "deployment")
 	}
 	if !s.hasResourcesJobsDeployment(k0) {
 		obj := &jobs.JobDeployment{}
@@ -941,7 +1026,7 @@ func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_jobs_x_format(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasUserResourcesJobsFormat(k0))) {
-		s.report(Rule{Line: 600, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "format")
+		s.report(Rule{Line: 601, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "format")
 	}
 	s.setResourcesJobsFormat(k0, rt.Some("MULTI_TASK"))
 	s.resolveResourcesJobsFormat(k0)
@@ -949,9 +1034,9 @@ func (s *state) rule_resources_jobs_x_format(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_jobs_x_edit_mode(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasUserResourcesJobsEditMode(k0))) {
-		s.report(Rule{Line: 603, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "edit_mode")
+		s.report(Rule{Line: 604, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "edit_mode")
 	}
-	s.setResourcesJobsEditMode(k0, rt.Cond(rt.Truthy(rt.And(rt.And(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter77(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter80(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`))), rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC`).V)))), rt.Some("EDITABLE"), rt.Some("UI_LOCKED")))
+	s.setResourcesJobsEditMode(k0, rt.Cond(rt.Truthy(rt.And(rt.And(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter109(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter112(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`))), rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC`).V)))), rt.Some("EDITABLE"), rt.Some("UI_LOCKED")))
 	s.resolveResourcesJobsEditMode(k0)
 }
 
@@ -974,7 +1059,7 @@ func (s *state) rule_resources_pipelines_x_continuous(k0 rt.Opt[string]) {
 		s.setResourcesPipelinesContinuous(k0, rt.Bool(false))
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasUserResourcesPipelinesContinuous(k0))), rt.Eq(s.getUserResourcesPipelinesContinuous(k0), s.getResourcesPipelinesContinuous(k0)))) {
-		s.report(Rule{Line: 618, Marker: "Δ48"}, diag.Warning, "continuous set by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "continuous")
+		s.report(Rule{Line: 619, Marker: "Δ48"}, diag.Warning, "continuous set by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "continuous")
 	}
 }
 
@@ -983,16 +1068,16 @@ func (s *state) rule_resources_pipelines_x_development(k0 rt.Opt[string]) {
 		s.setResourcesPipelinesDevelopment(k0, rt.Bool(true))
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasUserResourcesPipelinesDevelopment(k0))), rt.Eq(s.getUserResourcesPipelinesDevelopment(k0), s.getResourcesPipelinesDevelopment(k0)))) {
-		s.report(Rule{Line: 621, Marker: "Δ48"}, diag.Warning, "development set by the presets (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "development")
+		s.report(Rule{Line: 622, Marker: "Δ48"}, diag.Warning, "development set by the presets (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 	if !rt.Truthy(rt.Not(rt.Bool(s.hasUserResourcesPipelinesDevelopment(k0)))) {
-		s.report(Rule{Line: 622, Marker: ""}, diag.Warning, "The \"development\" property of pipelines is deprecated. Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles", Pos{}, "resources", "pipelines", keyText(k0), "development")
+		s.report(Rule{Line: 623, Marker: ""}, diag.Warning, "The \"development\" property of pipelines is deprecated. Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 }
 
 func (s *state) rule_resources_pipelines_x_deployment(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasResourcesPipelinesDeployment(k0))) {
-		s.report(Rule{Line: 642, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_pipelines.go)", Pos{}, "resources", "pipelines", keyText(k0), "deployment")
+		s.report(Rule{Line: 643, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_pipelines.go)", Pos{}, "resources", "pipelines", keyText(k0), "deployment")
 	}
 	if !s.hasResourcesPipelinesDeployment(k0) {
 		obj := &pipelines.PipelineDeployment{}
@@ -3877,6 +3962,23 @@ func (s *state) entryHasPresetsTags(k rt.Opt[string]) bool {
 	return ok && m2.TagsMeta[k.V].Pres == Set
 }
 
+func (s *state) entryGetPresetsTags(k rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k.Ok {
+		return rt.Opt[string]{}
+	}
+	v, ok := c1.Tags[k.V]
+	if !ok || m2.TagsMeta[k.V].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(v)
+}
+
 func (s *state) entrySetPresetsTags(k rt.Opt[string], v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Presets
@@ -3929,39 +4031,12 @@ func (s *state) getWorkspaceAzureWorkspaceResourceId() rt.Opt[string] {
 	return rt.Some(string(c1.AzureResourceID))
 }
 
-func (s *state) hasWorkspaceHost() bool {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Workspace
-	m2 := m0.WorkspaceMeta
-	if m2 == nil {
-		return false
-	}
-	if m2.F[fWorkspace_Host].Pres != Set {
-		return false
-	}
-	_ = c1
-	return true
-}
-
-func (s *state) getWorkspaceHost() rt.Opt[string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Workspace
-	m2 := m0.WorkspaceMeta
-	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fWorkspace_Host].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.Host))
-}
-
 func (s *state) macroExists69(xs rt.Opt[[]string]) rt.Opt[bool] {
 	if !xs.Ok {
 		return rt.Opt[bool]{}
 	}
 	for _, kv := range xs.V {
-		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
 			return rt.Bool(true)
 		}
 	}
@@ -3973,7 +4048,7 @@ func (s *state) macroExists70(xs rt.Opt[[]string]) rt.Opt[bool] {
 		return rt.Opt[bool]{}
 	}
 	for _, kv := range xs.V {
-		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
 			return rt.Bool(true)
 		}
 	}
@@ -3985,7 +4060,7 @@ func (s *state) macroExists71(xs rt.Opt[[]string]) rt.Opt[bool] {
 		return rt.Opt[bool]{}
 	}
 	for _, kv := range xs.V {
-		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
 			return rt.Bool(true)
 		}
 	}
@@ -3997,7 +4072,7 @@ func (s *state) macroExists72(xs rt.Opt[[]string]) rt.Opt[bool] {
 		return rt.Opt[bool]{}
 	}
 	for _, kv := range xs.V {
-		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
 			return rt.Bool(true)
 		}
 	}
@@ -4009,7 +4084,7 @@ func (s *state) macroExists73(xs rt.Opt[[]string]) rt.Opt[bool] {
 		return rt.Opt[bool]{}
 	}
 	for _, kv := range xs.V {
-		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
 			return rt.Bool(true)
 		}
 	}
@@ -4021,7 +4096,7 @@ func (s *state) macroExists74(xs rt.Opt[[]string]) rt.Opt[bool] {
 		return rt.Opt[bool]{}
 	}
 	for _, kv := range xs.V {
-		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
 			return rt.Bool(true)
 		}
 	}
@@ -6029,6 +6104,797 @@ func (s *state) resolveResourcesInstancePoolsInstancePoolName(k0 rt.Opt[string])
 	}
 }
 
+func (s *state) entryHasResourcesJobsTags(k0 rt.Opt[string], k rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if !k.Ok {
+		return false
+	}
+	_, ok := c5.JobSettings.Tags[k.V]
+	return ok && m6.TagsMeta[k.V].Pres == Set
+}
+
+func (s *state) entryGetResourcesJobsTags(k0 rt.Opt[string], k rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k.Ok {
+		return rt.Opt[string]{}
+	}
+	v, ok := c5.JobSettings.Tags[k.V]
+	if !ok || m6.TagsMeta[k.V].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(v)
+}
+
+func (s *state) entrySetResourcesJobsTags(k0 rt.Opt[string], k rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if !k.Ok {
+		return
+	}
+	if c5.JobSettings.Tags == nil {
+		c5.JobSettings.Tags = map[string]string{}
+	}
+	if m6.TagsMeta == nil {
+		m6.TagsMeta = map[string]FieldMeta{}
+	}
+	if !v.Ok {
+		delete(c5.JobSettings.Tags, k.V)
+		delete(m6.TagsMeta, k.V)
+		return
+	}
+	c5.JobSettings.Tags[k.V] = string(v.V)
+	m6.TagsMeta[k.V] = FieldMeta{Pres: Set}
+}
+
+func (s *state) keysPresetsTags() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Tags, m2.TagsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k].Pres == Set {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) macroFilter75(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.Not(rt.And(rt.IsSet(s.entryGetResourcesJobsTags(k0, rt.Some(kv))), rt.Ne(s.entryGetResourcesJobsTags(k0, rt.Some(kv)), rt.Some(``))))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) entryHasResourcesPipelinesTags(k0 rt.Opt[string], k rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if !k.Ok {
+		return false
+	}
+	_, ok := c5.CreatePipeline.Tags[k.V]
+	return ok && m6.TagsMeta[k.V].Pres == Set
+}
+
+func (s *state) entryGetResourcesPipelinesTags(k0 rt.Opt[string], k rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k.Ok {
+		return rt.Opt[string]{}
+	}
+	v, ok := c5.CreatePipeline.Tags[k.V]
+	if !ok || m6.TagsMeta[k.V].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(v)
+}
+
+func (s *state) entrySetResourcesPipelinesTags(k0 rt.Opt[string], k rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if !k.Ok {
+		return
+	}
+	if c5.CreatePipeline.Tags == nil {
+		c5.CreatePipeline.Tags = map[string]string{}
+	}
+	if m6.TagsMeta == nil {
+		m6.TagsMeta = map[string]FieldMeta{}
+	}
+	if !v.Ok {
+		delete(c5.CreatePipeline.Tags, k.V)
+		delete(m6.TagsMeta, k.V)
+		return
+	}
+	c5.CreatePipeline.Tags[k.V] = string(v.V)
+	m6.TagsMeta[k.V] = FieldMeta{Pres: Set}
+}
+
+func (s *state) macroFilter77(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.Not(rt.And(rt.IsSet(s.entryGetResourcesPipelinesTags(k0, rt.Some(kv))), rt.Ne(s.entryGetResourcesPipelinesTags(k0, rt.Some(kv)), rt.Some(``))))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) listPairsResourcesModelsTagsHas(k0 rt.Opt[string], k rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Models, m2.ModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if !k.Ok {
+		return false
+	}
+	for _, e := range c5.CreateModelRequest.Tags {
+		if e.Key == k.V {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *state) listPairsResourcesModelsTagsAdd(k0 rt.Opt[string], k rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Models, m2.ModelsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if !k.Ok || !v.Ok {
+		return
+	}
+	c5.CreateModelRequest.Tags = append(c5.CreateModelRequest.Tags, ml.ModelTag{Key: k.V, Value: v.V})
+	m6.TagsMeta = append(m6.TagsMeta, ModelTagMeta{Self: FieldMeta{Pres: Set}})
+}
+
+func (s *state) mapPresentPresetsTags() bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return false
+	}
+	return m2.F[fPresets_Tags].Pres == Set || len(c1.Tags) > 0
+}
+
+func (s *state) listPairsResourcesExperimentsTagsHas(k0 rt.Opt[string], k rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Experiments, m2.ExperimentsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if !k.Ok {
+		return false
+	}
+	for _, e := range c5.CreateExperiment.Tags {
+		if e.Key == k.V {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *state) listPairsResourcesExperimentsTagsAdd(k0 rt.Opt[string], k rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Experiments, m2.ExperimentsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if !k.Ok || !v.Ok {
+		return
+	}
+	c5.CreateExperiment.Tags = append(c5.CreateExperiment.Tags, ml.ExperimentTag{Key: k.V, Value: v.V})
+	m6.TagsMeta = append(m6.TagsMeta, ExperimentTagMeta{Self: FieldMeta{Pres: Set}})
+}
+
+func (s *state) entryHasResourcesClustersCustomTags(k0 rt.Opt[string], k rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if !k.Ok {
+		return false
+	}
+	_, ok := c5.ClusterSpec.CustomTags[k.V]
+	return ok && m6.CustomTagsMeta[k.V].Pres == Set
+}
+
+func (s *state) entryGetResourcesClustersCustomTags(k0 rt.Opt[string], k rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k.Ok {
+		return rt.Opt[string]{}
+	}
+	v, ok := c5.ClusterSpec.CustomTags[k.V]
+	if !ok || m6.CustomTagsMeta[k.V].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(v)
+}
+
+func (s *state) entrySetResourcesClustersCustomTags(k0 rt.Opt[string], k rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if !k.Ok {
+		return
+	}
+	if c5.ClusterSpec.CustomTags == nil {
+		c5.ClusterSpec.CustomTags = map[string]string{}
+	}
+	if m6.CustomTagsMeta == nil {
+		m6.CustomTagsMeta = map[string]FieldMeta{}
+	}
+	if !v.Ok {
+		delete(c5.ClusterSpec.CustomTags, k.V)
+		delete(m6.CustomTagsMeta, k.V)
+		return
+	}
+	c5.ClusterSpec.CustomTags[k.V] = string(v.V)
+	m6.CustomTagsMeta[k.V] = FieldMeta{Pres: Set}
+}
+
+func (s *state) macroExists82(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists83(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists84(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists85(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists86(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists87(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists88(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists89(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists90(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists91(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists92(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists93(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) entryHasResourcesInstancePoolsCustomTags(k0 rt.Opt[string], k rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if !k.Ok {
+		return false
+	}
+	_, ok := c5.CreateInstancePool.CustomTags[k.V]
+	return ok && m6.CustomTagsMeta[k.V].Pres == Set
+}
+
+func (s *state) entryGetResourcesInstancePoolsCustomTags(k0 rt.Opt[string], k rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k.Ok {
+		return rt.Opt[string]{}
+	}
+	v, ok := c5.CreateInstancePool.CustomTags[k.V]
+	if !ok || m6.CustomTagsMeta[k.V].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(v)
+}
+
+func (s *state) entrySetResourcesInstancePoolsCustomTags(k0 rt.Opt[string], k rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if !k.Ok {
+		return
+	}
+	if c5.CreateInstancePool.CustomTags == nil {
+		c5.CreateInstancePool.CustomTags = map[string]string{}
+	}
+	if m6.CustomTagsMeta == nil {
+		m6.CustomTagsMeta = map[string]FieldMeta{}
+	}
+	if !v.Ok {
+		delete(c5.CreateInstancePool.CustomTags, k.V)
+		delete(m6.CustomTagsMeta, k.V)
+		return
+	}
+	c5.CreateInstancePool.CustomTags[k.V] = string(v.V)
+	m6.CustomTagsMeta[k.V] = FieldMeta{Pres: Set}
+}
+
+func (s *state) macroExists95(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists96(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists97(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists98(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists99(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists100(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists101(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists102(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists103(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists104(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists105(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists106(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.hostValue(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
 func (s *state) setDResourcesDashboardsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -7132,7 +7998,7 @@ func (s *state) hasUserResourcesJobsFormat(k0 rt.Opt[string]) bool {
 	return true
 }
 
-func (s *state) macroMap75(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
+func (s *state) macroMap107(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
 	if !xs.Ok {
 		return rt.Opt[[]string]{}
 	}
@@ -7148,7 +8014,7 @@ func (s *state) macroMap75(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMet
 	return rt.Some(out)
 }
 
-func (s *state) macroAll76(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+func (s *state) macroAll108(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
 	if !xs.Ok {
 		return rt.Opt[bool]{}
 	}
@@ -7160,20 +8026,20 @@ func (s *state) macroAll76(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] 
 	return rt.Bool(true)
 }
 
-func (s *state) macroFilter77(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
+func (s *state) macroFilter109(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
 	if !xs.Ok {
 		return rt.Opt[[]string]{}
 	}
 	out := []string{}
 	for _, kv := range xs.V {
-		if rt.Truthy(s.macroAll76(k0, s.macroMap75(k0, s.listSyncPaths(), s.metasSyncPaths()))) {
+		if rt.Truthy(s.macroAll108(k0, s.macroMap107(k0, s.listSyncPaths(), s.metasSyncPaths()))) {
 			out = append(out, kv)
 		}
 	}
 	return rt.Some(out)
 }
 
-func (s *state) macroMap78(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
+func (s *state) macroMap110(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
 	if !xs.Ok {
 		return rt.Opt[[]string]{}
 	}
@@ -7189,7 +8055,7 @@ func (s *state) macroMap78(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMet
 	return rt.Some(out)
 }
 
-func (s *state) macroAll79(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+func (s *state) macroAll111(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
 	if !xs.Ok {
 		return rt.Opt[bool]{}
 	}
@@ -7201,13 +8067,13 @@ func (s *state) macroAll79(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] 
 	return rt.Bool(true)
 }
 
-func (s *state) macroFilter80(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
+func (s *state) macroFilter112(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
 	if !xs.Ok {
 		return rt.Opt[[]string]{}
 	}
 	out := []string{}
 	for _, kv := range xs.V {
-		if rt.Truthy(s.macroAll79(k0, s.macroMap78(k0, s.listSyncPaths(), s.metasSyncPaths()))) {
+		if rt.Truthy(s.macroAll111(k0, s.macroMap110(k0, s.listSyncPaths(), s.metasSyncPaths()))) {
 			out = append(out, kv)
 		}
 	}
@@ -8973,6 +9839,19 @@ func (s *state) getBundleUuid() rt.Opt[string] {
 	return rt.Some(string(c1.Uuid))
 }
 
+func (s *state) getWorkspaceHost() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fWorkspace_Host].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.Host))
+}
+
 func (s *state) getWorkspaceProfile() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -9186,3 +10065,5 @@ var re10 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[^0
 var re11 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\x5b`) })
 
 var re12 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\t\n\x0b\f\r\x{85}\p{Z}]*$`) })
+
+var re13 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[<>*&%;\x5c/+?]`) })

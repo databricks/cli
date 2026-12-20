@@ -197,6 +197,10 @@ func (c *compiler) name(n string, sc *scope) (val, error) {
 		}
 		return c.eval(body, sc)
 	}
+	if n == "host" {
+		// effect host (spec §6): the resolved workspace host the engine is given
+		return val{opt: "s.hostValue()", ty: "string"}, nil
+	}
 	if n == "user" || n == "git" {
 		// effects (spec §6): the engine's input values, read through the effect accessors
 		return val{effect: n}, nil
@@ -328,7 +332,16 @@ func (c *compiler) index(x *dspec.Index, sc *scope) (val, error) {
 	}
 	elem := last.field.Elem
 	if elem.Kind != KObj {
-		return val{}, errors.New("index of a map of scalars is not in the slice")
+		// an entry of a map of scalars is read through its getter (map_scalar.go)
+		if !plainScalar(elem) {
+			return val{}, errors.New("index of a map of plain values that is not a map of scalars")
+		}
+		sm, err := c.scalarMapOf(p)
+		if err != nil {
+			return val{}, err
+		}
+		args := append(append([]string{}, p.keyArgs()...), c.opt(k))
+		return val{opt: fmt.Sprintf("s.%s(%s)", sm.get, strings.Join(args, ", ")), ty: fieldTy(elem)}, nil
 	}
 	np := &ppath{segs: append(append([]pseg(nil), p.segs...), pseg{isKey: true, key: c.opt(k), owner: nil}), unit: elem.Unit}
 	return val{path: np, cond: base.cond}, nil
@@ -584,6 +597,13 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 	case "is_set":
 		if err := need(1); err != nil {
 			return val{}, err
+		}
+		if p := args[0].path; p != nil && p.leaf == nil && lastIsMap(p) {
+			name, err := c.mapPresentOf(p)
+			if err != nil {
+				return val{}, err
+			}
+			return boolVal(fmt.Sprintf("rt.Bool(s.%s(%s))", name, strings.Join(p.keyArgs(), ", "))), nil
 		}
 		if args[0].path != nil {
 			return boolVal(c.presence(args[0].path, args[0].cond)), nil

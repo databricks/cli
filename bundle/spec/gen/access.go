@@ -307,7 +307,12 @@ func (c *compiler) genKeys(p *ppath) string {
 	if mc == "" {
 		panic("keys of a path that is not a map")
 	}
-	body := fmt.Sprintf("\tkeys := make([]string, 0, len(%s))\n\tfor k := range %s {\n\t\tif %s[k] != nil {\n\t\t\tkeys = append(keys, %s)\n\t\t}\n\t}\n\tslices.Sort(keys)\n\treturn rt.Some(keys)\n", mc, mc, mm, keyExpr(w.mapField, "k"))
+	// an entry of a map of scalars has a FieldMeta value; an entry of a map of objects a pointer
+	present := mm + "[k] != nil"
+	if plainScalar(w.mapField.Elem) {
+		present = mm + "[k].Pres == Set"
+	}
+	body := fmt.Sprintf("\tkeys := make([]string, 0, len(%s))\n\tfor k := range %s {\n\t\tif %s {\n\t\t\tkeys = append(keys, %s)\n\t\t}\n\t}\n\tslices.Sort(keys)\n\treturn rt.Some(keys)\n", mc, mc, present, keyExpr(w.mapField, "k"))
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n%s%s}\n\n", name, keyParams(p), w.sb.String(), body))
 	return name
 }

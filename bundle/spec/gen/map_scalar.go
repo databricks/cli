@@ -12,7 +12,7 @@ import (
 // the map's parent through the walker, then the key. A map of scalars has no entry object, so its
 // presence is the meta entry of the map (the TagsMeta of the parent's meta, as the decoder writes it).
 type scalarMap struct {
-	has, set string
+	has, set, get string
 }
 
 // scalarMapOf is the accessor pair of the map path p, generated once per shape.
@@ -43,6 +43,15 @@ func (c *compiler) scalarMapOf(p *ppath) (scalarMap, error) {
 		w.line("_, ok := %s.%s[k.V]\n\treturn ok && %s.%s[k.V].Pres == Set", w.ci, mf.Access, w.mi, meta)
 		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sk rt.Opt[string]) bool {\n%s}\n\n", hasName, keys, sep, w.sb.String()))
 	}
+	getName := c.methodName("entryGet", p)
+	if !c.emitted[getName] {
+		c.emitted[getName] = true
+		w := &walker{c: c, fail: "return rt.Opt[" + elem + "]{}"}
+		w.walkTo(ir)
+		w.line("if !k.Ok {\n\t\treturn rt.Opt[%s]{}\n\t}", elem)
+		w.line("v, ok := %s.%s[k.V]\n\tif !ok || %s.%s[k.V].Pres != Set {\n\t\treturn rt.Opt[%s]{}\n\t}\n\treturn rt.Some(v)", w.ci, mf.Access, w.mi, meta, elem)
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sk rt.Opt[string]) rt.Opt[%s] {\n%s}\n\n", getName, keys, sep, elem, w.sb.String()))
+	}
 	setName := c.methodName("entrySet", p)
 	if !c.emitted[setName] {
 		c.emitted[setName] = true
@@ -55,7 +64,7 @@ func (c *compiler) scalarMapOf(p *ppath) (scalarMap, error) {
 		w.line("%s.%s[k.V] = %s(v.V)\n\t%s.%s[k.V] = FieldMeta{Pres: Set}", w.ci, mf.Access, elem, w.mi, meta)
 		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sk rt.Opt[string], v rt.Opt[%s]) {\n%s}\n\n", setName, keys, sep, elem, w.sb.String()))
 	}
-	return scalarMap{has: hasName, set: setName}, nil
+	return scalarMap{has: hasName, set: setName, get: getName}, nil
 }
 
 // plainScalar is a scalar a map of scalars holds: a string, bool, int or float, not an object or a list.
@@ -82,4 +91,26 @@ func (c *compiler) fillScalarMap(sc *scope, ml *dspec.MapLit) (string, error) {
 		fmt.Fprintf(&sb, "if !s.%s(%s) {\n\ts.%s(%s, %s)\n}\n", sm.has, strings.Join(args, ", "), sm.set, strings.Join(args, ", "), c.opt(v))
 	}
 	return sb.String(), nil
+}
+
+// mapPresentOf is the presence accessor of a map path (is_set of a map). A map is set when a file wrote
+// it, even as {}, which is its F entry, or when a rule put entries in it: Go's map is non-nil then.
+func (c *compiler) mapPresentOf(p *ppath) (string, error) {
+	n := len(p.segs)
+	mf := p.segs[n-1].field
+	if n < 2 {
+		return "", errors.New("presence of a map at the root is not compiled")
+	}
+	name := c.methodName("mapPresent", p)
+	if c.emitted[name] {
+		return name, nil
+	}
+	c.emitted[name] = true
+	parent := &ppath{segs: p.segs[:n-1], unit: p.segs[n-1].owner}
+	w := &walker{c: c, fail: "return false"}
+	w.walkTo(c.lower(parent, false))
+	idx := c.emitterConst(p.segs[n-1].owner, mf)
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s\treturn %s.F[%s].Pres == Set || len(%s.%s) > 0\n}\n\n",
+		name, keyParams(p), w.sb.String(), w.mi, idx, w.ci, mf.Access))
+	return name, nil
 }

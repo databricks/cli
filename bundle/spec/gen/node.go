@@ -158,7 +158,8 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		}
 	}()
 	text := r.Rule.Text
-	if strings.Contains(text, "merge(.,") {
+	if strings.Contains(text, "merge(.,") && r.Rule.Kind == "input" {
+		// the target merge is an input; an xform that merges pairs into a map is compiled below
 		return c.mergeRule(sc, r)
 	}
 	body, guard, sev, msg, err := splitRule(r.Rule.Kind, text)
@@ -247,6 +248,30 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 			}
 			return head + wrap(fill), nil
 		}
+		if !isMap && sc.this.path.segs[len(sc.this.path.segs)-1].field.Kind == KList {
+			// a fill of pairs into a keyed list: a pair whose key is absent is appended (list_pairs.go)
+			sink, err := c.keyedListSink(sc)
+			if err != nil {
+				return "", err
+			}
+			fill, err := c.pairStream(e, sc, sink)
+			if err != nil {
+				return "", err
+			}
+			return head + wrap(fill), nil
+		}
+		if !isMap && sc.this.path.leaf != nil && sc.this.path.leaf.Kind == KMap {
+			// a fill from a stream of pairs (cloud_tags): each pair whose key is absent is added (fill_pairs.go)
+			sink, err := c.scalarMapSink(sc)
+			if err != nil {
+				return "", err
+			}
+			fill, err := c.pairStream(e, sc, sink)
+			if err != nil {
+				return "", err
+			}
+			return head + wrap(fill), nil
+		}
 		if !isMap || sc.this.path.unit == nil {
 			return "", errors.New("fill is compiled for a map literal over a struct only")
 		}
@@ -266,6 +291,14 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		sets += setsBuf.String()
 		return head + wrap(fmt.Sprintf("if %s {\n%s}\n", c.presentExpr(sc), indent(sets))), nil
 	case "input", "xform":
+		if e, err := dspec.ParseExpr(body, c.known); err == nil && sc.this.path != nil && sc.this.path.leaf != nil && sc.this.path.leaf.Kind == KMap && isMergeInto(e) {
+			// a map of scalars merged with pairs: the entries are written in place (fill_pairs.go)
+			merged, err := c.mergeStmts(e, sc)
+			if err != nil {
+				return "", err
+			}
+			return head + wrap(merged), nil
+		}
 		v, err := c.parseAndEval(body, sc)
 		if err != nil {
 			return "", err
