@@ -295,9 +295,15 @@ func BuildStateFromTF(
 			return warningsSeen, safeerr.Errorf("%s: reconciling id fields: %w", key, err)
 		}
 
+		// The state comes from the config, which terraform may not have fully applied.
+		state, err := adapter.StateWithoutApply(sv.Value)
+		if err != nil {
+			return warningsSeen, fmt.Errorf("%s: preparing state: %w", node, err)
+		}
+
 		// Compact hashed_fields fields so the migrated state stays small. Not needed for
 		// correctness — the first plan (CalculatePlan) compacts the saved state on read.
-		compacted, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
+		compacted, err := dresources.CompactState(adapter.ResourceConfig(), state)
 		if err != nil {
 			return warningsSeen, safeerr.Errorf("%s: compacting state: %w", key, err)
 		}

@@ -1,0 +1,8 @@
+# Sorted, since the uploads run in parallel and report in the order they finish.
+trace $CLI bundle sync --output text | sort
+title "The first sync uploads every file"
+trace print_file_writes
+
+trace $CLI bundle sync --output text | sort
+title "A second sync with no local change writes nothing under files/"
+trace print_file_writes

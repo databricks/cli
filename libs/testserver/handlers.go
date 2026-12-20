@@ -66,13 +66,8 @@ func autoImportUnsupported(filePath string) (Response, bool) {
 	name := strings.ToLower(filePath)
 	for _, ext := range autoImportReservedExtensions {
 		if strings.HasSuffix(name, ext) {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    "Requested node type [UNKNOWN] is not supported",
-				},
-			}, true
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				"Requested node type [UNKNOWN] is not supported"), true
 		}
 	}
 	return Response{}, false
@@ -138,13 +133,8 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 func sourceArchiveImport(content []byte) Response {
 	zr, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
 	if err != nil || len(zr.File) == 0 {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "BAD_REQUEST",
-				"message":    "The zip archive contains no items.",
-			},
-		}
+		return apiError(http.StatusBadRequest, "BAD_REQUEST",
+			"The zip archive contains no items.")
 	}
 	return Response{
 		StatusCode: http.StatusInternalServerError,
@@ -228,13 +218,8 @@ func snapshotStatus(contentPath string, dirty bool) map[string]any {
 // snapshotNotFound is how the snapshot inspect and break glass APIs answer for a path that
 // holds no snapshot.
 func snapshotNotFound(contentPath string) Response {
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    "Snapshot not found: " + contentPath,
-		},
-	}
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		"Snapshot not found: "+contentPath)
 }
 
 func AddDefaultHandlers(server *Server) {
@@ -293,6 +278,10 @@ func AddDefaultHandlers(server *Server) {
 			Headers: map[string][]string{"X-Databricks-Org-Id": {strconv.Itoa(TestWorkspaceID)}},
 			Body:    req.Workspace.MeUser(req.Token),
 		}
+	})
+
+	server.Handle("GET", "/api/2.0/identity/me", func(req Request) any {
+		return req.Workspace.MeUser(req.Token)
 	})
 
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
@@ -642,6 +631,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.JobsListPolicyCompliance(req)
 	})
 
+	server.Handle("POST", "/api/2.0/policies/jobs/enforce-compliance", func(req Request) any {
+		return req.Workspace.JobsEnforcePolicyCompliance(req)
+	})
+
 	server.Handle("POST", "/api/2.2/jobs/runs/delete", func(req Request) any {
 		return req.Workspace.JobsDeleteRun(req)
 	})
@@ -958,6 +951,20 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.CatalogsDelete(req, req.Vars["name"])
 	})
 
+	// Online Tables:
+
+	server.Handle("POST", "/api/2.0/online-tables", func(req Request) any {
+		return req.Workspace.OnlineTablesCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/online-tables/{name}", func(req Request) any {
+		return req.Workspace.OnlineTablesGet(req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.0/online-tables/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.OnlineTables, req.Vars["name"])
+	})
+
 	// External Locations:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {
@@ -1241,13 +1248,8 @@ func AddDefaultHandlers(server *Server) {
 		contentPath := fmt.Sprintf("/Workspace/Users/%s/.snapshots/%s/snapshot", SnapshotRootUUID, relPath)
 		rec, ok := req.Workspace.SnapshotInfo(contentPath)
 		if !ok {
-			return Response{
-				StatusCode: http.StatusNotFound,
-				Body: map[string]string{
-					"error_code": "RESOURCE_DOES_NOT_EXIST",
-					"message":    "Snapshot not found: " + relPath,
-				},
-			}
+			return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+				"Snapshot not found: "+relPath)
 		}
 		return rec
 	})
@@ -2364,12 +2366,6 @@ func AddDefaultHandlers(server *Server) {
 	// Catch-all handler for invalid postgres resource names.
 	// This handles cases like GET /api/2.0/postgres/1234 where "1234" is not a valid resource name.
 	server.Handle("GET", "/api/2.0/postgres/{name}", func(req Request) any {
-		return Response{
-			StatusCode: 404,
-			Body: map[string]string{
-				"error_code": "NOT_FOUND",
-				"message":    "resource not found",
-			},
-		}
+		return apiError(404, "NOT_FOUND", "resource not found")
 	})
 }

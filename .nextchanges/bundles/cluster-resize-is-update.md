@@ -1,1 +1,0 @@
-* `bundle plan` now shows a cluster resize as `update`, and `-o json` reports `update` instead of `resize` and `update_id`, marking an update that changes a resource's ID with `"changes_id": true`. `bundle deploy --plan` rejects plans saved by an earlier CLI version. ([#9023](https://github.com/databricks/cli/pull/9023), [#9055](https://github.com/databricks/cli/pull/9055))

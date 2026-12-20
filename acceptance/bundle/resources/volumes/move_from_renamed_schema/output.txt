@@ -145,7 +145,6 @@ Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
   "path": "/api/2.1/unity-catalog/schemas/main.test-schema1-[UNIQUE_NAME]",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "new_name": "test-schema1-renamed-[UNIQUE_NAME]"
   }
 }

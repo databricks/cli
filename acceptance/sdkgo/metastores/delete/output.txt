@@ -1,0 +1,13 @@
+
+>>> [CLI] metastores delete [UUID] --force
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/metastores
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/metastores/[UUID]",
+  "q": {
+    "force": "true"
+  }
+}
