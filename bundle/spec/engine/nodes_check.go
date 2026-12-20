@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/databricks/cli/libs/diag"
@@ -148,9 +149,16 @@ func (c *nodeChecker) entries(n *yaml.Node, st *schemaType) {
 		var keep bool
 		switch {
 		case st.flags&stShorthand != 0:
-			// the entry is checked as the decoder reads it, and kept as written
-			v := shorthandTargetVariable(n.Content[i+1])
+			// the entry is checked as the decoder reads it, and kept as written: only its merge
+			// key and its repeated keys are settled, which the shorthand rule must not see
 			c.pushKey(k.Value)
+			if a := n.Content[i+1]; a.Kind == yaml.AliasNode && a.Alias != nil {
+				n.Content[i+1] = copyTree(a.Alias)
+			}
+			if n.Content[i+1].Kind == yaml.MappingNode {
+				c.mapping(n.Content[i+1])
+			}
+			v := shorthandTargetVariable(n.Content[i+1])
 			_, keep = c.value(&v, st.ref)
 			c.pop()
 		case st.flags&stNullEntry != 0 && isNull(n.Content[i+1]):
@@ -196,11 +204,16 @@ func (c *nodeChecker) mapping(n *yaml.Node) {
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k := n.Content[i]
 		if k.Kind != yaml.ScalarNode {
-			c.fail(k, "key is not a scalar")
+			c.fail(n, "key is not a scalar")
 			return
 		}
-		if k.ShortTag() == "!!merge" {
+		switch tag := k.ShortTag(); tag {
+		case "!!str", "!!null":
+		case "!!merge":
 			plain = false
+		default:
+			c.fail(n, "invalid key tag: "+tag)
+			return
 		}
 	}
 	if !plain {
@@ -286,7 +299,9 @@ func (c *nodeChecker) withMerged(n *yaml.Node) []*yaml.Node {
 			continue
 		}
 		if merge != nil {
-			c.fail(n.Content[i], "duplicate YAML merge key ('<<') is not allowed; to merge multiple maps, use a sequence: '<<: [*anchor1, *anchor2]'")
+			if c.err == nil {
+				c.err = errors.New("duplicate YAML merge key ('<<') is not allowed; to merge multiple maps, use a sequence: '<<: [*anchor1, *anchor2]'")
+			}
 			return n.Content
 		}
 		merge = n.Content[i+1]
@@ -331,12 +346,13 @@ next:
 	return out
 }
 
-// fail records an error of the loader: the load ends with it.
+// fail records an error of the loader, with its text for a value at n (libs/dyn/yamlloader): the
+// load ends with it.
 func (c *nodeChecker) fail(n *yaml.Node, text string) {
 	if c.err == nil {
 		c.stamp(n)
 		loc := c.location(n)
-		c.err = fmt.Errorf("failed to load %s: line %d, column %d: %s", loc.File, loc.Line, loc.Column, text)
+		c.err = fmt.Errorf("failed to load %s: yaml (%s:%d:%d): %s", loc.File, loc.File, loc.Line, loc.Column, text)
 	}
 }
 
