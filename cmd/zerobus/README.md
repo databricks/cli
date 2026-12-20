@@ -160,9 +160,12 @@ records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; rec
 Do not re-run the whole input: records 1-2 would be written twice. Run the
 command with `--debug` to see the underlying error.
 
-Ctrl-C stops the write and exits 130. The message names the records that were
-written, as for exit 16; the batch in flight may or may not have been written.
-A second Ctrl-C stops the command at once, without the message.
+Ctrl-C, SIGTERM (a canceled CI job, `timeout`) or the terminal closing stops
+the write. The message names the records that were written, as for exit 16, and
+says if the batch in flight may have been written. The command then ends by the
+signal, so a shell loop stops too: the shell shows 130 for Ctrl-C and 143 for
+SIGTERM (on Windows, 130). A second signal stops the command at once, without
+the message.
 
 ## Output
 
@@ -259,8 +262,8 @@ The command help is the source; this table copies it.
 | 14 | Zerobus reports that the table does not exist (rare: after a token was issued) |
 | 15 | input not valid (including an unknown file extension or --format), or the server rejected a record; no records were written |
 | 16 | a failure after one or more batches were written; the failed batch was not written or may or may not have been written, and the rest were not sent |
-| 17 | the Zerobus service or the workspace token endpoint is unavailable, throttled or unreachable (a host that is found but doesn't answer); if the service failed after the connection was made, the first batch may or may not have been written |
-| 130 | interrupted (Ctrl-C); the batch in flight may or may not have been written, and the rest were not sent |
+| 17 | the Zerobus service or the workspace token endpoint is unavailable, throttled or unreachable (for the workspace host: a host that is found but doesn't answer; any Zerobus endpoint that can't be reached gives 17); if the service failed after the connection was made, the first batch may or may not have been written |
+| 130 | stopped by Ctrl-C, SIGTERM or the terminal closing (SIGHUP); earlier batches stay written, the batch in flight was not written or may or may not have been written (the message says which), and the rest were not sent. After the report, the command ends by the signal, so a shell shows 128 plus the signal number (130 for Ctrl-C; always 130 on Windows) |
 
 Codes 12, 13, 14, 15 and 17 come only before any batch is confirmed written; a
 failure after one or more written batches is 16 (an interrupt stays 130). Each
