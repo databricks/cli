@@ -1054,7 +1054,7 @@ func (s *state) rule_select_variables_x_default(k0 rt.Opt[string], ck0 *variable
 func (s *state) rule_select_bundle() {
 	if st, sm := s.refTargetsBundle(s.getBundleTarget()); st != nil && sm != nil {
 		dt, dm := s.refBundle()
-		mergeBundle(s.meta, dt, dm, st, sm)
+		mergeTyped(s.meta, dt, dm, st, sm)
 		s.ver[fRoot_Bundle]++
 	}
 }
@@ -1062,7 +1062,7 @@ func (s *state) rule_select_bundle() {
 func (s *state) rule_select_workspace() {
 	if st, sm := s.refTargetsWorkspace(s.getBundleTarget()); st != nil && sm != nil {
 		dt, dm := s.refWorkspace()
-		mergeWorkspace(s.meta, dt, dm, st, sm)
+		mergeTyped(s.meta, dt, dm, st, sm)
 		s.ver[fRoot_Workspace]++
 	}
 }
@@ -1070,7 +1070,7 @@ func (s *state) rule_select_workspace() {
 func (s *state) rule_select_resources() {
 	if st, sm := s.refTargetsResources(s.getBundleTarget()); st != nil && sm != nil {
 		dt, dm := s.refResources()
-		mergeResources(s.meta, dt, dm, st, sm)
+		mergeTyped(s.meta, dt, dm, st, sm)
 		s.ver[fRoot_Resources]++
 	}
 }
@@ -1078,7 +1078,7 @@ func (s *state) rule_select_resources() {
 func (s *state) rule_select_sync() {
 	if st, sm := s.refTargetsSync(s.getBundleTarget()); st != nil && sm != nil {
 		dt, dm := s.refSync()
-		mergeSync(s.meta, dt, dm, st, sm)
+		mergeTyped(s.meta, dt, dm, st, sm)
 		s.ver[fRoot_Sync]++
 	}
 }
@@ -1086,7 +1086,7 @@ func (s *state) rule_select_sync() {
 func (s *state) rule_select_presets() {
 	if st, sm := s.refTargetsPresets(s.getBundleTarget()); st != nil && sm != nil {
 		dt, dm := s.refPresets()
-		mergePresets(s.meta, dt, dm, st, sm)
+		mergeTyped(s.meta, dt, dm, st, sm)
 		s.ver[fRoot_Presets]++
 	}
 }

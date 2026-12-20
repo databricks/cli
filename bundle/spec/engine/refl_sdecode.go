@@ -21,7 +21,7 @@ func (d *sdec) sreflInto(n int32, dst, m any) {
 	dv, mv := reflect.ValueOf(dst).Elem(), reflect.ValueOf(m).Elem()
 	v, ok := reflStructs.Load(dv.Type())
 	if !ok {
-		v, _ = reflStructs.LoadOrStore(dv.Type(), buildReflStruct(dv.Type(), mv.Type()))
+		v, _ = reflStructs.LoadOrStore(dv.Type(), buildReflStruct(dv.Type(), mv.Type(), -1))
 	}
 	d.sreflStruct(n, v.(*reflStruct), dv, mv)
 }
