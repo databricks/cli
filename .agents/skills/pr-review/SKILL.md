@@ -109,6 +109,15 @@ the comments. Each finding must be backed by code you read; drop anything you
 can't point to, and re-check it against the code before keeping it. Comment
 on code the change adds or modifies, not on pre-existing issues next to it.
 
+Run scratch CLI and test commands from a bash script, not a zsh chain, so
+a lost `export` or `HOME` override cannot reach your own files. The script
+sets `HOME` and `DATABRICKS_CONFIG_FILE` to a fresh `mktemp -d` directory
+and unsets the `DATABRICKS_*` variables your shell carries, so no run reads
+your credentials or workspace. Use absolute paths after overriding `HOME`,
+since `~` then points into the scratch directory. Keep downloads and build
+output out of the checkout, and delete only the path `mktemp` printed.
+Copy `~/.databrickscfg` first and check it is unchanged afterwards.
+
 1. **Correctness.** For each changed function, trace the main path and the
    edge cases: nil or empty values, errors that are dropped or wrapped
    inconsistently, loops and early returns, concurrency and shared state,
