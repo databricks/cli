@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/databricks/cli/bundle/spec/rt"
 	"go.yaml.in/yaml/v4"
@@ -128,6 +129,11 @@ func fromYAML(n *yaml.Node, file string, busy map[*yaml.Node]bool) *Value {
 			return &Value{K: scalar, V: b, Loc: loc, Anchor: anchor}
 		}
 	case "!!int":
+		// Base 10 first, without the leading zeros (010 is ten, not octal), then the base of the prefix:
+		// the order of libs/dyn/yamlloader.
+		if i, err := strconv.ParseInt(strings.TrimLeft(n.Value, "0"), 10, 64); err == nil {
+			return &Value{K: scalar, V: i, Loc: loc, Anchor: anchor}
+		}
 		if i, err := strconv.ParseInt(n.Value, 0, 64); err == nil {
 			return &Value{K: scalar, V: i, Loc: loc, Anchor: anchor}
 		}
