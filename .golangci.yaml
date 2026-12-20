@@ -156,7 +156,7 @@ linters:
             - "!${config-path}/cmd/bundle/utils/*.go"
             - "!${config-path}/cmd/pipelines/*.go"
             - "!${config-path}/libs/flags/*.go"
-            - "!${config-path}/libs/sdkgo/*.go"
+            - "!${config-path}/libs/sdkgo/*_test.go"
             - "!${config-path}/libs/structs/structpath/*_test.go"
             - "!${config-path}/libs/structs/structvar/*.go"
           deny:
