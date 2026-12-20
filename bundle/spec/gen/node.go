@@ -224,7 +224,7 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 			if err != nil {
 				return "", err
 			}
-			sets = fmt.Sprintf("if %s {\n\ts.report(%s, %q, Pos{}, %s)\n}\n", c.truthy(userSet), severityGo(sev), msg, c.pathParts(sc)) + sets
+			sets = fmt.Sprintf("if %s {\n\ts.report(%s, %s, %q, Pos{}, %s)\n}\n", c.truthy(userSet), ruleLit(r.Rule), severityGo(sev), msg, c.pathParts(sc)) + sets
 		}
 		return head + wrap(sets), nil
 	case "fill":
@@ -303,10 +303,15 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		if msg == "" {
 			msg = fmt.Sprintf("spec line %d", r.Rule.Line)
 		}
-		fail := fmt.Sprintf("\tif !%s {\n\t\ts.report(%s, %q, Pos{}, %s)\n\t}\n", c.truthy(v), sevName, msg, c.pathParts(sc))
+		fail := fmt.Sprintf("\tif !%s {\n\t\ts.report(%s, %s, %q, Pos{}, %s)\n\t}\n", c.truthy(v), ruleLit(r.Rule), sevName, msg, c.pathParts(sc))
 		return head + wrap(fail), nil
 	}
 	return "", fmt.Errorf("kind %s is not in the slice", r.Rule.Kind)
+}
+
+// ruleLit is the engine.Rule of a spec rule: its line and its Δ marker, the id of its diagnostics.
+func ruleLit(r dspec.Rule) string {
+	return fmt.Sprintf("Rule{Line: %d, Marker: %q}", r.Line, dspec.Marker(r.Text))
 }
 
 // severityGo is the diagnostic severity of a spec severity letter. R is a recommendation: Go's production

@@ -89,6 +89,15 @@ func diagLine(sev diag.Severity, paths []string) string {
 	return fmt.Sprintf("%d [%s]", sev, strings.Join(paths, ","))
 }
 
+// plainDiags drops the rule of each engine diagnostic: the comparison here is by severity, path and text.
+func plainDiags(ds Diagnostics) diag.Diagnostics {
+	var out diag.Diagnostics
+	for _, d := range ds {
+		out = append(out, d.Diagnostic)
+	}
+	return out
+}
+
 func diagLines(ds diag.Diagnostics) []string {
 	var out []string
 	for _, d := range ds {
@@ -218,7 +227,8 @@ func TestDifferential(t *testing.T) {
 			phases.Initialize(ctx, b)
 			oldDiags := logdiag.FlushCollected(ctx)
 
-			newCfg, _, newDiags := Load(t.Context(), dir, Inputs{Target: c.target, Env: c.env, User: testUser})
+			newCfg, _, engineDiags := Load(t.Context(), dir, Inputs{Target: c.target, Env: c.env, User: testUser})
+			newDiags := plainDiags(engineDiags)
 
 			oldProj, newProj := projectOld(&b.Config), projectNew(newCfg)
 			oj, _ := json.MarshalIndent(oldProj, "", " ")

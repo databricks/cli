@@ -32,7 +32,7 @@ type state struct {
 	root  *RootMeta
 	in    Inputs
 	dir   string // the folder of the bundle root file
-	diags diag.Diagnostics
+	diags Diagnostics
 }
 
 // env reads an environment variable: absent when it is not set.
@@ -60,12 +60,12 @@ func (s *state) failed() bool {
 }
 
 // report adds a diagnostic for a rule. The location is the value's, when it was written.
-func (s *state) report(sev diag.Severity, summary string, pos Pos, parts ...string) {
+func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, parts ...string) {
 	var node *structpath.PathNode
 	for _, p := range parts {
 		node = structpath.NewDotString(node, p)
 	}
-	d := diag.Diagnostic{Severity: sev, Summary: summary, Paths: []*structpath.PathNode{node}}
+	d := Diagnostic{Diagnostic: diag.Diagnostic{Severity: sev, Summary: summary, Paths: []*structpath.PathNode{node}}, Rule: rule}
 	if pos.Line > 0 {
 		file, line, col := s.meta.Loc(pos)
 		d.Locations = []diag.Location{{File: file, Line: line, Column: col}}

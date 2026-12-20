@@ -98,6 +98,11 @@ func Severity(line string) (sev byte, msg string) {
 	return line[m[2]], strings.TrimSpace(line[m[3]:])
 }
 
+// Marker returns the Δ marker of a rule's text (Δ6a), or "" when it has none.
+func Marker(text string) string {
+	return strings.TrimSpace(deltaRE.FindString(text))
+}
+
 // Deferred returns the deferred mode ("skip", "keep" or "error") of one rule line, or "".
 func Deferred(line string) string {
 	if m := deferRE.FindStringSubmatch(line); m != nil {

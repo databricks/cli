@@ -33,15 +33,19 @@ const (
 // includes, merges them in order, selects the target, and runs the rules of the slice. The returned
 // tree has its targets removed, as the loader leaves it. ctx is not used: the engine does no I/O
 // that a context would cancel.
-func Load(_ context.Context, bundleRoot string, in Inputs) (*config.Root, *Meta, diag.Diagnostics) {
+func Load(_ context.Context, bundleRoot string, in Inputs) (*config.Root, *Meta, Diagnostics) {
 	return LoadAt(bundleRoot, StageInit, in)
 }
 
 // LoadAt is Load stopped at stage. At StageLoad the targets are still in the tree.
-func LoadAt(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, diag.Diagnostics) {
-	acc, meta, diags, err := loadFiles(bundleRoot)
+func LoadAt(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Diagnostics) {
+	acc, meta, loadDiags, err := loadFiles(bundleRoot)
+	var diags Diagnostics
+	for _, d := range loadDiags {
+		diags = append(diags, Diagnostic{Diagnostic: d})
+	}
 	if err != nil {
-		return nil, nil, diags.Extend(diag.Errorf("%s", err))
+		return nil, nil, append(diags, Diagnostic{Diagnostic: diag.Errorf("%s", err)[0]})
 	}
 	s := &state{cfg: acc, meta: meta, root: meta.Root, in: in, dir: bundleRoot}
 	s.runLoadRules()

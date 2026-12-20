@@ -710,7 +710,7 @@ var (
 // diagDiffs matches the diagnostics of the two sides as a multiset. A diagnostic matches when its
 // severity and message are equal and, when the old side has a path, its path pattern is equal too:
 // the old pipeline leaves the path unset on some diagnostics, and the engine always sets it (P2).
-func diagDiffs(old, nw diag.Diagnostics) ([]diff, []string) {
+func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics) ([]diff, []string) {
 	used := make([]bool, len(nw))
 	var out []diff
 	var expected []string
@@ -729,14 +729,14 @@ func diagDiffs(old, nw diag.Diagnostics) ([]diff, []string) {
 			expected = append(expected, e.marker)
 			continue
 		}
-		out = append(out, diff{Class: "diagnostic extra in new: " + diagLabel(n), Message: n.Summary})
+		out = append(out, diff{Class: "diagnostic extra in new: " + diagLabel(n.Diagnostic), Message: n.Summary})
 	}
 	return out, expected
 }
 
 // errorDiffs is the comparison of an error pair (P1): every error the old side reports must be
 // reported by the new side. The new side may report more errors, and warnings are not compared.
-func errorDiffs(old, nw diag.Diagnostics) []diff {
+func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics) []diff {
 	used := make([]bool, len(nw))
 	var out []diff
 	for _, o := range old {
@@ -753,12 +753,12 @@ func errorDiffs(old, nw diag.Diagnostics) []diff {
 }
 
 // matchDiag is the first unused diagnostic of nw that matches o, or -1.
-func matchDiag(o diag.Diagnostic, nw diag.Diagnostics, used []bool) int {
+func matchDiag(o diag.Diagnostic, nw engine.Diagnostics, used []bool) int {
 	for j, n := range nw {
 		if used[j] || n.Severity != o.Severity || n.Summary != o.Summary {
 			continue
 		}
-		if len(o.Paths) == 0 || diagPath(o) == diagPath(n) {
+		if len(o.Paths) == 0 || diagPath(o) == diagPath(n.Diagnostic) {
 			return j
 		}
 	}

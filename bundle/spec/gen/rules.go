@@ -573,7 +573,7 @@ func aliasStep(spec *dspec.File, s *Schema) (string, error) {
 		fmt.Fprintf(&sb, "\t// spec line %d: alias %s is folded into %s when %s is not set\n", r.Rule.Line, alias, field, field)
 		fmt.Fprintf(&sb, "\tif s.cfg.%s != nil {\n", a.Access)
 		fmt.Fprintf(&sb, "\t\tif s.cfg.%s != nil {\n", f.Access)
-		fmt.Fprintf(&sb, "\t\t\ts.report(diag.Error, \"both '%s' and '%s' are specified; only '%s' should be used\", Pos{}, %q)\n\t\t\treturn\n\t\t}\n", alias, field, field, alias)
+		fmt.Fprintf(&sb, "\t\t\ts.report(%s, diag.Error, \"both '%s' and '%s' are specified; only '%s' should be used\", Pos{}, %q)\n\t\t\treturn\n\t\t}\n", ruleLit(r.Rule), alias, field, field, alias)
 		fmt.Fprintf(&sb, "\t\ts.cfg.%s, s.meta.Root.%sMeta = s.cfg.%s, s.meta.Root.%sMeta\n", f.Access, f.Access, a.Access, a.Access)
 		fmt.Fprintf(&sb, "\t\ts.cfg.%s, s.meta.Root.%sMeta = nil, nil\n\t}\n", a.Access, a.Access)
 	}

@@ -322,13 +322,13 @@ func (s *state) rule_select_bundle_cluster_id() {
 	s.setBundleClusterId(rt.Cond(rt.Truthy(rt.Bool(s.hasBundleComputeId())), s.getBundleComputeId(), rt.Or(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsClusterId(s.getBundleTarget())), s.getBundleClusterId())))
 	s.resolveBundleClusterId()
 	if !rt.Truthy(rt.Not(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``))), rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`)))))) {
-		s.report(diag.Warning, "DATABRICKS_CLUSTER_ID outside development: no cluster override applies (Go override_compute.go)", Pos{}, "bundle", "cluster_id")
+		s.report(Rule{Line: 294, Marker: ""}, diag.Warning, "DATABRICKS_CLUSTER_ID outside development: no cluster override applies (Go override_compute.go)", Pos{}, "bundle", "cluster_id")
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.Or2(rt.IsSet(s.flag(`cluster-id`)), rt.IsSet(s.flag(`compute-id`)))), rt.Or(s.flag(`cluster-id`), s.flag(`compute-id`)), s.getBundleClusterId())), rt.Ne(rt.Cond(rt.Truthy(rt.Or2(rt.IsSet(s.flag(`cluster-id`)), rt.IsSet(s.flag(`compute-id`)))), rt.Or(s.flag(`cluster-id`), s.flag(`compute-id`)), s.getBundleClusterId()), rt.Some(``)))))) {
-		s.report(diag.Warning, "cluster override for mode: production is not recommended (Go override_compute.go, checked before DATABRICKS_CLUSTER_ID)", Pos{}, "bundle", "cluster_id")
+		s.report(Rule{Line: 295, Marker: ""}, diag.Warning, "cluster override for mode: production is not recommended (Go override_compute.go, checked before DATABRICKS_CLUSTER_ID)", Pos{}, "bundle", "cluster_id")
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasBundleClusterId()), rt.Bool(s.hasBundleComputeId())))) {
-		s.report(diag.Warning, "both set; compute_id is used (Go compute_id_compat.go)", Pos{}, "bundle", "cluster_id")
+		s.report(Rule{Line: 830, Marker: "Δ5"}, diag.Warning, "both set; compute_id is used (Go compute_id_compat.go)", Pos{}, "bundle", "cluster_id")
 	}
 }
 
@@ -353,13 +353,13 @@ func (s *state) rule_select_bundle_target() {
 		s.resolveBundleTarget()
 	}
 	if !rt.Truthy(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter4(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter5(s.keysTargets()), 0), rt.Opt[string]{})))))) {
-		s.report(diag.Error, "please specify target", Pos{}, "bundle", "target")
+		s.report(Rule{Line: 283, Marker: ""}, diag.Error, "please specify target", Pos{}, "bundle", "target")
 	}
 	if !rt.Truthy(rt.Or2(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1))), rt.Le(rt.Len(s.macroFilter6(s.keysTargets())), rt.Some(int64(1))))) {
-		s.report(diag.Error, "multiple targets marked default", Pos{}, "bundle", "target")
+		s.report(Rule{Line: 284, Marker: ""}, diag.Error, "multiple targets marked default", Pos{}, "bundle", "target")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter7(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter8(s.keysTargets()), 0), rt.Opt[string]{})))))), rt.In(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter9(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter10(s.keysTargets()), 0), rt.Opt[string]{})))), s.keysTargets()))) {
-		s.report(diag.Error, "no such target; lists targets", Pos{}, "bundle", "target")
+		s.report(Rule{Line: 285, Marker: ""}, diag.Error, "no such target; lists targets", Pos{}, "bundle", "target")
 	}
 }
 
@@ -367,7 +367,7 @@ func (s *state) rule_select_bundle_environment() {
 	s.setBundleEnvironment(s.getBundleTarget())
 	s.resolveBundleEnvironment()
 	if !rt.Truthy(rt.Not(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``))))) {
-		s.report(diag.Warning, "DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET", Pos{}, "bundle", "environment")
+		s.report(Rule{Line: 827, Marker: "Δ43"}, diag.Warning, "DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET", Pos{}, "bundle", "environment")
 	}
 }
 
@@ -420,20 +420,20 @@ func (s *state) rule_sync_paths() {
 func (s *state) rule_sync_include() {
 	s.setSyncInclude(s.macroMap30(s.listSyncInclude(), s.metasSyncInclude()))
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasSyncInclude())), s.macroAll31(s.listSyncInclude(), s.metasSyncInclude()))) {
-		s.report(diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "include")
+		s.report(Rule{Line: 316, Marker: "Δ8"}, diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "include")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasSyncInclude())), s.macroAll38(s.listSyncInclude(), s.metasSyncInclude()))) {
-		s.report(diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "include")
+		s.report(Rule{Line: 317, Marker: "Δ42"}, diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "include")
 	}
 }
 
 func (s *state) rule_sync_exclude() {
 	s.setSyncExclude(s.macroMap45(s.listSyncExclude(), s.metasSyncExclude()))
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasSyncExclude())), s.macroAll46(s.listSyncExclude(), s.metasSyncExclude()))) {
-		s.report(diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "exclude")
+		s.report(Rule{Line: 316, Marker: "Δ8"}, diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "exclude")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasSyncExclude())), s.macroAll53(s.listSyncExclude(), s.metasSyncExclude()))) {
-		s.report(diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "exclude")
+		s.report(Rule{Line: 317, Marker: "Δ42"}, diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "exclude")
 	}
 }
 
@@ -455,7 +455,7 @@ func (s *state) rule_workspace_sync_mode() {
 	s.setWorkspaceSyncMode(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V)), rt.Ne(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V), rt.Some(``)))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.And(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`)), rt.Not(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter62(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter65(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`)))))), rt.Some(`overwrite`), s.getWorkspaceSyncMode())))
 	s.resolveWorkspaceSyncMode()
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`)), rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`)))))) {
-		s.report(diag.Warning, "spec line 335", Pos{}, "workspace", "sync_mode")
+		s.report(Rule{Line: 335, Marker: ""}, diag.Warning, "spec line 335", Pos{}, "workspace", "sync_mode")
 	}
 }
 
@@ -467,28 +467,28 @@ func (s *state) rule_workspace_root_path() {
 	s.setWorkspaceRootPath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`/Workspace/`)), rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath())))), rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`${`)))), rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Concat(rt.Some(`/Workspace`), rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.getWorkspaceCurrentUserUserName()), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()))))
 	s.resolveWorkspaceRootPath()
 	if !rt.Truthy(rt.IsAbs(s.getWorkspaceRootPath())) {
-		s.report(diag.Error, "spec line 339", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 339, Marker: "Δ9"}, diag.Error, "spec line 339", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Or2(rt.Eq(rt.Lit(s.getWorkspaceRootPath()), rt.Some(`/Workspace`)), rt.Eq(rt.Lit(s.getWorkspaceRootPath()), rt.Some(`/Volumes`))))) {
-		s.report(diag.Warning, "an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 340, Marker: "Δ27"}, diag.Warning, "an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), s.macroExists66(rt.Split(s.getWorkspaceRootPath(), rt.Some(`/`))))) {
-		s.report(diag.Warning, "no path segment names the current user; a substring match is accepted (Go)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 341, Marker: "Δ45"}, diag.Warning, "no path segment names the current user; a substring match is accepted (Go)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.And(rt.Bool(s.hasWorkspaceCurrentUserShortName()), rt.Ne(s.getWorkspaceCurrentUserShortName(), rt.Some(``))))) {
-		s.report(diag.Warning, "the user name is empty: the dev user-path check cannot run", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 342, Marker: "Δ45"}, diag.Warning, "the user name is empty: the dev user-path check cannot run", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceRootPath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 343", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 343, Marker: ""}, diag.Error, "spec line 343", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) {
-		s.report(diag.Error, "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 344, Marker: ""}, diag.Error, "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Or2(rt.Matches(s.getWorkspaceCurrentUserUserName(), re1()), s.macroAll67(s.keysResourcesJobs())))) {
-		s.report(diag.Error, "target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:170)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 346, Marker: ""}, diag.Error, "target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:170)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Not(rt.Or2(rt.Matches(s.getWorkspaceCurrentUserUserName(), re1()), s.macroAll68(s.keysResourcesJobs()))))) {
-		s.report(diag.Recommendation, "target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:163)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 347, Marker: ""}, diag.Recommendation, "target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:163)", Pos{}, "workspace", "root_path")
 	}
 }
 
@@ -500,13 +500,13 @@ func (s *state) rule_workspace_file_path() {
 	s.setWorkspaceFilePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceFilePath()))), rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`${`)))), s.getWorkspaceFilePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceFilePath())))
 	s.resolveWorkspaceFilePath()
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasWorkspaceFilePath()), rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`))))) {
-		s.report(diag.Warning, "ignored", Pos{}, "workspace", "file_path")
+		s.report(Rule{Line: 351, Marker: ""}, diag.Warning, "ignored", Pos{}, "workspace", "file_path")
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasWorkspaceFilePath()), rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`immutable`))))) {
-		s.report(diag.Error, "spec line 352", Pos{}, "workspace", "file_path")
+		s.report(Rule{Line: 352, Marker: ""}, diag.Error, "spec line 352", Pos{}, "workspace", "file_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceFilePath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 353", Pos{}, "workspace", "file_path")
+		s.report(Rule{Line: 353, Marker: ""}, diag.Error, "spec line 353", Pos{}, "workspace", "file_path")
 	}
 }
 
@@ -527,10 +527,10 @@ func (s *state) rule_workspace_resource_path() {
 	s.setWorkspaceResourcePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceResourcePath()))), rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`${`)))), s.getWorkspaceResourcePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceResourcePath())))
 	s.resolveWorkspaceResourcePath()
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceResourcePath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 362", Pos{}, "workspace", "resource_path")
+		s.report(Rule{Line: 362, Marker: ""}, diag.Error, "spec line 362", Pos{}, "workspace", "resource_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName())))) {
-		s.report(diag.Error, "resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "resource_path")
+		s.report(Rule{Line: 363, Marker: ""}, diag.Error, "resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "resource_path")
 	}
 }
 
@@ -542,17 +542,17 @@ func (s *state) rule_workspace_state_path() {
 	s.setWorkspaceStatePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceStatePath()))), rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`${`)))), s.getWorkspaceStatePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceStatePath())))
 	s.resolveWorkspaceStatePath()
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceStatePath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 367", Pos{}, "workspace", "state_path")
+		s.report(Rule{Line: 367, Marker: ""}, diag.Error, "spec line 367", Pos{}, "workspace", "state_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserShortName())))) {
-		s.report(diag.Error, "state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "state_path")
+		s.report(Rule{Line: 368, Marker: ""}, diag.Error, "state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "state_path")
 	}
 }
 
 func (s *state) rule_variables_x_value(k0 rt.Opt[string]) {
 	s.setVariablesValue(k0, rt.Or(rt.Or(rt.Or(rt.Or(s.varFlag(k0), rt.ToAny(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V))), rt.Opt[any]{}), rt.IndexAny(s.overridesFile(), k0)), s.getVariablesDefault(k0)))
 	if !rt.Truthy(rt.Bool(s.hasVariablesValue(k0))) {
-		s.report(diag.Error, "required", Pos{}, "variables", keyText(k0), "value")
+		s.report(Rule{Line: 374, Marker: ""}, diag.Error, "required", Pos{}, "variables", keyText(k0), "value")
 	}
 }
 
@@ -568,7 +568,7 @@ func (s *state) rule_presets_name_prefix() {
 		s.resolvePresetsNamePrefix()
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Eq(s.getPresetsNamePrefix(), rt.Some(``))), rt.Or2(rt.Or2(rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserShortName())), rt.And(rt.And(rt.Bool(s.hasWorkspaceCurrentUserDomainFriendlyName()), rt.Ne(s.getWorkspaceCurrentUserDomainFriendlyName(), rt.Some(``))), rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserDomainFriendlyName()))))) {
-		s.report(diag.Error, "prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:79)", Pos{}, "presets", "name_prefix")
+		s.report(Rule{Line: 394, Marker: ""}, diag.Error, "prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:79)", Pos{}, "presets", "name_prefix")
 	}
 }
 
@@ -595,7 +595,7 @@ func (s *state) rule_presets_trigger_pause_status() {
 		s.resolvePresetsTriggerPauseStatus()
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getBundleMode(), rt.Some(`development`)), rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`))))) {
-		s.report(diag.Error, "target with 'mode: development' cannot set trigger pause status to UNPAUSED by default (Go validate_target_mode.go:57)", Pos{}, "presets", "trigger_pause_status")
+		s.report(Rule{Line: 403, Marker: ""}, diag.Error, "target with 'mode: development' cannot set trigger pause status to UNPAUSED by default (Go validate_target_mode.go:57)", Pos{}, "presets", "trigger_pause_status")
 	}
 }
 
@@ -743,7 +743,7 @@ func (s *state) rule_resources_sql_warehouses_x_name(k0 rt.Opt[string]) {
 		s.resolveResourcesSqlWarehousesName(k0)
 	}
 	if !rt.Truthy(rt.Not(rt.Matches(s.getResourcesSqlWarehousesName(k0), re7()))) {
-		s.report(diag.Error, "spec line 738", Pos{}, "resources", "sql_warehouses", keyText(k0), "name")
+		s.report(Rule{Line: 738, Marker: ""}, diag.Error, "spec line 738", Pos{}, "resources", "sql_warehouses", keyText(k0), "name")
 	}
 }
 
@@ -788,7 +788,7 @@ func (s *state) rule_resources_dashboards_x_display_name(k0 rt.Opt[string]) {
 		s.resolveResourcesDashboardsDisplayName(k0)
 	}
 	if !rt.Truthy(rt.And(rt.Bool(s.hasResourcesDashboardsDisplayName(k0)), rt.Ne(s.getResourcesDashboardsDisplayName(k0), rt.Some(``)))) {
-		s.report(diag.Error, "required (Go required.go: == \"\")", Pos{}, "resources", "dashboards", keyText(k0), "display_name")
+		s.report(Rule{Line: 729, Marker: ""}, diag.Error, "required (Go required.go: == \"\")", Pos{}, "resources", "dashboards", keyText(k0), "display_name")
 	}
 }
 
@@ -916,7 +916,7 @@ func (s *state) rule_resources_jobs_x_trigger(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasResourcesJobsDeployment(k0))) {
-		s.report(diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "deployment")
+		s.report(Rule{Line: 598, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "deployment")
 	}
 	if !s.hasResourcesJobsDeployment(k0) {
 		obj := &jobs.JobDeployment{}
@@ -932,7 +932,7 @@ func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_jobs_x_format(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasResourcesJobsFormat(k0))) {
-		s.report(diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "format")
+		s.report(Rule{Line: 600, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "format")
 	}
 	s.setResourcesJobsFormat(k0, rt.Some("MULTI_TASK"))
 	s.resolveResourcesJobsFormat(k0)
@@ -940,7 +940,7 @@ func (s *state) rule_resources_jobs_x_format(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_jobs_x_edit_mode(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasResourcesJobsEditMode(k0))) {
-		s.report(diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "edit_mode")
+		s.report(Rule{Line: 603, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "edit_mode")
 	}
 	s.setResourcesJobsEditMode(k0, rt.Cond(rt.Truthy(rt.And(rt.And(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter71(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter74(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`))), rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC`).V)))), rt.Some("EDITABLE"), rt.Some("UI_LOCKED")))
 	s.resolveResourcesJobsEditMode(k0)
@@ -965,7 +965,7 @@ func (s *state) rule_resources_pipelines_x_continuous(k0 rt.Opt[string]) {
 		s.setResourcesPipelinesContinuous(k0, rt.Bool(false))
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasResourcesPipelinesContinuous(k0))), rt.Eq(s.getResourcesPipelinesContinuous(k0), s.getResourcesPipelinesContinuous(k0)))) {
-		s.report(diag.Warning, "continuous set by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "continuous")
+		s.report(Rule{Line: 618, Marker: "Δ48"}, diag.Warning, "continuous set by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "continuous")
 	}
 }
 
@@ -974,16 +974,16 @@ func (s *state) rule_resources_pipelines_x_development(k0 rt.Opt[string]) {
 		s.setResourcesPipelinesDevelopment(k0, rt.Bool(true))
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasResourcesPipelinesDevelopment(k0))), rt.Eq(s.getResourcesPipelinesDevelopment(k0), s.getResourcesPipelinesDevelopment(k0)))) {
-		s.report(diag.Warning, "development set by the presets (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "development")
+		s.report(Rule{Line: 621, Marker: "Δ48"}, diag.Warning, "development set by the presets (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 	if !rt.Truthy(rt.Not(rt.Bool(s.hasResourcesPipelinesDevelopment(k0)))) {
-		s.report(diag.Warning, "The \"development\" property of pipelines is deprecated. Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles", Pos{}, "resources", "pipelines", keyText(k0), "development")
+		s.report(Rule{Line: 622, Marker: ""}, diag.Warning, "The \"development\" property of pipelines is deprecated. Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 }
 
 func (s *state) rule_resources_pipelines_x_deployment(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasResourcesPipelinesDeployment(k0))) {
-		s.report(diag.Warning, "user value replaced by the CLI value (Go annotate_pipelines.go)", Pos{}, "resources", "pipelines", keyText(k0), "deployment")
+		s.report(Rule{Line: 642, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_pipelines.go)", Pos{}, "resources", "pipelines", keyText(k0), "deployment")
 	}
 	if !s.hasResourcesPipelinesDeployment(k0) {
 		obj := &pipelines.PipelineDeployment{}
