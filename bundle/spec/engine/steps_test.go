@@ -34,6 +34,9 @@ type stepCase struct {
 	dir, target string
 	// fields are the paths the steps under test write: "*" is every key of a map or element of a list.
 	fields []string
+	// english is set for a step of a rule the spec writes in prose (an expand): the interpreter does
+	// not run it, so its result must differ from the engine's, and only the old pipeline is the check.
+	english string
 }
 
 var permissionFields = []string{"permissions", "run_as", "resources.*.*.permissions", "resources.*.*.run_as"}
@@ -61,20 +64,21 @@ func clusterFields(path string) []string {
 }
 
 var stepCases = []stepCase{
-	{"16_permissions", "dev", permissionFields},
-	{"16_permissions", "prod", permissionFields},
-	{"16_permissions", "shared", permissionFields},
-	{"17_run_as", "me", permissionFields},
-	{"17_run_as", "other", permissionFields},
-	{"17_run_as", "group", permissionFields},
-	{"17_run_as", "two", permissionFields},
-	{"18_legacy_run_as", "other", permissionFields},
-	{"18_legacy_run_as", "me", permissionFields},
+	{"16_permissions", "dev", permissionFields, ""},
+	{"16_permissions", "prod", permissionFields, ""},
+	{"16_permissions", "shared", permissionFields, ""},
+	{"17_run_as", "me", permissionFields, ""},
+	{"17_run_as", "other", permissionFields, ""},
+	{"17_run_as", "group", permissionFields, ""},
+	{"17_run_as", "two", permissionFields, ""},
+	{"18_legacy_run_as", "other", permissionFields, ""},
+	{"18_legacy_run_as", "me", permissionFields, ""},
 	// the checks of run_as read a bool that is a reference
-	{"20_run_as_refs", "embedded", permissionFields},
-	{"20_run_as_refs", "plain", permissionFields},
-	{"19_job_lists", "dev", jobListFields},
-	{"19_job_lists", "prod", jobListFields},
+	{"20_run_as_refs", "embedded", permissionFields, ""},
+	{"20_run_as_refs", "plain", permissionFields, ""},
+	{"21_pipeline_libraries", "dev", []string{"resources.pipelines.*.libraries"}, "pipelines.*.libraries expand: one library per file a local pattern matches"},
+	{"19_job_lists", "dev", jobListFields, ""},
+	{"19_job_lists", "prod", jobListFields, ""},
 }
 
 // specFixes are the places where the spec differs from Go and the steps follow Go.
@@ -226,7 +230,12 @@ func TestStepsThreeWay(t *testing.T) {
 			if oldDiags.HasError() {
 				return
 			}
-			assert.Empty(t, fieldDiffs(project(t, tree, c.fields), project(t, cfg, c.fields)), "interpreter (want) and engine (got)")
+			diffs := fieldDiffs(project(t, tree, c.fields), project(t, cfg, c.fields))
+			if c.english != "" {
+				assert.NotEmpty(t, diffs, "the interpreter now runs %q: compare it", c.english)
+				return
+			}
+			assert.Empty(t, diffs, "interpreter (want) and engine (got)")
 		})
 	}
 }

@@ -413,6 +413,7 @@ var stepRules = map[string]Rule{
 	"jobs.*.triggers[*].pause_status#xform#1":                                                                                                  {Line: 650, Marker: ""},
 	"jobs.*.run_as#default#1":                  {Line: 652, Marker: ""},
 	"pipelines.*.run_as#default#1":             {Line: 687, Marker: ""},
+	"pipelines.*.libraries#expand#1":           {Line: 701, Marker: "Δ41"},
 	"alerts.*.run_as#default#1":                {Line: 793, Marker: ""},
 	"alerts.*.schedule.pause_status#default#1": {Line: 794, Marker: ""},
 	"run_as#check#11":                          {Line: 933, Marker: ""},

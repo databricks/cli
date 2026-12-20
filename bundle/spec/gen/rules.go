@@ -276,6 +276,7 @@ type nodeRules struct {
 	step      *stepDecl
 	stepReads []string
 	writes    []string
+	before    []string
 }
 
 // expandHeader turns a header of the spec into the node patterns it names. Relative headers of the

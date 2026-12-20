@@ -25,6 +25,8 @@ import (
 //	//spec:claims <rule id> @ <path>    the rule for one field of its header; the generator compiles the others
 //	//spec:reads <path> <path> ...      the fields it reads, as a spec header writes them
 //	//spec:writes <path> <path> ...     the fields it writes
+//	//spec:before <path> <path> ...     the fields whose rules run after the step (an expand of a list
+//	                                    runs before the rules of its elements)
 //	//spec:phase select                 the phase it runs in; post (after target selection) when not given
 //
 // The generator calls the step once, where its reads and writes place it among the generated nodes
@@ -38,6 +40,7 @@ type stepDecl struct {
 	claims []string
 	reads  []string
 	writes []string
+	before []string
 }
 
 // stepDecls are the declared steps of the engine, set by run before the rules are emitted.
@@ -139,6 +142,8 @@ func loadSteps(dir string) ([]*stepDecl, error) {
 					st.reads = append(st.reads, strings.Fields(rest)...)
 				case "writes":
 					st.writes = append(st.writes, strings.Fields(rest)...)
+				case "before":
+					st.before = append(st.before, strings.Fields(rest)...)
 				case "phase":
 					st.phase = strings.TrimSpace(rest)
 					if _, ok := phaseRank[st.phase]; !ok {
@@ -148,7 +153,7 @@ func loadSteps(dir string) ([]*stepDecl, error) {
 					return nil, fmt.Errorf("%s: %s: unknown directive //spec:%s", name, st.fn, word)
 				}
 			}
-			if len(st.claims) == 0 && len(st.reads) == 0 && len(st.writes) == 0 {
+			if len(st.claims) == 0 && len(st.reads) == 0 && len(st.writes) == 0 && len(st.before) == 0 {
 				continue
 			}
 			if len(st.claims) == 0 {
@@ -174,6 +179,9 @@ func stepNodes() []*nodeRules {
 		}
 		for _, h := range st.reads {
 			n.stepReads = append(n.stepReads, expandHeader(h)...)
+		}
+		for _, h := range st.before {
+			n.before = append(n.before, expandHeader(h)...)
 		}
 		for _, shape := range slices.Concat(n.stepReads, n.writes) {
 			n.reads[shape] = true
@@ -223,6 +231,19 @@ func stepDeps(nodes []*nodeRules, deps map[string][]string) error {
 		}
 		for _, other := range nodes {
 			if other == st {
+				continue
+			}
+			// The rules of a field the step runs before wait for it, whatever they read or write.
+			isBefore := false
+			for _, w := range other.owned() {
+				for _, b := range st.before {
+					isBefore = isBefore || under(w, b)
+				}
+			}
+			if isBefore {
+				if err := add(other, st); err != nil {
+					return err
+				}
 				continue
 			}
 			// A field the step reads is final when the nodes of the field, of its parts and of the
@@ -351,7 +372,9 @@ func cover(results []dspec.Result, compiled map[int][]string) (*coverage, error)
 	}
 	for _, r := range results {
 		if !coveredRule(r) {
-			if claimedBy[r.Rule.Line] != "" {
+			// An expand is a named step of the spec, written in prose: a step may claim it, and it is
+			// not counted among the executable rules.
+			if claimedBy[r.Rule.Line] != "" && r.Rule.Kind != "expand" {
 				errs = append(errs, fmt.Errorf("step %s claims %q, which is not an executable rule", claimedBy[r.Rule.Line], cov.ids[r.Rule.Line]))
 			}
 			continue

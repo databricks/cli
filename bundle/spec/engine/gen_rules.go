@@ -273,6 +273,7 @@ func (s *state) runRules() {
 			s.rule_resources_jobs_x_tasks_each_for_each_task_task_notebook_task_notebook_path(rt.Some(k0), i0)
 		}
 	}
+	s.rule_step_stepPipelineLibraries()
 	for _, k0 := range s.keysResourcesPipelines().V {
 		for i0 := range s.countResourcesPipelinesLibraries(rt.Some(k0)) {
 			s.rule_resources_pipelines_x_libraries_each_notebook_path(rt.Some(k0), i0)
@@ -2515,6 +2516,10 @@ func (s *state) rule_step_stepPermissions() {
 
 func (s *state) rule_step_stepPermissionAdvice() {
 	s.stepPermissionAdvice()
+}
+
+func (s *state) rule_step_stepPipelineLibraries() {
+	s.stepPipelineLibraries()
 }
 
 func (s *state) refTyped(path string) (any, refStatus) {
