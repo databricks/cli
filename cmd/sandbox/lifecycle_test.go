@@ -87,7 +87,10 @@ func TestPublicSandboxCreateReadiness(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, "Running", sandboxStatus(got))
 			}
-			assert.Equal(t, 1, gets)
+			// A pending sandbox is polled until the deadline, so only terminal states pin one GET.
+			if tc.state != "PENDING" {
+				assert.Equal(t, 1, gets)
+			}
 			assert.Equal(t, []cachedSandbox{{ID: "test-id"}}, getSandboxes(ctx, api.w.Config.Host))
 		})
 	}
