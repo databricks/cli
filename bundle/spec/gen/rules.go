@@ -93,6 +93,8 @@ var sliceNodes = []string{
 	"resources.dashboards.*.serialized_dashboard",
 	"resources.genie_spaces.*.serialized_space",
 	"resources.experiments.*.tags",
+	"experimental.immutable_folder",
+	"presets.source_linked_deployment",
 	"presets.jobs_max_concurrent_runs",
 	"presets.trigger_pause_status",
 	"variables.*.value",
@@ -216,6 +218,11 @@ type compiler struct {
 	// struct access, which lists an omitempty field with an empty value in ForceSendFields. Other
 	// rules assign the field directly, so their sets do not list it.
 	defaultSet bool
+	// inputSet is set while the value of an input rule is written: it is the input of a field
+	// the files wrote (genSet).
+	inputSet bool
+	// phase is the phase of the node being compiled.
+	phase string
 }
 
 // val is a compiled expression: a Go expression of type rt.Opt[ty] (scalar), or a path into the
@@ -608,6 +615,7 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 		c.refReads = map[string]bool{}
 		c.preReads = map[string]bool{}
 		c.strReads = map[string]*ppath{}
+		c.phase = n.phase
 		body, err := c.compileNode(n)
 		if err != nil {
 			return "", fmt.Errorf("node %s: %w", n.pattern, err)

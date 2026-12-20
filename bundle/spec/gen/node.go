@@ -344,7 +344,10 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		if r.Rule.Kind == "xform" && len(sc.this.path.keyArgs()) == 0 && listWithMetas(sc.this.path) {
 			head += savePreMark(sc.this.path.shape())
 		}
-		return head + wrap(c.setStmt(sc, v)+c.resolveStmt(sc)), nil
+		c.inputSet = r.Rule.Kind == "input"
+		set := c.setStmt(sc, v)
+		c.inputSet = false
+		return head + wrap(set+c.resolveStmt(sc)), nil
 	case "default":
 		e, err := dspec.ParseExpr(body, c.known)
 		if err != nil {

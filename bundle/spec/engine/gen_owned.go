@@ -19,10 +19,12 @@ var OwnedFields = []string{
 	"bundle.git.origin_url",
 	"bundle.mode",
 	"bundle.target",
+	"experimental.immutable_folder",
 	"permissions",
 	"presets.jobs_max_concurrent_runs",
 	"presets.name_prefix",
 	"presets.pipelines_development",
+	"presets.source_linked_deployment",
 	"presets.tags",
 	"presets.trigger_pause_status",
 	"resources.alerts.*.display_name",
@@ -430,6 +432,13 @@ var OwnedRules = map[int]bool{
 	971: true, // bundle.cluster_id#check#3
 	973: true, // targets#alias#1
 	974: true, // targets#check#1
+	978: true, // experimental.immutable_folder#check#1
+	979: true, // experimental.immutable_folder#check#2
+	981: true, // presets.source_linked_deployment#check#1
+	982: true, // presets.source_linked_deployment#check#2
+	983: true, // presets.source_linked_deployment#check#3
+	984: true, // presets.source_linked_deployment#check#4
+	985: true, // presets.source_linked_deployment#check#5
 	987: true, // run_as#check#11
 	990: true, // experimental.use_legacy_run_as#check#1
 }

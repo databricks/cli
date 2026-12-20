@@ -80,8 +80,6 @@ job_runs.*.lifecycle.triggers[*]#check#8
 **#check#3
 **#check#4
 bundle.cluster_id#alias#1
-experimental.immutable_folder#check#1
-presets.source_linked_deployment#check#1
 variables.*#default#1
 workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_workspace_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}#check#1
 variables#check#4
@@ -93,11 +91,6 @@ resources.sql_warehouses.*.tags#default#1
 alerts.*#fill#1
 alerts.*.*#check#1
 alerts.*.file_path#check#1
-experimental.immutable_folder#check#2
-presets.source_linked_deployment#check#2
-presets.source_linked_deployment#check#3
-presets.source_linked_deployment#check#4
-presets.source_linked_deployment#check#5
 targets.*.cluster_id#alias#1
 resources.*.*#check#6
 resources.*.*.lifecycle.depends_on[*].resource#check#2

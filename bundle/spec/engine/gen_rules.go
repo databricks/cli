@@ -116,7 +116,6 @@ func (s *state) runSelectRules() {
 
 func (s *state) runRules() {
 	s.epoch++
-	s.rule_resources()
 	s.rule_bundle_deployment_lock_enabled()
 	for _, k0 := range s.keysVariables().V {
 		ck0, mk0 := s.entryVariables(rt.Some(k0))
@@ -126,11 +125,13 @@ func (s *state) runRules() {
 	s.rule_bundle_git_commit()
 	s.rule_bundle_git_origin_url()
 	s.rule_bundle_git_actual_branch()
-	s.rule_sync_paths()
 	s.rule_bundle_git_bundle_root_path()
+	s.rule_experimental_immutable_folder()
+	s.rule_presets_source_linked_deployment()
+	s.rule_workspace_sync_mode()
+	s.rule_resources()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_current_user_domain_friendly_name()
-	s.rule_workspace_sync_mode()
 	s.rule_step_stepRunAsJobs()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
@@ -164,170 +165,6 @@ func (s *state) runRules() {
 	}
 	s.rule_sync_include()
 	s.rule_sync_exclude()
-	s.rule_presets_name_prefix()
-	s.rule_presets_tags()
-	s.rule_presets_jobs_max_concurrent_runs()
-	s.rule_presets_trigger_pause_status()
-	s.rule_presets_pipelines_development()
-	for _, k0 := range s.keysResourcesApps().V {
-		ck0, mk0 := s.entryResourcesApps(rt.Some(k0))
-		s.rule_resources_apps_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesCatalogs().V {
-		ck0, mk0 := s.entryResourcesCatalogs(rt.Some(k0))
-		s.rule_resources_catalogs_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesClusterPolicies().V {
-		ck0, mk0 := s.entryResourcesClusterPolicies(rt.Some(k0))
-		s.rule_resources_cluster_policies_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesDatabaseCatalogs().V {
-		ck0, mk0 := s.entryResourcesDatabaseCatalogs(rt.Some(k0))
-		s.rule_resources_database_catalogs_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesDatabaseInstances().V {
-		ck0, mk0 := s.entryResourcesDatabaseInstances(rt.Some(k0))
-		s.rule_resources_database_instances_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesExperiments().V {
-		ck0, mk0 := s.entryResourcesExperiments(rt.Some(k0))
-		s.rule_resources_experiments_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesExternalLocations().V {
-		ck0, mk0 := s.entryResourcesExternalLocations(rt.Some(k0))
-		s.rule_resources_external_locations_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesFeatureSpecs().V {
-		ck0, mk0 := s.entryResourcesFeatureSpecs(rt.Some(k0))
-		s.rule_resources_feature_specs_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesFeatures().V {
-		ck0, mk0 := s.entryResourcesFeatures(rt.Some(k0))
-		s.rule_resources_features_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesGenieAgents().V {
-		ck0, mk0 := s.entryResourcesGenieAgents(rt.Some(k0))
-		s.rule_resources_genie_agents_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesJobs().V {
-		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
-		s.rule_resources_jobs_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesModelServingEndpoints().V {
-		ck0, mk0 := s.entryResourcesModelServingEndpoints(rt.Some(k0))
-		s.rule_resources_model_serving_endpoints_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesModels().V {
-		ck0, mk0 := s.entryResourcesModels(rt.Some(k0))
-		s.rule_resources_models_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesPipelines().V {
-		ck0, mk0 := s.entryResourcesPipelines(rt.Some(k0))
-		s.rule_resources_pipelines_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesRegisteredModels().V {
-		ck0, mk0 := s.entryResourcesRegisteredModels(rt.Some(k0))
-		s.rule_resources_registered_models_x_name(rt.Some(k0), ck0, mk0)
-	}
-	s.rule_step_stepCaptureUC()
-	s.keys = [keyCaches]keyCache{}
-	s.epoch++
-	for _, k0 := range s.keysResourcesSchemas().V {
-		ck0, mk0 := s.entryResourcesSchemas(rt.Some(k0))
-		s.rule_resources_schemas_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesSecretScopes().V {
-		ck0, mk0 := s.entryResourcesSecretScopes(rt.Some(k0))
-		s.rule_resources_secret_scopes_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesSecrets().V {
-		ck0, mk0 := s.entryResourcesSecrets(rt.Some(k0))
-		s.rule_resources_secrets_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesSqlWarehouses().V {
-		ck0, mk0 := s.entryResourcesSqlWarehouses(rt.Some(k0))
-		s.rule_resources_sql_warehouses_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesSyncedDatabaseTables().V {
-		ck0, mk0 := s.entryResourcesSyncedDatabaseTables(rt.Some(k0))
-		s.rule_resources_synced_database_tables_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesVectorSearchEndpoints().V {
-		ck0, mk0 := s.entryResourcesVectorSearchEndpoints(rt.Some(k0))
-		s.rule_resources_vector_search_endpoints_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesVectorSearchIndexes().V {
-		ck0, mk0 := s.entryResourcesVectorSearchIndexes(rt.Some(k0))
-		s.rule_resources_vector_search_indexes_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesVolumes().V {
-		ck0, mk0 := s.entryResourcesVolumes(rt.Some(k0))
-		s.rule_resources_volumes_x_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesAlerts().V {
-		ck0, mk0 := s.entryResourcesAlerts(rt.Some(k0))
-		s.rule_resources_alerts_x_display_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesDashboards().V {
-		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
-		s.rule_resources_dashboards_x_display_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesGenieAgents().V {
-		ck0, mk0 := s.entryResourcesGenieAgents(rt.Some(k0))
-		s.rule_resources_genie_agents_x_display_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesPostgresProjects().V {
-		ck0, mk0 := s.entryResourcesPostgresProjects(rt.Some(k0))
-		s.rule_resources_postgres_projects_x_display_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesGenieSpaces().V {
-		ck0, mk0 := s.entryResourcesGenieSpaces(rt.Some(k0))
-		s.rule_resources_genie_spaces_x_title(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesClusters().V {
-		ck0, mk0 := s.entryResourcesClusters(rt.Some(k0))
-		s.rule_resources_clusters_x_cluster_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesInstancePools().V {
-		ck0, mk0 := s.entryResourcesInstancePools(rt.Some(k0))
-		s.rule_resources_instance_pools_x_instance_pool_name(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesJobs().V {
-		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
-		s.rule_resources_jobs_x_tags(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesPipelines().V {
-		ck0, mk0 := s.entryResourcesPipelines(rt.Some(k0))
-		s.rule_resources_pipelines_x_tags(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesModels().V {
-		ck0, mk0 := s.entryResourcesModels(rt.Some(k0))
-		s.rule_resources_models_x_tags(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesExperiments().V {
-		ck0, mk0 := s.entryResourcesExperiments(rt.Some(k0))
-		s.rule_resources_experiments_x_tags(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesClusters().V {
-		ck0, mk0 := s.entryResourcesClusters(rt.Some(k0))
-		s.rule_resources_clusters_x_custom_tags(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesInstancePools().V {
-		ck0, mk0 := s.entryResourcesInstancePools(rt.Some(k0))
-		s.rule_resources_instance_pools_x_custom_tags(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesDashboards().V {
-		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
-		s.rule_resources_dashboards_x_parent_path(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesGenieSpaces().V {
-		ck0, mk0 := s.entryResourcesGenieSpaces(rt.Some(k0))
-		s.rule_resources_genie_spaces_x_parent_path(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesGenieAgents().V {
-		ck0, mk0 := s.entryResourcesGenieAgents(rt.Some(k0))
-		s.rule_resources_genie_agents_x_parent_path(rt.Some(k0), ck0, mk0)
-	}
 	for _, k0 := range s.keysResourcesJobs().V {
 		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
 		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
@@ -537,6 +374,183 @@ func (s *state) runRules() {
 			s.rule_resources_pipelines_x_testing_environment_dependencies_each(rt.Some(k0), i0, ck0, mk0)
 		}
 	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		s.rule_resources_jobs_x_edit_mode(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesDashboards().V {
+		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
+		s.rule_resources_dashboards_x_serialized_dashboard(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesGenieSpaces().V {
+		ck0, mk0 := s.entryResourcesGenieSpaces(rt.Some(k0))
+		s.rule_resources_genie_spaces_x_serialized_space(rt.Some(k0), ck0, mk0)
+	}
+	s.rule_sync_paths()
+	s.rule_presets_name_prefix()
+	s.rule_presets_tags()
+	s.rule_presets_jobs_max_concurrent_runs()
+	s.rule_presets_trigger_pause_status()
+	s.rule_presets_pipelines_development()
+	for _, k0 := range s.keysResourcesApps().V {
+		ck0, mk0 := s.entryResourcesApps(rt.Some(k0))
+		s.rule_resources_apps_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesCatalogs().V {
+		ck0, mk0 := s.entryResourcesCatalogs(rt.Some(k0))
+		s.rule_resources_catalogs_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesClusterPolicies().V {
+		ck0, mk0 := s.entryResourcesClusterPolicies(rt.Some(k0))
+		s.rule_resources_cluster_policies_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesDatabaseCatalogs().V {
+		ck0, mk0 := s.entryResourcesDatabaseCatalogs(rt.Some(k0))
+		s.rule_resources_database_catalogs_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesDatabaseInstances().V {
+		ck0, mk0 := s.entryResourcesDatabaseInstances(rt.Some(k0))
+		s.rule_resources_database_instances_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesExperiments().V {
+		ck0, mk0 := s.entryResourcesExperiments(rt.Some(k0))
+		s.rule_resources_experiments_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesExternalLocations().V {
+		ck0, mk0 := s.entryResourcesExternalLocations(rt.Some(k0))
+		s.rule_resources_external_locations_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesFeatureSpecs().V {
+		ck0, mk0 := s.entryResourcesFeatureSpecs(rt.Some(k0))
+		s.rule_resources_feature_specs_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesFeatures().V {
+		ck0, mk0 := s.entryResourcesFeatures(rt.Some(k0))
+		s.rule_resources_features_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesGenieAgents().V {
+		ck0, mk0 := s.entryResourcesGenieAgents(rt.Some(k0))
+		s.rule_resources_genie_agents_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		s.rule_resources_jobs_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesModelServingEndpoints().V {
+		ck0, mk0 := s.entryResourcesModelServingEndpoints(rt.Some(k0))
+		s.rule_resources_model_serving_endpoints_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesModels().V {
+		ck0, mk0 := s.entryResourcesModels(rt.Some(k0))
+		s.rule_resources_models_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		ck0, mk0 := s.entryResourcesPipelines(rt.Some(k0))
+		s.rule_resources_pipelines_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesRegisteredModels().V {
+		ck0, mk0 := s.entryResourcesRegisteredModels(rt.Some(k0))
+		s.rule_resources_registered_models_x_name(rt.Some(k0), ck0, mk0)
+	}
+	s.rule_step_stepCaptureUC()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	for _, k0 := range s.keysResourcesSchemas().V {
+		ck0, mk0 := s.entryResourcesSchemas(rt.Some(k0))
+		s.rule_resources_schemas_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesSecretScopes().V {
+		ck0, mk0 := s.entryResourcesSecretScopes(rt.Some(k0))
+		s.rule_resources_secret_scopes_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesSecrets().V {
+		ck0, mk0 := s.entryResourcesSecrets(rt.Some(k0))
+		s.rule_resources_secrets_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesSqlWarehouses().V {
+		ck0, mk0 := s.entryResourcesSqlWarehouses(rt.Some(k0))
+		s.rule_resources_sql_warehouses_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesSyncedDatabaseTables().V {
+		ck0, mk0 := s.entryResourcesSyncedDatabaseTables(rt.Some(k0))
+		s.rule_resources_synced_database_tables_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesVectorSearchEndpoints().V {
+		ck0, mk0 := s.entryResourcesVectorSearchEndpoints(rt.Some(k0))
+		s.rule_resources_vector_search_endpoints_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesVectorSearchIndexes().V {
+		ck0, mk0 := s.entryResourcesVectorSearchIndexes(rt.Some(k0))
+		s.rule_resources_vector_search_indexes_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesVolumes().V {
+		ck0, mk0 := s.entryResourcesVolumes(rt.Some(k0))
+		s.rule_resources_volumes_x_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesAlerts().V {
+		ck0, mk0 := s.entryResourcesAlerts(rt.Some(k0))
+		s.rule_resources_alerts_x_display_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesDashboards().V {
+		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
+		s.rule_resources_dashboards_x_display_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesGenieAgents().V {
+		ck0, mk0 := s.entryResourcesGenieAgents(rt.Some(k0))
+		s.rule_resources_genie_agents_x_display_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesPostgresProjects().V {
+		ck0, mk0 := s.entryResourcesPostgresProjects(rt.Some(k0))
+		s.rule_resources_postgres_projects_x_display_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesGenieSpaces().V {
+		ck0, mk0 := s.entryResourcesGenieSpaces(rt.Some(k0))
+		s.rule_resources_genie_spaces_x_title(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesClusters().V {
+		ck0, mk0 := s.entryResourcesClusters(rt.Some(k0))
+		s.rule_resources_clusters_x_cluster_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesInstancePools().V {
+		ck0, mk0 := s.entryResourcesInstancePools(rt.Some(k0))
+		s.rule_resources_instance_pools_x_instance_pool_name(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		s.rule_resources_jobs_x_tags(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		ck0, mk0 := s.entryResourcesPipelines(rt.Some(k0))
+		s.rule_resources_pipelines_x_tags(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesModels().V {
+		ck0, mk0 := s.entryResourcesModels(rt.Some(k0))
+		s.rule_resources_models_x_tags(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesExperiments().V {
+		ck0, mk0 := s.entryResourcesExperiments(rt.Some(k0))
+		s.rule_resources_experiments_x_tags(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesClusters().V {
+		ck0, mk0 := s.entryResourcesClusters(rt.Some(k0))
+		s.rule_resources_clusters_x_custom_tags(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesInstancePools().V {
+		ck0, mk0 := s.entryResourcesInstancePools(rt.Some(k0))
+		s.rule_resources_instance_pools_x_custom_tags(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesDashboards().V {
+		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
+		s.rule_resources_dashboards_x_parent_path(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesGenieSpaces().V {
+		ck0, mk0 := s.entryResourcesGenieSpaces(rt.Some(k0))
+		s.rule_resources_genie_spaces_x_parent_path(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesGenieAgents().V {
+		ck0, mk0 := s.entryResourcesGenieAgents(rt.Some(k0))
+		s.rule_resources_genie_agents_x_parent_path(rt.Some(k0), ck0, mk0)
+	}
 	s.rule_step_stepPythonArtifact()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
@@ -698,10 +712,6 @@ func (s *state) runRules() {
 		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
 		s.rule_resources_jobs_x_format(rt.Some(k0), ck0, mk0)
 	}
-	for _, k0 := range s.keysResourcesJobs().V {
-		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
-		s.rule_resources_jobs_x_edit_mode(rt.Some(k0), ck0, mk0)
-	}
 	for _, k0 := range s.keysResourcesPipelines().V {
 		ck0, mk0 := s.entryResourcesPipelines(rt.Some(k0))
 		s.rule_resources_pipelines_x_edition(rt.Some(k0), ck0, mk0)
@@ -721,14 +731,6 @@ func (s *state) runRules() {
 	for _, k0 := range s.keysResourcesPipelines().V {
 		ck0, mk0 := s.entryResourcesPipelines(rt.Some(k0))
 		s.rule_resources_pipelines_x_deployment(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesDashboards().V {
-		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
-		s.rule_resources_dashboards_x_serialized_dashboard(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesGenieSpaces().V {
-		ck0, mk0 := s.entryResourcesGenieSpaces(rt.Some(k0))
-		s.rule_resources_genie_spaces_x_serialized_space(rt.Some(k0), ck0, mk0)
 	}
 	for _, k0 := range s.keysResourcesDashboards().V {
 		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
@@ -795,7 +797,7 @@ func (s *state) runRules() {
 	s.epoch++
 }
 
-const onceNodes = 17
+const onceNodes = 18
 
 const keyCaches = 34
 
@@ -813,12 +815,12 @@ func (s *state) ensureRef(path string) {
 		s.rule_bundle_git_actual_branch()
 	case "bundle.git.bundle_root_path":
 		s.rule_bundle_git_bundle_root_path()
+	case "workspace.sync_mode":
+		s.rule_workspace_sync_mode()
 	case "workspace.current_user.short_name":
 		s.rule_workspace_current_user_short_name()
 	case "workspace.current_user.domain_friendly_name":
 		s.rule_workspace_current_user_domain_friendly_name()
-	case "workspace.sync_mode":
-		s.rule_workspace_sync_mode()
 	case "workspace.root_path":
 		s.rule_workspace_root_path()
 	case "workspace.file_path":
@@ -894,7 +896,7 @@ func (s *state) rule_load_include_each(i0 int) {
 }
 
 func (s *state) rule_select_variables_x_default(k0 rt.Opt[string], ck0 *variable.Variable, mk0 *VariableMeta) {
-	s.setVariablesDefaultIn2(ck0, mk0, rt.Cond((s.hasBundleTarget() && s.hasTargetsVariablesLookup(s.getBundleTarget(), k0)), rt.Opt[any]{}, rt.Or(rt.If(s.hasBundleTarget(), s.getTargetsVariablesDefault(s.getBundleTarget(), k0)), s.getVariablesDefaultIn2(ck0, mk0))))
+	s.setInVariablesDefaultIn2(ck0, mk0, rt.Cond((s.hasBundleTarget() && s.hasTargetsVariablesLookup(s.getBundleTarget(), k0)), rt.Opt[any]{}, rt.Or(rt.If(s.hasBundleTarget(), s.getTargetsVariablesDefault(s.getBundleTarget(), k0)), s.getVariablesDefaultIn2(ck0, mk0))))
 }
 
 func (s *state) rule_select_bundle() {
@@ -938,12 +940,12 @@ func (s *state) rule_select_presets() {
 }
 
 func (s *state) rule_select_bundle_mode() {
-	s.setBundleMode(rt.Or(rt.If(s.hasBundleTarget(), s.getTargetsMode(s.getBundleTarget())), s.getBundleMode()))
+	s.setInBundleMode(rt.Or(rt.If(s.hasBundleTarget(), s.getTargetsMode(s.getBundleTarget())), s.getBundleMode()))
 	s.resolveBundleMode()
 }
 
 func (s *state) rule_select_bundle_cluster_id() {
-	s.setBundleClusterId(rt.Cond(s.hasUserBundleComputeId(), s.getUserBundleComputeId(), rt.Or(rt.If(s.hasBundleTarget(), s.getTargetsClusterId(s.getBundleTarget())), s.getBundleClusterId())))
+	s.setInBundleClusterId(rt.Cond(s.hasUserBundleComputeId(), s.getUserBundleComputeId(), rt.Or(rt.If(s.hasBundleTarget(), s.getTargetsClusterId(s.getBundleTarget())), s.getBundleClusterId())))
 	s.resolveBundleClusterId()
 	if !!((rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``)))) && !rt.Truthy(s.let_dev())) {
 		s.report(Rule{Line: 331, Marker: ""}, diag.Warning, "DATABRICKS_CLUSTER_ID outside development: no cluster override applies (Go override_compute.go)", Pos{}, "bundle", "cluster_id")
@@ -1015,10 +1017,10 @@ func (s *state) rule_select_bundle_environment() {
 }
 
 func (s *state) rule_bundle_deployment_lock_enabled() {
-	if s.ran[1] {
+	if s.ran[0] {
 		return
 	}
-	s.ran[1] = true
+	s.ran[0] = true
 	s.resolveBundleMode()
 	if rt.Truthy(s.let_dev()) {
 		if !s.getBundleDeploymentLockEnabled().Ok {
@@ -1028,10 +1030,10 @@ func (s *state) rule_bundle_deployment_lock_enabled() {
 }
 
 func (s *state) rule_bundle_git_branch() {
-	if s.ran[2] {
+	if s.ran[1] {
 		return
 	}
-	s.ran[2] = true
+	s.ran[1] = true
 	s.resolveBundleGitBranch()
 	if !s.getBundleGitBranch().Ok || (s.getBundleGitBranch().V == "" && !s.getUserBundleGitBranch().Ok) {
 		s.setBundleGitBranch(s.gitField("branch"))
@@ -1040,10 +1042,10 @@ func (s *state) rule_bundle_git_branch() {
 }
 
 func (s *state) rule_bundle_git_commit() {
-	if s.ran[3] {
+	if s.ran[2] {
 		return
 	}
-	s.ran[3] = true
+	s.ran[2] = true
 	s.resolveBundleGitCommit()
 	if !s.getBundleGitCommit().Ok || (s.getBundleGitCommit().V == "" && !s.getUserBundleGitCommit().Ok) {
 		s.setBundleGitCommit(s.gitField("commit"))
@@ -1052,10 +1054,10 @@ func (s *state) rule_bundle_git_commit() {
 }
 
 func (s *state) rule_bundle_git_origin_url() {
-	if s.ran[4] {
+	if s.ran[3] {
 		return
 	}
-	s.ran[4] = true
+	s.ran[3] = true
 	s.resolveBundleGitOriginUrl()
 	if !s.getBundleGitOriginUrl().Ok || (s.getBundleGitOriginUrl().V == "" && !s.getUserBundleGitOriginUrl().Ok) {
 		s.setBundleGitOriginUrl(s.gitField("origin_url"))
@@ -1064,31 +1066,26 @@ func (s *state) rule_bundle_git_origin_url() {
 }
 
 func (s *state) rule_bundle_git_actual_branch() {
-	if s.ran[5] {
+	if s.ran[4] {
 		return
 	}
-	s.ran[5] = true
+	s.ran[4] = true
 	s.resolveBundleGitActualBranch()
 	s.setBundleGitActualBranch(s.gitField("branch"))
 	s.resolveBundleGitActualBranch()
 }
 
 func (s *state) rule_bundle_git_bundle_root_path() {
-	if s.ran[7] {
+	if s.ran[5] {
 		return
 	}
-	s.ran[7] = true
-	s.rule_sync_paths()
+	s.ran[5] = true
 	s.resolveBundleGitBundleRootPath()
 	s.setBundleGitBundleRootPath(rt.Rel(rt.Or(s.gitField("worktree"), s.let_sync_root()), s.bundleRoot()))
 	s.resolveBundleGitBundleRootPath()
 }
 
 func (s *state) rule_sync_paths() {
-	if s.ran[6] {
-		return
-	}
-	s.ran[6] = true
 	if !s.getSyncPaths().Ok {
 		s.setSyncPaths(rt.Some([]string{rt.Some(`.`).V}))
 	}
@@ -1117,31 +1114,32 @@ func (s *state) rule_sync_exclude() {
 }
 
 func (s *state) rule_workspace_current_user_short_name() {
-	if s.ran[8] {
+	if s.ran[10] {
 		return
 	}
-	s.ran[8] = true
+	s.ran[10] = true
 	s.resolveWorkspaceCurrentUserShortName()
 	s.setWorkspaceCurrentUserShortName(rt.Trim(rt.ReplaceAll(rt.Lower(rt.At(rt.Split(rt.Cond((rt.Truthy(rt.Matches(s.userField("user_name"), re5())) && (rt.Truthy(rt.IsSet(s.userField("display_name"))) && rt.Truthy(rt.Ne(s.userField("display_name"), rt.Some(``))))), s.userField("display_name"), s.userField("user_name")), rt.Some(`@`)), 0)), re6(), `_`), rt.Some(`_`)))
 	s.resolveWorkspaceCurrentUserShortName()
 }
 
 func (s *state) rule_workspace_current_user_domain_friendly_name() {
-	if s.ran[9] {
+	if s.ran[11] {
 		return
 	}
-	s.ran[9] = true
+	s.ran[11] = true
 	s.resolveWorkspaceCurrentUserDomainFriendlyName()
 	s.setWorkspaceCurrentUserDomainFriendlyName(rt.Lower(rt.ReplaceAll(rt.StripMarks(rt.Trim(rt.ReplaceAll(rt.Lower(rt.At(rt.Split(rt.Cond((rt.Truthy(rt.Matches(s.userField("user_name"), re5())) && (rt.Truthy(rt.IsSet(s.userField("display_name"))) && rt.Truthy(rt.Ne(s.userField("display_name"), rt.Some(``))))), s.userField("display_name"), s.userField("user_name")), rt.Some(`@`)), 0)), re6(), `_`), rt.Some(`_`))), re7(), `-`)))
 	s.resolveWorkspaceCurrentUserDomainFriendlyName()
 }
 
 func (s *state) rule_workspace_sync_mode() {
-	if s.ran[10] {
+	if s.ran[8] {
 		return
 	}
-	s.ran[10] = true
-	s.rule_sync_paths()
+	s.ran[8] = true
+	s.rule_experimental_immutable_folder()
+	s.rule_presets_source_linked_deployment()
 	s.resolveBundleMode()
 	if !s.getWorkspaceSyncMode().Ok || (s.getWorkspaceSyncMode().V == "" && !s.getUserWorkspaceSyncMode().Ok) {
 		s.setWorkspaceSyncMode(rt.Cond((rt.Truthy(rt.IsSet(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V), rt.Some(``)))), rt.Some(`immutable`), rt.Cond((rt.Truthy(rt.Eq(s.let_sync_dep(), rt.Some(`in-place`))) && !rt.Truthy(s.let_in_ws())), rt.Some(`overwrite`), rt.Cond((((!rt.Truthy(rt.IsSet(s.let_sync_dep())) || rt.Truthy(rt.Eq(s.let_sync_dep(), rt.Some(`in-place`)))) && rt.Truthy(s.let_in_ws())) && rt.Truthy(s.let_dev())), rt.Some(`in-place`), rt.Opt[string]{}))))
@@ -1161,10 +1159,10 @@ func (s *state) rule_workspace_sync_mode() {
 }
 
 func (s *state) rule_workspace_root_path() {
-	if s.ran[12] {
+	if s.ran[13] {
 		return
 	}
-	s.ran[12] = true
+	s.ran[13] = true
 	s.rule_resources()
 	s.rule_step_stepRunAsJobs()
 	s.rule_workspace_current_user_short_name()
@@ -1205,10 +1203,12 @@ func (s *state) rule_workspace_root_path() {
 }
 
 func (s *state) rule_workspace_file_path() {
-	if s.ran[13] {
+	if s.ran[14] {
 		return
 	}
-	s.ran[13] = true
+	s.ran[14] = true
+	s.rule_experimental_immutable_folder()
+	s.rule_presets_source_linked_deployment()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_root_path()
 	s.rule_workspace_sync_mode()
@@ -1237,10 +1237,12 @@ func (s *state) rule_workspace_file_path() {
 }
 
 func (s *state) rule_workspace_artifact_path() {
-	if s.ran[15] {
+	if s.ran[16] {
 		return
 	}
-	s.ran[15] = true
+	s.ran[16] = true
+	s.rule_experimental_immutable_folder()
+	s.rule_presets_source_linked_deployment()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_file_path()
 	s.rule_workspace_resource_path()
@@ -1267,10 +1269,10 @@ func (s *state) rule_workspace_artifact_path() {
 }
 
 func (s *state) rule_workspace_resource_path() {
-	if s.ran[14] {
+	if s.ran[15] {
 		return
 	}
-	s.ran[14] = true
+	s.ran[15] = true
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_file_path()
 	s.rule_workspace_root_path()
@@ -1293,10 +1295,10 @@ func (s *state) rule_workspace_resource_path() {
 }
 
 func (s *state) rule_workspace_state_path() {
-	if s.ran[16] {
+	if s.ran[17] {
 		return
 	}
-	s.ran[16] = true
+	s.ran[17] = true
 	s.rule_workspace_artifact_path()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_file_path()
@@ -1404,10 +1406,10 @@ func (s *state) rule_presets_pipelines_development() {
 }
 
 func (s *state) rule_resources() {
-	if s.ran[0] {
+	if s.ran[9] {
 		return
 	}
-	s.ran[0] = true
+	s.ran[9] = true
 	if !rt.Truthy(rt.Eq(rt.Len(s.keysResourcesInternalImmutableSnapshots()), rt.Some(int64(0)))) {
 		s.report(Rule{Line: 520, Marker: ""}, diag.Error, "Internal resources cannot be set in bundle configuration", Pos{}, "resources")
 	}
@@ -2586,6 +2588,43 @@ func (s *state) rule_resources_apps_x_description(k0 rt.Opt[string], ck0 *resour
 	}
 }
 
+func (s *state) rule_experimental_immutable_folder() {
+	if s.ran[6] {
+		return
+	}
+	s.ran[6] = true
+	if !!(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
+		s.report(Rule{Line: 978, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated, please set workspace.sync_mode to \"immutable\" instead", Pos{}, "experimental", "immutable_folder")
+	}
+	if !!(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))) && (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
+		s.report(Rule{Line: 979, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "experimental", "immutable_folder")
+	}
+}
+
+func (s *state) rule_presets_source_linked_deployment() {
+	if s.ran[7] {
+		return
+	}
+	s.ran[7] = true
+	s.rule_experimental_immutable_folder()
+	s.resolveBundleMode()
+	if !((!s.hasPresetsSourceLinkedDeployment() || (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) || rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true)))) {
+		s.report(Rule{Line: 981, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated, please set workspace.sync_mode to \""+rt.Text(rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Some(`overwrite`))).V+"\" instead", Pos{}, "presets", "source_linked_deployment")
+	}
+	if !!(s.hasPresetsSourceLinkedDeployment() && (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
+		s.report(Rule{Line: 982, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "presets", "source_linked_deployment")
+	}
+	if !!((s.hasPresetsSourceLinkedDeployment() && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true)))) {
+		s.report(Rule{Line: 983, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it", Pos{}, "presets", "source_linked_deployment")
+	}
+	if !!((rt.Truthy(rt.Eq(s.let_sync_dep(), rt.Some(`in-place`))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && !rt.Truthy(s.let_in_ws())) {
+		s.report(Rule{Line: 984, Marker: ""}, diag.Warning, "source-linked deployment is available only in the Databricks Workspace", Pos{}, "presets", "source_linked_deployment")
+	}
+	if !!(((rt.Truthy(rt.Eq(s.let_sync_dep(), rt.Some(`in-place`))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && rt.Truthy(s.let_in_ws())) && !rt.Truthy(s.let_dev())) {
+		s.report(Rule{Line: 985, Marker: ""}, diag.Warning, "source-linked deployment in non-development mode is deprecated and will not be supported in a future release", Pos{}, "presets", "source_linked_deployment")
+	}
+}
+
 func (s *state) rule_select_step_stepSelectArtifacts() {
 	s.stepSelectArtifacts()
 }
@@ -2619,16 +2658,17 @@ func (s *state) rule_step_stepDropEmptyStrings() {
 }
 
 func (s *state) rule_step_stepRunAsJobs() {
-	if s.ran[11] {
+	if s.ran[12] {
 		return
 	}
-	s.ran[11] = true
+	s.ran[12] = true
 	s.rule_bundle_deployment_lock_enabled()
 	s.rule_bundle_git_actual_branch()
 	s.rule_bundle_git_branch()
 	s.rule_bundle_git_bundle_root_path()
 	s.rule_bundle_git_commit()
 	s.rule_bundle_git_origin_url()
+	s.rule_experimental_immutable_folder()
 	s.rule_resources()
 	s.rule_workspace_current_user_domain_friendly_name()
 	s.rule_workspace_current_user_short_name()
@@ -35980,18 +36020,24 @@ func (s *state) getVariablesDefaultIn2(ac *variable.Variable, am *VariableMeta) 
 	return rt.Some(c0.Default)
 }
 
-func (s *state) setVariablesDefaultIn2(ac *variable.Variable, am *VariableMeta, v rt.Opt[any]) {
+func (s *state) setInVariablesDefaultIn2(ac *variable.Variable, am *VariableMeta, v rt.Opt[any]) {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
 		return
 	}
 	s.ver[fRoot_Variables]++
+	fm := &m0.F[fVariable_Default]
+	had := fm.hasInput()
+	fm.In, fm.Ref = inWorking, 0
 	if v.Ok {
 		c0.Default = v.V
-		m0.F[fVariable_Default] = FieldMeta{Pres: Set}
+		fm.wrote()
+		if had {
+			s.meta.keepValue(fm, v.V)
+		}
 	} else {
 		c0.Default = nil
-		m0.F[fVariable_Default].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -36179,7 +36225,7 @@ func (s *state) getBundleMode() rt.Opt[string] {
 	return rt.Some(string(c1.Mode))
 }
 
-func (s *state) setBundleMode(v rt.Opt[string]) {
+func (s *state) setInBundleMode(v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
 	if m0.BundleMeta == nil {
@@ -36187,12 +36233,23 @@ func (s *state) setBundleMode(v rt.Opt[string]) {
 	}
 	m2 := m0.BundleMeta
 	s.ver[fRoot_Bundle]++
+	fm := &m2.F[fBundle_Mode]
+	if v.Ok && fm.Pres == Set && c1.Mode == config.Mode(v.V) {
+		return
+	}
+	had := fm.hasInput()
+	fm.In, fm.Ref = inWorking, 0
 	if v.Ok {
 		c1.Mode = config.Mode(v.V)
-		m2.F[fBundle_Mode] = FieldMeta{Pres: Set}
+		fm.wrote()
+		if had {
+			fm.Ref = int32(len(s.meta.Refs))
+			s.meta.Refs = append(s.meta.Refs, v.V)
+			fm.In = inText
+		}
 	} else {
 		c1.Mode = ""
-		m2.F[fBundle_Mode].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -36219,7 +36276,7 @@ func (s *state) hasUserBundleComputeId() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fBundle_ComputeId].Pres != Set || m2.F[fBundle_ComputeId].Pos.Line == 0 {
+	if !m2.F[fBundle_ComputeId].hasInput() {
 		return false
 	}
 	_ = c1
@@ -36265,7 +36322,10 @@ func (s *state) getUserBundleComputeId() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fBundle_ComputeId].Pres != Set || m2.F[fBundle_ComputeId].Pos.Line == 0 {
+	if fm := &m2.F[fBundle_ComputeId]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fBundle_ComputeId].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fBundle_ComputeId].Ref; r != 0 {
@@ -36274,7 +36334,7 @@ func (s *state) getUserBundleComputeId() rt.Opt[string] {
 	return rt.Some(string(c1.ComputeId))
 }
 
-func (s *state) setBundleClusterId(v rt.Opt[string]) {
+func (s *state) setInBundleClusterId(v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
 	if m0.BundleMeta == nil {
@@ -36282,12 +36342,23 @@ func (s *state) setBundleClusterId(v rt.Opt[string]) {
 	}
 	m2 := m0.BundleMeta
 	s.ver[fRoot_Bundle]++
+	fm := &m2.F[fBundle_ClusterId]
+	if v.Ok && fm.Pres == Set && c1.ClusterId == string(v.V) {
+		return
+	}
+	had := fm.hasInput()
+	fm.In, fm.Ref = inWorking, 0
 	if v.Ok {
 		c1.ClusterId = string(v.V)
-		m2.F[fBundle_ClusterId] = FieldMeta{Pres: Set}
+		fm.wrote()
+		if had {
+			fm.Ref = int32(len(s.meta.Refs))
+			s.meta.Refs = append(s.meta.Refs, v.V)
+			fm.In = inText
+		}
 	} else {
 		c1.ClusterId = ""
-		m2.F[fBundle_ClusterId].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -36336,7 +36407,7 @@ func (s *state) hasUserBundleClusterId() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fBundle_ClusterId].Pres != Set || m2.F[fBundle_ClusterId].Pos.Line == 0 {
+	if !m2.F[fBundle_ClusterId].hasInput() {
 		return false
 	}
 	_ = c1
@@ -36348,7 +36419,7 @@ func (s *state) hasUserResourcesJobsTasksEachTaskKeyIn5(ac *jobs.Task, am *TaskM
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fTask_TaskKey].Pres != Set || m0.F[fTask_TaskKey].Pos.Line == 0 {
+	if !m0.F[fTask_TaskKey].hasInput() {
 		return false
 	}
 	_ = c0
@@ -36360,7 +36431,10 @@ func (s *state) getUserResourcesJobsTasksEachTaskKeyIn5(ac *jobs.Task, am *TaskM
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fTask_TaskKey].Pres != Set || m0.F[fTask_TaskKey].Pos.Line == 0 {
+	if fm := &m0.F[fTask_TaskKey]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fTask_TaskKey].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fTask_TaskKey].Ref; r != 0 {
@@ -36374,7 +36448,7 @@ func (s *state) hasUserResourcesJobsJobClustersEachJobClusterKeyIn5(ac *jobs.Job
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fJobCluster_JobClusterKey].Pres != Set || m0.F[fJobCluster_JobClusterKey].Pos.Line == 0 {
+	if !m0.F[fJobCluster_JobClusterKey].hasInput() {
 		return false
 	}
 	_ = c0
@@ -36386,7 +36460,10 @@ func (s *state) getUserResourcesJobsJobClustersEachJobClusterKeyIn5(ac *jobs.Job
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fJobCluster_JobClusterKey].Pres != Set || m0.F[fJobCluster_JobClusterKey].Pos.Line == 0 {
+	if fm := &m0.F[fJobCluster_JobClusterKey]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fJobCluster_JobClusterKey].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fJobCluster_JobClusterKey].Ref; r != 0 {
@@ -36400,7 +36477,7 @@ func (s *state) hasUserResourcesJobsParametersEachNameIn5(ac *jobs.JobParameterD
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fJobParameterDefinition_Name].Pres != Set || m0.F[fJobParameterDefinition_Name].Pos.Line == 0 {
+	if !m0.F[fJobParameterDefinition_Name].hasInput() {
 		return false
 	}
 	_ = c0
@@ -36412,7 +36489,10 @@ func (s *state) getUserResourcesJobsParametersEachNameIn5(ac *jobs.JobParameterD
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fJobParameterDefinition_Name].Pres != Set || m0.F[fJobParameterDefinition_Name].Pos.Line == 0 {
+	if fm := &m0.F[fJobParameterDefinition_Name]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fJobParameterDefinition_Name].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fJobParameterDefinition_Name].Ref; r != 0 {
@@ -36533,12 +36613,16 @@ func (s *state) setBundleTarget(v rt.Opt[string]) {
 	}
 	m2 := m0.BundleMeta
 	s.ver[fRoot_Bundle]++
+	fm := &m2.F[fBundle_Target]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Target))
+	}
 	if v.Ok {
 		c1.Target = string(v.V)
-		m2.F[fBundle_Target] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Target = ""
-		m2.F[fBundle_Target].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -36566,12 +36650,16 @@ func (s *state) setBundleEnvironment(v rt.Opt[string]) {
 	}
 	m2 := m0.BundleMeta
 	s.ver[fRoot_Bundle]++
+	fm := &m2.F[fBundle_Environment]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Environment))
+	}
 	if v.Ok {
 		c1.Environment = string(v.V)
-		m2.F[fBundle_Environment] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Environment = ""
-		m2.F[fBundle_Environment].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -36609,13 +36697,17 @@ func (s *state) setBundleDeploymentLockEnabled(v rt.Opt[bool]) {
 	}
 	m6 := m4.LockMeta
 	s.ver[fRoot_Bundle]++
+	fm := &m6.F[fLock_Enabled]
+	if fm.keeps() && c5.Enabled != nil {
+		s.meta.keepValue(fm, bool(*c5.Enabled))
+	}
 	if v.Ok {
 		x := bool(v.V)
 		c5.Enabled = &x
-		m6.F[fLock_Enabled] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c5.Enabled = nil
-		m6.F[fLock_Enabled].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -36658,12 +36750,16 @@ func (s *state) setBundleGitBranch(v rt.Opt[string]) {
 	}
 	m4 := m2.GitMeta
 	s.ver[fRoot_Bundle]++
+	fm := &m4.F[fGit_Branch]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.Branch))
+	}
 	if v.Ok {
 		c3.Branch = string(v.V)
-		m4.F[fGit_Branch] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.Branch = ""
-		m4.F[fGit_Branch].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -36718,7 +36814,10 @@ func (s *state) getUserBundleGitBranch() rt.Opt[string] {
 	if m4 == nil {
 		return rt.Opt[string]{}
 	}
-	if m4.F[fGit_Branch].Pres != Set || m4.F[fGit_Branch].Pos.Line == 0 {
+	if fm := &m4.F[fGit_Branch]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m4.F[fGit_Branch].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m4.F[fGit_Branch].Ref; r != 0 {
@@ -36740,12 +36839,16 @@ func (s *state) setBundleGitCommit(v rt.Opt[string]) {
 	}
 	m4 := m2.GitMeta
 	s.ver[fRoot_Bundle]++
+	fm := &m4.F[fGit_Commit]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.Commit))
+	}
 	if v.Ok {
 		c3.Commit = string(v.V)
-		m4.F[fGit_Commit] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.Commit = ""
-		m4.F[fGit_Commit].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -36800,7 +36903,10 @@ func (s *state) getUserBundleGitCommit() rt.Opt[string] {
 	if m4 == nil {
 		return rt.Opt[string]{}
 	}
-	if m4.F[fGit_Commit].Pres != Set || m4.F[fGit_Commit].Pos.Line == 0 {
+	if fm := &m4.F[fGit_Commit]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m4.F[fGit_Commit].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m4.F[fGit_Commit].Ref; r != 0 {
@@ -36822,12 +36928,16 @@ func (s *state) setBundleGitOriginUrl(v rt.Opt[string]) {
 	}
 	m4 := m2.GitMeta
 	s.ver[fRoot_Bundle]++
+	fm := &m4.F[fGit_OriginUrl]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.OriginURL))
+	}
 	if v.Ok {
 		c3.OriginURL = string(v.V)
-		m4.F[fGit_OriginUrl] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.OriginURL = ""
-		m4.F[fGit_OriginUrl].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -36882,7 +36992,10 @@ func (s *state) getUserBundleGitOriginUrl() rt.Opt[string] {
 	if m4 == nil {
 		return rt.Opt[string]{}
 	}
-	if m4.F[fGit_OriginUrl].Pres != Set || m4.F[fGit_OriginUrl].Pos.Line == 0 {
+	if fm := &m4.F[fGit_OriginUrl]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m4.F[fGit_OriginUrl].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m4.F[fGit_OriginUrl].Ref; r != 0 {
@@ -36904,12 +37017,16 @@ func (s *state) setBundleGitActualBranch(v rt.Opt[string]) {
 	}
 	m4 := m2.GitMeta
 	s.ver[fRoot_Bundle]++
+	fm := &m4.F[fGit_ActualBranch]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.ActualBranch))
+	}
 	if v.Ok {
 		c3.ActualBranch = string(v.V)
-		m4.F[fGit_ActualBranch] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.ActualBranch = ""
-		m4.F[fGit_ActualBranch].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -37073,12 +37190,16 @@ func (s *state) setBundleGitBundleRootPath(v rt.Opt[string]) {
 	}
 	m4 := m2.GitMeta
 	s.ver[fRoot_Bundle]++
+	fm := &m4.F[fGit_BundleRootPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.BundleRootPath))
+	}
 	if v.Ok {
 		c3.BundleRootPath = string(v.V)
-		m4.F[fGit_BundleRootPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.BundleRootPath = ""
-		m4.F[fGit_BundleRootPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -37111,12 +37232,14 @@ func (s *state) setSyncPaths(v rt.Opt[[]string]) {
 	}
 	m2 := m0.SyncMeta
 	s.ver[fRoot_Sync]++
+	fm := &m2.F[fSync_Paths]
+	s.meta.keepList(fm, c1.Paths, m2.PathsMeta)
 	if v.Ok {
 		c1.Paths = []string(v.V)
-		m2.F[fSync_Paths] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Paths = nil
-		m2.F[fSync_Paths].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -37199,12 +37322,14 @@ func (s *state) setSyncInclude(v rt.Opt[[]string]) {
 	}
 	m2 := m0.SyncMeta
 	s.ver[fRoot_Sync]++
+	fm := &m2.F[fSync_Include]
+	s.meta.keepList(fm, c1.Include, m2.IncludeMeta)
 	if v.Ok {
 		c1.Include = []string(v.V)
-		m2.F[fSync_Include] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Include = nil
-		m2.F[fSync_Include].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -37243,7 +37368,7 @@ func (s *state) hasUserSyncInclude() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fSync_Include].Pres != Set || m2.F[fSync_Include].Pos.Line == 0 {
+	if !m2.F[fSync_Include].hasInput() {
 		return false
 	}
 	_ = c1
@@ -37257,6 +37382,9 @@ func (s *state) listUserSyncInclude() rt.Opt[[]string] {
 	if m2 == nil {
 		return rt.Opt[[]string]{}
 	}
+	if fm := &m2.F[fSync_Include]; fm.In == inList {
+		return rt.Some(s.meta.KeptLists[fm.Ref].v)
+	}
 	if m2.F[fSync_Include].Pres != Set {
 		return rt.Opt[[]string]{}
 	}
@@ -37269,6 +37397,9 @@ func (s *state) metasUserSyncInclude() []FieldMeta {
 	m2 := m0.SyncMeta
 	if m2 == nil {
 		return nil
+	}
+	if fm := &m2.F[fSync_Include]; fm.In == inList {
+		return s.meta.KeptLists[fm.Ref].m
 	}
 	_ = c1
 	return m2.IncludeMeta
@@ -37320,12 +37451,14 @@ func (s *state) setSyncExclude(v rt.Opt[[]string]) {
 	}
 	m2 := m0.SyncMeta
 	s.ver[fRoot_Sync]++
+	fm := &m2.F[fSync_Exclude]
+	s.meta.keepList(fm, c1.Exclude, m2.ExcludeMeta)
 	if v.Ok {
 		c1.Exclude = []string(v.V)
-		m2.F[fSync_Exclude] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Exclude = nil
-		m2.F[fSync_Exclude].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -37350,7 +37483,7 @@ func (s *state) hasUserSyncExclude() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fSync_Exclude].Pres != Set || m2.F[fSync_Exclude].Pos.Line == 0 {
+	if !m2.F[fSync_Exclude].hasInput() {
 		return false
 	}
 	_ = c1
@@ -37364,6 +37497,9 @@ func (s *state) listUserSyncExclude() rt.Opt[[]string] {
 	if m2 == nil {
 		return rt.Opt[[]string]{}
 	}
+	if fm := &m2.F[fSync_Exclude]; fm.In == inList {
+		return rt.Some(s.meta.KeptLists[fm.Ref].v)
+	}
 	if m2.F[fSync_Exclude].Pres != Set {
 		return rt.Opt[[]string]{}
 	}
@@ -37376,6 +37512,9 @@ func (s *state) metasUserSyncExclude() []FieldMeta {
 	m2 := m0.SyncMeta
 	if m2 == nil {
 		return nil
+	}
+	if fm := &m2.F[fSync_Exclude]; fm.In == inList {
+		return s.meta.KeptLists[fm.Ref].m
 	}
 	_ = c1
 	return m2.ExcludeMeta
@@ -37397,12 +37536,16 @@ func (s *state) setWorkspaceCurrentUserShortName(v rt.Opt[string]) {
 	}
 	m4 := m2.CurrentUserMeta
 	s.ver[fRoot_Workspace]++
+	fm := &m4.F[fUser_ShortName]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.ShortName))
+	}
 	if v.Ok {
 		c3.ShortName = string(v.V)
-		m4.F[fUser_ShortName] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.ShortName = ""
-		m4.F[fUser_ShortName].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -37446,12 +37589,16 @@ func (s *state) setWorkspaceCurrentUserDomainFriendlyName(v rt.Opt[string]) {
 	}
 	m4 := m2.CurrentUserMeta
 	s.ver[fRoot_Workspace]++
+	fm := &m4.F[fUser_DomainFriendlyName]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.DomainFriendlyName))
+	}
 	if v.Ok {
 		c3.DomainFriendlyName = string(v.V)
-		m4.F[fUser_DomainFriendlyName] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.DomainFriendlyName = ""
-		m4.F[fUser_DomainFriendlyName].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -37544,12 +37691,16 @@ func (s *state) setWorkspaceSyncMode(v rt.Opt[string]) {
 	}
 	m2 := m0.WorkspaceMeta
 	s.ver[fRoot_Workspace]++
+	fm := &m2.F[fWorkspace_SyncMode]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.SyncMode))
+	}
 	if v.Ok {
 		c1.SyncMode = config.SyncMode(v.V)
-		m2.F[fWorkspace_SyncMode] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.SyncMode = ""
-		m2.F[fWorkspace_SyncMode].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -37589,7 +37740,10 @@ func (s *state) getUserWorkspaceSyncMode() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspace_SyncMode].Pres != Set || m2.F[fWorkspace_SyncMode].Pos.Line == 0 {
+	if fm := &m2.F[fWorkspace_SyncMode]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_SyncMode].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fWorkspace_SyncMode].Ref; r != 0 {
@@ -37605,7 +37759,7 @@ func (s *state) hasUserWorkspaceSyncMode() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fWorkspace_SyncMode].Pres != Set || m2.F[fWorkspace_SyncMode].Pos.Line == 0 {
+	if !m2.F[fWorkspace_SyncMode].hasInput() {
 		return false
 	}
 	_ = c1
@@ -37620,12 +37774,16 @@ func (s *state) setWorkspaceRootPath(v rt.Opt[string]) {
 	}
 	m2 := m0.WorkspaceMeta
 	s.ver[fRoot_Workspace]++
+	fm := &m2.F[fWorkspace_RootPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.RootPath))
+	}
 	if v.Ok {
 		c1.RootPath = string(v.V)
-		m2.F[fWorkspace_RootPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.RootPath = ""
-		m2.F[fWorkspace_RootPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -37665,7 +37823,10 @@ func (s *state) getUserWorkspaceRootPath() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspace_RootPath].Pres != Set || m2.F[fWorkspace_RootPath].Pos.Line == 0 {
+	if fm := &m2.F[fWorkspace_RootPath]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_RootPath].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fWorkspace_RootPath].Ref; r != 0 {
@@ -37681,7 +37842,7 @@ func (s *state) hasUserWorkspaceRootPath() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fWorkspace_RootPath].Pres != Set || m2.F[fWorkspace_RootPath].Pos.Line == 0 {
+	if !m2.F[fWorkspace_RootPath].hasInput() {
 		return false
 	}
 	_ = c1
@@ -37689,7 +37850,7 @@ func (s *state) hasUserWorkspaceRootPath() bool {
 }
 
 func (s *state) let_root_raw() rt.Opt[string] {
-	stamp := s.epoch + uint64(s.ver[fRoot_Workspace])
+	stamp := s.epoch
 	m := &s.lets.let_root_raw
 	if m.ok && m.stamp == stamp {
 		return m.v
@@ -38023,12 +38184,16 @@ func (s *state) setWorkspaceFilePath(v rt.Opt[string]) {
 	}
 	m2 := m0.WorkspaceMeta
 	s.ver[fRoot_Workspace]++
+	fm := &m2.F[fWorkspace_FilePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.FilePath))
+	}
 	if v.Ok {
 		c1.FilePath = string(v.V)
-		m2.F[fWorkspace_FilePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.FilePath = ""
-		m2.F[fWorkspace_FilePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -38068,7 +38233,10 @@ func (s *state) getUserWorkspaceFilePath() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspace_FilePath].Pres != Set || m2.F[fWorkspace_FilePath].Pos.Line == 0 {
+	if fm := &m2.F[fWorkspace_FilePath]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_FilePath].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fWorkspace_FilePath].Ref; r != 0 {
@@ -38085,7 +38253,7 @@ func (s *state) cond18() rt.Opt[string] {
 }
 
 func (s *state) let_root_shape() rt.Opt[string] {
-	stamp := s.epoch + uint64(s.ver[fRoot_Workspace])
+	stamp := s.epoch
 	m := &s.lets.let_root_shape
 	if m.ok && m.stamp == stamp {
 		return m.v
@@ -38109,7 +38277,7 @@ func (s *state) hasUserWorkspaceFilePath() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fWorkspace_FilePath].Pres != Set || m2.F[fWorkspace_FilePath].Pos.Line == 0 {
+	if !m2.F[fWorkspace_FilePath].hasInput() {
 		return false
 	}
 	_ = c1
@@ -38167,12 +38335,16 @@ func (s *state) setWorkspaceArtifactPath(v rt.Opt[string]) {
 	}
 	m2 := m0.WorkspaceMeta
 	s.ver[fRoot_Workspace]++
+	fm := &m2.F[fWorkspace_ArtifactPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.ArtifactPath))
+	}
 	if v.Ok {
 		c1.ArtifactPath = string(v.V)
-		m2.F[fWorkspace_ArtifactPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.ArtifactPath = ""
-		m2.F[fWorkspace_ArtifactPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -38212,7 +38384,10 @@ func (s *state) getUserWorkspaceArtifactPath() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspace_ArtifactPath].Pres != Set || m2.F[fWorkspace_ArtifactPath].Pos.Line == 0 {
+	if fm := &m2.F[fWorkspace_ArtifactPath]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_ArtifactPath].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fWorkspace_ArtifactPath].Ref; r != 0 {
@@ -38235,7 +38410,7 @@ func (s *state) hasUserWorkspaceArtifactPath() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fWorkspace_ArtifactPath].Pres != Set || m2.F[fWorkspace_ArtifactPath].Pos.Line == 0 {
+	if !m2.F[fWorkspace_ArtifactPath].hasInput() {
 		return false
 	}
 	_ = c1
@@ -38309,12 +38484,16 @@ func (s *state) setWorkspaceResourcePath(v rt.Opt[string]) {
 	}
 	m2 := m0.WorkspaceMeta
 	s.ver[fRoot_Workspace]++
+	fm := &m2.F[fWorkspace_ResourcePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.ResourcePath))
+	}
 	if v.Ok {
 		c1.ResourcePath = string(v.V)
-		m2.F[fWorkspace_ResourcePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.ResourcePath = ""
-		m2.F[fWorkspace_ResourcePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -38341,7 +38520,10 @@ func (s *state) getUserWorkspaceResourcePath() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspace_ResourcePath].Pres != Set || m2.F[fWorkspace_ResourcePath].Pos.Line == 0 {
+	if fm := &m2.F[fWorkspace_ResourcePath]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_ResourcePath].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fWorkspace_ResourcePath].Ref; r != 0 {
@@ -38357,7 +38539,7 @@ func (s *state) hasUserWorkspaceResourcePath() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fWorkspace_ResourcePath].Pres != Set || m2.F[fWorkspace_ResourcePath].Pos.Line == 0 {
+	if !m2.F[fWorkspace_ResourcePath].hasInput() {
 		return false
 	}
 	_ = c1
@@ -38390,12 +38572,16 @@ func (s *state) setWorkspaceStatePath(v rt.Opt[string]) {
 	}
 	m2 := m0.WorkspaceMeta
 	s.ver[fRoot_Workspace]++
+	fm := &m2.F[fWorkspace_StatePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.StatePath))
+	}
 	if v.Ok {
 		c1.StatePath = string(v.V)
-		m2.F[fWorkspace_StatePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.StatePath = ""
-		m2.F[fWorkspace_StatePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -38435,7 +38621,10 @@ func (s *state) getUserWorkspaceStatePath() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspace_StatePath].Pres != Set || m2.F[fWorkspace_StatePath].Pos.Line == 0 {
+	if fm := &m2.F[fWorkspace_StatePath]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_StatePath].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fWorkspace_StatePath].Ref; r != 0 {
@@ -38451,7 +38640,7 @@ func (s *state) hasUserWorkspaceStatePath() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fWorkspace_StatePath].Pres != Set || m2.F[fWorkspace_StatePath].Pos.Line == 0 {
+	if !m2.F[fWorkspace_StatePath].hasInput() {
 		return false
 	}
 	_ = c1
@@ -38495,7 +38684,10 @@ func (s *state) getUserVariablesDefaultIn2(ac *variable.Variable, am *VariableMe
 	if c0 == nil || m0 == nil {
 		return rt.Opt[any]{}
 	}
-	if m0.F[fVariable_Default].Pres != Set || m0.F[fVariable_Default].Pos.Line == 0 {
+	if fm := &m0.F[fVariable_Default]; fm.In != inWorking {
+		return rt.Some(s.meta.inputAny(fm))
+	}
+	if !m0.F[fVariable_Default].hasInput() {
 		return rt.Opt[any]{}
 	}
 	if r := m0.F[fVariable_Default].Ref; r != 0 {
@@ -38510,12 +38702,20 @@ func (s *state) setVariablesValueIn2(ac *variable.Variable, am *VariableMeta, v 
 		return
 	}
 	s.ver[fRoot_Variables]++
+	fm := &m0.F[fVariable_Value]
+	if fm.keeps() {
+		if fm.Ref != 0 {
+			fm.In = inText
+		} else {
+			s.meta.keepValue(fm, c0.Value)
+		}
+	}
 	if v.Ok {
 		c0.Value = v.V
-		m0.F[fVariable_Value] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Value = nil
-		m0.F[fVariable_Value].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -38547,7 +38747,7 @@ func (s *state) hasUserVariablesValueIn2(ac *variable.Variable, am *VariableMeta
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fVariable_Value].Pres != Set || m0.F[fVariable_Value].Pos.Line == 0 {
+	if !m0.F[fVariable_Value].hasInput() {
 		return false
 	}
 	_ = c0
@@ -38590,17 +38790,21 @@ func (s *state) setDPresetsNamePrefix(v rt.Opt[string]) {
 	}
 	m2 := m0.PresetsMeta
 	s.ver[fRoot_Presets]++
+	fm := &m2.F[fPresets_NamePrefix]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.NamePrefix))
+	}
 	if v.Ok {
 		fsv := string(v.V)
 		c1.NamePrefix = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c1.ForceSendFields, "NamePrefix")
 		}
-		m2.F[fPresets_NamePrefix] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.NamePrefix = ""
 		rt.RemoveForceSend(&c1.ForceSendFields, "NamePrefix")
-		m2.F[fPresets_NamePrefix].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -38640,7 +38844,10 @@ func (s *state) getUserPresetsNamePrefix() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fPresets_NamePrefix].Pres != Set || m2.F[fPresets_NamePrefix].Pos.Line == 0 {
+	if fm := &m2.F[fPresets_NamePrefix]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fPresets_NamePrefix].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fPresets_NamePrefix].Ref; r != 0 {
@@ -38657,12 +38864,16 @@ func (s *state) setPresetsNamePrefix(v rt.Opt[string]) {
 	}
 	m2 := m0.PresetsMeta
 	s.ver[fRoot_Presets]++
+	fm := &m2.F[fPresets_NamePrefix]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.NamePrefix))
+	}
 	if v.Ok {
 		c1.NamePrefix = string(v.V)
-		m2.F[fPresets_NamePrefix] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.NamePrefix = ""
-		m2.F[fPresets_NamePrefix].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -38877,17 +39088,21 @@ func (s *state) setDPresetsJobsMaxConcurrentRuns(v rt.Opt[int64]) {
 	}
 	m2 := m0.PresetsMeta
 	s.ver[fRoot_Presets]++
+	fm := &m2.F[fPresets_JobsMaxConcurrentRuns]
+	if fm.keeps() {
+		s.meta.keepValue(fm, int64(c1.JobsMaxConcurrentRuns))
+	}
 	if v.Ok {
 		fsv := int(v.V)
 		c1.JobsMaxConcurrentRuns = fsv
 		if fsv == 0 {
 			rt.AddForceSend(&c1.ForceSendFields, "JobsMaxConcurrentRuns")
 		}
-		m2.F[fPresets_JobsMaxConcurrentRuns] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.JobsMaxConcurrentRuns = 0
 		rt.RemoveForceSend(&c1.ForceSendFields, "JobsMaxConcurrentRuns")
-		m2.F[fPresets_JobsMaxConcurrentRuns].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -38912,12 +39127,16 @@ func (s *state) setPresetsJobsMaxConcurrentRuns(v rt.Opt[int64]) {
 	}
 	m2 := m0.PresetsMeta
 	s.ver[fRoot_Presets]++
+	fm := &m2.F[fPresets_JobsMaxConcurrentRuns]
+	if fm.keeps() {
+		s.meta.keepValue(fm, int64(c1.JobsMaxConcurrentRuns))
+	}
 	if v.Ok {
 		c1.JobsMaxConcurrentRuns = int(v.V)
-		m2.F[fPresets_JobsMaxConcurrentRuns] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.JobsMaxConcurrentRuns = 0
-		m2.F[fPresets_JobsMaxConcurrentRuns].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -38929,17 +39148,21 @@ func (s *state) setDPresetsTriggerPauseStatus(v rt.Opt[string]) {
 	}
 	m2 := m0.PresetsMeta
 	s.ver[fRoot_Presets]++
+	fm := &m2.F[fPresets_TriggerPauseStatus]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.TriggerPauseStatus))
+	}
 	if v.Ok {
 		fsv := string(v.V)
 		c1.TriggerPauseStatus = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c1.ForceSendFields, "TriggerPauseStatus")
 		}
-		m2.F[fPresets_TriggerPauseStatus] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.TriggerPauseStatus = ""
 		rt.RemoveForceSend(&c1.ForceSendFields, "TriggerPauseStatus")
-		m2.F[fPresets_TriggerPauseStatus].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -38979,7 +39202,10 @@ func (s *state) getUserPresetsTriggerPauseStatus() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fPresets_TriggerPauseStatus].Pres != Set || m2.F[fPresets_TriggerPauseStatus].Pos.Line == 0 {
+	if fm := &m2.F[fPresets_TriggerPauseStatus]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fPresets_TriggerPauseStatus].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fPresets_TriggerPauseStatus].Ref; r != 0 {
@@ -39010,12 +39236,16 @@ func (s *state) setPresetsTriggerPauseStatus(v rt.Opt[string]) {
 	}
 	m2 := m0.PresetsMeta
 	s.ver[fRoot_Presets]++
+	fm := &m2.F[fPresets_TriggerPauseStatus]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.TriggerPauseStatus))
+	}
 	if v.Ok {
 		c1.TriggerPauseStatus = string(v.V)
-		m2.F[fPresets_TriggerPauseStatus] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.TriggerPauseStatus = ""
-		m2.F[fPresets_TriggerPauseStatus].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39027,13 +39257,17 @@ func (s *state) setPresetsPipelinesDevelopment(v rt.Opt[bool]) {
 	}
 	m2 := m0.PresetsMeta
 	s.ver[fRoot_Presets]++
+	fm := &m2.F[fPresets_PipelinesDevelopment]
+	if fm.keeps() && c1.PipelinesDevelopment != nil {
+		s.meta.keepValue(fm, bool(*c1.PipelinesDevelopment))
+	}
 	if v.Ok {
 		x := bool(v.V)
 		c1.PipelinesDevelopment = &x
-		m2.F[fPresets_PipelinesDevelopment] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.PipelinesDevelopment = nil
-		m2.F[fPresets_PipelinesDevelopment].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39110,12 +39344,16 @@ func (s *state) setResourcesAppsNameIn3(ac *resources.App, am *AppMeta, v rt.Opt
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fApp_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.App.Name))
+	}
 	if v.Ok {
 		c0.App.Name = string(v.V)
-		m0.F[fApp_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.App.Name = ""
-		m0.F[fApp_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39164,12 +39402,16 @@ func (s *state) setResourcesCatalogsNameIn3(ac *resources.Catalog, am *CatalogMe
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fCatalog_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateCatalog.Name))
+	}
 	if v.Ok {
 		c0.CreateCatalog.Name = string(v.V)
-		m0.F[fCatalog_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateCatalog.Name = ""
-		m0.F[fCatalog_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39218,12 +39460,16 @@ func (s *state) setResourcesClusterPoliciesNameIn3(ac *resources.ClusterPolicy, 
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fClusterPolicy_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreatePolicy.Name))
+	}
 	if v.Ok {
 		c0.CreatePolicy.Name = string(v.V)
-		m0.F[fClusterPolicy_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreatePolicy.Name = ""
-		m0.F[fClusterPolicy_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39272,12 +39518,16 @@ func (s *state) setResourcesDatabaseCatalogsNameIn3(ac *resources.DatabaseCatalo
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fDatabaseCatalog_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.DatabaseCatalog.Name))
+	}
 	if v.Ok {
 		c0.DatabaseCatalog.Name = string(v.V)
-		m0.F[fDatabaseCatalog_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.DatabaseCatalog.Name = ""
-		m0.F[fDatabaseCatalog_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39326,12 +39576,16 @@ func (s *state) setResourcesDatabaseInstancesNameIn3(ac *resources.DatabaseInsta
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fDatabaseInstance_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.DatabaseInstance.Name))
+	}
 	if v.Ok {
 		c0.DatabaseInstance.Name = string(v.V)
-		m0.F[fDatabaseInstance_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.DatabaseInstance.Name = ""
-		m0.F[fDatabaseInstance_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39380,12 +39634,16 @@ func (s *state) setResourcesExperimentsNameIn3(ac *resources.MlflowExperiment, a
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fMlflowExperiment_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateExperiment.Name))
+	}
 	if v.Ok {
 		c0.CreateExperiment.Name = string(v.V)
-		m0.F[fMlflowExperiment_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateExperiment.Name = ""
-		m0.F[fMlflowExperiment_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39434,12 +39692,16 @@ func (s *state) setResourcesExternalLocationsNameIn3(ac *resources.ExternalLocat
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fExternalLocation_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateExternalLocation.Name))
+	}
 	if v.Ok {
 		c0.CreateExternalLocation.Name = string(v.V)
-		m0.F[fExternalLocation_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateExternalLocation.Name = ""
-		m0.F[fExternalLocation_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39488,12 +39750,16 @@ func (s *state) setResourcesFeatureSpecsNameIn3(ac *resources.FeatureSpec, am *F
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fFeatureSpec_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.FeatureSpec.Name))
+	}
 	if v.Ok {
 		c0.FeatureSpec.Name = string(v.V)
-		m0.F[fFeatureSpec_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.FeatureSpec.Name = ""
-		m0.F[fFeatureSpec_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39542,12 +39808,16 @@ func (s *state) setResourcesFeaturesNameIn3(ac *resources.Feature, am *FeatureMe
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fFeature_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.Feature.Name))
+	}
 	if v.Ok {
 		c0.Feature.Name = string(v.V)
-		m0.F[fFeature_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Feature.Name = ""
-		m0.F[fFeature_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39596,12 +39866,16 @@ func (s *state) setResourcesGenieAgentsNameIn3(ac *resources.GenieAgent, am *Gen
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fGenieAgent_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.GenieAgentConfig.GenieAgent.Name))
+	}
 	if v.Ok {
 		c0.GenieAgentConfig.GenieAgent.Name = string(v.V)
-		m0.F[fGenieAgent_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.GenieAgentConfig.GenieAgent.Name = ""
-		m0.F[fGenieAgent_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39650,12 +39924,16 @@ func (s *state) setResourcesJobsNameIn3(ac *resources.Job, am *JobMeta, v rt.Opt
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fJob_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.JobSettings.Name))
+	}
 	if v.Ok {
 		c0.JobSettings.Name = string(v.V)
-		m0.F[fJob_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.JobSettings.Name = ""
-		m0.F[fJob_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39679,17 +39957,21 @@ func (s *state) setDResourcesJobsNameIn3(ac *resources.Job, am *JobMeta, v rt.Op
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fJob_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.JobSettings.Name))
+	}
 	if v.Ok {
 		fsv := string(v.V)
 		c0.JobSettings.Name = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c0.JobSettings.ForceSendFields, "Name")
 		}
-		m0.F[fJob_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.JobSettings.Name = ""
 		rt.RemoveForceSend(&c0.JobSettings.ForceSendFields, "Name")
-		m0.F[fJob_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39698,7 +39980,10 @@ func (s *state) getUserResourcesJobsNameIn3(ac *resources.Job, am *JobMeta) rt.O
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fJob_Name].Pres != Set || m0.F[fJob_Name].Pos.Line == 0 {
+	if fm := &m0.F[fJob_Name]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fJob_Name].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fJob_Name].Ref; r != 0 {
@@ -39738,12 +40023,16 @@ func (s *state) setResourcesModelServingEndpointsNameIn3(ac *resources.ModelServ
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fModelServingEndpoint_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateServingEndpoint.Name))
+	}
 	if v.Ok {
 		c0.CreateServingEndpoint.Name = string(v.V)
-		m0.F[fModelServingEndpoint_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateServingEndpoint.Name = ""
-		m0.F[fModelServingEndpoint_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39792,12 +40081,16 @@ func (s *state) setResourcesModelsNameIn3(ac *resources.MlflowModel, am *MlflowM
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fMlflowModel_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateModelRequest.Name))
+	}
 	if v.Ok {
 		c0.CreateModelRequest.Name = string(v.V)
-		m0.F[fMlflowModel_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateModelRequest.Name = ""
-		m0.F[fMlflowModel_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39846,12 +40139,16 @@ func (s *state) setResourcesPipelinesNameIn3(ac *resources.Pipeline, am *Pipelin
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fPipeline_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreatePipeline.Name))
+	}
 	if v.Ok {
 		c0.CreatePipeline.Name = string(v.V)
-		m0.F[fPipeline_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreatePipeline.Name = ""
-		m0.F[fPipeline_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39900,12 +40197,16 @@ func (s *state) setResourcesRegisteredModelsNameIn3(ac *resources.RegisteredMode
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fRegisteredModel_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateRegisteredModelRequest.Name))
+	}
 	if v.Ok {
 		c0.CreateRegisteredModelRequest.Name = string(v.V)
-		m0.F[fRegisteredModel_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateRegisteredModelRequest.Name = ""
-		m0.F[fRegisteredModel_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -39973,12 +40274,16 @@ func (s *state) setResourcesSchemasNameIn3(ac *resources.Schema, am *SchemaMeta,
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fSchema_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateSchema.Name))
+	}
 	if v.Ok {
 		c0.CreateSchema.Name = string(v.V)
-		m0.F[fSchema_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateSchema.Name = ""
-		m0.F[fSchema_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40027,12 +40332,16 @@ func (s *state) setResourcesSecretScopesNameIn3(ac *resources.SecretScope, am *S
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fSecretScope_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.Name))
+	}
 	if v.Ok {
 		c0.Name = string(v.V)
-		m0.F[fSecretScope_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Name = ""
-		m0.F[fSecretScope_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40081,12 +40390,16 @@ func (s *state) setResourcesSecretsNameIn3(ac *resources.Secret, am *SecretMeta,
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fSecret_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.Secret.Name))
+	}
 	if v.Ok {
 		c0.Secret.Name = string(v.V)
-		m0.F[fSecret_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Secret.Name = ""
-		m0.F[fSecret_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40135,12 +40448,16 @@ func (s *state) setResourcesSqlWarehousesNameIn3(ac *resources.SqlWarehouse, am 
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fSqlWarehouse_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateWarehouseRequest.Name))
+	}
 	if v.Ok {
 		c0.CreateWarehouseRequest.Name = string(v.V)
-		m0.F[fSqlWarehouse_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateWarehouseRequest.Name = ""
-		m0.F[fSqlWarehouse_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40189,12 +40506,16 @@ func (s *state) setResourcesSyncedDatabaseTablesNameIn3(ac *resources.SyncedData
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fSyncedDatabaseTable_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.SyncedDatabaseTable.Name))
+	}
 	if v.Ok {
 		c0.SyncedDatabaseTable.Name = string(v.V)
-		m0.F[fSyncedDatabaseTable_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.SyncedDatabaseTable.Name = ""
-		m0.F[fSyncedDatabaseTable_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40243,12 +40564,16 @@ func (s *state) setResourcesVectorSearchEndpointsNameIn3(ac *resources.VectorSea
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fVectorSearchEndpoint_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateEndpoint.Name))
+	}
 	if v.Ok {
 		c0.CreateEndpoint.Name = string(v.V)
-		m0.F[fVectorSearchEndpoint_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateEndpoint.Name = ""
-		m0.F[fVectorSearchEndpoint_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40297,12 +40622,16 @@ func (s *state) setResourcesVectorSearchIndexesNameIn3(ac *resources.VectorSearc
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fVectorSearchIndex_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateVectorIndexRequest.Name))
+	}
 	if v.Ok {
 		c0.CreateVectorIndexRequest.Name = string(v.V)
-		m0.F[fVectorSearchIndex_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateVectorIndexRequest.Name = ""
-		m0.F[fVectorSearchIndex_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40351,12 +40680,16 @@ func (s *state) setResourcesVolumesNameIn3(ac *resources.Volume, am *VolumeMeta,
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fVolume_Name]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateVolumeRequestContent.Name))
+	}
 	if v.Ok {
 		c0.CreateVolumeRequestContent.Name = string(v.V)
-		m0.F[fVolume_Name] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateVolumeRequestContent.Name = ""
-		m0.F[fVolume_Name].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40405,12 +40738,16 @@ func (s *state) setResourcesAlertsDisplayNameIn3(ac *resources.Alert, am *AlertM
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fAlert_DisplayName]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.AlertV2.DisplayName))
+	}
 	if v.Ok {
 		c0.AlertV2.DisplayName = string(v.V)
-		m0.F[fAlert_DisplayName] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.AlertV2.DisplayName = ""
-		m0.F[fAlert_DisplayName].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40459,12 +40796,16 @@ func (s *state) setResourcesDashboardsDisplayNameIn3(ac *resources.Dashboard, am
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fDashboard_DisplayName]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.DashboardConfig.DisplayName))
+	}
 	if v.Ok {
 		c0.DashboardConfig.DisplayName = string(v.V)
-		m0.F[fDashboard_DisplayName] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.DashboardConfig.DisplayName = ""
-		m0.F[fDashboard_DisplayName].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40513,12 +40854,16 @@ func (s *state) setResourcesGenieAgentsDisplayNameIn3(ac *resources.GenieAgent, 
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fGenieAgent_DisplayName]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.GenieAgentConfig.GenieAgent.DisplayName))
+	}
 	if v.Ok {
 		c0.GenieAgentConfig.GenieAgent.DisplayName = string(v.V)
-		m0.F[fGenieAgent_DisplayName] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.GenieAgentConfig.GenieAgent.DisplayName = ""
-		m0.F[fGenieAgent_DisplayName].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40567,12 +40912,16 @@ func (s *state) setResourcesPostgresProjectsDisplayNameIn3(ac *resources.Postgre
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fPostgresProject_DisplayName]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.PostgresProjectConfig.ProjectSpec.DisplayName))
+	}
 	if v.Ok {
 		c0.PostgresProjectConfig.ProjectSpec.DisplayName = string(v.V)
-		m0.F[fPostgresProject_DisplayName] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.PostgresProjectConfig.ProjectSpec.DisplayName = ""
-		m0.F[fPostgresProject_DisplayName].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40621,12 +40970,16 @@ func (s *state) setResourcesGenieSpacesTitleIn3(ac *resources.GenieSpace, am *Ge
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fGenieSpace_Title]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.GenieSpaceConfig.Title))
+	}
 	if v.Ok {
 		c0.GenieSpaceConfig.Title = string(v.V)
-		m0.F[fGenieSpace_Title] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.GenieSpaceConfig.Title = ""
-		m0.F[fGenieSpace_Title].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40675,12 +41028,16 @@ func (s *state) setResourcesClustersClusterNameIn3(ac *resources.Cluster, am *Cl
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fCluster_ClusterName]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.ClusterSpec.ClusterName))
+	}
 	if v.Ok {
 		c0.ClusterSpec.ClusterName = string(v.V)
-		m0.F[fCluster_ClusterName] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.ClusterSpec.ClusterName = ""
-		m0.F[fCluster_ClusterName].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -40729,12 +41086,16 @@ func (s *state) setResourcesInstancePoolsInstancePoolNameIn3(ac *resources.Insta
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fInstancePool_InstancePoolName]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateInstancePool.InstancePoolName))
+	}
 	if v.Ok {
 		c0.CreateInstancePool.InstancePoolName = string(v.V)
-		m0.F[fInstancePool_InstancePoolName] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateInstancePool.InstancePoolName = ""
-		m0.F[fInstancePool_InstancePoolName].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -41166,17 +41527,21 @@ func (s *state) setDResourcesDashboardsParentPathIn3(ac *resources.Dashboard, am
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fDashboard_ParentPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.DashboardConfig.ParentPath))
+	}
 	if v.Ok {
 		fsv := string(v.V)
 		c0.DashboardConfig.ParentPath = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c0.DashboardConfig.ForceSendFields, "ParentPath")
 		}
-		m0.F[fDashboard_ParentPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.DashboardConfig.ParentPath = ""
 		rt.RemoveForceSend(&c0.DashboardConfig.ForceSendFields, "ParentPath")
-		m0.F[fDashboard_ParentPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -41210,7 +41575,10 @@ func (s *state) getUserResourcesDashboardsParentPathIn3(ac *resources.Dashboard,
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fDashboard_ParentPath].Pres != Set || m0.F[fDashboard_ParentPath].Pos.Line == 0 {
+	if fm := &m0.F[fDashboard_ParentPath]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fDashboard_ParentPath].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fDashboard_ParentPath].Ref; r != 0 {
@@ -41232,12 +41600,16 @@ func (s *state) setResourcesDashboardsParentPathIn3(ac *resources.Dashboard, am 
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fDashboard_ParentPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.DashboardConfig.ParentPath))
+	}
 	if v.Ok {
 		c0.DashboardConfig.ParentPath = string(v.V)
-		m0.F[fDashboard_ParentPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.DashboardConfig.ParentPath = ""
-		m0.F[fDashboard_ParentPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -41247,17 +41619,21 @@ func (s *state) setDResourcesGenieSpacesParentPathIn3(ac *resources.GenieSpace, 
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fGenieSpace_ParentPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.GenieSpaceConfig.ParentPath))
+	}
 	if v.Ok {
 		fsv := string(v.V)
 		c0.GenieSpaceConfig.ParentPath = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c0.GenieSpaceConfig.ForceSendFields, "ParentPath")
 		}
-		m0.F[fGenieSpace_ParentPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.GenieSpaceConfig.ParentPath = ""
 		rt.RemoveForceSend(&c0.GenieSpaceConfig.ForceSendFields, "ParentPath")
-		m0.F[fGenieSpace_ParentPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -41291,7 +41667,10 @@ func (s *state) getUserResourcesGenieSpacesParentPathIn3(ac *resources.GenieSpac
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fGenieSpace_ParentPath].Pres != Set || m0.F[fGenieSpace_ParentPath].Pos.Line == 0 {
+	if fm := &m0.F[fGenieSpace_ParentPath]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fGenieSpace_ParentPath].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fGenieSpace_ParentPath].Ref; r != 0 {
@@ -41313,12 +41692,16 @@ func (s *state) setResourcesGenieSpacesParentPathIn3(ac *resources.GenieSpace, a
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fGenieSpace_ParentPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.GenieSpaceConfig.ParentPath))
+	}
 	if v.Ok {
 		c0.GenieSpaceConfig.ParentPath = string(v.V)
-		m0.F[fGenieSpace_ParentPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.GenieSpaceConfig.ParentPath = ""
-		m0.F[fGenieSpace_ParentPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -41328,17 +41711,21 @@ func (s *state) setDResourcesGenieAgentsParentPathIn3(ac *resources.GenieAgent, 
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fGenieAgent_ParentPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.GenieAgentConfig.GenieAgent.ParentPath))
+	}
 	if v.Ok {
 		fsv := string(v.V)
 		c0.GenieAgentConfig.GenieAgent.ParentPath = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c0.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath")
 		}
-		m0.F[fGenieAgent_ParentPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.GenieAgentConfig.GenieAgent.ParentPath = ""
 		rt.RemoveForceSend(&c0.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath")
-		m0.F[fGenieAgent_ParentPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -41372,7 +41759,10 @@ func (s *state) getUserResourcesGenieAgentsParentPathIn3(ac *resources.GenieAgen
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fGenieAgent_ParentPath].Pres != Set || m0.F[fGenieAgent_ParentPath].Pos.Line == 0 {
+	if fm := &m0.F[fGenieAgent_ParentPath]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fGenieAgent_ParentPath].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fGenieAgent_ParentPath].Ref; r != 0 {
@@ -41394,12 +41784,16 @@ func (s *state) setResourcesGenieAgentsParentPathIn3(ac *resources.GenieAgent, a
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fGenieAgent_ParentPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.GenieAgentConfig.GenieAgent.ParentPath))
+	}
 	if v.Ok {
 		c0.GenieAgentConfig.GenieAgent.ParentPath = string(v.V)
-		m0.F[fGenieAgent_ParentPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.GenieAgentConfig.GenieAgent.ParentPath = ""
-		m0.F[fGenieAgent_ParentPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -41516,12 +41910,16 @@ func (s *state) setResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ac *jobs.Ta
 	}
 	m2 := m0.NotebookTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fNotebookTask_NotebookPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.NotebookPath))
+	}
 	if v.Ok {
 		c1.NotebookPath = string(v.V)
-		m2.F[fNotebookTask_NotebookPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.NotebookPath = ""
-		m2.F[fNotebookTask_NotebookPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -41669,12 +42067,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPath
 	}
 	m6 := m4.NotebookTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m6.F[fNotebookTask_NotebookPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c5.NotebookPath))
+	}
 	if v.Ok {
 		c5.NotebookPath = string(v.V)
-		m6.F[fNotebookTask_NotebookPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c5.NotebookPath = ""
-		m6.F[fNotebookTask_NotebookPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -41798,12 +42200,16 @@ func (s *state) setResourcesPipelinesLibrariesEachNotebookPathIn5(ac *pipelines.
 	}
 	m2 := m0.NotebookMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fNotebookLibrary_Path]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Path))
+	}
 	if v.Ok {
 		c1.Path = string(v.V)
-		m2.F[fNotebookLibrary_Path] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Path = ""
-		m2.F[fNotebookLibrary_Path].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -41899,12 +42305,16 @@ func (s *state) setResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ac *jobs.T
 	}
 	m2 := m0.SparkPythonTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fSparkPythonTask_PythonFile]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.PythonFile))
+	}
 	if v.Ok {
 		c1.PythonFile = string(v.V)
-		m2.F[fSparkPythonTask_PythonFile] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.PythonFile = ""
-		m2.F[fSparkPythonTask_PythonFile].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -42052,12 +42462,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFil
 	}
 	m6 := m4.SparkPythonTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m6.F[fSparkPythonTask_PythonFile]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c5.PythonFile))
+	}
 	if v.Ok {
 		c5.PythonFile = string(v.V)
-		m6.F[fSparkPythonTask_PythonFile] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c5.PythonFile = ""
-		m6.F[fSparkPythonTask_PythonFile].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -42198,12 +42612,16 @@ func (s *state) setResourcesJobsTasksEachSqlTaskFilePathIn5(ac *jobs.Task, am *T
 	}
 	m4 := m2.FileMeta
 	s.ver[fRoot_Resources]++
+	fm := &m4.F[fSqlTaskFile_Path]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.Path))
+	}
 	if v.Ok {
 		c3.Path = string(v.V)
-		m4.F[fSqlTaskFile_Path] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.Path = ""
-		m4.F[fSqlTaskFile_Path].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -42391,12 +42809,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ac *j
 	}
 	m8 := m6.FileMeta
 	s.ver[fRoot_Resources]++
+	fm := &m8.F[fSqlTaskFile_Path]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c7.Path))
+	}
 	if v.Ok {
 		c7.Path = string(v.V)
-		m8.F[fSqlTaskFile_Path] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c7.Path = ""
-		m8.F[fSqlTaskFile_Path].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -42513,12 +42935,16 @@ func (s *state) setResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ac *jobs.Task
 	}
 	m2 := m0.AlertTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fAlertTask_WorkspacePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.WorkspacePath))
+	}
 	if v.Ok {
 		c1.WorkspacePath = string(v.V)
-		m2.F[fAlertTask_WorkspacePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.WorkspacePath = ""
-		m2.F[fAlertTask_WorkspacePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -42666,12 +43092,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn
 	}
 	m6 := m4.AlertTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m6.F[fAlertTask_WorkspacePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c5.WorkspacePath))
+	}
 	if v.Ok {
 		c5.WorkspacePath = string(v.V)
-		m6.F[fAlertTask_WorkspacePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c5.WorkspacePath = ""
-		m6.F[fAlertTask_WorkspacePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -42752,12 +43182,16 @@ func (s *state) setResourcesJobsTasksEachLibrariesEachRequirementsIn7(ac *comput
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fLibrary_Requirements]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.Requirements))
+	}
 	if v.Ok {
 		c0.Requirements = string(v.V)
-		m0.F[fLibrary_Requirements] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Requirements = ""
-		m0.F[fLibrary_Requirements].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -42813,12 +43247,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirement
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fLibrary_Requirements]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.Requirements))
+	}
 	if v.Ok {
 		c0.Requirements = string(v.V)
-		m0.F[fLibrary_Requirements] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Requirements = ""
-		m0.F[fLibrary_Requirements].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -42910,12 +43348,16 @@ func (s *state) setResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ac *jo
 	}
 	m2 := m0.SpecMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fEnvironment_ProjectEnvironment]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.ProjectEnvironment))
+	}
 	if v.Ok {
 		c1.ProjectEnvironment = string(v.V)
-		m2.F[fEnvironment_ProjectEnvironment] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.ProjectEnvironment = ""
-		m2.F[fEnvironment_ProjectEnvironment].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43011,12 +43453,16 @@ func (s *state) setResourcesPipelinesLibrariesEachFilePathIn5(ac *pipelines.Pipe
 	}
 	m2 := m0.FileMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fFileLibrary_Path]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Path))
+	}
 	if v.Ok {
 		c1.Path = string(v.V)
-		m2.F[fFileLibrary_Path] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Path = ""
-		m2.F[fFileLibrary_Path].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43112,12 +43558,16 @@ func (s *state) setResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ac *jobs.Tas
 	}
 	m2 := m0.DbtTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fDbtTask_ProjectDirectory]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.ProjectDirectory))
+	}
 	if v.Ok {
 		c1.ProjectDirectory = string(v.V)
-		m2.F[fDbtTask_ProjectDirectory] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.ProjectDirectory = ""
-		m2.F[fDbtTask_ProjectDirectory].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43265,12 +43715,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryI
 	}
 	m6 := m4.DbtTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m6.F[fDbtTask_ProjectDirectory]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c5.ProjectDirectory))
+	}
 	if v.Ok {
 		c5.ProjectDirectory = string(v.V)
-		m6.F[fDbtTask_ProjectDirectory] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c5.ProjectDirectory = ""
-		m6.F[fDbtTask_ProjectDirectory].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43351,12 +43805,16 @@ func (s *state) setResourcesPipelinesRootPathIn3(ac *resources.Pipeline, am *Pip
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fPipeline_RootPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreatePipeline.RootPath))
+	}
 	if v.Ok {
 		c0.CreatePipeline.RootPath = string(v.V)
-		m0.F[fPipeline_RootPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreatePipeline.RootPath = ""
-		m0.F[fPipeline_RootPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43416,12 +43874,16 @@ func (s *state) setResourcesAppsSourceCodePathIn3(ac *resources.App, am *AppMeta
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fApp_SourceCodePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.App.SourceCodePath))
+	}
 	if v.Ok {
 		c0.App.SourceCodePath = string(v.V)
-		m0.F[fApp_SourceCodePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.App.SourceCodePath = ""
-		m0.F[fApp_SourceCodePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43509,12 +43971,16 @@ func (s *state) setResourcesPipelinesLibrariesEachGlobIncludeIn5(ac *pipelines.P
 	}
 	m2 := m0.GlobMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fPathPattern_Include]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Include))
+	}
 	if v.Ok {
 		c1.Include = string(v.V)
-		m2.F[fPathPattern_Include] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Include = ""
-		m2.F[fPathPattern_Include].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43614,12 +44080,16 @@ func (s *state) setResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ac *pipeli
 	}
 	m2 := m0.GlobMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fPathPattern_Include]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Include))
+	}
 	if v.Ok {
 		c1.Include = string(v.V)
-		m2.F[fPathPattern_Include] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Include = ""
-		m2.F[fPathPattern_Include].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43683,12 +44153,16 @@ func (s *state) setResourcesDashboardsFilePathIn3(ac *resources.Dashboard, am *D
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fDashboard_FilePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.FilePath))
+	}
 	if v.Ok {
 		c0.FilePath = string(v.V)
-		m0.F[fDashboard_FilePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.FilePath = ""
-		m0.F[fDashboard_FilePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43744,12 +44218,16 @@ func (s *state) setResourcesAppsThumbnailPathIn3(ac *resources.App, am *AppMeta,
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fApp_ThumbnailPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.ThumbnailPath))
+	}
 	if v.Ok {
 		c0.ThumbnailPath = string(v.V)
-		m0.F[fApp_ThumbnailPath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.ThumbnailPath = ""
-		m0.F[fApp_ThumbnailPath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43805,12 +44283,16 @@ func (s *state) setResourcesAlertsFilePathIn3(ac *resources.Alert, am *AlertMeta
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fAlert_FilePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.FilePath))
+	}
 	if v.Ok {
 		c0.FilePath = string(v.V)
-		m0.F[fAlert_FilePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.FilePath = ""
-		m0.F[fAlert_FilePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43866,12 +44348,16 @@ func (s *state) setResourcesJobsTasksEachLibrariesEachWhlIn7(ac *compute.Library
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fLibrary_Whl]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.Whl))
+	}
 	if v.Ok {
 		c0.Whl = string(v.V)
-		m0.F[fLibrary_Whl] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Whl = ""
-		m0.F[fLibrary_Whl].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43927,12 +44413,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskLibrariesEachWhlIn9(ac *
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fLibrary_Whl]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.Whl))
+	}
 	if v.Ok {
 		c0.Whl = string(v.V)
-		m0.F[fLibrary_Whl] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Whl = ""
-		m0.F[fLibrary_Whl].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -43988,12 +44478,16 @@ func (s *state) setResourcesJobsTasksEachLibrariesEachJarIn7(ac *compute.Library
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fLibrary_Jar]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.Jar))
+	}
 	if v.Ok {
 		c0.Jar = string(v.V)
-		m0.F[fLibrary_Jar] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Jar = ""
-		m0.F[fLibrary_Jar].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -44049,12 +44543,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskLibrariesEachJarIn9(ac *
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fLibrary_Jar]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.Jar))
+	}
 	if v.Ok {
 		c0.Jar = string(v.V)
-		m0.F[fLibrary_Jar] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Jar = ""
-		m0.F[fLibrary_Jar].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -44190,12 +44688,14 @@ func (s *state) setResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ac *jobs
 	for len(m2.DependenciesMeta) < len(c1.Dependencies) {
 		m2.DependenciesMeta = append(m2.DependenciesMeta, FieldMeta{})
 	}
+	fm := &m2.DependenciesMeta[i0]
+	s.meta.keepText(fm, c1.Dependencies[i0])
 	if v.Ok {
 		c1.Dependencies[i0] = string(v.V)
-		m2.DependenciesMeta[i0] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Dependencies[i0] = ""
-		m2.DependenciesMeta[i0] = FieldMeta{}
+		fm.Pos, fm.Pres = Pos{}, Absent
 	}
 }
 
@@ -44318,12 +44818,14 @@ func (s *state) setResourcesPipelinesEnvironmentDependenciesEachIn3(ac *resource
 	for len(m2.DependenciesMeta) < len(c1.Dependencies) {
 		m2.DependenciesMeta = append(m2.DependenciesMeta, FieldMeta{})
 	}
+	fm := &m2.DependenciesMeta[i0]
+	s.meta.keepText(fm, c1.Dependencies[i0])
 	if v.Ok {
 		c1.Dependencies[i0] = string(v.V)
-		m2.DependenciesMeta[i0] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Dependencies[i0] = ""
-		m2.DependenciesMeta[i0] = FieldMeta{}
+		fm.Pos, fm.Pres = Pos{}, Absent
 	}
 }
 
@@ -44462,12 +44964,14 @@ func (s *state) setResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ac *r
 	for len(m4.DependenciesMeta) < len(c3.Dependencies) {
 		m4.DependenciesMeta = append(m4.DependenciesMeta, FieldMeta{})
 	}
+	fm := &m4.DependenciesMeta[i0]
+	s.meta.keepText(fm, c3.Dependencies[i0])
 	if v.Ok {
 		c3.Dependencies[i0] = string(v.V)
-		m4.DependenciesMeta[i0] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.Dependencies[i0] = ""
-		m4.DependenciesMeta[i0] = FieldMeta{}
+		fm.Pos, fm.Pres = Pos{}, Absent
 	}
 }
 
@@ -44540,12 +45044,16 @@ func (s *state) setArtifactsPathIn2(ac *config.Artifact, am *ArtifactMeta, v rt.
 		return
 	}
 	s.ver[fRoot_Artifacts]++
+	fm := &m0.F[fArtifact_Path]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.Path))
+	}
 	if v.Ok {
 		c0.Path = string(v.V)
-		m0.F[fArtifact_Path] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.Path = ""
-		m0.F[fArtifact_Path].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -44568,7 +45076,10 @@ func (s *state) getUserArtifactsPathIn2(ac *config.Artifact, am *ArtifactMeta) r
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fArtifact_Path].Pres != Set || m0.F[fArtifact_Path].Pos.Line == 0 {
+	if fm := &m0.F[fArtifact_Path]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fArtifact_Path].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fArtifact_Path].Ref; r != 0 {
@@ -44583,17 +45094,21 @@ func (s *state) setDResourcesJobsMaxConcurrentRunsIn3(ac *resources.Job, am *Job
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fJob_MaxConcurrentRuns]
+	if fm.keeps() {
+		s.meta.keepValue(fm, int64(c0.JobSettings.MaxConcurrentRuns))
+	}
 	if v.Ok {
 		fsv := int(v.V)
 		c0.JobSettings.MaxConcurrentRuns = fsv
 		if fsv == 0 {
 			rt.AddForceSend(&c0.JobSettings.ForceSendFields, "MaxConcurrentRuns")
 		}
-		m0.F[fJob_MaxConcurrentRuns] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.JobSettings.MaxConcurrentRuns = 0
 		rt.RemoveForceSend(&c0.JobSettings.ForceSendFields, "MaxConcurrentRuns")
-		m0.F[fJob_MaxConcurrentRuns].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -44628,12 +45143,16 @@ func (s *state) setResourcesJobsMaxConcurrentRunsIn3(ac *resources.Job, am *JobM
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fJob_MaxConcurrentRuns]
+	if fm.keeps() {
+		s.meta.keepValue(fm, int64(c0.JobSettings.MaxConcurrentRuns))
+	}
 	if v.Ok {
 		c0.JobSettings.MaxConcurrentRuns = int(v.V)
-		m0.F[fJob_MaxConcurrentRuns] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.JobSettings.MaxConcurrentRuns = 0
-		m0.F[fJob_MaxConcurrentRuns].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -44679,12 +45198,16 @@ func (s *state) setResourcesJobsSchedulePauseStatusIn3(ac *resources.Job, am *Jo
 	}
 	m2 := m0.ScheduleMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fjobs_CronSchedule_PauseStatus]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.PauseStatus))
+	}
 	if v.Ok {
 		c1.PauseStatus = jobs.PauseStatus(v.V)
-		m2.F[fjobs_CronSchedule_PauseStatus] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.PauseStatus = ""
-		m2.F[fjobs_CronSchedule_PauseStatus].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -44742,7 +45265,10 @@ func (s *state) getUserResourcesJobsSchedulePauseStatusIn3(ac *resources.Job, am
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fjobs_CronSchedule_PauseStatus].Pres != Set || m2.F[fjobs_CronSchedule_PauseStatus].Pos.Line == 0 {
+	if fm := &m2.F[fjobs_CronSchedule_PauseStatus]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fjobs_CronSchedule_PauseStatus].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fjobs_CronSchedule_PauseStatus].Ref; r != 0 {
@@ -44785,12 +45311,16 @@ func (s *state) setResourcesJobsContinuousPauseStatusIn3(ac *resources.Job, am *
 	}
 	m2 := m0.ContinuousMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fContinuous_PauseStatus]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.PauseStatus))
+	}
 	if v.Ok {
 		c1.PauseStatus = jobs.PauseStatus(v.V)
-		m2.F[fContinuous_PauseStatus] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.PauseStatus = ""
-		m2.F[fContinuous_PauseStatus].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -44848,7 +45378,10 @@ func (s *state) getUserResourcesJobsContinuousPauseStatusIn3(ac *resources.Job, 
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fContinuous_PauseStatus].Pres != Set || m2.F[fContinuous_PauseStatus].Pos.Line == 0 {
+	if fm := &m2.F[fContinuous_PauseStatus]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fContinuous_PauseStatus].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fContinuous_PauseStatus].Ref; r != 0 {
@@ -44891,12 +45424,16 @@ func (s *state) setResourcesJobsTriggerPauseStatusIn3(ac *resources.Job, am *Job
 	}
 	m2 := m0.TriggerMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fTriggerSettings_PauseStatus]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.PauseStatus))
+	}
 	if v.Ok {
 		c1.PauseStatus = jobs.PauseStatus(v.V)
-		m2.F[fTriggerSettings_PauseStatus] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.PauseStatus = ""
-		m2.F[fTriggerSettings_PauseStatus].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -44954,7 +45491,10 @@ func (s *state) getUserResourcesJobsTriggerPauseStatusIn3(ac *resources.Job, am 
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fTriggerSettings_PauseStatus].Pres != Set || m2.F[fTriggerSettings_PauseStatus].Pos.Line == 0 {
+	if fm := &m2.F[fTriggerSettings_PauseStatus]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fTriggerSettings_PauseStatus].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fTriggerSettings_PauseStatus].Ref; r != 0 {
@@ -45016,7 +45556,7 @@ func (s *state) hasUserResourcesJobsTasksEachExistingClusterIdIn5(ac *jobs.Task,
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fTask_ExistingClusterId].Pres != Set || m0.F[fTask_ExistingClusterId].Pos.Line == 0 {
+	if !m0.F[fTask_ExistingClusterId].hasInput() {
 		return false
 	}
 	_ = c0
@@ -45028,7 +45568,7 @@ func (s *state) hasUserResourcesJobsTasksEachJobClusterKeyIn5(ac *jobs.Task, am 
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fTask_JobClusterKey].Pres != Set || m0.F[fTask_JobClusterKey].Pos.Line == 0 {
+	if !m0.F[fTask_JobClusterKey].hasInput() {
 		return false
 	}
 	_ = c0
@@ -45040,7 +45580,7 @@ func (s *state) hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ac *jobs.Task, am
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fTask_EnvironmentKey].Pres != Set || m0.F[fTask_EnvironmentKey].Pos.Line == 0 {
+	if !m0.F[fTask_EnvironmentKey].hasInput() {
 		return false
 	}
 	_ = c0
@@ -45053,12 +45593,16 @@ func (s *state) setResourcesJobsTasksEachExistingClusterIdIn5(ac *jobs.Task, am 
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fTask_ExistingClusterId]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.ExistingClusterId))
+	}
 	if v.Ok {
 		c0.ExistingClusterId = string(v.V)
-		m0.F[fTask_ExistingClusterId] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.ExistingClusterId = ""
-		m0.F[fTask_ExistingClusterId].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -45124,7 +45668,7 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5
 	if m4 == nil {
 		return false
 	}
-	if m4.F[fTask_ExistingClusterId].Pres != Set || m4.F[fTask_ExistingClusterId].Pos.Line == 0 {
+	if !m4.F[fTask_ExistingClusterId].hasInput() {
 		return false
 	}
 	_ = c3
@@ -45149,7 +45693,7 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ac 
 	if m4 == nil {
 		return false
 	}
-	if m4.F[fTask_JobClusterKey].Pres != Set || m4.F[fTask_JobClusterKey].Pos.Line == 0 {
+	if !m4.F[fTask_JobClusterKey].hasInput() {
 		return false
 	}
 	_ = c3
@@ -45174,7 +45718,7 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ac
 	if m4 == nil {
 		return false
 	}
-	if m4.F[fTask_EnvironmentKey].Pres != Set || m4.F[fTask_EnvironmentKey].Pos.Line == 0 {
+	if !m4.F[fTask_EnvironmentKey].hasInput() {
 		return false
 	}
 	_ = c3
@@ -45200,12 +45744,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ac 
 	}
 	m4 := m2.TaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m4.F[fTask_ExistingClusterId]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.ExistingClusterId))
+	}
 	if v.Ok {
 		c3.ExistingClusterId = string(v.V)
-		m4.F[fTask_ExistingClusterId] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.ExistingClusterId = ""
-		m4.F[fTask_ExistingClusterId].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -45277,12 +45825,16 @@ func (s *state) setResourcesJobsTasksEachJobClusterKeyIn5(ac *jobs.Task, am *Tas
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fTask_JobClusterKey]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.JobClusterKey))
+	}
 	if v.Ok {
 		c0.JobClusterKey = string(v.V)
-		m0.F[fTask_JobClusterKey] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.JobClusterKey = ""
-		m0.F[fTask_JobClusterKey].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -45305,12 +45857,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ac *job
 	}
 	m4 := m2.TaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m4.F[fTask_JobClusterKey]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.JobClusterKey))
+	}
 	if v.Ok {
 		c3.JobClusterKey = string(v.V)
-		m4.F[fTask_JobClusterKey] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.JobClusterKey = ""
-		m4.F[fTask_JobClusterKey].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -45320,12 +45876,16 @@ func (s *state) setResourcesJobsTasksEachEnvironmentKeyIn5(ac *jobs.Task, am *Ta
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fTask_EnvironmentKey]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.EnvironmentKey))
+	}
 	if v.Ok {
 		c0.EnvironmentKey = string(v.V)
-		m0.F[fTask_EnvironmentKey] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.EnvironmentKey = ""
-		m0.F[fTask_EnvironmentKey].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -45348,12 +45908,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ac *jo
 	}
 	m4 := m2.TaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m4.F[fTask_EnvironmentKey]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.EnvironmentKey))
+	}
 	if v.Ok {
 		c3.EnvironmentKey = string(v.V)
-		m4.F[fTask_EnvironmentKey] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.EnvironmentKey = ""
-		m4.F[fTask_EnvironmentKey].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -45370,7 +45934,7 @@ func (s *state) hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am 
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fDbtTask_Source].Pres != Set || m2.F[fDbtTask_Source].Pos.Line == 0 {
+	if !m2.F[fDbtTask_Source].hasInput() {
 		return false
 	}
 	_ = c1
@@ -45391,17 +45955,21 @@ func (s *state) setDResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am *Ta
 	}
 	m2 := m0.DbtTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fDbtTask_Source]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Source))
+	}
 	if v.Ok {
 		fsv := jobs.Source(v.V)
 		c1.Source = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c1.ForceSendFields, "Source")
 		}
-		m2.F[fDbtTask_Source] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Source = ""
 		rt.RemoveForceSend(&c1.ForceSendFields, "Source")
-		m2.F[fDbtTask_Source].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -45459,7 +46027,10 @@ func (s *state) getUserResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am 
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fDbtTask_Source].Pres != Set || m2.F[fDbtTask_Source].Pos.Line == 0 {
+	if fm := &m2.F[fDbtTask_Source]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fDbtTask_Source].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fDbtTask_Source].Ref; r != 0 {
@@ -45494,7 +46065,7 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac 
 	if m6 == nil {
 		return false
 	}
-	if m6.F[fDbtTask_Source].Pres != Set || m6.F[fDbtTask_Source].Pos.Line == 0 {
+	if !m6.F[fDbtTask_Source].hasInput() {
 		return false
 	}
 	_ = c5
@@ -45528,17 +46099,21 @@ func (s *state) setDResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac *jo
 	}
 	m6 := m4.DbtTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m6.F[fDbtTask_Source]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c5.Source))
+	}
 	if v.Ok {
 		fsv := jobs.Source(v.V)
 		c5.Source = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c5.ForceSendFields, "Source")
 		}
-		m6.F[fDbtTask_Source] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c5.Source = ""
 		rt.RemoveForceSend(&c5.ForceSendFields, "Source")
-		m6.F[fDbtTask_Source].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -45635,7 +46210,10 @@ func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac 
 	if m6 == nil {
 		return rt.Opt[string]{}
 	}
-	if m6.F[fDbtTask_Source].Pres != Set || m6.F[fDbtTask_Source].Pos.Line == 0 {
+	if fm := &m6.F[fDbtTask_Source]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m6.F[fDbtTask_Source].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m6.F[fDbtTask_Source].Ref; r != 0 {
@@ -45657,7 +46235,7 @@ func (s *state) hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fGenAiComputeTask_Source].Pres != Set || m2.F[fGenAiComputeTask_Source].Pos.Line == 0 {
+	if !m2.F[fGenAiComputeTask_Source].hasInput() {
 		return false
 	}
 	_ = c1
@@ -45695,17 +46273,21 @@ func (s *state) setDResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.Tas
 	}
 	m2 := m0.GenAiComputeTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fGenAiComputeTask_Source]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Source))
+	}
 	if v.Ok {
 		fsv := jobs.Source(v.V)
 		c1.Source = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c1.ForceSendFields, "Source")
 		}
-		m2.F[fGenAiComputeTask_Source] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Source = ""
 		rt.RemoveForceSend(&c1.ForceSendFields, "Source")
-		m2.F[fGenAiComputeTask_Source].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -45763,7 +46345,10 @@ func (s *state) getUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fGenAiComputeTask_Source].Pres != Set || m2.F[fGenAiComputeTask_Source].Pos.Line == 0 {
+	if fm := &m2.F[fGenAiComputeTask_Source]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fGenAiComputeTask_Source].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fGenAiComputeTask_Source].Ref; r != 0 {
@@ -45798,7 +46383,7 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSour
 	if m6 == nil {
 		return false
 	}
-	if m6.F[fGenAiComputeTask_Source].Pres != Set || m6.F[fGenAiComputeTask_Source].Pos.Line == 0 {
+	if !m6.F[fGenAiComputeTask_Source].hasInput() {
 		return false
 	}
 	_ = c5
@@ -45862,17 +46447,21 @@ func (s *state) setDResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceI
 	}
 	m6 := m4.GenAiComputeTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m6.F[fGenAiComputeTask_Source]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c5.Source))
+	}
 	if v.Ok {
 		fsv := jobs.Source(v.V)
 		c5.Source = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c5.ForceSendFields, "Source")
 		}
-		m6.F[fGenAiComputeTask_Source] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c5.Source = ""
 		rt.RemoveForceSend(&c5.ForceSendFields, "Source")
-		m6.F[fGenAiComputeTask_Source].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -45969,7 +46558,10 @@ func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSour
 	if m6 == nil {
 		return rt.Opt[string]{}
 	}
-	if m6.F[fGenAiComputeTask_Source].Pres != Set || m6.F[fGenAiComputeTask_Source].Pos.Line == 0 {
+	if fm := &m6.F[fGenAiComputeTask_Source]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m6.F[fGenAiComputeTask_Source].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m6.F[fGenAiComputeTask_Source].Ref; r != 0 {
@@ -45991,7 +46583,7 @@ func (s *state) hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fNotebookTask_Source].Pres != Set || m2.F[fNotebookTask_Source].Pos.Line == 0 {
+	if !m2.F[fNotebookTask_Source].hasInput() {
 		return false
 	}
 	_ = c1
@@ -46029,17 +46621,21 @@ func (s *state) setDResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task, a
 	}
 	m2 := m0.NotebookTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fNotebookTask_Source]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Source))
+	}
 	if v.Ok {
 		fsv := jobs.Source(v.V)
 		c1.Source = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c1.ForceSendFields, "Source")
 		}
-		m2.F[fNotebookTask_Source] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Source = ""
 		rt.RemoveForceSend(&c1.ForceSendFields, "Source")
-		m2.F[fNotebookTask_Source].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -46097,7 +46693,10 @@ func (s *state) getUserResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fNotebookTask_Source].Pres != Set || m2.F[fNotebookTask_Source].Pos.Line == 0 {
+	if fm := &m2.F[fNotebookTask_Source]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fNotebookTask_Source].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fNotebookTask_Source].Ref; r != 0 {
@@ -46132,7 +46731,7 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn
 	if m6 == nil {
 		return false
 	}
-	if m6.F[fNotebookTask_Source].Pres != Set || m6.F[fNotebookTask_Source].Pos.Line == 0 {
+	if !m6.F[fNotebookTask_Source].hasInput() {
 		return false
 	}
 	_ = c5
@@ -46196,17 +46795,21 @@ func (s *state) setDResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(a
 	}
 	m6 := m4.NotebookTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m6.F[fNotebookTask_Source]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c5.Source))
+	}
 	if v.Ok {
 		fsv := jobs.Source(v.V)
 		c5.Source = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c5.ForceSendFields, "Source")
 		}
-		m6.F[fNotebookTask_Source] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c5.Source = ""
 		rt.RemoveForceSend(&c5.ForceSendFields, "Source")
-		m6.F[fNotebookTask_Source].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -46303,7 +46906,10 @@ func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn
 	if m6 == nil {
 		return rt.Opt[string]{}
 	}
-	if m6.F[fNotebookTask_Source].Pres != Set || m6.F[fNotebookTask_Source].Pos.Line == 0 {
+	if fm := &m6.F[fNotebookTask_Source]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m6.F[fNotebookTask_Source].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m6.F[fNotebookTask_Source].Ref; r != 0 {
@@ -46325,7 +46931,7 @@ func (s *state) hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.T
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fSparkPythonTask_Source].Pres != Set || m2.F[fSparkPythonTask_Source].Pos.Line == 0 {
+	if !m2.F[fSparkPythonTask_Source].hasInput() {
 		return false
 	}
 	_ = c1
@@ -46363,12 +46969,16 @@ func (s *state) setResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.Task,
 	}
 	m2 := m0.SparkPythonTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fSparkPythonTask_Source]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Source))
+	}
 	if v.Ok {
 		c1.Source = jobs.Source(v.V)
-		m2.F[fSparkPythonTask_Source] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Source = ""
-		m2.F[fSparkPythonTask_Source].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -46426,7 +47036,10 @@ func (s *state) getUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.T
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fSparkPythonTask_Source].Pres != Set || m2.F[fSparkPythonTask_Source].Pos.Line == 0 {
+	if fm := &m2.F[fSparkPythonTask_Source]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fSparkPythonTask_Source].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m2.F[fSparkPythonTask_Source].Ref; r != 0 {
@@ -46461,7 +47074,7 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourc
 	if m6 == nil {
 		return false
 	}
-	if m6.F[fSparkPythonTask_Source].Pres != Set || m6.F[fSparkPythonTask_Source].Pos.Line == 0 {
+	if !m6.F[fSparkPythonTask_Source].hasInput() {
 		return false
 	}
 	_ = c5
@@ -46525,12 +47138,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5
 	}
 	m6 := m4.SparkPythonTaskMeta
 	s.ver[fRoot_Resources]++
+	fm := &m6.F[fSparkPythonTask_Source]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c5.Source))
+	}
 	if v.Ok {
 		c5.Source = jobs.Source(v.V)
-		m6.F[fSparkPythonTask_Source] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c5.Source = ""
-		m6.F[fSparkPythonTask_Source].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -46627,7 +47244,10 @@ func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourc
 	if m6 == nil {
 		return rt.Opt[string]{}
 	}
-	if m6.F[fSparkPythonTask_Source].Pres != Set || m6.F[fSparkPythonTask_Source].Pos.Line == 0 {
+	if fm := &m6.F[fSparkPythonTask_Source]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m6.F[fSparkPythonTask_Source].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m6.F[fSparkPythonTask_Source].Ref; r != 0 {
@@ -46657,7 +47277,7 @@ func (s *state) hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task,
 	if m4 == nil {
 		return false
 	}
-	if m4.F[fSqlTaskFile_Source].Pres != Set || m4.F[fSqlTaskFile_Source].Pos.Line == 0 {
+	if !m4.F[fSqlTaskFile_Source].hasInput() {
 		return false
 	}
 	_ = c3
@@ -46703,12 +47323,16 @@ func (s *state) setResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task, am 
 	}
 	m4 := m2.FileMeta
 	s.ver[fRoot_Resources]++
+	fm := &m4.F[fSqlTaskFile_Source]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c3.Source))
+	}
 	if v.Ok {
 		c3.Source = jobs.Source(v.V)
-		m4.F[fSqlTaskFile_Source] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c3.Source = ""
-		m4.F[fSqlTaskFile_Source].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -46790,7 +47414,10 @@ func (s *state) getUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task,
 	if m4 == nil {
 		return rt.Opt[string]{}
 	}
-	if m4.F[fSqlTaskFile_Source].Pres != Set || m4.F[fSqlTaskFile_Source].Pos.Line == 0 {
+	if fm := &m4.F[fSqlTaskFile_Source]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m4.F[fSqlTaskFile_Source].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m4.F[fSqlTaskFile_Source].Ref; r != 0 {
@@ -46833,7 +47460,7 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5
 	if m8 == nil {
 		return false
 	}
-	if m8.F[fSqlTaskFile_Source].Pres != Set || m8.F[fSqlTaskFile_Source].Pos.Line == 0 {
+	if !m8.F[fSqlTaskFile_Source].hasInput() {
 		return false
 	}
 	_ = c7
@@ -46905,12 +47532,16 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ac 
 	}
 	m8 := m6.FileMeta
 	s.ver[fRoot_Resources]++
+	fm := &m8.F[fSqlTaskFile_Source]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c7.Source))
+	}
 	if v.Ok {
 		c7.Source = jobs.Source(v.V)
-		m8.F[fSqlTaskFile_Source] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c7.Source = ""
-		m8.F[fSqlTaskFile_Source].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47031,7 +47662,10 @@ func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5
 	if m8 == nil {
 		return rt.Opt[string]{}
 	}
-	if m8.F[fSqlTaskFile_Source].Pres != Set || m8.F[fSqlTaskFile_Source].Pos.Line == 0 {
+	if fm := &m8.F[fSqlTaskFile_Source]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m8.F[fSqlTaskFile_Source].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m8.F[fSqlTaskFile_Source].Ref; r != 0 {
@@ -47082,12 +47716,16 @@ func (s *state) setResourcesJobsDeploymentKindIn3(ac *resources.Job, am *JobMeta
 	}
 	m2 := m0.DeploymentMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fJobDeployment_Kind]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Kind))
+	}
 	if v.Ok {
 		c1.Kind = jobs.JobDeploymentKind(v.V)
-		m2.F[fJobDeployment_Kind] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Kind = ""
-		m2.F[fJobDeployment_Kind].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47127,12 +47765,16 @@ func (s *state) setResourcesJobsDeploymentMetadataFilePathIn3(ac *resources.Job,
 	}
 	m2 := m0.DeploymentMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fJobDeployment_MetadataFilePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.MetadataFilePath))
+	}
 	if v.Ok {
 		c1.MetadataFilePath = string(v.V)
-		m2.F[fJobDeployment_MetadataFilePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.MetadataFilePath = ""
-		m2.F[fJobDeployment_MetadataFilePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47164,12 +47806,16 @@ func (s *state) setResourcesJobsFormatIn3(ac *resources.Job, am *JobMeta, v rt.O
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fJob_Format]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.JobSettings.Format))
+	}
 	if v.Ok {
 		c0.JobSettings.Format = jobs.Format(v.V)
-		m0.F[fJob_Format] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.JobSettings.Format = ""
-		m0.F[fJob_Format].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47192,7 +47838,7 @@ func (s *state) hasUserResourcesJobsFormatIn3(ac *resources.Job, am *JobMeta) bo
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fJob_Format].Pres != Set || m0.F[fJob_Format].Pos.Line == 0 {
+	if !m0.F[fJob_Format].hasInput() {
 		return false
 	}
 	_ = c0
@@ -47205,12 +47851,16 @@ func (s *state) setResourcesJobsEditModeIn3(ac *resources.Job, am *JobMeta, v rt
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fJob_EditMode]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.JobSettings.EditMode))
+	}
 	if v.Ok {
 		c0.JobSettings.EditMode = jobs.JobEditMode(v.V)
-		m0.F[fJob_EditMode] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.JobSettings.EditMode = ""
-		m0.F[fJob_EditMode].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47233,7 +47883,7 @@ func (s *state) hasUserResourcesJobsEditModeIn3(ac *resources.Job, am *JobMeta) 
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fJob_EditMode].Pres != Set || m0.F[fJob_EditMode].Pos.Line == 0 {
+	if !m0.F[fJob_EditMode].hasInput() {
 		return false
 	}
 	_ = c0
@@ -47246,17 +47896,21 @@ func (s *state) setDResourcesPipelinesEditionIn3(ac *resources.Pipeline, am *Pip
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fPipeline_Edition]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreatePipeline.Edition))
+	}
 	if v.Ok {
 		fsv := string(v.V)
 		c0.CreatePipeline.Edition = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c0.CreatePipeline.ForceSendFields, "Edition")
 		}
-		m0.F[fPipeline_Edition] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreatePipeline.Edition = ""
 		rt.RemoveForceSend(&c0.CreatePipeline.ForceSendFields, "Edition")
-		m0.F[fPipeline_Edition].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47290,7 +47944,10 @@ func (s *state) getUserResourcesPipelinesEditionIn3(ac *resources.Pipeline, am *
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fPipeline_Edition].Pres != Set || m0.F[fPipeline_Edition].Pos.Line == 0 {
+	if fm := &m0.F[fPipeline_Edition]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fPipeline_Edition].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fPipeline_Edition].Ref; r != 0 {
@@ -47305,17 +47962,21 @@ func (s *state) setDResourcesPipelinesChannelIn3(ac *resources.Pipeline, am *Pip
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fPipeline_Channel]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreatePipeline.Channel))
+	}
 	if v.Ok {
 		fsv := string(v.V)
 		c0.CreatePipeline.Channel = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c0.CreatePipeline.ForceSendFields, "Channel")
 		}
-		m0.F[fPipeline_Channel] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreatePipeline.Channel = ""
 		rt.RemoveForceSend(&c0.CreatePipeline.ForceSendFields, "Channel")
-		m0.F[fPipeline_Channel].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47349,7 +48010,10 @@ func (s *state) getUserResourcesPipelinesChannelIn3(ac *resources.Pipeline, am *
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fPipeline_Channel].Pres != Set || m0.F[fPipeline_Channel].Pos.Line == 0 {
+	if fm := &m0.F[fPipeline_Channel]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fPipeline_Channel].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fPipeline_Channel].Ref; r != 0 {
@@ -47375,12 +48039,16 @@ func (s *state) setResourcesPipelinesContinuousIn3(ac *resources.Pipeline, am *P
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fPipeline_Continuous]
+	if fm.keeps() {
+		s.meta.keepValue(fm, bool(c0.CreatePipeline.Continuous))
+	}
 	if v.Ok {
 		c0.CreatePipeline.Continuous = bool(v.V)
-		m0.F[fPipeline_Continuous] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreatePipeline.Continuous = false
-		m0.F[fPipeline_Continuous].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47389,7 +48057,7 @@ func (s *state) hasUserResourcesPipelinesContinuousIn3(ac *resources.Pipeline, a
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fPipeline_Continuous].Pres != Set || m0.F[fPipeline_Continuous].Pos.Line == 0 {
+	if !m0.F[fPipeline_Continuous].hasInput() {
 		return false
 	}
 	_ = c0
@@ -47401,7 +48069,10 @@ func (s *state) getUserResourcesPipelinesContinuousIn3(ac *resources.Pipeline, a
 	if c0 == nil || m0 == nil {
 		return rt.Opt[bool]{}
 	}
-	if m0.F[fPipeline_Continuous].Pres != Set || m0.F[fPipeline_Continuous].Pos.Line == 0 {
+	if fm := &m0.F[fPipeline_Continuous]; fm.In != inWorking {
+		return rt.Some(s.meta.Kept[fm.Ref].(bool))
+	}
+	if !m0.F[fPipeline_Continuous].hasInput() {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(c0.CreatePipeline.Continuous))
@@ -47413,12 +48084,16 @@ func (s *state) setResourcesPipelinesDevelopmentIn3(ac *resources.Pipeline, am *
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fPipeline_Development]
+	if fm.keeps() {
+		s.meta.keepValue(fm, bool(c0.CreatePipeline.Development))
+	}
 	if v.Ok {
 		c0.CreatePipeline.Development = bool(v.V)
-		m0.F[fPipeline_Development] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreatePipeline.Development = false
-		m0.F[fPipeline_Development].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47427,7 +48102,7 @@ func (s *state) hasUserResourcesPipelinesDevelopmentIn3(ac *resources.Pipeline, 
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fPipeline_Development].Pres != Set || m0.F[fPipeline_Development].Pos.Line == 0 {
+	if !m0.F[fPipeline_Development].hasInput() {
 		return false
 	}
 	_ = c0
@@ -47439,7 +48114,10 @@ func (s *state) getUserResourcesPipelinesDevelopmentIn3(ac *resources.Pipeline, 
 	if c0 == nil || m0 == nil {
 		return rt.Opt[bool]{}
 	}
-	if m0.F[fPipeline_Development].Pres != Set || m0.F[fPipeline_Development].Pos.Line == 0 {
+	if fm := &m0.F[fPipeline_Development]; fm.In != inWorking {
+		return rt.Some(s.meta.Kept[fm.Ref].(bool))
+	}
+	if !m0.F[fPipeline_Development].hasInput() {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(c0.CreatePipeline.Development))
@@ -47498,12 +48176,16 @@ func (s *state) setResourcesPipelinesDeploymentKindIn3(ac *resources.Pipeline, a
 	}
 	m2 := m0.DeploymentMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fPipelineDeployment_Kind]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.Kind))
+	}
 	if v.Ok {
 		c1.Kind = pipelines.DeploymentKind(v.V)
-		m2.F[fPipelineDeployment_Kind] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.Kind = ""
-		m2.F[fPipelineDeployment_Kind].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47543,12 +48225,16 @@ func (s *state) setResourcesPipelinesDeploymentMetadataFilePathIn3(ac *resources
 	}
 	m2 := m0.DeploymentMeta
 	s.ver[fRoot_Resources]++
+	fm := &m2.F[fPipelineDeployment_MetadataFilePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.MetadataFilePath))
+	}
 	if v.Ok {
 		c1.MetadataFilePath = string(v.V)
-		m2.F[fPipelineDeployment_MetadataFilePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c1.MetadataFilePath = ""
-		m2.F[fPipelineDeployment_MetadataFilePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47580,12 +48266,20 @@ func (s *state) setResourcesDashboardsSerializedDashboardIn3(ac *resources.Dashb
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fDashboard_SerializedDashboard]
+	if fm.keeps() {
+		if fm.Ref != 0 {
+			fm.In = inText
+		} else {
+			s.meta.keepValue(fm, c0.DashboardConfig.SerializedDashboard)
+		}
+	}
 	if v.Ok {
 		c0.DashboardConfig.SerializedDashboard = v.V
-		m0.F[fDashboard_SerializedDashboard] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.DashboardConfig.SerializedDashboard = nil
-		m0.F[fDashboard_SerializedDashboard].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47605,7 +48299,7 @@ func (s *state) hasUserResourcesDashboardsSerializedDashboardIn3(ac *resources.D
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fDashboard_SerializedDashboard].Pres != Set || m0.F[fDashboard_SerializedDashboard].Pos.Line == 0 {
+	if !m0.F[fDashboard_SerializedDashboard].hasInput() {
 		return false
 	}
 	_ = c0
@@ -47641,12 +48335,20 @@ func (s *state) setResourcesGenieSpacesSerializedSpaceIn3(ac *resources.GenieSpa
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fGenieSpace_SerializedSpace]
+	if fm.keeps() {
+		if fm.Ref != 0 {
+			fm.In = inText
+		} else {
+			s.meta.keepValue(fm, c0.GenieSpaceConfig.SerializedSpace)
+		}
+	}
 	if v.Ok {
 		c0.GenieSpaceConfig.SerializedSpace = v.V
-		m0.F[fGenieSpace_SerializedSpace] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.GenieSpaceConfig.SerializedSpace = nil
-		m0.F[fGenieSpace_SerializedSpace].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47666,7 +48368,7 @@ func (s *state) hasUserResourcesGenieSpacesSerializedSpaceIn3(ac *resources.Geni
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fGenieSpace_SerializedSpace].Pres != Set || m0.F[fGenieSpace_SerializedSpace].Pos.Line == 0 {
+	if !m0.F[fGenieSpace_SerializedSpace].hasInput() {
 		return false
 	}
 	_ = c0
@@ -47703,17 +48405,21 @@ func (s *state) setDResourcesDashboardsEmbedCredentialsIn3(ac *resources.Dashboa
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fDashboard_EmbedCredentials]
+	if fm.keeps() {
+		s.meta.keepValue(fm, bool(c0.DashboardConfig.EmbedCredentials))
+	}
 	if v.Ok {
 		fsv := bool(v.V)
 		c0.DashboardConfig.EmbedCredentials = fsv
 		if fsv == false {
 			rt.AddForceSend(&c0.DashboardConfig.ForceSendFields, "EmbedCredentials")
 		}
-		m0.F[fDashboard_EmbedCredentials] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.DashboardConfig.EmbedCredentials = false
 		rt.RemoveForceSend(&c0.DashboardConfig.ForceSendFields, "EmbedCredentials")
-		m0.F[fDashboard_EmbedCredentials].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47734,17 +48440,21 @@ func (s *state) setDResourcesSqlWarehousesAutoStopMinsIn3(ac *resources.SqlWareh
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fSqlWarehouse_AutoStopMins]
+	if fm.keeps() {
+		s.meta.keepValue(fm, int64(c0.CreateWarehouseRequest.AutoStopMins))
+	}
 	if v.Ok {
 		fsv := int(v.V)
 		c0.CreateWarehouseRequest.AutoStopMins = fsv
 		if fsv == 0 {
 			rt.AddForceSend(&c0.CreateWarehouseRequest.ForceSendFields, "AutoStopMins")
 		}
-		m0.F[fSqlWarehouse_AutoStopMins] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateWarehouseRequest.AutoStopMins = 0
 		rt.RemoveForceSend(&c0.CreateWarehouseRequest.ForceSendFields, "AutoStopMins")
-		m0.F[fSqlWarehouse_AutoStopMins].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47765,17 +48475,21 @@ func (s *state) setDResourcesSqlWarehousesEnablePhotonIn3(ac *resources.SqlWareh
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fSqlWarehouse_EnablePhoton]
+	if fm.keeps() {
+		s.meta.keepValue(fm, bool(c0.CreateWarehouseRequest.EnablePhoton))
+	}
 	if v.Ok {
 		fsv := bool(v.V)
 		c0.CreateWarehouseRequest.EnablePhoton = fsv
 		if fsv == false {
 			rt.AddForceSend(&c0.CreateWarehouseRequest.ForceSendFields, "EnablePhoton")
 		}
-		m0.F[fSqlWarehouse_EnablePhoton] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateWarehouseRequest.EnablePhoton = false
 		rt.RemoveForceSend(&c0.CreateWarehouseRequest.ForceSendFields, "EnablePhoton")
-		m0.F[fSqlWarehouse_EnablePhoton].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47796,17 +48510,21 @@ func (s *state) setDResourcesSqlWarehousesMaxNumClustersIn3(ac *resources.SqlWar
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fSqlWarehouse_MaxNumClusters]
+	if fm.keeps() {
+		s.meta.keepValue(fm, int64(c0.CreateWarehouseRequest.MaxNumClusters))
+	}
 	if v.Ok {
 		fsv := int(v.V)
 		c0.CreateWarehouseRequest.MaxNumClusters = fsv
 		if fsv == 0 {
 			rt.AddForceSend(&c0.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters")
 		}
-		m0.F[fSqlWarehouse_MaxNumClusters] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateWarehouseRequest.MaxNumClusters = 0
 		rt.RemoveForceSend(&c0.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters")
-		m0.F[fSqlWarehouse_MaxNumClusters].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47827,17 +48545,21 @@ func (s *state) setDResourcesSqlWarehousesSpotInstancePolicyIn3(ac *resources.Sq
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fSqlWarehouse_SpotInstancePolicy]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateWarehouseRequest.SpotInstancePolicy))
+	}
 	if v.Ok {
 		fsv := sql.SpotInstancePolicy(v.V)
 		c0.CreateWarehouseRequest.SpotInstancePolicy = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c0.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy")
 		}
-		m0.F[fSqlWarehouse_SpotInstancePolicy] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateWarehouseRequest.SpotInstancePolicy = ""
 		rt.RemoveForceSend(&c0.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy")
-		m0.F[fSqlWarehouse_SpotInstancePolicy].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47871,7 +48593,10 @@ func (s *state) getUserResourcesSqlWarehousesSpotInstancePolicyIn3(ac *resources
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fSqlWarehouse_SpotInstancePolicy].Pres != Set || m0.F[fSqlWarehouse_SpotInstancePolicy].Pos.Line == 0 {
+	if fm := &m0.F[fSqlWarehouse_SpotInstancePolicy]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fSqlWarehouse_SpotInstancePolicy].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fSqlWarehouse_SpotInstancePolicy].Ref; r != 0 {
@@ -47886,17 +48611,21 @@ func (s *state) setDResourcesClustersAutoterminationMinutesIn3(ac *resources.Clu
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fCluster_AutoterminationMinutes]
+	if fm.keeps() {
+		s.meta.keepValue(fm, int64(c0.ClusterSpec.AutoterminationMinutes))
+	}
 	if v.Ok {
 		fsv := int(v.V)
 		c0.ClusterSpec.AutoterminationMinutes = fsv
 		if fsv == 0 {
 			rt.AddForceSend(&c0.ClusterSpec.ForceSendFields, "AutoterminationMinutes")
 		}
-		m0.F[fCluster_AutoterminationMinutes] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.ClusterSpec.AutoterminationMinutes = 0
 		rt.RemoveForceSend(&c0.ClusterSpec.ForceSendFields, "AutoterminationMinutes")
-		m0.F[fCluster_AutoterminationMinutes].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47917,12 +48646,16 @@ func (s *state) setResourcesVolumesVolumeTypeIn3(ac *resources.Volume, am *Volum
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fVolume_VolumeType]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.CreateVolumeRequestContent.VolumeType))
+	}
 	if v.Ok {
 		c0.CreateVolumeRequestContent.VolumeType = catalog.VolumeType(v.V)
-		m0.F[fVolume_VolumeType] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.CreateVolumeRequestContent.VolumeType = ""
-		m0.F[fVolume_VolumeType].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -47979,12 +48712,16 @@ func (s *state) setResourcesVolumesVolumePathIn3(ac *resources.Volume, am *Volum
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fVolume_VolumePath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.VolumePath))
+	}
 	if v.Ok {
 		c0.VolumePath = string(v.V)
-		m0.F[fVolume_VolumePath] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.VolumePath = ""
-		m0.F[fVolume_VolumePath].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -48007,7 +48744,7 @@ func (s *state) hasUserResourcesVolumesVolumePathIn3(ac *resources.Volume, am *V
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if m0.F[fVolume_VolumePath].Pres != Set || m0.F[fVolume_VolumePath].Pos.Line == 0 {
+	if !m0.F[fVolume_VolumePath].hasInput() {
 		return false
 	}
 	_ = c0
@@ -48020,17 +48757,21 @@ func (s *state) setDResourcesAppsDescriptionIn3(ac *resources.App, am *AppMeta, 
 		return
 	}
 	s.ver[fRoot_Resources]++
+	fm := &m0.F[fApp_Description]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.App.Description))
+	}
 	if v.Ok {
 		fsv := string(v.V)
 		c0.App.Description = fsv
 		if fsv == "" {
 			rt.AddForceSend(&c0.App.ForceSendFields, "Description")
 		}
-		m0.F[fApp_Description] = FieldMeta{Pres: Set}
+		fm.wrote()
 	} else {
 		c0.App.Description = ""
 		rt.RemoveForceSend(&c0.App.ForceSendFields, "Description")
-		m0.F[fApp_Description].Pres = Absent
+		fm.Pres = Absent
 	}
 }
 
@@ -48064,13 +48805,29 @@ func (s *state) getUserResourcesAppsDescriptionIn3(ac *resources.App, am *AppMet
 	if c0 == nil || m0 == nil {
 		return rt.Opt[string]{}
 	}
-	if m0.F[fApp_Description].Pres != Set || m0.F[fApp_Description].Pos.Line == 0 {
+	if fm := &m0.F[fApp_Description]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fApp_Description].hasInput() {
 		return rt.Opt[string]{}
 	}
 	if r := m0.F[fApp_Description].Ref; r != 0 {
 		return rt.Some(s.meta.Refs[r])
 	}
 	return rt.Some(string(c0.App.Description))
+}
+
+func (s *state) hasPresetsSourceLinkedDeployment() bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fPresets_SourceLinkedDeployment].Pres != Set {
+		return false
+	}
+	return c1.SourceLinkedDeployment != nil
 }
 
 func (s *state) resolveBundleName() {
@@ -48252,570 +49009,6 @@ func (s *state) entryResourcesJobsParametersEachIn3(ac *resources.Job, am *JobMe
 	return c1, m2
 }
 
-func (s *state) keysResourcesApps() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Apps, m2.AppsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[5]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesApps(k0 rt.Opt[string]) (*resources.App, *AppMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Apps, m2.AppsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesCatalogs() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Catalogs, m2.CatalogsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[6]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesCatalogs(k0 rt.Opt[string]) (*resources.Catalog, *CatalogMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Catalogs, m2.CatalogsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesClusterPolicies() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.ClusterPolicies, m2.ClusterPoliciesMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[7]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesClusterPolicies(k0 rt.Opt[string]) (*resources.ClusterPolicy, *ClusterPolicyMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.ClusterPolicies, m2.ClusterPoliciesMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesDatabaseCatalogs() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.DatabaseCatalogs, m2.DatabaseCatalogsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[8]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesDatabaseCatalogs(k0 rt.Opt[string]) (*resources.DatabaseCatalog, *DatabaseCatalogMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.DatabaseCatalogs, m2.DatabaseCatalogsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesDatabaseInstances() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.DatabaseInstances, m2.DatabaseInstancesMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[9]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesDatabaseInstances(k0 rt.Opt[string]) (*resources.DatabaseInstance, *DatabaseInstanceMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.DatabaseInstances, m2.DatabaseInstancesMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesExperiments() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Experiments, m2.ExperimentsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[10]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesExperiments(k0 rt.Opt[string]) (*resources.MlflowExperiment, *MlflowExperimentMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Experiments, m2.ExperimentsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesExternalLocations() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.ExternalLocations, m2.ExternalLocationsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[11]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesExternalLocations(k0 rt.Opt[string]) (*resources.ExternalLocation, *ExternalLocationMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.ExternalLocations, m2.ExternalLocationsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesFeatureSpecs() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.FeatureSpecs, m2.FeatureSpecsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[12]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesFeatureSpecs(k0 rt.Opt[string]) (*resources.FeatureSpec, *FeatureSpecMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.FeatureSpecs, m2.FeatureSpecsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesFeatures() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Features, m2.FeaturesMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[13]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesFeatures(k0 rt.Opt[string]) (*resources.Feature, *FeatureMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Features, m2.FeaturesMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesGenieAgents() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[14]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesGenieAgents(k0 rt.Opt[string]) (*resources.GenieAgent, *GenieAgentMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesModelServingEndpoints() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.ModelServingEndpoints, m2.ModelServingEndpointsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[15]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesModelServingEndpoints(k0 rt.Opt[string]) (*resources.ModelServingEndpoint, *ModelServingEndpointMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.ModelServingEndpoints, m2.ModelServingEndpointsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesModels() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Models, m2.ModelsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[16]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesModels(k0 rt.Opt[string]) (*resources.MlflowModel, *MlflowModelMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Models, m2.ModelsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
 func (s *state) keysResourcesPipelines() rt.Opt[[]string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -48827,7 +49020,7 @@ func (s *state) keysResourcesPipelines() rt.Opt[[]string] {
 	if mc3 == nil || mm4 == nil {
 		return rt.Some([]string{})
 	}
-	kc := &s.keys[17]
+	kc := &s.keys[5]
 	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
 		return rt.Some(kc.keys)
 	}
@@ -48850,711 +49043,6 @@ func (s *state) entryResourcesPipelines(k0 rt.Opt[string]) (*resources.Pipeline,
 		return nil, nil
 	}
 	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesRegisteredModels() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.RegisteredModels, m2.RegisteredModelsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[18]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesRegisteredModels(k0 rt.Opt[string]) (*resources.RegisteredModel, *RegisteredModelMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.RegisteredModels, m2.RegisteredModelsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesSchemas() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Schemas, m2.SchemasMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[19]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesSchemas(k0 rt.Opt[string]) (*resources.Schema, *SchemaMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Schemas, m2.SchemasMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesSecretScopes() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.SecretScopes, m2.SecretScopesMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[20]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesSecretScopes(k0 rt.Opt[string]) (*resources.SecretScope, *SecretScopeMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.SecretScopes, m2.SecretScopesMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesSecrets() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Secrets, m2.SecretsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[21]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesSecrets(k0 rt.Opt[string]) (*resources.Secret, *SecretMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Secrets, m2.SecretsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesSqlWarehouses() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[22]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesSqlWarehouses(k0 rt.Opt[string]) (*resources.SqlWarehouse, *SqlWarehouseMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesSyncedDatabaseTables() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.SyncedDatabaseTables, m2.SyncedDatabaseTablesMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[23]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesSyncedDatabaseTables(k0 rt.Opt[string]) (*resources.SyncedDatabaseTable, *SyncedDatabaseTableMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.SyncedDatabaseTables, m2.SyncedDatabaseTablesMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesVectorSearchEndpoints() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.VectorSearchEndpoints, m2.VectorSearchEndpointsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[24]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesVectorSearchEndpoints(k0 rt.Opt[string]) (*resources.VectorSearchEndpoint, *VectorSearchEndpointMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.VectorSearchEndpoints, m2.VectorSearchEndpointsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesVectorSearchIndexes() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.VectorSearchIndexes, m2.VectorSearchIndexesMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[25]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesVectorSearchIndexes(k0 rt.Opt[string]) (*resources.VectorSearchIndex, *VectorSearchIndexMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.VectorSearchIndexes, m2.VectorSearchIndexesMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesVolumes() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Volumes, m2.VolumesMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[26]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesVolumes(k0 rt.Opt[string]) (*resources.Volume, *VolumeMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Volumes, m2.VolumesMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesAlerts() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Alerts, m2.AlertsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[27]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesAlerts(k0 rt.Opt[string]) (*resources.Alert, *AlertMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Alerts, m2.AlertsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesDashboards() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[28]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesDashboards(k0 rt.Opt[string]) (*resources.Dashboard, *DashboardMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesPostgresProjects() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.PostgresProjects, m2.PostgresProjectsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[29]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesPostgresProjects(k0 rt.Opt[string]) (*resources.PostgresProject, *PostgresProjectMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.PostgresProjects, m2.PostgresProjectsMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesGenieSpaces() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[30]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesGenieSpaces(k0 rt.Opt[string]) (*resources.GenieSpace, *GenieSpaceMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesClusters() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Clusters, m2.ClustersMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[31]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesClusters(k0 rt.Opt[string]) (*resources.Cluster, *ClusterMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.Clusters, m2.ClustersMeta
-	if mc3 == nil || mm4 == nil {
-		return nil, nil
-	}
-	if !k0.Ok {
-		return nil, nil
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return nil, nil
-	}
-	return c5, m6
-}
-
-func (s *state) keysResourcesInstancePools() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	kc := &s.keys[32]
-	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
-		return rt.Some(kc.keys)
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
-	return rt.Some(keys)
-}
-
-func (s *state) entryResourcesInstancePools(k0 rt.Opt[string]) (*resources.InstancePool, *InstancePoolMeta) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return nil, nil
-	}
-	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
 	if mc3 == nil || mm4 == nil {
 		return nil, nil
 	}
@@ -49694,6 +49182,53 @@ func (s *state) entryResourcesJobsEnvironmentsEachIn3(ac *resources.Job, am *Job
 	return c1, m2
 }
 
+func (s *state) keysResourcesApps() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[6]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesApps(k0 rt.Opt[string]) (*resources.App, *AppMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
 func (s *state) countResourcesPipelinesTestingSourcesIn3(ac *resources.Pipeline, am *PipelineMeta) int {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -49733,6 +49268,100 @@ func (s *state) entryResourcesPipelinesTestingSourcesEachIn3(ac *resources.Pipel
 	}
 	m4 := &m2.SourcesMeta[i0]
 	return c3, m4
+}
+
+func (s *state) keysResourcesDashboards() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[7]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesDashboards(k0 rt.Opt[string]) (*resources.Dashboard, *DashboardMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesAlerts() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Alerts, m2.AlertsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[8]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesAlerts(k0 rt.Opt[string]) (*resources.Alert, *AlertMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Alerts, m2.AlertsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
 }
 
 func (s *state) countResourcesJobsEnvironmentsEachSpecDependenciesIn5(ac *jobs.JobEnvironment, am *JobEnvironmentMeta) int {
@@ -49792,6 +49421,1134 @@ func (s *state) countResourcesPipelinesTestingEnvironmentDependenciesIn3(ac *res
 	}
 	_ = m4
 	return len(c3.Dependencies)
+}
+
+func (s *state) keysResourcesGenieSpaces() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[9]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesGenieSpaces(k0 rt.Opt[string]) (*resources.GenieSpace, *GenieSpaceMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesCatalogs() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Catalogs, m2.CatalogsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[10]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesCatalogs(k0 rt.Opt[string]) (*resources.Catalog, *CatalogMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Catalogs, m2.CatalogsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesClusterPolicies() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.ClusterPolicies, m2.ClusterPoliciesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[11]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesClusterPolicies(k0 rt.Opt[string]) (*resources.ClusterPolicy, *ClusterPolicyMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.ClusterPolicies, m2.ClusterPoliciesMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesDatabaseCatalogs() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.DatabaseCatalogs, m2.DatabaseCatalogsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[12]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesDatabaseCatalogs(k0 rt.Opt[string]) (*resources.DatabaseCatalog, *DatabaseCatalogMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.DatabaseCatalogs, m2.DatabaseCatalogsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesDatabaseInstances() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.DatabaseInstances, m2.DatabaseInstancesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[13]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesDatabaseInstances(k0 rt.Opt[string]) (*resources.DatabaseInstance, *DatabaseInstanceMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.DatabaseInstances, m2.DatabaseInstancesMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesExperiments() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Experiments, m2.ExperimentsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[14]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesExperiments(k0 rt.Opt[string]) (*resources.MlflowExperiment, *MlflowExperimentMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Experiments, m2.ExperimentsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesExternalLocations() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.ExternalLocations, m2.ExternalLocationsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[15]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesExternalLocations(k0 rt.Opt[string]) (*resources.ExternalLocation, *ExternalLocationMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.ExternalLocations, m2.ExternalLocationsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesFeatureSpecs() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.FeatureSpecs, m2.FeatureSpecsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[16]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesFeatureSpecs(k0 rt.Opt[string]) (*resources.FeatureSpec, *FeatureSpecMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.FeatureSpecs, m2.FeatureSpecsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesFeatures() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Features, m2.FeaturesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[17]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesFeatures(k0 rt.Opt[string]) (*resources.Feature, *FeatureMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Features, m2.FeaturesMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesGenieAgents() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[18]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesGenieAgents(k0 rt.Opt[string]) (*resources.GenieAgent, *GenieAgentMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesModelServingEndpoints() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.ModelServingEndpoints, m2.ModelServingEndpointsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[19]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesModelServingEndpoints(k0 rt.Opt[string]) (*resources.ModelServingEndpoint, *ModelServingEndpointMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.ModelServingEndpoints, m2.ModelServingEndpointsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesModels() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Models, m2.ModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[20]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesModels(k0 rt.Opt[string]) (*resources.MlflowModel, *MlflowModelMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Models, m2.ModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesRegisteredModels() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.RegisteredModels, m2.RegisteredModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[21]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesRegisteredModels(k0 rt.Opt[string]) (*resources.RegisteredModel, *RegisteredModelMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.RegisteredModels, m2.RegisteredModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesSchemas() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Schemas, m2.SchemasMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[22]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesSchemas(k0 rt.Opt[string]) (*resources.Schema, *SchemaMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Schemas, m2.SchemasMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesSecretScopes() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.SecretScopes, m2.SecretScopesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[23]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesSecretScopes(k0 rt.Opt[string]) (*resources.SecretScope, *SecretScopeMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.SecretScopes, m2.SecretScopesMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesSecrets() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Secrets, m2.SecretsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[24]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesSecrets(k0 rt.Opt[string]) (*resources.Secret, *SecretMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Secrets, m2.SecretsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesSqlWarehouses() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[25]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesSqlWarehouses(k0 rt.Opt[string]) (*resources.SqlWarehouse, *SqlWarehouseMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesSyncedDatabaseTables() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.SyncedDatabaseTables, m2.SyncedDatabaseTablesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[26]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesSyncedDatabaseTables(k0 rt.Opt[string]) (*resources.SyncedDatabaseTable, *SyncedDatabaseTableMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.SyncedDatabaseTables, m2.SyncedDatabaseTablesMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesVectorSearchEndpoints() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.VectorSearchEndpoints, m2.VectorSearchEndpointsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[27]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesVectorSearchEndpoints(k0 rt.Opt[string]) (*resources.VectorSearchEndpoint, *VectorSearchEndpointMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.VectorSearchEndpoints, m2.VectorSearchEndpointsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesVectorSearchIndexes() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.VectorSearchIndexes, m2.VectorSearchIndexesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[28]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesVectorSearchIndexes(k0 rt.Opt[string]) (*resources.VectorSearchIndex, *VectorSearchIndexMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.VectorSearchIndexes, m2.VectorSearchIndexesMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesVolumes() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Volumes, m2.VolumesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[29]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesVolumes(k0 rt.Opt[string]) (*resources.Volume, *VolumeMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Volumes, m2.VolumesMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesPostgresProjects() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.PostgresProjects, m2.PostgresProjectsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[30]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesPostgresProjects(k0 rt.Opt[string]) (*resources.PostgresProject, *PostgresProjectMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.PostgresProjects, m2.PostgresProjectsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesClusters() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[31]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesClusters(k0 rt.Opt[string]) (*resources.Cluster, *ClusterMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesInstancePools() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[32]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesInstancePools(k0 rt.Opt[string]) (*resources.InstancePool, *InstancePoolMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
 }
 
 func (s *state) keysArtifacts() rt.Opt[[]string] {

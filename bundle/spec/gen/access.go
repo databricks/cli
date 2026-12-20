@@ -97,11 +97,10 @@ func shapeKey(p *ppath) string {
 // presentCond is the Go condition that a leaf is set: present, and with a location when the path is
 // read with @userconfig.
 func presentCond(p *ppath, m, idx string) string {
-	c := fmt.Sprintf("%s.F[%s].Pres != Set", m, idx)
 	if p.user {
-		c += fmt.Sprintf(" || %s.F[%s].Pos.Line == 0", m, idx)
+		return fmt.Sprintf("!%s.F[%s].hasInput()", m, idx)
 	}
-	return c
+	return fmt.Sprintf("%s.F[%s].Pres != Set", m, idx)
 }
 
 // methodName is the Go name of a shape's method with a prefix, unique per shape.
@@ -140,11 +139,21 @@ func (c *compiler) used(name string) bool { return c.usedNames[name] }
 // getterCall reads a leaf path. Every path the node reads is recorded, for the order of the nodes.
 // noteRead records the shape of a path the node reads, for ordering (see orderNodes).
 func (c *compiler) noteRead(p *ppath) {
+	if c.inputRead(p) {
+		return
+	}
 	if p.pre {
 		c.preReads[p.shape()] = true
 		return
 	}
 	c.reads[p.shape()] = true
+}
+
+// inputRead reports whether a read of p is a read of the input of a field after the load: the
+// input does not change once the target is merged, so the reader does not wait for the rules of the
+// field. The input rules run in the load and select phases, and a reader there is ordered as before.
+func (c *compiler) inputRead(p *ppath) bool {
+	return p.user && c.phase == phasePost
 }
 
 // listWithMetas is a path to a list of strings that keeps the meta of each element (hasElemMetas).
@@ -182,11 +191,18 @@ func (c *compiler) genListGet(p *ppath) (string, string) {
 	if leaf == nil {
 		panic("list getter of an object path " + p.shape())
 	}
-	w.line("if %s.F[%s].Pres != Set {\n\t\treturn rt.Opt[[]string]{}\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf))
+	cn := c.emitterConst(lastOwner(ir), leaf)
+	if p.user {
+		w.line("if fm := &%s.F[%s]; fm.In == inList {\n\t\treturn rt.Some(s.meta.KeptLists[fm.Ref].v)\n\t}", w.mi, cn)
+	}
+	w.line("if %s.F[%s].Pres != Set {\n\t\treturn rt.Opt[[]string]{}\n\t}", w.mi, cn)
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n%s\treturn rt.Some(%s.%s)\n}\n\n", get, keyParams(p), w.sb.String(), w.ci, leaf.Access))
 
 	mw := &walker{c: c, fail: "return nil"}
 	mleaf := mw.walkTo(ir)
+	if p.user {
+		mw.line("if fm := &%s.F[%s]; fm.In == inList {\n\t\treturn s.meta.KeptLists[fm.Ref].m\n\t}", mw.mi, cn)
+	}
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) []FieldMeta {\n%s\t_ = %s\n\treturn %s.%sMeta\n}\n\n", metas, keyParams(p), mw.sb.String(), mw.ci, mw.mi, mleaf.Name))
 	return get, metas
 }
@@ -255,7 +271,7 @@ func (c *compiler) getterCall(p *ppath) string {
 }
 
 func (c *compiler) hasFunc(p *ppath) string {
-	c.reads[p.shape()] = true
+	c.noteRead(p)
 	return "s." + c.genHas(p)
 }
 
@@ -448,6 +464,7 @@ func (c *compiler) genGet(p *ppath) string {
 	leaf := w.walkTo(ir)
 	if w.elem != nil {
 		if p.user {
+			w.line("if fm := %s; fm.In == inText {\n\t\treturn rt.Some(s.meta.inputText(&fm))\n\t}", w.elem.meta())
 			w.line("if %s.Pos.Line == 0 {\n\t\t%s\n\t}", w.elem.meta(), fail)
 			w.line("%s", asWritten(leaf, w.elem.meta()))
 		}
@@ -459,6 +476,9 @@ func (c *compiler) genGet(p *ppath) string {
 		panic("get of an object path " + p.shape())
 	}
 	var val string
+	if p.user && keepsInput(leaf) {
+		w.line("if fm := &%s.F[%s]; fm.In != inWorking {\n\t\treturn rt.Some(%s)\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf), keptInput(leaf))
+	}
 	if leaf.Ptr {
 		w.line("if %s.%s == nil {\n\t\t%s\n\t}", w.ci, leaf.Access, fail)
 		val = fmt.Sprintf("rt.Some(%s)", c.convOut(leaf, "*"+w.ci+"."+leaf.Access))
@@ -471,6 +491,49 @@ func (c *compiler) genGet(p *ppath) string {
 	}
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[%s] {\n%s\treturn %s\n}\n\n", name, keyParams(p), goBase(p), w.sb.String(), val))
 	return name
+}
+
+// keepsInput reports whether a rule's write to a leaf keeps the input of the field apart (a scalar).
+func keepsInput(leaf *Field) bool {
+	switch leaf.Kind {
+	case KString, KBool, KInt, KFloat, KAny:
+		return true
+	default:
+		return false
+	}
+}
+
+// keptInput is the Go expression of the input of a scalar leaf that a rule has written; fm is its meta.
+func keptInput(leaf *Field) string {
+	switch leaf.Kind {
+	case KString:
+		return "s.meta.inputText(fm)"
+	case KAny:
+		return "s.meta.inputAny(fm)"
+	default:
+		return fmt.Sprintf("s.meta.Kept[fm.Ref].(%s)", fieldTy(leaf))
+	}
+}
+
+// keepStmt is the statement of a setter that keeps the input of a leaf before the write. c and fm
+// are the Go expressions of the struct that holds the leaf and of its meta.
+func keepStmt(leaf *Field, c string) string {
+	old := c + "." + leaf.Access
+	guard := "fm.keeps()"
+	if leaf.Ptr {
+		old = "*" + old
+		guard += fmt.Sprintf(" && %s.%s != nil", c, leaf.Access)
+	}
+	switch leaf.Kind {
+	case KString:
+		return fmt.Sprintf("if %s {\n\t\ts.meta.keepText(fm, string(%s))\n\t}", guard, old)
+	case KAny:
+		return fmt.Sprintf("if %s {\n\t\tif fm.Ref != 0 {\n\t\t\tfm.In = inText\n\t\t} else {\n\t\t\ts.meta.keepValue(fm, %s)\n\t\t}\n\t}", guard, old)
+	case KBool, KInt, KFloat:
+		return fmt.Sprintf("if %s {\n\t\ts.meta.keepValue(fm, %s(%s))\n\t}", guard, fieldTy(leaf), old)
+	default:
+		return ""
+	}
 }
 
 // asWritten is the statement of a @userconfig getter that returns the text a file wrote for a value
@@ -500,7 +563,7 @@ func (c *compiler) genHas(p *ppath) string {
 		leaf := w.walkTo(ir)
 		if w.elem != nil {
 			if p.user {
-				w.line("if %s.Pos.Line == 0 {\n\t\treturn false\n\t}", w.elem.meta())
+				w.line("if fm := %s; fm.In == inWorking && fm.Pos.Line == 0 {\n\t\treturn false\n\t}", w.elem.meta())
 			}
 			w.line("_, _ = %s, %s\n\treturn true", w.elem.val(), w.mi)
 			c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s}\n\n", name, keyParams(p), w.sb.String()))
@@ -510,7 +573,9 @@ func (c *compiler) genHas(p *ppath) string {
 			panic("has of a leaf")
 		}
 		w.line("if %s {\n\t\treturn false\n\t}", presentCond(p, w.mi, c.emitterConst(lastOwner(ir), leaf)))
-		if leaf.Ptr {
+		if leaf.Ptr && p.user {
+			w.line("return %s.F[%s].In != inWorking || %s.%s != nil", w.mi, c.emitterConst(lastOwner(ir), leaf), w.ci, leaf.Access)
+		} else if leaf.Ptr {
 			w.line("return %s.%s != nil", w.ci, leaf.Access)
 		} else {
 			w.line("_ = %s\n\treturn true", w.ci)
@@ -598,9 +663,14 @@ func (c *compiler) genSet(p *ppath) string {
 	// a default's set of an omitempty leaf lists the field in ForceSendFields when it is empty
 	last := ir.steps[len(ir.steps)-1]
 	fs := c.defaultSet && last.kind == stepField && forceSendable(last.field)
+	// the write of an input rule (inputSet)
+	in := c.inputSet && last.kind == stepField && keepsInput(last.field) && !listWithMetas(p)
 	prefix := "set"
 	if fs {
 		prefix = "setD"
+	}
+	if in {
+		prefix = "setIn"
 	}
 	name := c.methodName(prefix, p)
 	if c.emitted[name] {
@@ -618,8 +688,9 @@ func (c *compiler) genSet(p *ppath) string {
 		// the metas grow with the list when a rule writes an element of a list it did not decode
 		w.line("%s", c.touch(p))
 		body := fmt.Sprintf("\t\tfor len(%[1]s) < len(%[2]s) {\n\t\t\t%[1]s = append(%[1]s, FieldMeta{})\n\t\t}\n", w.elem.metaSlice, w.elem.slice)
-		body += fmt.Sprintf("\t\tif v.Ok {\n\t\t\t%s = %s(v.V)\n\t\t\t%s[%s] = FieldMeta{Pres: Set}\n\t\t} else {\n\t\t\t%s = \"\"\n\t\t\t%s[%s] = FieldMeta{}\n\t\t}\n",
-			w.elem.val(), valType(leaf), w.elem.metaSlice, w.elem.ix, w.elem.val(), w.elem.metaSlice, w.elem.ix)
+		body += fmt.Sprintf("\t\tfm := &%s[%s]\n\t\ts.meta.keepText(fm, %s)\n", w.elem.metaSlice, w.elem.ix, w.elem.val())
+		body += fmt.Sprintf("\t\tif v.Ok {\n\t\t\t%s = %s(v.V)\n\t\t\tfm.wrote()\n\t\t} else {\n\t\t\t%s = \"\"\n\t\t\tfm.Pos, fm.Pres = Pos{}, Absent\n\t\t}\n",
+			w.elem.val(), valType(leaf), w.elem.val())
 		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sv rt.Opt[%s]) {\n%s%s}\n\n", name, params, sep, goBase(p), w.sb.String(), body))
 		return name
 	}
@@ -644,8 +715,37 @@ func (c *compiler) genSet(p *ppath) string {
 		assign = fmt.Sprintf("\t\t%s.%s = %s(v.V)\n", w.ci, leaf.Access, valType(leaf))
 	}
 	w.line("%s", c.touch(p))
-	// a rule's write leaves the value without a location, as Go's writes do: @userconfig is false for it
-	w.line("if v.Ok {\n%s\t\t%s.F[%s] = FieldMeta{Pres: Set}\n\t} else {\n%s\t\t%s.F[%s].Pres = Absent\n\t}", assign, w.mi, cn, clear, w.mi, cn)
+	w.line("fm := &%s.F[%s]", w.mi, cn)
+	switch {
+	case in:
+		// An input rule gives the value of the files after the target merge. A value it leaves as it is
+		// keeps its location. Another value is the input from here on when the files wrote the field
+		// (a target's value over the root's); a field they did not write gets no input, as from any
+		// rule. Absent leaves the field without an input.
+		if leaf.Kind != KAny {
+			cur := w.ci + "." + leaf.Access
+			if leaf.Ptr {
+				cur = fmt.Sprintf("%[1]s != nil && *%[1]s", cur)
+			}
+			w.line("if v.Ok && fm.Pres == Set && %s == %s(v.V) {\n\t\treturn\n\t}", cur, valType(leaf))
+		}
+		kept := "s.meta.keepValue(fm, v.V)"
+		if leaf.Kind == KString {
+			kept = "fm.Ref = int32(len(s.meta.Refs))\n\t\t\ts.meta.Refs = append(s.meta.Refs, v.V)\n\t\t\tfm.In = inText"
+		}
+		w.line("had := fm.hasInput()\n\tfm.In, fm.Ref = inWorking, 0")
+		w.line("if v.Ok {\n%s\t\tfm.wrote()\n\t\tif had {\n\t\t\t%s\n\t\t}\n\t} else {\n%s\t\tfm.Pres = Absent\n\t}", assign, kept, clear)
+	case listWithMetas(p):
+		w.line("s.meta.keepList(fm, %s.%s, %s.%sMeta)", w.ci, leaf.Access, w.mi, leaf.Name)
+		w.line("if v.Ok {\n%s\t\tfm.wrote()\n\t} else {\n%s\t\tfm.Pres = Absent\n\t}", assign, clear)
+	default:
+		// a rule's write leaves the value without a location, as Go's writes do; the input of the
+		// field is kept apart (@userconfig)
+		if k := keepStmt(leaf, w.ci); k != "" {
+			w.line("%s", k)
+		}
+		w.line("if v.Ok {\n%s\t\tfm.wrote()\n\t} else {\n%s\t\tfm.Pres = Absent\n\t}", assign, clear)
+	}
 	params := keyParams(p)
 	sep := ""
 	if params != "" {

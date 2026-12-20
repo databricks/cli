@@ -418,7 +418,7 @@ func TestLetValueIsKeptUntilAWrite(t *testing.T) {
 	cfg, meta, _ := loadText(t, refBundleHead)
 	s := &state{cfg: cfg, meta: meta, root: meta.Root}
 	assert.False(t, s.let_dev().V)
-	s.setBundleMode(rt.Some("development"))
+	s.setInBundleMode(rt.Some("development"))
 	assert.True(t, s.let_dev().V, "a rule's write of bundle.mode is counted")
 	s.setWorkspaceRootPath(rt.Some("/x"))
 	cfg.Bundle.Mode = config.Production
