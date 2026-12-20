@@ -11,14 +11,16 @@ import (
 )
 
 // shorthandTypeName is the Go type of the map elements a YAML-level input rule applies to: the
-// target variables of targets.*.variables.* (spec §8). Its input rule runs on the YAML node, before
-// the node is decoded, because a scalar or a list is not a variable definition and cannot be decoded.
+// target variables of targets.*.variables.* (spec §8). Its input rule runs on the events of the value,
+// before the value is decoded, because a scalar or a list is not a variable definition and cannot be
+// decoded.
 const shorthandTypeName = "*variable.TargetVariable"
 
-// yamlInput compiles an input rule of an any-valued field into a Go function over a YAML node. The
-// rule's expression is written as Go expressions on *yaml.Node: a ternary is yIf, a predicate is
-// its y* helper, and a function of the spec's FUNCTIONS section is expanded with its parameters
-// bound to the argument nodes. Only the forms the rule uses are compiled; any other is an error.
+// yamlInput compiles an input rule of an any-valued field into a Go function over a value of the event
+// stream (evNode, stream_decode.go). The rule's expression is written as Go expressions on evNode: a
+// ternary is evIf, a predicate is its ev* helper, and a function of the spec's FUNCTIONS section is
+// expanded with its parameters bound to the argument values. Only the forms the rule uses are
+// compiled; any other is an error.
 type yamlInput struct {
 	spec  *dspec.File
 	known map[string]bool
@@ -58,7 +60,7 @@ func yamlInputFunc(spec *dspec.File, rule dspec.Result) (string, error) {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "// shorthandTargetVariable is the input of targets.*.variables.* (spec line %d): a scalar or a list is\n", rule.Rule.Line)
 	sb.WriteString("// the default of the variable, a map that is not a full variable definition is too (Go root.go).\n")
-	fmt.Fprintf(&sb, "func shorthandTargetVariable(n *yaml.Node) *yaml.Node {\n\treturn %s\n}\n\n", code)
+	fmt.Fprintf(&sb, "func shorthandTargetVariable(n evNode) evNode {\n\treturn %s\n}\n\n", code)
 	sb.WriteString(shapes)
 	return sb.String(), nil
 }
@@ -74,11 +76,11 @@ func (y *yamlInput) node(e dspec.Expr, env map[string]string) (string, error) {
 			return v, nil
 		}
 		if x.Name == "absent" {
-			return "nil", nil
+			return "evNode{v: -1}", nil
 		}
 	case *dspec.Lit:
 		if x.Kind == dspec.LitAbsent {
-			return "nil", nil
+			return "evNode{v: -1}", nil
 		}
 	case *dspec.Ternary:
 		c, err := y.boolean(x.C, env)
@@ -93,7 +95,7 @@ func (y *yamlInput) node(e dspec.Expr, env map[string]string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("yIf(%s, %s, %s)", c, t, f), nil
+		return fmt.Sprintf("evIf(%s, %s, %s)", c, t, f), nil
 	case *dspec.MapLit:
 		if len(x.Keys) != 1 {
 			return "", errors.New("a map literal of a YAML input takes one key")
@@ -102,7 +104,7 @@ func (y *yamlInput) node(e dspec.Expr, env map[string]string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("yMapOf(%q, %s)", x.Keys[0], v), nil
+		return fmt.Sprintf("evMapOf(%q, %s)", x.Keys[0], v), nil
 	}
 	return "", fmt.Errorf("expression %T is not a YAML input node", e)
 }
@@ -143,7 +145,7 @@ func (y *yamlInput) boolean(e dspec.Expr, env map[string]string) (string, error)
 			if err != nil {
 				return "", err
 			}
-			return fmt.Sprintf("yIs%s(%s)", strings.ToUpper(x.Name[3:4])+x.Name[4:], a), nil
+			return fmt.Sprintf("evIs%s(%s)", strings.ToUpper(x.Name[3:4])+x.Name[4:], a), nil
 		case "full_var_def":
 			a, err := arg()
 			if err != nil {
@@ -180,7 +182,7 @@ func (y *yamlInput) fullVarDef(v string) (string, error) {
 	if _, err := dspec.ParseExpr(def.Expr, y.known); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("(yIsMap(%s) && yKeysAmong(%s, yVarDefShapes))", v, v), nil
+	return fmt.Sprintf("(evIsMap(%s) && evKeysAmong(%s, varDefShapes))", v, v), nil
 }
 
 // shapes writes var_def_shapes, the let of the spec, as a Go list of sorted key lists.
@@ -219,7 +221,7 @@ func (y *yamlInput) shapes() (string, error) {
 		}
 		parts = append(parts, "{"+strings.Join(quoted, ", ")+"}")
 	}
-	return "var yVarDefShapes = [][]string{" + strings.Join(parts, ", ") + "}\n", nil
+	return "var varDefShapes = [][]string{" + strings.Join(parts, ", ") + "}\n", nil
 }
 
 // shorthandFunc is the generated input of targets.*.variables.* (see shorthandTypeName), from the

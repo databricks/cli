@@ -10,11 +10,10 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/interp"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -90,21 +89,16 @@ func (f *firingCount) unfired() []string {
 func fromInterp(ds []interp.Diag) engine.Diagnostics {
 	out := make(engine.Diagnostics, 0, len(ds))
 	for _, d := range ds {
-		var node *structpath.PathNode
-		for _, part := range d.Parts() {
-			switch p := part.(type) {
-			case string:
-				node = structpath.NewStringKey(node, p)
-			case int:
-				node = structpath.NewIndex(node, p)
-			}
-		}
+		node := pathNode(d.Parts())
 		nd := engine.Diagnostic{
 			Severity: d.Severity, Summary: d.Summary,
 			Rule: engine.Rule{Line: d.Rule.Line, Marker: d.Rule.Marker},
 		}
-		if node != nil {
+		if node != nil || d.AtRoot {
 			nd.Paths = []*structpath.PathNode{node}
+		}
+		for _, parts := range d.MoreParts() {
+			nd.Paths = append(nd.Paths, pathNode(parts))
 		}
 		if d.Loc.File != "" {
 			nd.Locations = []diag.Location{{File: d.Loc.File, Line: d.Loc.Line, Column: d.Loc.Col}}
@@ -114,23 +108,35 @@ func fromInterp(ds []interp.Diag) engine.Diagnostics {
 	return out
 }
 
+// pathNode is a path of a diagnostic of the interpreter as the diagnostics of the engine hold one.
+func pathNode(parts []any) *structpath.PathNode {
+	var node *structpath.PathNode
+	for _, part := range parts {
+		switch p := part.(type) {
+		case string:
+			node = structpath.NewStringKey(node, p)
+		case int:
+			node = structpath.NewIndex(node, p)
+		}
+	}
+	return node
+}
+
 // interpDiffs compares the old config with the interpreter's tree. The interpreter's tree is generic
 // data, and the old side is the typed config, whose JSON has the encoder's own rules (a zero field that
 // was written is sent, an empty struct is written as {}, a reference in an int field is 0). So the tree
-// is read into the typed config the way the old pipeline reads its own tree (convert.ToTyped), and the
+// is read into the typed config the way the old pipeline reads its own tree, and the
 // two typed configs are compared as JSON, as configDiffs does for the typed engine.
 func interpDiffs(old, tree any) []diff {
-	var root config.Root
 	// A value a rule wrote is read against the type of its field first, as the old pipeline reads the
 	// tree after each mutator (an int in a float field, a number in a string field).
-	d := toDyn(tree)
-	v, _ := convert.Normalize(&root, d)
-	if err := convert.ToTyped(&root, v); err != nil {
+	read, err := bundletest.ReadPlainTree(tree)
+	if err != nil {
 		return []diff{{Class: "config: interp tree does not fit the config types", Message: err.Error()}}
 	}
-	out := configDiffs(old, &root)
+	out := configDiffs(old, &read.Root)
 	if strictProjection {
-		strictDiffs("", d, v, &out)
+		strictDiffs(read, &out)
 	}
 	return out
 }
@@ -138,23 +144,22 @@ func interpDiffs(old, tree any) []diff {
 // interpEncoderDiffs is interpDiffs for -encoder: the old side is the JSON "bundle validate -o json"
 // prints, which shows a zero a file wrote, a null, and the text of a reference that is pending in a
 // field that is not a string. The interpreter's tree is printed the same way: read into the config
-// types, redacted, and converted back with the tree itself as the reference (convert.FromTyped), so a
-// value of the tree that the types cannot hold is kept as the tree has it.
+// types, redacted, and converted back with the tree itself as the reference, so a value of the tree
+// that the types cannot hold is kept as the tree has it.
 func interpEncoderDiffs(old, tree any) []diff {
-	var root config.Root
-	v, _ := convert.Normalize(&root, toDyn(tree))
-	if err := convert.ToTyped(&root, v); err != nil {
+	read, err := bundletest.ReadPlainTree(tree)
+	if err != nil {
 		return []diff{{Class: "config: interp tree does not fit the config types", Message: err.Error()}}
 	}
-	redacted, err := dresources.RedactSensitiveConfigValues(&root)
+	redacted, err := dresources.RedactSensitiveConfigValues(&read.Root)
 	if err != nil {
 		return []diff{{Class: "config: new redact", Message: err.Error()}}
 	}
-	converted, err := convert.FromTyped(redacted, v)
+	printed, err := read.Output(redacted)
 	if err != nil {
 		return []diff{{Class: "config: new encode", Message: err.Error()}}
 	}
-	nw, err := toAny(converted.AsAny())
+	nw, err := toAny(printed)
 	if err != nil {
 		return []diff{{Class: "config: new encode", Message: err.Error()}}
 	}
@@ -168,64 +173,24 @@ func interpEncoderDiffs(old, tree any) []diff {
 // their own class. Without it they are silent.
 var strictProjection bool
 
-// strictDiffs compares the tree as the interpreter gave it (a) with the tree as the config types read
-// it (b).
-func strictDiffs(path string, a, b dyn.Value, out *[]diff) {
+// strictDiffs reports what the config types changed of the tree as the interpreter gave it.
+func strictDiffs(read *bundletest.PlainTree, out *[]diff) {
 	root := reflect.TypeFor[config.Root]()
-	switch a.Kind() {
-	case dyn.KindMap:
-		if b.Kind() != dyn.KindMap {
-			break
-		}
-		for _, p := range a.MustMap().Pairs() {
-			k := p.Key.MustString()
-			bm := b.MustMap()
-			bv, ok := bm.GetByString(k)
-			if !ok {
-				if p.Value.Kind() != dyn.KindNil {
-					*out = append(*out, diff{Class: "strict: dropped by the config types at " + pattern(root, join(path, k)), New: p.Value.Kind().String()})
-				}
-				continue
-			}
-			strictDiffs(join(path, k), p.Value, bv, out)
-		}
-		return
-	case dyn.KindSequence:
-		if b.Kind() != dyn.KindSequence {
-			break
-		}
-		for i, e := range a.MustSequence() {
-			if i < len(b.MustSequence()) {
-				strictDiffs(fmt.Sprintf("%s[%d]", path, i), e, b.MustSequence()[i], out)
+	for _, c := range read.Conversions() {
+		path := ""
+		for _, part := range c.Path {
+			if i, ok := part.(int); ok {
+				path = fmt.Sprintf("%s[%d]", path, i)
+			} else {
+				path = join(path, part.(string))
 			}
 		}
-		return
-	default:
-	}
-	if a.Kind() != b.Kind() && a.Kind() != dyn.KindNil {
-		*out = append(*out, diff{Class: fmt.Sprintf("strict: %s read as %s at %s", a.Kind(), b.Kind(), pattern(root, path)), Old: fmt.Sprint(a.AsAny())})
-	}
-}
-
-// toDyn is plain data (maps, lists, scalars, nil) as a dyn value, for convert.ToTyped.
-func toDyn(x any) dyn.Value {
-	switch x := x.(type) {
-	case nil:
-		return dyn.NilValue
-	case map[string]any:
-		m := make(map[string]dyn.Value, len(x))
-		for k, v := range x {
-			m[k] = toDyn(v)
+		if c.To == "" {
+			*out = append(*out, diff{Class: "strict: dropped by the config types at " + pattern(root, path), New: c.From})
+			continue
 		}
-		return dyn.V(m)
-	case []any:
-		l := make([]dyn.Value, len(x))
-		for i, v := range x {
-			l[i] = toDyn(v)
-		}
-		return dyn.V(l)
+		*out = append(*out, diff{Class: fmt.Sprintf("strict: %s read as %s at %s", c.From, c.To, pattern(root, path)), Old: fmt.Sprint(c.Value)})
 	}
-	return dyn.V(x)
 }
 
 // The comparison of the typed engine with the interpreter (vs-typed) is restricted to what the typed

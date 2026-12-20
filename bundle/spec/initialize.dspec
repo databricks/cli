@@ -93,6 +93,10 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
       the files are merged: a value the normalization drops does not take part in the merge (config/root.go:152-154,
       then Merge), so it does not replace an earlier file's value:
       wrong kind → W + dropped;  unknown key → W + dropped;  a ref string fits any type
+      A YAML timestamp (2020-01-02 written without quotes) is a value like any other scalar: it fits a string
+      field and a field of any type as its text.  Δ54 (Go holds it as a time, and its typed config cannot write a
+      time back into a field of any type: a bundle with one in a complex variable fails with the internal error
+      "cannot convert struct field to dynamic type "time"", libs/dyn/convert/from_typed.go fromTypedValue)
       (not yet formal: needs a stated schema(p) contract for unknown paths, and a W for dropped values)
 # L2 normalization against the schema, scalars only (formal part; wrong-kind and unknown-key drops stay in L2)
 ** : any
@@ -117,13 +121,16 @@ include[*]
   check     file_of(.) == root_file                                                              W  Include section is defined outside root file
 # L4 R (Go validateSingleResourceDefined, process_include.go): a file named *.<type>.yml|yaml holds only
 # resources of that type, with one key in all (targets included). A file with no resource is fine.
+# It is reported at every resource of the file, in the order of their paths (:111-123).
 include : list
-  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.type == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.
+  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.type == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   at sort(file_resources(each).map(r, r.path))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.
 L5  tree = merge(root, f1, f2, ...)                                                     (§4)
 L7  ! a key under resources.* ∪ scripts is defined once across types and files  E  (formal below)
 # L7 (Go counts definitions by location before target merge): resources and scripts keys are defined once
+# One diagnostic names every place of the key (unique_resource_keys.go:36-80): the resources in the order of the
+# tree, then the script. A script whose key a resource has too is reported by the rule of the resource (§8).
 scripts.* : map
-  check     defs(field) <= 1                                                                     E  multiple resources or scripts have been defined with the same key: {key}
+  check     defs(field) <= 1 || key_defs(key) > defs(field)                     at key_paths(key)       E  multiple resources or scripts have been defined with the same key: {key}
 # L8: shorthand rewrite of each target variable; null is absent (K2), passes through unchanged (Go)
 # The check reads the value after the rewrite, where a shorthand map and a map written under `default` are the same
 # value, so it reports both. Go root.go:689-691 takes either as the default silently.
@@ -159,7 +166,10 @@ L11 literal text ending "/Workspace" or "/Workspace/" directly before ${workspac
 
 ## 4  MERGE   merge(a, b), b later   (the builtin; N1-N6 are its definition, kernel)
 N1  absent ⊕ x = x.   map ⊕ map per key, a's order then b's new keys.   scalar ⊕ scalar = b
-N2  list ⊕ list by class merge_class_of(path) (§7):  keyed(k) | set | append.   Kind mismatch → E
+N2  list ⊕ list by class merge_class_of(path) (§7):  keyed(k) | set | append.   Kind mismatch (a map, a list or a
+    scalar of one kind with a value of another; a null is no kind, N7) → E "cannot merge <kind> with <kind>", the
+    kinds as Go names them (map, sequence, string, bool, int, float). In the merge of the files (L5) the error ends
+    the load: no later file is read (Go libs/dyn/merge/merge.go:52-70, config/root.go:323-328)
 N3  keyed(k): equal k merged in place at first position, the key compared after its references are resolved (Go folds
     in Initialize, after the references of the resources: resource_mutator.go:149, 163; the load and the target merge append); jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
     set:      elements not deep-equal to an existing one are appended                             Δ3
@@ -245,6 +255,11 @@ X7  a reference to a key that no map has, or to a field the schema does not have
       diagnostic: Go's lookup error is then not a missing key, and dyn.MapByPattern drops it (libs/dyn/visit_map.go:84,
       called from resolve_variable_references.go:275). Go drops the other substitutions of that pass with it; here the
       other references of the config still resolve.   Δ52
+X9  a block of a resource written as one whole reference to another resource (notebook_task:
+      ${resources.jobs.a.tasks[0].notebook_task}) stays that reference: it is resolved at deploy, and no rule of a
+      field below it runs here.  Δ55 (Go fails in its path step, which looks for the path field below the text:
+      "failed to normalize paths: expected a map to index ..., found string", acceptance
+      validate/references/whole_block_in_translated_field)
 X8  a value substituted for a whole reference is read against the type of the field at the reference site, as the
       value of a file is at load (L2): a value of the wrong kind → W "expected <kind>, found <kind>" + dropped; a key
       the type does not have → W "unknown field: <key>" + dropped; a scalar is converted to the type of its field.
@@ -376,9 +391,17 @@ bundle.databricks_cli_version : Str
   check     !is_filled(.) || matches(., cli_constraint_re)                                      E  invalid version constraint {to_json(.)} specified. Please specify the version constraint in the format (>=) 0.0.0(, <= 1.0.0)
   check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || cli_is_dev()     E  Databricks CLI version constraint not satisfied. Required: {.}, current: {cli_version()}
   check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || !cli_is_dev()    W  Ignoring Databricks CLI version constraint for development build. Required: {.}, current: {cli_version()}
+# The walk of that check over resources.*.* stops at a resources section written as null (libs/dyn/pattern.go:108).
+# A null group (resources.jobs) and a null section of a target are passed over (old pipeline, acceptance
+# validate/nulls/resources_container).
+res_user : map
+  check     !(defs("resources") > 0 && !is_set(.))                                      E  expected a map at "resources", found nil
 # validate/no_variable_reference_in_resource_key.go:42 (mutator.DefaultMutators: the keys of the root and of every target)
 resources.*.* : map
   check     !has_ref(key)                                                               E  resource key "{key}" must not contain variable references
+# L7, validate/unique_resource_keys.go (a step of the load, before any target is merged): one key across all types
+# and the scripts
+  check     key_defs(key) <= 1                                          at key_paths(key)       E  multiple resources or scripts have been defined with the same key: {key}
 targets.*.resources.*.* : map
   check     !has_ref(key)                                                               E  resource key "{key}" must not contain variable references
 
@@ -388,10 +411,12 @@ targets.*.resources.*.* : map
 bundle.name : Str
   check     !has_ref(.@userconfig)                                                            W  Please do not use variable interpolation in the name of your bundle. The name of your bundle\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\nruntime can have unexpected consequences like duplicate deployments or resources not being\ncleaned up during bundle destroy.
 # Go select_target.go:25-37: the name is set only when the target exists; a failed selection leaves it unset
+# Δ53: Go names the default targets in the order of a Go map, which differs from run to run
+# (select_default_target.go:34-47 ranges over the targets); here they are sorted (K1)
 bundle.target : Str
   managed   target_name   when target_name in keys(targets)
   check     is_set(target_name)                                                         E  please specify target
-  check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets are marked as default ({join(sort(default_targets), ", ")})
+  check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets are marked as default ({join(sort(default_targets), ", ")})   Δ53
   check     !is_set(target_name) || target_name in keys(targets)                        E  {target_name}: no such target. Available targets: {join(sort(keys(targets)), ", ")}
 bundle.environment : Str
   managed   bundle.target
@@ -611,7 +636,6 @@ let named_kind = {jobs: "raw", pipelines: "raw", models: "raw", clusters: "raw",
 # Kept: "." and "[" are the path syntax of the engine identity and of references (ref_seg); "*" is --select syntax.
 resources.*.* : map
   check     is_set(.)                                                                   E  {type_singular(type)} {key} is not defined
-  check     key_defs(key) <= 1                                                          E  multiple resources or scripts have been defined with the same key: {key}
   check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed
   check     !(contains(key, ".") || contains(key, "["))        when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" must not contain "." or "["
   check     !contains(key, "*")                                when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" contains "*", which is not allowed
@@ -683,7 +707,8 @@ alerts.*.parent_path : Tmpl
 # class uc_name (capture_uc_dependencies.go, runs in ProcessStaticResources before the name prefix): a literal UC name
 # equal to the name of a bundle catalog or schema becomes a reference to it. A catalog is found by its name; a schema by
 # its name and by the catalog written in the same resource (findSchema), so a schema of another catalog is not captured.
-# Ambiguity is an error (Δ15). Dotted UC names (vector_search_indexes, features, feature_specs) are not converted here (Δ33).
+# Ambiguity is an error (Δ15). A name written with dots (catalog.schema.object, catalog.schema, schemas/catalog.schema)
+# and a volume path are taken apart and captured part by part (:94-155); a value that holds a reference is left.
 {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name : Tmpl
   xform     uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
   check     len(catalog_hits(.@resolved)) <= 1                            E  {.@resolved} is the name of more than one catalog of the bundle: {join(catalog_hits(.@resolved), ", ")}   Δ15
@@ -696,6 +721,25 @@ pipelines.*.{schema,target} : Tmpl
 quality_monitors.*.output_schema_name : Tmpl
   xform     uc_pair(.)                                                    deferred: keep   Δ15   (§10 E12)
   check     uc_pair_ok(.@resolved)                                        E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
+# capture_uc_dependencies.go:123-135 resolveThreePartName, called for the tables, functions and joins of a genie
+# agent (:163-178), a vector search index (:232-237), a feature (:238-243) and a feature spec (:260-265)
+{vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier} : Tmpl
+  xform     uc_triple(.)                                                  deferred: keep   Δ15   (§10 E12)
+  check     uc_triple_ok(.@resolved)                                      E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
+# :137-155 resolveVolumePath: /Volumes/<catalog>/<schema>/<volume>[/...]; the volume is found by its three names
+genie_agents.*.definition.resources.volumes[*].path : Tmpl
+  xform     uc_volume_path(.)                                             deferred: keep   Δ15   (§10 E12)
+# :244-259 the stores of a materialized feature, :266-279 the two inference table blocks of a serving endpoint
+{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name : Tmpl
+  xform     uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
+  check     len(catalog_hits(.@resolved)) <= 1                            E  {.@resolved} is the name of more than one catalog of the bundle: {join(catalog_hits(.@resolved), ", ")}   Δ15
+{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name : Tmpl
+  xform     uc_ref(schema_hits(., ..catalog_name@resolved), .)            deferred: keep   Δ15   (§10 E12)
+  check     len(schema_hits(.@resolved, ..catalog_name@resolved)) <= 1    E  {.@resolved} is the name of more than one schema of the bundle in catalog {..catalog_name@resolved}: {join(schema_hits(.@resolved, ..catalog_name@resolved), ", ")}   Δ15
+# :106-121 resolveAiGatewayParent, :280-300
+{model_services,mcp_services,model_provider_services}.*.parent : Tmpl
+  xform     starts_with(., "schemas/") ? "schemas/" + uc_pair(replace(., "^schemas/", "")) : .    deferred: keep   Δ15   (§10 E12)
+  check     !starts_with(.@resolved, "schemas/") || uc_pair_ok(replace(.@resolved, "^schemas/", ""))    E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
 
 # class cluster_spec: clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster (Go cluster_fixups.go; the pool rules below do NOT reach for_each_task.task)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}
@@ -1122,9 +1166,13 @@ targets.*.cluster_id : Str
 bundle.cluster_id : Str
   alias     bundle.compute_id                                                           W  compute_id is deprecated, please use cluster_id instead
   check     !(is_set(.@userconfig) && is_set(bundle.compute_id@userconfig))                         W  both set; compute_id is used (Go compute_id_compat.go)   Δ5
+# Go rewrites the old key into the new one (compute_id_compat.go rewriteComputeIdToClusterId): it leaves the tree
+# also when cluster_id is written next to it (acceptance/bundle/spec/compute_id_and_cluster_id)
+bundle.compute_id : Str
+  drop      when is_set(.)
 targets : map
   alias     environments
-  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used
+  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used: {loc(environments@userconfig)}
 # Go apply_sync_mode.go:111-150 warnDeprecatedSyncMode: a deprecated setting names the mode to set, or the setting that
 # overrides it (workspace.sync_mode, then experimental.immutable_folder)
 experimental.immutable_folder
@@ -1473,9 +1521,20 @@ uc_ref(hits, v)    = len(hits) == 1 ? "${resources." + hits[0] + ".name}" : v
 uc_pair(v)         = (len(split(v, ".")) == 2 && !contains(v, "${")) ? uc_ref(catalog_hits(split(v, ".")[0]), split(v, ".")[0]) + "." + uc_ref(schema_hits(split(v, ".")[1], split(v, ".")[0]), split(v, ".")[1]) : v
 #   uc_pair("main.sch") = "${resources.catalogs.c1.name}.${resources.schemas.s.name}"    uc_pair("a.b.c") = "a.b.c"
 uc_pair_ok(v)      = !(len(split(v, ".")) == 2 && !contains(v, "${")) || (len(catalog_hits(split(v, ".")[0])) <= 1 && len(schema_hits(split(v, ".")[1], split(v, ".")[0])) <= 1)
+uc_triple(v)       = (len(split(v, ".")) == 3 && !contains(v, "${")) ? uc_ref(catalog_hits(split(v, ".")[0]), split(v, ".")[0]) + "." + uc_ref(schema_hits(split(v, ".")[1], split(v, ".")[0]), split(v, ".")[1]) + "." + split(v, ".")[2] : v
+#   with catalog c named main and schema s named sales in it, "main.sales.orders" becomes
+#   "${resources.catalogs.c.name}.${resources.schemas.s.name}.orders"; with neither in the bundle:
+#   uc_triple("main.sales.orders") = "main.sales.orders"      uc_triple("main.orders") = "main.orders"
+uc_triple_ok(v)    = !(len(split(v, ".")) == 3 && !contains(v, "${")) || (len(catalog_hits(split(v, ".")[0])) <= 1 && len(schema_hits(split(v, ".")[1], split(v, ".")[0])) <= 1)
+volume_hits(v, c, s) = keys(resources.volumes).filter(k, resources.volumes[k].name@resolved == v && resources.volumes[k].catalog_name@resolved == c && resources.volumes[k].schema_name@resolved == s).map(k, "volumes." + k)
+uc_volume_path(p)  = (!starts_with(p, "/Volumes/") || contains(p, "${") || len(split(p, "/")) < 5 || split(p, "/")[2] == "" || split(p, "/")[3] == "" || split(p, "/")[4] == "") ? p : "/Volumes/" + uc_ref(catalog_hits(split(p, "/")[2]), split(p, "/")[2]) + "/" + uc_ref(schema_hits(split(p, "/")[3], split(p, "/")[2]), split(p, "/")[3]) + "/" + uc_ref(volume_hits(split(p, "/")[4], split(p, "/")[2], split(p, "/")[3]), split(p, "/")[4]) + replace(p, "^/Volumes/[^/]*/[^/]*/[^/]*", "")
+#   with volume v named raw in that schema, "/Volumes/main/sales/raw/in.csv" becomes
+#   "/Volumes/${resources.catalogs.c.name}/${resources.schemas.s.name}/${resources.volumes.v.name}/in.csv"
+#   uc_volume_path("/Volumes/main/sales") = "/Volumes/main/sales"      uc_volume_path("/tmp/x") = "/tmp/x"
 #   uc_pair_ok("main.sch") with one catalog and one schema of that pair: true    uc_pair_ok("a.b.c") = true
 # L7 (unique_resource_keys.go): how many places define key k, under any resource type, plus scripts, before target merge
 key_defs(k)        = sum(resource_types.map(t, defs("resources." + t + "." + k))) + defs("scripts." + k)
+key_paths(k)       = keys(resources).filter(t, is_set(resources[t][k])).map(t, "resources." + t + "." + k) + (is_set(scripts[k]) ? ["scripts." + k] : [])
 #   a key defined once in jobs and once in pipelines: key_defs = 2
 
 # a map as a list of {key, value} entries, in key order (models, experiments, sql_warehouses tags); absent gives []

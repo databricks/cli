@@ -3,7 +3,6 @@ package engine
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -78,70 +77,6 @@ func deref(n *yaml.Node) *yaml.Node {
 	return n
 }
 
-// merged is a mapping with its YAML merge key ("<<") applied, as the old loader applies it
-// (libs/dyn/yamlloader loadMapping): the maps the key names are merged in order, a later one over
-// an earlier one, and the keys the mapping writes itself win over all of them. A key keeps the
-// place of its first occurrence. A mapping without the key is returned as it is. A merge value that
-// is not a map or a list of maps is left alone: its key is then an unknown key of the mapping.
-func merged(n *yaml.Node) *yaml.Node {
-	at := -1
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		if k := n.Content[i]; k.Value == "<<" && k.ShortTag() == "!!merge" {
-			at = i
-			break
-		}
-	}
-	if at < 0 {
-		return n
-	}
-	var maps []*yaml.Node
-	switch m := deref(n.Content[at+1]); m.Kind {
-	case yaml.SequenceNode:
-		for _, e := range m.Content {
-			maps = append(maps, deref(e))
-		}
-	case yaml.MappingNode:
-		maps = []*yaml.Node{m}
-	default:
-		// a scalar is not a map to merge
-	}
-	if len(maps) == 0 {
-		return n
-	}
-	out := mergedMap{node: *n, index: map[string]int{}}
-	out.node.Content = nil
-	for _, m := range maps {
-		if m.Kind != yaml.MappingNode {
-			return n
-		}
-		out.addAll(merged(m), -1)
-	}
-	out.addAll(n, at)
-	return &out.node
-}
-
-// mergedMap is a mapping being built by merged: index is the place of each key in the content.
-type mergedMap struct {
-	node  yaml.Node
-	index map[string]int
-}
-
-// addAll sets the entries of m, except the one at skip: a key that is there gets the new value.
-func (o *mergedMap) addAll(m *yaml.Node, skip int) {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if i == skip {
-			continue
-		}
-		k, v := m.Content[i], m.Content[i+1]
-		if at, ok := o.index[k.Value]; ok {
-			o.node.Content[at+1] = v
-			continue
-		}
-		o.index[k.Value] = len(o.node.Content)
-		o.node.Content = append(o.node.Content, k, v)
-	}
-}
-
 // kindName is dyn.Kind for a node, as the warnings name it.
 func kindName(n *yaml.Node) string {
 	switch n.Kind {
@@ -168,12 +103,6 @@ func kindName(n *yaml.Node) string {
 var pureRefRE = regexp.MustCompile(`^\$\{[^{}]*\}$`)
 
 // isPureRef reports whether s is one ${...} reference, the case the normalizer keeps verbatim.
-// isNull reports whether a node is a null scalar.
-func isNull(n *yaml.Node) bool {
-	n = deref(n)
-	return n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null"
-}
-
 func isPureRef(s string) bool {
 	return pureRefRE.MatchString(s)
 }
@@ -372,7 +301,7 @@ func (d *decoder) object(n *yaml.Node, fm *FieldMeta) (*yaml.Node, bool) {
 	switch {
 	case n.Kind == yaml.MappingNode:
 		fm.Pos, fm.Pres = d.pos(n), Set
-		return merged(n), true
+		return n, true
 	case n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null":
 		d.null(n, fm, "map", false)
 		return nil, false
@@ -426,7 +355,6 @@ func (d *decoder) anyValue(n *yaml.Node) any {
 	n = deref(n)
 	switch n.Kind {
 	case yaml.MappingNode:
-		n = merged(n)
 		out := make(map[string]any, len(n.Content)/2)
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			out[n.Content[i].Value] = d.anyValue(n.Content[i+1])
@@ -458,64 +386,4 @@ func (d *decoder) anyValue(n *yaml.Node) any {
 		d.meta.RefSeen = true
 	}
 	return n.Value
-}
-
-// anyField decodes a field of type any and records it as set.
-func (d *decoder) anyField(n *yaml.Node, fm *FieldMeta) (any, bool) {
-	n = deref(n)
-	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" {
-		d.null(n, fm, "value", false)
-		return nil, false
-	}
-	fm.Pos, fm.Pres = d.pos(n), Set
-	return d.anyValue(n), true
-}
-
-// The y* helpers evaluate the input rules that run on a YAML node before it is decoded (the generated
-// shorthandTargetVariable). A node made here takes the position of the node it stands for.
-
-// yIf is a ternary over nodes.
-func yIf(c bool, t, f *yaml.Node) *yaml.Node {
-	if c {
-		return t
-	}
-	return f
-}
-
-// yMapOf is the one-entry mapping {k: v}, at the position of v.
-func yMapOf(k string, v *yaml.Node) *yaml.Node {
-	key := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k, Line: v.Line, Column: v.Column}
-	return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Line: v.Line, Column: v.Column, Content: []*yaml.Node{key, v}}
-}
-
-// yIsSet is a node that is present and not null (a null is absent).
-func yIsSet(n *yaml.Node) bool {
-	return n != nil && !isNull(n)
-}
-
-func yIsScalar(n *yaml.Node) bool {
-	return yIsSet(n) && n.Kind == yaml.ScalarNode
-}
-
-func yIsList(n *yaml.Node) bool {
-	return yIsSet(n) && n.Kind == yaml.SequenceNode
-}
-
-func yIsMap(n *yaml.Node) bool {
-	return yIsSet(n) && n.Kind == yaml.MappingNode
-}
-
-// yKeysAmong is whether a mapping's keys, sorted, are one of the shapes.
-func yKeysAmong(n *yaml.Node, shapes [][]string) bool {
-	var keys []string
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		keys = append(keys, n.Content[i].Value)
-	}
-	slices.Sort(keys)
-	for _, shape := range shapes {
-		if slices.Equal(keys, shape) {
-			return true
-		}
-	}
-	return false
 }

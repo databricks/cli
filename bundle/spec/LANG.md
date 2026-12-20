@@ -13,7 +13,7 @@
   xform     <expr>   [when <expr>]      `.` is the resolved value
   drop               when <expr>
   managed   <expr>   [when <expr>]  [W note]   a user value is E-managed, or W with the W tail (the CLI value wins)
-  check     <expr>   [when <expr>]      E|W|R note      the when clause stands before the severity
+  check     <expr>   [when <expr>]  [at <expr>]   E|W|R note      the clauses stand before the severity
   expand    <expr>   [when <expr>]      list only: the list that replaces `.` before the rules of its elements run
 
 let <name> = <expr>
@@ -38,6 +38,11 @@ let <name> = <expr>
   fields, at any depth: `.map(f, f.source).filter(...)`) is reported at its own path, as Go reports
   the value it visits; any other element (a name, a computed value) at the field of the rule. The required fields of a map are reported this way,
   at the map, as Go does: `check ...filter(f, ...)   W  required field "{each}" is not set`.
+- `check ... at <expr>`: the check is reported at the paths the expression gives, a path as text or a list of
+  them, where it would be reported at its field (or at an element, for a list check; `each` is known in the
+  clause). Go gives some diagnostics several paths: every place of a key that is defined twice, every resource of
+  a file. The location of the diagnostic is that of the value at the first path. The clause is the text after the
+  last ` at ` (spaces on both sides) before the severity; the builtin `at(path)` is a call and is no clause.
 - `alias <old> [when <expr>]  [W message]`: the when clause is of the report, the old name is folded in
   any case.
 - In a message `\n` is a newline: a Go message of several lines is written on the one line of its rule.
@@ -217,11 +222,15 @@ Added after round 2 (accepted by the user):
 - `script_exit(hook)` exit status of an executed script hook; absent when the hook is not configured. The run
   of the command is the caller's (the effect proc, `Inputs.ScriptExit`); the rules read the status only.
 - `defs(path)` number of places (file locations) that define the value at `path` before target merge.
-  `file_resources(file)` list of `{type, key}` for resources defined in that file, targets included.
+  `file_resources(file)` list of `{type, key, path}` for resources defined in that file, targets included; `path`
+  is where the resource is written (`resources.jobs.a`, `targets.dev.resources.jobs.a`).
 - `list_by_name(kind, name)` ids of workspace objects of that kind with that name (effect).
 
 Added for the content of a file (`read`):
 
+- `loc(x)` the place where value `x` is written, as Go prints a location: `<file>:<line>:<column>`, the file as
+  the loader was given it. Absent for a value no file wrote. For a message that ends in a position
+  (`...only 'targets' should be used: {loc(environments@userconfig)}`).
 - `byte_len(s)` the number of bytes of `s` (`len` of a string counts characters).
 - `content_type(s)` the media type of content `s` by its first bytes, as Go `http.DetectContentType`
   (the WHATWG sniffing table): `image/png`, `image/jpeg`, `image/gif`, `text/plain; charset=utf-8`, ...

@@ -29,7 +29,7 @@ BUILTINS = set(
     type_of first_set first_filled count sum is_kind
     at flatten replace trim ancestors file_of to_map version strip_ext command schema merge
     fail failed reason list_by_name cli_version cli_is_dev from_json ref_sites refs_in strip_marks text
-    valid_glob latest_wheels script_exit defs file_resources parse byte_len content_type is_os_abs os""".split()
+    valid_glob latest_wheels script_exit defs file_resources parse byte_len content_type is_os_abs os loc""".split()
 )
 MACROS = {"all", "exists", "exists_one", "filter", "map", "flat_map", "closure"}
 NAMES = {"res", "key", "type", "task", "field", "each", "true", "false", "absent", "null"}
@@ -256,6 +256,16 @@ def is_executable(kind, text, funcs):
     body = split_tail(text.split("\n")[0])
     rest = [split_tail(ln) for ln in text.split("\n")[1:]]
     body = " ".join([body, *rest]).strip()
+    at = None
+    if kind == "check":
+        # the at clause: the paths the check reports at. The builtin at(path) has no space after its name.
+        ms = list(re.finditer(r"\sat\s", body))
+        if ms:
+            body, at = body[: ms[-1].start()].strip(), body[ms[-1].end() :].strip()
+    if at is not None:
+        ok, why = parses(at, funcs)
+        if not ok:
+            return False, "at clause: " + why
     guard = None
     m = re.search(r"\bwhen\b", body)
     if m:

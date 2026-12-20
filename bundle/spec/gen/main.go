@@ -55,24 +55,28 @@ func run(specPath, outDir string, shrink bool) error {
 	fmt.Printf("schema: %d units reachable from the config root\n", len(schema.Order))
 
 	emptyVariable = emptyVariableRule(results)
-	e := &emitter{s: schema, ident: idents(schema.Sorted()), eqDone: map[string]bool{}, plainFuncs: map[string]string{}}
+	e := &emitter{s: schema, ident: idents(schema.Sorted()), eqDone: map[string]bool{}, splainFuncs: map[string]string{}}
 	units := schema.Sorted()
 	if err := e.emitTypes(units); err != nil {
 		return err
 	}
 	for _, u := range units {
-		if err := e.emitDecode(u); err != nil {
-			return err
-		}
 		if err := e.emitMerge(u); err != nil {
 			return err
 		}
+		if err := e.emitStreamDecode(u); err != nil {
+			return err
+		}
+	}
+	flat, err := emitFlatSchema(e, schema.Units["config.Root"])
+	if err != nil {
+		return err
 	}
 	shorthand, err := shorthandFunc(spec)
 	if err != nil {
 		return err
 	}
-	e.plain.WriteString(shorthand)
+	e.splain.WriteString(shorthand)
 	if stepDecls, err = loadSteps(outDir); err != nil {
 		return err
 	}
@@ -92,11 +96,12 @@ func run(specPath, outDir string, shrink bool) error {
 	}
 	files := []struct{ name, body string }{
 		{"gen_types.go", e.types.String()},
-		{"gen_decode.go", e.decode.String() + e.plain.String()},
 		{"gen_merge.go", e.merge.String() + e.equal.String()},
 		{"gen_json.go", e.emitJSON(units)},
 		{"gen_locate.go", e.emitLocate(units)},
 		{"gen_rules.go", rules},
+		{"gen_schema.go", flat},
+		{"gen_sdecode.go", e.sdecode.String() + e.splain.String()},
 	}
 	for _, f := range files {
 		if err := writeGo(filepath.Join(outDir, f.name), f.body, schema); err != nil {

@@ -9,8 +9,6 @@ import (
 	config "github.com/databricks/cli/bundle/config"
 	resources "github.com/databricks/cli/bundle/config/resources"
 	variable "github.com/databricks/cli/bundle/config/variable"
-	dynloc "github.com/databricks/cli/libs/dyn/dynloc"
-	dynref "github.com/databricks/cli/libs/dyn/dynref"
 	snapshot "github.com/databricks/cli/libs/snapshot"
 	duration "github.com/databricks/databricks-sdk-go/common/types/duration"
 	time "github.com/databricks/databricks-sdk-go/common/types/time"
@@ -6211,30 +6209,6 @@ func mergeRoot(mm *Meta, dst *config.Root, dm *RootMeta, src *config.Root, sm *R
 	} else if sm.F[fRoot_Permissions].Pres == Null {
 		mm.null(&dm.F[fRoot_Permissions], sm.F[fRoot_Permissions])
 	}
-	if sm.LocationsMeta != nil {
-		if dm.LocationsMeta == nil {
-			dm.LocationsMeta = &LocationsMeta{}
-		}
-		if dst.Locations == nil {
-			dst.Locations = new(dynloc.Locations)
-		}
-		mergeLocations(mm, dst.Locations, dm.LocationsMeta, src.Locations, sm.LocationsMeta)
-		mm.kept(&dm.F[fRoot_Locations], sm.F[fRoot_Locations])
-	} else if sm.F[fRoot_Locations].Pres == Null {
-		mm.null(&dm.F[fRoot_Locations], sm.F[fRoot_Locations])
-	}
-	if sm.ReferencesMeta != nil {
-		if dm.ReferencesMeta == nil {
-			dm.ReferencesMeta = &ReferencesMeta{}
-		}
-		if dst.References == nil {
-			dst.References = new(dynref.References)
-		}
-		mergeReferences(mm, dst.References, dm.ReferencesMeta, src.References, sm.ReferencesMeta)
-		mm.kept(&dm.F[fRoot_References], sm.F[fRoot_References])
-	} else if sm.F[fRoot_References].Pres == Null {
-		mm.null(&dm.F[fRoot_References], sm.F[fRoot_References])
-	}
 	if sm.F[fRoot_Scripts].Pres == Set {
 		if dst.Scripts == nil {
 			dst.Scripts = make(map[string]config.Script, len(src.Scripts))
@@ -7838,96 +7812,6 @@ func mergeTimeSeriesConfig(mm *Meta, dst *dataquality.TimeSeriesConfig, dm *Time
 }
 
 func mergeDuration(mm *Meta, dst *duration.Duration, dm *DurationMeta, src *duration.Duration, sm *DurationMeta) {
-}
-
-func mergeLocations(mm *Meta, dst *dynloc.Locations, dm *LocationsMeta, src *dynloc.Locations, sm *LocationsMeta) {
-	if sm.F[fLocations_Version].Pres == Set {
-		dst.Version = src.Version
-		mm.replaced(&dm.F[fLocations_Version], sm.F[fLocations_Version])
-	} else if sm.F[fLocations_Version].Pres == Null {
-		mm.null(&dm.F[fLocations_Version], sm.F[fLocations_Version])
-	}
-	if sm.F[fLocations_Files].Pres == Set {
-		dst.Files = append(dst.Files, src.Files...)
-		dm.FilesMeta = append(dm.FilesMeta, sm.FilesMeta...)
-		if dst.Files == nil {
-			dst.Files = src.Files
-		}
-		mm.kept(&dm.F[fLocations_Files], sm.F[fLocations_Files])
-	} else if sm.F[fLocations_Files].Pres == Null {
-		mm.null(&dm.F[fLocations_Files], sm.F[fLocations_Files])
-	}
-	if sm.F[fLocations_Locations].Pres == Set {
-		if dst.Locations == nil {
-			dst.Locations = make(map[string][][]int, len(src.Locations))
-		}
-		for k, v := range src.Locations {
-			dst.Locations[k] = v
-		}
-		mm.kept(&dm.F[fLocations_Locations], sm.F[fLocations_Locations])
-	} else if sm.F[fLocations_Locations].Pres == Null {
-		mm.null(&dm.F[fLocations_Locations], sm.F[fLocations_Locations])
-	}
-}
-
-func mergeReferences(mm *Meta, dst *dynref.References, dm *ReferencesMeta, src *dynref.References, sm *ReferencesMeta) {
-	if sm.F[fReferences_Version].Pres == Set {
-		dst.Version = src.Version
-		mm.replaced(&dm.F[fReferences_Version], sm.F[fReferences_Version])
-	} else if sm.F[fReferences_Version].Pres == Null {
-		mm.null(&dm.F[fReferences_Version], sm.F[fReferences_Version])
-	}
-	if sm.F[fReferences_Expressions].Pres == Set {
-		if dst.Expressions == nil {
-			dst.Expressions = make(map[string]string, len(src.Expressions))
-		}
-		if dm.ExpressionsMeta == nil {
-			dm.ExpressionsMeta = make(map[string]FieldMeta, len(src.Expressions))
-		}
-		for k, v := range src.Expressions {
-			dst.Expressions[k] = v
-			if was, ok := dm.ExpressionsMeta[k]; ok {
-				mm.also(sm.ExpressionsMeta[k].Pos, was.Pos)
-			}
-			dm.ExpressionsMeta[k] = sm.ExpressionsMeta[k]
-		}
-		mm.kept(&dm.F[fReferences_Expressions], sm.F[fReferences_Expressions])
-	} else if sm.F[fReferences_Expressions].Pres == Null {
-		mm.null(&dm.F[fReferences_Expressions], sm.F[fReferences_Expressions])
-	}
-	if sm.F[fReferences_Variables].Pres == Set {
-		if dst.Variables == nil {
-			dst.Variables = make(map[string][]string, len(src.Variables))
-		}
-		for k, v := range src.Variables {
-			dst.Variables[k] = v
-		}
-		mm.kept(&dm.F[fReferences_Variables], sm.F[fReferences_Variables])
-	} else if sm.F[fReferences_Variables].Pres == Null {
-		mm.null(&dm.F[fReferences_Variables], sm.F[fReferences_Variables])
-	}
-	if sm.F[fReferences_Resources].Pres == Set {
-		if dst.Resources == nil {
-			dst.Resources = make(map[string][]string, len(src.Resources))
-		}
-		for k, v := range src.Resources {
-			dst.Resources[k] = v
-		}
-		mm.kept(&dm.F[fReferences_Resources], sm.F[fReferences_Resources])
-	} else if sm.F[fReferences_Resources].Pres == Null {
-		mm.null(&dm.F[fReferences_Resources], sm.F[fReferences_Resources])
-	}
-	if sm.F[fReferences_Other].Pres == Set {
-		if dst.Other == nil {
-			dst.Other = make(map[string][]string, len(src.Other))
-		}
-		for k, v := range src.Other {
-			dst.Other[k] = v
-		}
-		mm.kept(&dm.F[fReferences_Other], sm.F[fReferences_Other])
-	} else if sm.F[fReferences_Other].Pres == Null {
-		mm.null(&dm.F[fReferences_Other], sm.F[fReferences_Other])
-	}
 }
 
 func mergeGenieAgentBenchmarkAnswer(mm *Meta, dst *genieagents.GenieAgentBenchmarkAnswer, dm *GenieAgentBenchmarkAnswerMeta, src *genieagents.GenieAgentBenchmarkAnswer, sm *GenieAgentBenchmarkAnswerMeta) {
