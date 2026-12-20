@@ -191,7 +191,13 @@ func TestSpecInitialize(t *testing.T) {
 	assert.False(t, b.RootPathIsNameTargetScoped)
 	require.NotNil(t, b.Telemetry.PresetsNamePrefixIsSet)
 	assert.False(t, *b.Telemetry.PresetsNamePrefixIsSet)
-	assert.Equal(t, 5, b.Config.GetLocation("resources.jobs.a").Line)
+	require.NotNil(t, b.Telemetry.RunAsSet)
+	assert.False(t, *b.Telemetry.RunAsSet)
+	require.NotNil(t, b.Telemetry.UseLegacyRunAs)
+	assert.False(t, *b.Telemetry.UseLegacyRunAs)
+	// The value the engine resolved is still at the place the file wrote the reference.
+	assert.Equal(t, 5, b.Config.GetLocation("resources.jobs.a.name").Line)
+	assert.Equal(t, 6, b.Config.GetLocation("resources.jobs.a.max_concurrent_runs").Line)
 }
 
 // The preinit script runs before the includes are read, and the postinit one after the rules.

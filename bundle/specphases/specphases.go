@@ -15,6 +15,7 @@ package specphases
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -127,6 +128,10 @@ func specLoad(ctx context.Context, b *bundle.Bundle, sel specSelection) bool {
 	}
 
 	specLog(ctx, se.Select(engine.SelectInputs{Target: sel.name}))
+	if logdiag.HasError(ctx) {
+		// As after a failed SelectTarget: the configuration is the one of the load.
+		return true
+	}
 	res = se.Result()
 	b.Target = res.Target
 	b.Metrics.TargetCount = int64(res.TargetCount)
@@ -223,7 +228,12 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 	if logdiag.HasError(ctx) {
 		return
 	}
-	b.Telemetry.PresetsNamePrefixIsSet = new(b.Config.Presets.NamePrefix != "")
+	if b.SyncRoot == nil {
+		// The mutators always have one; everything after initialize reads it.
+		logdiag.LogError(ctx, errors.New("spec engine: no sync root"))
+		return
+	}
+	specResourceFacts(b)
 
 	// In the order of Initialize: what is not config processing, and the rules the engine does not
 	// have, on the configuration the engine left.
@@ -258,6 +268,22 @@ func specUsesPython(cfg *config.Root) bool {
 
 func specHasScript(cfg *config.Root, hook config.ScriptHook) bool {
 	return cfg.Experimental != nil && cfg.Experimental.Scripts[hook] != ""
+}
+
+// specResourceFacts records what the mutators of the resources record for telemetry
+// (apply_presets.go, run_as.go). They run only for a bundle that has a resource
+// (resourcemutator applyNormalizeMutators), so the facts are absent for one without.
+func specResourceFacts(b *bundle.Bundle) {
+	hasResource := false
+	for _, group := range b.Config.Resources.AllResources() {
+		hasResource = hasResource || len(group.Resources) > 0
+	}
+	if !hasResource {
+		return
+	}
+	b.Telemetry.PresetsNamePrefixIsSet = new(b.Config.Presets.NamePrefix != "")
+	b.Telemetry.UseLegacyRunAs = new(b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.UseLegacyRunAs))
+	b.Telemetry.RunAsSet = new(b.Config.Value().Get("run_as").IsValid())
 }
 
 // specArtifactFacts records what artifacts.Prepare records of the artifacts as written, before
