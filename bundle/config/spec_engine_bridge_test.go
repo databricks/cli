@@ -60,6 +60,44 @@ func dropNulls(v any) any {
 	return v
 }
 
+// withoutZeroObjects is the JSON value of text without the objects that hold only zero values.
+func withoutZeroObjects(t *testing.T, text []byte) any {
+	var v any
+	require.NoError(t, json.Unmarshal(text, &v))
+	v, _ = dropZeroObjects(v)
+	return v
+}
+
+// dropZeroObjects returns v without such objects and whether v itself is a zero value.
+func dropZeroObjects(v any) (any, bool) {
+	switch v := v.(type) {
+	case map[string]any:
+		zero := true
+		for k, e := range v {
+			e, z := dropZeroObjects(e)
+			if _, isObject := e.(map[string]any); isObject && z {
+				delete(v, k)
+				continue
+			}
+			v[k] = e
+			zero = zero && z
+		}
+		return v, zero
+	case []any:
+		for i, e := range v {
+			v[i], _ = dropZeroObjects(e)
+		}
+		return v, len(v) == 0
+	case string:
+		return v, v == ""
+	case float64:
+		return v, v == 0
+	case bool:
+		return v, !v
+	}
+	return v, v == nil
+}
+
 // The bridge gives the code after the engine the dynamic value it reads: converted to the typed
 // configuration it is the engine's tree, it prints as the engine's encoder does, and every value
 // is at the places the engine's meta has for it.
@@ -93,13 +131,14 @@ func TestSetSpecEngineResultRoundTrip(t *testing.T) {
 
 			// A key written with a null is listed in ForceSendFields by the conversion from the
 			// dynamic value (as the old loader does) and not by the engine, so the typed trees of
-			// such a bundle print differently.
+			// such a bundle print differently. A block that is one pending reference is a nil
+			// pointer in the engine's tree and a pointer to an empty struct after the conversion.
 			if !bytes.Contains(wantOutput, []byte(":null")) {
 				wantTyped, err := json.Marshal(res.Config)
 				require.NoError(t, err)
 				gotTyped, err := json.Marshal(&b.Config)
 				require.NoError(t, err)
-				assert.JSONEq(t, string(wantTyped), string(gotTyped))
+				assert.Equal(t, withoutZeroObjects(t, wantTyped), withoutZeroObjects(t, gotTyped))
 			}
 
 			// A mutator converts the dynamic value to the typed tree and back: nothing is lost.
