@@ -113,7 +113,7 @@ func main() {
 	bundles := flag.String("bundles", filepath.Join("acceptance", "bundle"), "the folder of the bundles (relative to the root, or absolute): the acceptance corpus, or bundle/spec/testdata")
 	verbose := flag.Bool("v", false, "print every difference of every pair that differs")
 	flag.BoolVar(&dumpSides, "dump", false, "write the config and the diagnostics of both sides of every pair to the -out folder (use with -filter)")
-	flag.BoolVar(&encoderMode, "encoder", false, "side typed: compare the JSON \"bundle validate -o json\" prints (old: the typed tree converted through its dynamic value; new: the generated encoder), not json.Marshal of the typed trees")
+	flag.BoolVar(&encoderMode, "encoder", false, "compare the JSON \"bundle validate -o json\" prints, not json.Marshal of the typed trees (old: the typed tree converted through its dynamic value; side typed: the generated encoder; side interp: the interpreter's tree converted the way the old side's is)")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
 	if err := run(*root, *stage, *out, *jobs, *filter, *side, *bundles, *verbose); err != nil {
@@ -130,8 +130,8 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	if side != sideTyped && side != sideInterp && side != sideVsTyped {
 		return fmt.Errorf("unknown side %q: want typed, interp or vs-typed", side)
 	}
-	if encoderMode && side != sideTyped {
-		return errors.New("-encoder compares the typed engine: use it with -side typed")
+	if encoderMode && side == sideVsTyped {
+		return errors.New("-encoder compares a side with the old pipeline: use it with -side typed or -side interp")
 	}
 	var specSrc string
 	if side != sideTyped {
@@ -588,6 +588,8 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		}
 		var cfgDiffs []diff
 		switch {
+		case encoderMode && side == sideInterp:
+			cfgDiffs = interpEncoderDiffs(oldCfg, newCfg)
 		case encoderMode:
 			walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), "", oldCfg, newCfg, &cfgDiffs)
 		case side == sideTyped:
