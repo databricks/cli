@@ -1,1 +1,6 @@
 Badness = "'labs show bar' and 'labs show .' (outside a project checkout) print nothing and exit 0 when no installed project matches, so a typo or a script reading -o json gets an empty success. They should fail with 'not found: bar', as 'labs uninstall bar' does."
+
+# Windows prints the project folders with backslashes.
+[[Repls]]
+Old = '(\[TEST_TMP_DIR\])\\home\\\.databricks\\labs\\foo\\(lib|cache|config)'
+New = '${1}/home/.databricks/labs/foo/${2}'
