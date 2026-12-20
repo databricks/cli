@@ -167,14 +167,14 @@ func (e *jsonEncoder) end(at jsonMark, fm FieldMeta, sent bool) {
 	}
 	e.depth--
 	switch {
-	case fm.Pres == Set && fm.Ref != 0:
+	case fm.Pres() == Set && fm.Ref(e.meta) != 0:
 		e.buf = e.buf[:len(e.buf)-1]
-		e.str(e.meta.Refs[fm.Ref])
+		e.str(e.meta.Refs[fm.Ref(e.meta)])
 		e.first = false
-	case fm.Pres == Set || fm.Pres == Null && sent:
+	case fm.Pres() == Set || fm.Pres() == Null && sent:
 		e.buf = append(e.buf, '}')
 		e.first = false
-	case fm.Pres == Null:
+	case fm.Pres() == Null:
 		e.buf = append(e.buf[:len(e.buf)-1], "null"...)
 		e.first = false
 	default:
@@ -186,12 +186,12 @@ func (e *jsonEncoder) end(at jsonMark, fm FieldMeta, sent bool) {
 // its zero (lit) or null by the rules of AppendJSON. forced: the struct lists the field as sent;
 // forceEmpty: the field has no omitempty; sent: the struct has a list of what it sends.
 func (e *jsonEncoder) zero(quoted string, fm FieldMeta, lit string, forced, forceEmpty, sent bool) {
-	if fm.Pres == Set && fm.Ref != 0 {
+	if fm.Pres() == Set && fm.Ref(e.meta) != 0 {
 		e.key(quoted)
-		e.str(e.meta.Refs[fm.Ref])
+		e.str(e.meta.Refs[fm.Ref(e.meta)])
 		return
 	}
-	e.zeroString(quoted, fm.Pres, lit, forced, forceEmpty, sent)
+	e.zeroString(quoted, fm.Pres(), lit, forced, forceEmpty, sent)
 }
 
 // zeroString is zero for a string field, which holds the text of a reference itself.
@@ -211,10 +211,10 @@ func (e *jsonEncoder) zeroString(quoted string, pres Presence, lit string, force
 // written as null in a struct that lists what it sends.
 func (e *jsonEncoder) absent(quoted string, fm FieldMeta, forceEmpty, sent bool) {
 	switch {
-	case fm.Pres == Set && fm.Ref != 0:
+	case fm.Pres() == Set && fm.Ref(e.meta) != 0:
 		e.key(quoted)
-		e.str(e.meta.Refs[fm.Ref])
-	case forceEmpty && fm.Pres != Absent || sent && fm.Pres == Null:
+		e.str(e.meta.Refs[fm.Ref(e.meta)])
+	case forceEmpty && fm.Pres() != Absent || sent && fm.Pres() == Null:
 		e.key(quoted)
 		e.raw("null")
 	}

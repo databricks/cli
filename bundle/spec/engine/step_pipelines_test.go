@@ -26,7 +26,7 @@ func TestStepPipelineLibraries(t *testing.T) {
 	for _, name := range []string{"a.py", "b.py", "c.sql", "lib-0.2-py3-none-any.whl", "lib-0.10-py3-none-any.whl"} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
 	}
-	at := func(line int32) FieldMeta { return FieldMeta{Pres: Set, Pos: Pos{File: 1, Line: line}} }
+	at := func(line int32) FieldMeta { return placed(nil, Pos{File: 1, Line: line}, Set) }
 	nb := func(p string, line int32) (pipelines.PipelineLibrary, PipelineLibraryMeta) {
 		m := PipelineLibraryMeta{Self: at(line), NotebookMeta: &NotebookLibraryMeta{}}
 		m.NotebookMeta.F[fNotebookLibrary_Path] = at(line)
@@ -50,7 +50,7 @@ func TestStepPipelineLibraries(t *testing.T) {
 	var lines []int32
 	for i := range p.Libraries {
 		paths = append(paths, p.Libraries[i].Notebook.Path)
-		lines = append(lines, m.LibrariesMeta[i].Self.Pos.Line)
+		lines = append(lines, m.LibrariesMeta[i].Self.Pos(s.meta).Line)
 	}
 	// no match and a remote path stay; a pattern gives one library per file; a file that matches itself
 	// stays; of two versions of a wheel the later one is kept

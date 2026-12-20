@@ -33,7 +33,7 @@ func TestStepJobTasksSortsByKeyAndKeepsTheMetas(t *testing.T) {
 	j, m := &resources.Job{}, &JobMeta{}
 	for i, k := range keys {
 		j.Tasks = append(j.Tasks, jobs.Task{TaskKey: k, Description: string(rune('0' + i))})
-		m.TasksMeta = append(m.TasksMeta, TaskMeta{Self: FieldMeta{Pos: Pos{Line: int32(i + 1)}}})
+		m.TasksMeta = append(m.TasksMeta, TaskMeta{Self: placed(nil, Pos{Line: int32(i + 1)}, Absent)})
 	}
 	jobsState(j, m).stepJobTasks()
 
@@ -41,7 +41,7 @@ func TestStepJobTasksSortsByKeyAndKeepsTheMetas(t *testing.T) {
 	var lines []int32
 	for i := range j.Tasks {
 		got = append(got, j.Tasks[i].TaskKey+j.Tasks[i].Description)
-		lines = append(lines, m.TasksMeta[i].Self.Pos.Line)
+		lines = append(lines, m.TasksMeta[i].Self.Pos(nil).Line)
 	}
 	// tasks with the same key keep their order; a task without a key comes first
 	assert.Equal(t, []string{"2", "a1", "a4", "b3", "c0"}, got)
@@ -71,7 +71,7 @@ func TestPoolClusterMatchesGo(t *testing.T) {
 		resourcemutator.ModifyRequestOnInstancePool(&want)
 		m := &ClusterSpecMeta{}
 		for i := range m.F {
-			m.F[i].Pres = Set
+			m.F[i].setPres(Set)
 		}
 		cm := specMeta(m)
 		s := &state{}
@@ -79,9 +79,9 @@ func TestPoolClusterMatchesGo(t *testing.T) {
 		assert.Equal(t, want, got, name)
 		assert.Empty(t, s.diags, "%s: a value no file wrote gives no warning", name)
 		if c.InstancePoolId != "" {
-			assert.Equal(t, Absent, m.F[fClusterSpec_NodeTypeId].Pres, name)
+			assert.Equal(t, Absent, m.F[fClusterSpec_NodeTypeId].Pres(), name)
 		} else {
-			assert.Equal(t, Absent, m.F[fClusterSpec_DriverInstancePoolId].Pres, name)
+			assert.Equal(t, Absent, m.F[fClusterSpec_DriverInstancePoolId].Pres(), name)
 		}
 	}
 }
@@ -89,8 +89,8 @@ func TestPoolClusterMatchesGo(t *testing.T) {
 func TestPoolClusterWarnsAboutWrittenValues(t *testing.T) {
 	c := compute.ClusterSpec{InstancePoolId: "p", NodeTypeId: "n", AwsAttributes: &compute.AwsAttributes{ZoneId: "z"}}
 	m := &ClusterSpecMeta{}
-	m.F[fClusterSpec_NodeTypeId] = FieldMeta{Pres: Set, Pos: Pos{File: 1, Line: 4, Col: 3}}
-	m.F[fClusterSpec_AwsAttributes] = FieldMeta{Pres: Set, Pos: Pos{File: 1, Line: 5, Col: 3}}
+	m.F[fClusterSpec_NodeTypeId] = placed(nil, Pos{File: 1, Line: 4, Col: 3}, Set)
+	m.F[fClusterSpec_AwsAttributes] = placed(nil, Pos{File: 1, Line: 5, Col: 3}, Set)
 	cm := specMeta(m)
 	s := &state{meta: &Meta{Files: []string{"", "databricks.yml"}}}
 	s.poolCluster(&c, &cm, "resources", "jobs", "j", "job_clusters", 0, "new_cluster")
@@ -108,7 +108,7 @@ func TestSendNumWorkers(t *testing.T) {
 	sendNumWorkers(&c, &fm)
 	sendNumWorkers(&c, &fm)
 	assert.Equal(t, []string{"NumWorkers"}, c.ForceSendFields, "listed once")
-	assert.Equal(t, Set, fm.Pres)
+	assert.Equal(t, Set, fm.Pres())
 
 	workers := compute.ClusterSpec{NumWorkers: 2}
 	sendNumWorkers(&workers, &FieldMeta{})
@@ -118,10 +118,13 @@ func TestSendNumWorkers(t *testing.T) {
 	assert.Empty(t, autoscale.ForceSendFields)
 	// a 0 a file wrote is sent; a reference that is not resolved is not a 0
 	written := compute.ClusterSpec{}
-	sendNumWorkers(&written, &FieldMeta{Pres: Set})
+	set := metaSet
+	sendNumWorkers(&written, &set)
 	assert.Equal(t, []string{"NumWorkers"}, written.ForceSendFields)
 	pending := compute.ClusterSpec{}
-	sendNumWorkers(&pending, &FieldMeta{Pres: Set, Ref: 1})
+	ref := metaSet
+	ref.setRef(&Meta{}, 1)
+	sendNumWorkers(&pending, &ref)
 	assert.Empty(t, pending.ForceSendFields)
 }
 
@@ -137,14 +140,14 @@ func TestStepTriggerPause(t *testing.T) {
 
 	s.stepTriggerPause()
 	assert.Equal(t, jobs.PauseStatusPaused, j.Triggers[0].PauseStatus)
-	assert.Equal(t, Set, jm.TriggersMeta[0].F[fTriggerConfiguration_PauseStatus].Pres)
+	assert.Equal(t, Set, jm.TriggersMeta[0].F[fTriggerConfiguration_PauseStatus].Pres())
 	assert.Equal(t, jobs.PauseStatusUnpaused, j.Triggers[1].PauseStatus, "a written status is kept")
 	assert.Equal(t, sql.SchedulePauseStatusPaused, scheduled.Schedule.PauseStatus)
 	assert.Empty(t, unscheduled.Schedule.PauseStatus, "an alert without a schedule gets no status")
 }
 
 func TestStepAppResourceNames(t *testing.T) {
-	written := FieldMeta{Pres: Set, Pos: Pos{File: 1, Line: 3, Col: 5}}
+	written := placed(nil, Pos{File: 1, Line: 3, Col: 5}, Set)
 	named := AppResourceMeta{Self: written}
 	named.F[fAppResource_Name] = written
 	app := &resources.App{}

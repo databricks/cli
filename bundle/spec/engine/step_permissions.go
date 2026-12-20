@@ -112,11 +112,11 @@ func madeEntry(level, name string) permEntry {
 // madeMeta is the meta of an entry a rule made or changed: the level and the filled principals are
 // set, without a location, as a value a rule writes has none.
 func (e *permEntry) madeMeta() PermissionMeta {
-	m := PermissionMeta{Self: FieldMeta{Pres: Set}}
-	m.F[fPermission_Level].Pres = Set
-	m.F[fPermission_UserName].Pres = presence(e.user)
-	m.F[fPermission_ServicePrincipalName].Pres = presence(e.sp)
-	m.F[fPermission_GroupName].Pres = presence(e.group)
+	m := PermissionMeta{Self: metaSet}
+	m.F[fPermission_Level].setPres(Set)
+	m.F[fPermission_UserName].setPres(presence(e.user))
+	m.F[fPermission_ServicePrincipalName].setPres(presence(e.sp))
+	m.F[fPermission_GroupName].setPres(presence(e.group))
 	return m
 }
 
@@ -291,9 +291,9 @@ func applyPermissions[P permissionOf[L], L ~string, M permissionMetaOf](
 		in = append(in, permEntry{level: s.text(string(p.Level)), user: s.text(p.UserName), sp: s.text(p.ServicePrincipalName), group: s.text(p.GroupName), src: i})
 	}
 	c.in = in
-	set := fm.Pres == Set
-	if set && typ != "secret_scopes" && fm.Pos.Line > 0 {
-		s.checkEntries(typ, key, in, fm.Pos)
+	set := fm.Pres() == Set
+	if set && typ != "secret_scopes" && fm.Pos(s.meta).Line > 0 {
+		s.checkEntries(typ, key, in, fm.Pos(s.meta))
 	}
 	out, ok := c.result(typ, levels, in)
 	if !ok {
@@ -322,7 +322,7 @@ func applyPermissions[P permissionOf[L], L ~string, M permissionMetaOf](
 		}
 	}
 	*list, *metas = nl, nm
-	fm.Pres = Set
+	fm.setPres(Set)
 }
 
 // checkEntries are the two warnings on the entries a file wrote: an entry without a level or a
@@ -369,7 +369,7 @@ func (s *state) legacyRunAs() bool {
 // runAsWritten reports whether a file wrote a run_as section. A run_as written with no value (a
 // null) is no section: Go does not validate it (the golden output of run_as/empty_run_as).
 func (s *state) runAsWritten() bool {
-	return s.root.F[fRoot_RunAs].Pres == Set
+	return s.root.F[fRoot_RunAs].Pres() == Set
 }
 
 // userName is the name of the deploying user, "" when unknown.
@@ -410,7 +410,7 @@ func (s *state) stepRunAsJobs() {
 			n++
 		}
 	}
-	legacy := s.legacyRunAs() && (s.root.RunAsMeta == nil || s.root.RunAsMeta.F[fJobRunAs_GroupName].Pres == Absent)
+	legacy := s.legacyRunAs() && (s.root.RunAsMeta == nil || s.root.RunAsMeta.F[fJobRunAs_GroupName].Pres() == Absent)
 	if n != 1 && !legacy {
 		return
 	}
@@ -455,14 +455,14 @@ func (s *state) stepSelectPermissions() {
 	if t == nil || tm == nil {
 		return
 	}
-	if tm.F[fTarget_Permissions].Pres == Set {
+	if tm.F[fTarget_Permissions].Pres() == Set {
 		s.cfg.Permissions = append(s.cfg.Permissions, t.Permissions...)
 		s.root.PermissionsMeta = append(s.root.PermissionsMeta, tm.PermissionsMeta...)
-		if s.root.F[fRoot_Permissions].Pres != Set {
+		if s.root.F[fRoot_Permissions].Pres() != Set {
 			s.root.F[fRoot_Permissions] = tm.F[fTarget_Permissions]
 		}
 	}
-	if tm.F[fTarget_RunAs].Pres != Absent {
+	if tm.F[fTarget_RunAs].Pres() != Absent {
 		s.cfg.RunAs, s.root.RunAsMeta = t.RunAs, tm.RunAsMeta
 		s.root.F[fRoot_RunAs] = tm.F[fTarget_RunAs]
 	}
@@ -493,18 +493,18 @@ func (s *state) stepRunAs() {
 	if runAs != nil {
 		runAs.UserName, runAs.ServicePrincipalName, runAs.GroupName = s.text(runAs.UserName), s.text(runAs.ServicePrincipalName), s.text(runAs.GroupName)
 	}
-	pos := s.root.F[fRoot_RunAs].Pos
+	pos := s.root.F[fRoot_RunAs].Pos(s.meta)
 	res, rm := &s.cfg.Resources, s.root.ResourcesMeta
 
 	if s.legacyRunAs() {
-		if m := s.root.RunAsMeta; m != nil && m.F[fJobRunAs_GroupName].Pres != Absent {
+		if m := s.root.RunAsMeta; m != nil && m.F[fJobRunAs_GroupName].Pres() != Absent {
 			s.report(stepRule("run_as#check#11"), diag.Error,
 				"run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity", pos, "run_as")
 			return
 		}
 		var at Pos
 		if m := s.root.ExperimentalMeta; m != nil {
-			at = m.F[fExperimental_UseLegacyRunAs].Pos
+			at = m.F[fExperimental_UseLegacyRunAs].Pos(s.meta)
 		}
 		s.report(stepRule("experimental.use_legacy_run_as#check#1"), diag.Warning,
 			"You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.",
@@ -535,20 +535,20 @@ func (s *state) stepRunAs() {
 	for k, p := range res.Pipelines {
 		if m := rm.PipelinesMeta[k]; p != nil && m != nil && p.RunAs == nil {
 			p.RunAs = &pipelines.RunAs{GroupName: runAs.GroupName, ServicePrincipalName: runAs.ServicePrincipalName, UserName: runAs.UserName}
-			m.RunAsMeta = &RunAsMeta{Self: FieldMeta{Pres: Set}}
-			m.RunAsMeta.F[fRunAs_GroupName].Pres = presence(runAs.GroupName)
-			m.RunAsMeta.F[fRunAs_ServicePrincipalName].Pres = presence(runAs.ServicePrincipalName)
-			m.RunAsMeta.F[fRunAs_UserName].Pres = presence(runAs.UserName)
-			m.F[fPipeline_RunAs] = FieldMeta{Pres: Set}
+			m.RunAsMeta = &RunAsMeta{Self: metaSet}
+			m.RunAsMeta.F[fRunAs_GroupName].setPres(presence(runAs.GroupName))
+			m.RunAsMeta.F[fRunAs_ServicePrincipalName].setPres(presence(runAs.ServicePrincipalName))
+			m.RunAsMeta.F[fRunAs_UserName].setPres(presence(runAs.UserName))
+			m.F[fPipeline_RunAs] = metaSet
 		}
 	}
 	for k, a := range res.Alerts {
 		if m := rm.AlertsMeta[k]; a != nil && m != nil && a.RunAs == nil {
 			a.RunAs = &sql.AlertV2RunAs{ServicePrincipalName: runAs.ServicePrincipalName, UserName: runAs.UserName}
-			m.RunAsMeta = &AlertV2RunAsMeta{Self: FieldMeta{Pres: Set}}
-			m.RunAsMeta.F[fAlertV2RunAs_ServicePrincipalName].Pres = presence(runAs.ServicePrincipalName)
-			m.RunAsMeta.F[fAlertV2RunAs_UserName].Pres = presence(runAs.UserName)
-			m.F[fAlert_RunAs] = FieldMeta{Pres: Set}
+			m.RunAsMeta = &AlertV2RunAsMeta{Self: metaSet}
+			m.RunAsMeta.F[fAlertV2RunAs_ServicePrincipalName].setPres(presence(runAs.ServicePrincipalName))
+			m.RunAsMeta.F[fAlertV2RunAs_UserName].setPres(presence(runAs.UserName))
+			m.F[fAlert_RunAs] = metaSet
 		}
 	}
 }
@@ -578,11 +578,11 @@ func (s *state) runAsForJobs(runAs *jobs.JobRunAs, all map[string]*resources.Job
 	for k, j := range all {
 		if m := rm.JobsMeta[k]; j != nil && m != nil && j.RunAs == nil {
 			j.RunAs = &jobs.JobRunAs{GroupName: runAs.GroupName, ServicePrincipalName: runAs.ServicePrincipalName, UserName: runAs.UserName}
-			m.RunAsMeta = &JobRunAsMeta{Self: FieldMeta{Pres: Set}}
-			m.RunAsMeta.F[fJobRunAs_GroupName].Pres = presence(runAs.GroupName)
-			m.RunAsMeta.F[fJobRunAs_ServicePrincipalName].Pres = presence(runAs.ServicePrincipalName)
-			m.RunAsMeta.F[fJobRunAs_UserName].Pres = presence(runAs.UserName)
-			m.F[fJob_RunAs] = FieldMeta{Pres: Set}
+			m.RunAsMeta = &JobRunAsMeta{Self: metaSet}
+			m.RunAsMeta.F[fJobRunAs_GroupName].setPres(presence(runAs.GroupName))
+			m.RunAsMeta.F[fJobRunAs_ServicePrincipalName].setPres(presence(runAs.ServicePrincipalName))
+			m.RunAsMeta.F[fJobRunAs_UserName].setPres(presence(runAs.UserName))
+			m.F[fJob_RunAs] = metaSet
 		}
 	}
 }
@@ -657,7 +657,7 @@ func (s *state) stepPermissions() {
 		if bundleLevel(e.level) < 0 {
 			valid = false
 			s.report(stepRule("permissions[*].level#check#1"), diag.Error,
-				"invalid permission level: "+e.level+", allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]", s.root.F[fRoot_Permissions].Pos, "permissions", i, "level")
+				"invalid permission level: "+e.level+", allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]", s.root.F[fRoot_Permissions].Pos(s.meta), "permissions", i, "level")
 		}
 		c.bundle = append(c.bundle, e)
 	}
@@ -668,7 +668,7 @@ func (s *state) stepPermissions() {
 	c.legacy, c.legacyUser, c.legacySP = false, "", ""
 	if runAs := s.cfg.RunAs; runAs != nil && s.legacyRunAs() && s.runAsWritten() {
 		user, sp := s.text(runAs.UserName), s.text(runAs.ServicePrincipalName)
-		noGroup := s.root.RunAsMeta == nil || s.root.RunAsMeta.F[fJobRunAs_GroupName].Pres == Absent
+		noGroup := s.root.RunAsMeta == nil || s.root.RunAsMeta.F[fJobRunAs_GroupName].Pres() == Absent
 		if noGroup && user != c.me && sp != c.me {
 			c.legacy, c.legacyUser, c.legacySP = true, user, sp
 		}
@@ -682,7 +682,7 @@ func (s *state) stepPermissions() {
 	}
 	s.sortDiagsFrom(n)
 
-	pos := s.root.F[fRoot_Permissions].Pos
+	pos := s.root.F[fRoot_Permissions].Pos(s.meta)
 	hasRun := slices.ContainsFunc(c.bundle, func(e permEntry) bool { return e.level == levelCanRun })
 	if hasRun && dropsRun {
 		s.report(stepRule("permissions#check#2"), diag.Warning,
@@ -845,7 +845,7 @@ func (s *state) stepPermissionAdvice() {
 				"      level: CAN_MANAGE\n\n"+
 				"See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.",
 				me, identityType, me),
-			s.root.F[fRoot_Permissions].Pos, "permissions")
+			s.root.F[fRoot_Permissions].Pos(s.meta), "permissions")
 		s.diags[len(s.diags)-1].ID = diag.PermissionNotIncluded
 	}
 
@@ -901,7 +901,7 @@ func (s *state) runAsAccess(me string) {
 	if identityType != "group_name" && identity == me {
 		return
 	}
-	pos := s.root.F[fRoot_RunAs].Pos
+	pos := s.root.F[fRoot_RunAs].Pos(s.meta)
 	if s.cfg.Workspace.SyncMode == "in-place" {
 		s.reportDetail(stepRule("run_as#check#8"), diag.Warning,
 			fmt.Sprintf("run_as identity %q may not be able to read source-linked files", identity),

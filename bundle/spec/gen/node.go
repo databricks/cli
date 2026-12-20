@@ -559,9 +559,9 @@ func (c *compiler) objectLiteral(sc *scope, ml *dspec.MapLit) (string, error) {
 			goVal = goLiteral(lit.Text[1 : len(lit.Text)-1])
 		}
 		fields = append(fields, fmt.Sprintf("%s: %s(%s)", f.Access, valType(f), goVal))
-		metaSets = append(metaSets, fmt.Sprintf("mm.F[%s] = FieldMeta{Pres: Set}", c.emit.constName(p.unit, f)))
+		metaSets = append(metaSets, fmt.Sprintf("mm.F[%s] = metaSet", c.emit.constName(p.unit, f)))
 	}
-	return fmt.Sprintf("obj := &%s{%s}\nmm := &%sMeta{Self: FieldMeta{Pres: Set}}\n%s\n%s(%s, obj, mm)\n",
+	return fmt.Sprintf("obj := &%s{%s}\nmm := &%sMeta{Self: metaSet}\n%s\n%s(%s, obj, mm)\n",
 		p.unit.GoType, strings.Join(fields, ", "), c.ident(p.unit), strings.Join(metaSets, "\n"), c.setObjFunc(p), strings.Join(p.keyArgs(), ", ")), nil
 }
 
@@ -609,7 +609,7 @@ func (c *compiler) objectMapDefault(sc *scope, ml *dspec.MapLit) (string, error)
 		if !ok || len(v.Keys) > 0 {
 			return "", errors.New("a map literal default takes only empty struct values in the slice")
 		}
-		fmt.Fprintf(&sb, "s.cfg.%s[%s] = &%s{}\ns.root.%sMeta[%s] = &%s{Self: FieldMeta{Pres: Set}}\n",
+		fmt.Fprintf(&sb, "s.cfg.%s[%s] = &%s{}\ns.root.%sMeta[%s] = &%s{Self: metaSet}\n",
 			f.Access, goLiteral(k), typ, f.Name, goLiteral(k), metaType)
 	}
 	return sb.String(), nil

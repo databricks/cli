@@ -42,6 +42,8 @@ type Diag struct {
 	AtRoot bool
 	Loc    Loc
 	Rule   Rule
+	// elem is the index (from 1) of the element a list check reported: two elements with one text are two facts.
+	elem int
 }
 
 // phase is the stage at which a rule runs (see the package comment).
@@ -642,9 +644,10 @@ func (in *Interp) inputOf(p path) *Value {
 		return v
 	}
 	// A parent whose layer is known gives all of its children: one it does not have is absent, even
-	// where the files have a value at that path (an expand moved the elements of a list).
+	// where the files have a value at that path (an expand or a fold moved the elements of a list), and
+	// an absent parent has no children.
 	if len(p) > 0 {
-		if l, ok := in.layers[p[:len(p)-1].String()]; ok && l.v.IsSet() {
+		if _, ok := in.layers[p[:len(p)-1].String()]; ok {
 			return Abs
 		}
 	}
@@ -917,6 +920,10 @@ func (in *Interp) compute(p path) (resolved, final *Value) {
 	final = res
 	in.memoR[key] = res
 	if in.keptWholeRef(p, res) {
+		// §0: no xform; a drop applies only to a field of a pointer type
+		if t, _ := typeAt(p); t != nilType && t.Kind() == reflect.Pointer && in.dropRule(p, res) != nil {
+			return res, Abs
+		}
 		return res, res
 	}
 	if r := in.pick(p, "xform", res); r != nil {
@@ -1198,7 +1205,7 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 	v := c.eval(r.body)
 	if v.K == list {
 		// A check whose expression is a list reports once per element; "each" is the element.
-		for _, e := range v.Elems {
+		for i, e := range v.Elems {
 			ec := c.with(map[string]*Value{"each": e})
 			in.Fired[r.Line]++
 			// an element that is a value of the field is reported at its own path
@@ -1206,7 +1213,7 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 			if sub, ok := pathOf(dot, e, p); ok {
 				at, loc = sub, e.Loc
 			}
-			d := Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: at, Loc: loc, Rule: r.Rule}
+			d := Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: at, Loc: loc, Rule: r.Rule, elem: i + 1}
 			in.reportAt(ec, r, &d)
 			in.Diags = append(in.Diags, d)
 		}
@@ -1218,6 +1225,7 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 	}
 	in.Fired[r.Line]++
 	d := Diag{Severity: severityOf(r.sev), Summary: in.message(c, r), Path: p, Loc: dot.Loc, Rule: r.Rule}
+
 	in.reportAt(c, r, &d)
 	in.Diags = append(in.Diags, d)
 }
@@ -1477,7 +1485,7 @@ func dedupe(ds []Diag) []Diag {
 	seen := map[string]bool{}
 	out := ds[:0]
 	for _, d := range ds {
-		k := fmt.Sprint(d.Rule.Line, "|", d.Path.String(), "|", d.More, "|", d.Summary, "|", d.Loc)
+		k := fmt.Sprint(d.Rule.Line, "|", d.Path.String(), "|", d.More, "|", d.Summary, "|", d.Loc, "|", d.elem)
 		if seen[k] {
 			continue
 		}

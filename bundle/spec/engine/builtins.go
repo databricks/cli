@@ -80,7 +80,7 @@ func (s *state) glob(p rt.Opt[string]) rt.Opt[[]string] {
 // the engine set) is taken as written in the root file: the spec's defaults are relative to the
 // bundle root (sync.paths ["."]). The root file is the first file the load decodes.
 func (s *state) fileOf(m FieldMeta) rt.Opt[string] {
-	file, _, _ := s.meta.Loc(m.Pos)
+	file, _, _ := s.meta.Loc(m.Pos(s.meta))
 	if file == "" {
 		file, _, _ = s.meta.Loc(Pos{File: 1})
 	}
@@ -195,12 +195,12 @@ func (s *state) setCurrentUser() {
 	if s.root.WorkspaceMeta == nil {
 		s.root.WorkspaceMeta = &WorkspaceMeta{}
 	}
-	um := &UserMeta{Self: FieldMeta{Pres: Set}}
+	um := &UserMeta{Self: metaSet}
 	if s.in.User.UserName != "" {
-		um.F[fUser_UserName].Pres = Set
+		um.F[fUser_UserName].setPres(Set)
 	}
 	if s.in.User.DisplayName != "" {
-		um.F[fUser_DisplayName].Pres = Set
+		um.F[fUser_DisplayName].setPres(Set)
 	}
 	s.root.WorkspaceMeta.CurrentUserMeta = um
 }

@@ -29,7 +29,7 @@ const pythonArtifact = "python_artifact"
 //spec:writes artifacts
 func (s *state) stepSelectArtifacts() {
 	t, tm := s.cfg.Targets[s.cfg.Bundle.Target], s.root.TargetsMeta[s.cfg.Bundle.Target]
-	if t == nil || tm == nil || tm.F[fTarget_Artifacts].Pres != Set {
+	if t == nil || tm == nil || tm.F[fTarget_Artifacts].Pres() != Set {
 		return
 	}
 	if s.cfg.Artifacts == nil {
@@ -51,7 +51,7 @@ func (s *state) stepSelectArtifacts() {
 			s.cfg.Artifacts[k], s.root.ArtifactsMeta[k] = a, tm.ArtifactsMeta[k]
 		}
 	}
-	if s.root.F[fRoot_Artifacts].Pres == Absent {
+	if s.root.F[fRoot_Artifacts].Pres() == Absent {
 		s.root.F[fRoot_Artifacts] = tm.F[fTarget_Artifacts]
 	}
 }
@@ -78,11 +78,11 @@ func (s *state) stepPythonArtifact() {
 	if err != nil {
 		return
 	}
-	m := &ArtifactMeta{Self: FieldMeta{Pres: Set}}
-	m.F[fArtifact_Type], m.F[fArtifact_Path] = FieldMeta{Pres: Set}, FieldMeta{Pres: Set}
+	m := &ArtifactMeta{Self: metaSet}
+	m.F[fArtifact_Type], m.F[fArtifact_Path] = metaSet, metaSet
 	s.cfg.Artifacts = map[string]*config.Artifact{pythonArtifact: {Type: config.ArtifactPythonWheel, Path: s.slash(root)}}
 	s.root.ArtifactsMeta = map[string]*ArtifactMeta{pythonArtifact: m}
-	s.root.F[fRoot_Artifacts] = FieldMeta{Pres: Set}
+	s.root.F[fRoot_Artifacts] = metaSet
 	s.addedArtifact = true
 }
 
@@ -169,7 +169,7 @@ func (s *state) stepArtifacts() {
 		}
 		if dynamic && a.Type == config.ArtifactPythonWheel && (!s.addedArtifact || name != pythonArtifact) {
 			yes := true
-			a.DynamicVersion, m.F[fArtifact_DynamicVersion] = &yes, FieldMeta{Pres: Set}
+			a.DynamicVersion, m.F[fArtifact_DynamicVersion] = &yes, metaSet
 		}
 		s.prepareArtifact(name, a, m)
 		if s.failed() {
@@ -193,13 +193,13 @@ func (s *state) prepareArtifact(name string, a *config.Artifact, m *ArtifactMeta
 
 	if a.Type == config.ArtifactPythonWheel {
 		if a.BuildCommand == "" && len(a.Files) == 0 {
-			a.BuildCommand, m.F[fArtifact_Build] = python.GetExecutable()+" setup.py bdist_wheel", FieldMeta{Pres: Set}
+			a.BuildCommand, m.F[fArtifact_Build] = python.GetExecutable()+" setup.py bdist_wheel", metaSet
 		}
 		if len(a.Files) == 0 {
 			a.Files = []config.ArtifactFile{{Source: wheelFiles(s.slash(a.Path))}}
-			m.FilesMeta = []ArtifactFileMeta{{Self: FieldMeta{Pres: Set}}}
-			m.FilesMeta[0].F[fArtifactFile_Source] = FieldMeta{Pres: Set}
-			m.F[fArtifact_Files] = FieldMeta{Pres: Set}
+			m.FilesMeta = []ArtifactFileMeta{{Self: metaSet}}
+			m.FilesMeta[0].F[fArtifactFile_Source] = metaSet
+			m.F[fArtifact_Files] = metaSet
 		}
 	}
 
@@ -269,7 +269,7 @@ func (s *state) expandArtifactFiles(name string, a *config.Artifact, m *Artifact
 // reportArtifactGlob reports a pattern of an artifact file, named relative to the folder of the file
 // that wrote it, as Go's createGlobError does.
 func (s *state) reportArtifactGlob(name string, i int, source string, fm ArtifactFileMeta, message string) {
-	pos := fm.F[fArtifactFile_Source].Pos
+	pos := fm.F[fArtifactFile_Source].Pos(s.meta)
 	if pos.Line > 0 {
 		if rel, err := filepath.Rel(s.native(path.Dir(s.fileOf(fm.F[fArtifactFile_Source]).V)), source); err == nil {
 			source = rel

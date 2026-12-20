@@ -62,8 +62,8 @@ func parameterKeyMeta(m *JobParameterDefinitionMeta) *FieldMeta {
 // writtenKeys marks the key of every element of a keyed list as written.
 func writtenKeys[M any](metas []M, key func(*M) *FieldMeta) {
 	for i := range metas {
-		if fm := key(&metas[i]); fm.Pres != Set {
-			fm.Pres = Set
+		if fm := key(&metas[i]); fm.Pres() != Set {
+			fm.setPres(Set)
 		}
 	}
 }
@@ -71,7 +71,7 @@ func writtenKeys[M any](metas []M, key func(*M) *FieldMeta) {
 // refKeyed reports whether the key of an element of a list was written as a reference.
 func refKeyed[M any](metas []M, key func(*M) *FieldMeta) bool {
 	for i := range metas {
-		if key(&metas[i]).Ref != 0 {
+		if key(&metas[i]).hasRef() {
 			return true
 		}
 	}

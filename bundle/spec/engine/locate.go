@@ -32,12 +32,12 @@ func (m *Meta) Locate(path *structpath.PathNode) []diag.Location {
 		}
 	}
 	fm, ok := m.Root.locate(parts)
-	if !ok || fm.Pos.Line == 0 {
+	if !ok || fm.Pos(m).Line == 0 {
 		return nil
 	}
-	others := m.more[fm.Pos]
+	others := m.more[fm.Pos(m)]
 	out := make([]diag.Location, 0, 1+len(others))
-	out = append(out, m.location(fm.Pos))
+	out = append(out, m.location(fm.Pos(m)))
 	for _, p := range others {
 		out = append(out, m.location(p))
 	}

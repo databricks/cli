@@ -11,7 +11,7 @@ import (
 )
 
 // A file is decoded from its event stream (bundle/spec/yamlevent), not from a node tree: the
-// generated sdecode functions (gen_sdecode.go) walk the flat array of events by index, so a file costs
+// decoder (refl_sdecode.go) walks the flat array of events by index, so a file costs
 // its events and the values it decodes, and no node. An alias is the index of the value it names, so
 // it is read in place. The scalar rules (decode.go) read a scalar event as a node on the stack.
 
@@ -115,7 +115,7 @@ func (d *sdec) sfloat(v int32, fm *FieldMeta) (float64, bool) {
 func (d *sdec) sobject(v int32, fm *FieldMeta) (int32, bool) {
 	v = d.at(v)
 	if d.ev[v].Kind == yamlevent.KindMapStart {
-		fm.Pos, fm.Pres = d.spos(v), Set
+		fm.place(d.meta, d.spos(v), Set)
 		return d.smerged(v), true
 	}
 	n := d.node(v)
@@ -219,7 +219,7 @@ func (o *mergedMap) addAll(m, skip int32) {
 func (d *sdec) ssequence(v int32, fm *FieldMeta) (int32, bool) {
 	v = d.at(v)
 	if d.ev[v].Kind == yamlevent.KindSeqStart {
-		fm.Pos, fm.Pres = d.spos(v), Set
+		fm.place(d.meta, d.spos(v), Set)
 		return v, true
 	}
 	n := d.node(v)
@@ -233,7 +233,7 @@ func (d *sdec) sunknown(k int32) {
 }
 
 func (d *sdec) sduplicate(k int32, fm *FieldMeta) {
-	if fm.Pres != Absent {
+	if fm.Pres() != Absent {
 		n := d.node(k)
 		d.duplicate(&n, fm)
 	}
@@ -252,7 +252,7 @@ func (d *sdec) sanyField(v int32, fm *FieldMeta) (any, bool) {
 		d.null(&n, fm, "value", false)
 		return nil, false
 	}
-	fm.Pos, fm.Pres = d.spos(v), Set
+	fm.place(d.meta, d.spos(v), Set)
 	return d.sanyValue(v), true
 }
 
@@ -406,6 +406,6 @@ func decodeStream(meta *Meta, path string, s *yamlevent.Stream) (*config.Root, *
 	if len(d.ev) == 0 || d.ev[0].Kind != yamlevent.KindMapStart {
 		return cfg, m, &d.decoder
 	}
-	d.sdecodeRoot(0, cfg, m)
+	d.sreflRoot(0, cfg, m)
 	return cfg, m, &d.decoder
 }

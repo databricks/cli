@@ -98,9 +98,9 @@ func shapeKey(p *ppath) string {
 // read with @userconfig.
 func presentCond(p *ppath, m, idx string) string {
 	if p.user {
-		return fmt.Sprintf("!%s.F[%s].hasInput()", m, idx)
+		return fmt.Sprintf("!%s.F[%s].hasInput(s.meta)", m, idx)
 	}
-	return fmt.Sprintf("%s.F[%s].Pres != Set", m, idx)
+	return fmt.Sprintf("%s.F[%s].Pres() != Set", m, idx)
 }
 
 // methodName is the Go name of a shape's method with a prefix, unique per shape.
@@ -193,15 +193,15 @@ func (c *compiler) genListGet(p *ppath) (string, string) {
 	}
 	cn := c.emitterConst(lastOwner(ir), leaf)
 	if p.user {
-		w.line("if fm := &%s.F[%s]; fm.In == inList {\n\t\treturn rt.Some(s.meta.KeptLists[fm.Ref].v)\n\t}", w.mi, cn)
+		w.line("if fm := &%s.F[%s]; fm.In() == inList {\n\t\treturn rt.Some(s.meta.KeptLists[fm.Ref(s.meta)].v)\n\t}", w.mi, cn)
 	}
-	w.line("if %s.F[%s].Pres != Set {\n\t\treturn rt.Opt[[]string]{}\n\t}", w.mi, cn)
+	w.line("if %s.F[%s].Pres() != Set {\n\t\treturn rt.Opt[[]string]{}\n\t}", w.mi, cn)
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n%s\treturn rt.Some(%s.%s)\n}\n\n", get, keyParams(p), w.sb.String(), w.ci, leaf.Access))
 
 	mw := &walker{c: c, fail: "return nil"}
 	mleaf := mw.walkTo(ir)
 	if p.user {
-		mw.line("if fm := &%s.F[%s]; fm.In == inList {\n\t\treturn s.meta.KeptLists[fm.Ref].m\n\t}", mw.mi, cn)
+		mw.line("if fm := &%s.F[%s]; fm.In() == inList {\n\t\treturn s.meta.KeptLists[fm.Ref(s.meta)].m\n\t}", mw.mi, cn)
 	}
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) []FieldMeta {\n%s\t_ = %s\n\treturn %s.%sMeta\n}\n\n", metas, keyParams(p), mw.sb.String(), mw.ci, mw.mi, mleaf.Name))
 	return get, metas
@@ -464,8 +464,8 @@ func (c *compiler) genGet(p *ppath) string {
 	leaf := w.walkTo(ir)
 	if w.elem != nil {
 		if p.user {
-			w.line("if fm := %s; fm.In == inText {\n\t\treturn rt.Some(s.meta.inputText(&fm))\n\t}", w.elem.meta())
-			w.line("if %s.Pos.Line == 0 {\n\t\t%s\n\t}", w.elem.meta(), fail)
+			w.line("if fm := %s; fm.In() == inText {\n\t\treturn rt.Some(s.meta.inputText(&fm))\n\t}", w.elem.meta())
+			w.line("if %s.Pos(s.meta).Line == 0 {\n\t\t%s\n\t}", w.elem.meta(), fail)
 			w.line("%s", asWritten(leaf, w.elem.meta()))
 		}
 		w.line("_ = %s", w.mi)
@@ -477,7 +477,7 @@ func (c *compiler) genGet(p *ppath) string {
 	}
 	var val string
 	if p.user && keepsInput(leaf) {
-		w.line("if fm := &%s.F[%s]; fm.In != inWorking {\n\t\treturn rt.Some(%s)\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf), keptInput(leaf))
+		w.line("if fm := &%s.F[%s]; fm.In() != inWorking {\n\t\treturn rt.Some(%s)\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf), keptInput(leaf))
 	}
 	if leaf.Ptr {
 		w.line("if %s.%s == nil {\n\t\t%s\n\t}", w.ci, leaf.Access, fail)
@@ -511,7 +511,7 @@ func keptInput(leaf *Field) string {
 	case KAny:
 		return "s.meta.inputAny(fm)"
 	default:
-		return fmt.Sprintf("s.meta.Kept[fm.Ref].(%s)", fieldTy(leaf))
+		return fmt.Sprintf("s.meta.Kept[fm.Ref(s.meta)].(%s)", fieldTy(leaf))
 	}
 }
 
@@ -519,7 +519,7 @@ func keptInput(leaf *Field) string {
 // are the Go expressions of the struct that holds the leaf and of its meta.
 func keepStmt(leaf *Field, c string) string {
 	old := c + "." + leaf.Access
-	guard := "fm.keeps()"
+	guard := "fm.keeps(s.meta)"
 	if leaf.Ptr {
 		old = "*" + old
 		guard += fmt.Sprintf(" && %s.%s != nil", c, leaf.Access)
@@ -528,7 +528,7 @@ func keepStmt(leaf *Field, c string) string {
 	case KString:
 		return fmt.Sprintf("if %s {\n\t\ts.meta.keepText(fm, string(%s))\n\t}", guard, old)
 	case KAny:
-		return fmt.Sprintf("if %s {\n\t\tif fm.Ref != 0 {\n\t\t\tfm.In = inText\n\t\t} else {\n\t\t\ts.meta.keepValue(fm, %s)\n\t\t}\n\t}", guard, old)
+		return fmt.Sprintf("if %s {\n\t\tif fm.Ref(s.meta) != 0 {\n\t\t\tfm.setIn(inText)\n\t\t} else {\n\t\t\ts.meta.keepValue(fm, %s)\n\t\t}\n\t}", guard, old)
 	case KBool, KInt, KFloat:
 		return fmt.Sprintf("if %s {\n\t\ts.meta.keepValue(fm, %s(%s))\n\t}", guard, fieldTy(leaf), old)
 	default:
@@ -544,7 +544,7 @@ func asWritten(leaf *Field, meta string) string {
 	if leaf.Kind == KAny {
 		text = "any(" + text + ")"
 	}
-	return fmt.Sprintf("if r := %s.Ref; r != 0 {\n\t\treturn rt.Some(%s)\n\t}", meta, text)
+	return fmt.Sprintf("if r := %s.Ref(s.meta); r != 0 {\n\t\treturn rt.Some(%s)\n\t}", meta, text)
 }
 
 func (c *compiler) genHas(p *ppath) string {
@@ -563,7 +563,7 @@ func (c *compiler) genHas(p *ppath) string {
 		leaf := w.walkTo(ir)
 		if w.elem != nil {
 			if p.user {
-				w.line("if fm := %s; fm.In == inWorking && fm.Pos.Line == 0 {\n\t\treturn false\n\t}", w.elem.meta())
+				w.line("if fm := %s; fm.In() == inWorking && fm.Pos(s.meta).Line == 0 {\n\t\treturn false\n\t}", w.elem.meta())
 			}
 			w.line("_, _ = %s, %s\n\treturn true", w.elem.val(), w.mi)
 			c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s}\n\n", name, keyParams(p), w.sb.String()))
@@ -574,7 +574,7 @@ func (c *compiler) genHas(p *ppath) string {
 		}
 		w.line("if %s {\n\t\treturn false\n\t}", presentCond(p, w.mi, c.emitterConst(lastOwner(ir), leaf)))
 		if leaf.Ptr && p.user {
-			w.line("return %s.F[%s].In != inWorking || %s.%s != nil", w.mi, c.emitterConst(lastOwner(ir), leaf), w.ci, leaf.Access)
+			w.line("return %s.F[%s].In() != inWorking || %s.%s != nil", w.mi, c.emitterConst(lastOwner(ir), leaf), w.ci, leaf.Access)
 		} else if leaf.Ptr {
 			w.line("return %s.%s != nil", w.ci, leaf.Access)
 		} else {
@@ -585,7 +585,7 @@ func (c *compiler) genHas(p *ppath) string {
 		// pointer is nil until then, and its meta holds the reference.
 		w.walkTo(c.lower(&ppath{segs: p.segs[:len(p.segs)-1]}, false))
 		cn := c.emitterConst(last.owner, last.field)
-		w.line("return %s.%s != nil || %s.F[%s].Pres == Set && %s.F[%s].Ref != 0", w.ci, last.field.Access, w.mi, cn, w.mi, cn)
+		w.line("return %s.%s != nil || %s.F[%s].Pres() == Set && %s.F[%s].Ref(s.meta) != 0", w.ci, last.field.Access, w.mi, cn, w.mi, cn)
 	} else {
 		w.walkTo(ir)
 		// A list of objects or a map is there when its field is set: the walk ends at the struct that
@@ -654,7 +654,7 @@ func (c *compiler) genKeys(p *ppath) string {
 	// an entry of a map of scalars has a FieldMeta value; an entry of a map of objects a pointer
 	present := mm + "[k] != nil"
 	if plainScalar(w.mapField.Elem) {
-		present = mm + "[k].Pres == Set"
+		present = mm + "[k].Pres() == Set"
 	}
 	body := fmt.Sprintf("\tkeys := make([]string, 0, len(%s))\n\tfor k := range %s {\n\t\tif %s {\n\t\t\tkeys = append(keys, %s)\n\t\t}\n\t}\n\tslices.Sort(keys)\n", mc, mc, present, keyExpr(w.mapField, "k"))
 	// A map at a fixed path is looped over by every node of its entries: its sorted keys are kept
@@ -700,7 +700,7 @@ func (c *compiler) genSet(p *ppath) string {
 		w.line("%s", c.touch(p))
 		body := fmt.Sprintf("\t\tfor len(%[1]s) < len(%[2]s) {\n\t\t\t%[1]s = append(%[1]s, FieldMeta{})\n\t\t}\n", w.elem.metaSlice, w.elem.slice)
 		body += fmt.Sprintf("\t\tfm := &%s[%s]\n\t\ts.meta.keepText(fm, %s)\n", w.elem.metaSlice, w.elem.ix, w.elem.val())
-		body += fmt.Sprintf("\t\tif v.Ok {\n\t\t\t%s = %s(v.V)\n\t\t\tfm.wrote()\n\t\t} else {\n\t\t\t%s = \"\"\n\t\t\tfm.Pos, fm.Pres = Pos{}, Absent\n\t\t}\n",
+		body += fmt.Sprintf("\t\tif v.Ok {\n\t\t\t%s = %s(v.V)\n\t\t\tfm.wrote(s.meta)\n\t\t} else {\n\t\t\t%s = \"\"\n\t\t\tfm.place(s.meta, Pos{}, Absent)\n\t\t}\n",
 			w.elem.val(), valType(leaf), w.elem.val())
 		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sv rt.Opt[%s]) {\n%s%s}\n\n", name, params, sep, goBase(p), w.sb.String(), body))
 		return name
@@ -738,24 +738,24 @@ func (c *compiler) genSet(p *ppath) string {
 			if leaf.Ptr {
 				cur = fmt.Sprintf("%[1]s != nil && *%[1]s", cur)
 			}
-			w.line("if v.Ok && fm.Pres == Set && %s == %s(v.V) {\n\t\treturn\n\t}", cur, valType(leaf))
+			w.line("if v.Ok && fm.Pres() == Set && %s == %s(v.V) {\n\t\treturn\n\t}", cur, valType(leaf))
 		}
 		kept := "s.meta.keepValue(fm, v.V)"
 		if leaf.Kind == KString {
-			kept = "fm.Ref = int32(len(s.meta.Refs))\n\t\t\ts.meta.Refs = append(s.meta.Refs, v.V)\n\t\t\tfm.In = inText"
+			kept = "fm.setRef(s.meta, int32(len(s.meta.Refs)))\n\t\t\ts.meta.Refs = append(s.meta.Refs, v.V)\n\t\t\tfm.setIn(inText)"
 		}
-		w.line("had := fm.hasInput()\n\tfm.In, fm.Ref = inWorking, 0")
-		w.line("if v.Ok {\n%s\t\tfm.wrote()\n\t\tif had {\n\t\t\t%s\n\t\t}\n\t} else {\n%s\t\tfm.Pres = Absent\n\t}", assign, kept, clear)
+		w.line("had := fm.hasInput(s.meta)\n\tfm.setIn(inWorking)\n\tfm.setRef(s.meta, 0)")
+		w.line("if v.Ok {\n%s\t\tfm.wrote(s.meta)\n\t\tif had {\n\t\t\t%s\n\t\t}\n\t} else {\n%s\t\tfm.setPres(Absent)\n\t}", assign, kept, clear)
 	case listWithMetas(p):
 		w.line("s.meta.keepList(fm, %s.%s, %s.%sMeta)", w.ci, leaf.Access, w.mi, leaf.Name)
-		w.line("if v.Ok {\n%s\t\tfm.wrote()\n\t} else {\n%s\t\tfm.Pres = Absent\n\t}", assign, clear)
+		w.line("if v.Ok {\n%s\t\tfm.wrote(s.meta)\n\t} else {\n%s\t\tfm.setPres(Absent)\n\t}", assign, clear)
 	default:
 		// a rule's write leaves the value without a location, as Go's writes do; the input of the
 		// field is kept apart (@userconfig)
 		if k := keepStmt(leaf, w.ci); k != "" {
 			w.line("%s", k)
 		}
-		w.line("if v.Ok {\n%s\t\tfm.wrote()\n\t} else {\n%s\t\tfm.Pres = Absent\n\t}", assign, clear)
+		w.line("if v.Ok {\n%s\t\tfm.wrote(s.meta)\n\t} else {\n%s\t\tfm.setPres(Absent)\n\t}", assign, clear)
 	}
 	params := keyParams(p)
 	sep := ""
@@ -820,7 +820,7 @@ func (c *compiler) setObjFunc(p *ppath) string {
 	w.line("%s", c.touch(p))
 	w.line("%s.%s = %s", w.ci, f.Access, ptrOrValue)
 	w.line("%s.%sMeta = mm", w.mi, f.Name)
-	w.line("%s.F[%s] = FieldMeta{Pos: %s.F[%s].Pos, Pres: Set}", w.mi, c.emitterConst(last.owner, f), w.mi, c.emitterConst(last.owner, f))
+	w.line("%s.F[%s] = placed(s.meta, %s.F[%s].Pos(s.meta), Set)", w.mi, c.emitterConst(last.owner, f), w.mi, c.emitterConst(last.owner, f))
 	params := keyParams(&ppath{segs: p.segs[:len(p.segs)-1]})
 	sep := ""
 	if params != "" {
@@ -880,7 +880,7 @@ func (c *compiler) resolveFunc(p *ppath) string {
 			w.line("if %s == nil {\n\t\treturn\n\t}", lv)
 			lv = "*" + lv
 		}
-		w.line("if %s.F[%s].Pres != Set {\n\t\treturn\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf))
+		w.line("if %s.F[%s].Pres() != Set {\n\t\treturn\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf))
 	}
 	w.line("if r := s.resolveText(rt.Some(string(%s))); r.V != string(%s) {\n\t\t%s = %s(r.V)\n\t\t%s\n\t}", lv, lv, lv, valType(leaf), c.touch(p))
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n%s}\n\n", name, keyParams(p), w.sb.String()))

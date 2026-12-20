@@ -48,7 +48,7 @@ func (e *emitter) emitMerge(u *Unit) error {
 		acc := f.Access
 		switch f.Kind {
 		case KString, KBool, KInt, KFloat, KAny:
-			fmt.Fprintf(&e.merge, "\tif sm.F[%s].Pres == Set {\n\t\tdst.%s = src.%s\n%s", c, acc, acc, replacedLocation(c))
+			fmt.Fprintf(&e.merge, "\tif sm.F[%s].Pres() == Set {\n\t\tdst.%s = src.%s\n%s", c, acc, acc, replacedLocation(c))
 			// the later value decides whether the field is sent as a zero
 			if sendsWrittenZero(f) {
 				fmt.Fprintf(&e.merge, "\t\tif src.%s == %s {\n\t\t\trt.AddForceSend(&dst.%s, %q)\n\t\t} else {\n\t\t\trt.RemoveForceSend(&dst.%s, %q)\n\t\t}\n",
@@ -84,7 +84,7 @@ func (e *emitter) emitMergeList(u *Unit, f *Field, c, acc string) error {
 	class := fieldClass(u.Name, f)
 	w := &e.merge
 	if f.Elem.Kind != KObj {
-		fmt.Fprintf(w, "\tif sm.F[%s].Pres == Set {\n", c)
+		fmt.Fprintf(w, "\tif sm.F[%s].Pres() == Set {\n", c)
 		withMeta := hasElemMetas(f)
 		switch class {
 		case "":
@@ -110,7 +110,7 @@ func (e *emitter) emitMergeList(u *Unit, f *Field, c, acc string) error {
 	}
 	child := e.id(f.Elem.Unit)
 	ptr := f.Elem.Ptr
-	fmt.Fprintf(w, "\tif sm.F[%s].Pres == Set {\n", c)
+	fmt.Fprintf(w, "\tif sm.F[%s].Pres() == Set {\n", c)
 	switch {
 	case class == "":
 		fmt.Fprintf(w, "\t\tdst.%s = append(dst.%s, src.%s...)\n\t\tdm.%sMeta = append(dm.%sMeta, sm.%sMeta...)\n", acc, acc, acc, f.Name, f.Name, f.Name)
@@ -141,7 +141,7 @@ func (e *emitter) emitMergeList(u *Unit, f *Field, c, acc string) error {
 		} else {
 			fmt.Fprintf(w, "\t\t\t\tmerge%s(mm, &dst.%s[idx], &dm.%sMeta[idx], &src.%s[j], &sm.%sMeta[j])\n", child, acc, f.Name, acc, f.Name)
 		}
-		fmt.Fprintf(w, "\t\t\t\tmm.also(dm.%sMeta[idx].Self.Pos, sm.%sMeta[j].Self.Pos)\n", f.Name, f.Name)
+		fmt.Fprintf(w, "\t\t\t\tmm.also(dm.%sMeta[idx].Self.Pos(mm), sm.%sMeta[j].Self.Pos(mm))\n", f.Name, f.Name)
 		fmt.Fprintf(w, "\t\t\t} else {\n\t\t\t\tdst.%s = append(dst.%s, src.%s[j])\n\t\t\t\tdm.%sMeta = append(dm.%sMeta, sm.%sMeta[j])\n\t\t\t}\n\t\t}\n", acc, acc, acc, f.Name, f.Name, f.Name)
 	default:
 		return fmt.Errorf("%s.%s: unknown merge class %q", u.Name, f.JSON, class)
@@ -153,12 +153,12 @@ func (e *emitter) emitMergeList(u *Unit, f *Field, c, acc string) error {
 func (e *emitter) emitMergeMap(f *Field, c, acc string) error {
 	w := &e.merge
 	metaType := e.childMetaType(f)
-	fmt.Fprintf(w, "\tif sm.F[%s].Pres == Set {\n", c)
+	fmt.Fprintf(w, "\tif sm.F[%s].Pres() == Set {\n", c)
 	fmt.Fprintf(w, "\t\tif dst.%s == nil {\n\t\t\tdst.%s = make(%s, len(src.%s))\n\t\t}\n", acc, acc, valType(f), acc)
 	switch {
 	case isScalar(f.Elem):
 		fmt.Fprintf(w, "\t\tif dm.%sMeta == nil {\n\t\t\tdm.%sMeta = make(%s, len(src.%s))\n\t\t}\n", f.Name, f.Name, metaType, acc)
-		fmt.Fprintf(w, "\t\tfor k, v := range src.%s {\n\t\t\tdst.%s[k] = v\n\t\t\tif was, ok := dm.%sMeta[k]; ok {\n\t\t\t\tmm.also(sm.%sMeta[k].Pos, was.Pos)\n\t\t\t}\n\t\t\tdm.%sMeta[k] = sm.%sMeta[k]\n\t\t}\n", acc, acc, f.Name, f.Name, f.Name, f.Name)
+		fmt.Fprintf(w, "\t\tfor k, v := range src.%s {\n\t\t\tdst.%s[k] = v\n\t\t\tif was, ok := dm.%sMeta[k]; ok {\n\t\t\t\tmm.also(sm.%sMeta[k].Pos(mm), was.Pos(mm))\n\t\t\t}\n\t\t\tdm.%sMeta[k] = sm.%sMeta[k]\n\t\t}\n", acc, acc, f.Name, f.Name, f.Name, f.Name)
 	case f.Elem.Kind != KObj:
 		// a map of lists or maps: its entries are replaced whole, and carry no meta of their own
 		fmt.Fprintf(w, "\t\tfor k, v := range src.%s {\n\t\t\tdst.%s[k] = v\n\t\t}\n", acc, acc)

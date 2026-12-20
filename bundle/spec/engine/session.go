@@ -154,10 +154,10 @@ func (se *Session) since(mark int) Diagnostics {
 func (se *Session) computeIdFacts() {
 	root := se.s.root
 	if bm := root.BundleMeta; bm != nil {
-		if bm.F[fBundle_ComputeId].Pres != Absent {
+		if bm.F[fBundle_ComputeId].Pres() != Absent {
 			se.res.ComputeIdWrittenIn = append(se.res.ComputeIdWrittenIn, "")
 		}
-		if bm.F[fBundle_ClusterId].Pres != Absent {
+		if bm.F[fBundle_ClusterId].Pres() != Absent {
 			se.res.ClusterIdWrittenIn = append(se.res.ClusterIdWrittenIn, "")
 		}
 	}
@@ -166,10 +166,10 @@ func (se *Session) computeIdFacts() {
 		if tm == nil {
 			continue
 		}
-		if tm.F[fTarget_ComputeId].Pres != Absent {
+		if tm.F[fTarget_ComputeId].Pres() != Absent {
 			se.res.ComputeIdWrittenIn = append(se.res.ComputeIdWrittenIn, name)
 		}
-		if tm.F[fTarget_ClusterId].Pres != Absent {
+		if tm.F[fTarget_ClusterId].Pres() != Absent {
 			se.res.ClusterIdWrittenIn = append(se.res.ClusterIdWrittenIn, name)
 		}
 	}

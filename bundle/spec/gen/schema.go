@@ -59,7 +59,7 @@ func (f *Field) plain() bool {
 	return false
 }
 
-// Unit is a struct type the generator emits a decoder, merge and meta for.
+// Unit is a struct type the generator emits a merge and a meta for.
 type Unit struct {
 	Name   string // qualified, e.g. "resources.Job"
 	Ident  string // identifier base, e.g. "Job"

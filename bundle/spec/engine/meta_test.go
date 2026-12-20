@@ -1,0 +1,70 @@
+package engine
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestFieldMetaHoldsAPlaceInItsBits(t *testing.T) {
+	assert.Equal(t, uintptr(8), reflect.TypeFor[FieldMeta]().Size())
+	m := &Meta{}
+	pos := Pos{File: 4095, Line: 1<<23 - 1, Col: 1<<23 - 1}
+	fm := placed(m, pos, Null)
+	assert.Equal(t, pos, fm.Pos(m))
+	assert.Equal(t, Null, fm.Pres())
+	assert.Equal(t, inWorking, fm.In())
+	assert.Zero(t, fm.Ref(m))
+	assert.False(t, fm.hasRef())
+	fm.setIn(inList)
+	fm.setPres(Set)
+	assert.Equal(t, pos, fm.Pos(m))
+	assert.Equal(t, inList, fm.In())
+	assert.Equal(t, Set, fm.Pres())
+	assert.Empty(t, m.side, "nothing went to the side table")
+
+	assert.Equal(t, Pos{}, FieldMeta{}.Pos(nil))
+	assert.Equal(t, Absent, FieldMeta{}.Pres())
+	assert.Equal(t, Set, metaSet.Pres())
+}
+
+func TestFieldMetaKeepsWhatDoesNotFitInTheSideTable(t *testing.T) {
+	m := &Meta{}
+	for _, pos := range []Pos{
+		{File: 4096, Line: 1, Col: 1},
+		{File: 1, Line: 1 << 23, Col: 1},
+		{File: 1, Line: 1, Col: 1 << 23},
+		{File: 1 << 30, Line: 1 << 30, Col: 1 << 30},
+	} {
+		fm := placed(m, pos, Set)
+		assert.Equal(t, pos, fm.Pos(m))
+		assert.Equal(t, Set, fm.Pres())
+		assert.False(t, fm.hasRef())
+	}
+	assert.Len(t, m.side, 4)
+
+	// a reference goes to the side table with the place, and comes back out of it
+	pos := Pos{File: 2, Line: 3, Col: 4}
+	fm := placed(m, pos, Set)
+	fm.setRef(m, 7)
+	assert.True(t, fm.hasRef())
+	assert.Equal(t, int32(7), fm.Ref(m))
+	assert.Equal(t, pos, fm.Pos(m))
+	assert.Equal(t, Set, fm.Pres())
+
+	// a copy does not follow a later write of the field it was copied from
+	copied := fm
+	fm.setRef(m, 9)
+	fm.setPos(m, Pos{File: 1, Line: 1, Col: 1})
+	assert.Equal(t, int32(7), copied.Ref(m))
+	assert.Equal(t, pos, copied.Pos(m))
+	assert.Equal(t, int32(9), fm.Ref(m))
+
+	fm.setIn(inText)
+	fm.wrote(m)
+	assert.Equal(t, int32(9), fm.Ref(m), "a kept input stays when a rule writes the field")
+	assert.Equal(t, Pos{}, fm.Pos(m))
+	copied.wrote(m)
+	assert.Equal(t, metaSet, copied, "a pending reference goes when a rule writes the field")
+}

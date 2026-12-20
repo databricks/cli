@@ -151,8 +151,8 @@ resources:
 	assert.Equal(t, "n1", cfg.Variables["cluster"].Value.(map[string]any)["node_type_id"])
 	// the substituted object is located at the reference
 	tm := meta.Root.ResourcesMeta.JobsMeta["j"].TasksMeta[0]
-	assert.Equal(t, tm.F[fTask_NewCluster].Pos, tm.NewClusterMeta.Self.Pos)
-	assert.NotZero(t, tm.NewClusterMeta.Self.Pos.Line)
+	assert.Equal(t, tm.F[fTask_NewCluster].Pos(meta), tm.NewClusterMeta.Self.Pos(meta))
+	assert.NotZero(t, tm.NewClusterMeta.Self.Pos(meta).Line)
 }
 
 func TestRefsValueOfWrongKind(t *testing.T) {

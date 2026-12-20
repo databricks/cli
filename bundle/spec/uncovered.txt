@@ -1,13 +1,15 @@
 # Executable rules of initialize.dspec that the engine does not implement yet: neither compiled by
 # the generator nor claimed by a step. One rule id per line (see ruleIDs in gen/steps.go). The
-# generator fails when a rule is missing here or when an entry is covered: this list only shrinks.
+# generator fails when a rule is missing here or when an entry is covered, so the list is always
+# exact. An entry leaves when the engine implements its rule. An entry is added, by hand, only when
+# the spec gains a rule the generator cannot compile yet.
 root_file#check#1
 root_file#check#2
 root_file#check#3
 **#input#1
 experimental.scripts.preinit#check#1
 experimental.scripts.postinit#check#1
-include[*]#check#4
+include[*]#check#3
 include#check#1
 scripts.*#check#1
 targets.*.variables.*#check#1
@@ -37,7 +39,6 @@ jobs.*.tasks[*].python_wheel_task#check#1
 pipelines.*.lifecycle.depends_on#xform#1
 apps.*#check#1
 apps.*#check#2
-apps.*.resources[*]#check#2
 apps.*.thumbnail#managed#1
 apps.*.thumbnail#check#1
 apps.*.thumbnail#check#2
@@ -88,3 +89,12 @@ genie_agents.*.definition.resources.volumes[*].path#xform#1
 {model_services,mcp_services,model_provider_services}.*.parent#xform#1
 {model_services,mcp_services,model_provider_services}.*.parent#check#1
 res_user#check#1
+include[*]#check#4
+include#check#2
+include#check#3
+volumes.*.{schema_name, catalog_name}#check#1
+apps.*#check#4
+model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1
+model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1
+artifacts.*.files[*]#check#1
+job_runs.*.lifecycle.triggers[*].on_file_change#xform#1

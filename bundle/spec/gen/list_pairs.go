@@ -56,7 +56,7 @@ func (c *compiler) keyedListOf(p *ppath) (listPairs, error) {
 	w.line("if !k.Ok || !v.Ok {\n\t\treturn\n\t}")
 	w.line("%s", c.touch(p))
 	w.line("%s.%s = append(%s.%s, %s{%s: k.V, %s: v.V})", w.ci, lf.Access, w.ci, lf.Access, lf.Elem.GoType, kf.Access, vf.Access)
-	w.line("%s.%sMeta = append(%s.%sMeta, %sMeta{Self: FieldMeta{Pres: Set}})", w.mi, lf.Name, w.mi, lf.Name, c.ident(eu))
+	w.line("%s.%sMeta = append(%s.%sMeta, %sMeta{Self: metaSet})", w.mi, lf.Name, w.mi, lf.Name, c.ident(eu))
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sk rt.Opt[string], v rt.Opt[string]) {\n%s}\n\n", addName, keys, sep, w.sb.String()))
 	return listPairs{has: hasName, add: addName}, nil
 }

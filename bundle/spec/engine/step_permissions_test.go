@@ -72,14 +72,14 @@ func TestPermissionResultNoListStaysAbsent(t *testing.T) {
 }
 
 func TestApplyPermissionsKeepsTheMetaOfUnchangedEntries(t *testing.T) {
-	written := JobPermissionMeta{Self: FieldMeta{Pos: Pos{File: 1, Line: 7, Col: 3}, Pres: Set}}
-	written.F[fJobPermission_Level] = FieldMeta{Pos: Pos{File: 1, Line: 7, Col: 5}, Pres: Set}
+	written := JobPermissionMeta{Self: placed(nil, Pos{File: 1, Line: 7, Col: 3}, Set)}
+	written.F[fJobPermission_Level] = placed(nil, Pos{File: 1, Line: 7, Col: 5}, Set)
 	list := []resources.JobPermission{
 		{Level: "CAN_VIEW", GroupName: "g"},
 		{Level: "CAN_MANAGE", UserName: permUser},
 	}
 	metas := []JobPermissionMeta{written, written}
-	fm := FieldMeta{Pres: Set}
+	fm := metaSet
 	s := &state{}
 	levels := permLevels["jobs"]
 	applyPermissions(s, &permChain{me: permUser}, "jobs", "j", &levels, &list, &metas, &fm)
@@ -87,9 +87,9 @@ func TestApplyPermissionsKeepsTheMetaOfUnchangedEntries(t *testing.T) {
 	assert.Equal(t, []resources.JobPermission{{Level: "CAN_VIEW", GroupName: "g"}, {Level: "IS_OWNER", UserName: permUser}}, list)
 	require.Len(t, metas, 2)
 	assert.Equal(t, written, metas[0], "an entry the rules leave alone keeps its location")
-	made := JobPermissionMeta{Self: FieldMeta{Pres: Set}}
-	made.F[fJobPermission_Level].Pres = Set
-	made.F[fJobPermission_UserName].Pres = Set
+	made := JobPermissionMeta{Self: metaSet}
+	made.F[fJobPermission_Level].setPres(Set)
+	made.F[fJobPermission_UserName].setPres(Set)
 	assert.Equal(t, made, metas[1], "an entry a rule changed has no location")
 	assert.Empty(t, s.diags)
 }
@@ -100,7 +100,7 @@ func TestApplyPermissionsWarnsAboutEntriesTheRulesChange(t *testing.T) {
 		{Level: "CAN_VIEW", UserName: "a@example.com", GroupName: "g"},
 	}
 	metas := make([]JobPermissionMeta, 2)
-	fm := FieldMeta{Pres: Set, Pos: Pos{File: 1, Line: 3, Col: 7}}
+	fm := placed(nil, Pos{File: 1, Line: 3, Col: 7}, Set)
 	s := &state{meta: &Meta{Files: []string{"", "databricks.yml"}}}
 	levels := permLevels["jobs"]
 	applyPermissions(s, &permChain{me: permUser}, "jobs", "j", &levels, &list, &metas, &fm)
@@ -241,7 +241,7 @@ func TestStepRunAsDefaults(t *testing.T) {
 		root: &RootMeta{ResourcesMeta: &ResourcesMeta{}},
 		in:   Inputs{User: &iam.User{UserName: permUser}},
 	}
-	s.root.F[fRoot_RunAs].Pres = Set
+	s.root.F[fRoot_RunAs].setPres(Set)
 	own := &jobs.JobRunAs{ServicePrincipalName: "sp-1"}
 	s.cfg.Resources.Jobs = map[string]*resources.Job{"a": {}, "b": {JobSettings: jobs.JobSettings{RunAs: own}}}
 	s.root.ResourcesMeta.JobsMeta = map[string]*JobMeta{"a": {}, "b": {}}
@@ -258,9 +258,9 @@ func TestStepRunAsDefaults(t *testing.T) {
 	assert.Same(t, own, s.cfg.Resources.Jobs["b"].RunAs, "a job with a run_as keeps it")
 	assert.Equal(t, "runner@example.com", s.cfg.Resources.Pipelines["p"].RunAs.UserName)
 	assert.Equal(t, "runner@example.com", s.cfg.Resources.Alerts["x"].RunAs.UserName)
-	assert.Equal(t, Set, s.root.ResourcesMeta.JobsMeta["a"].F[fJob_RunAs].Pres)
-	assert.Equal(t, Set, s.root.ResourcesMeta.JobsMeta["a"].RunAsMeta.F[fJobRunAs_UserName].Pres)
-	assert.Equal(t, Absent, s.root.ResourcesMeta.JobsMeta["a"].RunAsMeta.F[fJobRunAs_GroupName].Pres)
+	assert.Equal(t, Set, s.root.ResourcesMeta.JobsMeta["a"].F[fJob_RunAs].Pres())
+	assert.Equal(t, Set, s.root.ResourcesMeta.JobsMeta["a"].RunAsMeta.F[fJobRunAs_UserName].Pres())
+	assert.Equal(t, Absent, s.root.ResourcesMeta.JobsMeta["a"].RunAsMeta.F[fJobRunAs_GroupName].Pres())
 }
 
 func TestStepRunAsRejectsTwoIdentities(t *testing.T) {
@@ -269,7 +269,7 @@ func TestStepRunAsRejectsTwoIdentities(t *testing.T) {
 		root: &RootMeta{ResourcesMeta: &ResourcesMeta{JobsMeta: map[string]*JobMeta{"a": {}}}},
 		in:   Inputs{User: &iam.User{UserName: permUser}},
 	}
-	s.root.F[fRoot_RunAs].Pres = Set
+	s.root.F[fRoot_RunAs].setPres(Set)
 	s.cfg.Resources.Jobs = map[string]*resources.Job{"a": {}}
 	s.stepRunAsJobs()
 	s.stepRunAs()
@@ -285,7 +285,7 @@ func BenchmarkStepPermissions(b *testing.B) {
 		root: &RootMeta{ResourcesMeta: &ResourcesMeta{JobsMeta: map[string]*JobMeta{}}},
 		in:   Inputs{User: &iam.User{UserName: permUser}},
 	}
-	s.root.F[fRoot_Permissions].Pres = Set
+	s.root.F[fRoot_Permissions].setPres(Set)
 	s.cfg.Resources.Jobs = map[string]*resources.Job{}
 	for i := range 1000 {
 		k := fmt.Sprintf("job_%d", i)

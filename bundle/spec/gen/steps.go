@@ -411,8 +411,9 @@ func cover(results []dspec.Result, compiled map[int][]string) (*coverage, error)
 
 // checkUncovered compares the uncovered rules with the allowlist file: one rule id per line, "#"
 // starts a comment. A rule that is uncovered and not listed is an error, and so is a listed rule
-// that is covered or gone: the list may only shrink. shrink rewrites the file without the entries
-// that are no longer uncovered; it never adds one.
+// that is covered or gone, so the list is exact. An entry is added by hand when the spec gains a
+// rule the generator cannot compile yet. shrink rewrites the file without the entries that are no
+// longer uncovered; it never adds one.
 func checkUncovered(cov *coverage, path string, shrink bool) error {
 	data, err := os.ReadFile(path)
 	if err != nil {

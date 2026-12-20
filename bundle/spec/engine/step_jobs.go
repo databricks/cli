@@ -126,8 +126,7 @@ func resourceClusterMeta(m *ClusterMeta) clusterMeta {
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}#check#1
-//spec:claims clusters.*.workload_type.clients.{notebooks,jobs}#default#1
-//spec:claims jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}#default#1
+//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients#fill#1
 //spec:claims jobs.*.job_clusters[*].new_cluster.num_workers#default#1
 //spec:writes {clusters.*,jobs.*.job_clusters[*].new_cluster,jobs.*.tasks[*].new_cluster}.{node_type_id,driver_node_type_id,driver_instance_pool_id,enable_elastic_disk,aws_attributes,azure_attributes,gcp_attributes}
 //spec:writes {clusters.*,jobs.*.job_clusters[*].new_cluster}.workload_type.clients.{notebooks,jobs}
@@ -181,23 +180,23 @@ func (s *state) poolCluster(c *compute.ClusterSpec, m *clusterMeta, parts ...any
 		fm   *FieldMeta
 		name string
 	}{{m.nodeType, "node_type_id"}, {m.driverNodeType, "driver_node_type_id"}} {
-		if f.fm.Pres == Set && f.fm.Pos.Line > 0 {
+		if f.fm.Pres() == Set && f.fm.Pos(s.meta).Line > 0 {
 			s.report(stepRule(ruleNodeTypeIgnored), diag.Warning,
-				"node type ignored: instance_pool_id is set (Go cluster_fixups.go)", f.fm.Pos, append(slices.Clone(parts), f.name)...)
+				"node type ignored: instance_pool_id is set (Go cluster_fixups.go)", f.fm.Pos(s.meta), append(slices.Clone(parts), f.name)...)
 		}
 	}
 	for _, f := range [...]struct {
 		fm   *FieldMeta
 		name string
 	}{{m.aws, "aws_attributes"}, {m.azure, "azure_attributes"}, {m.gcp, "gcp_attributes"}} {
-		if f.fm.Pres == Set && f.fm.Pos.Line > 0 {
+		if f.fm.Pres() == Set && f.fm.Pos(s.meta).Line > 0 {
 			s.report(stepRule(ruleAttributesPruned), diag.Warning,
-				"cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)", f.fm.Pos, append(slices.Clone(parts), f.name)...)
+				"cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)", f.fm.Pos(s.meta), append(slices.Clone(parts), f.name)...)
 		}
 	}
 	if c.AwsAttributes != nil {
 		c.AwsAttributes = &compute.AwsAttributes{InstanceProfileArn: c.AwsAttributes.InstanceProfileArn}
-		kept := &AwsAttributesMeta{Self: FieldMeta{Pres: Set}}
+		kept := &AwsAttributesMeta{Self: metaSet}
 		if old := *m.awsMeta; old != nil {
 			kept.Self, kept.F[fAwsAttributes_InstanceProfileArn] = old.Self, old.F[fAwsAttributes_InstanceProfileArn]
 		}
@@ -205,7 +204,7 @@ func (s *state) poolCluster(c *compute.ClusterSpec, m *clusterMeta, parts ...any
 	}
 	if c.AzureAttributes != nil {
 		c.AzureAttributes = &compute.AzureAttributes{}
-		kept := &AzureAttributesMeta{Self: FieldMeta{Pres: Set}}
+		kept := &AzureAttributesMeta{Self: metaSet}
 		if old := *m.azureMeta; old != nil {
 			kept.Self = old.Self
 		}
@@ -213,7 +212,7 @@ func (s *state) poolCluster(c *compute.ClusterSpec, m *clusterMeta, parts ...any
 	}
 	if c.GcpAttributes != nil {
 		c.GcpAttributes = &compute.GcpAttributes{GoogleServiceAccount: c.GcpAttributes.GoogleServiceAccount}
-		kept := &GcpAttributesMeta{Self: FieldMeta{Pres: Set}}
+		kept := &GcpAttributesMeta{Self: metaSet}
 		if old := *m.gcpMeta; old != nil {
 			kept.Self, kept.F[fGcpAttributes_GoogleServiceAccount] = old.Self, old.F[fGcpAttributes_GoogleServiceAccount]
 		}
@@ -232,16 +231,16 @@ func (s *state) poolCluster(c *compute.ClusterSpec, m *clusterMeta, parts ...any
 // workloadClients are the defaults of workload_type.clients: both clients are on unless written.
 // They apply to a clients object that is written, as Go's defaults do not make the object.
 func workloadClients(c *compute.ClusterSpec, wm *WorkloadTypeMeta) {
-	if c.WorkloadType == nil || wm == nil || wm.F[fWorkloadType_Clients].Pres != Set || wm.ClientsMeta == nil {
+	if c.WorkloadType == nil || wm == nil || wm.F[fWorkloadType_Clients].Pres() != Set || wm.ClientsMeta == nil {
 		return
 	}
-	if fm := &wm.ClientsMeta.F[fClientsTypes_Notebooks]; fm.Pres == Absent {
+	if fm := &wm.ClientsMeta.F[fClientsTypes_Notebooks]; fm.Pres() == Absent {
 		c.WorkloadType.Clients.Notebooks = true
-		fm.Pres = Set
+		fm.setPres(Set)
 	}
-	if fm := &wm.ClientsMeta.F[fClientsTypes_Jobs]; fm.Pres == Absent {
+	if fm := &wm.ClientsMeta.F[fClientsTypes_Jobs]; fm.Pres() == Absent {
 		c.WorkloadType.Clients.Jobs = true
-		fm.Pres = Set
+		fm.setPres(Set)
 	}
 }
 
@@ -249,11 +248,11 @@ func workloadClients(c *compute.ClusterSpec, wm *WorkloadTypeMeta) {
 // the Jobs API needs the field (Go initializeNumWorkers). The spec has no rule for it. A number that
 // is still a reference is left alone: its field holds 0 until the reference resolves.
 func sendNumWorkers(c *compute.ClusterSpec, fm *FieldMeta) {
-	if fm.Ref != 0 || c.Autoscale != nil || c.NumWorkers != 0 || slices.Contains(c.ForceSendFields, "NumWorkers") {
+	if fm.hasRef() || c.Autoscale != nil || c.NumWorkers != 0 || slices.Contains(c.ForceSendFields, "NumWorkers") {
 		return
 	}
 	c.ForceSendFields = append(c.ForceSendFields, "NumWorkers")
-	fm.Pres = Set
+	fm.setPres(Set)
 }
 
 // stepTriggerPause gives the pause status of the presets to the triggers of the jobs and to the
@@ -283,7 +282,7 @@ func (s *state) stepTriggerPause() {
 		for i := range j.Triggers {
 			if j.Triggers[i].PauseStatus == "" && i < len(m.TriggersMeta) {
 				j.Triggers[i].PauseStatus = jobs.PauseStatus(status)
-				m.TriggersMeta[i].F[fTriggerConfiguration_PauseStatus] = FieldMeta{Pres: Set}
+				m.TriggersMeta[i].F[fTriggerConfiguration_PauseStatus] = metaSet
 			}
 		}
 	}
@@ -294,7 +293,7 @@ func (s *state) stepTriggerPause() {
 		}
 		if a.Schedule.QuartzCronSchedule != "" && a.Schedule.PauseStatus == "" {
 			a.Schedule.PauseStatus = sql.SchedulePauseStatus(status)
-			m.ScheduleMeta.F[fsql_CronSchedule_PauseStatus] = FieldMeta{Pres: Set}
+			m.ScheduleMeta.F[fsql_CronSchedule_PauseStatus] = metaSet
 		}
 	}
 }
@@ -319,9 +318,9 @@ func (s *state) stepAppResourceNames() {
 			if i >= len(m.ResourcesMeta) {
 				break
 			}
-			if fm := m.ResourcesMeta[i].F[fAppResource_Name]; a.Resources[i].Name == "" || fm.Pres != Set || fm.Pos.Line == 0 {
+			if fm := m.ResourcesMeta[i].F[fAppResource_Name]; a.Resources[i].Name == "" || fm.Pres() != Set || fm.Pos(s.meta).Line == 0 {
 				s.report(stepRule("apps.*.resources[*]#check#1"), diag.Warning,
-					"app resource has no name; all such resources are merged into one, as Go does silently", m.ResourcesMeta[i].Self.Pos, "resources", "apps", k, "resources", i)
+					"app resource has no name; all such resources are merged into one, as Go does silently", m.ResourcesMeta[i].Self.Pos(s.meta), "resources", "apps", k, "resources", i)
 			}
 		}
 	}

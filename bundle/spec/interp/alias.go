@@ -109,7 +109,7 @@ func (in *Interp) setWritten(p path, v *Value) {
 			continue
 		}
 		next := cur.Get(s.Key)
-		if next.K != mapv {
+		if next.K != mapv && next.K != list {
 			if v == nil {
 				return
 			}
