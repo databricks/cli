@@ -1,12 +1,16 @@
 package zerobus
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -175,12 +179,18 @@ func TestTokenErrorMessages(t *testing.T) {
 		{
 			name:   "credentials rejected without an OAuth error",
 			status: http.StatusUnauthorized,
-			want:   "the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired. Run the command with --debug to see the response",
+			want:   "the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired. A proxy or an IP access list can also send this. Run the command with --debug to see the response",
 		},
 		{
 			name:   "denied without an OAuth error",
 			status: http.StatusForbidden,
-			want:   "the service principal in profile SERVICE_PRINCIPAL may not write to c.s.t, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY. Run the command with --debug to see the response",
+			want:   "the service principal in profile SERVICE_PRINCIPAL may not write to c.s.t, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY. A proxy or an IP access list can also send this. Run the command with --debug to see the response",
+		},
+		{
+			name:   "credentials rejected with an unknown OAuth error",
+			status: http.StatusUnauthorized,
+			oauth:  "invalid_request",
+			want:   "the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired. A proxy or an IP access list can also send this. Run the command with --debug to see the response",
 		},
 		{
 			name:   "throttled",
@@ -218,10 +228,105 @@ func TestTokenErrorMessages(t *testing.T) {
 }
 
 func TestTokenErrorTruncatesOAuthCode(t *testing.T) {
-	err := &TokenError{StatusCode: http.StatusBadRequest}
-	err.oauth.Code = strings.Repeat("a", 64) + strings.Repeat("b", 10)
-	assert.Contains(t, err.Error(), strings.Repeat("a", 64)+"...")
-	assert.NotContains(t, err.Error(), "ab")
+	for _, tc := range []struct {
+		name string
+		code string
+		want string
+	}{
+		{
+			name: "a short code is kept",
+			code: "unsupported_grant_type",
+			want: "unsupported_grant_type",
+		},
+		{
+			name: "64 bytes are kept",
+			code: strings.Repeat("a", 64),
+			want: strings.Repeat("a", 64),
+		},
+		{
+			name: "a longer code is cut to 64 bytes",
+			code: strings.Repeat("a", 64) + strings.Repeat("b", 10),
+			want: strings.Repeat("a", 64) + "...",
+		},
+		{
+			// The 2-byte character takes bytes 64 and 65, so its first byte is dropped too.
+			name: "a multibyte character at the cut is dropped",
+			code: strings.Repeat("a", 63) + "\u00e9b",
+			want: strings.Repeat("a", 63) + "...",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := &TokenError{Source: "profile P", StatusCode: http.StatusBadRequest}
+			err.oauth.Code = tc.code
+			assert.Equal(t, "the workspace token endpoint refused the Zerobus token request (HTTP 400, OAuth error "+tc.want+"). Check the host and the service principal in profile P. Run the command with --debug to see the response", err.Error())
+		})
+	}
+}
+
+// timeoutError is a net.Error that timed out.
+type timeoutError struct{}
+
+func (timeoutError) Error() string   { return "i/o timeout" }
+func (timeoutError) Timeout() bool   { return true }
+func (timeoutError) Temporary() bool { return true }
+
+func TestTokenErrorNetworkErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		status    int
+		err       error
+		exitCode  int
+		retryable bool
+		want      string
+	}{
+		{
+			name:     "a host that doesn't exist is a config error",
+			err:      &url.Error{Op: "Post", URL: "https://h.test/oidc/v1/token", Err: &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: "h.test", IsNotFound: true}}},
+			exitCode: ExitConfig,
+			want:     "the workspace host https://h.test was not found. Check the host in profile P and your network connection. Run the command with --debug to see the error",
+		},
+		{
+			name:     "a certificate that is not valid is a config error",
+			err:      &url.Error{Op: "Post", URL: "https://h.test/oidc/v1/token", Err: &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}},
+			exitCode: ExitConfig,
+			want:     "the TLS certificate of the workspace host https://h.test is not valid. Check the host in profile P and your network connection. A proxy that inspects TLS, or a CA certificate that this computer doesn't trust, can also cause this. Run the command with --debug to see the error",
+		},
+		{
+			name:      "a temporary DNS failure is retried",
+			err:       &net.DNSError{Err: "server misbehaving", Name: "h.test", IsTemporary: true},
+			exitCode:  ExitUnavailable,
+			retryable: true,
+			want:      "the Zerobus token request to the workspace host https://h.test failed. Check the host in profile P and your network connection. Run the command with --debug to see the error",
+		},
+		{
+			name:      "a timeout is retried",
+			err:       &url.Error{Op: "Post", URL: "https://h.test/oidc/v1/token", Err: timeoutError{}},
+			exitCode:  ExitUnavailable,
+			retryable: true,
+			want:      "the Zerobus token request to the workspace host https://h.test timed out. Check the host in profile P and your network connection. Run the command with --debug to see the error",
+		},
+		{
+			name:      "a refused connection is retried",
+			err:       &net.OpError{Op: "dial", Err: errors.New("connection refused")},
+			exitCode:  ExitUnavailable,
+			retryable: true,
+			want:      "the Zerobus token request to the workspace host https://h.test failed. Check the host in profile P and your network connection. Run the command with --debug to see the error",
+		},
+		{
+			name:     "a 401 whose body could not be read points to the error",
+			status:   http.StatusUnauthorized,
+			err:      errors.New("unexpected EOF"),
+			exitCode: ExitCredentialsRejected,
+			want:     "the workspace rejected the client ID or secret in profile P. Fix client_id and client_secret, or create a new secret if it expired. Run the command with --debug to see the error",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := &TokenError{Source: "profile P", Host: "https://h.test", Table: "c.s.t", StatusCode: tc.status, Err: tc.err}
+			assert.Equal(t, tc.exitCode, e.exitCode())
+			assert.Equal(t, tc.retryable, e.IsRetryable())
+			assert.EqualError(t, e, tc.want)
+		})
+	}
 }
 
 func TestTokenSourceTransportErrorIsRetried(t *testing.T) {

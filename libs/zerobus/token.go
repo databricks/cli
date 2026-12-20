@@ -308,111 +308,134 @@ func (e *TokenError) IsRetryable() bool {
 	return e.exitCode() == ExitUnavailable
 }
 
-// isPermanentNetError reports a request error that the same request gets again:
-// an unknown host, or a TLS certificate that is not valid for the host.
-func isPermanentNetError(err error) bool {
-	if dns, ok := errors.AsType[*net.DNSError](err); ok {
-		return dns.IsNotFound
-	}
-	_, unknownAuthority := errors.AsType[x509.UnknownAuthorityError](err)
-	_, hostname := errors.AsType[x509.HostnameError](err)
-	_, invalid := errors.AsType[x509.CertificateInvalidError](err)
-	_, verification := errors.AsType[*tls.CertificateVerificationError](err)
-	return unknownAuthority || hostname || invalid || verification
+// isHostNotFound reports a request error for a host name that doesn't exist.
+func isHostNotFound(err error) bool {
+	dns, ok := errors.AsType[*net.DNSError](err)
+	return ok && dns.IsNotFound
 }
 
+// isTLSVerificationError reports whether err is a failed TLS certificate
+// verification. It is the same test as in libs/ssh/internal/client, which this
+// package can't import.
+func isTLSVerificationError(err error) bool {
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[x509.CertificateInvalidError](err); ok {
+		return true
+	}
+	_, ok := errors.AsType[x509.HostnameError](err)
+	return ok
+}
+
+// The notes point to the debug log, which has the response body or the error.
+const (
+	debugResponseNote = "Run the command with --debug to see the response"
+	debugErrorNote    = "Run the command with --debug to see the error"
+)
+
+// tokenFailure is what the ingest command reports about a failed token request.
+type tokenFailure struct {
+	code int
+	// summary says what went wrong.
+	summary string
+	// fix is the step before the command runs again.
+	fix string
+	// note is extra help after the fix, or empty.
+	note string
+}
+
+// Error has no "run again": after a written batch, the ingest command says
+// which records to send again instead.
 func (e *TokenError) Error() string {
-	msg := e.summary() + ". " + capitalize(e.fix())
-	if note := e.note(); note != "" {
-		msg += ". " + note
+	f := e.classify()
+	msg := f.summary + ". " + capitalize(f.fix)
+	if f.note != "" {
+		msg += ". " + f.note
 	}
 	return msg
 }
 
-// summary says what went wrong, for a user; fix says what to do before running again.
-func (e *TokenError) summary() string {
-	switch code := e.exitCode(); {
-	case code == ExitCredentialsRejected:
-		return "the workspace rejected the client ID or secret in " + e.Source
-	case code == ExitNotAuthorized:
-		return fmt.Sprintf("the service principal in %s may not write to %s, or the table doesn't exist", e.Source, e.Table)
-	case e.Err != nil:
-		if dns, ok := errors.AsType[*net.DNSError](e.Err); ok && dns.IsNotFound {
-			return "the workspace host " + e.Host + " was not found"
-		}
-		if isPermanentNetError(e.Err) {
-			return "the TLS certificate of the workspace host " + e.Host + " is not valid"
-		}
-		if netErr, ok := errors.AsType[net.Error](e.Err); ok && netErr.Timeout() {
-			return "the Zerobus token request to the workspace host " + e.Host + " timed out"
-		}
-		return "the Zerobus token request to the workspace host " + e.Host + " failed"
-	case e.StatusCode == http.StatusTooManyRequests:
-		return "the workspace token endpoint is throttling requests (HTTP 429)"
-	case code == ExitUnavailable:
-		return fmt.Sprintf("the workspace token endpoint failed (HTTP %d)", e.StatusCode)
-	case e.StatusCode == http.StatusOK:
-		return "the workspace token endpoint returned no access token"
-	}
-	msg := fmt.Sprintf("the workspace token endpoint refused the Zerobus token request (HTTP %d", e.StatusCode)
-	if e.oauth.Code != "" {
-		// A short OAuth error code names the cause; the description is in the debug log.
-		msg += ", OAuth error " + truncate(e.oauth.Code, 64)
-	}
-	return msg + ")"
-}
-
-func (e *TokenError) fix() string {
-	switch code := e.exitCode(); {
-	case code == ExitCredentialsRejected:
-		return "fix client_id and client_secret, or create a new secret if it expired"
-	case code == ExitNotAuthorized:
-		return "check the table name, or " + tableGrantsHint
-	case e.Err != nil:
-		return "check the host in " + e.Source + " and your network connection"
-	case code == ExitUnavailable:
-		return "wait a few minutes"
-	case e.StatusCode == http.StatusOK:
-		return "check the host in " + e.Source
-	}
-	return "check the host and the service principal in " + e.Source
-}
-
-// note is extra help after the fix: the response body is only in the debug log.
-func (e *TokenError) note() string {
-	switch code := e.exitCode(); {
-	case (code == ExitCredentialsRejected || code == ExitNotAuthorized) && e.oauth.Code == "":
-		// A 401 or 403 without an OAuth error can come from a proxy or an IP
-		// access list, not from the grant; the response says which.
-	case code == ExitConfig, code == ExitCredentialsRejected, code == ExitNotAuthorized, code == ExitUnavailable, e.StatusCode == http.StatusOK:
-		return ""
-	}
-	return "Run the command with --debug to see the response"
-}
-
 // exitCode returns the exit code of the ingest command for this failed request.
-// The OAuth error code comes first: the token endpoint answers a table that the
-// service principal may not use with HTTP 401 and invalid_authorization_details,
-// and a wrong secret with HTTP 401 and invalid_client.
 func (e *TokenError) exitCode() int {
+	return e.classify().code
+}
+
+// classify reads the failed request in one place: the exit code and the
+// message parts come from the same case. The OAuth error code comes before the
+// HTTP status: the token endpoint answers a table that the service principal
+// may not use with HTTP 401 and invalid_authorization_details, and a wrong
+// secret with HTTP 401 and invalid_client.
+func (e *TokenError) classify() tokenFailure {
 	switch e.oauth.Code {
 	case oauthInvalidClient, oauthInvalidGrant:
-		return ExitCredentialsRejected
+		return e.credentialsRejected("")
 	case oauthInvalidAuthorizationDetails, oauthAccessDenied:
-		return ExitNotAuthorized
+		return e.notAuthorized("")
 	}
+	// A 401 or 403 without a known OAuth error can also come from a proxy or an
+	// IP access list; the response says which.
+	statusNote := "A proxy or an IP access list can also send this. " + debugResponseNote
+	if e.Err != nil {
+		// The body could not be read, so the debug log has only the error.
+		statusNote = debugErrorNote
+	}
+	network := "check the host in " + e.Source + " and your network connection"
 	switch {
 	case e.StatusCode == http.StatusUnauthorized:
-		return ExitCredentialsRejected
+		return e.credentialsRejected(statusNote)
 	case e.StatusCode == http.StatusForbidden:
-		return ExitNotAuthorized
-	case isPermanentNetError(e.Err):
+		return e.notAuthorized(statusNote)
+	case isHostNotFound(e.Err):
 		// The host in the profile is wrong: the same request fails again.
-		return ExitConfig
-	case e.Err != nil, e.StatusCode == http.StatusTooManyRequests, e.StatusCode >= http.StatusInternalServerError:
-		return ExitUnavailable
+		return tokenFailure{code: ExitConfig, summary: "the workspace host " + e.Host + " was not found", fix: network, note: debugErrorNote}
+	case isTLSVerificationError(e.Err):
+		return tokenFailure{
+			code:    ExitConfig,
+			summary: "the TLS certificate of the workspace host " + e.Host + " is not valid",
+			fix:     network,
+			note:    "A proxy that inspects TLS, or a CA certificate that this computer doesn't trust, can also cause this. " + debugErrorNote,
+		}
+	case e.Err != nil:
+		summary := "the Zerobus token request to the workspace host " + e.Host + " failed"
+		if netErr, ok := errors.AsType[net.Error](e.Err); ok && netErr.Timeout() {
+			summary = "the Zerobus token request to the workspace host " + e.Host + " timed out"
+		}
+		return tokenFailure{code: ExitUnavailable, summary: summary, fix: network, note: debugErrorNote}
+	case e.StatusCode == http.StatusTooManyRequests:
+		return tokenFailure{code: ExitUnavailable, summary: "the workspace token endpoint is throttling requests (HTTP 429)", fix: "wait a few minutes"}
+	case e.StatusCode >= http.StatusInternalServerError:
+		return tokenFailure{code: ExitUnavailable, summary: fmt.Sprintf("the workspace token endpoint failed (HTTP %d)", e.StatusCode), fix: "wait a few minutes"}
+	case e.StatusCode == http.StatusOK:
+		return tokenFailure{code: 1, summary: "the workspace token endpoint returned no access token", fix: "check the host in " + e.Source}
 	}
-	return 1
+	summary := fmt.Sprintf("the workspace token endpoint refused the Zerobus token request (HTTP %d", e.StatusCode)
+	if e.oauth.Code != "" {
+		// A short OAuth error code names the cause; the description is in the debug log.
+		summary += ", OAuth error " + truncate(e.oauth.Code, 64)
+	}
+	return tokenFailure{code: 1, summary: summary + ")", fix: "check the host and the service principal in " + e.Source, note: debugResponseNote}
+}
+
+func (e *TokenError) credentialsRejected(note string) tokenFailure {
+	return tokenFailure{
+		code:    ExitCredentialsRejected,
+		summary: "the workspace rejected the client ID or secret in " + e.Source,
+		fix:     "fix client_id and client_secret, or create a new secret if it expired",
+		note:    note,
+	}
+}
+
+func (e *TokenError) notAuthorized(note string) tokenFailure {
+	return tokenFailure{
+		code:    ExitNotAuthorized,
+		summary: fmt.Sprintf("the service principal in %s may not write to %s, or the table doesn't exist", e.Source, e.Table),
+		fix:     "check the table name, or " + tableGrantsHint,
+		note:    note,
+	}
 }
 
 // capitalize upper-cases the first letter of a message part that starts a sentence.
