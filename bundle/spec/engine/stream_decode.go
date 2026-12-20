@@ -95,9 +95,12 @@ func (d *sdec) node(v int32) yaml.Node {
 	return n
 }
 
-// tree is the value at v as a node tree, aliases followed: for the few values a rule rewrites as nodes.
+// tree is the value at v as a node tree: for the few values a rule rewrites as nodes.
 func (d *sdec) tree(v int32) *yaml.Node {
-	v = d.at(v)
+	if e := &d.ev[v]; e.Kind == streammerge.KindAlias {
+		// an alias stays one, with its own position, as the library gives it
+		return &yaml.Node{Kind: yaml.AliasNode, Line: int(e.Line), Column: int(e.Col), Alias: d.tree(e.End)}
+	}
 	n := d.node(v)
 	if e := &d.ev[v]; e.Kind == streammerge.KindMapStart || e.Kind == streammerge.KindSeqStart {
 		for c := v + 1; c < e.End; c = d.after(c) {
