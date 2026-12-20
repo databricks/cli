@@ -1,0 +1,107 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+)
+
+// inputsFile is the file a test bundle declares its inputs in, next to the bundle.
+const inputsFile = "inputs.json"
+
+// bundleInputs are the inputs of a test bundle besides its files: what the command line and the
+// environment give a run. Both sides of the comparison get the same ones.
+type bundleInputs struct {
+	// Target is --target. When it is given the bundle is one pair, run with this flag ("" is a run
+	// without the flag: the environment or the default target decides).
+	Target *string `json:"target"`
+	// Env is the environment of the run. "$DIR" in a value is the folder of the test bundle.
+	Env map[string]string `json:"env"`
+	// Vars are the --var k=v flags.
+	Vars []string `json:"vars"`
+	// Flags are other flags by name: cluster-id, compute-id.
+	Flags map[string]string `json:"flags"`
+	// Command is the CLI command (validate when not given).
+	Command string `json:"command"`
+	// Overrides is the content of .databricks/bundle/<target>/variable-overrides.json by target (a JSON
+	// string is the text of the file as it is). The harness writes the files into the copy of the
+	// bundle: that folder is git-ignored in the repository.
+	Overrides map[string]json.RawMessage `json:"overrides"`
+	// Root is the folder of the bundle root file, relative to the test bundle ("." when not given).
+	Root string `json:"root"`
+	// StartDir is the working directory of the run, relative to the test bundle: the bundle root is
+	// discovered from it. Not given: the run starts in Root.
+	StartDir string `json:"start_dir"`
+}
+
+// readInputs reads the inputs file of a test bundle; a bundle without one has no inputs.
+func readInputs(dir string) (*bundleInputs, error) {
+	data, err := os.ReadFile(filepath.Join(dir, inputsFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var in bundleInputs
+	dec := json.NewDecoder(strings.NewReader(string(data)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Join(dir, inputsFile), err)
+	}
+	return &in, nil
+}
+
+// discovers reports whether the run finds its bundle root itself (from the working directory or the
+// environment), as a command does, instead of being given the folder.
+func (in *bundleInputs) discovers() bool {
+	if in == nil {
+		return false
+	}
+	_, env := in.Env["DATABRICKS_BUNDLE_ROOT"]
+	_, old := in.Env["BUNDLE_ROOT"]
+	return in.StartDir != "" || env || old
+}
+
+// env is the environment of the run with "$DIR" replaced by dir, the copy of the test bundle.
+func (in *bundleInputs) env(dir string) map[string]string {
+	if in == nil || len(in.Env) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(in.Env))
+	for k, v := range in.Env {
+		out[k] = strings.ReplaceAll(v, "$DIR", dir)
+	}
+	return out
+}
+
+// writeOverrides writes the variable overrides files into the copy of the bundle at root.
+func (in *bundleInputs) writeOverrides(root string) error {
+	if in == nil {
+		return nil
+	}
+	for target, content := range in.Overrides {
+		dir := filepath.Join(root, ".databricks", "bundle", target)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		// A JSON string is the text of the file itself: a file that is not JSON is written that way.
+		var text string
+		if json.Unmarshal(content, &text) == nil {
+			content = []byte(text)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "variable-overrides.json"), content, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cwdMu guards the working directory of the process: a run that discovers its bundle root changes
+// it for the old pipeline (bundle.MustLoad reads os.Getwd), so it runs alone.
+var cwdMu sync.RWMutex

@@ -1,0 +1,8 @@
+{
+  "overrides": {
+    "complex_gets_string": {"c": "text"},
+    "string_gets_complex": {"s": {"a": 1}},
+    "not_an_object": ["a"],
+    "not_json": "{\"s\": tru}"
+  }
+}

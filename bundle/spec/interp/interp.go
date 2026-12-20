@@ -69,7 +69,10 @@ type rule struct {
 type Interp struct {
 	inputs engine.Inputs
 	// typed is false when the files are not read against the schema (see newInterp).
-	typed  bool
+	typed bool
+	// cwd is the working directory of the run, and dir the folder of the bundle: the spec's bundle_root,
+	// found from cwd and the environment (L1).
+	cwd    string
 	dir    string
 	stage  engine.Stage
 	lets   map[string]dspec.Def
@@ -102,6 +105,10 @@ type Interp struct {
 	// whose guard held, any other rule whose expression gave the value of its field. A rule that never
 	// fires over a corpus is not exercised by it.
 	Fired map[int]int
+	// Marks counts, by Δ marker, how often a rule that writes a value, or a kernel statement, that carries
+	// the marker applied (X7 Δ52: a reference that stays as written). The marker of a check is on its
+	// diagnostics; a written value has none, so a comparison reads the marker here.
+	Marks map[string]int
 	// Unsupported counts the rules and fields that a builtin or effect the interpreter does not model
 	// stopped, by reason. They are left out of the output, not reported as differences.
 	Unsupported map[string]int
@@ -116,12 +123,16 @@ type Interp struct {
 	fileResources map[string][]*Value
 	// rootIncludes is the number of include entries the root file wrote.
 	rootIncludes int
+	// loadFailed is set when a file could not be read (L2): the tree is not a bundle and no rule runs.
+	loadFailed bool
 	// skippedLines are the executable rules the stage does not run, by reason (for the report).
 	skipped map[string]int
 }
 
-// New parses the spec source, loads the bundle at dir and returns the interpreter for stage. The
-// rules that the stage runs are the ones of its phases; the others are not compiled for it.
+// New parses the spec source, loads the bundle of a run in the working directory dir and returns the
+// interpreter for stage. The bundle folder is the spec's bundle_root: dir when it holds a root file,
+// else the folder the environment names or the nearest one above dir that has one (L1). The rules that
+// the stage runs are the ones of its phases; the others are not compiled for it.
 func New(specSrc, dir string, stage engine.Stage, in engine.Inputs) (*Interp, error) {
 	return newInterp(specSrc, dir, stage, in, true)
 }
@@ -134,7 +145,9 @@ func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed 
 	it := &Interp{
 		inputs:        in,
 		typed:         typed,
+		cwd:           rt.SlashPath(dir),
 		dir:           rt.SlashPath(dir),
+		Marks:         map[string]int{},
 		stage:         stage,
 		lets:          map[string]dspec.Def{},
 		funcs:         map[string]dspec.Def{},
@@ -162,9 +175,12 @@ func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed 
 		}
 	}
 	it.compileRules(f, specSrc, known)
-	if err := it.loadTree(); err != nil {
-		return nil, err
+	if d, ok := it.lets["bundle_root"]; ok {
+		if root, ok := it.evalDef(&ctx{in: it}, d).Text(); ok {
+			it.dir = root
+		}
 	}
+	it.loadTree()
 	if stage == engine.StageInit {
 		it.setCurrentUser()
 	}
@@ -877,6 +893,9 @@ func (in *Interp) runValue(r *rule, p path, dot *Value, input bool) *Value {
 		return Bool(true)
 	}
 	in.Fired[r.Line]++
+	if r.Marker != "" {
+		in.Marks[r.Marker]++
+	}
 	return in.ctxFor(r, p, dot, input).eval(r.body)
 }
 
@@ -1117,6 +1136,9 @@ func (in *Interp) message(c *ctx, r *rule) string {
 // scalars), and the diagnostics. Fields whose value is a failure of a builtin the interpreter does
 // not model are left out and counted in Unsupported.
 func (in *Interp) Output() (any, []Diag) {
+	if in.loadFailed {
+		return map[string]any{}, in.Diags
+	}
 	out := NewMap()
 	for _, k := range in.topKeys() {
 		v := in.final(path{{Key: k}})

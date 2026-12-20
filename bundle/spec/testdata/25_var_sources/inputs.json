@@ -1,0 +1,5 @@
+{
+  "vars": ["from_flag=flag", "flag_over_env=flag=2"],
+  "env": {"BUNDLE_VAR_from_env": "env", "BUNDLE_VAR_flag_over_env": "env"},
+  "overrides": {"default": {"from_file": "file", "from_env": "file", "complex_file": {"b": "2"}, "unknown": 1}}
+}

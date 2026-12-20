@@ -71,7 +71,14 @@ root_file : Str
   check     !is_filled(legacy_root_env)                                                           W  BUNDLE_ROOT is deprecated; use DATABRICKS_BUNDLE_ROOT   Δ43
   check     len(root_found) < 2                                                                  E  L1 several bundle root files
   check     is_set(.)                                                                            E  L1 no bundle root file
-L2  parse YAML. Duplicate key → W, last wins. Normalize against schema (formal: `**` input below):
+L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is one error class:
+      E "failed to load <file>: <text>", where the text is the parser's own (not normative): a file that is not YAML,
+      a key that is not a scalar, a merge key whose value is not a map or a list of maps, a scalar its tag does not
+      fit, an anchor that names itself (Go libs/dyn/yamlloader/loader.go, config/root.go:130-139).
+      A second merge key in one mapping → E "duplicate YAML merge key ('<<') is not allowed; to merge multiple maps,
+      use a sequence: '<<: [*anchor1, *anchor2]'", at the key. An error of the loader ends the load: no rule runs.
+      Duplicate key → W "duplicate key "k" (first defined at line L, column C); the last value is used", at the later
+      key; last wins (yamlloader/duplicates.go). Normalize against schema (formal: `**` input below):
       wrong kind → W + dropped;  unknown key → W + dropped;  a ref string fits any type
       (not yet formal: needs a stated schema(p) contract for unknown paths, and a W for dropped values)
 # L2 normalization against the schema, scalars only (formal part; wrong-kind and unknown-key drops stay in L2)
@@ -106,10 +113,12 @@ targets.*.variables.* : any
   input     is_set(.) ? (is_scalar(.) || is_list(.) ? {default: .} : (full_var_def(.) ? . : {default: .})) : .   Δ4
   check     !is_set(.@userconfig) || is_scalar(.@userconfig) || is_list(.@userconfig) || full_var_def(.@userconfig) || variables[key].type == "complex"   W  other map of a non-complex variable is used as its default (Go root.go)   Δ4
 # L8: the selected target (bundle.target) only, as Go validateVariableOverrides; keys are the root variable names
-# set_variables.go readVariablesFromFile: an absent file is fine; otherwise the file must be a JSON object
+# set_variables.go:111-138 readVariablesFromFile: an absent file is fine; otherwise the file must be JSON (the text
+# of a failure is the JSON loader's, with the place in the file) and a JSON object
 variables : map
   check     keys(tgt_vars).filter(v, !(v in keys(.)))                                            E  failed to perform target override for target={bundle.target}: variable {each} is not defined but is assigned a value
-  check     !is_set(overrides_text) || is_map(overrides_file)                                    E  not a JSON object   Δ11
+  check     !is_set(overrides_text) || !failed(overrides_file)                                   E  failed to parse variables file {overrides_path}: {reason(overrides_file)}
+  check     !is_set(overrides_text) || failed(overrides_file) || is_map(overrides_file)          E  failed to parse variables file {overrides_path}: invalid format
   check     !is_map(overrides_file) || keys(overrides_file).all(k, is_set(.[k]))                W  key not in variables; ignored (Go set_variables.go)   Δ11
 # L8: a target default drops the base lookup, a target lookup drops the base default; lookup wins if both
 variables.*.default : any
@@ -265,8 +274,9 @@ let app_ref_fields = {job: "id", sql_warehouse: "id", serving_endpoint: "name", 
 let app_ref_re    = "\$\{resources\.(\w+)\.([^.]+)\.\w+\}"
 # variable-overrides.json of the selected target (set_variables.go readVariablesFromFile); absent when the file is missing
 # A file whose text is JSON null is not absent for Go: readVariablesFromFile rejects any top-level value that is not an object.
-let overrides_text = stat(bundle_root + "/.databricks/bundle/" + bundle.target + "/variable-overrides.json") == "absent" ? absent : read(bundle_root + "/.databricks/bundle/" + bundle.target + "/variable-overrides.json")
-let overrides_file = is_set(overrides_text) ? from_json(overrides_text) : absent
+let overrides_path = bundle_root + "/.databricks/bundle/" + bundle.target + "/variable-overrides.json"
+let overrides_text = stat(overrides_path) == "absent" ? absent : read(overrides_path)
+let overrides_file = is_set(overrides_text) ? from_json(overrides_text, overrides_path) : absent
 let sync.abs     = sync.paths@resolved.map(p, abs(dir(file_of(p)) + "/" + p))
 # the nearest ancestor-or-self of the bundle root that contains every sync path: Go takes, per path, the innermost
 # folder that holds it (sync_infer_root.go computeRoot), and the shallowest of those (the bundle root when all are inside)
@@ -370,6 +380,9 @@ workspace.sync_mode : enum(in-place, overwrite, immutable)
 # A path written as "" is no value: Go compares the typed field with "" (default_workspace_root.go:28,
 # default_workspace_paths.go:29-50), so the xform gives it the default too (first_filled).
 # messages: Go validate/validate_volume_path.go:28-45, resourcemutator/validate_target_mode.go:57-79, 163-170
+# Development paths (validate_target_mode.go:62-71, 103-133 findNonUserPath, after the references are resolved): the
+# first of root_path, file_path, resource_path, artifact_path, state_path that does not name the user is reported, and
+# only that one, so each check holds while an earlier path fails. An artifact path under /Volumes has its own text.
 workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
   xform     starts_with(root_raw, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", first_filled(., "~/.bundle/" + bundle.name + "/" + bundle.target)) : ws_path(root_raw, .)
@@ -378,7 +391,7 @@ workspace.root_path : Str
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
   check     !dev || is_filled(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
   check     !starts_with(., "/Volumes/")                                                E  workspace.root_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
-  check     !dev || mentions_user(.)                                                    E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
+  check     !dev || user_path(.)                                                        E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
   check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W  the bundle root path {.} is writable by all workspace users
   check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed
   check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
@@ -388,21 +401,22 @@ workspace.file_path : Str
   check     !(is_set(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode
   check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E  workspace.file_path cannot be configured when workspace.sync_mode is immutable
   check     !starts_with(., "/Volumes/")                                                E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
-  check     !dev || mentions_user(.) || starts_with(., snapshot)                        E  deferred: skip
+  check     !dev || user_path(.)                                                        when user_path(workspace.root_path)   E  file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
 workspace.artifact_path : Str
   default   sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")
   xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "artifacts")), first_filled(., sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")))
-  check     !dev || mentions_user(.) || starts_with(., snapshot)                        E  deferred: skip
+  check     !dev || user_path(.) || starts_with(., "/Volumes")                          when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
+  check     !dev || user_path(.) || !starts_with(., "/Volumes")                         when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'
 workspace.resource_path : Str
   default   path_join(root_base, "resources")
   xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "resources")), first_filled(., path_join(root_base, "resources")))
   check     !starts_with(., "/Volumes/")                                                E  workspace.resource_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
-  check     !dev || mentions_user(.)                                                    E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
+  check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path)   E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
 workspace.state_path : Str
   default   path_join(root_base, "state")
   xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "state")), first_filled(., path_join(root_base, "state")))
   check     !starts_with(., "/Volumes/")                                                E  workspace.state_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
-  check     !dev || mentions_user(.)                                                    E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
+  check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path) && user_path(workspace.artifact_path)   E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
 
 ### variables
 # set_variables.go assignVariable: a value that is already set is kept (:46-48: a file wrote it, or --var did); else
@@ -427,10 +441,13 @@ variables.*.sensitive : bool
   xform     true                    when ref_sites("variables." + key).exists(f, schema(f).sensitive == true)   (§10 E9)
   check     !(.@userconfig == false && . == true)                                                      W  set true because a sensitive field refers to it, over an explicit false (Go)   Δ49
   check     . != true || ref_sites("variables." + key).all(f, sensitive_site(f))        E  sensitive variable used in a non-sensitive field
-# --var k=v: the variable must be defined, and is given once
+# --var k=v (config/root.go:297-321 InitializeVariables; variable.go:77-80 Set): an assignment has "=", names a
+# defined variable that is not complex, and gives it its value once. Go stops at the first assignment that fails.
 variables : map
-  check     (flag("var") ?? []).all(kv, is_set(.[split(kv, "=")[0]]))          E
-  check     len(unique((flag("var") ?? []).map(kv, split(kv, "=")[0]))) == len(flag("var") ?? [])   E  a variable given twice (Set fails on the second)
+  check     (flag("var") ?? []).filter(kv, !contains(kv, "="))                                   E  unexpected flag value for variable assignment: {each}
+  check     (flag("var") ?? []).filter(kv, contains(kv, "=") && !is_set(.[var_name(kv)]))        E  variable {var_name(each)} has not been defined
+  check     (flag("var") ?? []).filter(kv, contains(kv, "=") && .[var_name(kv)].type == "complex")   E  setting variables of complex type via --var flag is not supported: {var_name(each)}
+  check     unique((flag("var") ?? []).map(kv, var_name(kv))).filter(n, len(var_flags(n)) > 1)   E  failed to assign {var_flags(each)[1]} to {each}: variable has already been assigned value: {var_flags(each)[0]}
 
 ### presets
 presets.name_prefix : Str
@@ -1024,6 +1041,8 @@ nearest_root(d)            = flatten([bundle_names.flat_map(n, ancestors(abs(d) 
 #   "x" is a child, so ancestors starts with folder d itself. Names are tried in bundle_names order; abs(d) when none.
 prefix(kind, p, n)         = kind == "raw" ? p + n : kind == "id" ? id_prefix(p) + n : (dir(n) == "." || dir(n) == "" ? "" : dir(n) + "/") + p + base(n)
 mentions_user(p)           = contains(p, me.userName) || contains(p, me.short_name)
+# validate_target_mode.go:103-112 isNonUserPath: an empty path and a snapshot path (unique per deployment) pass
+user_path(p)               = !is_filled(p) || starts_with(p, snapshot) || mentions_user(p)
 mentions_user_or_domain(p) = mentions_user(p) || (is_filled(me.domain_friendly_name) && contains(p, me.domain_friendly_name))
 # prepend_workspace_prefix.go:42-54: the text of a path gets the prefix when it starts with "/" and not with one of
 # the two prefixes; ws_path(raw, v) is the value v with the prefix its as-written text raw asks for
@@ -1125,8 +1144,11 @@ is_me(p)            = !is_filled(p.group_name) && (is_filled(p.service_principal
 # the overrides file gives variable k its value (set_variables.go:46-70): no value is set, and neither the environment
 # nor a lookup gives one
 overrides_used(k)   = is_set(overrides_file[k]) && !is_set(variables[k].value@userconfig) && !is_set(var_flag(k)) && !is_set(env("BUNDLE_VAR_" + k)) && !is_set(variables[k].lookup)
-# value of --var k=v (the flag is a repeated string list; the value is everything after the first "=")
-var_flag(k)         = to_map((flag("var") ?? []).map(kv, [split(kv, "=")[0], replace(kv, "^[^=]*=", "")]))[k]
+# --var k=v (the flag is a repeated string list): the name is the text before the first "=", the value everything
+# after it. var_flags(k) are the values given to k, in order; var_flag(k) is the first (a second one is an error)
+var_name(kv)        = split(kv, "=")[0]
+var_flags(k)        = (flag("var") ?? []).filter(kv, contains(kv, "=") && var_name(kv) == k).map(kv, replace(kv, "^[^=]*=", ""))
+var_flag(k)         = var_flags(k)[0]
 #   with --var a=1 --var b=x=y:   var_flag("a") = "1"    var_flag("b") = "x=y"    var_flag("c") = absent
 #   functions added while formalizing part 3
 # Each definition is an expression. The example lines are the tests (comment lines).

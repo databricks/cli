@@ -36,16 +36,17 @@ func plainDiags(ds engine.Diagnostics) diag.Diagnostics {
 	return out
 }
 
-// runInterp runs the reference interpreter to stage. It returns the tree as plain data, the fields it
-// left out by reason, and its diagnostics in the engine's form, so the diagnostic policies apply.
-func runInterp(specSrc, dir string, st engine.Stage, in engine.Inputs) (any, map[string]int, engine.Diagnostics, error) {
+// runInterp runs the reference interpreter to stage, in the working directory dir. It returns the tree
+// as plain data, the fields it left out by reason, the Δ markers of the kernel statements that applied,
+// and its diagnostics in the engine's form, so the diagnostic policies apply.
+func runInterp(specSrc, dir string, st engine.Stage, in engine.Inputs) (any, map[string]int, map[string]int, engine.Diagnostics, error) {
 	it, err := interp.New(specSrc, dir, st, in)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	tree, ds := it.Output()
 	firings.add(it.RuleLines(), it.Fired)
-	return tree, it.Unsupported, fromInterp(ds), nil
+	return tree, it.Unsupported, it.Marks, fromInterp(ds), nil
 }
 
 // firings sums, over the pairs of a run, how often each rule of the spec fired in the interpreter. A

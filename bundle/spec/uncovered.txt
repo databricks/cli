@@ -110,6 +110,9 @@ variables.*#default#1
 workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_workspace_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}#check#1
 variables#check#4
 variables#check#5
+variables#check#6
+variables#check#7
+variables#check#8
 resources.sql_warehouses.*.tags#default#1
 alerts.*#fill#1
 alerts.*.*#check#1

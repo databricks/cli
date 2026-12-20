@@ -161,8 +161,15 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		}
 		return out
 	case "flag":
-		if s, _ := strArg(arg(0)); s == "target" && in.inputs.Target != "" {
-			return Str(in.inputs.Target)
+		switch s, _ := strArg(arg(0)); {
+		case s == "target":
+			return nonEmptyStr(in.inputs.Target)
+		case s == "var" && len(in.inputs.Vars) > 0:
+			return StrList(in.inputs.Vars)
+		default:
+			if v, ok := in.inputs.Flags[s]; ok {
+				return Str(v)
+			}
 		}
 		return Abs
 	case "env":
@@ -195,14 +202,12 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		if !ok {
 			return Fail("from_json needs a string")
 		}
-		var x any
-		if err := json.Unmarshal([]byte(s), &x); err != nil {
-			return Fail("not JSON: " + err.Error())
+		// The second argument is the file the text was read from: a failure then has the loader's text.
+		v, err := parseJSON(s, strOf(arg(1)))
+		if err != nil {
+			return Fail(err.Error())
 		}
-		if x == nil {
-			return Abs
-		}
-		return fromGo(x)
+		return v
 	case "parse":
 		s, _ := strArg(arg(0))
 		switch strOf(arg(1)) {
@@ -244,11 +249,11 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		s, _ := strArg(arg(0))
 		return Bool(pathpkg.IsAbs(s))
 	case "abs":
-		// A relative path is relative to the bundle folder: the spec's working directory. The result is
-		// a slash path, as every path of an expression is (rt.SlashPath).
+		// A relative path is relative to the working directory of the run. The result is a slash path,
+		// as every path of an expression is (rt.SlashPath).
 		p := strOf(arg(0))
 		if !filepath.IsAbs(p) {
-			p = filepath.Join(in.dir, p)
+			p = filepath.Join(in.cwd, p)
 		}
 		return Str(rt.SlashPath(filepath.Clean(p)))
 	case "exists":

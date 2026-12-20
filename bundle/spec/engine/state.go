@@ -19,6 +19,8 @@ type Inputs struct {
 	Command string
 	// Vars are the --var k=v flags.
 	Vars []string
+	// Flags are the other flags a rule reads, by name, when given: cluster-id, compute-id.
+	Flags map[string]string
 	// Env is the process environment the engine reads (DATABRICKS_*, BUNDLE_VAR_*).
 	Env map[string]string
 	// Host is the effect host: the workspace host the SDK resolves for this run (the file's
