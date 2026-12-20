@@ -236,6 +236,24 @@ func Ancestors(p Opt[string]) Opt[[]string] {
 	return Some(out)
 }
 
+// Sort is sort(xs): the strings in ascending order, a new list.
+func Sort(xs Opt[[]string]) Opt[[]string] {
+	if !xs.Ok {
+		return Opt[[]string]{}
+	}
+	out := slices.Clone(xs.V)
+	slices.Sort(out)
+	return Some(out)
+}
+
+// Join is join(xs, sep).
+func Join(xs Opt[[]string], sep Opt[string]) Opt[string] {
+	if !xs.Ok || !sep.Ok {
+		return Opt[string]{}
+	}
+	return Some(strings.Join(xs.V, sep.V))
+}
+
 // Split is split(s, sep).
 func Split(s, sep Opt[string]) Opt[[]string] {
 	if !s.Ok || !sep.Ok {

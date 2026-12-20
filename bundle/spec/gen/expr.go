@@ -21,6 +21,10 @@ type scope struct {
 	vars      map[string]val // macro variables
 	keyArgs   []string       // key slots in scope, passed to helpers
 	fieldName string         // the last name of the node's pattern (tgt[key] of a merge)
+	elemPath  string         // Go expression of the diagnostic path of an element node ("" otherwise)
+	// elem is the element of an element node ("x[*]"), passed to the macros of its rules as e0 and
+	// e0Meta: a macro is a method, so it cannot see the loop of its node.
+	elem *val
 }
 
 // eval compiles an expression to a val. Path values stay paths; scalars become Go expressions.
@@ -653,7 +657,7 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		}
 		// The engine answers absent for a flag it does not model (only target and var are inputs).
 		return val{opt: fmt.Sprintf("s.flag(%s)", goLiteral(lit.Text[1:len(lit.Text)-1])), ty: "string"}, nil
-	case "under", "starts_with", "ends_with", "contains", "rel", "trim", "split", "stat", "read", "lit":
+	case "under", "starts_with", "ends_with", "contains", "rel", "trim", "split", "join", "stat", "glob", "read", "lit":
 		return c.stringBuiltin(x.Name, args)
 	case "abs", "dir", "base", "lower", "is_abs", "strip_marks", "slash", "ancestors":
 		return c.stringBuiltin(x.Name, args)
@@ -714,8 +718,16 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 			ty = t
 		}
 		return val{opt: e, ty: ty}, nil
-	case "unique", "sort":
-		return val{}, fmt.Errorf("%s is not in the slice", x.Name)
+	case "sort":
+		if err := need(1); err != nil {
+			return val{}, err
+		}
+		if args[0].ty != "[]string" {
+			return val{}, errors.New("sort of a value that is not a list of strings")
+		}
+		return val{opt: "rt.Sort(" + opt(0) + ")", ty: "[]string"}, nil
+	case "unique":
+		return val{}, errors.New("unique is not in the slice")
 	}
 	return val{}, fmt.Errorf("builtin %s is not in the slice", x.Name)
 }
@@ -767,9 +779,17 @@ func (c *compiler) stringBuiltin(name string, args []val) (val, error) {
 		return val{opt: fmt.Sprintf("rt.Trim(%s, %s)", s[0], s[1]), ty: "string"}, nil
 	case "split":
 		return val{opt: fmt.Sprintf("rt.Split(%s, %s)", s[0], s[1]), ty: "[]string"}, nil
+	case "join":
+		if args[0].ty != "[]string" {
+			return val{}, errors.New("join of a value that is not a list of strings")
+		}
+		return val{opt: fmt.Sprintf("rt.Join(%s, %s)", s[0], s[1]), ty: "string"}, nil
 	case "stat":
 		// an effect: the engine reads the file system (state.stat)
 		return val{opt: fmt.Sprintf("s.stat(%s)", s[0]), ty: "string"}, nil
+	case "glob":
+		// an effect: the files that match a pattern (state.glob)
+		return val{opt: fmt.Sprintf("s.glob(%s)", s[0]), ty: "[]string"}, nil
 	case "read":
 		return val{opt: fmt.Sprintf("rt.ReadFile(%s)", s[0]), ty: "string"}, nil
 	}
@@ -853,8 +873,15 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 	for _, k := range sc.keyArgs {
 		params = append(params, k+" rt.Opt[string]")
 	}
+	if sc.elem != nil {
+		params = append(params, "e0 rt.Opt[string]", "e0Meta FieldMeta")
+	}
 	params = append(params, "xs rt.Opt[[]string]")
-	args := []string{strings.Join(sc.keyArgs, ", "), srcOpt}
+	var outer []string
+	if sc.elem != nil {
+		outer = []string{"e0", "e0Meta"}
+	}
+	args := []string{strings.Join(append(append([]string(nil), sc.keyArgs...), outer...), ", "), srcOpt}
 	if metaOpt != "" {
 		params = append(params, "ms []FieldMeta")
 		args = append(args, metaOpt)
@@ -879,6 +906,14 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 			return val{}, errors.New("filter over paths is not in the slice")
 		}
 		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tif rt.Truthy(%s) {\n\t\t\tout = append(out, kv)\n\t\t}\n\t}\n\treturn rt.Some(out)\n}\n\n", name, sig, header, cond))
+		return val{opt: call, ty: "[]string"}, nil
+	case "flat_map":
+		// flat_map over strings: the body is a list of strings; the lists are joined in order. An
+		// absent body makes the whole result absent, as map does.
+		if elem.ty != "string" || body.ty != "[]string" {
+			return val{}, errors.New("flat_map is only compiled over lists of strings to lists of strings")
+		}
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tv := %s\n\t\tif !v.Ok {\n\t\t\treturn rt.Opt[[]string]{}\n\t\t}\n\t\tout = append(out, v.V...)\n\t}\n\treturn rt.Some(out)\n}\n\n", name, sig, header, cond))
 		return val{opt: call, ty: "[]string"}, nil
 	case "map":
 		// map over strings: the body is a string; an absent element makes the whole list absent

@@ -83,6 +83,9 @@ func (c *compiler) compileNode(n *nodeRules) (out string, err error) {
 			err = fmt.Errorf("%v", r)
 		}
 	}()
+	if strings.HasSuffix(n.pattern, "[*]") {
+		return c.compileElemNode(n)
+	}
 	path, keys, err := c.nodePath(n.pattern)
 	if err != nil {
 		return "", err
@@ -524,6 +527,9 @@ func (c *compiler) objectMapDefault(sc *scope, ml *dspec.MapLit) (string, error)
 
 // pathParts are the path arguments of a diagnostic: the node's dotted path, with key values.
 func (c *compiler) pathParts(sc *scope) string {
+	if sc.elemPath != "" {
+		return sc.elemPath
+	}
 	var parts []string
 	for _, s := range sc.this.path.segs {
 		if s.isKey {

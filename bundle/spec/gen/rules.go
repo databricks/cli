@@ -17,6 +17,8 @@ import (
 // workspace.current_user at init; the rules derive its short names from the effect.
 var sliceNodes = []string{
 	"targets",
+	"include",
+	"include[*]",
 	"bundle.target",
 	"bundle.environment",
 	"bundle.mode",
@@ -315,6 +317,8 @@ var skipTexts = []struct{ text, reason string }{
 	{"origin(.) in [flag, env]", "origin(.): the provenance of a variable value (flag, env, file) is not modeled"},
 	{"origin(.) != overrides", "origin(.): the provenance of a variable value is not modeled"},
 	{"is_set(environments@userconfig)", "both environments and targets set: checked by runAliases, with the alias fold of environments"},
+	{"glob_in(bundle_root, .) == match_entry", "Δ41 W: list equality of the two match lists is not compiled; a literal name with glob characters is not reported"},
+	{"file_resources(f)", "R: the resources an included file defines (file_resources) need the files decoded per kind; not compiled"},
 }
 
 // skipReason is the reason a rule's text is not compiled, or "" when it is.
@@ -552,7 +556,8 @@ func writeRuleCalls(sb *strings.Builder, c *compiler, nodes []*nodeRules, stopOn
 	}
 	for _, n := range nodes {
 		call := "s." + fnName(n)
-		keys := strings.Count(n.pattern, "*")
+		// an element node ("x[*]") runs once per element of its list, not per key
+		keys := strings.Count(strings.ReplaceAll(n.pattern, "[*]", ""), "*")
 		if keys == 0 {
 			fmt.Fprintf(sb, "\t%s()\n", call)
 			stop("\t")
@@ -602,6 +607,10 @@ func aliasStep(spec *dspec.File, s *Schema) (string, error) {
 
 // keysCallFor is the call that lists the keys a wildcard node loops over: the keys of its map.
 func keysCallFor(n *nodeRules, c *compiler) string {
+	if strings.HasSuffix(n.pattern, "[*]") {
+		// an element node has no key slot: it runs once per element of its list
+		return ""
+	}
 	path, _, err := c.nodePath(n.pattern)
 	if err != nil {
 		panic(err)
@@ -620,7 +629,7 @@ func keysCallFor(n *nodeRules, c *compiler) string {
 
 // ident makes a Go identifier from a node pattern.
 func ident(p string) string {
-	r := strings.NewReplacer(".", "_", "*", "x")
+	r := strings.NewReplacer("[*]", "_each", ".", "_", "*", "x")
 	return r.Replace(p)
 }
 

@@ -63,6 +63,19 @@ func (s *state) stat(p rt.Opt[string]) rt.Opt[string] {
 	return rt.Some("file")
 }
 
+// glob is glob(p): the files that match the pattern p, in the order filepath.Glob gives them (the
+// caller sorts them, as glob_in does). A malformed pattern is absent.
+func (s *state) glob(p rt.Opt[string]) rt.Opt[[]string] {
+	if !p.Ok {
+		return rt.Opt[[]string]{}
+	}
+	matches, err := filepath.Glob(p.V)
+	if err != nil {
+		return rt.Opt[[]string]{}
+	}
+	return rt.Some(matches)
+}
+
 // fileOf is file_of: the file a value was written in. A value with no location (a default, or a value
 // the engine set) is taken as written in the root file: the spec's defaults are relative to the
 // bundle root (sync.paths ["."]). The root file is the first file the load decodes.

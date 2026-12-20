@@ -98,7 +98,7 @@ func benchNew(b *testing.B, dir string, full bool) {
 		if full {
 			Load(b.Context(), dir, Inputs{Target: "dev", User: testUser})
 		} else {
-			_, _, _, err := loadFiles(dir)
+			_, _, _, _, err := loadFiles(dir)
 			require.NoError(b, err)
 		}
 	}

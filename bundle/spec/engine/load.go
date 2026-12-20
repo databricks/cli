@@ -39,7 +39,7 @@ func Load(_ context.Context, bundleRoot string, in Inputs) (*config.Root, *Meta,
 
 // LoadAt is Load stopped at stage. At StageLoad the targets are still in the tree.
 func LoadAt(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Diagnostics) {
-	acc, meta, loadDiags, err := loadFiles(bundleRoot)
+	acc, meta, loadDiags, inc, err := loadFiles(bundleRoot)
 	var diags Diagnostics
 	for _, d := range loadDiags {
 		diags = append(diags, Diagnostic{Diagnostic: d})
@@ -49,6 +49,11 @@ func LoadAt(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Dia
 	}
 	s := &state{cfg: acc, meta: meta, root: meta.Root, in: in, dir: bundleRoot}
 	s.runLoadRules()
+	// The include list is replaced by the files it named only when its checks passed: the checks read
+	// the entries as written, and the old loader keeps them when it fails.
+	if !s.failed() {
+		acc.Include = inc.expanded(acc.Include)
+	}
 	if stage != StageLoad && !s.failed() {
 		s.runSelectRules()
 	}
@@ -66,19 +71,38 @@ func LoadAt(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Dia
 	return acc, meta, diags
 }
 
+// includeList is the include list of the root file once its files are loaded: the files it named,
+// relative to the root, and the number of entries the root wrote (the ones before the entries that
+// the included files add).
+type includeList struct {
+	files []string
+	root  int
+}
+
+// expanded is the include list the tree keeps: the loaded files, then the entries the included
+// files added. It is nil when there are none, as the loader leaves it.
+func (l includeList) expanded(merged []string) []string {
+	out := append(l.files, merged[l.root:]...)
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // loadFiles reads the root file and its includes, and merges them in order into one tree, with
-// the targets still in it. It is the load of the spec's L1 to L5; the rules do the rest.
-func loadFiles(bundleRoot string) (*config.Root, *Meta, diag.Diagnostics, error) {
+// the targets still in it and the include list as written. It is the load of the spec's L1 to L5;
+// the rules do the rest.
+func loadFiles(bundleRoot string) (*config.Root, *Meta, diag.Diagnostics, includeList, error) {
 	meta := &Meta{Files: []string{""}, Refs: []string{""}}
 	var diags diag.Diagnostics
 
 	rootPath, err := findRoot(bundleRoot)
 	if err != nil {
-		return nil, nil, diags, err
+		return nil, nil, diags, includeList{}, err
 	}
 	rootCfg, rootMeta, d, err := decodeFile(meta, rootPath)
 	if err != nil {
-		return nil, nil, diags, err
+		return nil, nil, diags, includeList{}, err
 	}
 	diags = append(diags, d.diags...)
 
@@ -101,27 +125,24 @@ func loadFiles(bundleRoot string) (*config.Root, *Meta, diag.Diagnostics, error)
 	wg.Wait()
 	for i, f := range files {
 		if errs[i] != nil {
-			return nil, nil, diags, errs[i]
+			return nil, nil, diags, includeList{}, errs[i]
 		}
 		cfg, m, d := decodeDoc(meta, f, docs[i])
 		diags = append(diags, d.diags...)
 		mergeRoot(acc, accMeta, cfg, m)
 	}
-	// The include list becomes the expanded files, relative to the root, followed by the include
-	// entries the included files added (as the loader does, see process_root_includes.go).
-	var expanded []string
+	// The files become the include list, relative to the root (as the loader does, see
+	// process_root_includes.go).
+	var inc includeList
+	inc.root = len(rootCfg.Include)
 	for _, f := range files {
 		rel, err := filepath.Rel(bundleRoot, f)
 		if err != nil {
-			return nil, nil, diags, err
+			return nil, nil, diags, includeList{}, err
 		}
-		expanded = append(expanded, rel)
+		inc.files = append(inc.files, rel)
 	}
-	acc.Include = append(expanded, acc.Include[len(rootCfg.Include):]...)
-	if len(acc.Include) == 0 {
-		acc.Include = nil
-	}
-	return acc, meta, diags, nil
+	return acc, meta, diags, inc, nil
 }
 
 // findRoot is the one bundle root file in bundleRoot. None or several is an error (spec L1).

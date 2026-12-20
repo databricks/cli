@@ -60,8 +60,9 @@ K11 YAML and Python resources get the same rules
 ## 3  INPUT   (inherently sequential: file order decides merge order)
 #   One list in clause order. A numbered clause is prose that remains; cards are executable rules.
 # L1: root file discovery. bundle_root is a literal folder: glob characters in it are escaped by glob_in, not refused.
+# L1 root_file is the let below (the file the root was found in, Δ40: bundle_root is a literal folder);
+# the field's checks stay as they are.
 root_file : Str
-  managed   len(root_found) > 0 ? bundle_root + "/" + root_found[0] : absent                  Δ40
   check     !is_filled(legacy_root_env)                                                           W  BUNDLE_ROOT is deprecated; use DATABRICKS_BUNDLE_ROOT   Δ43
   check     len(root_found) < 2                                                                  E  L1 several bundle root files
   check     is_set(.)                                                                            E  L1 no bundle root file
@@ -81,11 +82,11 @@ L4  include: root file only; entries of included files are not expanded (formal 
       sorted per entry, entries in order, each file once (include_files, §7).
       `*.<type>.yml` file → R when it holds a resource of another type or more than one key (formal below)
 include[*]
-  check     file_of(.) != root_file || !is_abs(.)                                                E  L4 include must be relative
-  check     file_of(.) != root_file || is_glob(.) || len(match_entry(bundle_root, .)) > 0         E  L4 matches no file
-  check     file_of(.) != root_file || match_entry(bundle_root, .).all(f, ends_with(lower(f), ".yml") || ends_with(lower(f), ".yaml") || ends_with(lower(f), ".json"))   E  L4 not YAML or JSON   Δ46
+  check     file_of(.) != root_file || !is_abs(.)                                                E {.}: includes must be relative paths
+  check     file_of(.) != root_file || is_glob(.) || len(match_entry(bundle_root, .)) > 0         E {.} defined in 'include' section does not match any files
+  check     file_of(.) != root_file || match_entry(bundle_root, .).all(f, ends_with(lower(f), ".yml") || ends_with(lower(f), ".yaml") || ends_with(lower(f), ".json"))   E Files in the 'include' configuration section must be YAML or JSON files.   Δ46
   check     file_of(.) != root_file || !(is_glob(.) && stat(bundle_root + "/" + .) == "file") || glob_in(bundle_root, .) == match_entry(bundle_root, .)   W  a file with this exact name is loaded; Go reads the name as a pattern   Δ41
-  check     file_of(.) == root_file                                                              W  L4 include in an included file is ignored
+  check     file_of(.) == root_file                                                              W  Include section is defined outside root file
 # L4 R (Go validateSingleResourceDefined, process_include.go): a file named *.<type>.yml|yaml holds only
 # resources of that type, with one key in all (targets included). A file with no resource is fine.
 include : list
@@ -191,7 +192,8 @@ let var_def_shapes  = [["default"], ["lookup"], ["default", "description"], ["de
 let root_candidates = ["databricks.yml", "databricks.yaml", "bundle.yml", "bundle.yaml"]
 let root_found      = root_candidates.filter(f, stat(bundle_root + "/" + f) != "absent")
 let root_include    = include.filter(e, file_of(e) == root_file)
-let include_files   = unique(flatten(root_include.map(e, match_entry(bundle_root, e)))).filter(f, !root_candidates.exists(c, bundle_root + "/" + c == f))
+let root_file       = len(root_found) > 0 ? bundle_root + "/" + root_found[0] : absent
+let include_files   = unique(root_include.flat_map(e, match_entry(bundle_root, e))).filter(f, !root_candidates.exists(c, bundle_root + "/" + c == f))
 let git_ok          = is_set(bundle_root)
 let ref_policy      = {bundle: "resolve", workspace: "resolve", variables: "resolve", var: "resolve", resources: "defer"}
 let ref_init        = ["^resources[.]volumes[.][^.]+[.]volume_path$"]
@@ -282,8 +284,8 @@ bundle.name : Str
 bundle.target : Str
   managed   target_name   when target_name in keys(targets)
   check     is_set(target_name)                                                         E  please specify target
-  check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets marked default
-  check     !is_set(target_name) || target_name in keys(targets)                        E  no such target; lists targets
+  check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets are marked as default ({join(sort(default_targets), ", ")})
+  check     !is_set(target_name) || target_name in keys(targets)                        E  {target_name}: no such target. Available targets: {join(sort(keys(targets)), ", ")}
 bundle.environment : Str
   managed   bundle.target
 bundle.mode : enum(development, production)
