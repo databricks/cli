@@ -114,7 +114,6 @@ func main() {
 	verbose := flag.Bool("v", false, "print every difference of every pair that differs")
 	flag.BoolVar(&dumpSides, "dump", false, "write the config and the diagnostics of both sides of every pair to the -out folder (use with -filter)")
 	flag.BoolVar(&encoderMode, "encoder", false, "compare the JSON \"bundle validate -o json\" prints, not json.Marshal of the typed trees (old: the typed tree converted through its dynamic value; side typed: the generated encoder; side interp: the interpreter's tree converted the way the old side's is)")
-	flag.BoolVar(&engine.StreamLoad, "stream", false, "the engine decodes the files from event streams (the load design experiment)")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
 	if err := run(*root, *stage, *out, *jobs, *filter, *side, *bundles, *verbose); err != nil {

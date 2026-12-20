@@ -2,6 +2,7 @@ package engine
 
 import (
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
@@ -9,14 +10,12 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// The stream load decodes a file from its event stream (bundle/spec/yamlevent) instead of a node
-// tree: the generated sdecode functions (gen_sdecode.go) walk the flat array of events by index, so a
-// file costs its events and the values it decodes, and no node. An alias is the index of the value it
-// names, so it is read in place. The scalar rules are the node decoder's own: a scalar event is handed
-// to them as a node on the stack.
+// A file is decoded from its event stream (bundle/spec/yamlevent), not from a node tree: the
+// generated sdecode functions (gen_sdecode.go) walk the flat array of events by index, so a file costs
+// its events and the values it decodes, and no node. An alias is the index of the value it names, so
+// it is read in place. The scalar rules (decode.go) read a scalar event as a node on the stack.
 
-// sdec decodes one stream. It is a decoder, so the path, the diagnostics and the meta are shared with
-// the node decoder it falls back to.
+// sdec decodes one stream. The path, the diagnostics, the meta and the scalar rules are the decoder's.
 type sdec struct {
 	decoder
 	ev  []yamlevent.Event
@@ -90,26 +89,6 @@ func (d *sdec) node(v int32) yaml.Node {
 		n.Kind, n.Tag, n.Value = yaml.ScalarNode, streamTags[e.Tag], string(d.raw(v))
 	}
 	return n
-}
-
-// tree is the value at v as a node tree: for the few values a rule rewrites as nodes.
-func (d *sdec) tree(v int32) *yaml.Node {
-	if e := &d.ev[v]; e.Kind == yamlevent.KindAlias {
-		// an alias stays one, with its own position, as the library gives it
-		return &yaml.Node{Kind: yaml.AliasNode, Line: int(e.Line), Column: int(e.Col), Alias: d.tree(e.End)}
-	}
-	n := d.node(v)
-	if e := &d.ev[v]; e.Kind == yamlevent.KindMapStart || e.Kind == yamlevent.KindSeqStart {
-		for c := v + 1; c < e.End; c = d.after(c) {
-			if d.ev[c].Kind == yamlevent.KindKey {
-				k := d.node(c)
-				n.Content = append(n.Content, &k)
-				continue
-			}
-			n.Content = append(n.Content, d.tree(c))
-		}
-	}
-	return &n
 }
 
 func (d *sdec) sstr(v int32, fm *FieldMeta) (string, bool) {
@@ -216,33 +195,118 @@ func (d *sdec) sanyValue(v int32) any {
 	return d.anyValue(&n)
 }
 
-// streamFile is a file read for the stream load: its stream, or its node tree when the tokenizer does
-// not take the file (the node decoder then reads it, and reports what is wrong with it).
-type streamFile struct {
-	s   *yamlevent.Stream
-	doc *yaml.Node
-	err error
+// shorthand applies the input rule of a target variable to the entry at v and returns the value to
+// decode: v itself, or a one-entry mapping around it that is added to the events.
+func (d *sdec) shorthand(v int32) int32 {
+	n := shorthandTargetVariable(evNode{d: d, v: v})
+	if n.wrap == "" {
+		return n.v
+	}
+	return d.wrapped(n.wrap, n.v)
 }
 
-func readStream(path string) streamFile {
+// wrapped appends the mapping {key: value at v} to the events and returns its index. The mapping and
+// its key take the position of v, and the value is an alias of v, so it is read in place.
+func (d *sdec) wrapped(key string, v int32) int32 {
+	line, col := d.ev[v].Line, d.ev[v].Col
+	m := int32(len(d.ev))
+	off := uint32(len(d.buf))
+	d.buf = append(d.buf, key...)
+	d.ev = append(d.ev,
+		yamlevent.Event{Kind: yamlevent.KindMapStart, Line: line, Col: col, End: m + 3},
+		yamlevent.Event{Kind: yamlevent.KindKey, Line: line, Col: col, Off: off, Len: uint32(len(key)), End: m + 1},
+		yamlevent.Event{Kind: yamlevent.KindAlias, Line: line, Col: col, End: d.at(v)},
+		yamlevent.Event{Kind: yamlevent.KindMapEnd, Line: line, Col: col, End: m + 3},
+	)
+	return m
+}
+
+// evNode is a value of an input rule that runs on the events of a file before the value is decoded
+// (the generated shorthandTargetVariable): the value at event v, the one-entry mapping {wrap: value
+// at v} when wrap is set, or no value when v is negative.
+type evNode struct {
+	d    *sdec
+	v    int32
+	wrap string
+}
+
+// evAbsent is no value.
+var evAbsent = evNode{v: -1}
+
+// The ev* helpers evaluate an input rule. An alias is neither a scalar, a list nor a map here: the
+// rule reads the value as it is written.
+
+func evIf(c bool, t, f evNode) evNode {
+	if c {
+		return t
+	}
+	return f
+}
+
+// evMapOf is the one-entry mapping {k: v}.
+func evMapOf(k string, v evNode) evNode {
+	v.wrap = k
+	return v
+}
+
+// evIsSet is a value that is present and not null (a null is absent).
+func evIsSet(n evNode) bool {
+	return n.v >= 0 && (n.wrap != "" || !n.d.sisNull(n.v))
+}
+
+func (n evNode) kind() yamlevent.Kind {
+	if n.wrap != "" {
+		return yamlevent.KindMapStart
+	}
+	return n.d.ev[n.v].Kind
+}
+
+func evIsScalar(n evNode) bool {
+	return evIsSet(n) && n.kind() == yamlevent.KindScalar
+}
+
+func evIsList(n evNode) bool {
+	return evIsSet(n) && n.kind() == yamlevent.KindSeqStart
+}
+
+func evIsMap(n evNode) bool {
+	return evIsSet(n) && n.kind() == yamlevent.KindMapStart
+}
+
+// evKeysAmong is whether a mapping's keys, sorted, are one of the shapes.
+func evKeysAmong(n evNode, shapes [][]string) bool {
+	keys := []string{n.wrap}
+	if n.wrap == "" {
+		keys = keys[:0]
+		d := n.d
+		for k, end := n.v+1, d.ev[n.v].End; k < end; k = d.after(k + 1) {
+			keys = append(keys, string(d.raw(k)))
+		}
+	}
+	slices.Sort(keys)
+	for _, shape := range shapes {
+		if slices.Equal(keys, shape) {
+			return true
+		}
+	}
+	return false
+}
+
+// readStream reads a file as an event stream. A file the lexer of yamlevent does not read is read by
+// the YAML library there, so the error of a file that is not YAML is the library's.
+func readStream(path string) (*yamlevent.Stream, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return streamFile{err: err}
+		return nil, err
 	}
-	if s, _, err := yamlevent.Tokenize(path, data); err == nil {
-		return streamFile{s: s}
-	}
-	doc, err := parseFile(path)
-	return streamFile{doc: doc, err: err}
+	return yamlevent.Read(path, data)
 }
 
-// decodeStream is decodeDoc for a file read by readStream.
-func decodeStream(meta *Meta, path string, f streamFile) (*config.Root, *RootMeta, *decoder) {
-	if f.s == nil {
-		return decodeDoc(meta, path, f.doc)
-	}
+// decodeStream decodes the stream of a file into a new tree. The file gets the next index in the
+// meta's file table, so the caller decodes files in order to keep the indices in the load order.
+func decodeStream(meta *Meta, path string, s *yamlevent.Stream) (*config.Root, *RootMeta, *decoder) {
 	meta.Files = append(meta.Files, path)
-	d := &sdec{meta: meta, file: int32(len(meta.Files) - 1), ev: f.s.Events, buf: f.s.Buf}
+	d := &sdec{decoder: decoder{meta: meta, file: int32(len(meta.Files) - 1)}, ev: s.Events, buf: s.Buf}
 	cfg := &config.Root{}
 	m := &RootMeta{}
 	if len(d.ev) == 0 || d.ev[0].Kind != yamlevent.KindMapStart {
@@ -250,17 +314,4 @@ func decodeStream(meta *Meta, path string, f streamFile) (*config.Root, *RootMet
 	}
 	d.sdecodeRoot(0, cfg, m)
 	return cfg, m, &d.decoder
-}
-
-// StreamLoad makes the load read the files as event streams and decode them with the stream
-// decoder; without it the files are parsed to nodes. It is an experiment switch.
-var StreamLoad bool
-
-// readFile reads a file the way the switch says.
-func readFile(path string) streamFile {
-	if StreamLoad {
-		return readStream(path)
-	}
-	doc, err := parseFile(path)
-	return streamFile{doc: doc, err: err}
 }

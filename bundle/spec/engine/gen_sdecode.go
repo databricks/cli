@@ -7258,16 +7258,16 @@ func (d *sdec) sdecodeTarget(n int32, dst *config.Target, m *TargetMeta) {
 				for kk, end := mv+1, d.ev[mv].End; kk < end; kk = d.after(kk + 1) {
 					vv := kk + 1
 					key := string(d.raw(kk))
-					vn := shorthandTargetVariable(d.tree(vv))
-					if isNull(vn) {
+					vv = d.shorthand(vv)
+					if d.sisNull(vv) {
 						out[key] = nil
 						continue
 					}
 					d.pushKey(key)
-					if ev, ok := d.object(vn, &scratch); ok {
+					if ev, ok := d.sobject(vv, &scratch); ok {
 						em := &TargetVariableMeta{}
 						ep := new(variable.TargetVariable)
-						d.decodeTargetVariable(ev, ep, em)
+						d.sdecodeTargetVariable(ev, ep, em)
 						out[key] = ep
 						outm[key] = em
 					}
@@ -34158,3 +34158,9 @@ func sdecodeValueSliceservingTelemetryFeature(d *sdec, n int32, m *FieldMeta) ([
 	}
 	return out, true
 }
+
+func shorthandTargetVariable(n evNode) evNode {
+	return evIf(evIsSet(n), evIf((evIsScalar(n) || evIsList(n)), evMapOf("default", n), evIf((evIsMap(n) && evKeysAmong(n, varDefShapes)), n, evMapOf("default", n))), n)
+}
+
+var varDefShapes = [][]string{{"default"}, {"lookup"}, {"default", "description"}, {"default", "type"}, {"default", "description", "type"}, {"description", "lookup"}}

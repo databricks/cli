@@ -54,11 +54,11 @@ func (c *compiler) refWalkers() string {
 		fmt.Fprintf(&sb, "func (s *state) refsOf%s(o *%s, m *%sMeta) {\n", id, u.GoType, id)
 		if pending {
 			fmt.Fprintf(&sb, "\tif m != nil {\n\t\tfor i := range m.F {\n\t\t\tif m.F[i].Ref == 0 || m.F[i].Pres != Set || refPending%s[i] == \"\" {\n\t\t\t\tcontinue\n\t\t\t}\n", id)
-			fmt.Fprintf(&sb, "\t\t\tif d, n := s.refPending(&m.F[i], refPending%s[i]); n != nil {\n", id)
+			fmt.Fprintf(&sb, "\t\t\tif d := s.refPending(&m.F[i], refPending%s[i]); d != nil {\n", id)
 			// The decoder of the unit sets the one field of the mapping. It also writes the unit's own
 			// meta, which is kept, and it warns about a key that is written twice, so the field's meta
 			// is cleared first.
-			fmt.Fprintf(&sb, "\t\t\t\ts.refUpd = append(s.refUpd, func() {\n\t\t\t\t\tself := m.Self\n\t\t\t\t\tm.F[i] = FieldMeta{}\n\t\t\t\t\td.decode%s(n, o, m)\n\t\t\t\t\tm.Self = self\n\t\t\t\t\ts.refDecoded(d)\n\t\t\t\t})\n", id)
+			fmt.Fprintf(&sb, "\t\t\t\ts.refUpd = append(s.refUpd, func() {\n\t\t\t\t\tself := m.Self\n\t\t\t\t\tm.F[i] = FieldMeta{}\n\t\t\t\t\td.sdecode%s(0, o, m)\n\t\t\t\t\tm.Self = self\n\t\t\t\t\ts.refDecoded(d)\n\t\t\t\t})\n", id)
 			sb.WriteString("\t\t\t}\n\t\t}\n\t}\n")
 		}
 		for _, f := range u.Fields {

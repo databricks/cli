@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/spec/rt"
+	"github.com/databricks/cli/bundle/spec/yamlevent"
 	"github.com/databricks/cli/libs/diag"
-	"go.yaml.in/yaml/v4"
 )
 
 // The engine's side of the reference kernel (spec §5). The grammar is in the rt package and the
@@ -543,76 +543,102 @@ func (s *state) refAny(v any, name string) (any, bool) {
 }
 
 // refPending resolves the pending reference of a field that is not a string: a number, a bool, an
-// object, a list or a map written as one reference. It returns the value as the one-entry mapping
-// {name: value} for the field's generated decoder, and the decoder to run it with, or nil when
-// the reference does not resolve now. The decoder applies the same coercions and warnings as for a
-// value of a file (X8), at the location of the reference, as Go does.
-func (s *state) refPending(fm *FieldMeta, name string) (*decoder, *yaml.Node) {
+// object, a list or a map written as one reference. It returns the decoder of the value as the
+// one-entry mapping {name: value}, which is event 0 of its stream, for the field's generated
+// decoder, or nil when the reference does not resolve now. The decoder applies the same coercions
+// and warnings as for a value of a file (X8), at the location of the reference, as Go does.
+func (s *state) refPending(fm *FieldMeta, name string) *sdec {
 	text := s.meta.Refs[fm.Ref]
 	s.refPush(name)
 	defer s.refPop()
 	v, st := s.refString(text, s.refSeen[:1])
 	if st == refFail {
 		s.reportRef("")
-		return nil, nil
+		return nil
 	}
 	if t, ok := v.(string); ok && t == text {
-		return nil, nil
+		return nil
 	}
-	line, col := int(fm.Pos.Line), int(fm.Pos.Col)
-	key := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: name, Line: line, Column: col}
-	n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Line: line, Column: col, Content: []*yaml.Node{key, anyNode(v, line, col)}}
 	// the decoder pushes the field's key itself
-	return &decoder{meta: s.meta, file: fm.Pos.File, path: slices.Clone(s.refPath[:len(s.refPath)-1])}, n
+	d := &sdec{decoder: decoder{meta: s.meta, file: fm.Pos.File, path: slices.Clone(s.refPath[:len(s.refPath)-1])}}
+	e := yamlevent.Event{Line: fm.Pos.Line, Col: fm.Pos.Col}
+	d.open(e, yamlevent.KindMapStart)
+	d.scalar(e, yamlevent.KindKey, yamlevent.TagStr, name)
+	d.anyEvents(v, e)
+	d.closeAt(0, e, yamlevent.KindMapEnd)
+	return d
 }
 
 // refDecoded takes the warnings of a decoder that applied a pending reference.
-func (s *state) refDecoded(d *decoder) {
+func (s *state) refDecoded(d *sdec) {
 	for _, w := range d.diags {
 		s.diags = append(s.diags, Diagnostic{Diagnostic: w, Rule: Rule{Line: refRuleNormalize}})
 	}
 }
 
-// anyNode is a free-form value as a YAML node at a position, for the generated decoders.
-func anyNode(v any, line, col int) *yaml.Node {
-	n := &yaml.Node{Kind: yaml.ScalarNode, Line: line, Column: col}
+// open, closeAt and scalar append an event at the position of at: a container start, the end of the
+// container that starts at index open, and a scalar or key with its text.
+func (d *sdec) open(at yamlevent.Event, k yamlevent.Kind) int32 {
+	at.Kind = k
+	d.ev = append(d.ev, at)
+	return int32(len(d.ev) - 1)
+}
+
+func (d *sdec) closeAt(open int32, at yamlevent.Event, k yamlevent.Kind) {
+	at.Kind, at.End = k, int32(len(d.ev))
+	d.ev = append(d.ev, at)
+	d.ev[open].End = at.End
+}
+
+func (d *sdec) scalar(at yamlevent.Event, k yamlevent.Kind, tag yamlevent.Tag, text string) {
+	at.Kind, at.Tag, at.End = k, tag, int32(len(d.ev))
+	at.Off, at.Len = uint32(len(d.buf)), uint32(len(text))
+	d.buf = append(d.buf, text...)
+	d.ev = append(d.ev, at)
+}
+
+// anyEvents appends a free-form value as events at a position, for the generated decoders.
+func (d *sdec) anyEvents(v any, at yamlevent.Event) {
 	switch x := v.(type) {
 	case nil:
-		n.Tag = "!!null"
+		d.scalar(at, yamlevent.KindScalar, yamlevent.TagNull, "")
 	case string:
-		n.Tag, n.Value = "!!str", x
+		d.scalar(at, yamlevent.KindScalar, yamlevent.TagStr, x)
 	case bool:
-		n.Tag, n.Value = "!!bool", strconv.FormatBool(x)
+		d.scalar(at, yamlevent.KindScalar, yamlevent.TagBool, strconv.FormatBool(x))
 	case int64:
-		n.Tag, n.Value = "!!int", strconv.FormatInt(x, 10)
+		d.scalar(at, yamlevent.KindScalar, yamlevent.TagInt, strconv.FormatInt(x, 10))
 	case int:
-		n.Tag, n.Value = "!!int", strconv.Itoa(x)
+		d.scalar(at, yamlevent.KindScalar, yamlevent.TagInt, strconv.Itoa(x))
 	case float64:
-		n.Tag, n.Value = "!!float", strconv.FormatFloat(x, 'g', -1, 64)
+		d.scalar(at, yamlevent.KindScalar, yamlevent.TagFloat, strconv.FormatFloat(x, 'g', -1, 64))
 	case json.Number:
-		n.Tag, n.Value = "!!float", x.String()
+		tag := yamlevent.TagFloat
 		if _, err := x.Int64(); err == nil {
-			n.Tag = "!!int"
+			tag = yamlevent.TagInt
 		}
+		d.scalar(at, yamlevent.KindScalar, tag, x.String())
 	case map[string]any:
-		n.Kind, n.Tag = yaml.MappingNode, "!!map"
+		m := d.open(at, yamlevent.KindMapStart)
 		keys := make([]string, 0, len(x))
 		for k := range x {
 			keys = append(keys, k)
 		}
 		slices.Sort(keys)
 		for _, k := range keys {
-			n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k, Line: line, Column: col}, anyNode(x[k], line, col))
+			d.scalar(at, yamlevent.KindKey, yamlevent.TagStr, k)
+			d.anyEvents(x[k], at)
 		}
+		d.closeAt(m, at, yamlevent.KindMapEnd)
 	case []any:
-		n.Kind, n.Tag = yaml.SequenceNode, "!!seq"
+		l := d.open(at, yamlevent.KindSeqStart)
 		for _, e := range x {
-			n.Content = append(n.Content, anyNode(e, line, col))
+			d.anyEvents(e, at)
 		}
+		d.closeAt(l, at, yamlevent.KindSeqEnd)
 	default:
-		n.Tag, n.Value = "!!str", fmt.Sprint(x)
+		d.scalar(at, yamlevent.KindScalar, yamlevent.TagStr, fmt.Sprint(x))
 	}
-	return n
 }
 
 // resolveText resolves the references of a string a rule reads or has just written, so the rule

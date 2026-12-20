@@ -3,7 +3,6 @@ package engine
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -404,53 +403,4 @@ func (d *decoder) anyField(n *yaml.Node, fm *FieldMeta) (any, bool) {
 	}
 	fm.Pos, fm.Pres = d.pos(n), Set
 	return d.anyValue(n), true
-}
-
-// The y* helpers evaluate the input rules that run on a YAML node before it is decoded (the generated
-// shorthandTargetVariable). A node made here takes the position of the node it stands for.
-
-// yIf is a ternary over nodes.
-func yIf(c bool, t, f *yaml.Node) *yaml.Node {
-	if c {
-		return t
-	}
-	return f
-}
-
-// yMapOf is the one-entry mapping {k: v}, at the position of v.
-func yMapOf(k string, v *yaml.Node) *yaml.Node {
-	key := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k, Line: v.Line, Column: v.Column}
-	return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Line: v.Line, Column: v.Column, Content: []*yaml.Node{key, v}}
-}
-
-// yIsSet is a node that is present and not null (a null is absent).
-func yIsSet(n *yaml.Node) bool {
-	return n != nil && !isNull(n)
-}
-
-func yIsScalar(n *yaml.Node) bool {
-	return yIsSet(n) && n.Kind == yaml.ScalarNode
-}
-
-func yIsList(n *yaml.Node) bool {
-	return yIsSet(n) && n.Kind == yaml.SequenceNode
-}
-
-func yIsMap(n *yaml.Node) bool {
-	return yIsSet(n) && n.Kind == yaml.MappingNode
-}
-
-// yKeysAmong is whether a mapping's keys, sorted, are one of the shapes.
-func yKeysAmong(n *yaml.Node, shapes [][]string) bool {
-	var keys []string
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		keys = append(keys, n.Content[i].Value)
-	}
-	slices.Sort(keys)
-	for _, shape := range shapes {
-		if slices.Equal(keys, shape) {
-			return true
-		}
-	}
-	return false
 }

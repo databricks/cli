@@ -11,8 +11,8 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/spec/yamlevent"
 	"github.com/databricks/cli/libs/diag"
-	"go.yaml.in/yaml/v4"
 )
 
 // rootFileNames are the bundle root file names, in the order the root is looked for (spec L1).
@@ -101,9 +101,9 @@ func (l *loaded) loadRoot(bundleRoot string) error {
 	if err != nil {
 		return err
 	}
-	f := readFile(rootPath)
-	if f.err != nil {
-		return f.err
+	f, err := readStream(rootPath)
+	if err != nil {
+		return err
 	}
 	rootCfg, rootMeta, d := decodeStream(l.meta, rootPath, f)
 	l.diags = append(l.diags, d.diags...)
@@ -115,20 +115,21 @@ func (l *loaded) loadRoot(bundleRoot string) error {
 
 // loadIncludes reads the files the root's include list names and merges them in order.
 func (l *loaded) loadIncludes(bundleRoot string) error {
-	// The included files parse concurrently, since they are independent until the merge. The merge
+	// The included files are read concurrently, since they are independent until the merge. The merge
 	// and the file indices follow the include order, so the result does not depend on scheduling.
 	files := includeFiles(bundleRoot, l.patterns)
-	read := make([]streamFile, len(files))
+	read := make([]*yamlevent.Stream, len(files))
+	errs := make([]error, len(files))
 	var wg sync.WaitGroup
 	for i, f := range files {
 		wg.Go(func() {
-			read[i] = readFile(f)
+			read[i], errs[i] = readStream(f)
 		})
 	}
 	wg.Wait()
 	for i, f := range files {
-		if read[i].err != nil {
-			return read[i].err
+		if errs[i] != nil {
+			return errs[i]
 		}
 		cfg, m, d := decodeStream(l.meta, f, read[i])
 		l.diags = append(l.diags, d.diags...)
@@ -162,55 +163,6 @@ func findRoot(bundleRoot string) (string, error) {
 		return found[0], nil
 	}
 	return "", fmt.Errorf("several bundle root files in %s", bundleRoot)
-}
-
-// parseFile reads and parses a YAML file. It touches no shared state, so files parse concurrently.
-func parseFile(path string) (*yaml.Node, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("failed to load %s: %w", path, err)
-	}
-	if err := checkAliases(&doc, map[*yaml.Node]bool{}); err != nil {
-		return nil, fmt.Errorf("failed to load %s: %w", path, err)
-	}
-	return &doc, nil
-}
-
-// decodeDoc decodes a parsed file into a new tree. The file gets the next index in the meta's file
-// table, so the caller decodes files in order to keep the indices in the load order.
-func decodeDoc(meta *Meta, path string, doc *yaml.Node) (*config.Root, *RootMeta, *decoder) {
-	meta.Files = append(meta.Files, path)
-	d := &decoder{meta: meta, file: int32(len(meta.Files) - 1)}
-	cfg := &config.Root{}
-	m := &RootMeta{}
-	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return cfg, m, d
-	}
-	d.decodeRoot(doc.Content[0], cfg, m)
-	return cfg, m, d
-}
-
-// checkAliases fails on an alias that refers to itself through the anchors it expands, which the
-// old loader reports too ("cyclic reference to anchor"). Expanding such an alias would never end.
-func checkAliases(n *yaml.Node, active map[*yaml.Node]bool) error {
-	if n.Kind == yaml.AliasNode && n.Alias != nil {
-		if active[n] {
-			return fmt.Errorf("cyclic reference to anchor %q", n.Value)
-		}
-		active[n] = true
-		defer delete(active, n)
-		return checkAliases(n.Alias, active)
-	}
-	for _, c := range n.Content {
-		if err := checkAliases(c, active); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // includeFiles are the files the include patterns name, sorted per pattern, each file once, in

@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// The stream decoder (gen_sdecode.go) is the decoder of emit_struct.go over an event stream: the
-// same cases, with an event index where the node decoder has a node. A change of one is a change of
-// the other.
+// The decoder (gen_sdecode.go) reads the event stream of a file (bundle/spec/yamlevent): one
+// sdecode<Unit> per struct type, with one case per decoded key; an unknown key warns. A value is an
+// event index, and the helpers of stream_decode.go read it.
 
 // loopMap opens the loop over the entries of the map at index m: k is the key and v the value.
 func loopMap(k, v, m string) string {
@@ -129,16 +129,8 @@ func (e *emitter) emitStreamObjectMap(w *strings.Builder, f *Field, acc, mf stri
 	w.WriteString("\t\t\t\tkey := string(d.raw(kk))\n")
 	typ := strings.TrimPrefix(f.Elem.GoType, "*")
 	if f.Elem.GoType == shorthandTypeName {
-		// The input rule of these elements rewrites the node, so the entry is read as a node tree by
-		// the node decoder.
-		w.WriteString("\t\t\t\tvn := shorthandTargetVariable(d.tree(vv))\n")
-		fmt.Fprintf(w, "\t\t\t\tif isNull(vn) {\n\t\t\t\t\tout[%s] = nil\n\t\t\t\t\tcontinue\n\t\t\t\t}\n", keyExpr(f, "key"))
-		w.WriteString("\t\t\t\td.pushKey(key)\n")
-		w.WriteString("\t\t\t\tif ev, ok := d.object(vn, &scratch); ok {\n")
-		fmt.Fprintf(w, "\t\t\t\t\tem := &%sMeta{}\n\t\t\t\t\tep := new(%s)\n\t\t\t\t\td.decode%s(ev, ep, em)\n\t\t\t\t\tout[%s] = ep\n", el, typ, el, keyExpr(f, "key"))
-		fmt.Fprintf(w, "\t\t\t\t\toutm[%s] = em\n\t\t\t\t}\n\t\t\t\td.pop()\n\t\t\t}\n", keyExpr(f, "key"))
-		fmt.Fprintf(w, "\t\t\t%s = out\n\t\t\tm.%sMeta = outm\n\t\t}\n", acc, f.Name)
-		return
+		// the input rule of these elements runs before the entry is decoded
+		w.WriteString("\t\t\t\tvv = d.shorthand(vv)\n")
 	}
 	if f.Elem.Ptr {
 		fmt.Fprintf(w, "\t\t\t\tif d.sisNull(vv) {\n\t\t\t\t\tout[%s] = nil\n\t\t\t\t\tcontinue\n\t\t\t\t}\n", keyExpr(f, "key"))

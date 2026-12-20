@@ -8,32 +8,89 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/spec/yamlevent"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/stretchr/testify/require"
 )
 
-// The benchmarks of the two readers of a file: the YAML library's node tree with the node decoder
-// (Typed) against the event stream with the stream decoder (Stream), on the bundles of bench_test.go
-// and on two more shapes.
+// The benchmarks of the load, by the shape of the bundle and by the stage it runs to: Load is the
+// files read, decoded and merged; Target adds the rules of the load and the selection of the target;
+// Full is the whole slice. Each reports the CPU time of the process per run (cpu-ms/op), which holds
+// on a machine that runs other work, where the wall time does not.
 
-// benchLoad runs a load to a stage with one of the readers. StageLoad is the load of the files only.
-func benchLoad(b *testing.B, dir string, stage Stage, stream bool) {
-	old := StreamLoad
-	StreamLoad = stream
-	defer func() { StreamLoad = old }()
+// loadShapes are the bundles of the benchmarks, by name.
+var loadShapes = []struct {
+	name string
+	dir  func(b *testing.B) string
+}{
+	{"Tiny", materializedTiny},
+	// 2,000 jobs of 10 tasks in 20 included files
+	{"Large", largeDir},
+	// the same with two references per job
+	{"LargeRefs", func(b *testing.B) string { return benchBundle(b, benchHost(b), true) }},
+	// the 2,000 jobs in one file
+	{"Single", singleFileBundle},
+	// 200 jobs and 5 targets that each override parts of every job
+	{"Targets", targetsBundle},
+	// 200 jobs of 2 tasks, every task 30 for_each_task levels deep
+	{"Deep", func(b *testing.B) string { return shapeBundle(b, 20, 10, 2, 30) }},
+	// 2,000 jobs of 2 tasks in 1,000 included files
+	{"Includes", func(b *testing.B) string { return shapeBundle(b, 1000, 2, 2, 0) }},
+}
+
+// benchStage runs every shape to a stage.
+func benchStage(b *testing.B, stage Stage, load bool) {
 	in := Inputs{Target: "dev", User: testUser}
-	b.ReportAllocs()
-	for b.Loop() {
-		if stage == StageLoad {
-			_, err := loadFiles(dir)
-			require.NoError(b, err)
-			continue
-		}
-		_, _, diags := LoadAt(b.Context(), dir, stage, in)
-		for _, d := range diags {
-			require.NotEqual(b, diag.Error, d.Severity, d.Summary)
-		}
+	for _, shape := range loadShapes {
+		b.Run(shape.name, func(b *testing.B) {
+			dir := shape.dir(b)
+			b.ReportAllocs()
+			cpu := processCPU()
+			for b.Loop() {
+				if load {
+					_, err := loadFiles(dir)
+					require.NoError(b, err)
+					continue
+				}
+				_, _, diags := LoadAt(b.Context(), dir, stage, in)
+				for _, d := range diags {
+					require.NotEqual(b, diag.Error, d.Severity, d.Summary)
+				}
+			}
+			b.ReportMetric(float64(processCPU()-cpu)/float64(b.N)/1e6, "cpu-ms/op")
+		})
 	}
+}
+
+func BenchmarkLoad(b *testing.B)   { benchStage(b, StageLoad, true) }
+func BenchmarkTarget(b *testing.B) { benchStage(b, StageTarget, false) }
+func BenchmarkFull(b *testing.B)   { benchStage(b, StageInit, false) }
+
+// shapeBundle is a bundle of files included files with jobs jobs each, every job with tasks tasks,
+// each task nested in depth for_each_task levels.
+func shapeBundle(b *testing.B, files, jobs, tasks, depth int) string {
+	dir := b.TempDir()
+	root := fmt.Sprintf("bundle:\n  name: big\nworkspace:\n  host: %s\ninclude:\n  - jobs_*.yml\ntargets:\n  dev:\n    mode: development\n", benchHost(b))
+	require.NoError(b, os.WriteFile(filepath.Join(dir, "databricks.yml"), []byte(root), 0o644))
+	for f := range files {
+		var sb strings.Builder
+		sb.WriteString("resources:\n  jobs:\n")
+		for j := range jobs {
+			fmt.Fprintf(&sb, "    job_%04d_%03d:\n      name: job %d %d\n      max_concurrent_runs: 1\n      tasks:\n", f, j, f, j)
+			for t := range tasks {
+				indent := "        "
+				fmt.Fprintf(&sb, "%s- task_key: t%d\n", indent, t)
+				indent += "  "
+				for d := range depth {
+					fmt.Fprintf(&sb, "%sfor_each_task:\n%s  inputs: \"[1]\"\n%s  task:\n%s    task_key: t%d_%d\n", indent, indent, indent, indent, t, d)
+					indent += "    "
+				}
+				fmt.Fprintf(&sb, "%sexisting_cluster_id: c%d\n", indent, t)
+			}
+		}
+		require.NoError(b, os.WriteFile(filepath.Join(dir, fmt.Sprintf("jobs_%04d.yml", f)), []byte(sb.String()), 0o644))
+	}
+	return dir
 }
 
 // singleFileBundle is the large bundle in one file: nothing to merge.
@@ -76,78 +133,6 @@ func targetsBundle(b *testing.B) string {
 	return dir
 }
 
-func BenchmarkLoadTinyTyped(b *testing.B) {
-	benchLoad(b, materializedTiny(b), StageLoad, false)
-}
-
-func BenchmarkLoadTinyStream(b *testing.B) {
-	benchLoad(b, materializedTiny(b), StageLoad, true)
-}
-
-func BenchmarkFullTinyTyped(b *testing.B) {
-	benchLoad(b, materializedTiny(b), StageInit, false)
-}
-
-func BenchmarkFullTinyStream(b *testing.B) {
-	benchLoad(b, materializedTiny(b), StageInit, true)
-}
-
-func BenchmarkLoadLargeTyped(b *testing.B) {
-	benchLoad(b, largeDir(b), StageLoad, false)
-}
-
-func BenchmarkLoadLargeStream(b *testing.B) {
-	benchLoad(b, largeDir(b), StageLoad, true)
-}
-
-func BenchmarkFullLargeTyped(b *testing.B) {
-	benchLoad(b, largeDir(b), StageInit, false)
-}
-
-func BenchmarkFullLargeStream(b *testing.B) {
-	benchLoad(b, largeDir(b), StageInit, true)
-}
-
-func BenchmarkFullLargeRefsTyped(b *testing.B) {
-	benchLoad(b, benchBundle(b, benchHost(b), true), StageInit, false)
-}
-
-func BenchmarkFullLargeRefsStream(b *testing.B) {
-	benchLoad(b, benchBundle(b, benchHost(b), true), StageInit, true)
-}
-
-func BenchmarkLoadSingleTyped(b *testing.B) {
-	benchLoad(b, singleFileBundle(b), StageLoad, false)
-}
-
-func BenchmarkLoadSingleStream(b *testing.B) {
-	benchLoad(b, singleFileBundle(b), StageLoad, true)
-}
-
-func BenchmarkFullSingleTyped(b *testing.B) {
-	benchLoad(b, singleFileBundle(b), StageInit, false)
-}
-
-func BenchmarkFullSingleStream(b *testing.B) {
-	benchLoad(b, singleFileBundle(b), StageInit, true)
-}
-
-func BenchmarkTargetTargetsTyped(b *testing.B) {
-	benchLoad(b, targetsBundle(b), StageTarget, false)
-}
-
-func BenchmarkTargetTargetsStream(b *testing.B) {
-	benchLoad(b, targetsBundle(b), StageTarget, true)
-}
-
-func BenchmarkFullTargetsTyped(b *testing.B) {
-	benchLoad(b, targetsBundle(b), StageInit, false)
-}
-
-func BenchmarkFullTargetsStream(b *testing.B) {
-	benchLoad(b, targetsBundle(b), StageInit, true)
-}
-
 // largeFiles are the 20 included files of the large bundle and a meta that names them.
 func largeFiles(b *testing.B) (*Meta, []string) {
 	dir := largeDir(b)
@@ -158,41 +143,35 @@ func largeFiles(b *testing.B) (*Meta, []string) {
 	return meta, meta.Files[2:]
 }
 
-// BenchmarkPassParse is the YAML library alone: the files read and parsed to nodes, one after another.
-func BenchmarkPassParse(b *testing.B) {
-	_, files := largeFiles(b)
-	b.ReportAllocs()
-	for b.Loop() {
-		for _, f := range files {
-			_, err := parseFile(f)
-			require.NoError(b, err)
-		}
-	}
-}
-
 // BenchmarkPassTokenize is the event stream of the 20 files, and BenchmarkPassDecodeStream the generated
 // stream decoder over them: together the per-file work of the stream load.
 func BenchmarkPassTokenize(b *testing.B) {
 	_, files := largeFiles(b)
 	b.ReportAllocs()
+	cpu := processCPU()
+	defer func() { b.ReportMetric(float64(processCPU()-cpu)/float64(b.N)/1e6, "cpu-ms/op") }()
 	for b.Loop() {
 		for _, f := range files {
-			require.NoError(b, readStream(f).err)
+			_, err := readStream(f)
+			require.NoError(b, err)
 		}
 	}
 }
 
 func BenchmarkPassDecodeStream(b *testing.B) {
 	meta, files := largeFiles(b)
-	var read []streamFile
+	var read []*yamlevent.Stream
 	for _, f := range files {
-		read = append(read, readStream(f))
-		require.NotNil(b, read[len(read)-1].s)
+		s, err := readStream(f)
+		require.NoError(b, err)
+		read = append(read, s)
 	}
 	b.ReportAllocs()
+	cpu := processCPU()
+	defer func() { b.ReportMetric(float64(processCPU()-cpu)/float64(b.N)/1e6, "cpu-ms/op") }()
 	for b.Loop() {
 		for i, f := range read {
-			d := &sdec{meta: meta, file: int32(i + 2), ev: f.s.Events, buf: f.s.Buf}
+			d := &sdec{decoder: decoder{meta: meta, file: int32(i + 2)}, ev: f.Events, buf: f.Buf}
 			d.sdecodeRoot(0, &config.Root{}, &RootMeta{})
 			if len(d.diags) > 0 {
 				b.Fatal(d.diags)
