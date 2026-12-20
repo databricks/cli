@@ -368,7 +368,16 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		c.defaultSet = true
 		set := c.setStmt(sc, v) + c.resolveStmt(sc)
 		c.defaultSet = false
-		return head + wrap(fmt.Sprintf("if !%s {\n%s}\n", c.presentExpr(sc), indent(set))), nil
+		cond := "!" + c.presentExpr(sc)
+		// An optional string that a rule left empty is not there for a default: Go's defaults test the
+		// key of the dynamic value, which an empty string of the typed struct does not make (the name
+		// of a job with no name and no prefix gets "Untitled"). An empty string a file wrote is there.
+		if p := sc.this.path; p.leaf != nil && p.leaf.Kind == KString && p.leaf.OmitEmpty && !p.user && !p.pre {
+			written := *p
+			written.user = true
+			cond = fmt.Sprintf("(!%[1]s.Ok || (%[1]s.V == \"\" && !%[2]s.Ok))", c.getterCall(p), c.getterCall(&written))
+		}
+		return head + wrap(fmt.Sprintf("if %s {\n%s}\n", cond, indent(set))), nil
 	case "drop":
 		return head + wrap(c.clearStmt(sc)), nil
 	case "check":
@@ -462,6 +471,10 @@ func splitRule(kind, text string) (body, guard string, sev byte, msg string, err
 		clean = append(clean, dspec.SplitTail(l))
 	}
 	joined := strings.TrimSpace(strings.Join(clean, " "))
+	// a rule without an expression (drop) starts with its guard
+	if rest, ok := strings.CutPrefix(joined, "when "); ok {
+		return "", strings.TrimSpace(rest), sev, msg, nil
+	}
 	if i := strings.Index(joined, " when "); i >= 0 {
 		guard = strings.TrimSpace(joined[i+len(" when "):])
 		joined = strings.TrimSpace(joined[:i])

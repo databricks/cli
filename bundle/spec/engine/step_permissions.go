@@ -343,11 +343,11 @@ func (s *state) checkEntries(typ, key string, l []permEntry, pos Pos) {
 		several = several || n > 1
 	}
 	if noLevel {
-		s.report(stepRules["resources.*.*.permissions#check#1"], diag.Warning,
+		s.report(stepRule("resources.*.*.permissions#check#1"), diag.Warning,
 			"entry without level or principal is dropped (Go fix_permissions.go)", pos, "resources", typ, key, "permissions")
 	}
 	if several {
-		s.report(stepRules["resources.*.*.permissions#check#2"], diag.Warning,
+		s.report(stepRule("resources.*.*.permissions#check#2"), diag.Warning,
 			"several principals: only the first of user, service principal, group is kept (Go readPrincipal)", pos, "resources", typ, key, "permissions")
 	}
 }
@@ -378,6 +378,43 @@ func (s *state) userName() string {
 		return ""
 	}
 	return s.in.User.UserName
+}
+
+// stepRule is the rule a step reports with, by its id. An id that the generator does not know is a
+// claim that was renamed in the spec and not in the step: it must not report as no rule.
+func stepRule(id string) Rule {
+	r, ok := stepRules[id]
+	if !ok {
+		panic("step reports with a rule it does not claim: " + id)
+	}
+	return r
+}
+
+// stepRunAsJobs gives the top-level run_as to the jobs that have none. It is a step of its own
+// because the check of workspace.root_path reads the run_as of the jobs, before the references of
+// the resources are resolved, while the checks of stepRunAs read resolved resources. It does not
+// wait for those checks: when one fails the load fails, and its config is not a result.
+//
+//spec:claims jobs.*.run_as#default#1
+//spec:reads run_as experimental bundle workspace.current_user variables
+//spec:writes resources.jobs.*.run_as
+func (s *state) stepRunAsJobs() {
+	runAs := s.cfg.RunAs
+	if !s.runAsWritten() || runAs == nil {
+		return
+	}
+	user, sp, group := s.text(runAs.UserName), s.text(runAs.ServicePrincipalName), s.text(runAs.GroupName)
+	n := 0
+	for _, name := range [...]string{user, sp, group} {
+		if name != "" {
+			n++
+		}
+	}
+	legacy := s.legacyRunAs() && (s.root.RunAsMeta == nil || s.root.RunAsMeta.F[fJobRunAs_GroupName].Pres == Absent)
+	if n != 1 && !legacy {
+		return
+	}
+	s.runAsForJobs(&jobs.JobRunAs{UserName: user, ServicePrincipalName: sp, GroupName: group}, s.cfg.Resources.Jobs, s.root.ResourcesMeta)
 }
 
 // reportDetail is report with the detail of the diagnostic.
@@ -431,9 +468,9 @@ func (s *state) stepSelectPermissions() {
 	}
 }
 
-// stepRunAs checks the top-level run_as and makes it the run_as of the jobs, pipelines and alerts
-// that have none (Go SetRunAs). With the legacy switch only the jobs get it: the pipelines get an
-// owner entry instead, which stepPermissions adds.
+// stepRunAs checks the top-level run_as and makes it the run_as of the pipelines and alerts that
+// have none (Go SetRunAs; the jobs get it in stepRunAsJobs). With the legacy switch the pipelines
+// get an owner entry instead, which stepPermissions adds.
 //
 //spec:claims run_as#check#1
 //spec:claims run_as#check#2
@@ -444,11 +481,10 @@ func (s *state) stepSelectPermissions() {
 //spec:claims run_as#check#7
 //spec:claims run_as#check#11
 //spec:claims experimental.use_legacy_run_as#check#1
-//spec:claims jobs.*.run_as#default#1
 //spec:claims pipelines.*.run_as#default#1
 //spec:claims alerts.*.run_as#default#1
 //spec:reads run_as experimental resources.dashboards.*.embed_credentials bundle workspace.current_user variables
-//spec:writes resources.jobs.*.run_as resources.pipelines.*.run_as resources.alerts.*.run_as
+//spec:writes resources.pipelines.*.run_as resources.alerts.*.run_as
 func (s *state) stepRunAs() {
 	if !s.runAsWritten() {
 		return
@@ -462,16 +498,15 @@ func (s *state) stepRunAs() {
 
 	if s.legacyRunAs() {
 		if m := s.root.RunAsMeta; m != nil && m.F[fJobRunAs_GroupName].Pres != Absent {
-			s.report(stepRules["run_as#check#8"], diag.Error,
+			s.report(stepRule("run_as#check#11"), diag.Error,
 				"run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity", pos, "run_as")
 			return
 		}
-		s.runAsForJobs(runAs, res.Jobs, rm)
 		var at Pos
 		if m := s.root.ExperimentalMeta; m != nil {
 			at = m.F[fExperimental_UseLegacyRunAs].Pos
 		}
-		s.report(stepRules["run_as#check#9"], diag.Warning,
+		s.report(stepRule("experimental.use_legacy_run_as#check#1"), diag.Warning,
 			"You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.",
 			at, "experimental", "use_legacy_run_as")
 		return
@@ -486,7 +521,7 @@ func (s *state) stepRunAs() {
 		}
 	}
 	if n != 1 {
-		s.report(stepRules["run_as#check#1"], diag.Error,
+		s.report(stepRule("run_as#check#1"), diag.Error,
 			"run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name", pos, "run_as")
 		return
 	}
@@ -494,7 +529,6 @@ func (s *state) stepRunAs() {
 		return
 	}
 
-	s.runAsForJobs(runAs, res.Jobs, rm)
 	if rm == nil {
 		return
 	}
@@ -565,7 +599,7 @@ func (s *state) runAsSupported(runAs *jobs.JobRunAs, pos Pos) bool {
 		identity = fmt.Sprintf("group %q", runAs.GroupName)
 		for _, a := range res.Alerts {
 			if a.RunAs == nil {
-				s.report(stepRules["run_as#check#4"], diag.Error,
+				s.report(stepRule("run_as#check#2"), diag.Error,
 					"alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert", pos, "run_as")
 				return false
 			}
@@ -573,22 +607,22 @@ func (s *state) runAsSupported(runAs *jobs.JobRunAs, pos Pos) bool {
 	}
 	n := len(s.diags)
 	unsupported := [...]struct {
-		typ   string
-		count int
+		typ, rule string
+		count     int
 	}{
-		{"model_serving_endpoints", len(res.ModelServingEndpoints)},
-		{"quality_monitors", len(res.QualityMonitors)},
-		{"data_quality_monitors", len(res.DataQualityMonitors)},
-		{"apps", len(res.Apps)},
+		{"model_serving_endpoints", "run_as#check#3", len(res.ModelServingEndpoints)},
+		{"quality_monitors", "run_as#check#4", len(res.QualityMonitors)},
+		{"data_quality_monitors", "run_as#check#5", len(res.DataQualityMonitors)},
+		{"apps", "run_as#check#6", len(res.Apps)},
 	}
 	for _, u := range unsupported {
 		if u.count > 0 {
-			s.report(stepRules["run_as#check#2"], diag.Error, s.runAsNotSupported(u.typ, identity), pos, "run_as")
+			s.report(stepRule(u.rule), diag.Error, s.runAsNotSupported(u.typ, identity), pos, "run_as")
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(res.Dashboards)) {
 		if res.Dashboards[k].EmbedCredentials {
-			s.report(stepRules["run_as#check#3"], diag.Error, s.runAsNotSupported("dashboards with embed_credentials set to true", identity), pos, "run_as")
+			s.report(stepRule("run_as#check#7"), diag.Error, s.runAsNotSupported("dashboards with embed_credentials set to true", identity), pos, "run_as")
 		}
 	}
 	return len(s.diags) == n
@@ -622,7 +656,7 @@ func (s *state) stepPermissions() {
 		e := permEntry{level: s.text(string(p.Level)), user: s.text(p.UserName), sp: s.text(p.ServicePrincipalName), group: s.text(p.GroupName), src: -1}
 		if bundleLevel(e.level) < 0 {
 			valid = false
-			s.report(stepRules["permissions[*].level#check#1"], diag.Error,
+			s.report(stepRule("permissions[*].level#check#1"), diag.Error,
 				"invalid permission level: "+e.level+", allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]", s.root.F[fRoot_Permissions].Pos, "permissions", i, "level")
 		}
 		c.bundle = append(c.bundle, e)
@@ -651,11 +685,11 @@ func (s *state) stepPermissions() {
 	pos := s.root.F[fRoot_Permissions].Pos
 	hasRun := slices.ContainsFunc(c.bundle, func(e permEntry) bool { return e.level == levelCanRun })
 	if hasRun && dropsRun {
-		s.report(stepRules["permissions#check#2"], diag.Warning,
+		s.report(stepRule("permissions#check#2"), diag.Warning,
 			"CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)", pos, "permissions")
 	}
 	if len(c.bundle) > 0 && len(res.ClusterPolicies) > 0 {
-		s.report(stepRules["permissions#check#3"], diag.Warning,
+		s.report(stepRule("permissions#check#3"), diag.Warning,
 			"top-level permissions do not reach cluster_policies (Go: ignored)", pos, "permissions")
 	}
 }
@@ -802,7 +836,7 @@ func (s *state) stepPermissionAdvice() {
 		if iamutil.IsServicePrincipalName(me) {
 			identityType = "service_principal_name"
 		}
-		s.report(stepRules["permissions#check#1"], diag.Recommendation,
+		s.report(stepRule("permissions#check#1"), diag.Recommendation,
 			fmt.Sprintf("permissions section should explicitly include the current deployment identity '%s' or one of its groups\n"+
 				"If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\n"+
 				"Consider using a adding a top-level permissions section such as the following:\n\n"+
@@ -821,7 +855,7 @@ func (s *state) stepPermissionAdvice() {
 			return s.text(p.GroupName) == "users" && s.text(string(p.Level)) == levelCanManage
 		})
 		if !users {
-			s.reportDetail(stepRules["workspace.root_path#check#7"], diag.Warning,
+			s.reportDetail(stepRule("workspace.root_path#check#7"), diag.Warning,
 				fmt.Sprintf("the bundle root path %s is writable by all workspace users", root),
 				"The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared",
 				Pos{}, "workspace", "root_path")
@@ -869,14 +903,14 @@ func (s *state) runAsAccess(me string) {
 	}
 	pos := s.root.F[fRoot_RunAs].Pos
 	if s.cfg.Workspace.SyncMode == "in-place" {
-		s.reportDetail(stepRules["run_as#check#5"], diag.Warning,
+		s.reportDetail(stepRule("run_as#check#8"), diag.Warning,
 			fmt.Sprintf("run_as identity %q may not be able to read source-linked files", identity),
 			"Source-linked deployments read files from the source workspace folder. Grant the run_as identity CAN_READ access to that folder; top-level bundle permissions do not manage source-linked files.",
 			pos, "run_as")
 		return
 	}
 	if filePath := s.cfg.Workspace.FilePath; strings.HasPrefix(filePath, "/Workspace/Shared/") {
-		s.reportDetail(stepRules["run_as#check#6"], diag.Warning,
+		s.reportDetail(stepRule("run_as#check#9"), diag.Warning,
 			fmt.Sprintf("run_as identity %q may not be able to read files in /Workspace/Shared", identity),
 			fmt.Sprintf("Check that the run_as identity has CAN_READ access to %s. Top-level bundle permissions do not manage files in /Workspace/Shared.", filePath),
 			pos, "run_as")
@@ -888,7 +922,7 @@ func (s *state) runAsAccess(me string) {
 			return
 		}
 	}
-	s.reportDetail(stepRules["run_as#check#7"], diag.Warning,
+	s.reportDetail(stepRule("run_as#check#10"), diag.Warning,
 		fmt.Sprintf("run_as identity %q is not in bundle top-level permissions", identity),
 		fmt.Sprintf("Add a top-level permission so this identity can access deployed files and resources:\n"+
 			"  permissions:\n"+

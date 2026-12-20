@@ -182,7 +182,7 @@ func (s *state) poolCluster(c *compute.ClusterSpec, m *clusterMeta, parts ...any
 		name string
 	}{{m.nodeType, "node_type_id"}, {m.driverNodeType, "driver_node_type_id"}} {
 		if f.fm.Pres == Set && f.fm.Pos.Line > 0 {
-			s.report(stepRules[ruleNodeTypeIgnored], diag.Warning,
+			s.report(stepRule(ruleNodeTypeIgnored), diag.Warning,
 				"node type ignored: instance_pool_id is set (Go cluster_fixups.go)", f.fm.Pos, append(slices.Clone(parts), f.name)...)
 		}
 	}
@@ -191,7 +191,7 @@ func (s *state) poolCluster(c *compute.ClusterSpec, m *clusterMeta, parts ...any
 		name string
 	}{{m.aws, "aws_attributes"}, {m.azure, "azure_attributes"}, {m.gcp, "gcp_attributes"}} {
 		if f.fm.Pres == Set && f.fm.Pos.Line > 0 {
-			s.report(stepRules[ruleAttributesPruned], diag.Warning,
+			s.report(stepRule(ruleAttributesPruned), diag.Warning,
 				"cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)", f.fm.Pos, append(slices.Clone(parts), f.name)...)
 		}
 	}
@@ -320,7 +320,7 @@ func (s *state) stepAppResourceNames() {
 				break
 			}
 			if fm := m.ResourcesMeta[i].F[fAppResource_Name]; a.Resources[i].Name == "" || fm.Pres != Set || fm.Pos.Line == 0 {
-				s.report(stepRules["apps.*.resources[*]#check#1"], diag.Warning,
+				s.report(stepRule("apps.*.resources[*]#check#1"), diag.Warning,
 					"app resource has no name; all such resources are merged into one, as Go does silently", m.ResourcesMeta[i].Self.Pos, "resources", "apps", k, "resources", i)
 			}
 		}

@@ -250,6 +250,7 @@ func TestStepRunAsDefaults(t *testing.T) {
 	s.cfg.Resources.Alerts = map[string]*resources.Alert{"x": {}}
 	s.root.ResourcesMeta.AlertsMeta = map[string]*AlertMeta{"x": {}}
 
+	s.stepRunAsJobs()
 	s.stepRunAs()
 	require.Empty(t, s.diags)
 	assert.Equal(t, "runner@example.com", s.cfg.Resources.Jobs["a"].RunAs.UserName)
@@ -270,6 +271,7 @@ func TestStepRunAsRejectsTwoIdentities(t *testing.T) {
 	}
 	s.root.F[fRoot_RunAs].Pres = Set
 	s.cfg.Resources.Jobs = map[string]*resources.Job{"a": {}}
+	s.stepRunAsJobs()
 	s.stepRunAs()
 	require.Len(t, s.diags, 1)
 	assert.Equal(t, "run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name", s.diags[0].Summary)

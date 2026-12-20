@@ -117,10 +117,7 @@ func (s *state) runRules() {
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_current_user_domain_friendly_name()
 	s.rule_workspace_sync_mode()
-	for _, k0 := range s.keysResourcesDashboards().V {
-		s.rule_resources_dashboards_x_embed_credentials(rt.Some(k0))
-	}
-	s.rule_step_stepRunAs()
+	s.rule_step_stepRunAsJobs()
 	s.rule_workspace_root_path()
 	s.rule_workspace_file_path()
 	s.rule_workspace_artifact_path()
@@ -463,6 +460,9 @@ func (s *state) runRules() {
 	for _, k0 := range s.keysResourcesGenieSpaces().V {
 		s.rule_resources_genie_spaces_x_serialized_space(rt.Some(k0))
 	}
+	for _, k0 := range s.keysResourcesDashboards().V {
+		s.rule_resources_dashboards_x_embed_credentials(rt.Some(k0))
+	}
 	for _, k0 := range s.keysResourcesSqlWarehouses().V {
 		s.rule_resources_sql_warehouses_x_auto_stop_mins(rt.Some(k0))
 	}
@@ -491,6 +491,7 @@ func (s *state) runRules() {
 	s.rule_step_stepClusterFixups()
 	s.rule_step_stepTriggerPause()
 	s.rule_step_stepAppResourceNames()
+	s.rule_step_stepRunAs()
 	s.rule_step_stepPermissions()
 	s.rule_step_stepDropEmptyStrings()
 	s.rule_step_stepPermissionAdvice()
@@ -692,7 +693,7 @@ func (s *state) rule_bundle_git_branch() {
 	}
 	s.ran[1] = true
 	s.resolveBundleGitBranch()
-	if !s.getBundleGitBranch().Ok {
+	if !s.getBundleGitBranch().Ok || (s.getBundleGitBranch().V == "" && !s.getUserBundleGitBranch().Ok) {
 		s.setBundleGitBranch(s.gitField("branch"))
 		s.resolveBundleGitBranch()
 	}
@@ -704,7 +705,7 @@ func (s *state) rule_bundle_git_commit() {
 	}
 	s.ran[2] = true
 	s.resolveBundleGitCommit()
-	if !s.getBundleGitCommit().Ok {
+	if !s.getBundleGitCommit().Ok || (s.getBundleGitCommit().V == "" && !s.getUserBundleGitCommit().Ok) {
 		s.setBundleGitCommit(s.gitField("commit"))
 		s.resolveBundleGitCommit()
 	}
@@ -716,7 +717,7 @@ func (s *state) rule_bundle_git_origin_url() {
 	}
 	s.ran[3] = true
 	s.resolveBundleGitOriginUrl()
-	if !s.getBundleGitOriginUrl().Ok {
+	if !s.getBundleGitOriginUrl().Ok || (s.getBundleGitOriginUrl().V == "" && !s.getUserBundleGitOriginUrl().Ok) {
 		s.setBundleGitOriginUrl(s.gitField("origin_url"))
 		s.resolveBundleGitOriginUrl()
 	}
@@ -801,7 +802,7 @@ func (s *state) rule_workspace_sync_mode() {
 	s.ran[9] = true
 	s.rule_sync_paths()
 	s.resolveBundleMode()
-	if !s.getWorkspaceSyncMode().Ok {
+	if !s.getWorkspaceSyncMode().Ok || (s.getWorkspaceSyncMode().V == "" && !s.getUserWorkspaceSyncMode().Ok) {
 		s.setWorkspaceSyncMode(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V)), rt.Ne(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V), rt.Some(``)))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.And(rt.Eq(rt.Cond(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(false))), rt.Some(`overwrite`), rt.Opt[string]{}))), rt.Some(`in-place`)), rt.Not(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter69(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter72(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`)))))), rt.Some(`overwrite`), rt.Cond(rt.Truthy(rt.And(rt.And(rt.Or2(rt.Not(rt.IsSet(rt.Cond(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(false))), rt.Some(`overwrite`), rt.Opt[string]{}))))), rt.Eq(rt.Cond(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(false))), rt.Some(`overwrite`), rt.Opt[string]{}))), rt.Some(`in-place`))), rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter75(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter78(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`)))), rt.Eq(s.getBundleMode(), rt.Some(`development`)))), rt.Some(`in-place`), rt.Opt[string]{}))))
 		s.resolveWorkspaceSyncMode()
 	}
@@ -820,13 +821,13 @@ func (s *state) rule_workspace_root_path() {
 		return
 	}
 	s.ran[11] = true
-	s.rule_step_stepRunAs()
+	s.rule_step_stepRunAsJobs()
 	s.rule_workspace_current_user_short_name()
 	s.resolveBundleMode()
 	s.resolveBundleName()
 	s.resolveBundleTarget()
 	s.resolveWorkspaceCurrentUserUserName()
-	if !s.getWorkspaceRootPath().Ok {
+	if !s.getWorkspaceRootPath().Ok || (s.getWorkspaceRootPath().V == "" && !s.getUserWorkspaceRootPath().Ok) {
 		s.setWorkspaceRootPath(rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`))
 		s.resolveWorkspaceRootPath()
 	}
@@ -868,7 +869,7 @@ func (s *state) rule_workspace_file_path() {
 	s.rule_workspace_sync_mode()
 	s.resolveBundleMode()
 	s.resolveWorkspaceCurrentUserUserName()
-	if !s.getWorkspaceFilePath().Ok {
+	if !s.getWorkspaceFilePath().Ok || (s.getWorkspaceFilePath().V == "" && !s.getUserWorkspaceFilePath().Ok) {
 		s.setWorkspaceFilePath(rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceSyncMode()), rt.Ne(s.getWorkspaceSyncMode(), rt.Some(``)))), s.getWorkspaceSyncMode(), rt.Cond(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(false))), rt.Some(`overwrite`), rt.Opt[string]{})))), rt.Some(`immutable`))), rt.Concat(rt.Some(`${resources.internal_immutable_snapshots.immutable.full_path}`), rt.Some(`/files`)), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.And(rt.And(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/`)), rt.Not(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/Workspace/`)))), rt.Not(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/Volumes/`))))), rt.ReplaceAll(s.getWorkspaceRootPath(), re8(), ``), s.getWorkspaceRootPath()), rt.Some(`/`)), rt.Some(`files`)), re9(), `/`), re10(), `$1`)))
 		s.resolveWorkspaceFilePath()
 	}
@@ -898,7 +899,7 @@ func (s *state) rule_workspace_artifact_path() {
 	s.rule_workspace_sync_mode()
 	s.resolveBundleMode()
 	s.resolveWorkspaceCurrentUserUserName()
-	if !s.getWorkspaceArtifactPath().Ok {
+	if !s.getWorkspaceArtifactPath().Ok || (s.getWorkspaceArtifactPath().V == "" && !s.getUserWorkspaceArtifactPath().Ok) {
 		s.setWorkspaceArtifactPath(rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceSyncMode()), rt.Ne(s.getWorkspaceSyncMode(), rt.Some(``)))), s.getWorkspaceSyncMode(), rt.Cond(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(false))), rt.Some(`overwrite`), rt.Opt[string]{})))), rt.Some(`immutable`))), rt.Concat(rt.Some(`${resources.internal_immutable_snapshots.immutable.full_path}`), rt.Some(`/artifacts`)), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.And(rt.And(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/`)), rt.Not(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/Workspace/`)))), rt.Not(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/Volumes/`))))), rt.ReplaceAll(s.getWorkspaceRootPath(), re8(), ``), s.getWorkspaceRootPath()), rt.Some(`/`)), rt.Some(`artifacts`)), re9(), `/`), re10(), `$1`)))
 		s.resolveWorkspaceArtifactPath()
 	}
@@ -918,7 +919,7 @@ func (s *state) rule_workspace_resource_path() {
 	s.rule_workspace_root_path()
 	s.resolveBundleMode()
 	s.resolveWorkspaceCurrentUserUserName()
-	if !s.getWorkspaceResourcePath().Ok {
+	if !s.getWorkspaceResourcePath().Ok || (s.getWorkspaceResourcePath().V == "" && !s.getUserWorkspaceResourcePath().Ok) {
 		s.setWorkspaceResourcePath(rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.And(rt.And(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/`)), rt.Not(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/Workspace/`)))), rt.Not(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/Volumes/`))))), rt.ReplaceAll(s.getWorkspaceRootPath(), re8(), ``), s.getWorkspaceRootPath()), rt.Some(`/`)), rt.Some(`resources`)), re9(), `/`), re10(), `$1`))
 		s.resolveWorkspaceResourcePath()
 	}
@@ -941,7 +942,7 @@ func (s *state) rule_workspace_state_path() {
 	s.rule_workspace_root_path()
 	s.resolveBundleMode()
 	s.resolveWorkspaceCurrentUserUserName()
-	if !s.getWorkspaceStatePath().Ok {
+	if !s.getWorkspaceStatePath().Ok || (s.getWorkspaceStatePath().V == "" && !s.getUserWorkspaceStatePath().Ok) {
 		s.setWorkspaceStatePath(rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.And(rt.And(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/`)), rt.Not(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/Workspace/`)))), rt.Not(rt.StartsWith(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasUserWorkspaceRootPath()), rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))), s.getUserWorkspaceRootPath(), rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`)), rt.Some(`/Volumes/`))))), rt.ReplaceAll(s.getWorkspaceRootPath(), re8(), ``), s.getWorkspaceRootPath()), rt.Some(`/`)), rt.Some(`state`)), re9(), `/`), re10(), `$1`))
 		s.resolveWorkspaceStatePath()
 	}
@@ -966,7 +967,7 @@ func (s *state) rule_variables_x_value(k0 rt.Opt[string]) {
 
 func (s *state) rule_presets_name_prefix() {
 	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
-		if !s.getPresetsNamePrefix().Ok {
+		if !s.getPresetsNamePrefix().Ok || (s.getPresetsNamePrefix().V == "" && !s.getUserPresetsNamePrefix().Ok) {
 			s.setDPresetsNamePrefix(rt.Concat(rt.Concat(rt.Some(`[dev `), s.getWorkspaceCurrentUserShortName()), rt.Some(`] `)))
 			s.resolvePresetsNamePrefix()
 		}
@@ -1001,7 +1002,7 @@ func (s *state) rule_presets_jobs_max_concurrent_runs() {
 
 func (s *state) rule_presets_trigger_pause_status() {
 	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
-		if !s.getPresetsTriggerPauseStatus().Ok {
+		if !s.getPresetsTriggerPauseStatus().Ok || (s.getPresetsTriggerPauseStatus().V == "" && !s.getUserPresetsTriggerPauseStatus().Ok) {
 			s.setDPresetsTriggerPauseStatus(rt.Some(`PAUSED`))
 			s.resolvePresetsTriggerPauseStatus()
 		}
@@ -1098,7 +1099,7 @@ func (s *state) rule_resources_jobs_x_name(k0 rt.Opt[string]) {
 		s.setResourcesJobsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesJobsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesJobsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesJobsName(k0))))))
 		s.resolveResourcesJobsName(k0)
 	}
-	if !s.getResourcesJobsName(k0).Ok {
+	if !s.getResourcesJobsName(k0).Ok || (s.getResourcesJobsName(k0).V == "" && !s.getUserResourcesJobsName(k0).Ok) {
 		s.setDResourcesJobsName(k0, rt.Some(`Untitled`))
 		s.resolveResourcesJobsName(k0)
 	}
@@ -1310,7 +1311,7 @@ func (s *state) rule_resources_instance_pools_x_custom_tags(k0 rt.Opt[string]) {
 }
 
 func (s *state) rule_resources_dashboards_x_parent_path(k0 rt.Opt[string]) {
-	if !s.getResourcesDashboardsParentPath(k0).Ok {
+	if !s.getResourcesDashboardsParentPath(k0).Ok || (s.getResourcesDashboardsParentPath(k0).V == "" && !s.getUserResourcesDashboardsParentPath(k0).Ok) {
 		s.setDResourcesDashboardsParentPath(k0, s.getWorkspaceResourcePath())
 		s.resolveResourcesDashboardsParentPath(k0)
 	}
@@ -1319,7 +1320,7 @@ func (s *state) rule_resources_dashboards_x_parent_path(k0 rt.Opt[string]) {
 }
 
 func (s *state) rule_resources_genie_spaces_x_parent_path(k0 rt.Opt[string]) {
-	if !s.getResourcesGenieSpacesParentPath(k0).Ok {
+	if !s.getResourcesGenieSpacesParentPath(k0).Ok || (s.getResourcesGenieSpacesParentPath(k0).V == "" && !s.getUserResourcesGenieSpacesParentPath(k0).Ok) {
 		s.setDResourcesGenieSpacesParentPath(k0, s.getWorkspaceResourcePath())
 		s.resolveResourcesGenieSpacesParentPath(k0)
 	}
@@ -1328,7 +1329,7 @@ func (s *state) rule_resources_genie_spaces_x_parent_path(k0 rt.Opt[string]) {
 }
 
 func (s *state) rule_resources_genie_agents_x_parent_path(k0 rt.Opt[string]) {
-	if !s.getResourcesGenieAgentsParentPath(k0).Ok {
+	if !s.getResourcesGenieAgentsParentPath(k0).Ok || (s.getResourcesGenieAgentsParentPath(k0).V == "" && !s.getUserResourcesGenieAgentsParentPath(k0).Ok) {
 		s.setDResourcesGenieAgentsParentPath(k0, s.getWorkspaceResourcePath())
 		s.resolveResourcesGenieAgentsParentPath(k0)
 	}
@@ -2052,7 +2053,7 @@ func (s *state) rule_artifacts_x_path(k0 rt.Opt[string]) {
 		s.setArtifactsPath(k0, rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPath(k0))), rt.Some(`/`)), s.getArtifactsPath(k0))))
 		s.resolveArtifactsPath(k0)
 	}
-	if !s.getArtifactsPath(k0).Ok {
+	if !s.getArtifactsPath(k0).Ok || (s.getArtifactsPath(k0).V == "" && !s.getUserArtifactsPath(k0).Ok) {
 		s.setArtifactsPath(k0, s.bundleRoot())
 		s.resolveArtifactsPath(k0)
 	}
@@ -2077,7 +2078,7 @@ func (s *state) rule_resources_jobs_x_queue(k0 rt.Opt[string]) {
 }
 
 func (s *state) rule_resources_jobs_x_schedule_pause_status(k0 rt.Opt[string]) {
-	if !s.getResourcesJobsSchedulePauseStatus(k0).Ok {
+	if !s.getResourcesJobsSchedulePauseStatus(k0).Ok || (s.getResourcesJobsSchedulePauseStatus(k0).V == "" && !s.getUserResourcesJobsSchedulePauseStatus(k0).Ok) {
 		s.setResourcesJobsSchedulePauseStatus(k0, rt.Or(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`)))
 		s.resolveResourcesJobsSchedulePauseStatus(k0)
 	}
@@ -2086,7 +2087,7 @@ func (s *state) rule_resources_jobs_x_schedule_pause_status(k0 rt.Opt[string]) {
 }
 
 func (s *state) rule_resources_jobs_x_continuous_pause_status(k0 rt.Opt[string]) {
-	if !s.getResourcesJobsContinuousPauseStatus(k0).Ok {
+	if !s.getResourcesJobsContinuousPauseStatus(k0).Ok || (s.getResourcesJobsContinuousPauseStatus(k0).V == "" && !s.getUserResourcesJobsContinuousPauseStatus(k0).Ok) {
 		s.setResourcesJobsContinuousPauseStatus(k0, rt.Or(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`)))
 		s.resolveResourcesJobsContinuousPauseStatus(k0)
 	}
@@ -2095,7 +2096,7 @@ func (s *state) rule_resources_jobs_x_continuous_pause_status(k0 rt.Opt[string])
 }
 
 func (s *state) rule_resources_jobs_x_trigger_pause_status(k0 rt.Opt[string]) {
-	if !s.getResourcesJobsTriggerPauseStatus(k0).Ok {
+	if !s.getResourcesJobsTriggerPauseStatus(k0).Ok || (s.getResourcesJobsTriggerPauseStatus(k0).V == "" && !s.getUserResourcesJobsTriggerPauseStatus(k0).Ok) {
 		s.setResourcesJobsTriggerPauseStatus(k0, rt.Or(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`)))
 		s.resolveResourcesJobsTriggerPauseStatus(k0)
 	}
@@ -2136,21 +2137,23 @@ func (s *state) rule_resources_jobs_x_edit_mode(k0 rt.Opt[string]) {
 }
 
 func (s *state) rule_resources_pipelines_x_edition(k0 rt.Opt[string]) {
-	if !s.getResourcesPipelinesEdition(k0).Ok {
+	if !s.getResourcesPipelinesEdition(k0).Ok || (s.getResourcesPipelinesEdition(k0).V == "" && !s.getUserResourcesPipelinesEdition(k0).Ok) {
 		s.setDResourcesPipelinesEdition(k0, rt.Some("ADVANCED"))
 		s.resolveResourcesPipelinesEdition(k0)
 	}
 }
 
 func (s *state) rule_resources_pipelines_x_channel(k0 rt.Opt[string]) {
-	if !s.getResourcesPipelinesChannel(k0).Ok {
+	if !s.getResourcesPipelinesChannel(k0).Ok || (s.getResourcesPipelinesChannel(k0).V == "" && !s.getUserResourcesPipelinesChannel(k0).Ok) {
 		s.setDResourcesPipelinesChannel(k0, rt.Some("CURRENT"))
 		s.resolveResourcesPipelinesChannel(k0)
 	}
 }
 
 func (s *state) rule_resources_pipelines_x_continuous(k0 rt.Opt[string]) {
-	s.setResourcesPipelinesContinuous(k0, rt.Opt[bool]{})
+	if rt.Truthy(rt.And(rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`PAUSED`)), rt.Eq(s.getResourcesPipelinesContinuous(k0), rt.Bool(true)))) {
+		s.setResourcesPipelinesContinuous(k0, rt.Opt[bool]{})
+	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasUserResourcesPipelinesContinuous(k0))), rt.Eq(s.getUserResourcesPipelinesContinuous(k0), s.getResourcesPipelinesContinuous(k0)))) {
 		s.report(Rule{Line: 684, Marker: "Δ48"}, diag.Warning, "continuous set by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "continuous")
 	}
@@ -2238,7 +2241,7 @@ func (s *state) rule_resources_sql_warehouses_x_max_num_clusters(k0 rt.Opt[strin
 }
 
 func (s *state) rule_resources_sql_warehouses_x_spot_instance_policy(k0 rt.Opt[string]) {
-	if !s.getResourcesSqlWarehousesSpotInstancePolicy(k0).Ok {
+	if !s.getResourcesSqlWarehousesSpotInstancePolicy(k0).Ok || (s.getResourcesSqlWarehousesSpotInstancePolicy(k0).V == "" && !s.getUserResourcesSqlWarehousesSpotInstancePolicy(k0).Ok) {
 		s.setDResourcesSqlWarehousesSpotInstancePolicy(k0, rt.Some("COST_OPTIMIZED"))
 		s.resolveResourcesSqlWarehousesSpotInstancePolicy(k0)
 	}
@@ -2266,7 +2269,7 @@ func (s *state) rule_resources_volumes_x_volume_path(k0 rt.Opt[string]) {
 }
 
 func (s *state) rule_resources_apps_x_description(k0 rt.Opt[string]) {
-	if !s.getResourcesAppsDescription(k0).Ok {
+	if !s.getResourcesAppsDescription(k0).Ok || (s.getResourcesAppsDescription(k0).V == "" && !s.getUserResourcesAppsDescription(k0).Ok) {
 		s.setDResourcesAppsDescription(k0, rt.Some(``))
 		s.resolveResourcesAppsDescription(k0)
 	}
@@ -2292,11 +2295,7 @@ func (s *state) rule_step_stepDropEmptyStrings() {
 	s.stepDropEmptyStrings()
 }
 
-func (s *state) rule_select_step_stepSelectPermissions() {
-	s.stepSelectPermissions()
-}
-
-func (s *state) rule_step_stepRunAs() {
+func (s *state) rule_step_stepRunAsJobs() {
 	if s.ran[10] {
 		return
 	}
@@ -2309,6 +2308,14 @@ func (s *state) rule_step_stepRunAs() {
 	s.rule_bundle_git_origin_url()
 	s.rule_workspace_current_user_domain_friendly_name()
 	s.rule_workspace_current_user_short_name()
+	s.stepRunAsJobs()
+}
+
+func (s *state) rule_select_step_stepSelectPermissions() {
+	s.stepSelectPermissions()
+}
+
+func (s *state) rule_step_stepRunAs() {
 	s.stepRunAs()
 }
 
@@ -36619,6 +36626,24 @@ func (s *state) getBundleGitBranch() rt.Opt[string] {
 	return rt.Some(string(c3.Branch))
 }
 
+func (s *state) getUserBundleGitBranch() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fGit_Branch].Pres != Set || m4.F[fGit_Branch].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.Branch))
+}
+
 func (s *state) setBundleGitCommit(v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -36678,6 +36703,24 @@ func (s *state) getBundleGitCommit() rt.Opt[string] {
 	return rt.Some(string(c3.Commit))
 }
 
+func (s *state) getUserBundleGitCommit() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fGit_Commit].Pres != Set || m4.F[fGit_Commit].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.Commit))
+}
+
 func (s *state) setBundleGitOriginUrl(v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -36732,6 +36775,24 @@ func (s *state) getBundleGitOriginUrl() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	if m4.F[fGit_OriginUrl].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.OriginURL))
+}
+
+func (s *state) getUserBundleGitOriginUrl() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fGit_OriginUrl].Pres != Set || m4.F[fGit_OriginUrl].Pos.Line == 0 {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c3.OriginURL))
@@ -37994,6 +38055,19 @@ func (s *state) getWorkspaceSyncMode() rt.Opt[string] {
 	return rt.Some(string(c1.SyncMode))
 }
 
+func (s *state) getUserWorkspaceSyncMode() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fWorkspace_SyncMode].Pres != Set || m2.F[fWorkspace_SyncMode].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.SyncMode))
+}
+
 func (s *state) macroMap79(xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
 	if !xs.Ok {
 		return rt.Opt[[]string]{}
@@ -38074,19 +38148,6 @@ func (s *state) macroFilter84(xs rt.Opt[[]string]) rt.Opt[[]string] {
 		}
 	}
 	return rt.Some(out)
-}
-
-func (s *state) getUserWorkspaceSyncMode() rt.Opt[string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Workspace
-	m2 := m0.WorkspaceMeta
-	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fWorkspace_SyncMode].Pres != Set || m2.F[fWorkspace_SyncMode].Pos.Line == 0 {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.SyncMode))
 }
 
 func (s *state) macroMap85(xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
@@ -38297,6 +38358,19 @@ func (s *state) getWorkspaceRootPath() rt.Opt[string] {
 	return rt.Some(string(c1.RootPath))
 }
 
+func (s *state) getUserWorkspaceRootPath() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fWorkspace_RootPath].Pres != Set || m2.F[fWorkspace_RootPath].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.RootPath))
+}
+
 func (s *state) hasUserWorkspaceRootPath() bool {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -38309,19 +38383,6 @@ func (s *state) hasUserWorkspaceRootPath() bool {
 	}
 	_ = c1
 	return true
-}
-
-func (s *state) getUserWorkspaceRootPath() rt.Opt[string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Workspace
-	m2 := m0.WorkspaceMeta
-	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fWorkspace_RootPath].Pres != Set || m2.F[fWorkspace_RootPath].Pos.Line == 0 {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.RootPath))
 }
 
 func (s *state) getWorkspaceCurrentUserUserName() rt.Opt[string] {
@@ -38615,6 +38676,19 @@ func (s *state) getWorkspaceFilePath() rt.Opt[string] {
 	return rt.Some(string(c1.FilePath))
 }
 
+func (s *state) getUserWorkspaceFilePath() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fWorkspace_FilePath].Pres != Set || m2.F[fWorkspace_FilePath].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.FilePath))
+}
+
 func (s *state) hasUserWorkspaceFilePath() bool {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -38627,19 +38701,6 @@ func (s *state) hasUserWorkspaceFilePath() bool {
 	}
 	_ = c1
 	return true
-}
-
-func (s *state) getUserWorkspaceFilePath() rt.Opt[string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Workspace
-	m2 := m0.WorkspaceMeta
-	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fWorkspace_FilePath].Pres != Set || m2.F[fWorkspace_FilePath].Pos.Line == 0 {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.FilePath))
 }
 
 func (s *state) hasWorkspaceFilePath() bool {
@@ -38700,6 +38761,19 @@ func (s *state) getWorkspaceArtifactPath() rt.Opt[string] {
 	return rt.Some(string(c1.ArtifactPath))
 }
 
+func (s *state) getUserWorkspaceArtifactPath() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fWorkspace_ArtifactPath].Pres != Set || m2.F[fWorkspace_ArtifactPath].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.ArtifactPath))
+}
+
 func (s *state) hasUserWorkspaceArtifactPath() bool {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -38712,19 +38786,6 @@ func (s *state) hasUserWorkspaceArtifactPath() bool {
 	}
 	_ = c1
 	return true
-}
-
-func (s *state) getUserWorkspaceArtifactPath() rt.Opt[string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Workspace
-	m2 := m0.WorkspaceMeta
-	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fWorkspace_ArtifactPath].Pres != Set || m2.F[fWorkspace_ArtifactPath].Pos.Line == 0 {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.ArtifactPath))
 }
 
 func (s *state) hasWorkspaceArtifactPath() bool {
@@ -38785,6 +38846,19 @@ func (s *state) getWorkspaceResourcePath() rt.Opt[string] {
 	return rt.Some(string(c1.ResourcePath))
 }
 
+func (s *state) getUserWorkspaceResourcePath() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fWorkspace_ResourcePath].Pres != Set || m2.F[fWorkspace_ResourcePath].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.ResourcePath))
+}
+
 func (s *state) hasUserWorkspaceResourcePath() bool {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -38797,19 +38871,6 @@ func (s *state) hasUserWorkspaceResourcePath() bool {
 	}
 	_ = c1
 	return true
-}
-
-func (s *state) getUserWorkspaceResourcePath() rt.Opt[string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Workspace
-	m2 := m0.WorkspaceMeta
-	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fWorkspace_ResourcePath].Pres != Set || m2.F[fWorkspace_ResourcePath].Pos.Line == 0 {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.ResourcePath))
 }
 
 func (s *state) hasWorkspaceResourcePath() bool {
@@ -38870,6 +38931,19 @@ func (s *state) getWorkspaceStatePath() rt.Opt[string] {
 	return rt.Some(string(c1.StatePath))
 }
 
+func (s *state) getUserWorkspaceStatePath() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fWorkspace_StatePath].Pres != Set || m2.F[fWorkspace_StatePath].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.StatePath))
+}
+
 func (s *state) hasUserWorkspaceStatePath() bool {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -38882,19 +38956,6 @@ func (s *state) hasUserWorkspaceStatePath() bool {
 	}
 	_ = c1
 	return true
-}
-
-func (s *state) getUserWorkspaceStatePath() rt.Opt[string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Workspace
-	m2 := m0.WorkspaceMeta
-	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fWorkspace_StatePath].Pres != Set || m2.F[fWorkspace_StatePath].Pos.Line == 0 {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.StatePath))
 }
 
 func (s *state) hasWorkspaceStatePath() bool {
@@ -39032,6 +39093,19 @@ func (s *state) getPresetsNamePrefix() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	if m2.F[fPresets_NamePrefix].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.NamePrefix))
+}
+
+func (s *state) getUserPresetsNamePrefix() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fPresets_NamePrefix].Pres != Set || m2.F[fPresets_NamePrefix].Pos.Line == 0 {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.NamePrefix))
@@ -39345,6 +39419,19 @@ func (s *state) getPresetsTriggerPauseStatus() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	if m2.F[fPresets_TriggerPauseStatus].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.TriggerPauseStatus))
+}
+
+func (s *state) getUserPresetsTriggerPauseStatus() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fPresets_TriggerPauseStatus].Pres != Set || m2.F[fPresets_TriggerPauseStatus].Pos.Line == 0 {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.TriggerPauseStatus))
@@ -40254,6 +40341,30 @@ func (s *state) setDResourcesJobsName(k0 rt.Opt[string], v rt.Opt[string]) {
 		rt.RemoveForceSend(&c5.JobSettings.ForceSendFields, "Name")
 		m6.F[fJob_Name].Pres = Absent
 	}
+}
+
+func (s *state) getUserResourcesJobsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fJob_Name].Pres != Set || m6.F[fJob_Name].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.JobSettings.Name))
 }
 
 func (s *state) getResourcesModelServingEndpointsName(k0 rt.Opt[string]) rt.Opt[string] {
@@ -42576,6 +42687,30 @@ func (s *state) getResourcesDashboardsParentPath(k0 rt.Opt[string]) rt.Opt[strin
 	return rt.Some(string(c5.DashboardConfig.ParentPath))
 }
 
+func (s *state) getUserResourcesDashboardsParentPath(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fDashboard_ParentPath].Pres != Set || m6.F[fDashboard_ParentPath].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.DashboardConfig.ParentPath))
+}
+
 func (s *state) setResourcesDashboardsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -42679,6 +42814,30 @@ func (s *state) getResourcesGenieSpacesParentPath(k0 rt.Opt[string]) rt.Opt[stri
 	return rt.Some(string(c5.GenieSpaceConfig.ParentPath))
 }
 
+func (s *state) getUserResourcesGenieSpacesParentPath(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fGenieSpace_ParentPath].Pres != Set || m6.F[fGenieSpace_ParentPath].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.GenieSpaceConfig.ParentPath))
+}
+
 func (s *state) setResourcesGenieSpacesParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -42777,6 +42936,30 @@ func (s *state) getResourcesGenieAgentsParentPath(k0 rt.Opt[string]) rt.Opt[stri
 		return rt.Opt[string]{}
 	}
 	if m6.F[fGenieAgent_ParentPath].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.GenieAgentConfig.GenieAgent.ParentPath))
+}
+
+func (s *state) getUserResourcesGenieAgentsParentPath(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fGenieAgent_ParentPath].Pres != Set || m6.F[fGenieAgent_ParentPath].Pos.Line == 0 {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c5.GenieAgentConfig.GenieAgent.ParentPath))
@@ -63262,6 +63445,25 @@ func (s *state) resolveArtifactsPath(k0 rt.Opt[string]) {
 	}
 }
 
+func (s *state) getUserArtifactsPath(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	mc1, mm2 := c0.Artifacts, m0.ArtifactsMeta
+	if mc1 == nil || mm2 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c3, m4 := mc1[k0.V], mm2[k0.V]
+	if c3 == nil || m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fArtifact_Path].Pres != Set || m4.F[fArtifact_Path].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.Path))
+}
+
 func (s *state) setDResourcesJobsMaxConcurrentRuns(k0 rt.Opt[string], v rt.Opt[int64]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -63501,6 +63703,38 @@ func (s *state) getResourcesJobsSchedulePauseStatus(k0 rt.Opt[string]) rt.Opt[st
 	return rt.Some(string(c7.PauseStatus))
 }
 
+func (s *state) getUserResourcesJobsSchedulePauseStatus(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if c5.JobSettings.Schedule == nil {
+		return rt.Opt[string]{}
+	}
+	c7 := c5.JobSettings.Schedule
+	m8 := m6.ScheduleMeta
+	if m8 == nil {
+		return rt.Opt[string]{}
+	}
+	if m8.F[fjobs_CronSchedule_PauseStatus].Pres != Set || m8.F[fjobs_CronSchedule_PauseStatus].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.PauseStatus))
+}
+
 func (s *state) hasResourcesJobsSchedulePauseStatus(k0 rt.Opt[string]) bool {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -63632,6 +63866,38 @@ func (s *state) getResourcesJobsContinuousPauseStatus(k0 rt.Opt[string]) rt.Opt[
 	return rt.Some(string(c7.PauseStatus))
 }
 
+func (s *state) getUserResourcesJobsContinuousPauseStatus(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if c5.JobSettings.Continuous == nil {
+		return rt.Opt[string]{}
+	}
+	c7 := c5.JobSettings.Continuous
+	m8 := m6.ContinuousMeta
+	if m8 == nil {
+		return rt.Opt[string]{}
+	}
+	if m8.F[fContinuous_PauseStatus].Pres != Set || m8.F[fContinuous_PauseStatus].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.PauseStatus))
+}
+
 func (s *state) hasResourcesJobsContinuousPauseStatus(k0 rt.Opt[string]) bool {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -63758,6 +64024,38 @@ func (s *state) getResourcesJobsTriggerPauseStatus(k0 rt.Opt[string]) rt.Opt[str
 		return rt.Opt[string]{}
 	}
 	if m8.F[fTriggerSettings_PauseStatus].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.PauseStatus))
+}
+
+func (s *state) getUserResourcesJobsTriggerPauseStatus(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if c5.JobSettings.Trigger == nil {
+		return rt.Opt[string]{}
+	}
+	c7 := c5.JobSettings.Trigger
+	m8 := m6.TriggerMeta
+	if m8 == nil {
+		return rt.Opt[string]{}
+	}
+	if m8.F[fTriggerSettings_PauseStatus].Pres != Set || m8.F[fTriggerSettings_PauseStatus].Pos.Line == 0 {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c7.PauseStatus))
@@ -64289,6 +64587,30 @@ func (s *state) getResourcesPipelinesEdition(k0 rt.Opt[string]) rt.Opt[string] {
 	return rt.Some(string(c5.CreatePipeline.Edition))
 }
 
+func (s *state) getUserResourcesPipelinesEdition(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fPipeline_Edition].Pres != Set || m6.F[fPipeline_Edition].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreatePipeline.Edition))
+}
+
 func (s *state) setDResourcesPipelinesChannel(k0 rt.Opt[string], v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -64368,6 +64690,54 @@ func (s *state) getResourcesPipelinesChannel(k0 rt.Opt[string]) rt.Opt[string] {
 	return rt.Some(string(c5.CreatePipeline.Channel))
 }
 
+func (s *state) getUserResourcesPipelinesChannel(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fPipeline_Channel].Pres != Set || m6.F[fPipeline_Channel].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreatePipeline.Channel))
+}
+
+func (s *state) getResourcesPipelinesContinuous(k0 rt.Opt[string]) rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[bool]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[bool]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[bool]{}
+	}
+	if m6.F[fPipeline_Continuous].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(c5.CreatePipeline.Continuous))
+}
+
 func (s *state) setResourcesPipelinesContinuous(k0 rt.Opt[string], v rt.Opt[bool]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -64436,30 +64806,6 @@ func (s *state) getUserResourcesPipelinesContinuous(k0 rt.Opt[string]) rt.Opt[bo
 		return rt.Opt[bool]{}
 	}
 	if m6.F[fPipeline_Continuous].Pres != Set || m6.F[fPipeline_Continuous].Pos.Line == 0 {
-		return rt.Opt[bool]{}
-	}
-	return rt.Some(bool(c5.CreatePipeline.Continuous))
-}
-
-func (s *state) getResourcesPipelinesContinuous(k0 rt.Opt[string]) rt.Opt[bool] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Opt[bool]{}
-	}
-	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Opt[bool]{}
-	}
-	if !k0.Ok {
-		return rt.Opt[bool]{}
-	}
-	c5, m6 := mc3[k0.V], mm4[k0.V]
-	if c5 == nil || m6 == nil {
-		return rt.Opt[bool]{}
-	}
-	if m6.F[fPipeline_Continuous].Pres != Set {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(c5.CreatePipeline.Continuous))
@@ -65444,6 +65790,30 @@ func (s *state) getResourcesSqlWarehousesSpotInstancePolicy(k0 rt.Opt[string]) r
 	return rt.Some(string(c5.CreateWarehouseRequest.SpotInstancePolicy))
 }
 
+func (s *state) getUserResourcesSqlWarehousesSpotInstancePolicy(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fSqlWarehouse_SpotInstancePolicy].Pres != Set || m6.F[fSqlWarehouse_SpotInstancePolicy].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateWarehouseRequest.SpotInstancePolicy))
+}
+
 func (s *state) setDResourcesClustersAutoterminationMinutes(k0 rt.Opt[string], v rt.Opt[int64]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -65773,6 +66143,30 @@ func (s *state) getResourcesAppsDescription(k0 rt.Opt[string]) rt.Opt[string] {
 	return rt.Some(string(c5.App.Description))
 }
 
+func (s *state) getUserResourcesAppsDescription(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fApp_Description].Pres != Set || m6.F[fApp_Description].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.App.Description))
+}
+
 func (s *state) resolveBundleName() {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -65826,27 +66220,6 @@ func (s *state) keysVariables() rt.Opt[[]string] {
 	keys := make([]string, 0, len(mc1))
 	for k := range mc1 {
 		if mm2[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	return rt.Some(keys)
-}
-
-func (s *state) keysResourcesDashboards() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
 			keys = append(keys, k)
 		}
 	}
@@ -66390,6 +66763,27 @@ func (s *state) keysResourcesAlerts() rt.Opt[[]string] {
 		return rt.Some([]string{})
 	}
 	mc3, mm4 := c1.Alerts, m2.AlertsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesDashboards() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
 	if mc3 == nil || mm4 == nil {
 		return rt.Some([]string{})
 	}
