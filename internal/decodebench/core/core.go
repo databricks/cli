@@ -79,10 +79,37 @@ type State struct {
 	Diags   []Diag
 
 	aliases int
+	// discard keeps only the latest entry (benchmark-only: measures decoding
+	// without the side channel; flags and diagnostics paths are meaningless).
+	discard bool
 }
 
 func NewState(file string) *State {
 	return &State{File: file}
+}
+
+// NewStateDiscard returns a State that does not keep the side channel.
+func NewStateDiscard(file string) *State {
+	return &State{File: file, discard: true, Entries: make([]Entry, 0, 1)}
+}
+
+// NewStateSized pre-sizes the entry slice to the number of nodes in doc, an
+// upper bound for the entries a decode records (one per value node). Every
+// decoder uses it: growing the slice by appending dominated decode time on
+// large inputs (copying plus GC scanning of the pointerful entries).
+func NewStateSized(file string, doc *yaml.Node) *State {
+	return &State{File: file, Entries: make([]Entry, 0, countNodes(doc))}
+}
+
+func countNodes(n *yaml.Node) int {
+	if n == nil {
+		return 0
+	}
+	c := 1
+	for _, ch := range n.Content {
+		c += countNodes(ch)
+	}
+	return c
 }
 
 // Result is what a decode returns besides the struct.
@@ -112,6 +139,9 @@ func Root(doc *yaml.Node) *yaml.Node {
 
 // Push records an entry for a value node and returns its index.
 func (st *State) Push(parent int32, key string, index int32, n *yaml.Node) int32 {
+	if st.discard {
+		st.Entries = st.Entries[:0]
+	}
 	st.Entries = append(st.Entries, Entry{
 		Parent: parent,
 		Index:  index,

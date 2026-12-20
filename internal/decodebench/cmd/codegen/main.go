@@ -135,7 +135,9 @@ func genDecoders(g *schema.Graph) []byte {
 	w("// SchemaFingerprint is schema.Graph.Fingerprint at generation time.\nconst SchemaFingerprint = %q\n\n", g.Fingerprint())
 	rootExpr := im.expr(g.Root.RT)
 	w("func Decode(file string, doc *yaml.Node, out *%s) *core.Result {\n", rootExpr)
-	w("st := core.NewState(file)\nroot := core.Root(doc)\nif root == nil { return st.Result() }\n")
+	w("return DecodeState(core.NewStateSized(file, doc), doc, out)\n}\n\n")
+	w("func DecodeState(st *core.State, doc *yaml.Node, out *%s) *core.Result {\n", rootExpr)
+	w("root := core.Root(doc)\nif root == nil { return st.Result() }\n")
 	w("e := st.Push(-1, \"\", -1, root)\ndec%d(st, out, root, e)\nreturn st.Result()\n}\n\n", g.Root.ID)
 
 	for _, t := range g.Types {

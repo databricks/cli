@@ -10,7 +10,7 @@ import (
 
 // DecodeSetters writes through generated typed accessors; no unsafe, no reflect.
 func DecodeSetters(file string, doc *yaml.Node, out *config.Root) *core.Result {
-	st := core.NewState(file)
+	st := core.NewStateSized(file, doc)
 	root := core.Root(doc)
 	if root == nil {
 		return st.Result()

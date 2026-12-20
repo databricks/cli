@@ -33,7 +33,7 @@ func info(rt reflect.Type) *structInfo {
 }
 
 func Decode(file string, doc *yaml.Node, out *config.Root) *core.Result {
-	st := core.NewState(file)
+	st := core.NewStateSized(file, doc)
 	DecodeInto(st, doc, reflect.ValueOf(out).Elem())
 	return st.Result()
 }

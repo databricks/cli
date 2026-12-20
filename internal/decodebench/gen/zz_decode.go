@@ -37,7 +37,10 @@ import (
 const SchemaFingerprint = "8db1961fffc0e19d"
 
 func Decode(file string, doc *yaml.Node, out *config.Root) *core.Result {
-	st := core.NewState(file)
+	return DecodeState(core.NewStateSized(file, doc), doc, out)
+}
+
+func DecodeState(st *core.State, doc *yaml.Node, out *config.Root) *core.Result {
 	root := core.Root(doc)
 	if root == nil {
 		return st.Result()

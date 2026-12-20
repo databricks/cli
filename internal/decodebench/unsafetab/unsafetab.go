@@ -98,7 +98,7 @@ func build(rt reflect.Type) *utype {
 
 func Decode(file string, doc *yaml.Node, out *config.Root) *core.Result {
 	Init()
-	st := core.NewState(file)
+	st := core.NewStateSized(file, doc)
 	root := core.Root(doc)
 	if root == nil {
 		return st.Result()

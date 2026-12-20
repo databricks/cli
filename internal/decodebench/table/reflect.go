@@ -18,7 +18,7 @@ var (
 // DecodeReflect uses the table for lookup and reflect for every write.
 func DecodeReflect(file string, doc *yaml.Node, out *config.Root) *core.Result {
 	rtypesOnce.Do(func() { rtypes = buildRTypes() })
-	st := core.NewState(file)
+	st := core.NewStateSized(file, doc)
 	root := core.Root(doc)
 	if root == nil {
 		return st.Result()

@@ -7,6 +7,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/internal/decodebench/combin"
 	"github.com/databricks/cli/internal/decodebench/core"
+	"github.com/databricks/cli/internal/decodebench/gen"
 	"github.com/databricks/cli/internal/decodebench/inputs"
 	"github.com/databricks/cli/internal/decodebench/unsafetab"
 	"github.com/databricks/cli/libs/dyn/convert"
@@ -37,6 +38,14 @@ func BenchmarkDecode(b *testing.B) {
 					})
 				})
 			}
+			// Side-channel cost: the generated decoder with entries discarded
+			// (not a valid decode).
+			b.Run("gen_no_sidechannel", func(b *testing.B) {
+				cpuLoop(b, func() {
+					var root config.Root
+					sink = gen.DecodeState(core.NewStateDiscard("databricks.yml"), doc, &root)
+				})
+			})
 			// References without a side channel.
 			b.Run("ref_node_decode_any", func(b *testing.B) {
 				cpuLoop(b, func() {
