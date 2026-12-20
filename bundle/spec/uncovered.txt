@@ -67,10 +67,13 @@ quality_monitors.*.output_schema_name#xform#1
 quality_monitors.*.output_schema_name#check#1
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#1
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#2
+{jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#3
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#1
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#2
+{jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#3
 {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#1
 {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#2
+{jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#3
 {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#check#1
 {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#check#1
 jobs.*.tasks[*]†.existing_cluster_id#xform#1
