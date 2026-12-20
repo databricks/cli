@@ -67,7 +67,6 @@ jobs.*.tasks[*]†.sql_task.file.source#default#1
 jobs.*.tasks[*].python_wheel_task#check#1
 jobs.*.tasks[*].python_wheel_task#check#2
 pipelines.*.lifecycle.depends_on#xform#1
-genie_spaces.*.etag#managed#1
 cluster_policies.*.definition#xform#1
 apps.*#check#1
 apps.*#check#2
@@ -86,7 +85,6 @@ secrets.*.value#check#3
 secrets.*.value#check#4
 secret_scopes.*.permissions[*]#check#1
 postgres_data_apis.*#check#1
-job_runs.*.idempotency_token, .resolved_job_id#managed#1
 job_runs.*.lifecycle.triggers_state#managed#1
 job_runs.*.lifecycle.triggers[*]#check#1
 job_runs.*.lifecycle.triggers[*]#check#2
@@ -124,3 +122,14 @@ presets.source_linked_deployment#check#3
 presets.source_linked_deployment#check#4
 presets.source_linked_deployment#check#5
 targets.*.cluster_id#alias#1
+resources.*.*#check#6
+resources.*.*.lifecycle.depends_on[*].resource#check#2
+{jobs,pipelines}.*.deployment.deployment_id#check#1
+{jobs,pipelines}.*.deployment.version_id#check#1
+dashboards.*#check#1
+dashboards.*#check#2
+dashboards.*#check#3
+genie_spaces.*#check#1
+sql_warehouses.*#check#1
+job_runs.*.idempotency_token#managed#1
+job_runs.*.resolved_job_id#managed#1
