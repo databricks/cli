@@ -110,7 +110,6 @@ func TestRunIngestResult(t *testing.T) {
 	for name, tc := range map[string]struct {
 		writeErr           error
 		exitCode           int
-		hint               bool
 		json               bool
 		printErr           bool
 		renderErr          bool
@@ -239,8 +238,6 @@ func TestRunIngestResult(t *testing.T) {
 				if tc.renderErr {
 					assert.ErrorIs(t, err, partialWriteCause)
 					assert.ErrorIs(t, err, printErr)
-				} else if tc.hint {
-					assert.ErrorContains(t, err, "Check zerobus_endpoint in the profile P. "+zb.EndpointFormatHint())
 				} else {
 					assert.EqualError(t, err, tc.writeErr.Error())
 				}
@@ -292,8 +289,6 @@ func TestRunIngestJSONErrors(t *testing.T) {
 		storage string
 		// writeErr is the error the write returns, shaped as the write path builds it.
 		writeErr error
-		// hint says the run appends the endpoint hint, as for an unreachable endpoint.
-		hint     bool
 		exitCode int
 		// records is the parsed "records" object of the JSON error; nil means the key is absent.
 		records map[string]any
@@ -363,7 +358,6 @@ func TestRunIngestJSONErrors(t *testing.T) {
 				Progress: zb.WriteProgress{Failed: 2, Total: 2, Outcome: zb.BatchUnknown},
 				Err:      zb.WithExit(17, status.Error(codes.Unavailable, "down")),
 			},
-			hint:     true,
 			exitCode: 17,
 			records:  map[string]any{"failed": [][]int{{1, 2}}},
 			batches:  `[{"batch":1,"records":[1,2],"exit_code":17,"outcome":"unknown","message":$message}]`,
@@ -450,11 +444,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(out), &got))
 			assert.Equal(t, tc.exitCode, got.Error.ExitCode)
 			if tc.writeErr != nil {
-				want := tc.writeErr.Error()
-				if tc.hint {
-					want += ". Check zerobus_endpoint in the profile P. " + zb.EndpointFormatHint()
-				}
-				assert.Equal(t, want, got.Error.Message)
+				assert.Equal(t, tc.writeErr.Error(), got.Error.Message)
 			}
 			if tc.batches == "" {
 				assert.Nil(t, got.Error.Batches)

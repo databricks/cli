@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"time"
@@ -214,7 +215,7 @@ sent unchanged and the server validates them against the table schema.
 
 Records are sent with the Zerobus SDK unary client, packed into batches of up
 to about 10 MB, one after another. Each batch lands completely or not at all,
-so input up to 10 MB is all-or-nothing. A batch retried after a timeout can be
+so input up to 10 MB is all-or-nothing. A batch retried after a timeout or lost connection can be
 written twice. If a batch fails with code 15 or 17, the command tries the next
 batch. It stops after any other failure. For multi-batch input, it prints one
 error line per failed batch, then a summary. A rejected batch was not written.
@@ -268,7 +269,7 @@ Exit codes:
   12  the service principal's client ID or secret was rejected; the command
       stops and does not send later batches
   13  the token request was denied (no grant on the table, or no such table),
-      or Zerobus rejected the request for the table; the command stops and
+      or Zerobus denied the service principal access to the table; the command stops and
       does not send later batches
   14  Zerobus reports that the table does not exist (rare: after a token was
       issued); the command stops and does not send later batches
@@ -282,7 +283,11 @@ Exit codes:
       after retries; the command tries later batches, but a service failure may
       or may not have written that batch, while a token failure was not sent
 
-Exit code 12 means no batch was confirmed written.
+  130 interrupted (Ctrl-C); the batch in flight may or may not have been
+      written, and later batches were not sent
+
+Exit code 12 means no batch was confirmed written. Run the command with --debug
+to see the underlying error.
 
 With --output json, errors that the command reports go to stdout as a JSON
 object. For a failed write, of one batch or many, error.batches lists each
@@ -499,14 +504,13 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	}
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config), Store: store, CacheError: cacheError}
-	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
+	// An interrupt cancels the write so it can report the outcome.
+	ingestCtx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	context.AfterFunc(ingestCtx, stop)
+	batches, err := ingestUnary(ingestCtx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
-	// A *zb.BatchesError does not unwrap to its causes, so it gets the hint only
-	// when no batch was written and every failed batch was unreachable.
-	if zb.IsEndpointUnreachable(err) || endpointUnreachableBatches(err) {
-		return zb.WithHint(err, fmt.Sprintf("Check zerobus_endpoint in the profile %s. %s", w.Config.Profile, zb.EndpointFormatHint()))
-	}
 	if err != nil {
 		return err
 	}

@@ -1,15 +1,8 @@
 package zerobus
 
 import (
-	"context"
-	"errors"
 	"fmt"
-	"net"
 	"strings"
-
-	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 // Exit codes of `databricks zerobus ingest`, one per failure class, so a
@@ -40,6 +33,9 @@ const (
 	// throttled or unreachable after retries. The command tries later batches. A failed
 	// service request may or may not have been written; a token failure was not sent.
 	ExitUnavailable = 17
+	// ExitInterrupted is an interrupt (Ctrl-C), by the shell convention 128+SIGINT.
+	// The failed batch may or may not have been written, unless it was not sent yet.
+	ExitInterrupted = 130
 )
 
 // BatchFailure records a failed batch and its cause.
@@ -147,70 +143,3 @@ type WriteError struct {
 
 func (e *WriteError) Error() string { return e.Err.Error() }
 func (e *WriteError) Unwrap() error { return e.Err }
-
-// ingestExitCode maps a failed batch to an exit code: from the token error, then
-// from a deadline or an error the SDK retried, then from the gRPC status.
-func ingestExitCode(err error) int {
-	if tokenErr, ok := errors.AsType[*TokenError](err); ok {
-		return tokenErr.exitCode()
-	}
-	if errors.Is(err, context.DeadlineExceeded) || sdk.Retryable(err) {
-		return ExitUnavailable
-	}
-	switch status.Code(err) {
-	case codes.InvalidArgument, codes.OutOfRange, codes.FailedPrecondition:
-		return ExitInvalidInput
-	case codes.NotFound:
-		return ExitTableNotFound
-	case codes.PermissionDenied, codes.Unauthenticated:
-		return ExitNotAuthorized
-	case codes.Unavailable, codes.ResourceExhausted, codes.DeadlineExceeded, codes.Aborted, codes.Internal:
-		return ExitUnavailable
-	default:
-		return 1
-	}
-}
-
-// serverHint returns the next step for a batch the server rejected with a gRPC
-// error, by exit code. The server's gRPC errors say only what failed, not what to do.
-func serverHint(code int) string {
-	switch code {
-	case ExitNotAuthorized:
-		return "Check the table name, or " + tableGrantsHint
-	case ExitTableNotFound:
-		return "Check the table name and run again"
-	case ExitInvalidInput:
-		return "Fix the input and run again"
-	case ExitUnavailable:
-		// Not "the service is down": the SDK also retries other errors, such as a
-		// TLS error from a proxy, and they end here too.
-		return "Check the table before you run the command again: a new run can write the records twice"
-	}
-	return ""
-}
-
-// WithHint appends hint to err and keeps its exit code.
-func WithHint(err error, hint string) error {
-	if err == nil {
-		return nil
-	}
-	code := 1
-	if exit, ok := errors.AsType[*ExitError](err); ok {
-		code = exit.Code
-	}
-	return &ExitError{Code: code, Err: fmt.Errorf("%w. %s", err, hint)}
-}
-
-// IsEndpointUnreachable reports errors that can indicate a wrong Zerobus endpoint.
-// Token errors refer to the workspace host, not the Zerobus endpoint.
-func IsEndpointUnreachable(err error) bool {
-	if _, ok := errors.AsType[*TokenError](err); ok {
-		return false
-	}
-	if status.Code(err) == codes.Unavailable {
-		return true
-	}
-	_, dns := errors.AsType[*net.DNSError](err)
-	op, isOp := errors.AsType[*net.OpError](err)
-	return dns || (isOp && op.Op == "dial")
-}

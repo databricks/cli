@@ -1,0 +1,190 @@
+package zerobus
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
+)
+
+// emptyCodec reads no request fields and answers with an empty message, which
+// is a valid InsertRecords response.
+type emptyCodec struct{}
+
+func (emptyCodec) Marshal(any) ([]byte, error) { return nil, nil }
+func (emptyCodec) Unmarshal([]byte, any) error { return nil }
+func (emptyCodec) Name() string                { return "proto" }
+
+// startZerobusServer starts a TLS gRPC server on 127.0.0.1 that answers the
+// n-th InsertRecords call with answers[n], or success after the last answer.
+// It returns the endpoint.
+func startZerobusServer(t *testing.T, answers ...func(context.Context) error) string {
+	// httptest has a self-signed certificate for 127.0.0.1.
+	cert := httptest.NewTLSServer(http.NotFoundHandler())
+	cert.Close()
+	var calls atomic.Int32
+	srv := grpc.NewServer(
+		grpc.Creds(credentials.NewServerTLSFromCert(&cert.TLS.Certificates[0])),
+		grpc.ForceServerCodec(emptyCodec{}),
+		grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
+			var msg struct{}
+			if err := stream.RecvMsg(&msg); err != nil {
+				return err
+			}
+			if n := int(calls.Add(1)) - 1; n < len(answers) {
+				if err := answers[n](stream.Context()); err != nil {
+					return err
+				}
+			}
+			return stream.SendMsg(&msg)
+		}),
+	)
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+	return "https://" + lis.Addr().String()
+}
+
+func fail(code codes.Code) func(context.Context) error {
+	return func(context.Context) error { return status.Error(code, "server says "+code.String()) }
+}
+
+func succeed(context.Context) error { return nil }
+
+// writeWithSDK writes the batches with the SDK unary client, as IngestUnary
+// does, but with a short retry backoff.
+func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches [][][]byte) (int, error) {
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"access_token":"tok","expires_in":3600}`)
+	}))
+	t.Cleanup(tokenSrv.Close)
+	tokens := &TokenSource{Host: tokenSrv.URL, WorkspaceID: "1", Table: "c.s.t", Source: "profile P", Creds: Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: tokenSrv.Client()}
+	attempts := &attemptTracker{TokenSource: tokens}
+	client, err := sdk.New(endpoint, tokenSrv.URL, sdk.WithTLSConfig(attempts.tlsConfig(true)))
+	require.NoError(t, err)
+	t.Cleanup(func() { client.Close() })
+	unary, err := client.NewUnaryClientWithProvider(tokens.Table, attempts, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes), sdk.WithUnaryRecoveryBackoff(time.Millisecond))
+	require.NoError(t, err)
+	return writeBatches(ctx, unary, attempts, endpoint, batches)
+}
+
+// TestWriteBatchesWithSDK checks the outcome of a failed batch against the SDK's
+// real retries: the SDK reports only the last attempt's error.
+func TestWriteBatchesWithSDK(t *testing.T) {
+	batches := [][][]byte{{[]byte(`{"a":1}`)}, {[]byte(`{"a":2}`)}}
+	for _, tc := range []struct {
+		name     string
+		answers  []func(context.Context) error
+		written  int
+		exitCode int
+		progress WriteProgress
+	}{
+		{
+			name:    "all batches are written",
+			written: 2,
+		},
+		{
+			name:     "a rejection after a retried attempt was not written",
+			answers:  []func(context.Context) error{fail(codes.Unavailable), fail(codes.InvalidArgument)},
+			exitCode: ExitInvalidInput,
+			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
+		},
+		{
+			name:     "a first rejection was not written",
+			answers:  []func(context.Context) error{fail(codes.InvalidArgument)},
+			exitCode: ExitInvalidInput,
+			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
+		},
+		{
+			name: "an auth rejection is retried once with a new token and stays rejected",
+			answers: []func(context.Context) error{
+				fail(codes.Unauthenticated),
+				fail(codes.Unauthenticated),
+			},
+			exitCode: ExitNotAuthorized,
+			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
+		},
+		{
+			name:     "an endpoint without Zerobus",
+			answers:  []func(context.Context) error{fail(codes.Unimplemented)},
+			exitCode: 1,
+			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
+		},
+		{
+			name:     "a rejected second batch is a partial write",
+			answers:  []func(context.Context) error{succeed, fail(codes.NotFound)},
+			written:  1,
+			exitCode: ExitPartiallyWritten,
+			progress: WriteProgress{Written: 1, Failed: 1, Total: 2, Outcome: BatchRejected},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			endpoint := startZerobusServer(t, tc.answers...)
+			written, err := writeWithSDK(t, t.Context(), endpoint, batches)
+			assert.Equal(t, tc.written, written)
+			if tc.exitCode == 0 {
+				require.NoError(t, err)
+				return
+			}
+			exitErr, ok := errors.AsType[*ExitError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, tc.exitCode, exitErr.Code, "%v", err)
+			writeErr, ok := errors.AsType[*WriteError](err)
+			require.True(t, ok)
+			assert.Equal(t, tc.progress, writeErr.Progress, "%v", err)
+			// The message has the server's text, but not the SDK's.
+			assert.NotContains(t, err.Error(), "rpc error")
+			assert.NotContains(t, err.Error(), "IngestRecords")
+		})
+	}
+}
+
+func TestWriteBatchesWithSDKWithoutConnection(t *testing.T) {
+	// A port that was just closed refuses the connection.
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	endpoint := "https://" + lis.Addr().String()
+	require.NoError(t, lis.Close())
+
+	_, err = writeWithSDK(t, t.Context(), endpoint, [][][]byte{{[]byte(`{"a":1}`)}})
+	exitErr, ok := errors.AsType[*ExitError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, ExitUnavailable, exitErr.Code)
+	writeErr, ok := errors.AsType[*WriteError](err)
+	require.True(t, ok)
+	// Without a TLS connection, the batch was not sent, though the SDK retried it.
+	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchNotSent}, writeErr.Progress)
+	assert.Contains(t, err.Error(), "could not connect to the Zerobus endpoint "+endpoint)
+}
+
+func TestWriteBatchesWithSDKInterrupted(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	endpoint := startZerobusServer(t, func(callCtx context.Context) error {
+		// The batch reached the server; the user presses Ctrl-C.
+		cancel()
+		<-callCtx.Done()
+		return callCtx.Err()
+	})
+	_, err := writeWithSDK(t, ctx, endpoint, [][][]byte{{[]byte(`{"a":1}`)}})
+	exitErr, ok := errors.AsType[*ExitError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, ExitInterrupted, exitErr.Code)
+	writeErr, ok := errors.AsType[*WriteError](err)
+	require.True(t, ok)
+	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchUnknown}, writeErr.Progress)
+	assert.EqualError(t, err, "record 1 failed, so it may or may not have been written: the command was interrupted. Check the table for record 1 before you run the command again: a new run can write it twice")
+}

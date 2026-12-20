@@ -380,6 +380,110 @@ func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
 	}
 }
 
+func TestWriteBatchesInterrupted(t *testing.T) {
+	batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3"), []byte("4")}, {[]byte("5")}}
+	for _, tc := range []struct {
+		name         string
+		failAt       int
+		notConnected bool
+		// err is the error of the interrupted batch; nil is a canceled gRPC call.
+		err     error
+		outcome BatchOutcome
+		want    string
+	}{
+		{
+			name:    "an interrupted second batch may have been written",
+			failAt:  1,
+			outcome: BatchUnknown,
+			want:    "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: the command was interrupted. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written",
+		},
+		{
+			name:         "an interrupt before a connection sent nothing",
+			notConnected: true,
+			outcome:      BatchNotSent,
+			want:         "no records written (batch 1 of 3 failed): the command was interrupted. Run the command again",
+		},
+		{
+			name:    "an interrupt while the second batch waited for its token sent nothing",
+			failAt:  1,
+			err:     &TokenError{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Err: context.Canceled},
+			outcome: BatchNotSent,
+			want:    "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: the command was interrupted. Send only records 3-5 again",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			attempts := newTestTracker(!tc.notConnected)
+			err := tc.err
+			if err == nil {
+				err = status.Error(codes.Canceled, "context canceled")
+			}
+			w := &failingWriter{attempts: attempts, failAt: tc.failAt, err: err}
+			_, err = writeBatches(ctx, w, attempts, testEndpoint, batches)
+			assert.EqualError(t, err, tc.want)
+			exitErr, ok := errors.AsType[*ExitError](err)
+			require.True(t, ok)
+			// An interrupt keeps its exit code, even after a written batch.
+			assert.Equal(t, ExitInterrupted, exitErr.Code)
+			writeErr, ok := errors.AsType[*WriteError](err)
+			require.True(t, ok)
+			assert.Equal(t, tc.outcome, writeErr.Progress.Outcome)
+		})
+	}
+}
+
+func TestAttemptTrackerEarlierAttemptSent(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		sent     int32
+		rejected int32
+		want     bool
+	}{
+		{
+			name: "no attempt got headers",
+		},
+		{
+			name: "an earlier attempt got headers",
+			sent: 1,
+			want: true,
+		},
+		{
+			name:     "the only attempt with headers was rejected on auth",
+			sent:     1,
+			rejected: 1,
+		},
+		{
+			name:     "a retry after an auth rejection got headers",
+			sent:     2,
+			rejected: 1,
+			want:     true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestTracker(true)
+			a.sent.Store(tc.sent)
+			a.rejected.Store(tc.rejected)
+			assert.Equal(t, tc.want, a.earlierAttemptSent())
+		})
+	}
+}
+
+func TestAttemptTrackerCountsHeadersAndRejections(t *testing.T) {
+	a := newTestTracker(true)
+	a.token = "tok"
+	headers, err := a.GetHeaders(t.Context(), "c.s.t")
+	require.NoError(t, err)
+	assert.Equal(t, "Bearer tok", headers["authorization"])
+	assert.Equal(t, int32(1), a.sent.Load())
+	a.Invalidate(t.Context(), "c.s.t")
+	assert.Equal(t, int32(1), a.rejected.Load())
+	assert.Empty(t, a.token)
+	a.startBatch()
+	assert.Zero(t, a.sent.Load())
+	assert.Zero(t, a.rejected.Load())
+}
+
 func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
 	large := []byte(strings.Repeat("a", maxBatchBytes-1))
 	for _, tc := range []struct {
@@ -390,16 +494,17 @@ func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
 		{
 			name: "oversize in a later batch",
 			row:  large,
-			want: fmt.Sprintf("no records written: record 3 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", len(large)+2, maxBatchBytes),
+			want: fmt.Sprintf("no records written: record 3 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix record 3, then run the command again", len(large)+2, maxBatchBytes),
 		},
 		{
 			name: "invalid UTF-8 in a later batch",
 			row:  []byte{0xff},
-			want: "no records written: record 3 is not valid UTF-8. Fix the input and run again",
+			want: "no records written: record 3 is not valid UTF-8. Fix record 3, then run the command again",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			w := &failingWriter{failAt: -1}
+			attempts := newTestTracker(false)
+			w := &failingWriter{attempts: attempts, failAt: -1}
 			batches := [][][]byte{{[]byte("{}"), []byte("{}")}, {tc.row}}
 			count, err := writeBatches(t.Context(), w, batches, func(string) {})
 			assert.Zero(t, count)
@@ -407,6 +512,10 @@ func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
 			exit, ok := errors.AsType[*ExitError](err)
 			require.True(t, ok)
 			assert.Equal(t, ExitInvalidInput, exit.Code)
+			// No batch was sent, so all records are not sent.
+			writeErr, ok := errors.AsType[*WriteError](err)
+			require.True(t, ok)
+			assert.Equal(t, WriteProgress{Total: 3}, writeErr.Progress)
 			assert.Empty(t, w.calls)
 		})
 	}
@@ -514,7 +623,7 @@ func TestWriteBatchesReportsProgress(t *testing.T) {
 }
 
 // TestIngestUnarySetupErrorsReportProgress checks that a client setup failure
-// reports every record as not sent, so the JSON error names them all.
+// reports all records as not sent, without the SDK's message.
 func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
 	rows := []json.RawMessage{json.RawMessage(`{"id":1}`), json.RawMessage(`{"id":2}`)}
 	for _, tc := range []struct {
@@ -540,13 +649,9 @@ func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
 			writeErr, ok := errors.AsType[*WriteError](err)
 			require.True(t, ok)
 			assert.Equal(t, WriteProgress{Total: len(rows)}, writeErr.Progress)
+			assert.EqualError(t, err, "no records written: the Zerobus client could not start. Run the command with --debug to see the error, and report it")
 		})
 	}
-}
-
-func TestSDKOptions(t *testing.T) {
-	assert.Empty(t, sdkOptions(false))
-	assert.Len(t, sdkOptions(true), 1)
 }
 
 func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
@@ -575,7 +680,7 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	var exit *ExitError
 	require.ErrorAs(t, err, &exit)
 	assert.Equal(t, ExitInvalidInput, exit.Code)
-	assert.EqualError(t, err, fmt.Sprintf("no records written: record 1 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", len(large)+2, maxBatchBytes))
+	assert.EqualError(t, err, fmt.Sprintf("no records written: record 1 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix record 1, then run the command again", len(large)+2, maxBatchBytes))
 	assert.Equal(t, 1, requests)
 
 	atLimit := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes-10) + `"}`)

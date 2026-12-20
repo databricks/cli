@@ -13,7 +13,7 @@ sent unchanged and the server validates them against the table schema.
 
 Records are sent with the Zerobus SDK unary client, packed into batches of up
 to about 10 MB, one after another. Each batch lands completely or not at all,
-so input up to 10 MB is all-or-nothing. A batch retried after a timeout can be
+so input up to 10 MB is all-or-nothing. A batch retried after a timeout or lost connection can be
 written twice. If a batch fails with code 15 or 17, the command tries the next
 batch. It stops after any other failure. For multi-batch input, it prints one
 error line per failed batch, then a summary. A rejected batch was not written.
@@ -67,7 +67,7 @@ Exit codes:
   12  the service principal's client ID or secret was rejected; the command
       stops and does not send later batches
   13  the token request was denied (no grant on the table, or no such table),
-      or Zerobus rejected the request for the table; the command stops and
+      or Zerobus denied the service principal access to the table; the command stops and
       does not send later batches
   14  Zerobus reports that the table does not exist (rare: after a token was
       issued); the command stops and does not send later batches
@@ -81,7 +81,11 @@ Exit codes:
       after retries; the command tries later batches, but a service failure may
       or may not have written that batch, while a token failure was not sent
 
-Exit code 12 means no batch was confirmed written.
+  130 interrupted (Ctrl-C); the batch in flight may or may not have been
+      written, and later batches were not sent
+
+Exit code 12 means no batch was confirmed written. Run the command with --debug
+to see the underlying error.
 
 With --output json, errors that the command reports go to stdout as a JSON
 object. For a failed write, of one batch or many, error.batches lists each
@@ -230,15 +234,15 @@ Exit code: 15
 
 === DATABRICKS_CONFIG_PROFILE selects the profile
 
->>> musterr DATABRICKS_CONFIG_PROFILE=OTHER_SERVICE_PRINCIPAL [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile OTHER_SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+Error: no records written: the workspace rejected the client ID or secret in profile OTHER_SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
 
 === the default profile in [__settings__] is used
 
->>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
 
@@ -288,8 +292,8 @@ Exit code: 15
 
 === --profile M2M beats credentials from the environment
 
->>> musterr DATABRICKS_CLIENT_ID=env-client [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
 
@@ -342,15 +346,15 @@ Exit code: 10
 
 === an explicit profile ignores an invalid bundle
 
->>> withdir invalid_bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
 
 === a bundle directory with --profile rejects the secret without loading the bundle
 
->>> withdir bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
 
@@ -638,6 +642,6 @@ Exit code: 10
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
 Warning: the Zerobus token cache in ~/.databricks/token-cache.json can't be used, so the command continues without it. Fix or delete the file, or run the command with --debug to see the error
 
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired
+Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
