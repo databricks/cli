@@ -51,15 +51,18 @@ const (
 // rule is one executable rule line of the spec.
 type rule struct {
 	Rule
-	kind     string
-	header   string
-	pats     []pattern
-	guard    dspec.Expr // nil when the rule has no when clause
-	body     dspec.Expr // nil for a drop with no body (it is true)
-	sev      byte       // E, W or R of a check or a managed rule; E when there is none
-	msgParts []string
-	msgExprs []dspec.Expr
-	phase    phase
+	kind   string
+	header string
+	pats   []pattern
+	// plainPats are the patterns that do not name a for_each task: a default or a fill of that location
+	// would create the for_each_task of every task, so it is only for the other kinds.
+	plainPats []pattern
+	guard     dspec.Expr // nil when the rule has no when clause
+	body      dspec.Expr // nil for a drop with no body (it is true)
+	sev       byte       // E, W or R of a check or a managed rule; E when there is none
+	msgParts  []string
+	msgExprs  []dspec.Expr
+	phase     phase
 	// deferredSkip is set for a check with deferred: skip; it is queued for plan time, not run here.
 	deferredSkip bool
 }
@@ -197,13 +200,18 @@ func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool)
 		header: r.Field,
 		sev:    'E',
 	}
+	forEachWritten := strings.Contains(r.Field, "for_each_task")
 	for _, h := range expandHeader(r.Field) {
 		if strings.ContainsAny(h, " \t") {
 			// A header with a space is a form of the spec that names no path (alerts.* with file_path).
 			in.skipped["header with a space: not a path"]++
 			return nil, nil
 		}
-		ru.pats = append(ru.pats, compilePattern(h))
+		pt := compilePattern(h)
+		ru.pats = append(ru.pats, pt)
+		if forEachWritten || !strings.Contains(h, ".for_each_task.task") {
+			ru.plainPats = append(ru.plainPats, pt)
+		}
 	}
 	lines := strings.Split(r.Text, "\n")
 	var body []string
@@ -354,7 +362,11 @@ func (in *Interp) matching(p path, kind string) []*rule {
 		if r.kind != kind || !in.active(r) {
 			continue
 		}
-		if matchAny(r.pats, p) {
+		pats := r.pats
+		if kind == "default" || kind == "fill" {
+			pats = r.plainPats
+		}
+		if matchAny(pats, p) {
 			out = append(out, r)
 		}
 	}
@@ -749,7 +761,8 @@ func (in *Interp) literalChildren(p path) []string {
 		if !in.active(r) {
 			continue
 		}
-		for _, pt := range r.pats {
+		// A for_each alternative names no node that the files did not write (see plainPats).
+		for _, pt := range r.plainPats {
 			if k, ok := pt.literalChild(p); ok && !seen[k] {
 				seen[k] = true
 				out = append(out, k)

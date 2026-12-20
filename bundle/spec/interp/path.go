@@ -101,7 +101,9 @@ func expandHeader(h string) []string {
 	}
 	var out []string
 	for _, part := range splitTop(h, ',') {
-		out = append(out, expandBraces(strings.TrimSpace(part))...)
+		for _, d := range expandDagger(strings.TrimSpace(part)) {
+			out = append(out, expandBraces(d)...)
+		}
 	}
 	return out
 }
@@ -124,6 +126,16 @@ func splitTop(s string, sep byte) []string {
 		}
 	}
 	return append(out, s[start:])
+}
+
+// The dagger (†) marks a header that also names a for_each task: X[*]†.Y is X[*].Y and
+// X[*].for_each_task.task.Y, one pattern each (the spec's convention for tasks of a job).
+func expandDagger(s string) []string {
+	before, after, ok := strings.Cut(s, "†")
+	if !ok {
+		return []string{s}
+	}
+	return []string{before + after, before + ".for_each_task.task" + after}
 }
 
 func expandBraces(s string) []string {
