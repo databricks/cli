@@ -8,7 +8,7 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// The node load (LoadNodesAt) keeps the files as YAML nodes until they are merged, and decodes the
+// The node load (loadNodes) keeps the files as YAML nodes until they are merged, and decodes the
 // merged tree once. This file is its per-file pass: it walks one file against the flat schema, reports
 // what the decoder would report for the file (unknown field, wrong kind, null scalar, duplicate key),
 // and removes from the tree what the decoder would drop, so the merge sees only values that count.
@@ -40,7 +40,7 @@ func (c *nodeChecker) stamp(n *yaml.Node) {
 // checkFile checks the document of a file in place. The error is one the old loader ends the load
 // with (spec L2).
 func checkFile(meta *Meta, file int32, doc *yaml.Node) (diag.Diagnostics, error) {
-	c := &nodeChecker{decoder: decoder{meta: meta, file: file, packed: true, check: true}}
+	c := &nodeChecker{meta: meta, file: file, packed: true, check: true}
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
 		return nil, nil
 	}

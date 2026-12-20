@@ -1,8 +1,8 @@
 package engine
 
 import (
-	"context"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/databricks/cli/bundle/config"
@@ -10,7 +10,7 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// NodeLoad makes LoadAt load the files the other way (LoadNodesAt). It is an experiment switch: the
+// NodeLoad makes LoadAt load the files the other way (loadNodes). It is an experiment switch: the
 // corpus tool and the benchmarks set it to compare the two loads.
 var NodeLoad bool
 
@@ -195,12 +195,7 @@ func withTarget(root *yaml.Node, in Inputs) *yaml.Node {
 }
 
 func isTargetSection(key string) bool {
-	for _, s := range targetSections {
-		if s == key {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(targetSections, key)
 }
 
 // keyNode is the key node of a key of a mapping that has it.
@@ -256,9 +251,4 @@ func targetName(targets *yaml.Node, in Inputs) string {
 		}
 	}
 	return name
-}
-
-// LoadNodesAt is LoadAt with the node load.
-func LoadNodesAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Diagnostics) {
-	return loadAt(ctx, bundleRoot, stage, in, true)
 }
