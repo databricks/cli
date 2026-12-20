@@ -517,15 +517,15 @@ func TestWindowsPathsAreAbsolute(t *testing.T) {
 	it := emptyInterp(t, string(buf))
 	it.windows, it.dir = true, "C:/Users/me/bundle"
 	for src, want := range map[string]string{
-		`source_abs("C:/Users/me/bundle/dist/*.whl")`: "C:/Users/me/bundle/dist/*.whl",
+		`source_abs("C:/Users/me/bundle/dist/*.whl", "C:/d")`: "C:/Users/me/bundle/dist/*.whl",
 		// a string literal of the language is raw: one backslash is one backslash
-		`source_abs("C:\Users\me\out\a.whl")`: `C:\Users\me\out\a.whl`,
-		`is_os_abs("C:/Users/me")`:            "true",
-		`is_os_abs("dist/a.whl")`:             "false",
-		`abs("C:/Users/me/./x")`:              "C:/Users/me/x",
-		`abs("C:\Users\me\x")`:                "C:/Users/me/x",
-		`abs("dist")`:                         "C:/Users/me/bundle/dist",
-		`slash("dist\a.whl")`:                 "dist/a.whl",
+		`source_abs("C:\Users\me\out\a.whl", "C:/d")`: `C:\Users\me\out\a.whl`,
+		`is_os_abs("C:/Users/me")`:                    "true",
+		`is_os_abs("dist/a.whl")`:                     "false",
+		`abs("C:/Users/me/./x")`:                      "C:/Users/me/x",
+		`abs("C:\Users\me\x")`:                        "C:/Users/me/x",
+		`abs("dist")`:                                 "C:/Users/me/bundle/dist",
+		`slash("dist\a.whl")`:                         "dist/a.whl",
 	} {
 		got, _ := eval(t, it, src).Text()
 		assert.Equal(t, want, got, src)

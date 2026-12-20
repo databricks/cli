@@ -18,6 +18,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 	"github.com/databricks/cli/bundle/spec/dspec"
 	"github.com/databricks/cli/bundle/spec/rt"
+	"github.com/databricks/cli/libs/notebook"
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
@@ -587,8 +588,9 @@ func pathJoin(a, b string) string {
 	return strings.TrimRight(a, "/") + "/" + strings.TrimLeft(b, "/")
 }
 
-// statOf is LANG stat(p): absent, file, notebook or dir. A file is a notebook when it is a notebook
-// source (the first line of a Databricks source file, or an ipynb file). Symlinks are followed.
+// statOf is LANG stat(p): absent, file, notebook or dir. A file is a notebook when libs/notebook detects
+// it as one (a Jupyter file, or a source file whose first line is the notebook header of its language).
+// Symlinks are followed.
 func statOf(p string) *Value {
 	fi, err := os.Stat(p)
 	if err != nil {
@@ -597,10 +599,7 @@ func statOf(p string) *Value {
 	if fi.IsDir() {
 		return Str("dir")
 	}
-	if strings.HasSuffix(p, ".ipynb") {
-		return Str("notebook")
-	}
-	if b, err := os.ReadFile(p); err == nil && strings.HasPrefix(string(b), "# Databricks notebook source") {
+	if nb, _, err := notebook.Detect(filepath.FromSlash(p)); err == nil && nb {
 		return Str("notebook")
 	}
 	return Str("file")
@@ -847,6 +846,20 @@ func (in *Interp) foldKeyed(p path, l *Value) *Value {
 		kv.Loc = x.Get(key).Loc
 		c.Set(key, kv)
 		out.Elems[i] = c
+	}
+	if key == "task_key" {
+		// N3: the fold of the tasks of a job leaves them sorted by key (Go merge_job_tasks.go:47), so
+		// every rule of an element reads the list in the order of the output.
+		idx := make([]int, len(out.Elems))
+		for i := range idx {
+			idx[i] = i
+		}
+		slices.SortStableFunc(idx, func(a, b int) int { return strings.Compare(keys[a], keys[b]) })
+		sorted := make([]*Value, len(idx))
+		for i, j := range idx {
+			sorted[i] = out.Elems[j]
+		}
+		out.Elems = sorted
 	}
 	return out
 }

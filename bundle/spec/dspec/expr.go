@@ -433,6 +433,28 @@ func (p *parser) args() ([]Expr, error) {
 	return out, nil
 }
 
+// newlines is the text of a string literal with each `\n` as a newline (LANG literals): the one
+// escape of a literal, which is raw otherwise. A backslash before the backslash keeps both characters.
+func newlines(s string) string {
+	if !strings.Contains(s, `\n`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			if s[i+1] == 'n' {
+				b.WriteByte('\n')
+			} else {
+				b.WriteString(s[i : i+2])
+			}
+			i++
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
 func (p *parser) primary() (Expr, error) {
 	if p.pos >= len(p.toks) {
 		return nil, errors.New("unexpected end")
@@ -441,7 +463,7 @@ func (p *parser) primary() (Expr, error) {
 	switch {
 	case t.kind == tStr:
 		p.pos++
-		return &Lit{Kind: LitStr, Text: t.text}, nil
+		return &Lit{Kind: LitStr, Text: newlines(t.text)}, nil
 	case t.kind == tNum:
 		p.pos++
 		return &Lit{Kind: LitNum, Text: t.text}, nil
