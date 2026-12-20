@@ -76,7 +76,7 @@ resources:
           spark_python_task:
             python_file: ../shared/main.py
 `), 0o644))
-	cfg, _, ds := LoadAt(filepath.Join(top, "app"), StageInit, Inputs{Target: "default", User: testUser})
+	cfg, _, ds := LoadAt(t.Context(), filepath.Join(top, "app"), StageInit, Inputs{Target: "default", User: testUser})
 	for _, d := range ds {
 		assert.NotEqual(t, diag.Error, d.Severity, d.Summary)
 	}

@@ -28,6 +28,8 @@ import (
 //	//spec:before <path> <path> ...     the fields whose rules run after the step (an expand of a list
 //	                                    runs before the rules of its elements)
 //	//spec:phase select                 the phase it runs in; post (after target selection) when not given
+//	//spec:calls <function> ...         functions of the spec over strings that the step calls: the generator
+//	                                    writes each as the method fn_<function> (stepFuncs)
 //
 // The generator calls the step once, where its reads and writes place it among the generated nodes
 // of its phase.
@@ -41,6 +43,7 @@ type stepDecl struct {
 	reads  []string
 	writes []string
 	before []string
+	calls  []string
 }
 
 // stepDecls are the declared steps of the engine, set by run before the rules are emitted.
@@ -144,6 +147,8 @@ func loadSteps(dir string) ([]*stepDecl, error) {
 					st.writes = append(st.writes, strings.Fields(rest)...)
 				case "before":
 					st.before = append(st.before, strings.Fields(rest)...)
+				case "calls":
+					st.calls = append(st.calls, strings.Fields(rest)...)
 				case "phase":
 					st.phase = strings.TrimSpace(rest)
 					if _, ok := phaseRank[st.phase]; !ok {

@@ -31,14 +31,14 @@ const (
 
 // Load loads the bundle at bundleRoot with the inputs in: it finds the root file, decodes it and its
 // includes, merges them in order, selects the target, and runs the rules of the slice. The returned
-// tree has its targets removed, as the loader leaves it. ctx is not used: the engine does no I/O
-// that a context would cancel.
-func Load(_ context.Context, bundleRoot string, in Inputs) (*config.Root, *Meta, Diagnostics) {
-	return LoadAt(bundleRoot, StageInit, in)
+// tree has its targets removed, as the loader leaves it. ctx carries the logger: the engine does no
+// I/O that a context would cancel.
+func Load(ctx context.Context, bundleRoot string, in Inputs) (*config.Root, *Meta, Diagnostics) {
+	return LoadAt(ctx, bundleRoot, StageInit, in)
 }
 
 // LoadAt is Load stopped at stage. At StageLoad the targets are still in the tree.
-func LoadAt(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Diagnostics) {
+func LoadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Diagnostics) {
 	acc, meta, loadDiags, inc, err := loadFiles(bundleRoot)
 	var diags Diagnostics
 	for _, d := range loadDiags {
@@ -47,7 +47,7 @@ func LoadAt(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Dia
 	if err != nil {
 		return nil, nil, append(diags, Diagnostic{Diagnostic: diag.Errorf("%s", err)[0]})
 	}
-	s := &state{cfg: acc, meta: meta, root: meta.Root, in: in, dir: bundleRoot}
+	s := &state{ctx: ctx, cfg: acc, meta: meta, root: meta.Root, in: in, dir: bundleRoot}
 	s.runLoadRules()
 	// The include list is replaced by the files it named only when its checks passed: the checks read
 	// the entries as written, and the old loader keeps them when it fails.

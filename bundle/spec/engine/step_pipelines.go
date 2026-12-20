@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
 
@@ -22,8 +23,8 @@ import (
 //     path is the match relative to that folder, with slashes, so "./a.py" becomes "a.py";
 //   - the copies keep the location of the library that made them.
 //
-// Go also keeps only the latest version of a wheel among the matches; a notebook or file library of
-// a pipeline is not a wheel, and that filter is not applied here.
+// Of the matches that are wheels only the latest version of each is kept, as for the files of an
+// artifact (Go patchwheel.FilterLatestWheels).
 //
 //spec:claims pipelines.*.libraries#expand#1
 //spec:before resources.pipelines.*.libraries[*].notebook.path resources.pipelines.*.libraries[*].file.path
@@ -90,6 +91,7 @@ func (s *state) libraryMatches(lib *pipelines.PipelineLibrary, m *PipelineLibrar
 	if err != nil || len(found) == 0 {
 		return nil, false
 	}
+	found = patchwheel.FilterLatestWheels(s.ctx, found)
 	for i, f := range found {
 		rel, err := filepath.Rel(dir, f)
 		if err != nil {

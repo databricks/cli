@@ -17,7 +17,7 @@ import (
 func loadText(t *testing.T, text string) (*config.Root, *Meta, Diagnostics) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "databricks.yml"), []byte(text), 0o644))
-	return LoadAt(dir, StageInit, Inputs{Target: "default", User: testUser})
+	return LoadAt(t.Context(), dir, StageInit, Inputs{Target: "default", User: testUser})
 }
 
 // refDiags are the summaries of the diagnostics of the reference kernel with a severity.

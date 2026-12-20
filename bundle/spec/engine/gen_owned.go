@@ -4,6 +4,10 @@ package engine
 
 // OwnedFields are the path patterns of the fields that a compiled rule or a step writes.
 var OwnedFields = []string{
+	"artifacts",
+	"artifacts.*.build",
+	"artifacts.*.dynamic_version",
+	"artifacts.*.files",
 	"artifacts.*.path",
 	"bundle.cluster_id",
 	"bundle.deployment.lock.enabled",
@@ -130,6 +134,7 @@ var OwnedFields = []string{
 	"resources.models.*.name",
 	"resources.models.*.permissions",
 	"resources.models.*.tags",
+	"resources.pipelines.*.catalog",
 	"resources.pipelines.*.channel",
 	"resources.pipelines.*.continuous",
 	"resources.pipelines.*.deployment",
@@ -143,16 +148,24 @@ var OwnedFields = []string{
 	"resources.pipelines.*.permissions",
 	"resources.pipelines.*.root_path",
 	"resources.pipelines.*.run_as",
+	"resources.pipelines.*.schema",
 	"resources.pipelines.*.tags",
+	"resources.pipelines.*.target",
 	"resources.pipelines.*.testing.environment.dependencies[*]",
 	"resources.pipelines.*.testing.sources[*].glob.include",
 	"resources.postgres_projects.*.display_name",
 	"resources.postgres_projects.*.permissions",
+	"resources.quality_monitors.*.output_schema_name",
+	"resources.registered_models.*.catalog_name",
 	"resources.registered_models.*.name",
+	"resources.registered_models.*.schema_name",
+	"resources.schemas.*.catalog_name",
 	"resources.schemas.*.name",
 	"resources.secret_scopes.*.name",
 	"resources.secret_scopes.*.permissions",
+	"resources.secrets.*.catalog_name",
 	"resources.secrets.*.name",
+	"resources.secrets.*.schema_name",
 	"resources.sql_warehouses.*.auto_stop_mins",
 	"resources.sql_warehouses.*.enable_photon",
 	"resources.sql_warehouses.*.max_num_clusters",
@@ -163,7 +176,9 @@ var OwnedFields = []string{
 	"resources.vector_search_endpoints.*.name",
 	"resources.vector_search_endpoints.*.permissions",
 	"resources.vector_search_indexes.*.name",
+	"resources.volumes.*.catalog_name",
 	"resources.volumes.*.name",
+	"resources.volumes.*.schema_name",
 	"resources.volumes.*.volume_path",
 	"resources.volumes.*.volume_type",
 	"run_as",
@@ -291,6 +306,14 @@ var OwnedRules = map[int]bool{
 	534: true, // resources.{clusters,instance_pools}.*.custom_tags#fill#1
 	543: true, // {dashboards,genie_spaces,genie_agents}.*.parent_path#default#1
 	544: true, // {dashboards,genie_spaces,genie_agents}.*.parent_path#xform#1
+	554: true, // {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1
+	555: true, // {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1
+	557: true, // {volumes,secrets,registered_models}.*.schema_name#xform#1
+	558: true, // {volumes,secrets,registered_models}.*.schema_name#check#1
+	560: true, // pipelines.*.{schema,target}#xform#1
+	561: true, // pipelines.*.{schema,target}#check#1
+	563: true, // quality_monitors.*.output_schema_name#xform#1
+	564: true, // quality_monitors.*.output_schema_name#check#1
 	568: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1
 	569: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1
 	571: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1
@@ -364,7 +387,16 @@ var OwnedRules = map[int]bool{
 	824: true, // volumes.*.volume_type#default#1
 	827: true, // volumes.*.volume_path#managed#1
 	830: true, // apps.*.description#default#1
+	882: true, // artifacts#default#1
 	888: true, // artifacts.*.path#default#1
+	889: true, // artifacts.*.dynamic_version#default#1
+	893: true, // artifacts.*.build#default#1
+	897: true, // artifacts.*.files#default#1
+	898: true, // artifacts.*.files#xform#1
+	900: true, // artifacts.*.files#check#1
+	901: true, // artifacts.*.files#check#2
+	904: true, // artifacts.*#check#1
+	905: true, // artifacts.*#check#2
 	914: true, // bundle.environment#check#1
 	917: true, // bundle.cluster_id#check#3
 	919: true, // targets#alias#1
@@ -398,6 +430,14 @@ var stepRules = map[string]Rule{
 	"resources.*.*.permissions#xform#1": {Line: 500, Marker: ""},
 	"resources.*.*.permissions#check#1": {Line: 501, Marker: "Δ20"},
 	"resources.*.*.permissions#check#2": {Line: 502, Marker: "Δ23"},
+	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1":                                  {Line: 554, Marker: "Δ15"},
+	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1":                                  {Line: 555, Marker: "Δ15"},
+	"{volumes,secrets,registered_models}.*.schema_name#xform#1":                                                                                {Line: 557, Marker: "Δ15"},
+	"{volumes,secrets,registered_models}.*.schema_name#check#1":                                                                                {Line: 558, Marker: "Δ15"},
+	"pipelines.*.{schema,target}#xform#1":                                                                                                      {Line: 560, Marker: "Δ15"},
+	"pipelines.*.{schema,target}#check#1":                                                                                                      {Line: 561, Marker: "Δ15"},
+	"quality_monitors.*.output_schema_name#xform#1":                                                                                            {Line: 563, Marker: "Δ15"},
+	"quality_monitors.*.output_schema_name#check#1":                                                                                            {Line: 564, Marker: "Δ15"},
 	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1":                 {Line: 568, Marker: ""},
 	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1":                {Line: 569, Marker: "Δ50"},
 	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1":                             {Line: 571, Marker: ""},
@@ -416,6 +456,15 @@ var stepRules = map[string]Rule{
 	"pipelines.*.libraries#expand#1":           {Line: 701, Marker: "Δ41"},
 	"alerts.*.run_as#default#1":                {Line: 793, Marker: ""},
 	"alerts.*.schedule.pause_status#default#1": {Line: 794, Marker: ""},
+	"artifacts#default#1":                      {Line: 882, Marker: ""},
+	"artifacts.*.dynamic_version#default#1":    {Line: 889, Marker: ""},
+	"artifacts.*.build#default#1":              {Line: 893, Marker: ""},
+	"artifacts.*.files#default#1":              {Line: 897, Marker: "Δ47"},
+	"artifacts.*.files#xform#1":                {Line: 898, Marker: ""},
+	"artifacts.*.files#check#1":                {Line: 900, Marker: ""},
+	"artifacts.*.files#check#2":                {Line: 901, Marker: ""},
+	"artifacts.*#check#1":                      {Line: 904, Marker: ""},
+	"artifacts.*#check#2":                      {Line: 905, Marker: ""},
 	"run_as#check#11":                          {Line: 933, Marker: ""},
 	"experimental.use_legacy_run_as#check#1":   {Line: 936, Marker: ""},
 }

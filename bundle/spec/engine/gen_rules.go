@@ -222,6 +222,9 @@ func (s *state) runRules() {
 		ck0, mk0 := s.entryResourcesRegisteredModels(rt.Some(k0))
 		s.rule_resources_registered_models_x_name(rt.Some(k0), ck0, mk0)
 	}
+	s.rule_step_stepCaptureUC()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
 	for _, k0 := range s.keysResourcesSchemas().V {
 		ck0, mk0 := s.entryResourcesSchemas(rt.Some(k0))
 		s.rule_resources_schemas_x_name(rt.Some(k0), ck0, mk0)
@@ -527,6 +530,9 @@ func (s *state) runRules() {
 			s.rule_resources_pipelines_x_testing_environment_dependencies_each(rt.Some(k0), i0, ck0, mk0)
 		}
 	}
+	s.rule_step_stepPythonArtifact()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
 	for _, k0 := range s.keysArtifacts().V {
 		ck0, mk0 := s.entryArtifacts(rt.Some(k0))
 		s.rule_artifacts_x_path(rt.Some(k0), ck0, mk0)
@@ -627,6 +633,9 @@ func (s *state) runRules() {
 		ck0, mk0 := s.entryResourcesApps(rt.Some(k0))
 		s.rule_resources_apps_x_description(rt.Some(k0), ck0, mk0)
 	}
+	s.rule_step_stepArtifacts()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
 	s.rule_step_stepJobTasks()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
@@ -2261,6 +2270,14 @@ func (s *state) rule_resources_apps_x_description(k0 rt.Opt[string], ck0 *resour
 	}
 }
 
+func (s *state) rule_step_stepPythonArtifact() {
+	s.stepPythonArtifact()
+}
+
+func (s *state) rule_step_stepArtifacts() {
+	s.stepArtifacts()
+}
+
 func (s *state) rule_step_stepJobTasks() {
 	s.stepJobTasks()
 }
@@ -2315,6 +2332,18 @@ func (s *state) rule_step_stepPermissionAdvice() {
 
 func (s *state) rule_step_stepPipelineLibraries() {
 	s.stepPipelineLibraries()
+}
+
+func (s *state) rule_step_stepCaptureUC() {
+	s.stepCaptureUC()
+}
+
+func (s *state) fn_is_local_dependency(arg0 rt.Opt[string]) rt.Opt[bool] {
+	return rt.Bool((((rt.Truthy(rt.IsSet(arg0)) && (rt.Truthy(rt.StartsWith(arg0, rt.Some(`.`))) || (((rt.Truthy(rt.Ne(arg0, rt.Some(``))) && !rt.Truthy(rt.Matches(arg0, re21()))) && !(rt.Truthy(rt.Matches(arg0, re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re22()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re23())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`))))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(arg0, re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri144(arg0, rt.ReplaceAll(arg0, re24(), ``))))))) && !rt.Truthy(s.fnIsPackage145(arg0, rt.ReplaceAll(rt.ReplaceAll(arg0, re25(), ``), re26(), ``)))) && !rt.Truthy(s.fnIsMaven146(arg0, rt.ReplaceAll(rt.ReplaceAll(arg0, re25(), ``), re26(), ``)))))
+}
+
+func (s *state) fn_is_local_library(arg0 rt.Opt[string]) rt.Opt[bool] {
+	return rt.Bool((rt.Truthy(rt.IsSet(arg0)) && (rt.Truthy(rt.StartsWith(arg0, rt.Some(`.`))) || (((rt.Truthy(rt.Ne(arg0, rt.Some(``))) && !rt.Truthy(rt.Matches(arg0, re21()))) && !(rt.Truthy(rt.Matches(arg0, re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re22()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re23())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`))))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(arg0, re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri144(arg0, rt.ReplaceAll(arg0, re24(), ``))))))))
 }
 
 func (s *state) refTyped(path string) (any, refStatus) {
@@ -47354,6 +47383,18 @@ func (s *state) entryArtifacts(k0 rt.Opt[string]) (*config.Artifact, *ArtifactMe
 		return nil, nil
 	}
 	return c3, m4
+}
+
+func (s *state) fnIsRemoteUri144(arg0 rt.Opt[string], arg1 rt.Opt[string]) rt.Opt[bool] {
+	return rt.Bool((rt.Truthy(rt.Matches(arg1, re23())) && !rt.Truthy(rt.StartsWith(arg1, rt.Some(`file:/`)))))
+}
+
+func (s *state) fnIsPackage145(arg0 rt.Opt[string], arg1 rt.Opt[string]) rt.Opt[bool] {
+	return rt.Bool((rt.Truthy(rt.Matches(arg1, re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg1, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg1, rt.Some(` @ `)), 0), re22()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg1, rt.Some(` @ `)), 1), re23())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg1, rt.Some(` @ `)), 1), rt.Some(`file:/`)))))))
+}
+
+func (s *state) fnIsMaven146(arg0 rt.Opt[string], arg1 rt.Opt[string]) rt.Opt[bool] {
+	return rt.Bool((rt.Truthy(rt.Matches(arg1, re27())) && !rt.Truthy(rt.Matches(rt.Lower(arg1), re28()))))
 }
 
 func (s *state) getBundleEnvironment() rt.Opt[string] {

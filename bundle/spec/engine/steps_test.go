@@ -79,10 +79,38 @@ var stepCases = []stepCase{
 	{"21_pipeline_libraries", "dev", []string{"resources.pipelines.*.libraries"}, "pipelines.*.libraries expand: one library per file a local pattern matches"},
 	{"19_job_lists", "dev", jobListFields, ""},
 	{"19_job_lists", "prod", jobListFields, ""},
+	{"24_artifacts", "dev", []string{"artifacts"}, ""},
+	{"24_artifacts", "dynamic", []string{"artifacts"}, ""},
+	{"25_python_artifact", "dev", []string{"artifacts"}, ""},
+	{"25_python_artifact", "dynamic", []string{"artifacts"}, ""},
+	{"26_uc_names", "prod", ucNameFields, ""},
+	{"26_uc_names", "dev", ucNameFields, ""},
+}
+
+// ucNameFields are the fields the capture of Unity Catalog names writes.
+var ucNameFields = []string{
+	"resources.volumes.*.catalog_name", "resources.volumes.*.schema_name",
+	"resources.registered_models.*.catalog_name", "resources.registered_models.*.schema_name",
+	"resources.pipelines.*.catalog", "resources.pipelines.*.schema", "resources.pipelines.*.target",
+	"resources.schemas.*.catalog_name", "resources.quality_monitors.*.output_schema_name",
 }
 
 // specFixes are the places where the spec differs from Go and the steps follow Go.
-var specFixes = []struct{ old, fixed, why string }{}
+var specFixes = []struct{ old, fixed, why string }{
+	{
+		`resources.schemas[k].name == v && resources.schemas[k].catalog_name@resolved == c`,
+		`resources.schemas[k].name@resolved == v && resources.schemas[k].catalog_name@resolved == c`,
+		"Go captures the Unity Catalog names before the presets prefix the name of a schema: CaptureUCDependencies is in " +
+			"applyNormalizeMutators (resourcemutator/resource_mutator.go:189), which runs before applyInitializeMutators " +
+			"with ApplyPresets (resource_mutator.go:229, 234, 42). A schema is found by its name as resolved, without the prefix",
+	},
+	{
+		`artifacts.*.dynamic_version : bool           default true   when ..type == "whl" && presets.artifacts_dynamic_version`,
+		`artifacts.*.dynamic_version : bool           xform true   when ..type == "whl" && presets.artifacts_dynamic_version && is_set(..type@userconfig)`,
+		"Go sets dynamic_version on every wheel artifact, over a written false (mutator/artifacts_dynamic_version.go:25-35), " +
+			"and before artifacts.Prepare adds the artifact of a wheel project, which so gets none (phases/initialize.go:273, 279)",
+	},
+}
 
 // fixedSpec is the spec with specFixes applied.
 func fixedSpec(t *testing.T) string {
@@ -236,6 +264,50 @@ func TestStepsThreeWay(t *testing.T) {
 				return
 			}
 			assert.Empty(t, diffs, "interpreter (want) and engine (got)")
+		})
+	}
+}
+
+// The errors of the artifact step are Go's, and the first artifact with an error is the last one
+// prepared (artifacts/prepare.go, expand_globs.go).
+func TestArtifactErrorsMatchGo(t *testing.T) {
+	t.Setenv("DATABRICKS_TOKEN", "dapi-offline-test")
+	host := stepWorkspace(t)
+	for name, artifacts := range map[string]string{
+		"no match":      "  a:\n    files:\n      - source: missing-*.whl\n      - source: here.txt\n  b:\n    type: jar\n",
+		"misconfigured": "  a:\n    type: jar\n",
+		"tgz build":     "  a:\n    type: tgz\n    build: make\n    include: [here.txt]\n    files:\n      - source: out.tgz\n",
+		"tgz no files":  "  a:\n    type: tgz\n    include: [here.txt]\n",
+		"bad pattern":   "  a:\n    files:\n      - source: \"[\"\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "here.txt"), []byte("x"), 0o644))
+			text := "bundle:\n  name: a\nworkspace:\n  host: " + host + "\nartifacts:\n" + artifacts
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "databricks.yml"), []byte(text), 0o644))
+
+			ctx := dbr.DetectRuntime(logdiag.InitContext(t.Context()))
+			logdiag.SetCollect(ctx, true)
+			b, err := bundle.Load(ctx, dir)
+			require.NoError(t, err)
+			phases.LoadNamedTarget(ctx, b, "default")
+			phases.Initialize(ctx, b)
+			var want []string
+			for _, d := range logdiag.FlushCollected(ctx) {
+				if d.Severity == diag.Error {
+					want = append(want, fmt.Sprintf("%s %v", d.Summary, d.Paths))
+				}
+			}
+			require.NotEmpty(t, want)
+
+			_, _, ds := engine.Load(t.Context(), dir, engine.Inputs{Target: "default", Host: host, User: stepUser})
+			var got []string
+			for _, d := range ds {
+				if d.Severity == diag.Error {
+					got = append(got, fmt.Sprintf("%s %v", d.Summary, d.Paths))
+				}
+			}
+			assert.Equal(t, want, got)
 		})
 	}
 }

@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"context"
+
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/libs/diag"
@@ -31,6 +33,8 @@ type Inputs struct {
 // state is what the generated rules run on: the typed tree and its meta, the inputs and the
 // diagnostics. The rules mutate cfg in place; a diagnostic is added at the location of the value.
 type state struct {
+	// ctx is the context of the load, for the functions of the CLI that log.
+	ctx  context.Context
 	cfg  *config.Root
 	meta *Meta
 	root *RootMeta
@@ -60,6 +64,8 @@ type state struct {
 	pre preValues
 	// keys are the sorted keys of the maps the nodes loop over, one per map at a fixed path.
 	keys [keyCaches]keyCache
+	// addedArtifact is set when stepPythonArtifact added the artifact of a wheel project.
+	addedArtifact bool
 	// perm is the state of the permission steps (step_permissions.go).
 	perm permChain
 	// order is the list of positions a step sorts (step_jobs.go), reused from one list to the next.

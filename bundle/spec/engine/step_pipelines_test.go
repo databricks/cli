@@ -23,7 +23,7 @@ func TestIsLocalPathMatchesGo(t *testing.T) {
 
 func TestStepPipelineLibraries(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"a.py", "b.py", "c.sql"} {
+	for _, name := range []string{"a.py", "b.py", "c.sql", "lib-0.2-py3-none-any.whl", "lib-0.10-py3-none-any.whl"} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
 	}
 	at := func(line int32) FieldMeta { return FieldMeta{Pres: Set, Pos: Pos{File: 1, Line: line}} }
@@ -33,11 +33,12 @@ func TestStepPipelineLibraries(t *testing.T) {
 		return pipelines.PipelineLibrary{Notebook: &pipelines.NotebookLibrary{Path: p}}, m
 	}
 	p, m := &resources.Pipeline{}, &PipelineMeta{}
-	for i, path := range []string{"missing*.py", "./*.py", "/Workspace/x", "c.sql"} {
+	for i, path := range []string{"missing*.py", "./*.py", "/Workspace/x", "c.sql", "lib-*.whl"} {
 		lib, lm := nb(path, int32(i+1))
 		p.Libraries, m.LibrariesMeta = append(p.Libraries, lib), append(m.LibrariesMeta, lm)
 	}
 	s := &state{
+		ctx:  t.Context(),
 		cfg:  &config.Root{},
 		meta: &Meta{Files: []string{"", filepath.Join(dir, "databricks.yml")}},
 		root: &RootMeta{ResourcesMeta: &ResourcesMeta{PipelinesMeta: map[string]*PipelineMeta{"p": m}}},
@@ -51,7 +52,8 @@ func TestStepPipelineLibraries(t *testing.T) {
 		paths = append(paths, p.Libraries[i].Notebook.Path)
 		lines = append(lines, m.LibrariesMeta[i].Self.Pos.Line)
 	}
-	// no match and a remote path stay; a pattern gives one library per file; a file that matches itself stays
-	assert.Equal(t, []string{"missing*.py", "a.py", "b.py", "/Workspace/x", "c.sql"}, paths)
-	assert.Equal(t, []int32{1, 2, 2, 3, 4}, lines, "a copy keeps the location of its library")
+	// no match and a remote path stay; a pattern gives one library per file; a file that matches itself
+	// stays; of two versions of a wheel the later one is kept
+	assert.Equal(t, []string{"missing*.py", "a.py", "b.py", "/Workspace/x", "c.sql", "lib-0.10-py3-none-any.whl"}, paths)
+	assert.Equal(t, []int32{1, 2, 2, 3, 4, 5}, lines, "a copy keeps the location of its library")
 }

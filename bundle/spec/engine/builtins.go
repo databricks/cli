@@ -139,6 +139,9 @@ func (s *state) nativePaths() {
 	for _, a := range s.cfg.Artifacts {
 		if a != nil {
 			a.Path = filepath.FromSlash(a.Path)
+			for i := range a.Files {
+				a.Files[i].Source = filepath.FromSlash(a.Files[i].Source)
+			}
 		}
 	}
 }

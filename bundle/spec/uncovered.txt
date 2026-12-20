@@ -50,14 +50,6 @@ resources.**#check#1
 resources.sql_warehouses.*.tags.custom_tags#fill#1
 alerts.*.parent_path#default#1
 alerts.*.parent_path#check#1
-{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1
-{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1
-{volumes,secrets,registered_models}.*.schema_name#xform#1
-{volumes,secrets,registered_models}.*.schema_name#check#1
-pipelines.*.{schema,target}#xform#1
-pipelines.*.{schema,target}#check#1
-quality_monitors.*.output_schema_name#xform#1
-quality_monitors.*.output_schema_name#check#1
 jobs.*.tasks[*]†.existing_cluster_id#xform#1
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}#drop#1
 jobs.*.tasks[*]†.dbt_task.source#default#1
@@ -100,15 +92,6 @@ job_runs.*.lifecycle.triggers[*]#check#7
 job_runs.*.lifecycle.triggers[*]#check#8
 **#check#3
 **#check#4
-artifacts#default#1
-artifacts.*.dynamic_version#default#1
-artifacts.*.build#default#1
-artifacts.*.files#default#1
-artifacts.*.files#xform#1
-artifacts.*.files#check#1
-artifacts.*.files#check#2
-artifacts.*#check#1
-artifacts.*#check#2
 bundle.cluster_id#alias#1
 experimental.immutable_folder#check#1
 presets.source_linked_deployment#check#1

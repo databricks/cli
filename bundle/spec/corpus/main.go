@@ -427,7 +427,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	var oldErr error
 	if side == sideVsTyped {
 		// The reference is the typed engine itself: the interpreter is compared with the compiled code.
-		cfg, _, ds := engine.LoadAt(dir, st, inputs)
+		cfg, _, ds := engine.LoadAt(context.Background(), dir, st, inputs)
 		oldCfg, oldDiags = cfg, plainDiags(ownedDiags(ds))
 	} else {
 		oldCfg, oldDiags, oldErr = runOld(dir, p.target, st)
@@ -452,7 +452,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		}
 		res.Unsupported = unsup
 	} else {
-		cfg, _, ds := engine.LoadAt(dir, st, inputs)
+		cfg, _, ds := engine.LoadAt(context.Background(), dir, st, inputs)
 		newCfg, newDiags = cfg, ds
 	}
 

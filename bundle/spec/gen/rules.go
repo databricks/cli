@@ -658,6 +658,11 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 		}
 		sb.WriteString(savePreLine.ReplaceAllString(b, ""))
 	}
+	fns, err := c.stepFuncs()
+	if err != nil {
+		return "", err
+	}
+	sb.WriteString(fns)
 	sb.WriteString(c.refLookupFuncs(src))
 	sb.WriteString(c.refWalkers())
 	sb.WriteString(c.dropEmptyWalkers())

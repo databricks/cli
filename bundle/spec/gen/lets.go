@@ -192,6 +192,46 @@ func namedTimes(expr, name string) int {
 	return n
 }
 
+// stepFuncs writes the functions of the spec that the steps call (//spec:calls) as methods, so a step
+// uses the definition of the spec and not a copy of it. Every parameter is a string.
+func (c *compiler) stepFuncs() (string, error) {
+	var names []string
+	for _, st := range stepDecls {
+		for _, n := range st.calls {
+			if !slices.Contains(names, n) {
+				names = append(names, n)
+			}
+		}
+	}
+	slices.Sort(names)
+	var sb strings.Builder
+	for _, name := range names {
+		d, ok := c.funcs[name]
+		if !ok {
+			return "", fmt.Errorf("a step calls %s, which is not a function of the spec", name)
+		}
+		body, err := dspec.ParseExpr(d.Expr, c.known)
+		if err != nil {
+			return "", fmt.Errorf("function %s: %w", name, err)
+		}
+		sc := &scope{vars: map[string]val{}}
+		var params []string
+		for i, p := range d.Params {
+			arg := fmt.Sprintf("arg%d", i)
+			sc.vars[p] = val{opt: arg, ty: "string"}
+			sc.locals = append(sc.locals, arg+" rt.Opt[string]")
+			params = append(params, arg)
+		}
+		v, err := c.eval(body, sc)
+		if err != nil || !plainValue(v) {
+			return "", fmt.Errorf("function %s is not compiled for a step: %w", name, err)
+		}
+		fmt.Fprintf(&sb, "// fn_%s is the function %s of the spec (line %d), for the steps.\nfunc (s *state) fn_%s(%s rt.Opt[string]) rt.Opt[%s] {\n\treturn %s\n}\n\n",
+			name, name, d.Line, name, strings.Join(params, ", "), v.ty, c.opt(v))
+	}
+	return sb.String(), nil
+}
+
 // letTypes is the generated type of state.lets: the kept value of every closed let.
 func (c *compiler) letTypes() string {
 	var sb strings.Builder
