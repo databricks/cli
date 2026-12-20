@@ -122,3 +122,4 @@ secrets.*.value#check#5
 job_runs.*.lifecycle.triggers[*]#check#9
 variables.*.lookup#check#3
 pipelines.*.libraries#check#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, pipelines.*.clusters[*]}#check#1

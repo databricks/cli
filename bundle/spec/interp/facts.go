@@ -327,3 +327,95 @@ func optionalField(p path) bool {
 	}
 	return false
 }
+
+// declaredField is the struct field of the config at p and whether the struct that declares it records
+// what was written in its ForceSendFields (libs/dyn/convert/to_typed.go:112-123). The fields of an
+// embedded struct are governed by that struct's own ForceSendFields. ok is false for a map value, a
+// list element and a path that is not in the config.
+func declaredField(p path) (f reflect.StructField, recorded, ok bool) {
+	if len(p) == 0 || p[len(p)-1].IsIdx {
+		return f, false, false
+	}
+	t, _ := typeAt(p[:len(p)-1])
+	t = deref(t)
+	if t.Kind() != reflect.Struct {
+		return f, false, false
+	}
+	queue := []reflect.Type{t}
+	for i := 0; i < len(queue); i++ {
+		st := queue[i]
+		fsf, has := st.FieldByName("ForceSendFields")
+		for sf := range st.Fields() {
+			if sf.Anonymous && deref(sf.Type).Kind() == reflect.Struct && sf.Tag.Get("json") == "" {
+				queue = append(queue, deref(sf.Type))
+				continue
+			}
+			if name, _, _ := strings.Cut(sf.Tag.Get("json"), ","); name == p[len(p)-1].Key {
+				return sf, has && len(fsf.Index) == 1, true
+			}
+		}
+	}
+	return f, false, false
+}
+
+// keepsZero reports whether a zero scalar a file wrote at p stays a value after the load (spec §4, the
+// presence table). Go converts its typed config back to the tree after every step, and a zero is then
+// kept only when something records that it was written (libs/dyn/convert/from_typed.go:147, 169): the
+// field has no omitempty, or the struct that declares it has ForceSendFields, or the field is a
+// pointer or of any type. A map value and a list element are always kept.
+func keepsZero(p path) bool {
+	f, recorded, ok := declaredField(p)
+	if !ok || recorded || f.Type.Kind() == reflect.Pointer || f.Type.Kind() == reflect.Interface {
+		return true
+	}
+	return !optionalField(p)
+}
+
+// nullIsEmptyBlock reports whether a null a file wrote at p is an empty block after the load: a struct
+// field that is no pointer, in a struct that records the written key (from_typed.go:176-184).
+func nullIsEmptyBlock(p path) bool {
+	f, recorded, ok := declaredField(p)
+	return ok && recorded && f.Type.Kind() == reflect.Struct
+}
+
+// settleWritten gives the merged tree the presence the old pipeline has after its load (spec §4, the
+// presence table): a zero scalar in a field that does not keep one is removed, and a null in a struct
+// field that records it becomes an empty block. It runs once, on the merged tree: a zero of a later
+// file has replaced the earlier value by then.
+func settleWritten(p path, v *Value) {
+	switch v.K {
+	case mapv:
+		for _, k := range append([]string(nil), v.Keys...) {
+			c := v.Fields[k]
+			cp := p.with(seg{Key: k})
+			switch {
+			case c.K == scalar && c.Raw == "" && isZeroScalar(c) && !keepsZero(cp):
+				v.Delete(k)
+			case c.K == absent && c.Null && nullIsEmptyBlock(cp):
+				v.Set(k, &Value{K: mapv, Fields: map[string]*Value{}, Loc: c.Loc, KeyLoc: c.KeyLoc})
+			default:
+				settleWritten(cp, c)
+			}
+		}
+	case list:
+		for i, c := range v.Elems {
+			settleWritten(p.with(seg{IsIdx: true, Idx: i}), c)
+		}
+	case absent, scalar, failure:
+	}
+}
+
+// isZeroScalar reports whether a scalar is the zero of its kind: "", false, 0.
+func isZeroScalar(v *Value) bool {
+	switch x := v.V.(type) {
+	case string:
+		return x == ""
+	case bool:
+		return !x
+	case int64:
+		return x == 0
+	case float64:
+		return x == 0
+	}
+	return false
+}

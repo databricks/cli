@@ -107,6 +107,7 @@ writes is not seen by a load check.
 - `F@userconfig` after the load is the input of F: the value the files give it after the target merge,
   with its references as written. A value a rule wrote, a default included, has no location and is
   absent. In an `input` rule it is the value of the files before the target merge.
+  Of a list that an `expand` rule replaced it is the list before the expansion: the elements as the files wrote them.
 - `res` and `task` are paths: `res.git_source` is that field of the enclosing resource, read as any
   path is. `task` is the innermost task (the task of a `for_each_task`, when the field is in one).
 
@@ -136,6 +137,9 @@ macros      xs.all(v, e)  xs.exists(v, e)  xs.exists_one(v, e)  xs.filter(v, e) 
   empty list); `filter`, `map` and `flat_map` are absent (a field that is not written is not an empty
   list). A macro over a map is an error.
 - `a ?? b` is `a` if set, else `b`. `absent` is the missing value (null and missing are the same).
+  What a written zero, null or empty block is once the files are loaded is decided in one place, the presence
+  table of the spec (§4, N7): a zero in a field that does not record it is absent, a zero in a field that does is a
+  value (`is_set`), a null block is absent, an empty block is present. A rule reads the tree that table gives.
 - Two bare words in a row never parse. That is what makes prose fail.
 
 ## Builtins
