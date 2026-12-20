@@ -33,7 +33,9 @@
 //   - a plain or quoted scalar that continues on the next line;
 //   - a block scalar with an indentation indicator (|2), a folded scalar with a line indented more than
 //     its first one, a block scalar whose leading empty lines are indented more than its content;
-//   - a flow mapping entry without a value ({a, b: 1}, {a: }), a "key: value" pair in a flow sequence;
+//   - a flow mapping entry without a value ({a, b: 1}, {a: }), a "key: value" pair in a flow sequence,
+//     a value right after the colon of a plain key ({a:[1]}), a flow collection that continues on a
+//     line indented less than the block node it is in;
 //   - an anchor on a key, on an alias or on an empty value; an anchor name with a character other
 //     than a letter, a digit, - and _; an alias to an anchor that is not defined or whose value is
 //     still open (a cycle);

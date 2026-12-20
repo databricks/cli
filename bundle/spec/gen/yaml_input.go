@@ -74,11 +74,11 @@ func (y *yamlInput) node(e dspec.Expr, env map[string]string) (string, error) {
 			return v, nil
 		}
 		if x.Name == "absent" {
-			return "evAbsent", nil
+			return "evNode{v: -1}", nil
 		}
 	case *dspec.Lit:
 		if x.Kind == dspec.LitAbsent {
-			return "evAbsent", nil
+			return "evNode{v: -1}", nil
 		}
 	case *dspec.Ternary:
 		c, err := y.boolean(x.C, env)

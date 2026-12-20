@@ -170,6 +170,8 @@ var edgeCases = []struct {
 	{"flow lone comma", "a: [,]\n", false},
 	{"flow nested", "a: [[1, [2, [3]]], {x: {y: [z]}}]\n", true},
 	{"flow over lines", "a: [1,\n  2,\n  3]\nb: {x: 1,\n  y: 2\n}\n", true},
+	{"flow continued at the key's column", "a:\n  b: [1,\n  2\n  ]\n", true},
+	{"flow continued before the key's column", "a:\n  b: [1,\n 2]\n", false},
 	{"flow comments", "a: [1, # one\n  2]\n", true},
 	{"flow unclosed", "a: [1, 2\n", false},
 	{"flow key without value", "a: {x, y: 1}\n", false},

@@ -33,6 +33,8 @@ type lexer struct {
 	anchorLine, anchorCol int32
 	// depth is the number of open containers.
 	depth int
+	// flowIndent is the indentation of the block node that holds the flow collection being read.
+	flowIndent int
 	// colN is the column of offset colAt of the line that starts at colLine (see col).
 	colLine, colAt int
 	colN           int32
@@ -371,6 +373,7 @@ func (l *lexer) inlineScalarOrFlow(parent int, anchor string) error {
 			return err
 		}
 	case '[', '{':
+		l.flowIndent = parent
 		if err := l.flowNode(anchor); err != nil {
 			return err
 		}
@@ -1035,8 +1038,10 @@ func (l *lexer) flowPlain() (end int, ok bool) {
 	return end, true
 }
 
-// skipFlowSpace skips spaces, line breaks and comments inside a flow collection.
+// skipFlowSpace skips spaces, line breaks and comments inside a flow collection. Content on a new
+// line that is indented less than the block node the collection is in is refused.
 func (l *lexer) skipFlowSpace() error {
+	line := l.line
 	for l.pos < len(l.src) {
 		switch l.src[l.pos] {
 		case ' ':
@@ -1049,6 +1054,9 @@ func (l *lexer) skipFlowSpace() error {
 			}
 			l.skipComment()
 		default:
+			if l.line != line && l.pos-l.lineStart < l.flowIndent {
+				return errFallback
+			}
 			return nil
 		}
 	}

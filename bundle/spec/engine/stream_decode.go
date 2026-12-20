@@ -230,9 +230,6 @@ type evNode struct {
 	wrap string
 }
 
-// evAbsent is no value.
-var evAbsent = evNode{v: -1}
-
 // The ev* helpers evaluate an input rule. An alias is neither a scalar, a list nor a map here: the
 // rule reads the value as it is written.
 
