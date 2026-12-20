@@ -51,10 +51,21 @@ type state struct {
 	refSeen    []string
 	// ran marks the nodes that run once, on demand or in their turn (gen/strata.go).
 	ran [onceNodes]bool
+	// keys are the sorted keys of the maps the nodes loop over, one per map at a fixed path.
+	keys [keyCaches]keyCache
 	// perm is the state of the permission steps (step_permissions.go).
 	perm permChain
 	// order is the list of positions a step sorts (step_jobs.go), reused from one list to the next.
 	order []int
+}
+
+// keyCache is the sorted keys of a map and the sizes of the map and of its meta when they were
+// listed. The generated rules add entries to a map and never remove one, so the keys hold while the
+// sizes do; after a step, which may do both, the caches are dropped. The list is shared: a reader
+// does not change it.
+type keyCache struct {
+	keys  []string
+	n, nm int
 }
 
 // env reads an environment variable: absent when it is not set.

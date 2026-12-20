@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,6 +22,9 @@ type scope struct {
 	vars      map[string]val // macro variables
 	keyArgs   []string       // key slots in scope, passed to helpers
 	fieldName string         // the last name of the node's pattern (tgt[key] of a merge)
+	// locals are the parameter declarations of the Go variables a macro body can name (its element),
+	// which a helper of an expression inside the body takes too.
+	locals []string
 	// res and task are the enclosing resource entry and task, for the names "res" and "task" (nil when
 	// the node has none).
 	res, task *ppath
@@ -101,7 +105,7 @@ func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
 			return val{}, err
 		}
 		if x.Op == "!" {
-			return boolVal(fmt.Sprintf("rt.Not(%s)", c.opt(v))), nil
+			return rawBool("!" + c.truthy(v)), nil
 		}
 		return val{}, fmt.Errorf("unary %s is not supported", x.Op)
 	case *dspec.Binary:
@@ -121,6 +125,11 @@ func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
 }
 
 func boolVal(e string) val { return val{opt: e, ty: "bool"} }
+
+// rawBool is a boolean that is always set, from a Go bool expression. The expression is one operand
+// of && and ||: a call, a negation or a parenthesized expression. The operators keep it a Go bool,
+// so they stop at the first operand that decides, as the spec's do.
+func rawBool(e string) val { return val{opt: "rt.Bool(" + e + ")", ty: "bool", raw: e} }
 
 // opt is the Go expression of v as an rt.Opt value. A path is read through its getter.
 func (c *compiler) opt(v val) string {
@@ -463,7 +472,55 @@ func (c *compiler) ternary(x *dspec.Ternary, sc *scope) (val, error) {
 			return val{}, err
 		}
 	}
-	return val{opt: fmt.Sprintf("rt.Cond(%s, %s, %s)", c.truthy(cond), c.convTo(a, ty), c.convTo(b, ty)), ty: ty}, nil
+	return val{opt: c.condExpr(sc, c.truthy(cond), c.convTo(a, ty), c.convTo(b, ty), ty), ty: ty}, nil
+}
+
+// costly are the calls that make a branch of ?: worth skipping: the effects, the helpers of macros
+// and of other branches, and the path functions that allocate.
+var costly = []string{"s.macro", "s.cond", "s.stat(", "s.glob(", "s.read(", "rt.Ancestors(", "rt.ReplaceAll(", "rt.Rel(", "rt.Abs("}
+
+// condExpr is cond ? a : b as a Go expression. Go evaluates the arguments of a call, so rt.Cond
+// computes both branches; when one is costly the expression is a helper method that computes only
+// the branch taken. The expressions have no side effects, so the result is the same.
+func (c *compiler) condExpr(sc *scope, cond, a, b, ty string) string {
+	if !textHasAny(a, costly) && !textHasAny(b, costly) {
+		return fmt.Sprintf("rt.Cond(%s, %s, %s)", cond, a, b)
+	}
+	body := fmt.Sprintf("rt.Opt[%s] {\n\tif %s {\n\t\treturn %s\n\t}\n\treturn %s\n}\n\n", ty, cond, a, b)
+	return c.helper("cond", sc, nil, nil, body)
+}
+
+// helper emits a helper method of an expression and returns its call. It takes the slots and the
+// anchors of the node, the variables of the macro bodies it is in, and params, with the arguments
+// args. body is the method from its result type on. The lets are inlined, so one expression is
+// compiled many times: two helpers with the same parameters and body are one method.
+func (c *compiler) helper(prefix string, sc *scope, params, args []string, body string) string {
+	var ps, as []string
+	for _, k := range sc.keyArgs {
+		ps = append(ps, slotDecl(k))
+		as = append(as, k)
+	}
+	ps = append(ps, anchorParams()...)
+	as = append(as, anchorArgs()...)
+	for _, l := range sc.locals {
+		name, _, _ := strings.Cut(l, " ")
+		ps = append(ps, l)
+		as = append(as, name)
+	}
+	ps = append(ps, params...)
+	as = append(as, args...)
+	sig := "(" + strings.Join(ps, ", ") + ") " + body
+	name, ok := c.helpers[prefix+sig]
+	if !ok {
+		name = fmt.Sprintf("%s%d", prefix, c.nextID)
+		c.nextID++
+		if c.helpers == nil {
+			c.helpers = map[string]string{}
+		}
+		c.helpers[prefix+sig] = name
+		c.methods = append(c.methods, "func (s *state) "+name+sig)
+	}
+	return fmt.Sprintf("s.%s(%s)", name, strings.Join(as, ", "))
 }
 
 // isObject is whether a value is a struct or map path, which is not a scalar.
@@ -471,6 +528,9 @@ func isObject(v val) bool { return v.path != nil && v.path.leaf == nil }
 
 // truthy is the Go bool of a condition; a path condition is its presence and value.
 func (c *compiler) truthy(v val) string {
+	if v.raw != "" && v.path == nil {
+		return v.raw
+	}
 	return "rt.Truthy(" + c.opt(v) + ")"
 }
 
@@ -526,9 +586,9 @@ func (c *compiler) binary(x *dspec.Binary, sc *scope) (val, error) {
 		}
 		return val{opt: fmt.Sprintf("rt.Or(%s, %s)", c.convTo(l, ty), c.convTo(r, ty)), ty: ty}, nil
 	case "&&":
-		return boolVal(fmt.Sprintf("rt.And(%s, %s)", c.opt(l), c.opt(r))), nil
+		return rawBool(fmt.Sprintf("(%s && %s)", c.truthy(l), c.truthy(r))), nil
 	case "||":
-		return boolVal(fmt.Sprintf("rt.Or2(%s, %s)", c.opt(l), c.opt(r))), nil
+		return rawBool(fmt.Sprintf("(%s || %s)", c.truthy(l), c.truthy(r))), nil
 	case "==", "!=":
 		if l.null || r.null {
 			other := l
@@ -651,10 +711,10 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 			if err != nil {
 				return val{}, err
 			}
-			return boolVal(fmt.Sprintf("rt.Bool(s.%s(%s))", name, strings.Join(p.keyArgs(), ", "))), nil
+			return rawBool(fmt.Sprintf("s.%s(%s)", name, strings.Join(p.keyArgs(), ", "))), nil
 		}
 		if args[0].path != nil {
-			return boolVal(c.presence(args[0].path, args[0].cond)), nil
+			return rawBool(c.presence(args[0].path, args[0].cond)), nil
 		}
 		return boolVal(fmt.Sprintf("rt.IsSet(%s)", opt(0))), nil
 	case "env":
@@ -772,9 +832,9 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 func (c *compiler) presence(p *ppath, cond string) string {
 	e := fmt.Sprintf("%s(%s)", c.hasFunc(p), strings.Join(p.keyArgs(), ", "))
 	if cond != "" {
-		return fmt.Sprintf("rt.Bool(%s && %s)", cond, e)
+		return fmt.Sprintf("(%s && %s)", cond, e)
 	}
-	return fmt.Sprintf("rt.Bool(%s)", e)
+	return e
 }
 
 func (c *compiler) stringBuiltin(name string, args []val) (val, error) {
@@ -794,7 +854,7 @@ func (c *compiler) stringBuiltin(name string, args []val) (val, error) {
 	case "is_abs":
 		return boolVal(fmt.Sprintf("rt.IsAbs(%s)", s[0])), nil
 	case "has_ref":
-		return boolVal(fmt.Sprintf("rt.Bool(rt.HasRefText(%s.V))", s[0])), nil
+		return rawBool(fmt.Sprintf("rt.HasRefText(%s.V)", s[0])), nil
 	case "lit":
 		return val{opt: fmt.Sprintf("rt.Lit(%s)", s[0]), ty: "string"}, nil
 	case "rel":
@@ -941,25 +1001,23 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 	vars[x.Var] = elem
 	inner := *sc
 	inner.vars = vars
+	inner.locals = slices.Clone(sc.locals)
+	for _, l := range []string{"kv string", "elemMeta FieldMeta"} {
+		if !slices.Contains(inner.locals, l) && (l == "kv string" || metaOpt != "") {
+			inner.locals = append(inner.locals, l)
+		}
+	}
 	body, err := c.eval(x.Body, &inner)
 	if err != nil {
 		return val{}, fmt.Errorf("%s body: %w", x.Name, err)
 	}
-	name := fmt.Sprintf("macro%s%d", strings.ToUpper(x.Name[:1])+x.Name[1:], c.nextID)
-	c.nextID++
-	var params []string
-	for _, k := range sc.keyArgs {
-		params = append(params, slotDecl(k))
-	}
-	params = append(params, anchorParams()...)
-	params = append(params, "xs rt.Opt[[]string]")
-	args := []string{strings.Join(append(append([]string{}, sc.keyArgs...), anchorArgs()...), ", "), srcOpt}
+	prefix := "macro" + strings.ToUpper(x.Name[:1]) + x.Name[1:]
+	params := []string{"xs rt.Opt[[]string]"}
+	args := []string{srcOpt}
 	if metaOpt != "" {
 		params = append(params, "ms []FieldMeta")
 		args = append(args, metaOpt)
 	}
-	call := fmt.Sprintf("s.%s(%s)", name, strings.Join(filterEmpty(args), ", "))
-	sig := strings.Join(params, ", ")
 	// the loop binds the element's meta only when the body reads it, so no variable is unused
 	header := "\tfor _, kv := range xs.V {\n"
 	if metaOpt != "" && strings.Contains(c.opt(body), "elemMeta") {
@@ -968,32 +1026,27 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 	cond := c.opt(body)
 	switch x.Name {
 	case "all":
-		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[bool] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[bool]{}\n\t}\n%s\t\tif !rt.Truthy(%s) {\n\t\t\treturn rt.Bool(false)\n\t\t}\n\t}\n\treturn rt.Bool(true)\n}\n\n", name, sig, header, cond))
-		return boolVal(call), nil
+		return boolVal(c.helper(prefix, sc, params, args, fmt.Sprintf("rt.Opt[bool] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[bool]{}\n\t}\n%s\t\tif !%s {\n\t\t\treturn rt.Bool(false)\n\t\t}\n\t}\n\treturn rt.Bool(true)\n}\n\n", header, c.truthy(body)))), nil
 	case "exists":
-		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[bool] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[bool]{}\n\t}\n%s\t\tif rt.Truthy(%s) {\n\t\t\treturn rt.Bool(true)\n\t\t}\n\t}\n\treturn rt.Bool(false)\n}\n\n", name, sig, header, cond))
-		return boolVal(call), nil
+		return boolVal(c.helper(prefix, sc, params, args, fmt.Sprintf("rt.Opt[bool] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[bool]{}\n\t}\n%s\t\tif %s {\n\t\t\treturn rt.Bool(true)\n\t\t}\n\t}\n\treturn rt.Bool(false)\n}\n\n", header, c.truthy(body)))), nil
 	case "filter":
 		if elem.ty != "string" {
 			return val{}, errors.New("filter over paths is not in the slice")
 		}
-		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tif rt.Truthy(%s) {\n\t\t\tout = append(out, kv)\n\t\t}\n\t}\n\treturn rt.Some(out)\n}\n\n", name, sig, header, cond))
-		return val{opt: call, ty: "[]string"}, nil
+		return val{opt: c.helper(prefix, sc, params, args, fmt.Sprintf("rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tif %s {\n\t\t\tout = append(out, kv)\n\t\t}\n\t}\n\treturn rt.Some(out)\n}\n\n", header, c.truthy(body))), ty: "[]string"}, nil
 	case "flat_map":
 		// flat_map over strings: the body is a list of strings; the lists are joined in order. An
 		// absent body makes the whole result absent, as map does.
 		if elem.ty != "string" || body.ty != "[]string" {
 			return val{}, errors.New("flat_map is only compiled over lists of strings to lists of strings")
 		}
-		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tv := %s\n\t\tif !v.Ok {\n\t\t\treturn rt.Opt[[]string]{}\n\t\t}\n\t\tout = append(out, v.V...)\n\t}\n\treturn rt.Some(out)\n}\n\n", name, sig, header, cond))
-		return val{opt: call, ty: "[]string"}, nil
+		return val{opt: c.helper(prefix, sc, params, args, fmt.Sprintf("rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tv := %s\n\t\tif !v.Ok {\n\t\t\treturn rt.Opt[[]string]{}\n\t\t}\n\t\tout = append(out, v.V...)\n\t}\n\treturn rt.Some(out)\n}\n\n", header, cond)), ty: "[]string"}, nil
 	case "map":
 		// map over strings: the body is a string; an absent element makes the whole list absent
 		if elem.ty != "string" || body.ty != "string" {
 			return val{}, errors.New("map is only compiled over lists of strings to strings")
 		}
-		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tv := %s\n\t\tif !v.Ok {\n\t\t\treturn rt.Opt[[]string]{}\n\t\t}\n\t\tout = append(out, v.V)\n\t}\n\treturn rt.Some(out)\n}\n\n", name, sig, header, cond))
-		return val{opt: call, ty: "[]string"}, nil
+		return val{opt: c.helper(prefix, sc, params, args, fmt.Sprintf("rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tv := %s\n\t\tif !v.Ok {\n\t\t\treturn rt.Opt[[]string]{}\n\t\t}\n\t\tout = append(out, v.V)\n\t}\n\treturn rt.Some(out)\n}\n\n", header, cond)), ty: "[]string"}, nil
 	}
 	return val{}, fmt.Errorf("macro %s is not in the slice", x.Name)
 }

@@ -501,7 +501,15 @@ func (c *compiler) genKeys(p *ppath) string {
 	if plainScalar(w.mapField.Elem) {
 		present = mm + "[k].Pres == Set"
 	}
-	body := fmt.Sprintf("\tkeys := make([]string, 0, len(%s))\n\tfor k := range %s {\n\t\tif %s {\n\t\t\tkeys = append(keys, %s)\n\t\t}\n\t}\n\tslices.Sort(keys)\n\treturn rt.Some(keys)\n", mc, mc, present, keyExpr(w.mapField, "k"))
+	body := fmt.Sprintf("\tkeys := make([]string, 0, len(%s))\n\tfor k := range %s {\n\t\tif %s {\n\t\t\tkeys = append(keys, %s)\n\t\t}\n\t}\n\tslices.Sort(keys)\n", mc, mc, present, keyExpr(w.mapField, "k"))
+	// A map at a fixed path is looped over by every node of its entries: its sorted keys are kept
+	// while the map has as many entries as when they were listed (see state.keys).
+	if keyParams(p) == "" {
+		n := c.keyCaches
+		c.keyCaches++
+		body = fmt.Sprintf("\tkc := &s.keys[%d]\n\tif kc.keys != nil && kc.n == len(%s) && kc.nm == len(%s) {\n\t\treturn rt.Some(kc.keys)\n\t}\n%s\tkc.keys, kc.n, kc.nm = keys, len(%s), len(%s)\n", n, mc, mm, body, mc, mm)
+	}
+	body += "\treturn rt.Some(keys)\n"
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n%s%s}\n\n", name, keyParams(p), w.sb.String(), body))
 	return name
 }

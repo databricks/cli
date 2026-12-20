@@ -19,7 +19,8 @@ func newIRTest(t *testing.T) irTest {
 	t.Helper()
 	s, err := NewSchema(reflect.TypeFor[config.Root]())
 	require.NoError(t, err)
-	return irTest{c: &compiler{schema: s}, root: s.Units["config.Root"]}
+	e := &emitter{s: s, ident: idents(s.Sorted())}
+	return irTest{c: &compiler{schema: s, emit: e, getters: map[string]string{}, usedNames: map[string]bool{}}, root: s.Units["config.Root"]}
 }
 
 // field returns the field named json of unit u.
@@ -230,4 +231,40 @@ func TestNodePathRejectsFieldAfterListOfStrings(t *testing.T) {
 	_, _, err := x.c.nodePath("resources.jobs.*.environments[*].spec.dependencies[*].x")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "list of strings")
+}
+
+func TestAnchorsOfANodePath(t *testing.T) {
+	x := newIRTest(t)
+	p, _, err := x.c.nodePath("resources.jobs.*.environments[*].spec.dependencies[*]")
+	require.NoError(t, err)
+	as := x.c.anchorsOf(p)
+	// the job and the environment are structs; an element of a list of strings has none to pass
+	require.Len(t, as, 2)
+	assert.Equal(t, "ck0 *resources.Job", as[0].c+" "+as[0].cType)
+	assert.Equal(t, "ci0", as[1].c)
+
+	curAnchors = as
+	defer func() { curAnchors = nil }()
+	// a path under the element starts at it and keeps only the slots below
+	assert.Equal(t, []string{"ci0", "mi0", "i1"}, p.keyArgs())
+	assert.Equal(t, 5, x.c.lower(p, false).anchored)
+	// a field of the job starts at the job
+	name, _, err := x.c.nodePath("resources.jobs.*.name")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ck0", "mk0"}, name.keyArgs())
+	// another map, or the same map under another key, is walked from the root
+	other, _, err := x.c.nodePath("resources.pipelines.*.name")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"k0"}, other.keyArgs())
+	otherKey := &ppath{segs: append([]pseg{}, name.segs...), leaf: name.leaf}
+	otherKey.segs[2].key = "rt.Some(kv)"
+	assert.Equal(t, []string{"rt.Some(kv)"}, otherKey.keyArgs())
+	assert.NotEqual(t, x.c.methodName("get", name), x.c.methodName("get", otherKey))
+}
+
+func TestExpandHeaderNamesAPatternOnce(t *testing.T) {
+	resourceGroups = map[string]bool{"jobs": true}
+	defer func() { resourceGroups = map[string]bool{} }()
+	got := expandHeader("{jobs.*.a, jobs.*.{b,c}.d} : Str")
+	assert.Equal(t, []string{"resources.jobs.*.a", "resources.jobs.*.b.d", "resources.jobs.*.c.d"}, got)
 }

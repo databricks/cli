@@ -169,6 +169,10 @@ type compiler struct {
 	regexps   map[string]string
 	regOrd    []string
 	nextID    int
+	// keyCaches counts the maps whose sorted keys the state keeps (genKeys).
+	keyCaches int
+	// helpers are the helper methods of expressions, by their parameters and body (see helper).
+	helpers map[string]string
 	// reads are the shapes of the paths the node being compiled reads, for ordering. refReads are
 	// the values a reference in the node may name: a soft edge, dropped when it would close a cycle.
 	reads    map[string]bool
@@ -199,6 +203,8 @@ type val struct {
 	effect string
 	// elemMeta is the Go expression of the meta of a list element that keeps its location, for file_of.
 	elemMeta string
+	// raw is the Go bool expression of a boolean that is always set (rawBool), or "".
+	raw string
 }
 
 // ppath is a path from the root: field and key segments. leaf is the scalar field it ends at.
@@ -340,7 +346,13 @@ func expandHeader(h string) []string {
 				pats = []string{before + after, before + ".for_each_task.task" + after}
 			}
 			for _, q := range pats {
-				out = append(out, expandPattern(q)...)
+				// a brace group inside an alternative expands the whole header once per name, so the
+				// other alternatives come back each time: a pattern is named once
+				for _, e := range expandPattern(q) {
+					if !slices.Contains(out, e) {
+						out = append(out, e)
+					}
+				}
 			}
 		}
 	}
@@ -663,7 +675,8 @@ func writeRuleCalls(sb *strings.Builder, c *compiler, nodes []*nodeRules, stopOn
 	}
 	for _, n := range nodes {
 		if n.step != nil {
-			fmt.Fprintf(sb, "\ts.%s()\n", fnName(n))
+			// a step may add and remove entries of a map in one go, which the count does not show
+			fmt.Fprintf(sb, "\ts.%s()\n\ts.keys = [keyCaches]keyCache{}\n", fnName(n))
 			stop("\t")
 			continue
 		}

@@ -130,6 +130,7 @@ func (c *compiler) withPrelude(n *nodeRules, body string, early []*nodeRules, de
 func (c *compiler) ensureFunc(early []*nodeRules) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "// onceNodes is the number of nodes that run once (state.ran).\nconst onceNodes = %d\n\n", len(c.once))
+	fmt.Fprintf(&sb, "// keyCaches is the number of maps whose sorted keys the state keeps (state.keys).\nconst keyCaches = %d\n\n", c.keyCaches)
 	sb.WriteString("// ensureRef runs the node of the value a reference names, when it has not run yet, so the\n")
 	sb.WriteString("// reference reads the final value whatever the order of the nodes.\n")
 	sb.WriteString("func (s *state) ensureRef(path string) {\n\tswitch path {\n")

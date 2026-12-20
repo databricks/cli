@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/spec/dspec"
@@ -104,6 +105,7 @@ func (c *compiler) pairStream(e dspec.Expr, sc *scope, sink pairSink) (string, e
 		vars[x.Var] = val{opt: "rt.Some(" + kv + ")", ty: "string"}
 		inner := *sc
 		inner.vars = vars
+		inner.locals = append(slices.Clone(sc.locals), kv+" string")
 		body, err := c.pairStream(x.Body, &inner, sink)
 		if err != nil {
 			return "", err
