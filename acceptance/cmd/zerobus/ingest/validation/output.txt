@@ -51,16 +51,18 @@ Find the workspace ID and region at:
 Exit codes:
 
   0   all records written
-  1   unexpected error or flag error
+  1   unexpected error, a flag or argument error, or a failure that has no
+      code below
   10  configuration error: the profile has no zerobus_endpoint, or it is not
-      valid (not https, no numeric workspace ID first, or for another workspace
-      than the profile's workspace_id); the profile can't be loaded, is an
-      account profile, or is a service principal profile with no host (and
-      DATABRICKS_HOST is not set); --target or --environment is set; the command
-      runs in a bundle directory without --profile; or the token storage setting
+      valid (not https, not a host that starts with a numeric workspace ID,
+      or for another workspace than the profile's workspace_id); the config
+      file or the profile can't be loaded, or the profile is an account
+      profile, has no valid host, or (with DATABRICKS_HOST unset) no host;
+      --target or --environment is set; the command runs in a bundle
+      directory without --profile; or the token storage setting
       (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid
-  11  the profile is not an OAuth M2M (service principal) profile, or a
-      credential comes from an environment variable
+  11  the profile is not an OAuth M2M (service principal) profile, sets
+      another auth_type, or a credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
       stops and does not send later batches
   13  the token request was denied (no grant on the table, or no such table),
@@ -80,8 +82,16 @@ Exit codes:
 
 Exit code 12 means no batch was confirmed written.
 
-With --output json, errors are printed to stdout as a JSON object with the exit
-code; bundle diagnostics and flag and argument errors are printed as text.
+With --output json, errors that the command reports, including argument
+errors, are printed to stdout as a JSON object:
+
+  {"error": {"exit_code": 16, "message": "...", "records": {"written": [1, 1000],
+   "failed": [1001, 2000], "failed_outcome": "not_sent", "not_sent": [2001, 2500]}}}
+
+Ranges are 1-based and inclusive, and an empty range is omitted.
+failed_outcome is not_sent, rejected (the server refused the batch, so it was
+not written) or unknown (it may or may not have been written). Unknown flags
+are printed as text, and warnings go to stderr.
 
 Examples:
 
@@ -122,8 +132,8 @@ Exit code: 11
 
 === a profile with only a client ID is refused
 
->>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile CLIENT_ID_ONLY
-Error: databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and profile CLIENT_ID_ONLY uses an unknown auth type. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile CLIENT_ID_ONLY
+Error: databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and profile CLIENT_ID_ONLY has a client ID but no client secret. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:
 
   [SERVICE_PRINCIPAL]
   host             = [DATABRICKS_URL]
@@ -145,15 +155,15 @@ Exit code: 10
 
 === a workspace profile can explicitly omit workspace_id
 
->>> musterr [CLI] zerobus ingest main.default.events --records '[]' --profile WORKSPACE_NONE
-Error: no records to ingest
+>>> [CLI] zerobus ingest main.default.events --records [] --profile WORKSPACE_NONE
+Error: no records to ingest: the input is empty or an empty JSON array. Pass at least one record
 
 Exit code: 15
 
 === a service principal profile without a host is refused
 
->>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile NO_HOST
-Error: profile NO_HOST has a client ID and secret, but no host. Add host = https://<workspace-url> to NO_HOST
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile NO_HOST
+Error: profile NO_HOST has a client ID and secret, but no host. Add host = https://<workspace-url> to it
 
 Exit code: 10
 
@@ -166,8 +176,8 @@ Exit code: 10
 
 === an endpoint without a workspace ID
 
->>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile NO_WORKSPACE_ID
-Error: the Zerobus endpoint https://zerobus.test does not start with a numeric workspace ID. Set zerobus_endpoint in the profile NO_WORKSPACE_ID to https://<workspace-id>.zerobus.<region>.<cloud domain>
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile NO_WORKSPACE_ID
+Error: the Zerobus endpoint https://zerobus.test does not start with a numeric workspace ID followed by a domain. Set zerobus_endpoint in the profile NO_WORKSPACE_ID to https://<workspace-id>.zerobus.<region>.<cloud domain>
 
 Exit code: 10
 
@@ -187,8 +197,8 @@ Exit code: 15
 
 === no records
 
->>> musterr [CLI] zerobus ingest main.default.events --records '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
-Error: no records to ingest
+>>> [CLI] zerobus ingest main.default.events --records [] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+Error: no records to ingest: the input is empty or an empty JSON array. Pass at least one record
 
 Exit code: 15
 
@@ -236,8 +246,8 @@ Exit code: 12
 
 === --profile beats DATABRICKS_CONFIG_PROFILE
 
->>> musterr DATABRICKS_CONFIG_PROFILE=SERVICE_PRINCIPAL [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile NO_HOST
-Error: profile NO_HOST has a client ID and secret, but no host. Add host = https://<workspace-url> to NO_HOST
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile NO_HOST
+Error: profile NO_HOST has a client ID and secret, but no host. Add host = https://<workspace-url> to it
 
 Exit code: 10
 
@@ -273,8 +283,8 @@ Exit code: 11
 
 === with --profile, the variables do not replace a complete profile
 
->>> musterr DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret [CLI] zerobus ingest main.default.events --records '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
-Error: no records to ingest
+>>> [CLI] zerobus ingest main.default.events --records [] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+Error: no records to ingest: the input is empty or an empty JSON array. Pass at least one record
 
 Exit code: 15
 
@@ -369,8 +379,8 @@ Exit code: 10
 
 === both input sources are rejected
 
->>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
-Error: if any flags in the group [path records] are set none of the others can be; [path records] were all set
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+Error: --path and --records can't be used together. Pass the records with only one of them
 
 Exit code: 1
 
@@ -436,6 +446,101 @@ Exit code: 11
 
 Exit code: 15
 
+=== with --output json, a missing table argument is a JSON object
+
+>>> [CLI] zerobus ingest --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
+{
+  "error": {
+    "exit_code": 1,
+    "message": "expected one argument, the table name catalog.schema.table, but got 0. Run databricks zerobus ingest --help for usage"
+  }
+}
+
+Exit code: 1
+
+=== with --output json, both input sources are a JSON object
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
+{
+  "error": {
+    "exit_code": 1,
+    "message": "--path and --records can't be used together. Pass the records with only one of them"
+  }
+}
+
+Exit code: 1
+
+=== a missing --path file
+
+>>> [CLI] zerobus ingest main.default.events --path missing.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+Error: the --path file missing.json doesn't exist. Check the path
+
+Exit code: 15
+
+=== a table name part with a space is refused
+
+>>> [CLI] zerobus ingest main. default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+Error: table name "main. default.events" has whitespace around a name part. Remove the whitespace
+
+Exit code: 15
+
+=== a profile with another auth_type is refused
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile PAT_AUTH_TYPE
+Error: profile PAT_AUTH_TYPE sets auth_type = pat, but databricks zerobus ingest authenticates with the client ID and secret (OAuth M2M). Remove auth_type from the profile, or set it to oauth-m2m
+
+Exit code: 11
+
+=== an auth_type from the environment names the variable
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+Error: the environment sets DATABRICKS_AUTH_TYPE = pat, but databricks zerobus ingest authenticates with the client ID and secret (OAuth M2M). Unset DATABRICKS_AUTH_TYPE, or set it to oauth-m2m
+
+Exit code: 11
+
+=== a host that is not a URL is refused
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile INVALID_HOST
+Warn: Failed to fix host for metadata resolution: parse "https://not a url": invalid character " " in host name
+Error: the host of profile INVALID_HOST is not a valid URL. Set host to https://<workspace-url>
+
+Exit code: 10
+
+=== an endpoint with a path is refused
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile ENDPOINT_WITH_PATH
+Error: the Zerobus endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test/v1 must have only a host and an optional port. Set zerobus_endpoint in the profile ENDPOINT_WITH_PATH to https://<workspace-id>.zerobus.<region>.<cloud domain>
+
+Exit code: 10
+
+=== an endpoint with user info is refused, and the password is not printed
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile ENDPOINT_WITH_USER_INFO
+Error: the Zerobus endpoint https://user:xxxxx@[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test must have only a host and an optional port. Set zerobus_endpoint in the profile ENDPOINT_WITH_USER_INFO to https://<workspace-id>.zerobus.<region>.<cloud domain>
+
+Exit code: 10
+
+=== an endpoint that is only a workspace ID is refused
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile ENDPOINT_BARE_NUMBER
+Error: the Zerobus endpoint https://[WORKSPACE_ID] does not start with a numeric workspace ID followed by a domain. Set zerobus_endpoint in the profile ENDPOINT_BARE_NUMBER to https://<workspace-id>.zerobus.<region>.<cloud domain>
+
+Exit code: 10
+
+=== a missing config file names the file
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+Error: the config file home/missing.cfg doesn't exist, so the profile SERVICE_PRINCIPAL can't be loaded. Create the profile, or set DATABRICKS_CONFIG_FILE to the file that has it
+
+Exit code: 10
+
+=== an invalid bundle without --profile is refused
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+Error: databricks zerobus ingest doesn't use a bundle's workspace. Pass the profile with --profile, even if DATABRICKS_CONFIG_PROFILE is set, or run it outside the bundle directory
+
+Exit code: 10
+
 === a .json file is read
 
 >>> musterr [CLI] zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT </dev/null
@@ -445,8 +550,8 @@ Exit code: 15
 
 === an explicit format passes the format check
 
->>> musterr [CLI] zerobus ingest main.default.events --path rows.data --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
-Error: no records to ingest
+>>> [CLI] zerobus ingest main.default.events --path rows.data --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+Error: no records to ingest: the input is empty or an empty JSON array. Pass at least one record
 
 Exit code: 15
 

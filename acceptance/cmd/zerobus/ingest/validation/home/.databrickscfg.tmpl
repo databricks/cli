@@ -91,3 +91,34 @@ account_id    = 00000000-0000-0000-0000-000000000000
 workspace_id  = 900800700600
 client_id     = client_id
 client_secret = client_secret
+
+[PAT_AUTH_TYPE]
+host             = $DATABRICKS_HOST
+auth_type        = pat
+client_id        = client_id
+client_secret    = rejected-client-secret
+zerobus_endpoint = https://900800700600.zerobus.us-west-2.cloud.databricks.test
+
+[INVALID_HOST]
+host             = not a url
+client_id        = client_id
+client_secret    = rejected-client-secret
+zerobus_endpoint = https://900800700600.zerobus.us-west-2.cloud.databricks.test
+
+[ENDPOINT_WITH_PATH]
+host             = $DATABRICKS_HOST
+client_id        = client_id
+client_secret    = rejected-client-secret
+zerobus_endpoint = https://900800700600.zerobus.us-west-2.cloud.databricks.test/v1
+
+[ENDPOINT_WITH_USER_INFO]
+host             = $DATABRICKS_HOST
+client_id        = client_id
+client_secret    = rejected-client-secret
+zerobus_endpoint = https://user:endpoint-password@900800700600.zerobus.us-west-2.cloud.databricks.test
+
+[ENDPOINT_BARE_NUMBER]
+host             = $DATABRICKS_HOST
+client_id        = client_id
+client_secret    = rejected-client-secret
+zerobus_endpoint = https://900800700600

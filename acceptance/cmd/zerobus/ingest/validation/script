@@ -178,6 +178,54 @@ title "with --output json, invalid input is a JSON object"
 trace musterr $CLI zerobus ingest main.default.events --records '[{"id": 1}, 2]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "with --output json, a missing table argument is a JSON object"
+trace musterr $CLI zerobus ingest --records "$ROW" --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "with --output json, both input sources are a JSON object"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a missing --path file"
+trace musterr $CLI zerobus ingest main.default.events --path missing.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a table name part with a space is refused"
+trace musterr $CLI zerobus ingest "main. default.events" --records "$ROW" --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a profile with another auth_type is refused"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile PAT_AUTH_TYPE
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an auth_type from the environment names the variable"
+trace musterr DATABRICKS_CONFIG_PROFILE=SERVICE_PRINCIPAL_WITH_ENDPOINT DATABRICKS_AUTH_TYPE=pat $CLI zerobus ingest main.default.events --records "$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a host that is not a URL is refused"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile INVALID_HOST
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an endpoint with a path is refused"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile ENDPOINT_WITH_PATH
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an endpoint with user info is refused, and the password is not printed"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile ENDPOINT_WITH_USER_INFO
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an endpoint that is only a workspace ID is refused"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile ENDPOINT_BARE_NUMBER
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a missing config file names the file"
+trace musterr DATABRICKS_CONFIG_FILE=./home/missing.cfg $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an invalid bundle without --profile is refused"
+trace withdir invalid_bundle musterr $CLI zerobus ingest main.default.events --records "$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "a .json file is read"
 trace musterr $CLI zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT </dev/null
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

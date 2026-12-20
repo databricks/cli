@@ -473,7 +473,7 @@ func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
 				ClientID:     "id",
 				ClientSecret: "secret",
 			}}
-			_, _, err := profileCredentials(w)
+			_, _, err := profileCredentials(t.Context(), w)
 			exitErr, ok := errors.AsType[*zb.ExitError](err)
 			require.True(t, ok, "error %v has no exit code", err)
 			assert.Equal(t, zb.ExitConfig, exitErr.Code)
@@ -490,6 +490,7 @@ func newRunCommand(t *testing.T, records string) *cobra.Command {
 	path := filepath.Join(t.TempDir(), "databrickscfg")
 	// The upper-case scheme checks that the https check ignores case.
 	require.NoError(t, os.WriteFile(path, []byte("[P]\nzerobus_endpoint = HTTPS://1234.zerobus.us-west-2.cloud.databricks.test\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
 	w := &databricks.WorkspaceClient{Config: &config.Config{
 		ConfigFile:   path,
 		Profile:      "P",
