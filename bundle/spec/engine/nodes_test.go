@@ -50,7 +50,7 @@ targets:
 `)
 	write("inc.yml", "workspace:\n  root_path: /from/include\n  file_path: \"\"\n")
 
-	cfg, _, diags := loadAt(t.Context(), dir, StageTarget, Inputs{}, true)
+	cfg, _, diags := loadAt(t.Context(), dir, StageTarget, Inputs{}, loadByNodes)
 	var got []string
 	for _, d := range diags {
 		got = append(got, d.Paths[0].String()+": "+d.Summary)

@@ -75,6 +75,10 @@ type emitter struct {
 	// plain holds the generated decoders of plain values, and plainFuncs their names by Go type.
 	plain      strings.Builder
 	plainFuncs map[string]string
+	// sdecode, splain and splainFuncs are the same for the stream decoder (emit_stream.go).
+	sdecode     strings.Builder
+	splain      strings.Builder
+	splainFuncs map[string]string
 }
 
 func (e *emitter) id(u *Unit) string { return e.ident[u.Name] }

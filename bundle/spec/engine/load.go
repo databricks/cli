@@ -39,18 +39,34 @@ func Load(ctx context.Context, bundleRoot string, in Inputs) (*config.Root, *Met
 
 // LoadAt is Load stopped at stage. At StageLoad the targets are still in the tree.
 func LoadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Diagnostics) {
-	return loadAt(ctx, bundleRoot, stage, in, NodeLoad)
+	switch {
+	case NodeLoad:
+		return loadAt(ctx, bundleRoot, stage, in, loadByNodes)
+	case StreamLoad:
+		return loadAt(ctx, bundleRoot, stage, in, loadByStreams)
+	}
+	return loadAt(ctx, bundleRoot, stage, in, loadTyped)
 }
 
-func loadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs, nodes bool) (*config.Root, *Meta, Diagnostics) {
+// The load designs of the experiment: the typed load, the node load and the stream load.
+const (
+	loadTyped = iota
+	loadByNodes
+	loadByStreams
+)
+
+func loadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs, design int) (*config.Root, *Meta, Diagnostics) {
 	var acc *config.Root
 	var meta *Meta
 	var loadDiags diag.Diagnostics
 	var inc includeList
 	var err error
-	if nodes {
+	switch design {
+	case loadByNodes:
 		acc, meta, loadDiags, inc, err = loadNodes(bundleRoot, stage, in)
-	} else {
+	case loadByStreams:
+		acc, meta, loadDiags, inc, err = loadStreams(bundleRoot)
+	default:
 		acc, meta, loadDiags, inc, err = loadFiles(bundleRoot)
 	}
 	var diags Diagnostics

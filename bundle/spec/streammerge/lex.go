@@ -3,6 +3,7 @@ package streammerge
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 )
@@ -169,7 +170,7 @@ func (l *lexer) scalar(k Kind, at, from, to int, tag Tag) int32 {
 // goes after the source in buf. The first append copies the source, so the input is never written.
 func (l *lexer) decoded(k Kind, at int, text []byte) int32 {
 	if len(l.buf) == len(l.src) {
-		l.buf = append(l.src[:len(l.src):len(l.src)], text...)
+		l.buf = append(slices.Clip(l.src), text...)
 	} else {
 		l.buf = append(l.buf, text...)
 	}

@@ -54,7 +54,7 @@ func run(specPath, outDir string, shrink bool) error {
 	}
 	fmt.Printf("schema: %d units reachable from the config root\n", len(schema.Order))
 
-	e := &emitter{s: schema, ident: idents(schema.Sorted()), eqDone: map[string]bool{}, plainFuncs: map[string]string{}}
+	e := &emitter{s: schema, ident: idents(schema.Sorted()), eqDone: map[string]bool{}, plainFuncs: map[string]string{}, splainFuncs: map[string]string{}}
 	units := schema.Sorted()
 	if err := e.emitTypes(units); err != nil {
 		return err
@@ -64,6 +64,9 @@ func run(specPath, outDir string, shrink bool) error {
 			return err
 		}
 		if err := e.emitMerge(u); err != nil {
+			return err
+		}
+		if err := e.emitStreamDecode(u); err != nil {
 			return err
 		}
 	}
@@ -99,6 +102,7 @@ func run(specPath, outDir string, shrink bool) error {
 		{"gen_merge.go", e.merge.String() + e.equal.String()},
 		{"gen_rules.go", rules},
 		{"gen_schema.go", flat},
+		{"gen_sdecode.go", e.sdecode.String() + e.splain.String()},
 	}
 	for _, f := range files {
 		if err := writeGo(filepath.Join(outDir, f.name), f.body, schema); err != nil {

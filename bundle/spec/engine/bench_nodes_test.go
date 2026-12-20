@@ -20,18 +20,21 @@ import (
 // bench_test.go and on two more shapes.
 
 // benchLoad runs one load design to a stage. StageLoad is the load of the files only.
-func benchLoad(b *testing.B, dir string, stage Stage, nodes bool) {
+func benchLoad(b *testing.B, dir string, stage Stage, design int) {
 	in := Inputs{Target: "dev", User: testUser}
 	b.ReportAllocs()
 	for b.Loop() {
 		switch {
 		case stage != StageLoad:
-			_, _, diags := loadAt(b.Context(), dir, stage, in, nodes)
+			_, _, diags := loadAt(b.Context(), dir, stage, in, design)
 			for _, d := range diags {
 				require.NotEqual(b, diag.Error, d.Severity, d.Summary)
 			}
-		case nodes:
+		case design == loadByNodes:
 			_, _, _, _, err := loadNodes(dir, StageLoad, in)
+			require.NoError(b, err)
+		case design == loadByStreams:
+			_, _, _, _, err := loadStreams(dir)
 			require.NoError(b, err)
 		default:
 			_, _, _, _, err := loadFiles(dir)
@@ -80,33 +83,79 @@ func targetsBundle(b *testing.B) string {
 	return dir
 }
 
-func BenchmarkLoadTinyTyped(b *testing.B)  { benchLoad(b, materializedTiny(b), StageLoad, false) }
-func BenchmarkLoadTinyNodes(b *testing.B)  { benchLoad(b, materializedTiny(b), StageLoad, true) }
-func BenchmarkFullTinyTyped(b *testing.B)  { benchLoad(b, materializedTiny(b), StageInit, false) }
-func BenchmarkFullTinyNodes(b *testing.B)  { benchLoad(b, materializedTiny(b), StageInit, true) }
-func BenchmarkLoadLargeTyped(b *testing.B) { benchLoad(b, largeDir(b), StageLoad, false) }
-func BenchmarkLoadLargeNodes(b *testing.B) { benchLoad(b, largeDir(b), StageLoad, true) }
-func BenchmarkFullLargeTyped(b *testing.B) { benchLoad(b, largeDir(b), StageInit, false) }
-func BenchmarkFullLargeNodes(b *testing.B) { benchLoad(b, largeDir(b), StageInit, true) }
+func BenchmarkLoadTinyTyped(b *testing.B) { benchLoad(b, materializedTiny(b), StageLoad, loadTyped) }
+
+func BenchmarkLoadTinyNodes(b *testing.B) { benchLoad(b, materializedTiny(b), StageLoad, loadByNodes) }
+
+func BenchmarkFullTinyTyped(b *testing.B) { benchLoad(b, materializedTiny(b), StageInit, loadTyped) }
+
+func BenchmarkFullTinyNodes(b *testing.B)  { benchLoad(b, materializedTiny(b), StageInit, loadByNodes) }
+func BenchmarkLoadLargeTyped(b *testing.B) { benchLoad(b, largeDir(b), StageLoad, loadTyped) }
+func BenchmarkLoadLargeNodes(b *testing.B) { benchLoad(b, largeDir(b), StageLoad, loadByNodes) }
+func BenchmarkFullLargeTyped(b *testing.B) { benchLoad(b, largeDir(b), StageInit, loadTyped) }
+func BenchmarkFullLargeNodes(b *testing.B) { benchLoad(b, largeDir(b), StageInit, loadByNodes) }
 
 func BenchmarkFullLargeRefsTyped(b *testing.B) {
-	benchLoad(b, benchBundle(b, benchHost(b), true), StageInit, false)
+	benchLoad(b, benchBundle(b, benchHost(b), true), StageInit, loadTyped)
 }
 
 func BenchmarkFullLargeRefsNodes(b *testing.B) {
-	benchLoad(b, benchBundle(b, benchHost(b), true), StageInit, true)
+	benchLoad(b, benchBundle(b, benchHost(b), true), StageInit, loadByNodes)
 }
 
-func BenchmarkLoadSingleTyped(b *testing.B) { benchLoad(b, singleFileBundle(b), StageLoad, false) }
-func BenchmarkLoadSingleNodes(b *testing.B) { benchLoad(b, singleFileBundle(b), StageLoad, true) }
-func BenchmarkFullSingleTyped(b *testing.B) { benchLoad(b, singleFileBundle(b), StageInit, false) }
-func BenchmarkFullSingleNodes(b *testing.B) { benchLoad(b, singleFileBundle(b), StageInit, true) }
+func BenchmarkLoadSingleTyped(b *testing.B) { benchLoad(b, singleFileBundle(b), StageLoad, loadTyped) }
+
+func BenchmarkLoadSingleNodes(b *testing.B) {
+	benchLoad(b, singleFileBundle(b), StageLoad, loadByNodes)
+}
+
+func BenchmarkFullSingleTyped(b *testing.B) { benchLoad(b, singleFileBundle(b), StageInit, loadTyped) }
+
+func BenchmarkFullSingleNodes(b *testing.B) {
+	benchLoad(b, singleFileBundle(b), StageInit, loadByNodes)
+}
 
 // The target stage is the load and the merge of the selected target, without the rules.
-func BenchmarkTargetTargetsTyped(b *testing.B) { benchLoad(b, targetsBundle(b), StageTarget, false) }
-func BenchmarkTargetTargetsNodes(b *testing.B) { benchLoad(b, targetsBundle(b), StageTarget, true) }
-func BenchmarkFullTargetsTyped(b *testing.B)   { benchLoad(b, targetsBundle(b), StageInit, false) }
-func BenchmarkFullTargetsNodes(b *testing.B)   { benchLoad(b, targetsBundle(b), StageInit, true) }
+func BenchmarkTargetTargetsTyped(b *testing.B) {
+	benchLoad(b, targetsBundle(b), StageTarget, loadTyped)
+}
+
+func BenchmarkTargetTargetsNodes(b *testing.B) {
+	benchLoad(b, targetsBundle(b), StageTarget, loadByNodes)
+}
+
+func BenchmarkFullTargetsTyped(b *testing.B) { benchLoad(b, targetsBundle(b), StageInit, loadTyped) }
+
+func BenchmarkFullTargetsNodes(b *testing.B) { benchLoad(b, targetsBundle(b), StageInit, loadByNodes) }
+
+func BenchmarkLoadTinyStream(b *testing.B) {
+	benchLoad(b, materializedTiny(b), StageLoad, loadByStreams)
+}
+
+func BenchmarkFullTinyStream(b *testing.B) {
+	benchLoad(b, materializedTiny(b), StageInit, loadByStreams)
+}
+func BenchmarkLoadLargeStream(b *testing.B) { benchLoad(b, largeDir(b), StageLoad, loadByStreams) }
+func BenchmarkFullLargeStream(b *testing.B) { benchLoad(b, largeDir(b), StageInit, loadByStreams) }
+func BenchmarkFullLargeRefsStream(b *testing.B) {
+	benchLoad(b, benchBundle(b, benchHost(b), true), StageInit, loadByStreams)
+}
+
+func BenchmarkLoadSingleStream(b *testing.B) {
+	benchLoad(b, singleFileBundle(b), StageLoad, loadByStreams)
+}
+
+func BenchmarkFullSingleStream(b *testing.B) {
+	benchLoad(b, singleFileBundle(b), StageInit, loadByStreams)
+}
+
+func BenchmarkTargetTargetsStream(b *testing.B) {
+	benchLoad(b, targetsBundle(b), StageTarget, loadByStreams)
+}
+
+func BenchmarkFullTargetsStream(b *testing.B) {
+	benchLoad(b, targetsBundle(b), StageInit, loadByStreams)
+}
 
 // The passes of a load on their own, over the 20 parsed files of the large bundle. The files are
 // parsed once: a pass leaves a valid file as it is.
@@ -403,4 +452,35 @@ func reflectDecode(n *yaml.Node, v reflect.Value) int {
 		v.SetInt(x)
 	}
 	return bad
+}
+
+// BenchmarkPassTokenize is the event stream of the 20 files, and BenchmarkPassDecodeStream the generated
+// stream decoder over them: together the per-file work of the stream load.
+func BenchmarkPassTokenize(b *testing.B) {
+	meta, _ := parsedLarge(b)
+	b.ReportAllocs()
+	for b.Loop() {
+		for _, f := range meta.Files[2:] {
+			require.NoError(b, readStream(f).err)
+		}
+	}
+}
+
+func BenchmarkPassDecodeStream(b *testing.B) {
+	meta, _ := parsedLarge(b)
+	var files []streamFile
+	for _, f := range meta.Files[2:] {
+		files = append(files, readStream(f))
+		require.NotNil(b, files[len(files)-1].s)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		for i, f := range files {
+			d := &sdec{meta: meta, file: int32(i + 2), ev: f.s.Events, buf: f.s.Buf}
+			d.sdecodeRoot(0, &config.Root{}, &RootMeta{})
+			if len(d.diags) > 0 {
+				b.Fatal(d.diags)
+			}
+		}
+	}
 }
