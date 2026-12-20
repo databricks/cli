@@ -301,8 +301,8 @@ func (f *Fixtures) Unsubscribed(enabled map[string]bool, script string) []string
 	return names
 }
 
-// usedBy returns the fixtures script mentions, sorted. Cached by script: the variants of a test
-// share one, and most tests share the long script.prepare that dominates the matching.
+// usedBy returns the fixtures script mentions, sorted. Cached by script: the EnvMatrix variants
+// of a test share one merged script.
 func (f *Fixtures) usedBy(script string) []string {
 	if names, ok := f.usesCache.Load(script); ok {
 		return names.([]string)
