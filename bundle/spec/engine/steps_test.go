@@ -79,18 +79,18 @@ var stepCases = []stepCase{
 	{"21_pipeline_libraries", "dev", []string{"resources.pipelines.*.libraries"}, ""},
 	{"19_job_lists", "dev", jobListFields, ""},
 	{"19_job_lists", "prod", jobListFields, ""},
-	{"24_artifacts", "dev", []string{"artifacts"}, ""},
-	{"24_artifacts", "dynamic", []string{"artifacts"}, ""},
-	{"24_artifacts", "merged", []string{"artifacts"}, ""},
-	{"25_python_artifact", "dev", []string{"artifacts"}, ""},
-	{"25_python_artifact", "dynamic", []string{"artifacts"}, ""},
-	{"26_uc_names", "prod", ucNameFields, ""},
-	{"26_uc_names", "dev", ucNameFields, ""},
+	{"32_artifacts", "dev", []string{"artifacts"}, ""},
+	{"32_artifacts", "dynamic", []string{"artifacts"}, ""},
+	{"32_artifacts", "merged", []string{"artifacts"}, ""},
+	{"33_python_artifact", "dev", []string{"artifacts"}, ""},
+	{"33_python_artifact", "dynamic", []string{"artifacts"}, ""},
+	{"34_uc_names", "prod", ucNameFields, ""},
+	{"34_uc_names", "dev", ucNameFields, ""},
 	// compiled rules: the source of a task of a job with a git source
-	{"27_task_source", "dev", []string{"resources.jobs.*.tasks"}, ""},
+	{"35_task_source", "dev", []string{"resources.jobs.*.tasks"}, ""},
 	// compiled rules: the cluster override
-	{"28_cluster_override", "over", []string{"resources.jobs.*.tasks", "bundle.cluster_id"}, ""},
-	{"28_cluster_override", "plain", []string{"resources.jobs.*.tasks", "bundle.cluster_id"}, ""},
+	{"36_cluster_override", "over", []string{"resources.jobs.*.tasks", "bundle.cluster_id"}, ""},
+	{"36_cluster_override", "plain", []string{"resources.jobs.*.tasks", "bundle.cluster_id"}, ""},
 }
 
 // ucNameFields are the fields the capture of Unity Catalog names writes.

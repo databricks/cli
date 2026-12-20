@@ -38,10 +38,12 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -60,6 +62,8 @@ type pair struct {
 	dir    string // the bundle in the acceptance corpus
 	rel    string // dir relative to the root of the corpus, for the report
 	target string // "" for a bundle without targets
+	// in are the inputs the bundle declares (inputs.json), nil when it has none.
+	in *bundleInputs
 }
 
 // result is the comparison of one pair at one stage.
@@ -100,8 +104,9 @@ func main() {
 	jobs := flag.Int("j", runtime.NumCPU(), "pairs run in parallel")
 	filter := flag.String("filter", "", "only bundles whose path matches this regexp")
 	flag.BoolVar(&strictProjection, "strict", false, "side interp: report a scalar the config types convert, or a value they drop, as a difference")
-	bundles := flag.String("bundles", filepath.Join("acceptance", "bundle"), "the folder of the bundles, relative to the root: the acceptance corpus, or bundle/spec/testdata")
+	bundles := flag.String("bundles", filepath.Join("acceptance", "bundle"), "the folder of the bundles (relative to the root, or absolute): the acceptance corpus, or bundle/spec/testdata")
 	verbose := flag.Bool("v", false, "print every difference of every pair that differs")
+	flag.BoolVar(&dumpSides, "dump", false, "write the config and the diagnostics of both sides of every pair to the -out folder (use with -filter)")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
 	if err := run(*root, *stage, *out, *jobs, *filter, *side, *bundles, *verbose); err != nil {
@@ -126,7 +131,10 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 		}
 		specSrc = string(b)
 	}
-	pairs, err := discover(filepath.Join(root, bundles), filter)
+	if !filepath.IsAbs(bundles) {
+		bundles = filepath.Join(root, bundles)
+	}
+	pairs, err := discover(bundles, filter)
 	if err != nil {
 		return err
 	}
@@ -139,6 +147,10 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 		}
 	}
 
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	dumpDir = out
 	results := make([]result, len(pairs))
 	ch := make(chan int)
 	var wg sync.WaitGroup
@@ -211,21 +223,31 @@ func discover(dir, filter string) ([]pair, error) {
 	}
 	var pairs []pair
 	err = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !rootNames[d.Name()] {
+		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			// A folder with an inputs file is one test bundle, whatever is below it: its root file may be
+			// in a folder of its own, or missing.
+			in, err := readInputs(p)
+			if err != nil || in == nil {
+				return err
+			}
+			rel, _ := filepath.Rel(dir, p)
+			if re.MatchString(rel) {
+				pairs = append(pairs, inputPairs(p, rel, in)...)
+			}
+			return filepath.SkipDir
+		}
+		if !rootNames[d.Name()] {
+			return nil
 		}
 		bdir := filepath.Dir(p)
 		rel, _ := filepath.Rel(dir, bdir)
 		if !re.MatchString(rel) {
 			return nil
 		}
-		// A root file the loader rejects has no targets here: the comparison reports the error.
-		targets, _ := targetNames(p)
-		if len(targets) == 0 {
-			// the default target DefineDefaultTarget creates when a bundle has no targets
-			targets = []string{"default"}
-		}
-		for _, t := range targets {
+		for _, t := range targetsOf(p) {
 			pairs = append(pairs, pair{dir: bdir, rel: rel, target: t})
 		}
 		return nil
@@ -237,6 +259,43 @@ func discover(dir, filter string) ([]pair, error) {
 		return strings.Compare(a.target, b.target)
 	})
 	return pairs, err
+}
+
+// targetsOf are the targets a bundle is run under: the ones of its root file, or the default target
+// DefineDefaultTarget creates when it has none. A root file the loader rejects has no targets here: the
+// comparison reports the error.
+func targetsOf(rootFile string) []string {
+	targets, _ := targetNames(rootFile)
+	if len(targets) == 0 {
+		return []string{"default"}
+	}
+	return targets
+}
+
+// inputPairs are the pairs of a test bundle with an inputs file: one per target of its root file, or
+// the single run its inputs describe (a target flag, or a run that finds its root itself).
+func inputPairs(dir, rel string, in *bundleInputs) []pair {
+	if in.Target != nil {
+		return []pair{{dir: dir, rel: rel, target: *in.Target, in: in}}
+	}
+	if in.discovers() {
+		return []pair{{dir: dir, rel: rel, in: in}}
+	}
+	var pairs []pair
+	for _, name := range config.FileNames {
+		p := filepath.Join(dir, in.Root, name)
+		if _, err := os.Stat(p); err != nil {
+			continue
+		}
+		for _, t := range targetsOf(p) {
+			pairs = append(pairs, pair{dir: dir, rel: rel, target: t, in: in})
+		}
+		break
+	}
+	if len(pairs) == 0 {
+		pairs = []pair{{dir: dir, rel: rel, in: in}}
+	}
+	return pairs
 }
 
 // targetNames are the keys of the root file's targets section, sorted.
@@ -411,12 +470,30 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		res.Status, res.Skip = "skipped", "python section: PyDABs phases are out of scope"
 		return res
 	}
-	dir, err := materialize(p.dir, host)
+	top, err := materialize(p.dir, host)
 	if err != nil {
 		res.Status, res.Skip = "skipped", "copy failed: "+err.Error()
 		return res
 	}
-	defer os.RemoveAll(filepath.Dir(dir))
+	defer os.RemoveAll(filepath.Dir(top))
+	// dir is the folder of the bundle root file; start is where the run begins when it finds the root
+	// itself (a test bundle with inputs may have its root in a folder of its own).
+	dir, start := top, ""
+	inputs := engine.Inputs{Command: "validate", Target: p.target, Host: host, User: testUser}
+	if p.in != nil {
+		dir = filepath.Join(top, p.in.Root)
+		if p.in.discovers() {
+			start = filepath.Join(top, p.in.StartDir)
+		}
+		if err := p.in.writeOverrides(dir); err != nil {
+			res.Status, res.Skip = "skipped", "copy failed: "+err.Error()
+			return res
+		}
+		inputs.Env, inputs.Vars, inputs.Flags = p.in.env(top), p.in.Vars, p.in.Flags
+		if p.in.Command != "" {
+			inputs.Command = p.in.Command
+		}
+	}
 	gitInfo, err := repoInfo(dir)
 	if err != nil {
 		res.Status, res.Skip = "skipped", "git: "+err.Error()
@@ -428,8 +505,9 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		}
 	}()
 
-	// The old side runs the phases as "bundle validate" does, so that is the command of both sides.
-	inputs := engine.Inputs{Command: "validate", Target: p.target, Host: host, User: testUser, Git: gitInfo}
+	// The old side runs the phases as "bundle validate" does, so that is the command of both sides
+	// unless the bundle names another.
+	inputs.Git = gitInfo
 	var oldCfg any
 	var oldDiags diag.Diagnostics
 	var oldErr error
@@ -438,7 +516,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		cfg, _, ds := engine.LoadAt(context.Background(), dir, st, inputs)
 		oldCfg, oldDiags = cfg, plainDiags(ownedDiags(ds))
 	} else {
-		oldCfg, oldDiags, oldErr = runOld(dir, p.target, st)
+		oldCfg, oldDiags, oldErr = runOld(dir, start, st, inputs)
 	}
 	if oldErr == nil && st == engine.StageInit && side != sideVsTyped {
 		if skip := needsWorkspace(oldDiags); skip != "" {
@@ -448,8 +526,15 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	}
 	var newCfg any
 	var newDiags engine.Diagnostics
+	// marks are the Δ markers of the kernel statements that applied in the interpreter's run.
+	var marks map[string]int
 	if side == sideInterp || side == sideVsTyped {
-		tree, unsup, ds, err := runInterp(specSrc, dir, st, inputs)
+		interpDir := dir
+		if start != "" {
+			interpDir = start
+		}
+		tree, unsup, m, ds, err := runInterp(specSrc, interpDir, st, inputs)
+		marks = m
 		if err != nil {
 			res.Status, res.Skip = "skipped", "interp: "+err.Error()
 			return res
@@ -464,6 +549,9 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		newCfg, newDiags = cfg, ds
 	}
 
+	if dumpSides {
+		dumpPair(res.Name, oldCfg, oldDiags, newCfg, newDiags)
+	}
 	// An error pair (the old side reports an error) compares diagnostics only: the old pipeline stops at
 	// its first failing mutator, so the config it leaves is a partial state, not a contract (P1).
 	res.ErrorPair = hasError(oldDiags)
@@ -481,7 +569,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 			cfgDiffs = ownedDiffs(cfgDiffs)
 		}
 		for _, d := range cfgDiffs {
-			if e := expectedClass(d.Class); e != nil {
+			if e := expectedClass(d, marks); e != nil {
 				expected = append(expected, e.marker)
 				continue
 			}
@@ -495,6 +583,37 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		res.Status = "differ"
 	}
 	return res
+}
+
+// dumpSides makes every pair write both sides to dumpDir (-dump): the evidence for a spec change is
+// the old pipeline's output on a bundle.
+var (
+	dumpSides bool
+	dumpDir   string
+)
+
+// dumpPair writes the config and the diagnostics of the two sides of a pair as JSON.
+func dumpPair(name string, oldCfg any, oldDiags diag.Diagnostics, newCfg any, newDiags engine.Diagnostics) {
+	type side struct {
+		Config      any      `json:"config"`
+		Diagnostics []string `json:"diagnostics"`
+	}
+	sides := map[string]side{"old": {Config: oldCfg}, "new": {Config: newCfg}}
+	o, n := sides["old"], sides["new"]
+	for _, d := range oldDiags {
+		o.Diagnostics = append(o.Diagnostics, diagLabel(d))
+	}
+	for _, d := range newDiags {
+		n.Diagnostics = append(n.Diagnostics, fmt.Sprintf("%s (spec line %d)", diagLabel(d.Diagnostic), d.Rule.Line))
+	}
+	for k, v := range map[string]side{"old": o, "new": n} {
+		buf, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			buf = []byte(err.Error())
+		}
+		file := filepath.Join(dumpDir, strings.NewReplacer("/", "__", string(filepath.Separator), "__").Replace(name)+"."+k+".json")
+		_ = os.WriteFile(file, buf, 0o644)
+	}
 }
 
 // panicSite is the part of a stack that names where a panic came from: the frames after the runtime's.
@@ -518,30 +637,81 @@ func hasError(ds diag.Diagnostics) bool {
 }
 
 // runOld runs the old pipeline to stage and returns its config as JSON-ready data and its
-// diagnostics. The config is nil when the pipeline stops with an error before the stage.
-func runOld(dir, target string, st engine.Stage) (any, diag.Diagnostics, error) {
-	ctx := dbr.DetectRuntime(logdiag.InitContext(context.Background()))
+// diagnostics. The config is nil when the pipeline stops with an error before the stage. The inputs
+// reach it the way a command gives them: the environment through the context, the flags through
+// the calls the commands make (cmd/root/bundle.go configureBundle, cmd/bundle/utils ProcessBundleRet,
+// cmd/bundle/deploy.go). start is the working directory of a run that finds its bundle root itself,
+// "" for a run that is given dir.
+func runOld(dir, start string, st engine.Stage, in engine.Inputs) (any, diag.Diagnostics, error) {
+	ctx := logdiag.InitContext(context.Background())
+	for k, v := range in.Env {
+		ctx = env.Set(ctx, k, v) //nolint:fatcontext // one value per variable, set once before the run
+	}
+	ctx = dbr.DetectRuntime(ctx)
 	logdiag.SetCollect(ctx, true)
-	b, err := bundle.Load(ctx, dir)
+	b, err := loadOld(ctx, dir, start)
 	if err != nil {
 		return nil, logdiag.FlushCollected(ctx), err
 	}
-	switch st {
-	case engine.StageLoad:
+	target := in.Target
+	if target == "" {
+		target, _ = bundleenv.Target(ctx)
+	}
+	switch {
+	case st == engine.StageLoad:
 		mutator.DefaultMutators(ctx, b)
-	case engine.StageTarget:
+	case target == "":
+		phases.LoadDefaultTarget(ctx, b)
+	default:
 		phases.LoadNamedTarget(ctx, b, target)
-	case engine.StageInit:
-		phases.LoadNamedTarget(ctx, b, target)
-		if !logdiag.HasError(ctx) {
-			phases.Initialize(ctx, b)
+	}
+	if st == engine.StageInit && !logdiag.HasError(ctx) {
+		bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
+			if err := b.Config.InitializeVariables(in.Vars); err != nil {
+				logdiag.LogError(ctx, err)
+			}
+		})
+	}
+	if st == engine.StageInit && !logdiag.HasError(ctx) {
+		b.AllowStarInResourceKey = slices.Contains([]string{"destroy", "summary", "unbind"}, in.Command)
+		for _, name := range []string{"compute-id", "cluster-id"} {
+			if v, ok := in.Flags[name]; ok {
+				b.Config.Bundle.ClusterId = v
+			}
 		}
+		phases.Initialize(ctx, b)
 	}
 	diags := logdiag.FlushCollected(ctx)
 	if logdiag.HasError(ctx) && len(diags) == 0 {
 		return nil, diags, errors.New("pipeline stopped")
 	}
 	return &b.Config, diags, nil
+}
+
+// loadOld finds and opens the bundle as the old pipeline does: the folder dir, or for a run that
+// starts in the folder start the root that bundle.MustLoad finds from the working directory and the
+// environment. The working directory is the process's, so such a run excludes every other one.
+func loadOld(ctx context.Context, dir, start string) (*bundle.Bundle, error) {
+	if start == "" {
+		cwdMu.RLock()
+		defer cwdMu.RUnlock()
+		return bundle.Load(ctx, dir)
+	}
+	cwdMu.Lock()
+	defer cwdMu.Unlock()
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chdir(start); err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.Chdir(wd) }()
+	b := bundle.MustLoad(ctx)
+	if b == nil {
+		return nil, errors.New("no bundle root")
+	}
+	return b, nil
 }
 
 // needsWorkspace reports the first diagnostic that comes from a call the fake workspace does not

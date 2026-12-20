@@ -1,0 +1,17 @@
+# set_variables.go:71-80: the value of the overrides file must be of the variable's kind. Each target
+# has one mismatch (Go stops at the first).
+bundle:
+  name: var-file-kind
+workspace:
+  host: https://acme.test
+variables:
+  c:
+    type: complex
+    default: {a: 1}
+  s:
+    default: text
+targets:
+  complex_gets_string: {}
+  string_gets_complex: {}
+  not_an_object: {}
+  not_json: {}

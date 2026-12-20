@@ -1,17 +1,23 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/databricks/cli/bundle/spec/engine"
 )
 
 // expectedDiff is a difference the spec makes on purpose: the Δn marker of the rule behind it, the path
 // pattern it applies to ("" for any), and a one-line reason. A diagnostic of the new side whose rule
 // carries the marker is an expected difference, not a mismatch. An entry with a class names a
-// difference of the config instead (the class key of the comparison).
+// difference of the config instead (the class key of the comparison). An entry with a config test
+// names a class of config differences of a rule that writes a value or of a kernel statement, which
+// have no diagnostic to carry their marker: it applies only to a pair in which the interpreter recorded
+// the marker (the rule or the statement did apply), and only to the differences the test accepts.
 type expectedDiff struct {
 	marker string
 	path   string
 	class  string
+	config func(d diff) bool
 	reason string
 }
 
@@ -32,6 +38,7 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ12", reason: "an embedded reference to a map, a list, an absent value or a null is reported"},
 	{marker: "Δ15", reason: "a UC name that matches two bundle catalogs or schemas is an error"},
 	{marker: "Δ17", reason: "an alert parent_path outside /Workspace is sent as written, with a warning"},
+	{marker: "Δ18", config: untitledJob, reason: "a job without a name is named Untitled before the name prefix; Go applies the prefix first, so the name is the prefix alone"},
 	{marker: "Δ20", reason: "a permission entry without a level or a principal is dropped, with a warning"},
 	{marker: "Δ21", reason: "two apps with one source code path are an error"},
 	{marker: "Δ23", reason: "a permission entry with several principals keeps the first, with a warning"},
@@ -47,7 +54,7 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ48", reason: "a pipeline flag that the presets override is reported"},
 	{marker: "Δ49", reason: "a variable made sensitive over an explicit false is reported"},
 	{marker: "Δ50", reason: "a cluster field or a schedule that the rules drop is reported"},
-	{marker: "Δ52", reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},
+	{marker: "Δ52", config: keptReference, reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},
 	{marker: "Δ51", reason: "top-level permissions that do not reach a resource type are reported"},
 }
 
@@ -59,7 +66,7 @@ func expectedFor(d engine.Diagnostic) *expectedDiff {
 	}
 	for i := range expectedDiffs {
 		e := &expectedDiffs[i]
-		if e.class != "" || d.Rule.Marker != e.marker {
+		if e.class != "" || e.config != nil || d.Rule.Marker != e.marker {
 			continue
 		}
 		if e.path == "" || e.path == diagPath(d.Diagnostic) {
@@ -69,12 +76,29 @@ func expectedFor(d engine.Diagnostic) *expectedDiff {
 	return nil
 }
 
-// expectedClass is the entry that explains a difference of the config by its class, or nil.
-func expectedClass(class string) *expectedDiff {
+// expectedClass is the entry that explains a difference of the config, or nil: by its class, or by
+// the config test of a marker the interpreter recorded in this pair (marks).
+func expectedClass(d diff, marks map[string]int) *expectedDiff {
 	for i := range expectedDiffs {
-		if e := &expectedDiffs[i]; e.class != "" && e.class == class {
+		e := &expectedDiffs[i]
+		switch {
+		case e.class != "" && e.class == d.Class:
+			return e
+		case e.config != nil && marks[e.marker] > 0 && e.config(d):
 			return e
 		}
 	}
 	return nil
+}
+
+// keptReference is the config difference of Δ52: a value where the old side still holds a reference
+// (Go dropped the substitutions of the pass) and the new side has it resolved.
+func keptReference(d diff) bool {
+	return strings.HasPrefix(d.Class, "value at ") && strings.Contains(d.Old, "${") && !strings.Contains(d.New, "${")
+}
+
+// untitledJob is the config difference of Δ18: a job name that is the old side's name (the prefix
+// alone) followed by the default name. The values are the JSON strings of the report.
+func untitledJob(d diff) bool {
+	return d.Class == "value at resources.jobs.*.name" && d.New == strings.TrimSuffix(d.Old, `"`)+`Untitled"`
 }

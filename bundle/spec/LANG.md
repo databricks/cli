@@ -140,8 +140,8 @@ Meaning where not obvious:
   return it with `/` separators, so `file_of(x) == bundle_root + "/" + name` and `dir(p) + "/" + q` mean
   the same on Windows and on POSIX. `stat`, `read`, `exists` and `glob` take a slash path. `is_abs(p)` is
   the POSIX test (a leading `/`), as Go `path.IsAbs` on a path the user wrote. `abs(p)` is the cleaned
-  path of p: a p that is absolute for the OS is only cleaned, any other p is taken from the bundle
-  folder (on Windows a path with a leading `/` has no drive and is such a path). A field that holds a path
+  path of p: a p that is absolute for the OS is only cleaned, any other p is taken from the working
+  directory of the run (on Windows a path with a leading `/` has no drive and is such a path). A field that holds a path
   of the machine in the output (`artifacts.*.path`) is written with the separators of the OS, as Go
   `filepath.Join` writes it (artifacts/prepare.go:94); that is the kernel's last step, not a rule.
 - `flag(name)`, `env(name)` command-line flag and environment variable, absent when not given.
@@ -178,7 +178,8 @@ Added after round 2 (accepted by the user):
   `targets` and the `variables.*.value` copies are not sites.
 - `refs_in(v)` all refs (as path strings) in every string of the subtree `v`.
 - `cli_version()` running CLI version string. `cli_is_dev()` true for a development build.
-- `from_json(s)` parsed JSON value, a failure if `s` is not JSON. `text(v)` scalar as text; map and
+- `from_json(s)` parsed JSON value, a failure if `s` is not JSON. `from_json(s, file)`: `file` is the name of the
+  file `s` was read from; the failure then has the text of the JSON loader, which names the file and the place. `text(v)` scalar as text; map and
   list as JSON with sorted keys. `parse(s, kind)` string parsed as `bool|int|float`, absent if it
   does not parse.
 - `strip_marks(s)` removes Unicode combining marks: NFC(remove(Mn, NFD(s))), see Precise definitions 4.
@@ -240,7 +241,7 @@ Adopted from the round 3 review, which had to pin these down to verify rules aga
 6. `first_set(a, b, ...)` is the first argument that is set (not absent). `first_filled(a, b)` is the first argument that is filled (not absent and not ""); libraries/helpers.go:9-25 and the bundle root use it.
 7. `ref_sites(prefix)`: segment-boundary match (`variables.X` does not match `variables.XY`); `var.X` counts as `variables.X.value` (dynvar.VariableName, libs/dyn/dynvar/ref.go:198-209).
 8. `valid_glob(s)`: true when pathlib.Match(s, "") returns no error (path.Match syntax; Go checks the joined, cleaned, relative pattern: resolve_job_run_file_triggers.go validateFileTriggerPattern).
-9. `from_json(s)`: parsed JSON; the JSON literal null is absent (not a failure); a failure when s is not JSON. `from_json(absent)` is a failure, so callers test is_set first.
+9. `from_json(s)`: parsed JSON; the JSON literal null is absent (not a failure); a failure when s is not JSON. `from_json(absent)` is a failure, so callers test is_set first. The keys of an object keep their order; a number that is an int64 is an int, any other a float (`1.0` is a float), as libs/dyn/jsonloader reads it. The reason of a failure is `error decoding JSON at <file>:<line>:<column>: <text of the decoder>`; text after the value is `unexpected additional content`.
 10. `text(v)`: string as is; bool "true" or "false"; int in decimal; float as strconv 'f' with -1 digits; time as its String(); map and list as JSON with sorted keys (resolve_job_run_value_triggers.go encodeTriggerValue).
 11. `defs(path)`: count of file locations that define the value at path before target merge; 0 when nowhere. A key written with an explicit null (`key:` with no value) is a definition: its value is absent (K2) but the location counts, so `defs(p) > 0 && !is_set(at(p))` is an explicit null (null_ref). `sum([])` is 0 (used by key_defs).
 12. `schema(p).sensitive`: IsSensitiveResourceField (dresources/redact_config.go:79-93): p is under resources.<type>.<key> and has a sensitive_fields pattern prefix from the type's config (configs/*.yml). `schema(p).type`: string, bool, int, float, map, list, struct-as-"object" or "map" (choose one; the job_runs rule needs struct to be distinguishable from map).

@@ -132,6 +132,7 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 			in.missingRef(p, v, name)
 			return v
 		case kind == refKept:
+			in.Marks["Δ52"]++
 			return v
 		}
 		out := *target
