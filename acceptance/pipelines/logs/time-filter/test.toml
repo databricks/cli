@@ -1,2 +1,1 @@
-Badness = "pipelines logs drops the UTC offset of --start-time and --end-time: 1999-01-15T10:30:00+02:00 is sent as timestamp >= '1999-01-15T10:30:00.000Z' instead of '1999-01-15T08:30:00.000Z', so the events are filtered on the wrong window. It should convert the time to UTC, as pipelines history does."
 RecordRequests = true
