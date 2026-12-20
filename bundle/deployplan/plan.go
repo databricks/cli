@@ -15,8 +15,6 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/internal/build"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -460,30 +458,7 @@ func fitsTemplate(deployed any, template string) bool {
 	if !ok {
 		return true
 	}
-	ref, ok := dynvar.NewRef(dyn.V(template))
-	if !ok {
-		return str == dynvar.Unescape(template)
-	}
-	// The literals between references must appear in order, the first at the start and the last at the end.
-	var literals []string
-	pos := 0
-	for _, span := range ref.Spans {
-		literals = append(literals, dynvar.Unescape(template[pos:span[0]]))
-		pos = span[1]
-	}
-	first, last := literals[0], dynvar.Unescape(template[pos:])
-	if len(str) < len(first)+len(last) || !strings.HasPrefix(str, first) || !strings.HasSuffix(str, last) {
-		return false
-	}
-	rest := str[len(first) : len(str)-len(last)]
-	for _, literal := range literals[1:] {
-		i := strings.Index(rest, literal)
-		if i < 0 {
-			return false
-		}
-		rest = rest[i+len(literal):]
-	}
-	return true
+	return structvar.FitsTemplate(str, template)
 }
 
 func isSubPath(path, prefix string) bool {
