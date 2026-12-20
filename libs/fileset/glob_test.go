@@ -236,3 +236,38 @@ func TestIncluderIgnoreDirectory(t *testing.T) {
 		assert.Equal(t, want, got, dir)
 	}
 }
+
+// TestPatternCanMatchUnderExhaustive checks the skip rule against go-gitignore's matcher
+// for every pattern built from up to four tokens: a pattern that rules a directory out
+// must not match any path under it.
+func TestPatternCanMatchUnderExhaustive(t *testing.T) {
+	tokens := []string{"a", "b", "/a", "*", "*.", "**", "/", ".", "!", " #", "?", "+"}
+	dirs := []string{"a", "b", "ab", "a/b", "b/a", "a.b", "#a", "a b", "a+b"}
+	tails := []string{"a", "b", "a.b", "x.", "x./y", "a/b", "b/a/a"}
+
+	patterns := []string{""}
+	for range 4 {
+		var next []string
+		for _, p := range patterns {
+			for _, tok := range tokens {
+				next = append(next, p+tok)
+			}
+		}
+		patterns = append(patterns, next...)
+	}
+
+	for _, pattern := range patterns {
+		matcher := newIncluder([]string{pattern})
+		for _, dir := range dirs {
+			if matcher.canMatchUnder(dir) {
+				continue
+			}
+			for _, tail := range tails {
+				p := dir + "/" + tail
+				if matcher.matches(p) {
+					t.Errorf("pattern %q: directory %q is skipped, but the pattern matches %q", pattern, dir, p)
+				}
+			}
+		}
+	}
+}
