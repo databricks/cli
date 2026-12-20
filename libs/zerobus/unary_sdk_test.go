@@ -88,7 +88,7 @@ func startTokenServer(t *testing.T, refreshFails bool) *TokenSource {
 
 // writeWithSDK writes the batches with the SDK unary client, as IngestUnary
 // does, but with a short retry backoff.
-func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches [][][]byte, refreshFails bool, logRetry func(string)) (int, error) {
+func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches [][][]byte, refreshFails bool, logRetry func(string)) (int, []DuplicateRange, error) {
 	tokens := startTokenServer(t, refreshFails)
 	attempts := &attemptTracker{TokenSource: tokens, logRetry: logRetry}
 	client, err := sdk.New(endpoint, tokens.Host, sdk.WithTLSConfig(attempts.tlsConfig(true)))
@@ -104,17 +104,25 @@ func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches []
 func TestWriteBatchesWithSDK(t *testing.T) {
 	batches := [][][]byte{{[]byte(`{"a":1}`)}, {[]byte(`{"a":2}`)}}
 	for _, tc := range []struct {
-		name           string
-		answers        []func(context.Context) error
-		refreshFails   bool
-		written        int
-		exitCode       int
-		progress       WriteProgress
-		wantRetryLines []string
+		name                string
+		answers             []func(context.Context) error
+		refreshFails        bool
+		written             int
+		exitCode            int
+		progress            WriteProgress
+		wantRetryLines      []string
+		wantMaybeDuplicated []DuplicateRange
 	}{
 		{
 			name:    "all batches are written",
 			written: 2,
+		},
+		{
+			name:                "a retry then success may duplicate a batch",
+			answers:             []func(context.Context) error{fail(codes.Unavailable), succeed},
+			written:             2,
+			wantRetryLines:      []string{"batch 1 of 2: attempt 2 of 5"},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
 		},
 		{
 			name:           "a rejection after a retried attempt was not written",
@@ -179,10 +187,11 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			endpoint := startZerobusServer(t, tc.answers...)
 			var retryLines []string
-			written, err := writeWithSDK(t, t.Context(), endpoint, batches, tc.refreshFails, func(line string) {
+			written, maybeDuplicated, err := writeWithSDK(t, t.Context(), endpoint, batches, tc.refreshFails, func(line string) {
 				retryLines = append(retryLines, line)
 			})
 			assert.Equal(t, tc.wantRetryLines, retryLines)
+			assert.Equal(t, tc.wantMaybeDuplicated, maybeDuplicated)
 			assert.Equal(t, tc.written, written)
 			if tc.exitCode == 0 {
 				require.NoError(t, err)
@@ -213,7 +222,7 @@ func TestWriteBatchesWithSDKWithoutConnection(t *testing.T) {
 	endpoint := "https://" + lis.Addr().String()
 	require.NoError(t, lis.Close())
 
-	_, err = writeWithSDK(t, t.Context(), endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, false, discardRetry)
+	_, _, err = writeWithSDK(t, t.Context(), endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, false, discardRetry)
 	exitErr, ok := errors.AsType[*ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, ExitUnavailable, exitErr.Code)
@@ -232,7 +241,7 @@ func TestWriteBatchesWithSDKInterrupted(t *testing.T) {
 		<-callCtx.Done()
 		return callCtx.Err()
 	})
-	_, err := writeWithSDK(t, ctx, endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, false, discardRetry)
+	_, _, err := writeWithSDK(t, ctx, endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, false, discardRetry)
 	exitErr, ok := errors.AsType[*ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, ExitInterrupted, exitErr.Code)
@@ -247,7 +256,7 @@ func TestWriteBatchesWithSDKInterrupted(t *testing.T) {
 func TestIngestUnaryReportsServerRejection(t *testing.T) {
 	endpoint := startZerobusServer(t, fail(codes.InvalidArgument))
 	tokens := startTokenServer(t, false)
-	_, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, discardRetry, func(string) {})
+	_, _, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, discardRetry, func(string) {})
 	exitErr, ok := errors.AsType[*ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, ExitInvalidInput, exitErr.Code)
@@ -267,7 +276,7 @@ func TestIngestUnarySetsApplicationName(t *testing.T) {
 	})
 	tokens := startTokenServer(t, false)
 
-	_, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, discardRetry)
+	_, _, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, discardRetry)
 	require.NoError(t, err)
 	assert.Contains(t, userAgent, "databricks-cli/"+build.GetInfo().Version)
 }

@@ -33,7 +33,7 @@ func TestSignalExitCodeHelper(t *testing.T) {
 		t.Skip("run by TestSignalExitCodes")
 	}
 	original := ingestUnary
-	ingestUnary = func(ctx context.Context, _, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, logRetry, onBatchError func(string)) (int, error) {
+	ingestUnary = func(ctx context.Context, _, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, logRetry, onBatchError func(string)) (int, []zb.DuplicateRange, error) {
 		fmt.Fprintln(os.Stderr, "SIGNAL_READY")
 		<-ctx.Done()
 		// Two batches make the text report include the batch exit code.
