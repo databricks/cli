@@ -74,6 +74,18 @@ kind, `check` included. A rule never creates its parent.
   (L10). They get no default, their references are not resolved there and they have no xform; the
   fields they are merged into do. Go selects and merges the target before any reference is resolved.
 
+## Phases
+
+A rule is of one of three phases, by where it stands and what it reads: load (the INPUT section and
+the `### input` subsection: the files are read and merged), select (a rule that reads the selected
+target: `tgt`, `target_name`, `bundle.target`, the target merge), and post (every other rule:
+Initialize). The rules of `bundle.target`, `bundle.environment` and `bundle.mode` are select,
+and so are the rules that give `bundle.cluster_id` its input; its `xform` and its checks (the cluster
+override) are post. A stage of a run ends after its phase. A `check` reads the values at the end of its own
+phase: a load check reads the tree as the files give it, before any target is merged in, as Go runs
+those checks before it selects a target (mutator.DefaultMutators). So a value that only a target
+writes is not seen by a load check.
+
 ## Reads
 
 - `keys(F)` and `len(F)` read the final value of F like any other read: a map or a list is final when
@@ -141,9 +153,14 @@ Meaning where not obvious:
   machine (`bundle_root`, `file_of`, `glob`, `glob_in`, `match_entry`, `abs`, `ancestors`, `git.worktree`)
   return it with `/` separators, so `file_of(x) == bundle_root + "/" + name` and `dir(p) + "/" + q` mean
   the same on Windows and on POSIX. `stat`, `read`, `exists` and `glob` take a slash path. `is_abs(p)` is
-  the POSIX test (a leading `/`), as Go `path.IsAbs` on a path the user wrote. `abs(p)` is the cleaned
-  path of p: a p that is absolute for the OS is only cleaned, any other p is taken from the working
-  directory of the run (on Windows a path with a leading `/` has no drive and is such a path). A field that holds a path
+  the POSIX test (a leading `/`), as Go `path.IsAbs` on a path the user wrote. `is_os_abs(p)` is the
+  test of the machine, as Go `filepath.IsAbs`: on Windows a drive path (`C:/x`, `C:\x`) or a UNC
+  path, with either separator; elsewhere a leading `/`. A path a builtin returned from the machine is
+  absolute in this sense, so a rule that joins a folder with a path that may already be absolute (an
+  artifact source: a default, a glob match) tests it with `is_os_abs`, never with `is_abs`. `abs(p)`
+  never joins such a path to a folder. `abs(p)` is the cleaned
+  path of p: a p that is absolute for the OS is only cleaned, any other p is taken from the bundle
+  folder (from the working directory of the run while the bundle folder is being found, L1) (on Windows a path with a leading `/` has no drive and is such a path). A field that holds a path
   of the machine in the output (`artifacts.*.path`) is written with the separators of the OS, as Go
   `filepath.Join` writes it (artifacts/prepare.go:94); that is the kernel's last step, not a rule.
 - `flag(name)`, `env(name)` command-line flag and environment variable, absent when not given.

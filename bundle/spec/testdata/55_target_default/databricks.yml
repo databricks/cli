@@ -1,0 +1,13 @@
+# select_default_target.go:55-56: without a target given the one marked as default is used.
+bundle:
+  name: target-default
+workspace:
+  host: https://acme.test
+targets:
+  dev:
+    workspace:
+      root_path: /Workspace/dev
+  prod:
+    default: true
+    workspace:
+      root_path: /Workspace/prod

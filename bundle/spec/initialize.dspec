@@ -68,13 +68,20 @@ K11 YAML and Python resources get the same rules
 
 ## 3  INPUT   (inherently sequential: file order decides merge order)
 #   One list in clause order. A numbered clause is prose that remains; cards are executable rules.
-# L1: root file discovery. bundle_root is a literal folder: glob characters in it are escaped by glob_in, not refused.
-# L1 root_file is the let below (the file the root was found in, Δ40: bundle_root is a literal folder);
-# the field's checks stay as they are.
+# L1: the bundle root (Go bundle/root.go:20-71 mustGetRoot, bundle/bundle.go:283-315 Load, config/filename.go:20-38).
+# When DATABRICKS_BUNDLE_ROOT (else the older BUNDLE_ROOT) is set, to any value, it names the root: an existing folder
+# that holds exactly one root file; Go's error names DATABRICKS_BUNDLE_ROOT for either variable. Otherwise the root is
+# the nearest folder at or above the working directory that holds a root file, the names tried in order: a
+# databricks.yml further up wins over a bundle.yml nearer. bundle_root is a literal folder: glob characters in it are
+# escaped by glob_in, not refused (Δ40). root_file is the let (§7): the root file of that folder.
 root_file : Str
-  check     !is_filled(legacy_root_env)                                                           W  BUNDLE_ROOT is deprecated; use DATABRICKS_BUNDLE_ROOT   Δ43
-  check     len(root_found) < 2                                                                  E  L1 several bundle root files
-  check     is_set(.)                                                                            E  L1 no bundle root file
+  check     !is_set(legacy_root_env) || is_set(env("DATABRICKS_BUNDLE_ROOT"))                     W  BUNDLE_ROOT is deprecated; use DATABRICKS_BUNDLE_ROOT   Δ43
+  check     !is_set(root_env) || (root_env != "" && stat(abs(root_env)) != "absent")             E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": stat {root_env}: no such file or directory
+  check     !is_filled(root_env) || stat(abs(root_env)) in ["absent", "dir"]                     E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": not a directory
+  check     !is_filled(root_env) || stat(abs(root_env)) != "dir" || len(root_found) > 0          E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": databricks.yml not found
+  check     !is_filled(root_env) || len(root_found) < 2                                          E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": multiple bundle root configuration files found in {root_env}
+  check     is_set(root_env) || len(root_found) < 2                                              E  multiple bundle root configuration files found in {bundle_root}
+  check     is_set(root_env) || is_set(.)                                                        E  Unable to locate the bundle root: databricks.yml not found.
 L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is one error class:
       E "failed to load <file>: <text>", where the text is the parser's own (not normative): a file that is not YAML,
       a key that is not a scalar, a merge key whose value is not a map or a list of maps, a scalar its tag does not
@@ -117,13 +124,8 @@ targets.*.variables.* : any
   input     is_set(.) ? (is_scalar(.) || is_list(.) ? {default: .} : (full_var_def(.) ? . : {default: .})) : .   Δ4
   check     !is_set(.@userconfig) || is_scalar(.@userconfig) || is_list(.@userconfig) || full_var_def(.@userconfig) || variables[key].type == "complex"   W  other map of a non-complex variable is used as its default (Go root.go)   Δ4
 # L8: the selected target (bundle.target) only, as Go validateVariableOverrides; keys are the root variable names
-# set_variables.go:111-138 readVariablesFromFile: an absent file is fine; otherwise the file must be JSON (the text
-# of a failure is the JSON loader's, with the place in the file) and a JSON object
 variables : map
   check     keys(tgt_vars).filter(v, !(v in keys(.)))                                            E  failed to perform target override for target={bundle.target}: variable {each} is not defined but is assigned a value
-  check     !is_set(overrides_text) || !failed(overrides_file)                                   E  failed to parse variables file {overrides_path}: {reason(overrides_file)}
-  check     !is_set(overrides_text) || failed(overrides_file) || is_map(overrides_file)          E  failed to parse variables file {overrides_path}: invalid format
-  check     !is_map(overrides_file) || keys(overrides_file).all(k, is_set(.[k]))                W  key not in variables; ignored (Go set_variables.go)   Δ11
 # L8: a target default drops the base lookup, a target lookup drops the base default; lookup wins if both
 variables.*.default : any
   input     is_set(tgt_vars[key].lookup) ? absent : (tgt_vars[key].default ?? .)
@@ -214,7 +216,10 @@ proc script(hook)          needs script_ok(hook)  (funcs);  exit status script_e
 ## 7  LETS
 let default_targets = keys(targets).filter(k, targets[k].default == true)
 let implied_target  = len(targets) == 1 ? keys(targets)[0] : (len(default_targets) == 1 ? default_targets[0] : absent)
-let target_name     = first_filled(first_filled(flag("target"), env("DATABRICKS_BUNDLE_TARGET")), first_filled(legacy_target_env, implied_target))
+# cmd/root/bundle.go:22-33, bundle/env/target.go: the flag, else the first of the two variables that is set (to any
+# value: an empty DATABRICKS_BUNDLE_TARGET hides the older variable), else the implied target
+let target_env      = first_set(env("DATABRICKS_BUNDLE_TARGET"), legacy_target_env)
+let target_name     = first_filled(first_filled(flag("target"), target_env), implied_target)
 let tgt             = is_set(bundle.target) ? targets[bundle.target] : absent
 let tgt_vars        = tgt.variables
 let var_def_shapes  = [["default"], ["lookup"], ["default", "description"], ["default", "type"], ["default", "description", "type"], ["description", "lookup"]]
@@ -259,7 +264,7 @@ let remote_root  = sync_mode == "in-place" ? sync.root : workspace.file_path
 # Go override_compute.go: in development DATABRICKS_CLUSTER_ID wins over the flag and yaml; elsewhere it disables the override.
 # --compute-id is the deprecated alias of --cluster-id (cmd/bundle/deploy.go sets the same variable).
 # A flag given as "" (Changed) sets ClusterId to "": no override, and the yaml value is not used.
-let cluster_flag = is_set(flag("cluster-id")) || is_set(flag("compute-id")) ? first_set(flag("cluster-id"), flag("compute-id")) : bundle.cluster_id
+let cluster_flag = is_set(flag("cluster-id")) || is_set(flag("compute-id")) ? first_set(flag("cluster-id"), flag("compute-id")) : bundle.cluster_id@resolved
 let cluster_over = (dev && is_filled(env("DATABRICKS_CLUSTER_ID"))) ? env("DATABRICKS_CLUSTER_ID") : is_filled(env("DATABRICKS_CLUSTER_ID")) ? absent : is_filled(cluster_flag) ? cluster_flag : absent
 # SDK config IsAzure, IsGcp, IsAws without host metadata: an azure resource id wins; else the host suffix of
 # the SDK environment table (common/environment/environments.go), default aws (libs/tags/cloud.go ForCloud).
@@ -287,7 +292,9 @@ let app_ref_re    = "\$\{resources\.(\w+)\.([^.]+)\.\w+\}"
 # A file whose text is JSON null is not absent for Go: readVariablesFromFile rejects any top-level value that is not an object.
 let overrides_path = bundle_root + "/.databricks/bundle/" + bundle.target + "/variable-overrides.json"
 let overrides_text = stat(overrides_path) == "absent" ? absent : read(overrides_path)
-let overrides_file = is_set(overrides_text) ? from_json(overrides_text, overrides_path) : absent
+let overrides_json = is_set(overrides_text) ? from_json(overrides_text, overrides_path) : absent
+# a file that is not JSON gives no values: it is reported once, at variables
+let overrides_file = failed(overrides_json) ? absent : overrides_json
 let sync.abs     = sync.paths@resolved.map(p, abs(dir(file_of(p)) + "/" + p))
 # the nearest ancestor-or-self of the bundle root that contains every sync path: Go takes, per path, the innermost
 # folder that holds it (sync_infer_root.go computeRoot), and the shallowest of those (the bundle root when all are inside)
@@ -311,9 +318,9 @@ variables.* : map
   default   {}
 # verify_cli_version.go: no constraint skips the check; syntax is checked first, for dev builds too
 bundle.databricks_cli_version : Str
-  check     !is_filled(.) || matches(., cli_constraint_re)                                      E  invalid version constraint syntax
-  check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || cli_is_dev()     E  constraint not met by this CLI
-  check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || !cli_is_dev()    W  dev build: warning, not E
+  check     !is_filled(.) || matches(., cli_constraint_re)                                      E  invalid version constraint {to_json(.)} specified. Please specify the version constraint in the format (>=) 0.0.0(, <= 1.0.0)
+  check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || cli_is_dev()     E  Databricks CLI version constraint not satisfied. Required: {.}, current: {cli_version()}
+  check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || !cli_is_dev()    W  Ignoring Databricks CLI version constraint for development build. Required: {.}, current: {cli_version()}
 resources.*.* : map
   check     !has_ref(key)                                                               E
 targets.*.resources.*.* : map
@@ -339,8 +346,14 @@ bundle.engine : Str
 bundle.terraform
   check     !is_set(.)                                                                  W  bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
 bundle.cluster_id : Str
-  check     !(is_filled(env("DATABRICKS_CLUSTER_ID")) && !dev)                           W  DATABRICKS_CLUSTER_ID outside development: no cluster override applies (Go override_compute.go)
-  check     !(bundle.mode == "production" && is_filled(cluster_flag))                  W  cluster override for mode: production is not recommended (Go override_compute.go, checked before DATABRICKS_CLUSTER_ID)
+# The flag is written into the field (cmd/bundle/deploy.go:59-65, before Initialize). The variable is not: Go sets
+# the typed field in OverrideCompute (override_compute.go:62), inside the step that keeps only the resources it
+# changed, so the field is as before in the result. Go override_compute.go:41-66: outside development the variable is
+# reported and nothing is overridden; that return also drops the production warning, which so is given only without
+# the variable
+  xform     cluster_flag            when is_set(flag("cluster-id")) || is_set(flag("compute-id"))
+  check     !(is_filled(env("DATABRICKS_CLUSTER_ID")) && !dev)                           W  The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'
+  check     !(bundle.mode == "production" && is_filled(cluster_flag) && !is_filled(env("DATABRICKS_CLUSTER_ID")))   W  Setting a cluster override for a target that uses 'mode: production' is not recommended
 bundle.deployment.lock.enabled : bool
   default   false                                                                       when dev
 # Go load_git_details.go:41-55: a value written as "" is no value (the typed field is compared with "")
@@ -456,6 +469,12 @@ variables.*.sensitive : bool
   xform     true                    when ref_sites("variables." + key).exists(f, schema(f).sensitive == true)   (§10 E9)
   check     !(.@userconfig == false && . == true)                                                      W  set true because a sensitive field refers to it, over an explicit false (Go)   Δ49
   check     . != true || ref_sites("variables." + key).all(f, sensitive_site(f))        E  sensitive variable used in a non-sensitive field
+# set_variables.go:111-138 readVariablesFromFile (in Initialize): an absent file is fine; otherwise the file must be
+# JSON (the text of a failure is the JSON loader's, with the place in the file) and a JSON object
+variables : map
+  check     !is_set(overrides_text) || !failed(overrides_json)                                   E  failed to parse variables file {overrides_path}: {reason(overrides_json)}
+  check     !is_set(overrides_text) || failed(overrides_json) || is_map(overrides_json)          E  failed to parse variables file {overrides_path}: invalid format
+  check     !is_map(overrides_file) || keys(overrides_file).all(k, is_set(.[k]))                W  key not in variables; ignored (Go set_variables.go)   Δ11
 # --var k=v (config/root.go:297-321 InitializeVariables; variable.go:77-80 Set): an assignment has "=", names a
 # defined variable that is not complex, and gives it its value once. Go stops at the first assignment that fails.
 variables : map
@@ -703,10 +722,12 @@ jobs.*.triggers[*].pause_status : enum?
   xform     (is_filled(.) || !is_filled(presets.trigger_pause_status)) ? . : presets.trigger_pause_status
 jobs.*.run_as : map
   default   run_as
+# Go override_compute.go:25-39: the compute of a task is replaced; for a task with a for_each_task that is the inner
+# task only, the outer one keeps what it has
 jobs.*.tasks[*]†.existing_cluster_id : Tmpl
-  xform     cluster_over            when is_set(cluster_over) && has_compute(task)       (§10 E7)
+  xform     cluster_over            when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)       (§10 E7)
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}
-  drop      when is_set(cluster_over) && has_compute(task)
+  drop      when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)
 # A rule runs only where its block is written (LANG Existence), so each rule tests the blocks before its own.
 # source GIT: on the first of these five blocks that is present and has no source (Go: apply_default_task_source.go setGitTaskSource)
 jobs.*.tasks[*]†.dbt_task.source : enum?
@@ -776,14 +797,12 @@ pipelines.*.lifecycle.depends_on : list
 pipelines.*.deployment : map
   managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_pipelines.go)   Δ6a
 ### lets (from p4)
-# bundle root, as libs/skills/project.go bundleRoot: DATABRICKS_BUNDLE_ROOT (else BUNDLE_ROOT) when it holds a bundle
-# file and is not at or above home; else the nearest folder of the working dir that holds a bundle file, file names in order
+# the bundle root (L1): the folder the environment names, else the nearest folder of the working directory that holds
+# a root file
 let bundle_names = ["databricks.yml", "databricks.yaml", "bundle.yml", "bundle.yaml"]
-let home_dir     = env("HOME")
-# an empty environment variable is unset (libs/skills/project.go bundleRoot)
-let root_env     = first_filled(env("DATABRICKS_BUNDLE_ROOT"), legacy_root_env)
-let bundle_root     = (is_set(root_env) && !(is_set(home_dir) && under(home_dir, abs(root_env)))
-                    && bundle_names.exists(n, exists(abs(root_env) / n))) ? abs(root_env) : nearest_root(".")
+# bundle/env/root.go: the first of the two variables that is set, to any value (an empty one too)
+let root_env     = first_set(env("DATABRICKS_BUNDLE_ROOT"), legacy_root_env)
+let bundle_root  = is_set(root_env) ? abs(root_env) : nearest_root(".")
 # libs/python GetExecutable: "python" on Windows (OS=Windows_NT), else "python3"
 let python_exe = env("OS") == "Windows_NT" ? "python" : "python3"
 # libs/notebook/ext.go Extensions
@@ -1004,7 +1023,7 @@ let legacy_root_env   = env("BUNDLE_ROOT")
 let legacy_run_as     = experimental.use_legacy_run_as == true
 # __TEST_DATABRICKS_IMMUTABLE_FOLDER (Go override_immutable_folder.go) is the first branch of workspace.sync_mode
 bundle.environment : Str
-  check     !is_filled(legacy_target_env)                                               W  DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET   Δ43
+  check     !is_set(legacy_target_env) || is_set(env("DATABRICKS_BUNDLE_TARGET"))       W  DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET   Δ43
 # Go compute_id_compat.go:38-58: compute_id of a target is its cluster_id too; the warning is given when the target
 # is selected (select_target.go:45), for that target only
 targets.*.cluster_id : Str
@@ -1080,7 +1099,7 @@ domain_name(s)             = lower(replace(strip_marks(s), "[^a-zA-Z0-9]", "-"))
 #   domain_name("a_b.c") = "a-b-c"    domain_name("Jürgen") = "jurgen"
 id_prefix(p)               = snake(trim(replace(p, "\x5b", ""), " ")) + (ends_with(trim(replace(p, "\x5b", ""), " "), "]") ? "_" : "")
 #   id_prefix("[dev steve]") = "dev_steve_"    (apply_presets.go normalizePrefix, kind "id")
-nearest_root(d)            = flatten([bundle_names.flat_map(n, ancestors(abs(d) / "x").filter(a, !(is_set(home_dir) && under(home_dir, a)) && exists(a / n))), [abs(d)]])[0]
+nearest_root(d)            = flatten([bundle_names.flat_map(n, ancestors(abs(d) / "x").filter(a, exists(a / n))), [abs(d)]])[0]
 #   "x" is a child, so ancestors starts with folder d itself. Names are tried in bundle_names order; abs(d) when none.
 prefix(kind, p, n)         = kind == "raw" ? p + n : kind == "id" ? id_prefix(p) + n : (dir(n) == "." || dir(n) == "" ? "" : dir(n) + "/") + p + base(n)
 mentions_user(p)           = contains(p, me.userName) || contains(p, me.short_name)
@@ -1137,8 +1156,9 @@ is_local_library(p)        = is_set(p) && (starts_with(p, ".") || (p != "" && !i
 #   is_local_library("/Workspace/a.whl") false    is_local_library("dbfs:/a.whl") false
 is_local_dependency(d)     = is_local_library(d) && !is_package(trim_space(d)) && !is_maven(trim_space(d))
 #   is_local_dependency("com.example:lib:1.0") false    is_local_dependency("dist/a.whl") true
-source_abs(s)              = !is_set(s) ? absent : is_abs(s) ? s : abs(escape_glob(dir(file_of(s))) + "/" + s)
-#   a relative artifact source is taken from the folder of its file (prepare.go); an absolute one is kept
+source_abs(s)              = !is_set(s) ? absent : is_os_abs(s) ? s : abs(escape_glob(dir(file_of(s))) + "/" + s)
+#   a relative artifact source is taken from the folder of its file (prepare.go:66-72, filepath.IsAbs); one that is
+#   absolute for the machine is kept: the default of a wheel and a glob match are such paths (C:/... on Windows)
 expand_globs(l)            = l.flat_map(f, !valid_glob(f.source) || len(glob(f.source)) == 0 ? [f] : latest_wheels(glob(f.source)).map(g, merge(f, {source: g})))
 # prepare.go:55, 105: a tgz that DABs builds itself; the files whose sources are expanded in initialize
 native_tgz(a)              = a.type == "tgz" && (len(a.include ?? []) > 0 || is_set(a.git))

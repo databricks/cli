@@ -114,3 +114,7 @@ apps.*#check#3
 artifacts.*.build#xform#1
 artifacts.*#check#3
 apps.*.thumbnail#check#3
+root_file#check#4
+root_file#check#5
+root_file#check#6
+root_file#check#7

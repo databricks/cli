@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -70,15 +71,21 @@ type Interp struct {
 	inputs engine.Inputs
 	// typed is false when the files are not read against the schema (see newInterp).
 	typed bool
-	// cwd is the working directory of the run, and dir the folder of the bundle: the spec's bundle_root,
-	// found from cwd and the environment (L1).
-	cwd    string
-	dir    string
-	stage  engine.Stage
-	lets   map[string]dspec.Def
-	funcs  map[string]dspec.Def
-	parsed map[string]dspec.Expr
-	rules  []*rule
+	// dir is the folder of the bundle: the spec's bundle_root, found from the working directory of the
+	// run (cwd) and the environment (L1). Until it is found (rootKnown) it is the working directory.
+	dir       string
+	cwd       string
+	rootKnown bool
+	// windows says the paths of the run are those of Windows (a drive path is absolute, a backslash is a
+	// separator). It is the OS of the machine; a test sets it to feed the paths of Windows through the rules.
+	windows bool
+	// specSrc is the source of the spec, for the run of the load stage that gives the load checks.
+	specSrc string
+	stage   engine.Stage
+	lets    map[string]dspec.Def
+	funcs   map[string]dspec.Def
+	parsed  map[string]dspec.Expr
+	rules   []*rule
 	// aliasReports are the reports of old names that wait for their when clause (reportAliases).
 	aliasReports []aliasReport
 	// resourceTypes are the resource types (the let resource_types): a header that starts with one is
@@ -147,8 +154,10 @@ func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed 
 	it := &Interp{
 		inputs:        in,
 		typed:         typed,
-		cwd:           rt.SlashPath(dir),
 		dir:           rt.SlashPath(dir),
+		cwd:           dir,
+		windows:       runtime.GOOS == "windows",
+		specSrc:       specSrc,
 		Marks:         map[string]int{},
 		stage:         stage,
 		lets:          map[string]dspec.Def{},
@@ -177,11 +186,14 @@ func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed 
 		}
 	}
 	it.compileRules(f, specSrc, known)
+	// L1: the bundle folder is found from the working directory (a relative path is taken from it while
+	// the folder is not known); every later relative path is taken from the bundle folder.
 	if d, ok := it.lets["bundle_root"]; ok {
 		if root, ok := it.evalDef(&ctx{in: it}, d).Text(); ok {
 			it.dir = root
 		}
 	}
+	it.rootKnown = true
 	it.loadTree()
 	if stage == engine.StageInit {
 		it.setCurrentUser()
@@ -352,6 +364,10 @@ func phaseOf(r dspec.Rule, inInput bool, header string) phase {
 	selectFields := map[string]bool{"bundle.target": true, "bundle.environment": true, "bundle.mode": true, "bundle.cluster_id": true}
 	pre := r.Kind == "input" || inInput
 	switch {
+	case header == "bundle.cluster_id" && (r.Kind == "xform" || r.Kind == "check"):
+		// the cluster override is of Initialize (Go OverrideCompute); the target selection gives the
+		// field its input only
+		return phasePost
 	case selectFields[header] || pre && textHasAny(r.Text, "merge(.", "tgt", "target_name", "bundle.target"):
 		return phaseSelect
 	case pre:
@@ -1248,7 +1264,7 @@ func (in *Interp) Output() (any, []Diag) {
 	// stops; an error of a reference (the kernel) does not stop the checks of Initialize.
 	in.reportAliases()
 	kernel := len(in.Diags)
-	in.checkPass(out, phaseLoad)
+	in.loadChecks(out)
 	// The include list becomes the files it named once the load checks pass (the typed engine does the
 	// same: the checks read the entries as written).
 	if !hasError(in.Diags) && out.Get("include").K == list {
@@ -1270,6 +1286,35 @@ func (in *Interp) Output() (any, []Diag) {
 	}
 	in.Diags = dedupe(in.Diags)
 	return toPlain(out), in.Diags
+}
+
+// loadChecks runs the checks of the load phase. A check reads the values at the end of its own phase,
+// and the load ends before a target is selected (Go mutator.DefaultMutators), so at a later stage
+// these checks run on the tree as loaded: a run of the load stage on the same bundle gives them.
+func (in *Interp) loadChecks(out *Value) {
+	if in.stage == engine.StageLoad {
+		in.checkPass(out, phaseLoad)
+		return
+	}
+	sub, err := newInterp(in.specSrc, in.cwd, engine.StageLoad, in.inputs, in.typed)
+	if err != nil {
+		return
+	}
+	subOut := NewMap()
+	for _, k := range sub.topKeys() {
+		if v := sub.final(path{{Key: k}}); v.IsSet() && !v.IsFail() {
+			subOut.Set(k, v)
+		}
+	}
+	from := len(sub.Diags)
+	sub.checkPass(subOut, phaseLoad)
+	in.Diags = append(in.Diags, sub.Diags[from:]...)
+	for line, n := range sub.Fired {
+		// the load rules that write a value fired in this run too; only the checks are new
+		if in.Fired[line] == 0 {
+			in.Fired[line] = n
+		}
+	}
 }
 
 // stopped reports whether an error stops the phases after it: an error of a check (the diagnostics

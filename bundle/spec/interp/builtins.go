@@ -250,13 +250,12 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		s, _ := strArg(arg(0))
 		return Bool(pathpkg.IsAbs(s))
 	case "abs":
-		// A relative path is relative to the working directory of the run. The result is a slash path,
-		// as every path of an expression is (rt.SlashPath).
-		p := strOf(arg(0))
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(in.cwd, p)
-		}
-		return Str(rt.SlashPath(filepath.Clean(p)))
+		// A relative path is relative to the bundle folder (to the working directory while the bundle
+		// folder is being found, L1). The result is a slash path, as every path of an expression is.
+		return Str(absPath(in.dir, strOf(arg(0)), in.windows))
+	case "is_os_abs":
+		s, _ := strArg(arg(0))
+		return Bool(osAbs(s, in.windows))
 	case "exists":
 		_, err := os.Stat(strOf(arg(0)))
 		return Bool(err == nil)
@@ -265,7 +264,7 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	case "base":
 		return Str(pathpkg.Base(strOf(arg(0))))
 	case "slash":
-		return Str(filepath.ToSlash(strOf(arg(0))))
+		return Str(osSlash(strOf(arg(0)), in.windows))
 	case "rel":
 		r, err := filepath.Rel(strOf(arg(0)), strOf(arg(1)))
 		if err != nil {
