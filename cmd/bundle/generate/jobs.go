@@ -184,13 +184,9 @@ After generation, you can deploy this job to other targets using:
 
 		if configOnly {
 			if _, err := os.Stat(oldFilename); err == nil {
-				logdiag.LogDiag(ctx, diag.Diagnostic{
-					Severity: diag.Warning,
-					Summary:  "Job configuration with the old file name left in place",
-					Detail: fmt.Sprintf("--config-only does not rename %s to %s. If it still defines resources.jobs.%s,\n"+
-						"bundle commands will report a duplicate resource key. Remove it or merge it into the new file.",
-						filepath.ToSlash(oldFilename), filepath.ToSlash(filename), jobKey),
-				})
+				logdiag.LogDiag(ctx, diag.Warningf(
+					"--config-only does not rename %s to %s. If it still defines resources.jobs.%s, bundle commands will report a duplicate resource key. Remove it or merge it into the new file.",
+					filepath.ToSlash(oldFilename), filepath.ToSlash(filename), jobKey)[0])
 			}
 		}
 

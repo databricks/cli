@@ -1,26 +1,6 @@
 RecordRequests = true
 
-[[Server]]
-Pattern = "GET /api/2.2/jobs/get"
-Response.Body = '''
-{
-    "job_id": 11223344,
-    "settings": {
-        "name": "configonlyjob",
-        "tasks": [
-            {
-                "task_key": "notebook_task",
-                "notebook_task": {
-                    "notebook_path": "/Workspace/Shared/orders/report"
-                }
-            },
-            {
-                "task_key": "python_task",
-                "spark_python_task": {
-                    "python_file": "/Workspace/Shared/orders/daily.py"
-                }
-            }
-        ]
-    }
-}
-'''
+# Windows prints the overwrite error's path with a backslash.
+[[Repls]]
+Old = 'resources\\workspace_job'
+New = 'resources/workspace_job'
