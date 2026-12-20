@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/bundle/spec/dspec"
 	"github.com/databricks/cli/bundle/spec/engine"
+	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,7 +94,6 @@ func TestExpressionOperators(t *testing.T) {
 		`rel("/a", "/a/b/c")`:              Str("b/c"),
 		`dir("/a/b")`:                      Str("/a"),
 		`base("/a/b.py")`:                  Str("b.py"),
-		`abs("/a/./b")`:                    Str("/a/b"),
 		`is_abs("/a")`:                     Bool(true),
 		`strip_ext("a/b.tar.gz")`:          Str("a/b.tar"),
 		`ancestors("/a/b/x")`:              List(Str("/a/b"), Str("/a"), Str("/")),
@@ -106,6 +106,17 @@ func TestExpressionOperators(t *testing.T) {
 		got := eval(t, it, src)
 		assert.True(t, Equal(want, got), "%s: want %s, got %s", src, want, got)
 	}
+}
+
+// abs gives a cleaned slash path on every OS. The absolute input is built from a folder of this
+// machine: a path with a leading "/" is not absolute on Windows (it has no drive), so it is taken from
+// the bundle folder like any relative path.
+func TestAbsIsASlashPath(t *testing.T) {
+	it := newInterp(t, "")
+	root := rt.SlashPath(t.TempDir())
+	assert.Equal(t, root+"/a/b", eval(t, it, `abs("`+root+`/a/./b")`).V)
+	assert.Equal(t, it.dir+"/x/y", eval(t, it, `abs("x/./y")`).V)
+	assert.NotContains(t, it.dir, `\`)
 }
 
 // mapOf is a one-entry map for the expectations.
@@ -171,7 +182,7 @@ func TestPathPatterns(t *testing.T) {
 	}
 	for _, c := range cases {
 		var got bool
-		for _, h := range expandHeader(c.header) {
+		for _, h := range expandHeader(c.header, nil) {
 			if compilePattern(h).match(parsePath(c.path)) {
 				got = true
 			}
@@ -181,8 +192,22 @@ func TestPathPatterns(t *testing.T) {
 }
 
 func TestHeaderTypeIsNotPartOfThePattern(t *testing.T) {
-	assert.Equal(t, []string{"bundle.mode"}, expandHeader("bundle.mode : enum(development, production)"))
-	assert.Equal(t, []string{"bundle", "workspace"}, expandHeader("bundle, workspace"))
+	assert.Equal(t, []string{"bundle.mode"}, expandHeader("bundle.mode : enum(development, production)", nil))
+	assert.Equal(t, []string{"bundle", "workspace"}, expandHeader("bundle, workspace", nil))
+}
+
+func TestHeaderGroupsNestAndResourceTypesAreRelative(t *testing.T) {
+	types := map[string]bool{"jobs": true, "clusters": true}
+	assert.Equal(t,
+		[]string{"resources.clusters.*.a", "resources.clusters.*.b", "resources.jobs.*.new_cluster.a", "resources.jobs.*.new_cluster.b"},
+		expandHeader("{clusters.*, jobs.*.new_cluster}.{a, b}", types))
+	assert.Equal(t,
+		[]string{"resources.jobs.*.schedule.x", "artifacts.*.path", "resources.jobs.*.trigger.x"},
+		expandHeader("{jobs.*.{schedule,trigger}.x, artifacts.*.path} : Tmpl", types))
+	// each dagger names the plain path and the path under for_each_task.task
+	assert.Equal(t,
+		[]string{"resources.jobs.*.tasks[*].a", "resources.jobs.*.tasks[*].for_each_task.task.a", "resources.jobs.*.tasks[*].b", "resources.jobs.*.tasks[*].for_each_task.task.b"},
+		expandHeader("{jobs.*.tasks[*]†.a, jobs.*.tasks[*]†.b}", types))
 }
 
 func TestLiteralChildAndWildKey(t *testing.T) {

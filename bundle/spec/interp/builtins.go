@@ -14,6 +14,7 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/databricks/cli/bundle/spec/dspec"
+	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/rt"
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
@@ -737,16 +738,17 @@ func (in *Interp) merge(p path, a, b *Value) *Value {
 // keeps both lists.
 func (in *Interp) mergeLists(p path, a, b *Value) *Value {
 	class := in.mergeClassOf(p)
-	out := &Value{K: list, Elems: append([]*Value(nil), a.Elems...)}
+	out := &Value{K: list, Loc: a.Loc, Elems: append([]*Value(nil), a.Elems...)}
 	switch {
+	case strings.HasPrefix(class, "keyed(") && in.stage != engine.StageInit:
+		// Go folds the elements of one key in Initialize (MergeJobClusters and the like); the load and
+		// the target merge append.
+		out.Elems = append(out.Elems, b.Elems...)
 	case strings.HasPrefix(class, "keyed("):
 		key := strings.TrimSuffix(strings.TrimPrefix(class, "keyed("), ")")
-		for _, x := range b.Elems {
+		out.Elems = nil
+		for _, x := range append(append([]*Value(nil), a.Elems...), b.Elems...) {
 			k := elemKey(x, key)
-			if k == "" {
-				out.Elems = append(out.Elems, x)
-				continue
-			}
 			merged := false
 			for i, y := range out.Elems {
 				if elemKey(y, key) == k {
@@ -778,13 +780,40 @@ func (in *Interp) mergeLists(p path, a, b *Value) *Value {
 	return out
 }
 
-// elemKey is the value of the key field of a list element, "" when it has none.
+// elemKey is the value of the key field of a list element, "" when it has none (N4). A cluster label
+// is compared in lower case, and a cluster without one is the "default" cluster.
 func elemKey(x *Value, key string) string {
 	if x.K != mapv {
 		return ""
 	}
-	s, _ := x.Fields[key].Text()
+	s, _ := x.Get(key).Text()
+	if key == "label" {
+		if s == "" {
+			return "default"
+		}
+		return strings.ToLower(s)
+	}
 	return s
+}
+
+// foldKeyed folds the elements of one key in every keyed list of a tree (N5), as the merge of a list
+// with an empty one does.
+func (in *Interp) foldKeyed(p path, v *Value) *Value {
+	switch v.K {
+	case mapv:
+		for _, k := range v.Keys {
+			v.Fields[k] = in.foldKeyed(p.with(seg{Key: k}), v.Fields[k])
+		}
+	case list:
+		for i, e := range v.Elems {
+			v.Elems[i] = in.foldKeyed(p.with(seg{Idx: i, IsIdx: true}), e)
+		}
+		if strings.HasPrefix(in.mergeClassOf(p), "keyed(") {
+			return in.mergeLists(p, v, &Value{K: list})
+		}
+	default:
+	}
+	return v
 }
 
 // mergeClassOf is the merge class of a path from the spec's merge_class let: the class of the first
@@ -805,7 +834,8 @@ func (in *Interp) mergeClassOf(p path) string {
 		}
 		re, _ := row.Elems[0].Text()
 		class, _ := row.Elems[1].Text()
-		if regexp.MustCompile(re).MatchString(p.String()) {
+		// The table names the lists of a resource by its type (jobs.j.tasks), without "resources.".
+		if regexp.MustCompile(re).MatchString(strings.TrimPrefix(p.String(), "resources.")) {
 			return class
 		}
 	}

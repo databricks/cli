@@ -30,10 +30,10 @@ func (in *Interp) compileAlias(r dspec.Rule) {
 	a := &aliasRule{Line: r.Line, Marker: dspec.Marker(r.Text), old: words[0], phase: phaseLoad}
 	// An old name of a resource field is folded in Initialize, where Go rewrites it (for example
 	// model_serving_endpoint_fixups.go); an old name of a root field at load (DefaultMutators).
-	if strings.HasPrefix(r.Field, "resources.") {
-		a.phase = phasePost
-	}
-	for _, h := range expandHeader(r.Field) {
+	for _, h := range expandHeader(r.Field, in.resourceTypes) {
+		if strings.HasPrefix(h, "resources.") {
+			a.phase = phasePost
+		}
 		a.pats = append(a.pats, compilePattern(h))
 	}
 	a.sev, a.msg = dspec.Severity(r.Text)

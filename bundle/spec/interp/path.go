@@ -2,6 +2,8 @@ package interp
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -92,40 +94,33 @@ type tok struct {
 // pattern is one header of the spec after brace expansion: the steps a path must match.
 type pattern []tok
 
-// expandHeader turns a field header into its patterns: a top-level comma separates headers, and a
-// {a,b} group expands into one pattern per alternative (LANG "A field header may use *, [*], {a,b}").
-// The type after " : " is removed.
-func expandHeader(h string) []string {
+// expandHeader turns a field header into its patterns (LANG "Rule forms"): a {a,b} group expands into
+// one pattern per alternative, innermost group first, so groups nest; a comma outside a group separates
+// headers; the type after " : " is removed. A header that starts with a resource type is relative to
+// resources, as the bundle YAML nests it (jobs.*.name is resources.jobs.*.name).
+func expandHeader(h string, resourceTypes map[string]bool) []string {
 	if i := strings.Index(h, " : "); i >= 0 {
 		h = h[:i]
 	}
 	var out []string
-	for _, part := range splitTop(h, ',') {
-		for _, d := range expandDagger(strings.TrimSpace(part)) {
-			out = append(out, expandBraces(d)...)
-		}
-	}
-	return out
-}
-
-// splitTop splits s at sep where no { } group is open.
-func splitTop(s string, sep byte) []string {
-	var out []string
-	depth, start := 0, 0
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-		case sep:
-			if depth == 0 {
-				out = append(out, s[start:i])
-				start = i + 1
+	for _, alt := range expandBraces(strings.TrimSpace(h)) {
+		for part := range strings.SplitSeq(alt, ",") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			for _, p := range expandDagger(part) {
+				if first, _, _ := strings.Cut(p, "."); resourceTypes[first] {
+					p = "resources." + p
+				}
+				// A header outside a nested group comes once per alternative of the group; it is one pattern.
+				if !slices.Contains(out, p) {
+					out = append(out, p)
+				}
 			}
 		}
 	}
-	return append(out, s[start:])
+	return out
 }
 
 // The dagger (†) marks a header that also names a for_each task: X[*]†.Y is X[*].Y and
@@ -135,22 +130,24 @@ func expandDagger(s string) []string {
 	if !ok {
 		return []string{s}
 	}
-	return []string{before + after, before + ".for_each_task.task" + after}
+	var out []string
+	for _, rest := range expandDagger(after) {
+		out = append(out, before+rest, before+".for_each_task.task"+rest)
+	}
+	return out
 }
 
-func expandBraces(s string) []string {
-	i := strings.IndexByte(s, '{')
-	if i < 0 {
-		return []string{s}
+var braceRE = regexp.MustCompile(`\{([^{}]*)\}`)
+
+// expandBraces expands the innermost brace group of a header into its alternatives, recursively.
+func expandBraces(h string) []string {
+	loc := braceRE.FindStringSubmatchIndex(h)
+	if loc == nil {
+		return []string{h}
 	}
-	j := strings.IndexByte(s[i:], '}')
-	if j < 0 {
-		return []string{s}
-	}
-	j += i
 	var out []string
-	for alt := range strings.SplitSeq(s[i+1:j], ",") {
-		out = append(out, expandBraces(s[:i]+strings.TrimSpace(alt)+s[j+1:])...)
+	for alt := range strings.SplitSeq(h[loc[2]:loc[3]], ",") {
+		out = append(out, expandBraces(h[:loc[0]]+strings.TrimSpace(alt)+h[loc[1]:])...)
 	}
 	return out
 }

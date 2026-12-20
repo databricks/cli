@@ -101,7 +101,7 @@ func Severity(line string) (sev byte, msg string) {
 
 // Template splits a message into its literal parts and the expressions of its {expr} holes. parts has
 // one element more than exprs: the text before each hole and the text after the last one. A "${...}"
-// is text, as Go writes it in its messages, not a hole.
+// is text, as Go writes it in its messages, not a hole. A "\n" in the message is a newline.
 func Template(msg string) (parts, exprs []string, err error) {
 	var buf strings.Builder
 	for i := 0; i < len(msg); i++ {
@@ -124,6 +124,14 @@ func Template(msg string) (parts, exprs []string, err error) {
 			i += j
 		case '}':
 			return nil, nil, fmt.Errorf("message %q: } without {", msg)
+		case '\\':
+			// "\n" is a newline: a Go message of several lines is written on the rule's one line
+			if i+1 < len(msg) && msg[i+1] == 'n' {
+				buf.WriteByte('\n')
+				i++
+				continue
+			}
+			buf.WriteByte('\\')
 		default:
 			buf.WriteByte(msg[i])
 		}

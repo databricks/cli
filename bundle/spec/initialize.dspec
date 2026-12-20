@@ -416,7 +416,7 @@ presets.pipelines_development : bool
 permissions[*].level
   check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        E
 permissions
-  check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R
+  check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R  permissions section should explicitly include the current deployment identity '{me.userName}' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - {is_sp_name(me.userName) ? "service_principal_name" : "user_name"}: {me.userName}\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
   check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t] ?? {}) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
   check     !(len(.) > 0 && len(resources.cluster_policies ?? {}) > 0)                           W  top-level permissions do not reach cluster_policies (Go: ignored)   Δ51
 run_as : map
@@ -526,18 +526,25 @@ quality_monitors.*.output_schema_name : Tmpl
   check     uc_pair_ok(.@resolved)                                        E two K match    Δ15
 
 # class cluster_spec: clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster (Go cluster_fixups.go; the pool rules below do NOT reach for_each_task.task)
-.node_type_id, .driver_node_type_id            drop     when is_set(..instance_pool_id)
-.node_type_id, .driver_node_type_id            check    !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  node type ignored: instance_pool_id is set (Go cluster_fixups.go)   Δ50
-.driver_instance_pool_id                       drop     when !is_set(..instance_pool_id)
-.enable_elastic_disk                           xform    false when is_set(..instance_pool_id)
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}
+  drop      when is_set(..instance_pool_id)
+  check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  node type ignored: instance_pool_id is set (Go cluster_fixups.go)   Δ50
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id
+  drop      when !is_set(..instance_pool_id)
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk
+  xform     false                                                      when is_set(..instance_pool_id)
 # pool: keep only the instance profile (aws), nothing (azure), the service account (gcp)
-.aws_attributes                                xform    {instance_profile_arn: .instance_profile_arn}              when is_set(..instance_pool_id) && is_set(.)
-.azure_attributes                              xform    {}                                                         when is_set(..instance_pool_id) && is_set(.)
-.gcp_attributes                                xform    {google_service_account: .google_service_account}          when is_set(..instance_pool_id) && is_set(.)
-.aws_attributes, .azure_attributes, .gcp_attributes  check  !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)   Δ50
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes
+  xform     {instance_profile_arn: .instance_profile_arn}              when is_set(..instance_pool_id) && is_set(.)
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes
+  xform     {}                                                         when is_set(..instance_pool_id) && is_set(.)
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes
+  xform     {google_service_account: .google_service_account}          when is_set(..instance_pool_id) && is_set(.)
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}
+  check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)   Δ50
 clusters.*.workload_type.clients.{notebooks,jobs}                 default  true
 jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   default  true
-.num_workers : int?
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.num_workers : int?
   check   . != 0 || is_set(..autoscale) || ..is_single_node == true || is_set(..policy_id) || single_node(..spark_conf, ..custom_tags)      W      deferred: skip
 
 # class local_path(kind): fields in path_fields (§11) and the file fields the Go path visitors translate too.
@@ -926,14 +933,15 @@ short_name(u)              = snake(split(is_sp_name(u.user_name) && is_filled(u.
 # the deploying user is matched by entry_user (user name, else service principal, as Go readUser); the added entry names
 # the principal kind of the deployer (Go createPermission)
 owner_fix(l, t, u)         = !is_set(l) ? absent
-                           : l.exists(e, entry_user(e) == u.user_name && e.level == "IS_OWNER") ? l
+                           : l.exists(e, entry_user(e) == u.userName && e.level == "IS_OWNER") ? l
                            : (t in ["jobs", "pipelines", "sql_warehouses"] && !l.exists(e, e.level == "IS_OWNER"))
-                           ? (l.exists(e, entry_user(e) == u.user_name && e.level == "CAN_MANAGE")
-                              ? l.map(e, entry_user(e) == u.user_name && e.level == "CAN_MANAGE" ? merge(e, {level: "IS_OWNER"}) : e)
-                              : flatten([l, [merge({level: "IS_OWNER"}, principal_of(u.user_name))]]))
-                           : (l.exists(e, entry_user(e) == u.user_name && e.level == "CAN_MANAGE") ? l : flatten([l, [merge({level: "CAN_MANAGE"}, principal_of(u.user_name))]]))
-#   owner_fix([{user_name: "a", level: "CAN_MANAGE"}], "jobs", {user_name: "a"})     [{user_name: "a", level: "IS_OWNER"}]
-#   owner_fix([{user_name: "a", level: "CAN_VIEW"}], "experiments", {user_name: "a"})  [{user_name: "a", level: "CAN_VIEW"}, {user_name: "a", level: "CAN_MANAGE"}]
+                           ? (l.exists(e, entry_user(e) == u.userName && e.level == "CAN_MANAGE")
+                              ? l.map(e, entry_user(e) == u.userName && e.level == "CAN_MANAGE" ? merge(e, {level: "IS_OWNER"}) : e)
+                              : flatten([l, [merge({level: "IS_OWNER"}, principal_of(u.userName))]]))
+                           : (l.exists(e, entry_user(e) == u.userName && e.level == "CAN_MANAGE") ? l : flatten([l, [merge({level: "CAN_MANAGE"}, principal_of(u.userName))]]))
+#   owner_fix([{user_name: "a", level: "CAN_MANAGE"}], "jobs", {userName: "a"})     [{user_name: "a", level: "IS_OWNER"}]
+#   owner_fix([{user_name: "a", level: "CAN_VIEW"}], "experiments", {userName: "a"})  [{user_name: "a", level: "CAN_VIEW"}, {user_name: "a", level: "CAN_MANAGE"}]
+#   u is the current user as the tree holds it (workspace.current_user, the SDK user: its name is userName, config/workspace.go:115-125)
 # libs/tags aws.go, gcp.go, azure.go (NormalizeKey, NormalizeValue). Length is checked, not cut. AWS key and value
 # share one chain, GCP key and value share one chain; Azure does not strip marks. An unknown cloud fails (cloud.go panics).
 tag_aws(s)                 = replace(replace(strip_marks(s), "[^\x{00}-\x{FF}]", "_"), "[^0-9\p{L}\t\n\x0b\f\r \x{85}\x{a0}+\-=.:/@]", "_")
@@ -1048,7 +1056,7 @@ principal_of(u)     = is_sp_name(u) ? {service_principal_name: u} : {user_name: 
 bundle_added(l, t, bundle) = mapped(bundle ?? [], t).filter(m, !(is_set(l) && l.exists(e, (is_filled(m.user_name) && e.user_name == m.user_name) || (is_filled(m.service_principal_name) && e.service_principal_name == m.service_principal_name) || (is_filled(m.group_name) && e.group_name == m.group_name))))
 with_bundle(l, t, bundle)  = (!is_set(l) && len(bundle_added(l, t, bundle)) == 0) ? absent : flatten([is_set(l) ? l : [], bundle_added(l, t, bundle)])
 # secret scopes always carry a MANAGE entry for the deployer (Go addManageForCurrentUser)
-secret_owner(l, u)  = flatten([is_set(l) ? l : [], (is_set(l) && l.exists(e, e.level == "MANAGE" && entry_user(e) == u.user_name)) ? [] : [merge({level: "MANAGE"}, principal_of(u.user_name))]])
+secret_owner(l, u)  = flatten([is_set(l) ? l : [], (is_set(l) && l.exists(e, e.level == "MANAGE" && entry_user(e) == u.userName)) ? [] : [merge({level: "MANAGE"}, principal_of(u.userName))]])
 # legacy run_as (experimental.use_legacy_run_as): the run_as identity owns each pipeline, unless it is the deployer
 # (Go setPipelineOwnersToRunAsIdentity)
 legacy_owner(l, t)  = (t == "pipelines" && legacy_run_as && is_set(run_as) && !((is_filled(run_as.user_name) && run_as.user_name == me.userName) || (is_filled(run_as.service_principal_name) && run_as.service_principal_name == me.userName))) ? flatten([(is_set(l) ? l : []).filter(e, !((is_filled(run_as.service_principal_name) && e.service_principal_name == run_as.service_principal_name) || (is_filled(run_as.user_name) && e.user_name == run_as.user_name))), [merge({level: "IS_OWNER"}, {user_name: run_as.user_name, service_principal_name: run_as.service_principal_name})]]) : l
@@ -1061,7 +1069,7 @@ permission_result(l, t, bundle, u) = t == "cluster_policies" ? l
 # secret scopes are written in the order of their principal's key string (SecretScopeFixups sorts by it)
 secret_sort_key(e) = is_filled(e.user_name) ? "user:" + e.user_name : is_filled(e.service_principal_name) ? "sp:" + e.service_principal_name : "group:" + (e.group_name ?? "")
 sorted_by_secret_key(l) = is_set(l) ? flatten(sort(unique(l.map(e, secret_sort_key(e)))).map(k, l.filter(e, secret_sort_key(e) == k))) : absent
-#   permission_result([{level: "CAN_VIEW", group_name: "g"}], "jobs", [{level: "CAN_MANAGE", group_name: "g"}], {user_name: "me"})
+#   permission_result([{level: "CAN_VIEW", group_name: "g"}], "jobs", [{level: "CAN_MANAGE", group_name: "g"}], {userName: "me"})
 #                     [{level: "CAN_VIEW", group_name: "g"}, {level: "IS_OWNER", user_name: "me"}]
 
 # jobs.tasks in Go's output order (merge_job_tasks.go ElementsBySortedKey); "" is the key of an element without one

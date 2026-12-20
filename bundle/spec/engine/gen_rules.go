@@ -576,7 +576,7 @@ func (s *state) rule_select_bundle_cluster_id() {
 		s.report(Rule{Line: 301, Marker: ""}, diag.Warning, "cluster override for mode: production is not recommended (Go override_compute.go, checked before DATABRICKS_CLUSTER_ID)", Pos{}, "bundle", "cluster_id")
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasUserBundleClusterId()), rt.Bool(s.hasUserBundleComputeId())))) {
-		s.report(Rule{Line: 854, Marker: "Δ5"}, diag.Warning, "both set; compute_id is used (Go compute_id_compat.go)", Pos{}, "bundle", "cluster_id")
+		s.report(Rule{Line: 861, Marker: "Δ5"}, diag.Warning, "both set; compute_id is used (Go compute_id_compat.go)", Pos{}, "bundle", "cluster_id")
 	}
 }
 
@@ -615,7 +615,7 @@ func (s *state) rule_select_bundle_environment() {
 	s.setBundleEnvironment(s.getBundleTarget())
 	s.resolveBundleEnvironment()
 	if !rt.Truthy(rt.Not(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``))))) {
-		s.report(Rule{Line: 851, Marker: "Δ43"}, diag.Warning, "DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET", Pos{}, "bundle", "environment")
+		s.report(Rule{Line: 858, Marker: "Δ43"}, diag.Warning, "DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET", Pos{}, "bundle", "environment")
 	}
 }
 
@@ -1086,7 +1086,7 @@ func (s *state) rule_resources_sql_warehouses_x_name(k0 rt.Opt[string]) {
 		s.resolveResourcesSqlWarehousesName(k0)
 	}
 	if !rt.Truthy(rt.Not(rt.Matches(s.getResourcesSqlWarehousesName(k0), re16()))) {
-		s.report(Rule{Line: 762, Marker: ""}, diag.Error, "spec line 762", Pos{}, "resources", "sql_warehouses", keyText(k0), "name")
+		s.report(Rule{Line: 769, Marker: ""}, diag.Error, "spec line 769", Pos{}, "resources", "sql_warehouses", keyText(k0), "name")
 	}
 }
 
@@ -1131,7 +1131,7 @@ func (s *state) rule_resources_dashboards_x_display_name(k0 rt.Opt[string]) {
 		s.resolveResourcesDashboardsDisplayName(k0)
 	}
 	if !rt.Truthy(rt.And(rt.Bool(s.hasResourcesDashboardsDisplayName(k0)), rt.Ne(s.getResourcesDashboardsDisplayName(k0), rt.Some(``)))) {
-		s.report(Rule{Line: 753, Marker: ""}, diag.Error, "required (Go required.go: == \"\")", Pos{}, "resources", "dashboards", keyText(k0), "display_name")
+		s.report(Rule{Line: 760, Marker: ""}, diag.Error, "required (Go required.go: == \"\")", Pos{}, "resources", "dashboards", keyText(k0), "display_name")
 	}
 }
 
@@ -1561,7 +1561,7 @@ func (s *state) rule_resources_pipelines_x_testing_environment_dependencies_each
 func (s *state) rule_artifacts_x_path(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.And(rt.Bool(s.hasArtifactsPath(k0)), rt.Not(rt.IsAbs(s.getArtifactsPath(k0)))), rt.Not(rt.Matches(s.getArtifactsPath(k0), re18())))) {
 		if !rt.Truthy(rt.Eq(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPath(k0))), rt.Some(`/`)), s.getArtifactsPath(k0)))), rt.Some(`dir`))) {
-			s.report(Rule{Line: 573, Marker: ""}, diag.Error, "directory not found or not a directory", Pos{}, "artifacts", keyText(k0), "path")
+			s.report(Rule{Line: 580, Marker: ""}, diag.Error, "directory not found or not a directory", Pos{}, "artifacts", keyText(k0), "path")
 		}
 	}
 	if rt.Truthy(rt.And(rt.And(rt.Bool(s.hasArtifactsPath(k0)), rt.Not(rt.IsAbs(s.getArtifactsPath(k0)))), rt.Not(rt.Matches(s.getArtifactsPath(k0), re18())))) {
@@ -1621,7 +1621,7 @@ func (s *state) rule_resources_jobs_x_trigger_pause_status(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasResourcesJobsDeployment(k0))) {
-		s.report(Rule{Line: 612, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "deployment")
+		s.report(Rule{Line: 619, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "deployment")
 	}
 	if !s.hasResourcesJobsDeployment(k0) {
 		obj := &jobs.JobDeployment{}
@@ -1637,7 +1637,7 @@ func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_jobs_x_format(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasUserResourcesJobsFormat(k0))) {
-		s.report(Rule{Line: 614, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "format")
+		s.report(Rule{Line: 621, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "format")
 	}
 	s.setResourcesJobsFormat(k0, rt.Some("MULTI_TASK"))
 	s.resolveResourcesJobsFormat(k0)
@@ -1645,7 +1645,7 @@ func (s *state) rule_resources_jobs_x_format(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_jobs_x_edit_mode(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasUserResourcesJobsEditMode(k0))) {
-		s.report(Rule{Line: 617, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "edit_mode")
+		s.report(Rule{Line: 624, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "edit_mode")
 	}
 	s.setResourcesJobsEditMode(k0, rt.Cond(rt.Truthy(rt.And(rt.And(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter668(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter671(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`))), rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC`).V)))), rt.Some("EDITABLE"), rt.Some("UI_LOCKED")))
 	s.resolveResourcesJobsEditMode(k0)
@@ -1670,7 +1670,7 @@ func (s *state) rule_resources_pipelines_x_continuous(k0 rt.Opt[string]) {
 		s.setResourcesPipelinesContinuous(k0, rt.Bool(false))
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasUserResourcesPipelinesContinuous(k0))), rt.Eq(s.getUserResourcesPipelinesContinuous(k0), s.getResourcesPipelinesContinuous(k0)))) {
-		s.report(Rule{Line: 632, Marker: "Δ48"}, diag.Warning, "continuous set by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "continuous")
+		s.report(Rule{Line: 639, Marker: "Δ48"}, diag.Warning, "continuous set by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "continuous")
 	}
 }
 
@@ -1679,16 +1679,16 @@ func (s *state) rule_resources_pipelines_x_development(k0 rt.Opt[string]) {
 		s.setResourcesPipelinesDevelopment(k0, rt.Bool(true))
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasUserResourcesPipelinesDevelopment(k0))), rt.Eq(s.getUserResourcesPipelinesDevelopment(k0), s.getResourcesPipelinesDevelopment(k0)))) {
-		s.report(Rule{Line: 635, Marker: "Δ48"}, diag.Warning, "development set by the presets (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "development")
+		s.report(Rule{Line: 642, Marker: "Δ48"}, diag.Warning, "development set by the presets (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 	if !rt.Truthy(rt.Not(rt.Bool(s.hasUserResourcesPipelinesDevelopment(k0)))) {
-		s.report(Rule{Line: 636, Marker: ""}, diag.Warning, "The \"development\" property of pipelines is deprecated. Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles", Pos{}, "resources", "pipelines", keyText(k0), "development")
+		s.report(Rule{Line: 643, Marker: ""}, diag.Warning, "The \"development\" property of pipelines is deprecated. Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 }
 
 func (s *state) rule_resources_pipelines_x_deployment(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasResourcesPipelinesDeployment(k0))) {
-		s.report(Rule{Line: 656, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_pipelines.go)", Pos{}, "resources", "pipelines", keyText(k0), "deployment")
+		s.report(Rule{Line: 663, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_pipelines.go)", Pos{}, "resources", "pipelines", keyText(k0), "deployment")
 	}
 	if !s.hasResourcesPipelinesDeployment(k0) {
 		obj := &pipelines.PipelineDeployment{}
@@ -1708,10 +1708,10 @@ func (s *state) rule_resources_dashboards_x_serialized_dashboard(k0 rt.Opt[strin
 	}
 	s.setResourcesDashboardsSerializedDashboard(k0, rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboard(k0), "map"))), rt.ToAny(rt.ToJSON(s.getResourcesDashboardsSerializedDashboard(k0))), s.getResourcesDashboardsSerializedDashboard(k0)))
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasUserResourcesDashboardsSerializedDashboard(k0)), rt.Bool(s.hasResourcesDashboardsFilePath(k0))))) {
-		s.report(Rule{Line: 750, Marker: ""}, diag.Error, "spec line 750", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
+		s.report(Rule{Line: 757, Marker: ""}, diag.Error, "spec line 757", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Not(rt.Bool(s.hasResourcesDashboardsSerializedDashboard(k0))), rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboard(k0), "string"))), rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboard(k0), "map")))) {
-		s.report(Rule{Line: 751, Marker: ""}, diag.Error, "serialized_dashboard must be a string or map", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
+		s.report(Rule{Line: 758, Marker: ""}, diag.Error, "serialized_dashboard must be a string or map", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
 	}
 }
 
@@ -1721,10 +1721,10 @@ func (s *state) rule_resources_genie_spaces_x_serialized_space(k0 rt.Opt[string]
 	}
 	s.setResourcesGenieSpacesSerializedSpace(k0, rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpace(k0), "map"))), rt.ToAny(rt.ToJSON(s.getResourcesGenieSpacesSerializedSpace(k0))), s.getResourcesGenieSpacesSerializedSpace(k0)))
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasUserResourcesGenieSpacesSerializedSpace(k0)), rt.Bool(s.hasResourcesGenieSpacesFilePath(k0))))) {
-		s.report(Rule{Line: 750, Marker: ""}, diag.Error, "spec line 750", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
+		s.report(Rule{Line: 757, Marker: ""}, diag.Error, "spec line 757", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Not(rt.Bool(s.hasResourcesGenieSpacesSerializedSpace(k0))), rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpace(k0), "string"))), rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpace(k0), "map")))) {
-		s.report(Rule{Line: 751, Marker: ""}, diag.Error, "serialized_dashboard must be a string or map", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
+		s.report(Rule{Line: 758, Marker: ""}, diag.Error, "serialized_dashboard must be a string or map", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
 	}
 }
 

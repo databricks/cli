@@ -76,6 +76,9 @@ type Interp struct {
 	funcs  map[string]dspec.Def
 	parsed map[string]dspec.Expr
 	rules  []*rule
+	// resourceTypes are the resource types (the let resource_types): a header that starts with one is
+	// relative to resources.
+	resourceTypes map[string]bool
 	// aliases are the alias rules: the old names that the load folds into their fields.
 	aliases []*aliasRule
 	// tree is the merged input tree as the files wrote it (after the load and the normalization).
@@ -152,6 +155,21 @@ func build(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed bool
 	return it, nil
 }
 
+// stringSet is the value of a let that is a list of strings, as a set.
+func (in *Interp) stringSet(let string) map[string]bool {
+	out := map[string]bool{}
+	d, ok := in.lets[let]
+	if !ok {
+		return out
+	}
+	for _, e := range in.evalDef(&ctx{in: in}, d).Elems {
+		if s, ok := e.Text(); ok {
+			out[s] = true
+		}
+	}
+	return out
+}
+
 // parse parses an expression of the spec, memoized by its text.
 func (in *Interp) parse(src string) (dspec.Expr, error) {
 	if e, ok := in.parsed[src]; ok {
@@ -174,15 +192,11 @@ func (in *Interp) parse(src string) (dspec.Expr, error) {
 // deferred skip, or a rule that does not parse.
 func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool) {
 	inInput := inputSection(src)
-	section := sectionOf(src)
+	in.resourceTypes = in.stringSet("resource_types")
 	for _, res := range dspec.Classify(f) {
 		r := res.Rule
 		if r.Kind == "let" {
 			continue
-		}
-		// Under "### resources.<type>" and "### resources: other types" the headers are relative to resources.
-		if sec := section(r.Line); strings.HasPrefix(sec, "### resources") && !strings.HasPrefix(r.Field, "resources") && !strings.HasPrefix(r.Field, "targets") {
-			r.Field = "resources." + r.Field
 		}
 		if res.Status == dspec.E {
 			in.skipped["english: "+res.Reason]++
@@ -215,7 +229,7 @@ func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool)
 		header: r.Field,
 		sev:    'E',
 	}
-	for _, h := range expandHeader(r.Field) {
+	for _, h := range expandHeader(r.Field, in.resourceTypes) {
 		if strings.ContainsAny(h, " \t") {
 			// A header with a space is a form of the spec that names no path (alerts.* with file_path).
 			in.skipped["header with a space: not a path"]++
@@ -547,7 +561,7 @@ func (in *Interp) layerOf(p path) layerRes {
 		}
 		raw := in.inputOf(p)
 		inp := raw
-		if r := in.pick(p, "input"); r != nil {
+		if r := in.pick(p, "input", raw); r != nil {
 			inp = in.runValue(r, p, raw, true)
 		}
 		in.pre[key] = inp
@@ -567,7 +581,7 @@ func (in *Interp) managedRule(p path, parentExists bool) *rule {
 	if !parentExists || len(in.matching(p, "managed")) == 0 {
 		return nil
 	}
-	return in.pick(p, "managed")
+	return in.pick(p, "managed", in.written(p))
 }
 
 // underTargets reports whether p is a field of a target (targets.** or its old name). A target is
@@ -700,7 +714,7 @@ func (in *Interp) compute(p path) (resolved, final *Value) {
 		return res, in.origin(res, key)
 	}
 	final = res
-	if r := in.pick(p, "xform"); r != nil {
+	if r := in.pick(p, "xform", res); r != nil {
 		final = in.runValue(r, p, res, false)
 	}
 	if in.dropRule(p, final) != nil {
@@ -722,13 +736,14 @@ func isPureRef(v *Value) bool {
 	return v.K == scalar && v.Raw != "" && rt.IsPure(v.Raw)
 }
 
-// pick is the most specific active rule of kind that matches p and whose guard holds, or nil.
-func (in *Interp) pick(p path, kind string) *rule {
+// pick is the most specific active rule of kind that matches p and whose guard holds, or nil. dot is the
+// value of "." in the guard.
+func (in *Interp) pick(p path, kind string, dot *Value) *rule {
 	for _, r := range in.matching(p, kind) {
 		if kind == "input" && onlyDeep(r.pats) {
 			continue
 		}
-		if r.guard == nil || in.guardOK(r, p, Abs) {
+		if in.guardOK(r, p, dot) {
 			return r
 		}
 	}
@@ -1132,20 +1147,4 @@ func (in *Interp) childKeysOfAbsent(p path) []string {
 		seen[k] = true
 	}
 	return keys
-}
-
-// sectionOf returns the "###" heading that a line of the spec is under, by line number.
-func sectionOf(src string) func(line int) string {
-	lines := strings.Split(src, "\n")
-	return func(line int) string {
-		for i := min(line, len(lines)) - 1; i >= 0; i-- {
-			if strings.HasPrefix(lines[i], "### ") {
-				return lines[i]
-			}
-			if strings.HasPrefix(lines[i], "## ") {
-				return ""
-			}
-		}
-		return ""
-	}
 }
