@@ -72,10 +72,7 @@ func (n *normalizer) warn(offset int64, summary string) {
 }
 
 func (n *normalizer) errorf(format string, args ...any) {
-	n.diags = append(n.diags, diag.Diagnostic{
-		Severity: diag.Error,
-		Summary:  fmt.Sprintf(format, args...),
-	})
+	n.diags = n.diags.Extend(diag.Errorf(format, args...))
 }
 
 // mismatch warns that src isn't of the expected kind and drops it.
@@ -90,18 +87,13 @@ func (n *normalizer) null(expected jsonKind, src *jsonValue) (any, bool) {
 	return nil, false
 }
 
-func isPureVariableReference(s string) bool {
-	_, ok := structpath.PureReferenceToPath(s)
-	return ok
-}
-
 // notContainer handles a value that isn't the object or array that its type needs. A
 // null and a string that is one ${...} reference pass through.
 func (n *normalizer) notContainer(expected jsonKind, src *jsonValue) (any, bool) {
 	switch {
 	case src.kind == jsonNil:
 		return nil, true
-	case src.kind == jsonString && isPureVariableReference(src.str):
+	case src.kind == jsonString && structpath.IsPureReference(src.str):
 		return src.str, true
 	}
 	return n.mismatch(expected, src)
@@ -257,7 +249,7 @@ func (n *normalizer) bool(src *jsonValue) (any, bool) {
 		case "false", "False", "FALSE", "n", "N", "no", "No", "NO", "off", "Off", "OFF":
 			return false, true
 		}
-		if isPureVariableReference(src.str) {
+		if structpath.IsPureReference(src.str) {
 			return src.str, true
 		}
 		return n.mismatch(jsonBool, src)
@@ -284,7 +276,7 @@ func (n *normalizer) int(src *jsonValue) (any, bool) {
 		if err == nil {
 			return out, true
 		}
-		if isPureVariableReference(src.str) {
+		if structpath.IsPureReference(src.str) {
 			return src.str, true
 		}
 		n.warn(src.offset, fmt.Sprintf("cannot parse %q as an integer", src.str))
@@ -312,7 +304,7 @@ func (n *normalizer) float(src *jsonValue) (any, bool) {
 		if err == nil {
 			return out, true
 		}
-		if isPureVariableReference(src.str) {
+		if structpath.IsPureReference(src.str) {
 			return src.str, true
 		}
 		n.warn(src.offset, fmt.Sprintf("cannot parse %q as a floating point number", src.str))

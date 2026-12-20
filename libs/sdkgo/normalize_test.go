@@ -137,13 +137,43 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 			name:  "positions over several lines",
 			input: "{\r\n  \"nme\": 1,\r\n\t\"count\": null,\n\n  \"children\": [\n    {\"nme\": \"é\", \"name\": null}\n  ]\n}\n",
 		},
-		{name: "top-level null", input: `null`},
-		{name: "top-level reference", input: `"${var.x}"`},
-		{name: "top-level string", input: `"x"`},
-		{name: "top-level number", input: `1.5`},
-		{name: "top-level array", input: `[]`},
-		{name: "top-level bool", input: `true`},
-		{name: "empty object", input: `{}`},
+		{
+			// The index is above int64, which doesn't stop it from being a reference.
+			name:  "references with an index that doesn't fit an int",
+			input: `{"count": "${var.n[99999999999999999999]}", "enabled": "${var.b[9223372036854775808]}", "child": "${var.c[99999999999999999999].d}"}`,
+		},
+		{
+			name:  "top-level reference with an index that doesn't fit an int",
+			input: `"${var.x[99999999999999999999]}"`,
+		},
+		{
+			name:  "top-level null",
+			input: `null`,
+		},
+		{
+			name:  "top-level reference",
+			input: `"${var.x}"`,
+		},
+		{
+			name:  "top-level string",
+			input: `"x"`,
+		},
+		{
+			name:  "top-level number",
+			input: `1.5`,
+		},
+		{
+			name:  "top-level array",
+			input: `[]`,
+		},
+		{
+			name:  "top-level bool",
+			input: `true`,
+		},
+		{
+			name:  "empty object",
+			input: `{}`,
+		},
 	}
 
 	for _, tc := range cases {
