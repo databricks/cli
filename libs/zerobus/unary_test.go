@@ -18,6 +18,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+func discardRetry(string) {}
+
 func TestSplitBatchesFillUpToLimit(t *testing.T) {
 	rows := []json.RawMessage{json.RawMessage(`{"a":1}`), json.RawMessage(`{"a":2}`), json.RawMessage(`{"a":3}`), json.RawMessage(`{"a":4}`), json.RawMessage(`{"a":5}`)}
 	// [{"a":1},{"a":2}] is 17 bytes, so a 17-byte limit fits two records per batch.
@@ -80,7 +82,7 @@ func (w *failingWriter) IngestRecords(ctx context.Context, records [][]byte) (*s
 }
 
 func newTestTracker(connected bool) *attemptTracker {
-	a := &attemptTracker{TokenSource: &TokenSource{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Table: "c.s.t"}}
+	a := &attemptTracker{TokenSource: &TokenSource{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Table: "c.s.t"}, logRetry: discardRetry}
 	a.connected.Store(connected)
 	return a
 }
@@ -580,7 +582,7 @@ func TestAttemptTrackerCountsHeadersAndRejections(t *testing.T) {
 	a.Invalidate(t.Context(), "c.s.t")
 	assert.Equal(t, int32(1), a.rejected.Load())
 	assert.Empty(t, a.token)
-	a.startBatch()
+	a.startBatch(1, 1, unaryRecoveryRetries+1)
 	assert.Zero(t, a.sent.Load())
 	assert.Zero(t, a.rejected.Load())
 }
@@ -746,7 +748,7 @@ func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tokens := &TokenSource{Table: tc.table}
-			_, err := IngestUnary(t.Context(), tc.endpoint, "https://workspace.test", tokens, rows, false, func(string) {})
+			_, err := IngestUnary(t.Context(), tc.endpoint, "https://workspace.test", tokens, rows, false, discardRetry, func(string) {})
 			require.Error(t, err)
 			writeErr, ok := errors.AsType[*WriteError](err)
 			require.True(t, ok)
@@ -767,7 +769,7 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	tokens := &TokenSource{Host: server.URL, WorkspaceID: "1", Table: "main.default.events", HTTPClient: server.Client()}
 	endpoint := "https://1.zerobus.region.cloud.databricks.test"
 
-	_, err := IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{[]byte(`{"id":1}`)}, false, func(string) {})
+	_, err := IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{[]byte(`{"id":1}`)}, false, discardRetry, func(string) {})
 	var tokenErr *TokenError
 	require.ErrorAs(t, err, &tokenErr)
 	assert.Equal(t, http.StatusBadRequest, tokenErr.StatusCode)
@@ -778,7 +780,7 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchNotSent}, writeErr.Progress)
 
 	large := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes) + `"}`)
-	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false, func(string) {})
+	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false, discardRetry, func(string) {})
 	var exit *ExitError
 	require.ErrorAs(t, err, &exit)
 	assert.Equal(t, ExitInvalidInput, exit.Code)
@@ -787,7 +789,7 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 
 	atLimit := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes-10) + `"}`)
 	require.Equal(t, maxBatchBytes, len(atLimit)+2)
-	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{atLimit}, false, func(string) {})
+	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{atLimit}, false, discardRetry, func(string) {})
 	require.ErrorAs(t, err, &tokenErr)
 	assert.Equal(t, 2, requests)
 }

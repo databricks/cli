@@ -139,6 +139,7 @@ func TestRunIngestResult(t *testing.T) {
 		insecureSkipVerify bool
 		batchLines         []string
 		stderrContains     []string
+		retryLine          bool
 	}{
 		"not found passes through without a hint": {
 			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
@@ -170,6 +171,10 @@ func TestRunIngestResult(t *testing.T) {
 		},
 		"JSON success with two batches": {
 			json: true,
+		},
+		"a retry line stays on stderr with JSON output": {
+			json:      true,
+			retryLine: true,
 		},
 		"printing fails after the write": {
 			exitCode: 1,
@@ -209,7 +214,7 @@ func TestRunIngestResult(t *testing.T) {
 			original := ingestUnary
 			t.Cleanup(func() { ingestUnary = original })
 			called := false
-			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
+			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool, logRetry, onBatchError func(string)) (int, error) {
 				assert.Equal(t, tc.insecureSkipVerify, insecureSkipVerify)
 				called = true
 				assert.Equal(t, endpoint, gotEndpoint)
@@ -221,6 +226,9 @@ func TestRunIngestResult(t *testing.T) {
 				assert.Equal(t, []json.RawMessage{json.RawMessage(`{"id":1}`)}, rows)
 				for _, line := range tc.batchLines {
 					onBatchError(line)
+				}
+				if tc.retryLine {
+					logRetry("batch 1 of 2: attempt 2 of 5")
 				}
 				return 2, tc.writeErr
 			}
@@ -257,7 +265,11 @@ func TestRunIngestResult(t *testing.T) {
 				assert.ErrorContains(t, err, "records were written")
 			} else {
 				require.NoError(t, err)
-				assert.Empty(t, stderr.String())
+				if tc.retryLine {
+					assert.Equal(t, "batch 1 of 2: attempt 2 of 5\n", stderr.String())
+				} else {
+					assert.Empty(t, stderr.String())
+				}
 				if tc.json {
 					var result map[string]any
 					require.NoError(t, json.Unmarshal(out.Bytes(), &result))

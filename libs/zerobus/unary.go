@@ -19,25 +19,28 @@ import (
 
 // maxBatchBytes is the payload limit the CLI sets on the SDK unary client, just
 // under the 10 MiB service limit. It counts the JSON array brackets and commas.
-const maxBatchBytes = 10*1024*1024 - 64*1024
+const (
+	maxBatchBytes        = 10*1024*1024 - 64*1024
+	unaryRecoveryRetries = 4
+)
 
 // IngestUnary writes rows with the SDK unary client, packed into batches as
 // large as maxBatchBytes allows and sent one after another. It tries later batches
 // after exit codes 15 and 17, and stops after any other failure. Each batch is
 // all-or-nothing, and SDK retries can result in duplicate writes. It returns the
 // number of batches written. For multi-batch input, onBatchError reports each
-// failed batch as it fails. insecureSkipVerify turns off TLS certificate checks
+// failed batch as it fails. logRetry reports each retry attempt. insecureSkipVerify turns off TLS certificate checks
 // for the Zerobus endpoint, as the profile's skip_verify does for the workspace host.
-func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
+func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, logRetry, onBatchError func(string)) (int, error) {
 	batches := splitBatches(rows, maxBatchBytes)
-	attempts := &attemptTracker{TokenSource: tokens}
+	attempts := &attemptTracker{TokenSource: tokens, logRetry: logRetry}
 	client, err := sdk.New(endpoint, workspaceURL, sdk.WithTLSConfig(attempts.tlsConfig(insecureSkipVerify)), sdk.WithApplicationName("databricks-cli/"+build.GetInfo().Version))
 	if err != nil {
 		return 0, setupError(ctx, err, len(rows))
 	}
 	defer client.Close()
 	defer tokens.deleteRejected(ctx)
-	unary, err := client.NewUnaryClientWithProvider(tokens.Table, attempts, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
+	unary, err := client.NewUnaryClientWithProvider(tokens.Table, attempts, sdk.WithUnaryJSON(), sdk.WithUnaryRecoveryRetries(unaryRecoveryRetries), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
 	if err != nil {
 		return 0, setupError(ctx, err, len(rows))
 	}
@@ -64,12 +67,21 @@ func setupError(ctx context.Context, err error, total int) error {
 // no batch was sent.
 type attemptTracker struct {
 	*TokenSource
-	connected atomic.Bool
-	sent      atomic.Int32
-	rejected  atomic.Int32
+	connected   atomic.Bool
+	sent        atomic.Int32
+	rejected    atomic.Int32
+	attempt     atomic.Int32
+	batch       int
+	batches     int
+	maxAttempts int
+	logRetry    func(string)
 }
 
 func (a *attemptTracker) GetHeaders(ctx context.Context, tableName string) (map[string]string, error) {
+	attempt := int(a.attempt.Add(1))
+	if attempt > 1 {
+		a.logRetry(fmt.Sprintf("batch %d of %d: attempt %d of %d", a.batch, a.batches, attempt, a.maxAttempts))
+	}
 	headers, err := a.TokenSource.GetHeaders(ctx, tableName)
 	if err == nil {
 		a.sent.Add(1)
@@ -97,9 +109,13 @@ func (a *attemptTracker) tlsConfig(insecureSkipVerify bool) *tls.Config {
 	}
 }
 
-func (a *attemptTracker) startBatch() {
+func (a *attemptTracker) startBatch(batch, batches, maxAttempts int) {
 	a.sent.Store(0)
 	a.rejected.Store(0)
+	a.attempt.Store(0)
+	a.batch = batch
+	a.batches = batches
+	a.maxAttempts = maxAttempts
 }
 
 // earlierAttemptSent reports whether an attempt of the current batch got
@@ -140,7 +156,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 	var failures []BatchFailure
 	writtenBatches, recordOffset, attemptedBatches := 0, 0, 0
 	for i, batch := range batches {
-		attempts.startBatch()
+		attempts.startBatch(i+1, len(batches), unaryRecoveryRetries+1)
 		attemptedBatches = i + 1
 		firstRecord := recordOffset + 1
 		lastRecord := recordOffset + len(batch)
