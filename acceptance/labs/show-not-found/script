@@ -1,0 +1,21 @@
+# labs show for an installed project, a name that is not installed,
+# and "." outside a project checkout.
+sethome ./home
+LABS=home/.databricks/labs/foo
+mkdir -p $LABS/lib
+cat > $LABS/lib/labs.yml <<'YML'
+name: foo
+description: installed project
+YML
+
+trace $CLI labs show foo
+# The text template ends without a newline.
+echo
+
+trace $CLI labs show bar
+
+trace $CLI labs show bar -o json
+
+trace $CLI labs show .
+
+rm -rf home
