@@ -1,0 +1,19 @@
+
+>>> [CLI] bundle generate job --existing-job-id 1234 --key out --config-only
+Job configuration successfully saved to resources/out.job.yml
+
+>>> cat resources/out.job.yml
+resources:
+  jobs:
+    out:
+      name: configonlyjob
+      tasks:
+        - task_key: notebook_task
+          notebook_task:
+            notebook_path: /Workspace/Shared/orders/report
+        - task_key: python_task
+          spark_python_task:
+            python_file: /Workspace/Shared/orders/daily.py
+
+>>> print_requests.py --get --oneline //api
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "1234"}}

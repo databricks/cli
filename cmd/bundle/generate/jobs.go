@@ -31,6 +31,7 @@ func NewGenerateJobCommand() *cobra.Command {
 	var force bool
 	var bind bool
 	var downloadSparkPythonFiles bool
+	var configOnly bool
 
 	cmd := &cobra.Command{
 		Use:   "job",
@@ -56,6 +57,8 @@ What gets generated:
 - Any associated notebook files in the source directory
 - Any associated python spark files in the source directory, if --download-spark-python-files is provided
 
+Use --config-only to write only the job configuration and keep the original source paths.
+
 After generation, you can deploy this job to other targets using:
   databricks bundle deploy --target staging
   databricks bundle deploy --target prod`,
@@ -70,8 +73,20 @@ After generation, you can deploy this job to other targets using:
 	cmd.Flags().BoolVarP(&bind, "bind", "b", false, `automatically bind the generated resource to the existing resource`)
 	cmd.Flags().MarkHidden("bind")
 	cmd.Flags().BoolVar(&downloadSparkPythonFiles, "download-spark-python-files", false, `download workspace files referenced by spark_python_task and rewrite them to a relative path`)
+	cmd.Flags().BoolVar(&configOnly, "config-only", false, `write only the job configuration, keeping original source paths`)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if configOnly {
+			switch {
+			case bind:
+				return errors.New("--config-only cannot be used with --bind")
+			case downloadSparkPythonFiles:
+				return errors.New("--config-only cannot be used with --download-spark-python-files")
+			case cmd.Flags().Changed("source-dir"):
+				return errors.New("--config-only cannot be used with --source-dir")
+			}
+		}
+
 		ctx := logdiag.InitContext(cmd.Context())
 		cmd.SetContext(ctx)
 
@@ -107,9 +122,12 @@ After generation, you can deploy this job to other targets using:
 		// because it leads to confusion with relative paths between workspace and GIT files.
 		// Instead we keep these tasks as is and let the user handle the files manually.
 		// The configuration will be deployable as tasks paths for source: WORKSPACE tasks will be absolute workspace paths.
-		if job.Settings.GitSource != nil {
+		switch {
+		case configOnly:
+			// Keep the job's original source paths: nothing is looked up or downloaded.
+		case job.Settings.GitSource != nil:
 			cmdio.LogString(ctx, "Job is using Git source, skipping downloading files")
-		} else {
+		default:
 			err = downloader.MarkTasksForDownload(ctx, job.Settings.Tasks)
 			if err != nil {
 				return err
@@ -142,9 +160,11 @@ After generation, you can deploy this job to other targets using:
 		// User might continuously run generate command to update their bundle jobs with any changes made in Databricks UI.
 		// Due to changing in the generated file names, we need to first rename existing resource file to the new name.
 		// Otherwise users can end up with duplicated resources.
-		err = os.Rename(oldFilename, filename)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("failed to rename file %s. DABs uses the resource type as a sub-extension for generated content, please rename it to %s, err: %w", oldFilename, filename, err)
+		if !configOnly {
+			err = os.Rename(oldFilename, filename)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("failed to rename file %s. DABs uses the resource type as a sub-extension for generated content, please rename it to %s, err: %w", oldFilename, filename, err)
+			}
 		}
 
 		saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
