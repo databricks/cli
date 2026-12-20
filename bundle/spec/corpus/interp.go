@@ -2,6 +2,8 @@ package main
 
 import (
 	"reflect"
+	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/engine"
@@ -83,4 +85,37 @@ func interpDiffs(old, tree any) []diff {
 	var out []diff
 	walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), "", oj, nj, &out)
 	return out
+}
+
+// The comparison of the typed engine with the interpreter (vs-typed) is restricted to what the typed
+// engine implements: the fields that a compiled rule or a step writes, and the diagnostics of those
+// rules (engine.OwnedFields, engine.OwnedRules). The interpreter runs the whole spec, so without the
+// restriction every rule not built yet would be a difference; with it, a difference is a bug of a
+// step, of the generator or of the spec.
+
+// ownedDiags are the diagnostics of the rules the typed engine implements.
+func ownedDiags(ds engine.Diagnostics) engine.Diagnostics {
+	return slices.DeleteFunc(slices.Clone(ds), func(d engine.Diagnostic) bool {
+		return !engine.OwnedRules[d.Rule.Line]
+	})
+}
+
+// ownedDiffs are the config differences at a field the typed engine implements, or below one.
+func ownedDiffs(diffs []diff) []diff {
+	return slices.DeleteFunc(diffs, func(d diff) bool {
+		_, pat, ok := strings.Cut(d.Class, " at ")
+		return !ok || !ownedField(pat)
+	})
+}
+
+// ownedField reports whether a path pattern of the report ("a.*.b.[].c") is an owned field or below one.
+func ownedField(pat string) bool {
+	for _, f := range engine.OwnedFields {
+		// the engine writes a list element as "[*]", the report as ".[]"
+		f = strings.ReplaceAll(f, "[*]", ".[]")
+		if pat == f || strings.HasPrefix(pat, f+".") {
+			return true
+		}
+	}
+	return false
 }

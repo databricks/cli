@@ -917,6 +917,9 @@ tasks:
 
   # Regenerates the spec engine (bundle/spec/engine/gen_*.go) from initialize.dspec and the bundle
   # config types. The generator reads the types by reflection at generate time only.
+  # It prints how many executable rules are compiled, claimed by a hand-written step (the
+  # //spec: directives of bundle/spec/engine) or uncovered, and fails when the uncovered rules are
+  # not the ones listed in bundle/spec/uncovered.txt; -shrink-uncovered drops the covered entries.
   generate-spec:
     desc: Generate the spec engine (bundle/spec/engine) from bundle/spec/initialize.dspec
     cmds:

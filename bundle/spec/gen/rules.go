@@ -259,6 +259,9 @@ type nodeRules struct {
 	refReads map[string]bool
 	// preReads are the shapes read before their field's xform (@resolved), see noteRead.
 	preReads map[string]bool
+	// step is set for a hand-written step (steps.go); writes are the patterns it writes.
+	step   *stepDecl
+	writes []string
 }
 
 // expandHeader turns a header of the spec into the node patterns it names. Relative headers of the
@@ -426,6 +429,14 @@ func inputSection(src string) func(line int) bool {
 // compiledLines are the spec lines of the rules selectRules puts in a node.
 var compiledLines = map[int]bool{}
 
+// compiledPatterns are the node patterns each rule is compiled for, by spec line. coverageOf and
+// ownedBody are the rule coverage and the body of gen_owned.go, set by emitRules.
+var (
+	compiledPatterns = map[int][]string{}
+	coverageOf       *coverage
+	ownedBody        string
+)
+
 // selectRules groups the executable rules by slice node. Rules outside the slice and rules of kinds
 // this skeleton does not compile (alias, expand, fill) are counted, not compiled.
 func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeRules, skipped int) {
@@ -462,6 +473,7 @@ func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeR
 				nodes = append(nodes, n)
 			}
 			n.rules = append(n.rules, r)
+			compiledPatterns[r.Rule.Line] = append(compiledPatterns[r.Rule.Line], pat)
 		}
 		if !matched {
 			skipped++
@@ -538,10 +550,16 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 		n.preReads = c.preReads
 		bodies = append(bodies, body)
 	}
+	nodes = append(nodes, stepNodes()...)
 	aliases, err := aliasStep(spec, s)
 	if err != nil {
 		return "", err
 	}
+	cov, err := cover(results, compiledPatterns)
+	if err != nil {
+		return "", err
+	}
+	coverageOf, ownedBody = cov, ownedFile(nodes, cov)
 	ordered := map[string][]*nodeRules{}
 	for _, phase := range []string{phaseLoad, phaseSelect, phasePost} {
 		var set []*nodeRules
@@ -605,6 +623,11 @@ func writeRuleCalls(sb *strings.Builder, c *compiler, nodes []*nodeRules, stopOn
 		}
 	}
 	for _, n := range nodes {
+		if n.step != nil {
+			fmt.Fprintf(sb, "\ts.%s()\n", n.step.fn)
+			stop("\t")
+			continue
+		}
 		call := "s." + fnName(n)
 		path, slots, err := c.nodePath(n.pattern)
 		if err != nil {
@@ -693,6 +716,10 @@ func orderNodes(nodes, all []*nodeRules) ([]*nodeRules, error) {
 	owner := func(shape string) string {
 		best := ""
 		for _, other := range nodes {
+			if other.step != nil {
+				// the edges of a step are added by stepDeps
+				continue
+			}
 			if (shape == other.pattern || strings.HasPrefix(shape, other.pattern+".")) && len(other.pattern) > len(best) {
 				best = other.pattern
 			}
@@ -763,6 +790,9 @@ func orderNodes(nodes, all []*nodeRules) ([]*nodeRules, error) {
 				deps[n.pattern] = append(deps[n.pattern], o)
 			}
 		}
+	}
+	if err := stepDeps(nodes, deps); err != nil {
+		return nil, err
 	}
 	var out []*nodeRules
 	done := map[string]bool{}

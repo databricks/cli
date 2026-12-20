@@ -415,7 +415,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	if side == sideVsTyped {
 		// The reference is the typed engine itself: the interpreter is compared with the compiled code.
 		cfg, _, ds := engine.LoadAt(dir, st, inputs)
-		oldCfg, oldDiags = cfg, plainDiags(ds)
+		oldCfg, oldDiags = cfg, plainDiags(ownedDiags(ds))
 	} else {
 		oldCfg, oldDiags, oldErr = runOld(dir, p.target, st)
 	}
@@ -434,6 +434,9 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 			return res
 		}
 		newCfg, newDiags = tree, ds
+		if side == sideVsTyped {
+			newDiags = ownedDiags(ds)
+		}
 		res.Unsupported = unsup
 	} else {
 		cfg, _, ds := engine.LoadAt(dir, st, inputs)
@@ -450,6 +453,9 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		cfgDiffs := interpDiffs(oldCfg, newCfg)
 		if side == sideTyped {
 			cfgDiffs = configDiffs(oldCfg, newCfg.(*config.Root))
+		}
+		if side == sideVsTyped {
+			cfgDiffs = ownedDiffs(cfgDiffs)
 		}
 		res.Diffs = append(cfgDiffs, diags...)
 		res.Expected = expected

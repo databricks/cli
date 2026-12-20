@@ -1,0 +1,175 @@
+# Executable rules of initialize.dspec that the engine does not implement yet: neither compiled by
+# the generator nor claimed by a step. One rule id per line (see ruleIDs in gen/steps.go). The
+# generator fails when a rule is missing here or when an entry is covered: this list only shrinks.
+root_file#check#1
+root_file#check#2
+root_file#check#3
+**#input#1
+experimental.scripts.preinit#check#1
+experimental.scripts.postinit#check#1
+include[*]#check#4
+include#check#1
+scripts.*#check#1
+targets.*.variables.*#input#1
+targets.*.variables.*#check#1
+variables#check#1
+variables#check#2
+variables#check#3
+variables.*.lookup#input#1
+bundle.git#input#1
+run_as#input#1
+jobs.*.tasks[*]#check#1
+jobs.*.job_clusters[*]#check#1
+jobs.*.parameters[*]#check#1
+apps.*.resources[*]#check#1
+jobs.*.tasks#xform#1
+var.*#alias#1
+**#check#1
+**#check#2
+bundle.databricks_cli_version#check#1
+bundle.databricks_cli_version#check#2
+bundle.databricks_cli_version#check#3
+resources.*.*#check#1
+targets.*.resources.*.*#check#1
+bundle.name#check#1
+bundle.name#check#2
+bundle.engine#check#1
+bundle.terraform#check#1
+workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account,#check#1
+workspace.root_path#check#7
+workspace.file_path#check#4
+workspace.artifact_path#check#1
+variables.*.value#check#2
+variables.*.value#check#3
+variables.*.lookup#check#1
+variables.*.lookup#check#2
+variables.*.sensitive#default#1
+variables.*.sensitive#xform#1
+variables.*.sensitive#check#1
+variables.*.sensitive#check#2
+flag --var k=v#check#1
+flag --var k=v#check#2
+permissions[*].level#check#1
+permissions#check#1
+permissions#check#2
+permissions#check#3
+run_as#check#1
+run_as#check#2
+run_as#check#3
+run_as#check#4
+run_as#check#5
+run_as#check#6
+run_as#check#7
+scripts.*.content#check#1
+scripts.*.env.*#check#1
+resources.*.*#check#2
+resources.*.*#check#3
+resources.*.*#check#4
+resources.*.*#check#5
+resources.*.*.**#drop#1
+resources.*.*.permissions#xform#1
+resources.*.*.permissions#check#1
+resources.*.*.permissions#check#2
+resources.*.*.permissions#check#3
+resources.*.*.grants[*]#check#1
+resources.*.*.grants[*]#check#2
+resources.*.*.lifecycle.depends_on[*].resource#check#1
+resources.**#check#1
+resources.sql_warehouses.*.tags.custom_tags#fill#1
+alerts.*.parent_path#default#1
+alerts.*.parent_path#check#1
+{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1
+{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1
+{volumes,secrets,registered_models}.*.schema_name#xform#1
+{volumes,secrets,registered_models}.*.schema_name#check#1
+pipelines.*.{schema,target}#xform#1
+pipelines.*.{schema,target}#check#1
+quality_monitors.*.output_schema_name#xform#1
+quality_monitors.*.output_schema_name#check#1
+.node_type_id, .driver_node_type_id#drop#1
+.node_type_id, .driver_node_type_id#check#1
+.driver_instance_pool_id#drop#1
+.enable_elastic_disk#xform#1
+.aws_attributes#xform#1
+.azure_attributes#xform#1
+.gcp_attributes#xform#1
+.aws_attributes, .azure_attributes, .gcp_attributes#check#1
+clusters.*.workload_type.clients.{notebooks,jobs}#default#1
+jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}#default#1
+.num_workers#check#1
+{jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#1
+{jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#2
+{jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#1
+{jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#2
+{jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#1
+{jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#2
+{pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#check#1
+{dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#check#1
+jobs.*.triggers[*]#fill#1
+jobs.*.run_as#default#1
+jobs.*.tasks[*]†.existing_cluster_id#xform#1
+jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}#drop#1
+jobs.*.tasks[*]†.dbt_task.source#default#1
+jobs.*.tasks[*]†.gen_ai_compute_task.source#default#1
+jobs.*.tasks[*]†.notebook_task.source#default#1
+jobs.*.tasks[*]†.spark_python_task.source#default#1
+jobs.*.tasks[*]†.sql_task.file.source#default#1
+jobs.*.tasks[*].python_wheel_task#check#1
+jobs.*.tasks[*].python_wheel_task#check#2
+pipelines.*.run_as#default#1
+pipelines.*.development#check#3
+pipelines.*.libraries[*].notebook.path#check#1
+pipelines.*.libraries[*].file.path#check#1
+pipelines.*.lifecycle.depends_on#xform#1
+alerts.*.run_as#default#1
+alerts.*.schedule.pause_status#default#1
+alerts.* with file_path#default#1
+alerts.* with file_path#check#1
+genie_spaces.*.etag#managed#1
+cluster_policies.*.definition#xform#1
+apps.*#check#1
+apps.*#check#2
+apps.*.resources[*]#check#2
+apps.*.config.env[*]#check#1
+apps.*.thumbnail#managed#1
+apps.*.thumbnail#check#1
+apps.*.thumbnail#check#2
+model_serving_endpoints.*.config.served_entities#alias#1
+model_serving_endpoints.*.config.served_entities#check#1
+quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule#drop#1
+quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule#check#1
+secrets.*.value#check#1
+secrets.*.value#check#2
+secrets.*.value#check#3
+secrets.*.value#check#4
+secret_scopes.*.permissions[*]#check#1
+secret_scopes.*.permissions[*]#check#2
+postgres_data_apis.*#check#1
+job_runs.*.idempotency_token, .resolved_job_id#managed#1
+job_runs.*.lifecycle.triggers_state.on_value_change#managed#1
+job_runs.*.lifecycle.triggers[*]#check#1
+job_runs.*.lifecycle.triggers[*]#check#2
+job_runs.*.lifecycle.triggers[*]#check#3
+job_runs.*.lifecycle.triggers[*]#check#4
+job_runs.*.lifecycle.triggers[*]#check#5
+job_runs.*.lifecycle.triggers[*]#check#6
+job_runs.*.lifecycle.triggers[*]#check#7
+job_runs.*.lifecycle.triggers[*]#check#8
+**#check#3
+**#check#4
+artifacts#default#1
+artifacts.*.dynamic_version#default#1
+artifacts.*.build#default#1
+artifacts.*.files#default#1
+artifacts.*.files#xform#1
+artifacts.*.files#check#1
+artifacts.*.files#check#2
+artifacts.*#check#1
+artifacts.*#check#2
+bundle.cluster_id#alias#1
+targets#alias#1
+targets#check#1
+experimental.immutable_folder#check#1
+presets.source_linked_deployment#check#1
+run_as#check#8
+run_as#check#9
