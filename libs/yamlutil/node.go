@@ -285,8 +285,7 @@ func structFields(typ reflect.Type) []structField {
 			forceSend = append(slices.Clone(prefix), sf.Index...)
 		}
 
-		for j := range styp.NumField() {
-			sf := styp.Field(j)
+		for sf := range styp.Fields() {
 			if sf.Anonymous {
 				queue = append(queue, append(slices.Clone(prefix), sf.Index...))
 				continue

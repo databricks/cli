@@ -72,13 +72,13 @@ func TestFromTypedForceSendFields(t *testing.T) {
 
 func TestFromTypedContainers(t *testing.T) {
 	n, err := FromTyped(outer{
-		embedded: embedded{Shadowed: "hidden", Extra: "e"},
-		Ptr:      &inner{},
-		Value:    inner{Name: "v"},
-		List:     []inner{{}, {Count: 1}},
-		Tags:     map[string]string{"b": "", "a": "1"},
-		Any:      map[string]any{"k": []any{1, 1.5, nil, true}},
-		Ratio:    2,
+		Shadowed: "hidden", Extra: "e",
+		Ptr:   &inner{},
+		Value: inner{Name: "v"},
+		List:  []inner{{}, {Count: 1}},
+		Tags:  map[string]string{"b": "", "a": "1"},
+		Any:   map[string]any{"k": []any{1, 1.5, nil, true}},
+		Ratio: 2,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, `ratio: 2
