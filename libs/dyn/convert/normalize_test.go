@@ -1017,15 +1017,20 @@ func TestNormalizeStructDropEmptyStringsKeepsNonEmpty(t *testing.T) {
 	assert.Equal(t, "value", opt.MustString())
 }
 
-func TestNormalizeAtPrefixesDiagnosticPaths(t *testing.T) {
-	type Tmp struct {
+func TestNormalizePrefixesDiagnosticPaths(t *testing.T) {
+	type Item struct {
 		Foo int `json:"foo"`
 	}
+	type Tmp struct {
+		Items []Item `json:"items"`
+	}
 
-	vin := dyn.V(map[string]dyn.Value{"foo": dyn.V("bar")})
-	path := dyn.NewPath(dyn.Key("items"), dyn.Index(1))
+	vin := dyn.V(map[string]dyn.Value{"items": dyn.V([]dyn.Value{
+		dyn.V(map[string]dyn.Value{"foo": dyn.V(1)}),
+		dyn.V(map[string]dyn.Value{"foo": dyn.V("bar")}),
+	})})
 
-	_, diags := NormalizeAt(Tmp{}, vin, path)
+	_, diags := Normalize(Tmp{}, vin)
 	assert.Equal(t, diag.Diagnostics{{
 		Severity:  diag.Warning,
 		Summary:   `cannot parse "bar" as an integer`,
