@@ -31,11 +31,14 @@ type Inputs struct {
 // state is what the generated rules run on: the typed tree and its meta, the inputs and the
 // diagnostics. The rules mutate cfg in place; a diagnostic is added at the location of the value.
 type state struct {
-	cfg   *config.Root
-	meta  *Meta
-	root  *RootMeta
-	in    Inputs
-	dir   string // the folder of the bundle root file
+	cfg  *config.Root
+	meta *Meta
+	root *RootMeta
+	in   Inputs
+	dir  string // the folder of the bundle root file
+	// sep is the path separator of the machine the paths come from; 0 is this machine's. A test sets
+	// it to feed the paths of another OS through the rules.
+	sep   rune
 	diags Diagnostics
 	// refUpd is the queue of reference updates of one round (refs.go).
 	refUpd []func()

@@ -62,6 +62,7 @@ func LoadAt(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Dia
 		s.setCurrentUser()
 		s.runRules()
 		s.resolveRefs()
+		s.nativePaths()
 	}
 	diags = append(diags, s.diags...)
 	// The targets are removed when one is selected; a failed selection leaves them in the tree.

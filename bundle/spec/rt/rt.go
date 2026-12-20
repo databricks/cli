@@ -198,7 +198,23 @@ func StripMarks(s Opt[string]) Opt[string] {
 	return Some(out)
 }
 
-// Abs is abs(p): the cleaned absolute path (filepath.Abs). Only a relative p reads the working folder.
+// SlashPath is a path of this machine in the form every path of a spec expression has: its separators
+// are slashes. The builtins that read a path from the machine (the bundle root, the file of a value, a
+// glob match, abs) return this form, so a rule can compare and join paths with "/" on any OS.
+func SlashPath(p string) string {
+	return SlashSep(p, filepath.Separator)
+}
+
+// SlashSep is SlashPath for a machine whose path separator is sep.
+func SlashSep(p string, sep rune) string {
+	if sep == '/' {
+		return p
+	}
+	return strings.ReplaceAll(p, string(sep), "/")
+}
+
+// Abs is abs(p): the cleaned absolute path (filepath.Abs), as a slash path. Only a relative p reads
+// the working folder.
 func Abs(p Opt[string]) Opt[string] {
 	if !p.Ok {
 		return p
@@ -207,7 +223,7 @@ func Abs(p Opt[string]) Opt[string] {
 	if err != nil {
 		return Opt[string]{}
 	}
-	return Some(a)
+	return Some(SlashPath(a))
 }
 
 // Slash is slash(s): the path with the host separators made slashes (filepath.ToSlash).
@@ -224,9 +240,10 @@ func Ancestors(p Opt[string]) Opt[[]string] {
 		return Opt[[]string]{}
 	}
 	var out []string
-	for d := filepath.Dir(p.V); ; {
+	// p is a slash path, so its folders are too (filepath.Dir would write the separators of the OS).
+	for d := path.Dir(p.V); ; {
 		out = append(out, d)
-		up := filepath.Dir(d)
+		up := path.Dir(d)
 		if up == d {
 			break
 		}

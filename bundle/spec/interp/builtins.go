@@ -40,7 +40,7 @@ func (in *Interp) effectValue(n string) (*Value, bool) {
 			return Abs, true
 		}
 		m := NewMap()
-		m.Set("worktree", nonEmptyStr(in.inputs.Git.Worktree))
+		m.Set("worktree", nonEmptyStr(rt.SlashPath(in.inputs.Git.Worktree)))
 		m.Set("branch", nonEmptyStr(in.inputs.Git.Branch))
 		m.Set("commit", nonEmptyStr(in.inputs.Git.Commit))
 		m.Set("origin_url", nonEmptyStr(in.inputs.Git.OriginURL))
@@ -249,12 +249,13 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		s, _ := strArg(arg(0))
 		return Bool(pathpkg.IsAbs(s))
 	case "abs":
-		// A relative path is relative to the bundle folder: the spec's working directory.
+		// A relative path is relative to the bundle folder: the spec's working directory. The result is
+		// a slash path, as every path of an expression is (rt.SlashPath).
 		p := strOf(arg(0))
-		if !pathpkg.IsAbs(p) {
-			p = pathpkg.Join(in.dir, p)
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(in.dir, p)
 		}
-		return Str(pathpkg.Clean(p))
+		return Str(rt.SlashPath(filepath.Clean(p)))
 	case "exists":
 		_, err := os.Stat(strOf(arg(0)))
 		return Bool(err == nil)
@@ -286,7 +287,7 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		return out
 	case "file_of":
 		if v := arg(0); v.Loc.File != "" && !v.Null {
-			return Str(v.Loc.File)
+			return Str(rt.SlashPath(v.Loc.File))
 		}
 		return Abs
 	case "stat":
@@ -596,8 +597,17 @@ func globIn(dir, p string) *Value {
 	if err != nil {
 		return Fail(err.Error())
 	}
-	slices.Sort(m)
-	return StrList(m)
+	return slashList(m)
+}
+
+// slashList is a list of paths of this machine as slash paths, sorted.
+func slashList(paths []string) *Value {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = rt.SlashPath(p)
+	}
+	slices.Sort(out)
+	return StrList(out)
 }
 
 // stripMarks is LANG strip_marks: NFC of the text without combining marks (precise definitions 4).

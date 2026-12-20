@@ -68,6 +68,13 @@ Meaning where not obvious:
 
 - `is_set(x)` x is not absent. `lit(raw)` literal text of an as-written string, absent if it has a ref.
 - `under(p, dir)` path p equals dir or is below it. `rel(base, p)`, `abs(p)`, `dir(p)`, `base(p)`.
+- Paths. A path in an expression is a slash path on every OS. The builtins that read a path from the
+  machine (`bundle_root`, `file_of`, `glob`, `glob_in`, `match_entry`, `abs`, `ancestors`, `git.worktree`)
+  return it with `/` separators, so `file_of(x) == bundle_root + "/" + name` and `dir(p) + "/" + q` mean
+  the same on Windows and on POSIX. `stat`, `read`, `exists` and `glob` take a slash path. `is_abs(p)` is
+  the POSIX test (a leading `/`), as Go `path.IsAbs` on a path the user wrote. A field that holds a path
+  of the machine in the output (`artifacts.*.path`) is written with the separators of the OS, as Go
+  `filepath.Join` writes it (artifacts/prepare.go:94); that is the kernel's last step, not a rule.
 - `flag(name)`, `env(name)` command-line flag and environment variable, absent when not given.
 - `origin(x)` one of `file target flag env overrides lookup rule python`.
 - `stat(p)` one of `absent file notebook dir`. `read(p)` file content. `glob(p)` sorted matches.

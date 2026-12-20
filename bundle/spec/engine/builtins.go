@@ -85,6 +85,9 @@ func (s *state) glob(p rt.Opt[string]) rt.Opt[[]string] {
 	if err != nil {
 		return rt.Opt[[]string]{}
 	}
+	for i, m := range matches {
+		matches[i] = s.slash(m)
+	}
 	return rt.Some(matches)
 }
 
@@ -99,7 +102,16 @@ func (s *state) fileOf(m FieldMeta) rt.Opt[string] {
 	if file == "" {
 		return rt.Opt[string]{}
 	}
-	return rt.Some(file)
+	return rt.Some(s.slash(file))
+}
+
+// slash is a path of this machine as a spec path: with slashes (rt.SlashPath). The rules compare and
+// join paths with "/", so every builtin that returns a path of the machine returns this form.
+func (s *state) slash(p string) string {
+	if s.sep != 0 {
+		return rt.SlashSep(p, s.sep)
+	}
+	return rt.SlashPath(p)
 }
 
 // metaAt is the meta of element i of a list, or the zero meta when the list has none for it.
@@ -112,7 +124,18 @@ func metaAt(ms []FieldMeta, i int) FieldMeta {
 
 // bundleRoot is bundle_root: the folder that holds the root bundle file, as the caller gave it.
 func (s *state) bundleRoot() rt.Opt[string] {
-	return rt.Some(s.dir)
+	return rt.Some(s.slash(s.dir))
+}
+
+// nativePaths writes the fields that hold a path of this machine with its separators, as the old
+// pipeline does (artifacts/prepare.go joins them with filepath.Join). The rules compute them as slash
+// paths.
+func (s *state) nativePaths() {
+	for _, a := range s.cfg.Artifacts {
+		if a != nil {
+			a.Path = filepath.FromSlash(a.Path)
+		}
+	}
 }
 
 // keyText is a map key of a path, for a diagnostic.

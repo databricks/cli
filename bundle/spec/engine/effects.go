@@ -40,7 +40,7 @@ func (s *state) gitField(name string) rt.Opt[string] {
 	}
 	switch name {
 	case "worktree":
-		return nonEmpty(s.in.Git.Worktree)
+		return nonEmpty(s.slash(s.in.Git.Worktree))
 	case "branch":
 		return nonEmpty(s.in.Git.Branch)
 	case "commit":
