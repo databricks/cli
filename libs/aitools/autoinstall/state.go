@@ -20,8 +20,8 @@ import (
 )
 
 // stateFileName is the state file under ~/.databricks/aitools. It is not a
-// libs/cache entry: cache entries are namespaced by CLI version and expire,
-// and this state must outlive upgrades and `databricks cache clear`.
+// libs/cache/v2 entry: cache entries expire, and this state must outlive
+// upgrades and `databricks cache clear`.
 const stateFileName = "auto-install.json"
 
 // EnvVar turns auto-install off when set to anything but a true value (true,

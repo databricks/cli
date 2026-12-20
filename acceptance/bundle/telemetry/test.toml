@@ -21,7 +21,3 @@ New = 'execution_time_ms\\":SMALL_INT,'
 [[Repls]]
 Old = '(linux|darwin|windows)'
 New = '[OS]'
-
-[[Repls]]
-Old = '"local_cache_measurements_ms": \[[^\]]*\]'
-New = '"local_cache_measurements_ms": [...redacted...]'

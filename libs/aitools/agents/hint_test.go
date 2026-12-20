@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/internal/testutil"
@@ -734,18 +735,6 @@ func TestMaybeHint_NativeHintThrottledPerSession(t *testing.T) {
 	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr3.String())
 }
 
-// ageHintMarkers backdates every marker of throttle in cacheDir by age, as if
-// it had been written that long ago.
-func ageHintMarkers(t *testing.T, cacheDir string, throttle hintThrottle, age time.Duration) {
-	markers, err := filepath.Glob(filepath.Join(cacheDir, "*", throttle.component, "*"))
-	require.NoError(t, err)
-	require.NotEmpty(t, markers)
-	aged := time.Now().Add(-age)
-	for _, m := range markers {
-		require.NoError(t, os.Chtimes(m, aged, aged))
-	}
-}
-
 // A native line withheld from a command (not a Claude Code subprocess, or in
 // CI) must not burn the native throttle: the session's next Claude Code
 // command still gets it, without the throttled text. That is the first native
@@ -786,97 +775,104 @@ func TestMaybeHint_WithheldNativeLineKeepsItsThrottle(t *testing.T) {
 // text's clock, so the repeat logs nothing and the command uploads no
 // telemetry for it; a new text window logs both events again.
 func TestMaybeHint_NativeOnlyRepeatLogsNoEvent(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		setClaudeAgent(t)
+		home, cacheDir := t.TempDir(), t.TempDir()
 
-	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
-	runHint(ctx1, regularCmd(), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr1.String())
-	assert.Equal(t, []protos.AitoolsHintKind{
-		protos.AitoolsHintKindClaudeCodeNative,
-		protos.AitoolsHintKindInstallText,
-	}, hintKinds(t, ctx1))
+		ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
+		runHint(ctx1, regularCmd(), noPluginRecorded)
+		assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr1.String())
+		assert.Equal(t, []protos.AitoolsHintKind{
+			protos.AitoolsHintKindClaudeCodeNative,
+			protos.AitoolsHintKindInstallText,
+		}, hintKinds(t, ctx1))
 
-	// Past the native TTL but not the text's: only the native line prints.
-	ageHintMarkers(t, cacheDir, nativeHintThrottle, nativeHintThrottle.ttl+time.Minute)
-	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-	runHint(ctx2, regularCmd(), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n", stderr2.String())
-	assert.Empty(t, telemetry.BufferedEvents(ctx2))
+		// Past the native TTL but not the text's: only the native line prints.
+		time.Sleep(nativeHintThrottle.spec.TTL + time.Minute)
+		ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
+		runHint(ctx2, regularCmd(), noPluginRecorded)
+		assert.Equal(t, wantNativeHint+"\n", stderr2.String())
+		assert.Empty(t, telemetry.BufferedEvents(ctx2))
 
-	// Both markers fresh again: nothing prints.
-	ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
-	runHint(ctx3, regularCmd(), noPluginRecorded)
-	assert.Empty(t, stderr3.String())
-	assert.Empty(t, telemetry.BufferedEvents(ctx3))
+		// Both markers fresh again: nothing prints.
+		ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
+		runHint(ctx3, regularCmd(), noPluginRecorded)
+		assert.Empty(t, stderr3.String())
+		assert.Empty(t, telemetry.BufferedEvents(ctx3))
 
-	// Past the text TTL: a new text window, so both lines and events are back.
-	for _, throttle := range []hintThrottle{textHintThrottle, nativeHintThrottle, nativeEventThrottle} {
-		ageHintMarkers(t, cacheDir, throttle, textHintThrottle.ttl+time.Minute)
-	}
-	ctx4, stderr4 := sessionCtx(t, home, cacheDir, true)
-	runHint(ctx4, regularCmd(), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr4.String())
-	assert.Equal(t, []protos.AitoolsHintKind{
-		protos.AitoolsHintKindClaudeCodeNative,
-		protos.AitoolsHintKindInstallText,
-	}, hintKinds(t, ctx4))
+		// Past the text TTL: a new text window, so both lines and events are back.
+		time.Sleep(textHintThrottle.spec.TTL + time.Minute)
+		ctx4, stderr4 := sessionCtx(t, home, cacheDir, true)
+		runHint(ctx4, regularCmd(), noPluginRecorded)
+		assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr4.String())
+		assert.Equal(t, []protos.AitoolsHintKind{
+			protos.AitoolsHintKindClaudeCodeNative,
+			protos.AitoolsHintKindInstallText,
+		}, hintKinds(t, ctx4))
+	})
 }
 
 // A text print without the native line starts a new text window, so the next
 // native print logs its event even when a native event from the previous
 // window is younger than the text TTL.
 func TestMaybeHint_TextPrintStartsNewNativeEventWindow(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		setClaudeAgent(t)
+		home, cacheDir := t.TempDir(), t.TempDir()
 
-	ctx1, _ := sessionCtx(t, home, cacheDir, true)
-	runHint(ctx1, regularCmd(), noPluginRecorded)
-	require.Len(t, hintKinds(t, ctx1), 2)
+		// A text window whose first native line prints late, so its native
+		// event marker outlives the text marker.
+		ctx1, _ := sessionCtx(t, home, cacheDir, false)
+		runHint(ctx1, regularCmd(), noPluginRecorded)
+		time.Sleep(textHintThrottle.spec.TTL - 5*time.Minute)
+		ctx2, _ := sessionCtx(t, home, cacheDir, true)
+		runHint(ctx2, regularCmd(), noPluginRecorded)
+		require.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative}, hintKinds(t, ctx2))
 
-	// The text window expires, but not the native event marker; the next
-	// command withholds the native line and prints only the text.
-	ageHintMarkers(t, cacheDir, textHintThrottle, textHintThrottle.ttl+time.Minute)
-	ageHintMarkers(t, cacheDir, nativeHintThrottle, nativeHintThrottle.ttl+time.Minute)
-	ctx2, stderr2 := sessionCtx(t, home, cacheDir, false)
-	runHint(ctx2, regularCmd(), noPluginRecorded)
-	assert.Equal(t, hintText+"\n", stderr2.String())
-	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}, hintKinds(t, ctx2))
+		// The text and native markers expire, but not the native event marker;
+		// the next command withholds the native line and prints only the text.
+		time.Sleep(nativeHintThrottle.spec.TTL + time.Minute)
+		ctx3, stderr3 := sessionCtx(t, home, cacheDir, false)
+		runHint(ctx3, regularCmd(), noPluginRecorded)
+		assert.Equal(t, hintText+"\n", stderr3.String())
+		assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}, hintKinds(t, ctx3))
 
-	ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
-	runHint(ctx3, regularCmd(), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n", stderr3.String())
-	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative}, hintKinds(t, ctx3))
+		ctx4, stderr4 := sessionCtx(t, home, cacheDir, true)
+		runHint(ctx4, regularCmd(), noPluginRecorded)
+		assert.Equal(t, wantNativeHint+"\n", stderr4.String())
+		assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative}, hintKinds(t, ctx4))
+	})
 }
 
 // A command that prints both lines starts a new text window, so it logs the
 // native event even when the previous window's first native line printed late
 // and its event marker is still fresh.
 func TestMaybeHint_TextAndNativePrintStartsNewNativeEventWindow(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		setClaudeAgent(t)
+		home, cacheDir := t.TempDir(), t.TempDir()
 
-	ctx1, stderr1 := sessionCtx(t, home, cacheDir, false)
-	runHint(ctx1, regularCmd(), noPluginRecorded)
-	assert.Equal(t, hintText+"\n", stderr1.String())
+		ctx1, stderr1 := sessionCtx(t, home, cacheDir, false)
+		runHint(ctx1, regularCmd(), noPluginRecorded)
+		assert.Equal(t, hintText+"\n", stderr1.String())
 
-	// Late in the text window, the first native line prints and logs its event.
-	ageHintMarkers(t, cacheDir, textHintThrottle, 55*time.Minute)
-	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-	runHint(ctx2, regularCmd(), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n", stderr2.String())
-	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative}, hintKinds(t, ctx2))
+		// Late in the text window, the first native line prints and logs its event.
+		time.Sleep(textHintThrottle.spec.TTL - 5*time.Minute)
+		ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
+		runHint(ctx2, regularCmd(), noPluginRecorded)
+		assert.Equal(t, wantNativeHint+"\n", stderr2.String())
+		assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative}, hintKinds(t, ctx2))
 
-	// The text and native markers expire; the event marker is still fresh.
-	ageHintMarkers(t, cacheDir, textHintThrottle, textHintThrottle.ttl+time.Minute)
-	ageHintMarkers(t, cacheDir, nativeHintThrottle, nativeHintThrottle.ttl+time.Minute)
-	ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
-	runHint(ctx3, regularCmd(), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr3.String())
-	assert.Equal(t, []protos.AitoolsHintKind{
-		protos.AitoolsHintKindClaudeCodeNative,
-		protos.AitoolsHintKindInstallText,
-	}, hintKinds(t, ctx3))
+		// The text and native markers expire; the event marker is still fresh.
+		time.Sleep(nativeHintThrottle.spec.TTL + time.Minute)
+		ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
+		runHint(ctx3, regularCmd(), noPluginRecorded)
+		assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr3.String())
+		assert.Equal(t, []protos.AitoolsHintKind{
+			protos.AitoolsHintKindClaudeCodeNative,
+			protos.AitoolsHintKindInstallText,
+		}, hintKinds(t, ctx3))
+	})
 }
 
 func TestMaybeHint_NativeHintSilentOnTerminal(t *testing.T) {

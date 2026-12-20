@@ -3,7 +3,7 @@ package agents
 import (
 	"context"
 
-	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
@@ -51,15 +51,14 @@ func agentInstallHint(a *Agent, pluginRecorded PluginRecordedFunc) *agentHint {
 }
 
 // claimHintMarker writes the throttle marker to the user cache and reports
-// whether it reads back. libs/cache silently drops writes it can't make (e.g.
+// whether it reads back. The cache silently drops writes it can't make (e.g.
 // a read-only home in an agent sandbox), and without a kept marker the hint
 // would repeat on every command, so the caller then skips it. A sandbox that
 // can't write the user cache can't run the install either. The same holds with
 // caching turned off (DATABRICKS_CACHE_ENABLED=false): nothing persists, so
 // these agents get no hint. throttle is the text's throttle (see message).
-func claimHintMarker(ctx context.Context, throttle hintThrottle, key string) bool {
-	c := throttle.markers(ctx)
-	cache.Put(ctx, c, key, true)
-	_, ok := cache.Get[bool](ctx, c, key)
+func claimHintMarker(ctx context.Context, store *cache.Store, throttle hintThrottle, key string) bool {
+	cache.Put(ctx, store, throttle.spec, cache.Key(key), true)
+	_, ok := cache.Get[bool](ctx, store, throttle.spec, cache.Key(key))
 	return ok
 }

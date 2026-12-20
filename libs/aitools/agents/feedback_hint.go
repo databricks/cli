@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
@@ -18,8 +19,7 @@ const FeedbackNoticeText = "To report this failure to Databricks, ask the user f
 const feedbackCommandName = "feedback"
 
 // feedbackNoticeThrottle is the cooldown of the notice, per detected provider.
-// It has its own bucket: a cache expires every file in its bucket by one ttl.
-var feedbackNoticeThrottle = hintThrottle{component: "aitools-feedback-notice", ttl: 24 * time.Hour}
+var feedbackNoticeThrottle = hintThrottle{spec: cache.Spec{Component: "aitools-feedback-notice", TTL: 24 * time.Hour}}
 
 // ClaimFeedbackNotice reports whether the caller should print FeedbackNoticeText
 // to stderr, and starts the cooldown when it does. The caller has established
@@ -35,10 +35,11 @@ func ClaimFeedbackNotice(ctx context.Context, cmd *cobra.Command) bool {
 	}
 	key := useragent.AgentProvider()
 
-	if feedbackNoticeThrottle.seen(ctx, key) {
+	store := cache.Open(ctx)
+	if feedbackNoticeThrottle.seen(ctx, store, key) {
 		return false
 	}
-	if !claimHintMarker(ctx, feedbackNoticeThrottle, key) {
+	if !claimHintMarker(ctx, store, feedbackNoticeThrottle, key) {
 		log.Debugf(ctx, "Could not record the feedback notice cooldown; skipping the notice")
 		return false
 	}

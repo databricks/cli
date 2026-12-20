@@ -23,7 +23,7 @@ import (
 	"github.com/databricks/cli/bundle/metadata"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/libs/auth"
-	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
@@ -77,7 +77,7 @@ type Metrics struct {
 	TargetCount            int64
 	DeploymentId           uuid.UUID
 	// BoolValues holds bool keys that are not fields of Telemetry: the dynamic
-	// has_<task_type> keys and the local.cache.* keys written by libs/cache.
+	// has_<task_type> keys and the local.cache.* keys (see InitializeCache).
 	BoolValues               []protos.BoolMapEntry
 	ExecutionTimes           []protos.IntMapEntry
 	LocalCacheMeasurementsMs []protos.IntMapEntry // Local cache measurements stored as milliseconds
@@ -264,7 +264,7 @@ type Bundle struct {
 
 	// Cache is used for caching API responses (e.g., current user).
 	// By default, caching is enabled. Set DATABRICKS_CACHE_ENABLED=false to disable caching.
-	Cache *cache.Cache
+	Cache *cache.Store
 
 	Metrics Metrics
 
