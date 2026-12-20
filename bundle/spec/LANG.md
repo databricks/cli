@@ -46,6 +46,8 @@ let <name> = <expr>
 - `alias <old> [when <expr>]  [W message]`: the when clause is of the report, the old name is folded in
   any case.
 - In a message `\n` is a newline: a Go message of several lines is written on the one line of its rule.
+- A string literal is raw: a backslash is a backslash (`"\["` is the regex `\[`). The one escape is `\n`, a newline,
+  as in a message (`l + "\n"`); in a regex it matches the same character either way.
 - Several `default` rules on one field need disjoint `when` guards. To express priority, write one
   default with `??` or a nested ternary.
 - A field header may use `*`, `[*]`, `{a,b}`. Expressions may not use `{a,b}`. A header may run over
@@ -176,7 +178,9 @@ Meaning where not obvious:
   and every check reads them as slash paths. `os()` is the OS of the run as Go names it (`windows`,
   `linux`, `darwin`): a rule that depends on it says so (the default wheel build command).
 - `flag(name)`, `env(name)` command-line flag and environment variable, absent when not given.
-- `stat(p)` one of `absent file notebook dir`. `read(p)` file content. `glob(p)` sorted matches.
+- `stat(p)` one of `absent file notebook dir`. A notebook is a file that `libs/notebook` detects as one: an
+  `.ipynb` file, or a `.py`, `.r`, `.scala` or `.sql` file whose first line holds `Databricks notebook source`
+  (the header, in the comment syntax of the language). `read(p)` file content. `glob(p)` sorted matches.
 - `is_kind(x, k)` k one of `string bool int float map list`.
 - `first_set(a, b, ...)` first argument that is set.
 

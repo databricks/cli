@@ -45,6 +45,10 @@ func (in *Interp) loadTree() {
 		return
 	}
 	in.tree = in.normalizeFile(rootPath, root)
+	if !includesOK(in.dir, rootEntries) {
+		// L4: an entry that fails its check ends the load of the includes; the rules report it
+		rootEntries = nil
+	}
 	var rels []string
 	for _, e := range rootEntries {
 		for _, f := range includeMatches(in.dir, e) {
@@ -79,6 +83,32 @@ func includeEntries(root *Value) []string {
 		}
 	}
 	return out
+}
+
+// includesOK reports whether every include entry of the root file passes the checks of L4 (the rules
+// of include[*] with severity E): relative, a valid pattern, a match for a literal name, and only YAML
+// or JSON files.
+func includesOK(dir string, entries []string) bool {
+	for _, e := range entries {
+		if strings.HasPrefix(e, "/") {
+			return false
+		}
+		if _, err := filepath.Match(e, ""); err != nil {
+			return false
+		}
+		m := includeMatches(dir, e)
+		if len(m) == 0 && !strings.ContainsAny(e, "*?[") {
+			return false
+		}
+		for _, f := range m {
+			switch strings.ToLower(filepath.Ext(f)) {
+			case ".yml", ".yaml", ".json":
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // includeMatches are the files an include entry names: the file itself, or the sorted glob matches
