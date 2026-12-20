@@ -135,10 +135,13 @@ func (c *compiler) compileNode(n *nodeRules) (out string, err error) {
 		}
 		sc.res, sc.task = contextPaths(path, n.pattern)
 	}
+	curAnchors = c.anchorsOf(path)
+	defer func() { curAnchors = nil }()
 	var params []string
 	for _, k := range keys {
 		params = append(params, slotDecl(k))
 	}
+	params = append(params, anchorParams()...)
 	var body strings.Builder
 	fmt.Fprintf(&body, "// %s runs the rules of %s (spec lines", fnName(n), n.pattern)
 	for _, r := range n.rules {

@@ -239,10 +239,16 @@ func (p *ppath) shape() string {
 	return strings.Join(parts, ".")
 }
 
-// keyArgs are the Go slot expressions of the path, in order: a map key or an element index.
+// keyArgs are the Go slot expressions of the path, in order: a map key or an element index. A path
+// under an anchor of the node passes the anchor's entry in place of the slots that lead to it.
 func (p *ppath) keyArgs() []string {
 	var out []string
-	for _, s := range p.segs {
+	segs := p.segs
+	if a := anchorOf(p); a != nil {
+		out = append(out, a.c, a.m)
+		segs = segs[len(a.segs):]
+	}
+	for _, s := range segs {
 		if s.isKey || s.isIdx {
 			out = append(out, s.key)
 		}

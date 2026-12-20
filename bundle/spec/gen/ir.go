@@ -63,6 +63,9 @@ type irPath struct {
 	steps []irStep
 	// leaf is the scalar field the path ends at, or nil when it ends at an object or a map.
 	leaf *Field
+	// anchored is the number of leading steps that an anchor of the node covers (anchorOf): the walk
+	// starts at the anchor's entry, after them.
+	anchored int
 }
 
 // lower turns a path of the rule compiler into the IR, and validates it. A path that breaks an
@@ -70,6 +73,9 @@ type irPath struct {
 // accessor: its last step is the map's wildcard, which the path does not name itself.
 func (c *compiler) lower(p *ppath, keys bool) *irPath {
 	ir := &irPath{root: c.schema.Units["config.Root"], leaf: p.leaf}
+	if a := anchorOf(p); a != nil {
+		ir.anchored = len(a.segs)
+	}
 	for _, s := range p.segs {
 		switch {
 		case s.isKey:

@@ -85,6 +85,8 @@ func (c *compiler) withPrelude(n *nodeRules, body string, early []*nodeRules, de
 			panic(err)
 		}
 	}
+	curAnchors = c.anchorsOf(path)
+	defer func() { curAnchors = nil }()
 	var pre strings.Builder
 	if i, once := c.once[n.pattern]; once {
 		fmt.Fprintf(&pre, "\tif s.ran[%d] {\n\t\treturn\n\t}\n\ts.ran[%d] = true\n", i, i)

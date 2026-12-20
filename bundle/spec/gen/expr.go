@@ -951,8 +951,9 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 	for _, k := range sc.keyArgs {
 		params = append(params, slotDecl(k))
 	}
+	params = append(params, anchorParams()...)
 	params = append(params, "xs rt.Opt[[]string]")
-	args := []string{strings.Join(sc.keyArgs, ", "), srcOpt}
+	args := []string{strings.Join(append(append([]string{}, sc.keyArgs...), anchorArgs()...), ", "), srcOpt}
 	if metaOpt != "" {
 		params = append(params, "ms []FieldMeta")
 		args = append(args, metaOpt)

@@ -8,12 +8,88 @@ import (
 // accessor generation: each distinct shape of a path gets one method per use (get, has, ref, set,
 // keys). A method walks the config tree and its meta with nil checks, so a missing value is absent.
 
-// shapeKey names a path shape. Two paths with the same fields and key slots share the methods.
-func shapeKey(p *ppath) string {
-	if p.user {
-		return p.shape() + "@userconfig"
+// anchor is a slot of the node being compiled whose entry the node function receives resolved: the
+// struct of the map entry or list element and its meta. An accessor of a path under the slot starts
+// its walk there, so a node looks its entry up once however many fields of it the rules read.
+type anchor struct {
+	segs         []pseg // the node's path up to and including the slot
+	cType, mType string // the Go types of the entry and of its meta, both pointers
+	c, m         string // the Go variables that hold them in the node function and its helpers
+}
+
+// curAnchors are the anchors of the node being compiled, outermost first. The generator compiles one
+// node at a time.
+var curAnchors []anchor
+
+// anchorsOf are the anchors of a node path: one per key slot and per element slot of a list of
+// objects. An element of a list of strings has no struct to hold.
+func (c *compiler) anchorsOf(path *ppath) []anchor {
+	var out []anchor
+	for i, s := range path.segs {
+		if !s.isKey && !s.isIdx {
+			continue
+		}
+		u := path.segs[i-1].field.Elem.Unit
+		if u == nil {
+			break
+		}
+		out = append(out, anchor{segs: path.segs[:i+1], cType: "*" + u.GoType, mType: "*" + c.ident(u) + "Meta", c: "c" + s.key, m: "m" + s.key})
 	}
-	return p.shape()
+	return out
+}
+
+// anchorOf is the innermost anchor that p is under, or nil: p names the same fields and the same
+// slots of the node as the anchor does.
+func anchorOf(p *ppath) *anchor {
+	for i := len(curAnchors) - 1; i >= 0; i-- {
+		a := &curAnchors[i]
+		if len(p.segs) < len(a.segs) {
+			continue
+		}
+		same := true
+		for j, s := range a.segs {
+			o := p.segs[j]
+			if o.field != s.field || o.isKey != s.isKey || o.isIdx != s.isIdx || o.key != s.key {
+				same = false
+				break
+			}
+		}
+		if same {
+			return a
+		}
+	}
+	return nil
+}
+
+// anchorParams and anchorArgs are the parameters and the arguments that pass the anchors of the node
+// to its function and to the helpers of its rules.
+func anchorParams() []string {
+	var out []string
+	for _, a := range curAnchors {
+		out = append(out, a.c+" "+a.cType, a.m+" "+a.mType)
+	}
+	return out
+}
+
+func anchorArgs() []string {
+	var out []string
+	for _, a := range curAnchors {
+		out = append(out, a.c, a.m)
+	}
+	return out
+}
+
+// shapeKey names a path shape. Two paths with the same fields and key slots share the methods; a
+// path under an anchor has methods of its own, which take the entry.
+func shapeKey(p *ppath) string {
+	key := p.shape()
+	if a := anchorOf(p); a != nil {
+		key += fmt.Sprintf("@%d", len(a.segs))
+	}
+	if p.user {
+		return key + "@userconfig"
+	}
+	return key
 }
 
 // presentCond is the Go condition that a leaf is set: present, and with a location when the path is
@@ -41,6 +117,9 @@ func (c *compiler) methodName(prefix string, p *ppath) string {
 		default:
 			parts = append(parts, camel(s.field.JSON))
 		}
+	}
+	if a := anchorOf(p); a != nil {
+		parts = append(parts, fmt.Sprintf("In%d", len(a.segs)))
 	}
 	name := prefix + strings.Join(parts, "")
 	if p.user {
@@ -132,11 +211,17 @@ func (c *compiler) setFunc(p *ppath) string { return "s." + c.genSet(p) }
 func (c *compiler) refFunc(p *ppath) string { return "s." + c.genRef(p) }
 
 // keyParams is the key parameter list of a shape's method: one parameter per key slot, named by
-// position, so the body never refers to a key expression of a caller.
+// position, so the body never refers to a key expression of a caller. A path under an anchor takes
+// the anchor's entry in place of the slots that lead to it.
 func keyParams(p *ppath) string {
 	var out []string
 	k, i := 0, 0
-	for _, s := range p.segs {
+	segs := p.segs
+	if a := anchorOf(p); a != nil {
+		out = append(out, "ac "+a.cType, "am "+a.mType)
+		segs = segs[len(a.segs):]
+	}
+	for _, s := range segs {
 		switch {
 		case s.isKey:
 			out = append(out, fmt.Sprintf("k%d rt.Opt[string]", k))
@@ -197,10 +282,17 @@ func (w *walker) line(format string, args ...any) {
 // path ends at, or nil when it ends at an object or a map.
 func (w *walker) walkTo(ir *irPath) *Field {
 	w.ci, w.mi = "c0", "m0"
-	w.line("c0, m0 := s.cfg, s.root")
+	steps := ir.steps
+	if ir.anchored > 0 {
+		w.line("c0, m0 := ac, am")
+		w.line("if c0 == nil || m0 == nil {\n\t\t%s\n\t}", w.fail)
+		steps = steps[ir.anchored:]
+	} else {
+		w.line("c0, m0 := s.cfg, s.root")
+	}
 	var leaf *Field
 	keyIndex, idxIndex := 0, 0
-	for _, st := range ir.steps {
+	for _, st := range steps {
 		switch st.kind {
 		case stepMapKey:
 			cv, mv := w.next("c"), w.next("m")
@@ -371,6 +463,22 @@ func (c *compiler) genRef(p *ppath) string {
 	w := &walker{c: c, fail: "return nil, nil", create: true}
 	w.walkTo(ir)
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) (*%s, *%sMeta) {\n%s\treturn %s, %s\n}\n\n", name, keyParams(p), u.GoType, c.ident(u), w.sb.String(), w.ci, w.mi))
+	return name
+}
+
+// genEntry emits the accessor of the entry a path ends at, a map entry or an element of a list of
+// objects, with its meta. Both are nil when either is missing: it is a read, unlike genRef.
+func (c *compiler) genEntry(p *ppath) string {
+	name := c.methodName("entry", p)
+	if c.emitted[name] {
+		return name
+	}
+	c.emitted[name] = true
+	a := c.anchorsOf(p)
+	last := a[len(a)-1]
+	w := &walker{c: c, fail: "return nil, nil"}
+	w.walkTo(c.lower(p, false))
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) (%s, %s) {\n%s\treturn %s, %s\n}\n\n", name, keyParams(p), last.cType, last.mType, w.sb.String(), w.ci, w.mi))
 	return name
 }
 

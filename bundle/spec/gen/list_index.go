@@ -79,6 +79,8 @@ func (c *compiler) countFunc(p *ppath) string {
 // nested, so an element of a list inside a map entry is counted in that entry.
 func (c *compiler) nodeLoops(sb *strings.Builder, path *ppath, call string, stop func(indent string)) {
 	var args []string
+	all := c.anchorsOf(path)
+	defer func() { curAnchors = nil }()
 	depth := 1
 	for i, s := range path.segs {
 		if !s.isKey && !s.isIdx {
@@ -87,16 +89,27 @@ func (c *compiler) nodeLoops(sb *strings.Builder, path *ppath, call string, stop
 		ind := strings.Repeat("\t", depth)
 		prefix := &ppath{segs: path.segs[:i]}
 		if s.isKey {
-			fmt.Fprintf(sb, "%sfor _, %s := range %s.V {\n", ind, s.key, c.keysFunc(prefix)+"("+strings.Join(args, ", ")+")")
+			fmt.Fprintf(sb, "%sfor _, %s := range %s.V {\n", ind, s.key, c.keysFunc(prefix)+"("+strings.Join(prefix.keyArgs(), ", ")+")")
 			args = append(args, "rt.Some("+s.key+")")
 		} else {
-			fmt.Fprintf(sb, "%sfor %s := range %s(%s) {\n", ind, s.key, c.countFunc(prefix), strings.Join(args, ", "))
+			fmt.Fprintf(sb, "%sfor %s := range %s(%s) {\n", ind, s.key, c.countFunc(prefix), strings.Join(prefix.keyArgs(), ", "))
 			args = append(args, s.key)
 		}
 		depth++
+		// The entry of the slot is looked up here, once, and every later loop and the node start there.
+		if n := len(curAnchors); n < len(all) {
+			a := all[n]
+			entry := &ppath{segs: a.segs}
+			slot := s.key
+			if s.isKey {
+				slot = "rt.Some(" + s.key + ")"
+			}
+			fmt.Fprintf(sb, "%s\t%s, %s := s.%s(%s)\n", ind, a.c, a.m, c.genEntry(entry), argList(append(prefix.keyArgs(), slot)...))
+			curAnchors = all[:n+1]
+		}
 	}
 	ind := strings.Repeat("\t", depth)
-	fmt.Fprintf(sb, "%s%s(%s)\n", ind, call, strings.Join(args, ", "))
+	fmt.Fprintf(sb, "%s%s(%s)\n", ind, call, strings.Join(append(args, anchorArgs()...), ", "))
 	stop(ind)
 	for d := depth - 1; d >= 1; d-- {
 		sb.WriteString(strings.Repeat("\t", d) + "}\n")
