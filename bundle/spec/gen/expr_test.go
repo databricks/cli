@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle/spec/dspec"
@@ -44,5 +43,5 @@ func TestMacroOverNonListIsRejected(t *testing.T) {
 	require.NoError(t, err)
 	_, err = c.eval(e, &scope{})
 	require.Error(t, err)
-	assert.True(t, strings.Contains(err.Error(), "not a list or a map"), err.Error())
+	assert.Contains(t, err.Error(), "not a list or a map", err.Error())
 }
