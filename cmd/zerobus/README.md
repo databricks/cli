@@ -138,8 +138,8 @@ a line on stderr for each retry:
 batch 2 of 3: attempt 2 of 5
 ```
 
-If a batch succeeds after a retry, and an earlier attempt of it was sent, the
-batch may be written twice. The command then warns on stderr:
+If a batch succeeds after a retry, and an earlier attempt of it may have been
+written, the batch may be in the table twice. The command then warns on stderr:
 
 ```
 Warning: records 1001-2000 (batch 2) were sent more than once and may be in the table two times. Check the table for duplicates.
