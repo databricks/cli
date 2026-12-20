@@ -674,7 +674,7 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		return val{opt: fmt.Sprintf("s.flag(%s)", goLiteral(lit.Text[1:len(lit.Text)-1])), ty: "string"}, nil
 	case "under", "starts_with", "ends_with", "contains", "rel", "trim", "split", "join", "stat", "glob", "read", "lit":
 		return c.stringBuiltin(x.Name, args)
-	case "abs", "dir", "base", "lower", "is_abs", "strip_marks", "slash", "ancestors":
+	case "abs", "dir", "base", "lower", "is_abs", "has_ref", "strip_marks", "slash", "ancestors":
 		return c.stringBuiltin(x.Name, args)
 	case "is_map", "is_kind":
 		// is_kind(x, kind) with a literal kind; is_map(x) is is_kind(x, "map")
@@ -793,6 +793,8 @@ func (c *compiler) stringBuiltin(name string, args []val) (val, error) {
 		return boolVal(fmt.Sprintf("rt.Contains(%s, %s)", s[0], s[1])), nil
 	case "is_abs":
 		return boolVal(fmt.Sprintf("rt.IsAbs(%s)", s[0])), nil
+	case "has_ref":
+		return boolVal(fmt.Sprintf("rt.Bool(rt.HasRefText(%s.V))", s[0])), nil
 	case "lit":
 		return val{opt: fmt.Sprintf("rt.Lit(%s)", s[0]), ty: "string"}, nil
 	case "rel":

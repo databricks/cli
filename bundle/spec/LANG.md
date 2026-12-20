@@ -13,7 +13,7 @@
   xform     <expr>   [when <expr>]      `.` is the resolved value
   drop               when <expr>
   managed   <expr>   [when <expr>]  [W note]   a user value is E-managed, or W with the W tail (the CLI value wins)
-  check     <expr>                      E|W|R note
+  check     <expr>   [when <expr>]      E|W|R note      the when clause stands before the severity
   expand    ...                         always a named step (never executable)
 
 let <name> = <expr>
@@ -64,9 +64,13 @@ kind, `check` included. A rule never creates its parent.
 
 ## Reads
 
+- `keys(F)` and `len(F)` read the final value of F like any other read: a map or a list is final when
+  its children are, so a key that a `drop` removes is not counted and a key that a rule adds is. There
+  is no separate key-set read. (The targets need none: their fields are input only.)
 - A rule does not read its own field by its path; it reads `.`. In a `default` or `fill` (body and
   guard) `.` is the input value, in `xform` and `drop` the resolved value, in `check` the final value.
-  A read of the own field by path is a cycle (spec §12).
+  A read of the own field by path is a cycle (spec §12), and is reported as one. `F@resolved` of
+  the own field in an xform is `.`.
 - In an `input` rule every path is read as written. A managed field is the exception: it has no
   written value (a user value is rejected), so the read gives the value the CLI sets. The target merge
   reads `bundle.target` this way.
@@ -222,7 +226,7 @@ Adopted from the round 3 review, which had to pin these down to verify rules aga
 11. `defs(path)`: count of file locations that define the value at path before target merge; 0 when nowhere. A key written with an explicit null (`key:` with no value) is a definition: its value is absent (K2) but the location counts, so `defs(p) > 0 && !is_set(at(p))` is an explicit null (null_ref). `sum([])` is 0 (used by key_defs).
 12. `schema(p).sensitive`: IsSensitiveResourceField (dresources/redact_config.go:79-93): p is under resources.<type>.<key> and has a sensitive_fields pattern prefix from the type's config (configs/*.yml). `schema(p).type`: string, bool, int, float, map, list, struct-as-"object" or "map" (choose one; the job_runs rule needs struct to be distinguishable from map).
 13. `script_exit(hook)`: exit status of the hook; a failure when the hook is not run because DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set (scripts.go:92-94).
-14. `unique(xs)`: keeps first occurrences in order. `closure(v, e)`: discovery order is breadth-first here; Go's pipeline walk is a LIFO stack. The two give the same set; LANG should say whether order is part of the contract.
+14. `unique(xs)`: keeps first occurrences in order. `closure(v, e)`: breadth-first: the start elements in order, then the results of each element in the order the elements were added. The order is part of the contract (K1). The spec uses it twice: `reaches` tests membership, and `uc_parents` lists the catalogs and schemas above an object. Go walks those with a LIFO stack and records a parent when it is found (capture_pipeline_dependencies.go:201-226); the list is the same, because only a schema has a parent that has a parent.
 15. `schema(p).tf_only`: true when the field exists only in the Terraform provider schema (generated
     table `terraform_dabs_map.TerraformOnlyFields`), for `p` of the form `resources.<type>.<key>.<field path>`.
 

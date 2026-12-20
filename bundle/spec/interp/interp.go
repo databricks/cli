@@ -86,8 +86,8 @@ type Interp struct {
 	// memoF and memoR hold the final value and the value before xform (@resolved) of a path.
 	memoF map[string]*Value
 	memoR map[string]*Value
-	// pre is the input value of a field whose rules are running; a rule that reads its own field
-	// (a default guard reads targets) sees this value, before the defaults.
+	// pre is the input of a field: the value of the files after its input rule, before its default
+	// (F@userconfig after the load, and "." of a default).
 	pre  map[string]*Value
 	busy map[string]bool
 	// layers are the input layers of the fields (layerOf); lbusy marks one being computed; overlay holds
@@ -515,11 +515,6 @@ func (in *Interp) final(p path) *Value {
 	}
 	if in.busy[key] {
 		// A rule that reads its own field sees the input value (the pre-default value).
-		if len(in.stack) > 0 && in.stack[len(in.stack)-1] == key {
-			if v, ok := in.pre[key]; ok {
-				return v
-			}
-		}
 		in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: "E-cycle: " + strings.Join(append(in.stack, key), " -> "), Path: p, Rule: Rule{}})
 		return Fail("cycle at " + key)
 	}
@@ -535,6 +530,11 @@ func (in *Interp) final(p path) *Value {
 
 // resolved is the value of a path after default and resolve, before xform (@resolved).
 func (in *Interp) resolved(p path) *Value {
+	// The xform of a field may read its own resolved value (it is "."), so the value is kept as soon
+	// as it is known, before the xform runs.
+	if v, ok := in.memoR[p.String()]; ok {
+		return v
+	}
 	in.final(p)
 	if v, ok := in.memoR[p.String()]; ok {
 		return v
@@ -747,6 +747,7 @@ func (in *Interp) compute(p path) (resolved, final *Value) {
 		return res, in.origin(res, key)
 	}
 	final = res
+	in.memoR[key] = res
 	if r := in.pick(p, "xform", res); r != nil {
 		final = in.runValue(r, p, res, false)
 	}
@@ -924,6 +925,7 @@ func (in *Interp) literalChildren(p path) []string {
 // is evaluated on the final value, and the ones that fail are reported (LANG check).
 func (in *Interp) checkPass(out *Value, phaseAt phase) {
 	for _, r := range in.rules {
+		// deferred: skip: the check is of plan time, not of this phase
 		if r.kind != "check" || r.phase != phaseAt || !in.active(r) || r.deferredSkip {
 			continue
 		}
@@ -1037,6 +1039,9 @@ func (in *Interp) Output() (any, []Diag) {
 			in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: "E-effect: " + v.Msg, Path: parsePath(key)})
 		}
 	}
+	// An error of the load or of the target selection stops the later phases, as the old pipeline
+	// stops; an error of a reference (the kernel) does not stop the checks of Initialize.
+	kernel := len(in.Diags)
 	in.checkPass(out, phaseLoad)
 	// The include list becomes the files it named once the load checks pass (the typed engine does the
 	// same: the checks read the entries as written).
@@ -1051,14 +1056,25 @@ func (in *Interp) Output() (any, []Diag) {
 		}
 		out.Set("include", files)
 	}
-	if !hasError(in.Diags) {
+	if !in.stopped(kernel) {
 		in.checkPass(out, phaseSelect)
 	}
-	if !hasError(in.Diags) {
+	if !in.stopped(kernel) {
 		in.checkPass(out, phasePost)
 	}
 	in.Diags = dedupe(in.Diags)
 	return toPlain(out), in.Diags
+}
+
+// stopped reports whether an error stops the phases after it: an error of a check (the diagnostics
+// from index from on), or an earlier one that is not of a reference.
+func (in *Interp) stopped(from int) bool {
+	for i, d := range in.Diags {
+		if d.Severity == diag.Error && (i >= from || !strings.HasPrefix(d.Summary, "reference does not exist")) {
+			return true
+		}
+	}
+	return false
 }
 
 func (in *Interp) noteFailure(v *Value) {

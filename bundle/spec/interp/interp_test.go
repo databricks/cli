@@ -291,14 +291,28 @@ y : Str
 	assert.Equal(t, "dy", plain["y"])
 }
 
-func TestSelfReadSeesInputValue(t *testing.T) {
-	// A default guard that reads its own field sees the value before the default (targets in the spec).
+func TestDefaultGuardReadsTheInputAsDot(t *testing.T) {
+	// "." in the guard of a default is the input value: absent here, so the default applies.
 	spec := `
 t : map
-  default   {d: {}}   when len(keys(t)) == 0
+  default   {d: {}}   when len(keys(.)) == 0
 `
 	out, _ := specRules(t, spec, "")
 	assert.Equal(t, map[string]any{"d": map[string]any{}}, out.(map[string]any)["t"])
+
+	// A rule that reads its own field by its path reads its final value, which is being computed:
+	// a cycle (spec §12).
+	_, diags := specRules(t, `
+t : map
+  default   {d: {}}   when len(keys(t)) == 0
+`, "")
+	var cyc int
+	for _, d := range diags {
+		if strings.HasPrefix(d.Summary, "E-cycle") {
+			cyc++
+		}
+	}
+	assert.Positive(t, cyc)
 }
 
 func TestEmbeddedRefAndEscape(t *testing.T) {

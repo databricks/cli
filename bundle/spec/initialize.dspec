@@ -365,6 +365,7 @@ workspace.sync_mode : enum(in-place, overwrite, immutable)
 # a reference gets no prefix, whatever it resolves to, and neither do the default paths under such a root.
 # A path written as "" is no value: Go compares the typed field with "" (default_workspace_root.go:28,
 # default_workspace_paths.go:29-50), so the xform gives it the default too (first_filled).
+# messages: Go validate/validate_volume_path.go:28-45, resourcemutator/validate_target_mode.go:57-79, 163-170
 workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
   xform     starts_with(root_raw, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", first_filled(., "~/.bundle/" + bundle.name + "/" + bundle.target)) : ws_path(root_raw, .)
@@ -372,17 +373,17 @@ workspace.root_path : Str
   check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
   check     !dev || is_filled(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
-  check     !under(., "/Volumes")                                                       E
-  check     !dev || mentions_user(.)                                                    E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)
+  check     !starts_with(., "/Volumes/")                                                E  workspace.root_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
+  check     !dev || mentions_user(.)                                                    E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
   check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W  the bundle root path {.} is writable by all workspace users
-  check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:170)
-  check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:163)
+  check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed
+  check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
 workspace.file_path : Str
   default   sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")
   xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), first_filled(., sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")))
   check     !(is_set(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode
   check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E
-  check     !under(., "/Volumes")                                                       E
+  check     !starts_with(., "/Volumes/")                                                E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
   check     !dev || mentions_user(.) || starts_with(., snapshot)                        E  deferred: skip
 workspace.artifact_path : Str
   default   sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")
@@ -391,13 +392,13 @@ workspace.artifact_path : Str
 workspace.resource_path : Str
   default   path_join(root_base, "resources")
   xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "resources")), first_filled(., path_join(root_base, "resources")))
-  check     !under(., "/Volumes")                                                       E
-  check     !dev || mentions_user(.)                                                    E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)
+  check     !starts_with(., "/Volumes/")                                                E  workspace.resource_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
+  check     !dev || mentions_user(.)                                                    E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
 workspace.state_path : Str
   default   path_join(root_base, "state")
   xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "state")), first_filled(., path_join(root_base, "state")))
-  check     !under(., "/Volumes")                                                       E
-  check     !dev || mentions_user(.)                                                    E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)
+  check     !starts_with(., "/Volumes/")                                                E  workspace.state_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
+  check     !dev || mentions_user(.)                                                    E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
 
 ### variables
 # set_variables.go assignVariable: a value that is already set is kept (:46-48: a file wrote it, or --var did); else
@@ -427,7 +428,7 @@ variables : map
 presets.name_prefix : Str
   default   "[dev " + me.short_name + "] "                 when dev
   xform     "[dev " + me.short_name + "] "                 when dev && . == ""
-  check     !dev || . == "" || mentions_user_or_domain(.)                                         E  prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:79)
+  check     !dev || . == "" || mentions_user_or_domain(.)                                         E  prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'
 presets.tags : map(Str)
   fill      {dev: tag_value(me.short_name)}                when dev
 presets.jobs_max_concurrent_runs : int
@@ -436,7 +437,7 @@ presets.jobs_max_concurrent_runs : int
 presets.trigger_pause_status : enum(PAUSED, UNPAUSED)
   default   "PAUSED"                                       when dev
   xform     "PAUSED"                                       when dev && !is_filled(.)
-  check     !(dev && . == "UNPAUSED")                                                   E  target with 'mode: development' cannot set trigger pause status to UNPAUSED by default (Go validate_target_mode.go:57)
+  check     !(dev && . == "UNPAUSED")                                                   E  target with 'mode: development' cannot set trigger pause status to UNPAUSED by default
 presets.pipelines_development : bool
   default   true                                           when dev
 
@@ -592,24 +593,30 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 # class local_path(kind): fields in path_fields (§11) and the file fields the Go path visitors translate too.
 # Every rule: not local (POSIX-absolute, URL scheme) → unchanged; jobs with git_source: unchanged (LP below).
 # local_abs(.) = absolute path from the file where written (funcs). Every kind except local outside is checked inside sync.root.
+# The checks read the path before the xform (.@resolved): the final value is the remote path. Go checks a path in
+# initialize (TranslatePaths, initialize.go:256), with these texts (translate_paths.go:209, 247, 298); a path that still
+# holds a reference (to a resource) is not a local path yet and is not checked here.
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path} : Tmpl
-  check     under(local_abs(.), sync.root)                          when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E path is not contained in sync root path
-  check     stat(local_abs(.)) == "notebook"                        when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E notebook not found or not a notebook
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path is not contained in sync root path
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {.@resolved} not found
+  check     stat(local_abs(.@resolved)) in ["absent", "notebook"]   when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E not a notebook
   xform     remote_of(strip_ext(rel(sync.root, local_abs(.))))            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path} : Tmpl
-  check     under(local_abs(.), sync.root)                          when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E path is not contained in sync root path
-  check     stat(local_abs(.)) == "file"                            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E file not found or a notebook
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path is not contained in sync root path
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {.@resolved} not found
+  check     stat(local_abs(.@resolved)) in ["absent", "file"]       when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E a notebook where a file is expected
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path} : Tmpl
-  check     under(local_abs(.), sync.root)                          when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E path is not contained in sync root path
-  check     stat(local_abs(.)) == "dir"                             when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E not a directory
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path is not contained in sync root path
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E directory {.@resolved} not found
+  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E not a directory
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include : Tmpl
-  check     under(local_abs(.), sync.root)                          when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E path is not contained in sync root path
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path is not contained in sync root path
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 # kind local (Go LocalRelative): dashboards, genie spaces and alerts file_path are not uploaded, only made relative
 {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path : Tmpl
-  check     under(local_abs(.), sync.root)                          when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E path is not contained in sync root path
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path is not contained in sync root path
   xform     rel(sync.root, local_abs(.))                            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 # local outside (no "./"): wheels and jars
 jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
@@ -619,7 +626,8 @@ jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
   xform     dot_rel(rel(sync.root, local_abs(.)))                   when is_local_dependency(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 # kind localdir (artifacts.*.path, §8 artifacts): ! is a directory → E; → absolute local path
 artifacts.*.path : Str
-  check     stat(local_abs(.)) == "dir"                             when is_local(.)                                          E directory not found or not a directory
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved)                                 E directory {.@resolved} not found
+  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved)                                 E not a directory
   xform     local_abs(.)                                            when is_local(.)                                          deferred: keep
 
 ### resources.jobs
@@ -865,8 +873,9 @@ job_runs.*.lifecycle.triggers[*]
   check     !is_kind(.on_value_change@userconfig, "string") || refs(.on_value_change@userconfig).filter(r, starts_with(r, "resources.") && len(split(r, ".")) >= 3).all(r, !(schema(r).type in ["map", "list", "object"]))    E  on_value_change watches a map, list or object
 
 ### schema-wide
-** : required field (schema)                 check !schema(.).required || is_set(.) || is_pure_ref(.@userconfig)     W
-** : enum field (schema)                     check !is_set(.) || !is_set(schema(.).enum) || . in schema(.).enum      W      deferred: skip
+# Go validate/required.go:74-80 and validate/enum.go:75. Go reports a missing required field at its parent.
+** : required field (schema)                 check !schema(.).required || is_set(.) || is_pure_ref(.@userconfig)     W  required field "{key}" is not set
+** : enum field (schema)                     check !is_filled(.) || !is_kind(., "string") || has_ref(.) || !is_set(schema(.).enum) || . in schema(.).enum      W  invalid value "{.}" for enum field. Valid values are [{join(schema(.).enum, " ")}]
 
 ### artifacts
 artifacts : map
