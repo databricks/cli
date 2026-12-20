@@ -9,9 +9,8 @@ import (
 	"github.com/databricks/cli/cmd/bundle/deployment"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/yamlutil"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 )
@@ -114,13 +113,7 @@ per target environment.`,
 			return err
 		}
 
-		result := map[string]dyn.Value{
-			"resources": dyn.V(map[string]dyn.Value{
-				"apps": dyn.V(map[string]dyn.Value{
-					appKey: v,
-				}),
-			}),
-		}
+		result := resourceConfig("apps", appKey, v)
 
 		err = downloader.FlushToDisk(ctx, force)
 		if err != nil {
@@ -139,8 +132,8 @@ per target environment.`,
 
 		filename := filepath.Join(configDir, appKey+".app.yml")
 
-		saver := yamlsaver.NewSaver()
-		err = saver.SaveAsYAML(result, filename, force)
+		saver := yamlutil.Saver{}
+		err = saver.Save(result, filename, force)
 		if err != nil {
 			return err
 		}

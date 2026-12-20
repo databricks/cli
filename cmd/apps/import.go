@@ -25,13 +25,10 @@ import (
 	"github.com/databricks/cli/libs/apps/prompt"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/convert"
-	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/textutil"
+	"github.com/databricks/cli/libs/yamlutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -440,7 +437,7 @@ func generateAppBundle(ctx context.Context, w *databricks.WorkspaceClient, app *
 	}
 
 	// Check for app.yml or app.yaml and inline its contents
-	appConfigFile, err := inlineAppConfigFile(&v)
+	appConfigFile, err := inlineAppConfigFile(v)
 	if err != nil {
 		return "", fmt.Errorf("failed to inline app config: %w", err)
 	}
@@ -456,22 +453,21 @@ func generateAppBundle(ctx context.Context, w *databricks.WorkspaceClient, app *
 		}
 	}
 
-	// Create the bundle configuration with explicit line numbers to control ordering
 	// Use the app name for the bundle name
 	bundleName := textutil.NormalizeString(app.Name)
-	bundleConfig := map[string]dyn.Value{
-		"bundle": dyn.NewValue(map[string]dyn.Value{
-			"name": dyn.NewValue(bundleName, []diag.Location{{Line: 1}}),
-		}, []diag.Location{{Line: 1}}),
-		"workspace": dyn.NewValue(map[string]dyn.Value{
-			"host": dyn.NewValue(w.Config.Host, []diag.Location{{Line: 2}}),
-		}, []diag.Location{{Line: 10}}),
-		"resources": dyn.NewValue(map[string]dyn.Value{
-			"apps": dyn.V(map[string]dyn.Value{
-				appKey: v,
-			}),
-		}, []diag.Location{{Line: 20}}),
-	}
+	bundleSection := yamlutil.Mapping()
+	yamlutil.Set(bundleSection, "name", yamlutil.String(bundleName))
+	workspaceSection := yamlutil.Mapping()
+	yamlutil.Set(workspaceSection, "host", yamlutil.String(w.Config.Host))
+	appsSection := yamlutil.Mapping()
+	yamlutil.Set(appsSection, appKey, v)
+	resourcesSection := yamlutil.Mapping()
+	yamlutil.Set(resourcesSection, "apps", appsSection)
+
+	bundleConfig := yamlutil.Mapping()
+	yamlutil.Set(bundleConfig, "bundle", bundleSection)
+	yamlutil.Set(bundleConfig, "workspace", workspaceSection)
+	yamlutil.Set(bundleConfig, "resources", resourcesSection)
 
 	// Download the app source files
 	err = downloader.FlushToDisk(ctx, false)
@@ -481,8 +477,7 @@ func generateAppBundle(ctx context.Context, w *databricks.WorkspaceClient, app *
 
 	// Save databricks.yml
 	databricksYml := filepath.Join(".", "databricks.yml")
-	saver := yamlsaver.NewSaver()
-	err = saver.SaveAsYAML(bundleConfig, databricksYml, false)
+	err = yamlutil.Saver{}.Save(bundleConfig, databricksYml, false)
 	if err != nil {
 		return "", fmt.Errorf("failed to save databricks.yml: %w", err)
 	}
@@ -545,7 +540,7 @@ func addBlankLinesBetweenTopLevelKeys(filename string) error {
 }
 
 // inlineAppConfigFile reads app.yml or app.yaml, inlines it into the app value, and returns the filename
-func inlineAppConfigFile(appValue *dyn.Value) (string, error) {
+func inlineAppConfigFile(appValue *yaml.Node) (string, error) {
 	// Check for app.yml first, then app.yaml
 	var appConfigFile string
 	var appConfigData []byte
@@ -574,62 +569,48 @@ func inlineAppConfigFile(appValue *dyn.Value) (string, error) {
 		return "", fmt.Errorf("failed to parse %s: %w", appConfigFile, err)
 	}
 
-	// Get the current app value as a map
-	appMap, ok := appValue.AsMap()
-	if !ok {
+	if appValue.Kind != yaml.MappingNode {
 		return "", errors.New("app value is not a map")
 	}
 
-	// Build the new app map with the config section
-	newPairs := make([]dyn.Pair, 0, len(appMap.Pairs())+2)
-
-	// Copy existing pairs
-	newPairs = append(newPairs, appMap.Pairs()...)
+	// The entries from the app config file go before the fields of the app.
+	var inlined []*yaml.Node
 
 	// Create config section
-	configMap := make(map[string]dyn.Value)
-
-	// Add command if present
-	if cmd, ok := appConfig["command"]; ok {
-		cmdValue, err := convert.FromTyped(cmd, dyn.NilValue)
-		if err != nil {
-			return "", fmt.Errorf("failed to convert command: %w", err)
+	configMap := yamlutil.Mapping()
+	for _, key := range []string{"command", "env"} {
+		value, ok := appConfig[key]
+		if !ok {
+			continue
 		}
-		configMap["command"] = cmdValue
-	}
-
-	// Add env if present
-	if env, ok := appConfig["env"]; ok {
-		envValue, err := convert.FromTyped(env, dyn.NilValue)
+		node, err := yamlutil.FromTyped(value)
 		if err != nil {
-			return "", fmt.Errorf("failed to convert env: %w", err)
+			return "", fmt.Errorf("failed to convert %s: %w", key, err)
 		}
-		configMap["env"] = envValue
+		if node == nil {
+			node = yamlutil.Null()
+		}
+		yamlutil.Set(configMap, key, node)
 	}
 
 	// Add the config section if we have any items
-	if len(configMap) > 0 {
-		newPairs = append(newPairs, dyn.Pair{
-			Key:   dyn.V("config"),
-			Value: dyn.V(configMap),
-		})
+	if len(configMap.Content) > 0 {
+		inlined = append(inlined, yamlutil.String("config"), configMap)
 	}
 
 	// Add resources at top level if present
 	if resources, ok := appConfig["resources"]; ok {
-		resourcesValue, err := convert.FromTyped(resources, dyn.NilValue)
+		node, err := yamlutil.FromTyped(resources)
 		if err != nil {
 			return "", fmt.Errorf("failed to convert resources: %w", err)
 		}
-		newPairs = append(newPairs, dyn.Pair{
-			Key:   dyn.V("resources"),
-			Value: resourcesValue,
-		})
+		if node == nil {
+			node = yamlutil.Null()
+		}
+		inlined = append(inlined, yamlutil.String("resources"), node)
 	}
 
-	// Create the new app value with the config section
-	newMapping := dyn.NewMappingFromPairs(newPairs)
-	*appValue = dyn.NewValue(newMapping, appValue.Locations())
+	appValue.Content = append(inlined, appValue.Content...)
 
 	return appConfigFile, nil
 }

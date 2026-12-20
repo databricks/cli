@@ -22,5 +22,7 @@ func TestConvertJobToValueOmitsDeployment(t *testing.T) {
 
 	value, err := generate.ConvertJobToValue(job)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"name": "generated-job"}, value.AsAny())
+	var got map[string]any
+	require.NoError(t, value.Decode(&got))
+	assert.Equal(t, map[string]any{"name": "generated-job"}, got)
 }

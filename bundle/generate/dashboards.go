@@ -1,19 +1,18 @@
 package generate
 
 import (
-	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/yamlutil"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
+	"go.yaml.in/yaml/v4"
 )
 
-func ConvertDashboardToValue(dashboard *dashboards.Dashboard, filePath string) (dyn.Value, error) {
+func ConvertDashboardToValue(dashboard *dashboards.Dashboard, filePath string) (*yaml.Node, error) {
 	// The majority of fields of the dashboard struct are read-only.
 	// We copy the relevant fields manually.
-	dv := map[string]dyn.Value{
-		"display_name": dyn.NewValue(dashboard.DisplayName, []diag.Location{{Line: 1}}),
-		"warehouse_id": dyn.NewValue(dashboard.WarehouseId, []diag.Location{{Line: 2}}),
-		"file_path":    dyn.NewValue(filePath, []diag.Location{{Line: 3}}),
-	}
+	dv := yamlutil.Mapping()
+	yamlutil.Set(dv, "display_name", yamlutil.String(dashboard.DisplayName))
+	yamlutil.Set(dv, "warehouse_id", yamlutil.String(dashboard.WarehouseId))
+	yamlutil.Set(dv, "file_path", yamlutil.String(filePath))
 
-	return dyn.V(dv), nil
+	return dv, nil
 }

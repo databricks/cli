@@ -22,5 +22,7 @@ func TestConvertPipelineToValueOmitsDeployment(t *testing.T) {
 
 	value, err := generate.ConvertPipelineToValue(pipeline, "", "")
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"name": "generated-pipeline"}, value.AsAny())
+	var got map[string]any
+	require.NoError(t, value.Decode(&got))
+	assert.Equal(t, map[string]any{"name": "generated-pipeline"}, got)
 }
