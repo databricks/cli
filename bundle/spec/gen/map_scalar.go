@@ -60,11 +60,7 @@ func (c *compiler) scalarMapOf(p *ppath) (scalarMap, error) {
 
 // plainScalar is a scalar a map of scalars holds: a string, bool, int or float, not an object or a list.
 func plainScalar(f *Field) bool {
-	switch f.Kind {
-	case KString, KBool, KInt, KFloat:
-		return true
-	}
-	return false
+	return f.Kind == KString || f.Kind == KBool || f.Kind == KInt || f.Kind == KFloat
 }
 
 // fillScalarMap is a fill of a map of scalars with a literal map: each key that is absent is added

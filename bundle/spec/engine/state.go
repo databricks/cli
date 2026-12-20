@@ -65,7 +65,7 @@ func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, pa
 	for _, p := range parts {
 		node = structpath.NewDotString(node, p)
 	}
-	d := Diagnostic{Diagnostic: diag.Diagnostic{Severity: sev, Summary: summary, Paths: []*structpath.PathNode{node}}, Rule: rule}
+	d := Diagnostic{Severity: sev, Summary: summary, Paths: []*structpath.PathNode{node}, Rule: rule}
 	if pos.Line > 0 {
 		file, line, col := s.meta.Loc(pos)
 		d.Locations = []diag.Location{{File: file, Line: line, Column: col}}
