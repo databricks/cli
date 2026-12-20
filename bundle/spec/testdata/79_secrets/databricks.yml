@@ -42,6 +42,13 @@ targets:
           scope: sc
           key: k
           value: ${variables.with_default.value}
+  number:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+          value: 5
   ok:
     resources:
       secrets:

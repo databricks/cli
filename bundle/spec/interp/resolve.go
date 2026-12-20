@@ -63,6 +63,16 @@ func (in *Interp) refTarget(name string) (*Value, refKind) {
 	for n > 0 && !in.final(p[:n]).IsSet() {
 		n--
 	}
+	if n == 0 {
+		// no step of the path has a value: the first one is a key the root does not have
+		if z := schemaZero(p); z != nil {
+			return z, refValue
+		}
+		if !in.typed {
+			return Abs, refValue
+		}
+		return Abs, refMissing
+	}
 	if n < len(p) {
 		have := in.final(p[:n])
 		next := p[n]

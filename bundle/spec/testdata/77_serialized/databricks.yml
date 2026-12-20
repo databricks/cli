@@ -27,6 +27,20 @@ targets:
           title: g
           warehouse_id: w
           serialized_space: [1]
+  genie_file_missing:
+    resources:
+      genie_spaces:
+        g:
+          title: g
+          warehouse_id: w
+          file_path: ./none.json
+  dashboard_file_missing:
+    resources:
+      dashboards:
+        d:
+          display_name: d
+          warehouse_id: w
+          file_path: ./none.lvdash.json
   dashboard_map:
     resources:
       dashboards:

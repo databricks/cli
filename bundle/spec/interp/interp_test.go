@@ -531,3 +531,35 @@ func TestWindowsPathsAreAbsolute(t *testing.T) {
 		assert.Equal(t, want, got, src)
 	}
 }
+
+// The last step of Initialize writes the artifact paths with the separators of the OS, and the rule
+// of the wheel build command reads the OS; both follow the OS switch of the interpreter.
+func TestArtifactPathsAreNativeInTheOutput(t *testing.T) {
+	assert.Equal(t, "C:\\Users\\me\\dist\\*.whl", osNative("C:/Users/me/dist/*.whl", true))
+	assert.Equal(t, "/tmp/x/dist/*.whl", osNative("/tmp/x/dist/*.whl", false))
+
+	buf, err := os.ReadFile(filepath.Join("..", "initialize.dspec"))
+	require.NoError(t, err)
+	it := emptyInterp(t, string(buf))
+	it.windows = true
+	got, _ := eval(t, it, `os()`).Text()
+	assert.Equal(t, "windows", got)
+	got, _ = eval(t, it, `python_exe`).Text()
+	assert.Equal(t, "python", got)
+
+	file := NewMap()
+	file.Set("source", Str("C:/b/dist/a.whl"))
+	art := NewMap()
+	art.Set("path", Str("C:/b"))
+	art.Set("files", &Value{K: list, Elems: []*Value{file}})
+	arts := NewMap()
+	arts.Set("a", art)
+	out := NewMap()
+	out.Set("artifacts", arts)
+	it.nativePaths(out)
+	assert.Equal(t, "C:\\b", out.Get("artifacts").Get("a").Get("path").V)
+	assert.Equal(t, "C:\\b\\dist\\a.whl", out.Get("artifacts").Get("a").Get("files").Elems[0].Get("source").V)
+
+	// the paths the machine returns are slash paths, whatever separators it used
+	assert.Equal(t, []string{"C:/b/a.whl", "C:/b/c.whl"}, []string{rt.SlashSep(`C:\b\a.whl`, '\\'), rt.SlashSep("C:/b/c.whl", '\\')})
+}

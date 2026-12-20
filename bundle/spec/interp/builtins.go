@@ -8,6 +8,7 @@ import (
 	pathpkg "path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -308,9 +309,16 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 				return Fail(err.Error())
 			}
 			slices.Sort(m)
-			return StrList(m)
+			// filepath.Glob gives a match with the separators of the OS and a pattern without a
+			// wildcard as it was written: both are slash paths here, as every path of an expression
+			return slashList(m)
 		}
 		return Abs
+	case "os":
+		if in.windows {
+			return Str("windows")
+		}
+		return Str(runtime.GOOS)
 	case "escape_glob":
 		return Str(escapeGlob(strOf(arg(0))))
 	case "glob_in":
@@ -318,7 +326,7 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	case "match_entry":
 		dir, e := strOf(arg(0)), strOf(arg(1))
 		if statOf(filepath.Join(dir, e)).V == "file" {
-			return StrList([]string{pathpkg.Clean(filepath.Join(dir, e))})
+			return StrList([]string{rt.SlashPath(pathpkg.Clean(filepath.Join(dir, e)))})
 		}
 		return globIn(dir, e)
 	case "contains":

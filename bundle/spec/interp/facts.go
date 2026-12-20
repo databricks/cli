@@ -298,7 +298,7 @@ func (in *Interp) moreBuiltins(name string, arg func(int) *Value) (*Value, bool)
 			paths = append(paths, strOf(e))
 		}
 		// The helper logs with its context and nothing else; an evaluation has none to give it.
-		return StrList(patchwheel.FilterLatestWheels(context.TODO(), paths)), true
+		return slashList(patchwheel.FilterLatestWheels(context.TODO(), paths)), true
 	}
 	return nil, false
 }
