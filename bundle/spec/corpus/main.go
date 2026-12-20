@@ -1,0 +1,751 @@
+// Command corpus runs the old bundle pipeline and the new engine over every bundle of the acceptance
+// corpus, and reports where they differ. It is the oracle of the spec: a difference is either a bug
+// in the engine or a documented, deliberate change (a Δn in the spec).
+//
+//	go run ./bundle/spec/corpus -stage init -out /tmp/spec-corpus
+//
+// Each (bundle, target) pair is copied to a temp folder, with every host replaced by a local server
+// that serves only the current user, so nothing reaches a workspace. The old pipeline runs in
+// process up to the stage: load (files merged, DefaultMutators), target (target selected), or init
+// (Initialize, with the current user set). The new engine runs to the same cut point. The configs
+// are compared as JSON and the diagnostics by severity and path. Differences are grouped into
+// classes (the path pattern and the kind of difference), so the work can be ordered.
+//
+// The tool writes report.json and report.txt to the -out folder. It is test tooling: it uses
+// reflection to name the map keys in a difference, which the engine itself never does.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/phases"
+	"github.com/databricks/cli/bundle/spec/engine"
+	"github.com/databricks/cli/libs/dbr"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/databricks-sdk-go/service/iam"
+	"go.yaml.in/yaml/v4"
+)
+
+// rootNames are the bundle root file names, as the loader looks for them.
+var rootNames = map[string]bool{"databricks.yml": true, "databricks.yaml": true, "bundle.yml": true, "bundle.yaml": true}
+
+var testUser = &config.User{User: &iam.User{UserName: "steve@example.com", DisplayName: "Steve"}}
+
+// pair is one bundle under one target.
+type pair struct {
+	dir    string // the bundle in the acceptance corpus
+	rel    string // dir relative to the root of the corpus, for the report
+	target string // "" for a bundle without targets
+}
+
+// result is the comparison of one pair at one stage.
+type result struct {
+	Name   string `json:"name"`
+	Status string `json:"status"` // clean, differ, skipped, panic
+	Skip   string `json:"skip,omitempty"`
+	Diffs  []diff `json:"-"`
+}
+
+// diff is one difference of the configs (JSON) or of the diagnostics.
+type diff struct {
+	Class   string // kind and path pattern
+	Old     string
+	New     string
+	Message string
+}
+
+// class groups the differences that have the same kind and path pattern.
+type class struct {
+	Key      string   `json:"key"`
+	Kind     string   `json:"kind"`
+	Pattern  string   `json:"pattern"`
+	Count    int      `json:"count"`
+	Pairs    int      `json:"pairs"`
+	Examples []string `json:"examples"`
+}
+
+func main() {
+	root := flag.String("root", ".", "the repository root")
+	stage := flag.String("stage", "init", "the cut point: load, target or init")
+	out := flag.String("out", "/tmp/spec-corpus", "the folder for report.json and report.txt")
+	jobs := flag.Int("j", runtime.NumCPU(), "pairs run in parallel")
+	filter := flag.String("filter", "", "only bundles whose path matches this regexp")
+	flag.Parse()
+	if err := run(*root, *stage, *out, *jobs, *filter); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(root, stage, out string, jobs int, filter string) error {
+	st, err := parseStage(stage)
+	if err != nil {
+		return err
+	}
+	pairs, err := discover(filepath.Join(root, "acceptance", "bundle"), filter)
+	if err != nil {
+		return err
+	}
+	host, closeSrv := fakeWorkspace()
+	defer closeSrv()
+	// The old pipeline reads the workspace and the environment from these.
+	for k, v := range map[string]string{"DATABRICKS_HOST": host, "DATABRICKS_TOKEN": "dapi-offline-test", "DATABRICKS_CONFIG_FILE": filepath.Join(out, "no-such-cfg")} {
+		if err := os.Setenv(k, v); err != nil {
+			return err
+		}
+	}
+
+	results := make([]result, len(pairs))
+	ch := make(chan int)
+	var wg sync.WaitGroup
+	for range jobs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range ch {
+				results[i] = comparePair(pairs[i], st, host)
+			}
+		}()
+	}
+	for i := range pairs {
+		ch <- i
+	}
+	close(ch)
+	wg.Wait()
+
+	rep := summarize(stage, pairs, results)
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	buf, err := json.MarshalIndent(rep, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(out, "report.json"), buf, 0o644); err != nil {
+		return err
+	}
+	text := renderText(rep)
+	if err := os.WriteFile(filepath.Join(out, "report.txt"), []byte(text), 0o644); err != nil {
+		return err
+	}
+	fmt.Print(text[:min(len(text), 1200)])
+	fmt.Printf("\nreport: %s\n", filepath.Join(out, "report.txt"))
+	return nil
+}
+
+func parseStage(s string) (engine.Stage, error) {
+	switch s {
+	case "load":
+		return engine.StageLoad, nil
+	case "target":
+		return engine.StageTarget, nil
+	case "init":
+		return engine.StageInit, nil
+	}
+	return 0, fmt.Errorf("unknown stage %q: want load, target or init", s)
+}
+
+// discover lists the bundles under dir, one pair per target (or one pair with no target).
+func discover(dir, filter string) ([]pair, error) {
+	re, err := regexp.Compile(filter)
+	if err != nil {
+		return nil, err
+	}
+	var pairs []pair
+	err = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !rootNames[d.Name()] {
+			return err
+		}
+		bdir := filepath.Dir(p)
+		rel, _ := filepath.Rel(dir, bdir)
+		if !re.MatchString(rel) {
+			return nil
+		}
+		targets, err := targetNames(p)
+		if err != nil {
+			return err
+		}
+		if len(targets) == 0 {
+			targets = []string{""}
+		}
+		for _, t := range targets {
+			pairs = append(pairs, pair{dir: bdir, rel: rel, target: t})
+		}
+		return nil
+	})
+	sort.Slice(pairs, func(i, j int) bool {
+		if pairs[i].rel != pairs[j].rel {
+			return pairs[i].rel < pairs[j].rel
+		}
+		return pairs[i].target < pairs[j].target
+	})
+	return pairs, err
+}
+
+// targetNames are the keys of the root file's targets section, sorted.
+func targetNames(path string) ([]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Targets map[string]yaml.Node `yaml:"targets"`
+	}
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		// a file the loader rejects is one pair without a target, and the comparison reports it
+		return nil, nil
+	}
+	var names []string
+	for k := range doc.Targets {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// fakeWorkspace serves the current user and nothing else: any other call is a 404, which the
+// comparison reports as a call that needs a workspace.
+func fakeWorkspace() (string, func()) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"userName":"steve@example.com","displayName":"Steve","id":"1"}`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	return srv.URL, srv.Close
+}
+
+var hostLine = regexp.MustCompile(`(?m)^(\s*host:\s*).*$`)
+
+// materialize copies a bundle to a temp folder and points its hosts at the fake workspace.
+func materialize(src, host string) (string, error) {
+	dst, err := os.MkdirTemp("", "spec-corpus-")
+	if err != nil {
+		return "", err
+	}
+	err = filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if ext := filepath.Ext(p); ext == ".yml" || ext == ".yaml" {
+			data = hostLine.ReplaceAll(data, []byte("${1}"+host))
+		}
+		return os.WriteFile(target, data, 0o644)
+	})
+	return dst, err
+}
+
+// usesScripts reports whether a YAML file of the bundle has a scripts section.
+func usesScripts(dir string) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if ext := filepath.Ext(p); ext != ".yml" && ext != ".yaml" {
+			return nil
+		}
+		if data, err := os.ReadFile(p); err == nil && scriptsRe.Match(data) {
+			found = true
+		}
+		return nil
+	})
+	return found
+}
+
+// scriptsRe finds a scripts section, whose commands the old pipeline would run: the corpus skips
+// those bundles (an effect the comparison does not model).
+var scriptsRe = regexp.MustCompile(`(?m)^\s*scripts:`)
+
+func comparePair(p pair, st engine.Stage, host string) (res result) {
+	res.Name = p.rel + "/" + p.target
+	if p.target == "" {
+		res.Name = p.rel
+	}
+	if usesScripts(p.dir) {
+		res.Status, res.Skip = "skipped", "scripts section runs commands"
+		return res
+	}
+	dir, err := materialize(p.dir, host)
+	if err != nil {
+		res.Status, res.Skip = "skipped", "copy failed: "+err.Error()
+		return res
+	}
+	defer os.RemoveAll(dir)
+	defer func() {
+		if rec := recover(); rec != nil {
+			res.Status, res.Skip = "panic", fmt.Sprint(rec)
+		}
+	}()
+
+	oldCfg, oldDiags, oldErr := runOld(dir, p.target, st)
+	if oldErr == nil && st == engine.StageInit {
+		if skip := needsWorkspace(oldDiags); skip != "" {
+			res.Status, res.Skip = "skipped", skip
+			return res
+		}
+	}
+	newCfg, _, newDiags := engine.LoadAt(dir, p.target, st, nil, nil, testUser)
+
+	res.Diffs = append(configDiffs(oldCfg, newCfg), diagDiffs(oldDiags, newDiags)...)
+	res.Status = "clean"
+	if len(res.Diffs) > 0 {
+		res.Status = "differ"
+	}
+	return res
+}
+
+// runOld runs the old pipeline to stage and returns its config as JSON-ready data and its
+// diagnostics. The config is nil when the pipeline stops with an error before the stage.
+func runOld(dir, target string, st engine.Stage) (any, diag.Diagnostics, error) {
+	ctx := dbr.DetectRuntime(logdiag.InitContext(context.Background()))
+	logdiag.SetCollect(ctx, true)
+	b, err := bundle.Load(ctx, dir)
+	if err != nil {
+		return nil, logdiag.FlushCollected(ctx), err
+	}
+	switch st {
+	case engine.StageLoad:
+		mutator.DefaultMutators(ctx, b)
+	case engine.StageTarget:
+		phases.LoadNamedTarget(ctx, b, target)
+	case engine.StageInit:
+		phases.LoadNamedTarget(ctx, b, target)
+		if !logdiag.HasError(ctx) {
+			b.Config.Workspace.CurrentUser = testUser
+			phases.Initialize(ctx, b)
+		}
+	}
+	diags := logdiag.FlushCollected(ctx)
+	if logdiag.HasError(ctx) && len(diags) == 0 {
+		return nil, diags, fmt.Errorf("pipeline stopped")
+	}
+	return &b.Config, diags, nil
+}
+
+// needsWorkspace reports the first diagnostic that comes from a call the fake workspace does not
+// serve, so the pair is skipped and counted, not compared.
+func needsWorkspace(ds diag.Diagnostics) string {
+	for _, d := range ds {
+		if strings.Contains(d.Summary, "/api/") || strings.Contains(d.Detail, "/api/") {
+			return "needs a workspace API"
+		}
+	}
+	return ""
+}
+
+// configDiffs compares the configs as JSON, typed, with the same encoder for both sides.
+func configDiffs(old any, nw *config.Root) []diff {
+	oj, err := toAny(old)
+	if err != nil {
+		return []diff{{Class: "config: old encode", Message: err.Error()}}
+	}
+	nj, err := toAny(nw)
+	if err != nil {
+		return []diff{{Class: "config: new encode", Message: err.Error()}}
+	}
+	var out []diff
+	walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), "", oj, nj, &out)
+	return out
+}
+
+func toAny(v any) (any, error) {
+	buf, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	var out any
+	err = json.Unmarshal(buf, &out)
+	return out, err
+}
+
+// walkJSON reports where two JSON values differ. The path pattern names every map key "*" and
+// every array element "[]", using the config types to tell a map key from a struct field.
+func walkJSON(root, t reflect.Type, path string, a, b any, out *[]diff) {
+	if reflect.DeepEqual(a, b) {
+		return
+	}
+	pat := pattern(root, path)
+	switch av := a.(type) {
+	case map[string]any:
+		bv, ok := b.(map[string]any)
+		if !ok {
+			*out = append(*out, diff{Class: "type: map vs " + jsonKind(b) + " at " + pat, Old: short(a), New: short(b)})
+			return
+		}
+		keys := map[string]bool{}
+		for k := range av {
+			keys[k] = true
+		}
+		for k := range bv {
+			keys[k] = true
+		}
+		for _, k := range sortedKeys(keys) {
+			sub := join(path, k)
+			x, inOld := av[k]
+			y, inNew := bv[k]
+			switch {
+			case inOld && !inNew:
+				*out = append(*out, diff{Class: "missing in new at " + pattern(root, sub), Old: short(x)})
+			case !inOld && inNew:
+				*out = append(*out, diff{Class: "extra in new at " + pattern(root, sub), New: short(y)})
+			default:
+				walkJSON(root, childType(t, k), sub, x, y, out)
+			}
+		}
+	case []any:
+		bv, ok := b.([]any)
+		if !ok {
+			*out = append(*out, diff{Class: "type: list vs " + jsonKind(b) + " at " + pat, Old: short(a), New: short(b)})
+			return
+		}
+		if len(av) != len(bv) {
+			*out = append(*out, diff{Class: "length of list at " + pat, Old: fmt.Sprint(len(av)), New: fmt.Sprint(len(bv))})
+		}
+		for i := range min(len(av), len(bv)) {
+			walkJSON(root, elemType(t), fmt.Sprintf("%s[%d]", path, i), av[i], bv[i], out)
+		}
+	default:
+		if jsonKind(a) != jsonKind(b) {
+			*out = append(*out, diff{Class: "type: " + jsonKind(a) + " vs " + jsonKind(b) + " at " + pat, Old: short(a), New: short(b)})
+			return
+		}
+		*out = append(*out, diff{Class: "value at " + pat, Old: short(a), New: short(b)})
+	}
+}
+
+// pattern is a JSON path with its map keys and list indices replaced by "*" and "[]".
+func pattern(t reflect.Type, path string) string {
+	if path == "" {
+		return "(root)"
+	}
+	var parts []string
+	cur := t
+	for _, seg := range splitPath(path) {
+		if seg.index {
+			parts = append(parts, "[]")
+			cur = elemType(cur)
+			continue
+		}
+		if cur != nil && deref(cur).Kind() == reflect.Map {
+			parts = append(parts, "*")
+		} else {
+			parts = append(parts, seg.key)
+		}
+		cur = childType(cur, seg.key)
+	}
+	return strings.Join(parts, ".")
+}
+
+type pathSeg struct {
+	key   string
+	index bool
+}
+
+// splitPath splits a path made by join: keys are dot-separated, indices are [n].
+func splitPath(path string) []pathSeg {
+	var out []pathSeg
+	for _, dotted := range strings.Split(path, ".") {
+		key, idx, _ := strings.Cut(dotted, "[")
+		if key != "" {
+			out = append(out, pathSeg{key: key})
+		}
+		for idx != "" {
+			_, rest, _ := strings.Cut(idx, "]")
+			out = append(out, pathSeg{index: true})
+			idx, _, _ = strings.Cut(rest, "[")
+		}
+	}
+	return out
+}
+
+// childType is the type of field or key k of t, or nil when t is not known (an any value).
+func childType(t reflect.Type, k string) reflect.Type {
+	if t == nil {
+		return nil
+	}
+	t = deref(t)
+	switch t.Kind() {
+	case reflect.Map:
+		return t.Elem()
+	case reflect.Struct:
+		if f, ok := jsonField(t, k); ok {
+			return f.Type
+		}
+	}
+	return nil
+}
+
+// elemType is the element type of a list or map, or nil.
+func elemType(t reflect.Type) reflect.Type {
+	if t == nil {
+		return nil
+	}
+	t = deref(t)
+	if t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
+		return t.Elem()
+	}
+	return nil
+}
+
+// jsonField finds the field of struct t with JSON name k, promoted from embedded structs.
+func jsonField(t reflect.Type, k string) (reflect.StructField, bool) {
+	for i := range t.NumField() {
+		f := t.Field(i)
+		if f.Anonymous && deref(f.Type).Kind() == reflect.Struct {
+			if g, ok := jsonField(deref(f.Type), k); ok {
+				return g, true
+			}
+			continue
+		}
+		if !f.IsExported() {
+			continue
+		}
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "" {
+			name = f.Name
+		}
+		if name == k {
+			return f, true
+		}
+	}
+	return reflect.StructField{}, false
+}
+
+func deref(t reflect.Type) reflect.Type {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t
+}
+
+func join(path, k string) string {
+	if path == "" {
+		return k
+	}
+	return path + "." + k
+}
+
+func jsonKind(v any) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case map[string]any:
+		return "object"
+	case []any:
+		return "list"
+	case string:
+		return "string"
+	case bool:
+		return "bool"
+	}
+	return "number"
+}
+
+func short(v any) string {
+	buf, _ := json.Marshal(v)
+	s := string(buf)
+	if len(s) > 120 {
+		s = s[:117] + "..."
+	}
+	return s
+}
+
+func sortedKeys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+var (
+	idxRe = regexp.MustCompile(`\[\d+\]`)
+	// names under resources, targets and variables are user keys
+	keyRe = []struct {
+		re  *regexp.Regexp
+		rep string
+	}{
+		{regexp.MustCompile(`^resources\.([^.]+)\.[^.]+`), "resources.$1.*"},
+		{regexp.MustCompile(`^targets\.[^.]+`), "targets.*"},
+		{regexp.MustCompile(`^variables\.[^.]+`), "variables.*"},
+	}
+)
+
+// diagDiffs compares the diagnostics: severity and path, as a multiset.
+func diagDiffs(old, nw diag.Diagnostics) []diff {
+	count := func(ds diag.Diagnostics) map[string]int {
+		m := map[string]int{}
+		for _, d := range ds {
+			m[diagKey(d)]++
+		}
+		return m
+	}
+	oc, nc := count(old), count(nw)
+	var out []diff
+	for _, k := range sortedMapKeys(oc) {
+		if n := oc[k] - nc[k]; n > 0 {
+			out = append(out, diff{Class: "diagnostic missing in new: " + k, Message: fmt.Sprintf("%d %s", n, summaryOf(old, k))})
+		}
+	}
+	for _, k := range sortedMapKeys(nc) {
+		if n := nc[k] - oc[k]; n > 0 {
+			out = append(out, diff{Class: "diagnostic extra in new: " + k, Message: fmt.Sprintf("%d %s", n, summaryOf(nw, k))})
+		}
+	}
+	return out
+}
+
+// summaryOf is the summary of the first diagnostic with key k, for the report's examples.
+func summaryOf(ds diag.Diagnostics, k string) string {
+	for _, d := range ds {
+		if diagKey(d) == k {
+			return d.Summary
+		}
+	}
+	return ""
+}
+
+// diagKey is a diagnostic's severity and the pattern of its paths.
+func diagKey(d diag.Diagnostic) string {
+	var paths []string
+	for _, p := range d.Paths {
+		s := idxRe.ReplaceAllString(p.String(), "[]")
+		for _, r := range keyRe {
+			s = r.re.ReplaceAllString(s, r.rep)
+		}
+		paths = append(paths, s)
+	}
+	if len(paths) == 0 {
+		paths = []string{"(no path)"}
+	}
+	return fmt.Sprintf("%d %s", d.Severity, strings.Join(paths, ","))
+}
+
+func sortedMapKeys(m map[string]int) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// report is the whole comparison at one stage.
+type report struct {
+	Stage   string         `json:"stage"`
+	Pairs   int            `json:"pairs"`
+	Clean   int            `json:"clean"`
+	Differ  int            `json:"differ"`
+	Panics  int            `json:"panics"`
+	Skipped map[string]int `json:"skipped"`
+	Classes []class        `json:"classes"`
+	Results []result       `json:"results"`
+}
+
+// summarize groups the differences of every pair into classes, ordered by the number of pairs.
+func summarize(stage string, pairs []pair, results []result) report {
+	rep := report{Stage: stage, Pairs: len(pairs), Skipped: map[string]int{}}
+	byKey := map[string]*class{}
+	for i, r := range results {
+		rep.Results = append(rep.Results, r)
+		switch r.Status {
+		case "clean":
+			rep.Clean++
+		case "differ":
+			rep.Differ++
+		case "panic":
+			rep.Panics++
+		case "skipped":
+			rep.Skipped[r.Skip]++
+		}
+		seen := map[string]bool{}
+		for _, d := range r.Diffs {
+			c := byKey[d.Class]
+			if c == nil {
+				c = &class{Key: d.Class, Kind: kindOf(d.Class), Pattern: d.Class}
+				byKey[d.Class] = c
+			}
+			c.Count++
+			if !seen[d.Class] {
+				seen[d.Class] = true
+				c.Pairs++
+			}
+			if len(c.Examples) < 3 {
+				c.Examples = append(c.Examples, fmt.Sprintf("%s: old=%s new=%s %s", pairs[i].rel+"/"+pairs[i].target, d.Old, d.New, d.Message))
+			}
+		}
+	}
+	for _, c := range byKey {
+		rep.Classes = append(rep.Classes, *c)
+	}
+	sort.Slice(rep.Classes, func(i, j int) bool {
+		if rep.Classes[i].Pairs != rep.Classes[j].Pairs {
+			return rep.Classes[i].Pairs > rep.Classes[j].Pairs
+		}
+		return rep.Classes[i].Key < rep.Classes[j].Key
+	})
+	return rep
+}
+
+// kindOf is the kind part of a class key: the words before " at " or ": ".
+func kindOf(key string) string {
+	if k, _, ok := strings.Cut(key, " at "); ok {
+		return k
+	}
+	return key
+}
+
+func renderText(rep report) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "stage %s: %d pairs, %d clean, %d differ, %d panics\n", rep.Stage, rep.Pairs, rep.Clean, rep.Differ, rep.Panics)
+	var reasons []string
+	for r, n := range rep.Skipped {
+		reasons = append(reasons, fmt.Sprintf("%d %s", n, r))
+	}
+	sort.Strings(reasons)
+	fmt.Fprintf(&b, "skipped %d: %s\n\n", rep.Pairs-rep.Clean-rep.Differ-rep.Panics, strings.Join(reasons, "; "))
+	fmt.Fprintf(&b, "classes (pairs, count, key):\n")
+	for i, c := range rep.Classes {
+		if i == 60 {
+			break
+		}
+		fmt.Fprintf(&b, "%5d %6d  %s\n", c.Pairs, c.Count, c.Key)
+		for _, e := range c.Examples[:min(1, len(c.Examples))] {
+			fmt.Fprintf(&b, "%14s e.g. %s\n", "", e)
+		}
+	}
+	return b.String()
+}
