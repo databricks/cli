@@ -522,9 +522,9 @@ func profileCredentials(ctx context.Context, w *databricks.WorkspaceClient) (zb.
 		// The token is requested with the client ID and secret whatever auth_type
 		// says, so another auth type is refused, not ignored.
 		if cfg.AuthType != "" && cfg.AuthType != m2mAuthType {
-			if attr, ok := details["auth_type"]; ok && attr.Source.Type == config.SourceEnv {
+			if name := authTypeEnvVar(cfg); name != "" {
 				return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
-					"the environment sets %s = %s, but databricks zerobus ingest authenticates with the client ID and secret (OAuth M2M). Unset %s, or set it to %s", attr.Source.Name, cfg.AuthType, attr.Source.Name, m2mAuthType))
+					"the environment sets %s = %s, but databricks zerobus ingest authenticates with the client ID and secret (OAuth M2M). Unset %s, or set it to %s", name, cfg.AuthType, name, m2mAuthType))
 			}
 			return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
 				"profile %s sets auth_type = %s, but databricks zerobus ingest authenticates with the client ID and secret (OAuth M2M). Remove auth_type from the profile, or set it to %s", cfg.Profile, cfg.AuthType, m2mAuthType))
@@ -542,7 +542,9 @@ func profileCredentials(ctx context.Context, w *databricks.WorkspaceClient) (zb.
 
 	// What the current configuration is, for the message.
 	current := "no profile is selected"
-	switch {
+	switch name := authTypeEnvVar(cfg); {
+	case name != "":
+		current = fmt.Sprintf("the environment sets %s = %s", name, cfg.AuthType)
 	case cfg.Profile != "" && cfg.AuthType != "":
 		current = fmt.Sprintf("profile %s uses %s", cfg.Profile, cfg.AuthType)
 	case cfg.Profile != "" && cfg.ClientID != "":
@@ -571,6 +573,15 @@ func profileCredentials(ctx context.Context, w *databricks.WorkspaceClient) (zb.
 			"Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to %s, "+
 			"and pass it with --profile SERVICE_PRINCIPAL:\n\n%s\nSee %s",
 		current, configFilePath(ctx), example, m2mDocsURL))
+}
+
+// authTypeEnvVar returns the environment variable that set auth_type, or "" when
+// it doesn't come from the environment.
+func authTypeEnvVar(cfg *config.Config) string {
+	if attr, ok := cfg.GetAuthDetails().Configuration["auth_type"]; ok && attr.Source.Type == config.SourceEnv {
+		return attr.Source.Name
+	}
+	return ""
 }
 
 // tokenHTTPClient returns the client for the token request. It takes the profile's

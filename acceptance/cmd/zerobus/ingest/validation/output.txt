@@ -498,6 +498,22 @@ Error: the environment sets DATABRICKS_AUTH_TYPE = pat, but databricks zerobus i
 
 Exit code: 11
 
+=== an auth_type from the environment is named for a profile without credentials
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+Error: databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and the environment sets DATABRICKS_AUTH_TYPE = pat. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:
+
+  [SERVICE_PRINCIPAL]
+  host             = [DATABRICKS_URL]
+  workspace_id     = [WORKSPACE_ID]
+  client_id        = <client-id>
+  client_secret    = <client-secret>
+  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
+
+See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
+
+Exit code: 11
+
 === a host that is not a URL is refused
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile INVALID_HOST
