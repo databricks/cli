@@ -99,10 +99,13 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
   input     is_kind(., "string") && has_ref(.) ? . : schema(.).type == "string" && is_scalar(.) ? text(.) : (schema(.).type in ["bool", "int", "float"] && is_kind(., "string")) ? parse(., schema(.).type) : .
 L3  preinit script (experimental.scripts.preinit) runs before includes. Non-zero exit → E  (formal below)
 # L3, §9: script hooks. The exit status is an effect (§6); a hook that is not configured has no status.
+# scripts.go:35-75: the text is that of the failed command (Go exec: "exit status N"); :92-94 for a run that is not allowed
 experimental.scripts.preinit : Str
-  check     !script_ok("preinit") || script_exit("preinit") == 0                                 E  L3 preinit script exited non-zero
+  check     !script_ok("preinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("preinit") == 0      E  failed to execute script: exit status {script_exit("preinit")}
+  check     !script_ok("preinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                    E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set
 experimental.scripts.postinit : Str
-  check     !script_ok("postinit") || script_exit("postinit") == 0                               E  postinit script exited non-zero (§9)
+  check     !script_ok("postinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("postinit") == 0    E  failed to execute script: exit status {script_exit("postinit")}
+  check     !script_ok("postinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                   E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set
 L4  include: root file only; entries of included files are not expanded (formal below). Matches are
       sorted per entry, entries in order, each file once (include_files, §7).
       `*.<type>.yml` file → R when it holds a resource of another type or more than one key (formal below)
@@ -477,6 +480,8 @@ workspace.root_path : Str
   check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W  the bundle root path {.} is writable by all workspace users
   check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed
   check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
+# expand_workspace_root.go:29-32
+  check     is_filled(me.userName)                                                      E  unable to expand workspace root: current user not set
 workspace.file_path : Str
   default   sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")
   xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), first_filled(., sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")))
@@ -584,10 +589,13 @@ run_as : map
   check     is_me(.) || sync_mode != "in-place"                                         when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read source-linked files
   check     is_me(.) || sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read files in /Workspace/Shared
   check     is_me(.) || sync_mode == "in-place" || starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} is not in bundle top-level permissions
+# validate/scripts.go:36-56, 62-83, 85-110 (Initialize): a script needs content, the content holds no reference, and
+# a value of env refers only to what is resolved before a script runs
 scripts.*.content : Raw
-  check     is_set(.) && !has_ref(.)                                                    E
+  check     is_filled(.@userconfig)                                                     E  Script {key} has no content
+  check     !is_filled(.@userconfig) || !has_ref(.@userconfig)                          E  Found {ref_text(refs(.@userconfig)[0])} in script {key}.content. Interpolation syntax ${...} is not supported in script content
 scripts.*.env.* : Raw
-  check     refs(.).all(r, segments(r)[0] in ["bundle", "workspace", "var", "variables"])   E
+  check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, !(segments(r)[0] in ["bundle", "workspace", "var", "variables"])) : []   E  {ref_text(each)} cannot be used in scripts.{split(field, ".")[1]}.env.{key}; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute
 ### lets (from p3)
 # Data behind the class rules. Lookups are [type] (the enclosing resource type); a type missing from a map is outside the class.
 # level_score: permission order; the highest score wins when a principal has several entries (best_entry, funcs).

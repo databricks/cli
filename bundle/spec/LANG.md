@@ -204,7 +204,8 @@ Added after round 2 (accepted by the user):
   starting with `prefix`, embedded or whole. `var.X` counts as `variables.X.value`. Fields under
   `targets` and the `variables.*.value` copies are not sites.
 - `refs_in(v)` all refs (as path strings) in every string of the subtree `v`.
-- `cli_version()` running CLI version string. `cli_is_dev()` true for a development build.
+- `cli_version()` running CLI version string (`Inputs.CLIVersion` when the caller gives one, else the build's).
+  `cli_is_dev()` true for a development build.
 - `from_json(s)` parsed JSON value, a failure if `s` is not JSON. `from_json(s, file)`: `file` is the name of the
   file `s` was read from; the failure then has the text of the JSON loader, which names the file and the place. `text(v)` scalar as text; map and
   list as JSON with sorted keys. `parse(s, kind)` string parsed as `bool|int|float`, absent if it
@@ -213,7 +214,8 @@ Added after round 2 (accepted by the user):
 - `valid_glob(s)` true when `s` is a syntactically valid glob pattern.
 - `latest_wheels(paths)` keeps, per wheel distribution name, only the path with the highest version;
   paths that are not wheel file names are kept.
-- `script_exit(hook)` exit status of an executed script hook; absent when the hook is not configured.
+- `script_exit(hook)` exit status of an executed script hook; absent when the hook is not configured. The run
+  of the command is the caller's (the effect proc, `Inputs.ScriptExit`); the rules read the status only.
 - `defs(path)` number of places (file locations) that define the value at `path` before target merge.
   `file_resources(file)` list of `{type, key}` for resources defined in that file, targets included.
 - `list_by_name(kind, name)` ids of workspace objects of that kind with that name (effect).

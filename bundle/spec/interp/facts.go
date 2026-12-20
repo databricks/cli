@@ -271,10 +271,22 @@ func (in *Interp) moreBuiltins(name string, arg func(int) *Value) (*Value, bool)
 	case "count":
 		return Int(int64(len(arg(0).Elems))), true
 	case "cli_version":
-		return Str(build.GetInfo().Version), true
+		return Str(in.cliVersion()), true
+	case "script_exit":
+		// LANG precise definition 13: a hook is not run while restricted execution is set
+		if _, ok := in.inputs.Env["DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"]; ok {
+			return Fail("running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set"), true
+		}
+		if in.inputs.ScriptExit == nil {
+			return nil, false
+		}
+		if status, ok := in.inputs.ScriptExit[strOf(arg(0))]; ok {
+			return Int(int64(status)), true
+		}
+		return Abs, true
 	case "cli_is_dev":
 		// verify_cli_version.go: the prerelease of the version is exactly "dev"
-		_, pre, _ := strings.Cut(build.GetInfo().Version, "-")
+		_, pre, _ := strings.Cut(in.cliVersion(), "-")
 		pre, _, _ = strings.Cut(pre, "+")
 		return Bool(pre == "dev"), true
 	case "command":
@@ -418,4 +430,12 @@ func isZeroScalar(v *Value) bool {
 		return x == 0
 	}
 	return false
+}
+
+// cliVersion is the version of the CLI of the run: the input, else the version of the build.
+func (in *Interp) cliVersion() string {
+	if in.inputs.CLIVersion != "" {
+		return in.inputs.CLIVersion
+	}
+	return build.GetInfo().Version
 }

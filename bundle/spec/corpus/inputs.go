@@ -37,6 +37,14 @@ type bundleInputs struct {
 	// StartDir is the working directory of the run, relative to the test bundle: the bundle root is
 	// discovered from it. Not given: the run starts in Root.
 	StartDir string `json:"start_dir"`
+	// ScriptExit says that the hooks of the bundle (experimental.scripts) may run, and what each
+	// exits with: the old pipeline runs the command of the bundle, the spec side is given the status.
+	// A bundle with a scripts section runs only when this is given (an empty object is enough).
+	ScriptExit map[string]int `json:"script_exit"`
+	// CLIVersion is the version of the CLI of the run; not given, it is the build's, a dev build.
+	CLIVersion string `json:"cli_version"`
+	// UserName is the name of the current user the workspace reports; not given, it is testUser's.
+	UserName *string `json:"user_name"`
 }
 
 // readInputs reads the inputs file of a test bundle; a bundle without one has no inputs.
@@ -101,6 +109,10 @@ func (in *bundleInputs) writeOverrides(root string) error {
 	}
 	return nil
 }
+
+// buildMu guards the version of the build, which is one for the process: a pair that sets it
+// (cli_version) runs alone.
+var buildMu sync.RWMutex
 
 // cwdMu guards the working directory of the process: a run that discovers its bundle root changes
 // it for the old pipeline (bundle.MustLoad reads os.Getwd), so it runs alone.
