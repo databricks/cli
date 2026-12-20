@@ -169,6 +169,13 @@ type compiler struct {
 	regexps   map[string]string
 	regOrd    []string
 	nextID    int
+	// closedLets are the lets by name, compiled as a method or not (lets.go); letFields are the
+	// fields of state.lets of the ones that are.
+	closedLets map[string]*closedLet
+	letFields  []string
+	// preLists are the lists read with @resolved that their node keeps (genPreList): the field of
+	// state.pre by the shape of the path.
+	preLists map[string]string
 	// keyCaches counts the maps whose sorted keys the state keeps (genKeys).
 	keyCaches int
 	// helpers are the helper methods of expressions, by their parameters and body (see helper).
@@ -534,6 +541,7 @@ func newCompiler(spec *dspec.File, s *Schema, e *emitter) *compiler {
 	c := &compiler{
 		schema: s, emit: e, lets: map[string]dspec.Def{}, funcs: map[string]dspec.Def{}, known: map[string]bool{},
 		getters: map[string]string{}, emitted: map[string]bool{}, usedNames: map[string]bool{}, regexps: map[string]string{},
+		preLists: map[string]string{}, closedLets: map[string]*closedLet{},
 	}
 	for _, d := range spec.Lets {
 		c.lets[d.Name] = d
@@ -625,25 +633,30 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 	sb.WriteString("// runLoadRules runs the load-phase nodes (stage load), after the step that folds the old names. Like\n")
 	sb.WriteString("// the old pipeline it stops at the first error.\n")
 	sb.WriteString("func (s *state) runLoadRules() {\n")
-	sb.WriteString("\ts.runAliases()\n\tif s.failed() {\n\t\treturn\n\t}\n")
+	sb.WriteString("\ts.runAliases()\n\ts.epoch++\n\tif s.failed() {\n\t\treturn\n\t}\n")
 	writeRuleCalls(&sb, c, ordered[phaseLoad], true)
 	sb.WriteString("}\n\n")
 	sb.WriteString("// runSelectRules selects the target: the nodes that read it, after the load phase (stage target).\n")
-	sb.WriteString("func (s *state) runSelectRules() {\n")
+	sb.WriteString("func (s *state) runSelectRules() {\n\ts.epoch++\n")
 	writeRuleCalls(&sb, c, ordered[phaseSelect], true)
 	sb.WriteString("}\n\n")
 	sb.WriteString("// runRules runs the rest of the nodes, after target selection (stage init). A node over a map runs once per key.\n")
 	sb.WriteString("// The nodes that make the values a reference can name run first, then the rounds of reference\n")
 	sb.WriteString("// resolution, then the nodes that read the resolved config.\n")
-	sb.WriteString("func (s *state) runRules() {\n")
+	sb.WriteString("func (s *state) runRules() {\n\ts.epoch++\n")
 	writeRuleCalls(&sb, c, early, false)
-	sb.WriteString("\ts.resolveRefs()\n")
+	sb.WriteString("\ts.resolveRefs()\n\ts.epoch++\n")
 	writeRuleCalls(&sb, c, late, false)
 	sb.WriteString("}\n\n")
 	sb.WriteString(c.ensureFunc(early))
+	sb.WriteString(c.preTypes())
+	sb.WriteString(c.letTypes())
 	sb.WriteString(aliases)
 	for _, b := range bodies {
-		sb.WriteString(b)
+		for shape, f := range c.preLists {
+			b = strings.ReplaceAll(b, savePreMark(shape), "\ts.savePre"+f+"()\n")
+		}
+		sb.WriteString(savePreLine.ReplaceAllString(b, ""))
 	}
 	sb.WriteString(c.refLookupFuncs(src))
 	sb.WriteString(c.refWalkers())
@@ -656,6 +669,9 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 	}
 	return sb.String(), nil
 }
+
+// savePreLine is a savePreMark that no read with @resolved claimed.
+var savePreLine = regexp.MustCompile(`(?m)^\t//savepre .*\n`)
 
 // fnName is the Go function of a node: rule_<phase>_<pattern>, or rule_<pattern> after selection.
 func fnName(n *nodeRules) string {
@@ -676,7 +692,7 @@ func writeRuleCalls(sb *strings.Builder, c *compiler, nodes []*nodeRules, stopOn
 	for _, n := range nodes {
 		if n.step != nil {
 			// a step may add and remove entries of a map in one go, which the count does not show
-			fmt.Fprintf(sb, "\ts.%s()\n\ts.keys = [keyCaches]keyCache{}\n", fnName(n))
+			fmt.Fprintf(sb, "\ts.%s()\n\ts.keys = [keyCaches]keyCache{}\n\ts.epoch++\n", fnName(n))
 			stop("\t")
 			continue
 		}

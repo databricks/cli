@@ -58,6 +58,7 @@ func (c *compiler) scalarMapOf(p *ppath) (scalarMap, error) {
 		w := &walker{c: c, fail: "return", create: true}
 		w.walkTo(ir)
 		w.line("if !k.Ok {\n\t\treturn\n\t}")
+		w.line("%s", c.touch(p))
 		w.line("if %s.%s == nil {\n\t\t%s.%s = map[string]%s{}\n\t}", w.ci, mf.Access, w.ci, mf.Access, elem)
 		w.line("if %s.%s == nil {\n\t\t%s.%s = map[string]FieldMeta{}\n\t}", w.mi, meta, w.mi, meta)
 		w.line("if !v.Ok {\n\t\tdelete(%s.%s, k.V)\n\t\tdelete(%s.%s, k.V)\n\t\treturn\n\t}", w.ci, mf.Access, w.mi, meta)

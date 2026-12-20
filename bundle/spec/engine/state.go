@@ -51,6 +51,13 @@ type state struct {
 	refSeen    []string
 	// ran marks the nodes that run once, on demand or in their turn (gen/strata.go).
 	ran [onceNodes]bool
+	// lets are the kept values of the lets, ver the count of the rule writes under each field of the
+	// root, and epoch the count of the changes that are not placed (gen/lets.go).
+	lets  letValues
+	ver   [len(RootMeta{}.F)]uint32
+	epoch uint64
+	// pre are the lists kept as they were before the xform of their field (gen/access.go, @resolved).
+	pre preValues
 	// keys are the sorted keys of the maps the nodes loop over, one per map at a fixed path.
 	keys [keyCaches]keyCache
 	// perm is the state of the permission steps (step_permissions.go).
@@ -66,6 +73,22 @@ type state struct {
 type keyCache struct {
 	keys  []string
 	n, nm int
+}
+
+// letMemo is the kept value of a let: v is good while the counts of what the let reads add up to
+// stamp (gen/lets.go).
+type letMemo[T any] struct {
+	ok    bool
+	stamp uint64
+	v     rt.Opt[T]
+}
+
+// preList is a list of strings as it was before the xform of its field, with the metas of its
+// elements; saved is false until the node of the field has kept it.
+type preList struct {
+	saved bool
+	v     rt.Opt[[]string]
+	m     []FieldMeta
 }
 
 // env reads an environment variable: absent when it is not set.

@@ -694,6 +694,8 @@ func (s *state) resolveRefs() {
 		for _, apply := range s.refUpd {
 			apply()
 		}
+		// a node that a later lookup starts reads the values this round wrote
+		s.epoch++
 		s.diags = append(s.diags, s.refWarns...)
 		if round == rt.MaxResolveRounds {
 			s.diags = append(s.diags, Diagnostic{

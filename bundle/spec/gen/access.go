@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -166,6 +168,9 @@ func (c *compiler) listGetterCalls(p *ppath) (string, string) {
 // genListGet emits the value and the element metas of a list of strings at path p. Both nil-check
 // the path like a scalar getter: a missing list is absent, and no metas are returned for it.
 func (c *compiler) genListGet(p *ppath) (string, string) {
+	if c.isPreList(p) {
+		return c.genPreList(p)
+	}
 	get, metas := c.methodName("list", p), c.methodName("metas", p)
 	if c.emitted[get] {
 		return get, metas
@@ -185,6 +190,61 @@ func (c *compiler) genListGet(p *ppath) (string, string) {
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) []FieldMeta {\n%s\t_ = %s\n\treturn %s.%sMeta\n}\n\n", metas, keyParams(p), mw.sb.String(), mw.ci, mw.mi, mleaf.Name))
 	return get, metas
 }
+
+// A list of strings at a fixed path that is read with @resolved, the value before the xform of its
+// field. A reader may run after that xform: a node that a reference can name runs before the rounds
+// of resolution and its readers after them (strata.go). So the node of the list keeps the value
+// it had before its xform (state.pre), and the readers get that one once it is kept.
+
+// isPreList reports whether p is such a read.
+func (c *compiler) isPreList(p *ppath) bool {
+	return p.pre && len(p.keyArgs()) == 0 && listWithMetas(p)
+}
+
+// preField is the field of state.pre that keeps the list at p.
+func preField(p *ppath) string {
+	var sb strings.Builder
+	for _, s := range p.segs {
+		sb.WriteString(camel(s.field.JSON))
+	}
+	return sb.String()
+}
+
+// genPreList emits the accessors of the list at p before its xform: the list and the metas of its
+// elements, and its presence (hasPre).
+func (c *compiler) genPreList(p *ppath) (string, string) {
+	get, metas, has := c.methodName("listPre", p), c.methodName("metasPre", p), c.methodName("hasPre", p)
+	if c.emitted[get] {
+		return get, metas
+	}
+	c.emitted[get] = true
+	live := *p
+	live.pre = false
+	liveGet, liveMetas := c.genListGet(&live)
+	f := preField(p)
+	c.preLists[p.shape()] = f
+	c.methods = append(c.methods,
+		fmt.Sprintf("func (s *state) %s() rt.Opt[[]string] {\n\tif s.pre.%s.saved {\n\t\treturn s.pre.%s.v\n\t}\n\treturn s.%s()\n}\n\n", get, f, f, liveGet),
+		fmt.Sprintf("func (s *state) %s() []FieldMeta {\n\tif s.pre.%s.saved {\n\t\treturn s.pre.%s.m\n\t}\n\treturn s.%s()\n}\n\n", metas, f, f, liveMetas),
+		fmt.Sprintf("func (s *state) %s() bool {\n\treturn s.%s().Ok\n}\n\n", has, get),
+		fmt.Sprintf("// savePre%s keeps the list as it is before the xform of its field.\nfunc (s *state) savePre%s() {\n\tif s.pre.%s.saved {\n\t\treturn\n\t}\n\tv := s.%s()\n\tv.V = slices.Clone(v.V)\n\ts.pre.%s = preList{saved: true, v: v, m: slices.Clone(s.%s())}\n}\n\n", f, f, f, liveGet, f, liveMetas))
+	return get, metas
+}
+
+// preTypes is the generated type of state.pre: one field per list that is kept.
+func (c *compiler) preTypes() string {
+	var sb strings.Builder
+	sb.WriteString("// preValues are the lists kept as they were before the xform of their field (@resolved).\ntype preValues struct {\n")
+	for _, shape := range slices.Sorted(maps.Keys(c.preLists)) {
+		fmt.Fprintf(&sb, "\t%s preList\n", c.preLists[shape])
+	}
+	sb.WriteString("}\n\n")
+	return sb.String()
+}
+
+// savePreMark is the line an xform of a fixed path leaves before its code; emitRules puts the save
+// of the list there when a rule reads the list with @resolved, and removes the line when none does.
+func savePreMark(shape string) string { return "\t//savepre " + shape + "\n" }
 
 func (c *compiler) getterCall(p *ppath) string {
 	c.noteRead(p)
@@ -389,6 +449,7 @@ func (c *compiler) genGet(p *ppath) string {
 	if w.elem != nil {
 		if p.user {
 			w.line("if %s.Pos.Line == 0 {\n\t\t%s\n\t}", w.elem.meta(), fail)
+			w.line("%s", asWritten(leaf, w.elem.meta()))
 		}
 		w.line("_ = %s", w.mi)
 		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[%s] {\n%s\treturn rt.Some(%s)\n}\n\n", name, keyParams(p), goBase(p), w.sb.String(), c.convOut(leaf, w.elem.val())))
@@ -405,11 +466,29 @@ func (c *compiler) genGet(p *ppath) string {
 		val = fmt.Sprintf("rt.Some(%s)", c.convOut(leaf, w.ci+"."+leaf.Access))
 	}
 	w.line("if %s {\n\t\t%s\n\t}", presentCond(p, w.mi, c.emitterConst(lastOwner(ir), leaf)), fail)
+	if p.user && (leaf.Kind == KString || leaf.Kind == KAny) {
+		w.line("%s", asWritten(leaf, fmt.Sprintf("%s.F[%s]", w.mi, c.emitterConst(lastOwner(ir), leaf))))
+	}
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[%s] {\n%s\treturn %s\n}\n\n", name, keyParams(p), goBase(p), w.sb.String(), val))
 	return name
 }
 
+// asWritten is the statement of a @userconfig getter that returns the text a file wrote for a value
+// that held a reference. The field itself has the resolved text by the time most rules read it; the
+// decoder kept the text as written in Meta.Refs (FieldMeta.Ref). meta is the field's FieldMeta.
+func asWritten(leaf *Field, meta string) string {
+	text := "s.meta.Refs[r]"
+	if leaf.Kind == KAny {
+		text = "any(" + text + ")"
+	}
+	return fmt.Sprintf("if r := %s.Ref; r != 0 {\n\t\treturn rt.Some(%s)\n\t}", meta, text)
+}
+
 func (c *compiler) genHas(p *ppath) string {
+	if c.isPreList(p) {
+		c.genPreList(p)
+		return c.methodName("hasPre", p)
+	}
 	name := c.methodName("has", p)
 	if c.emitted[name] {
 		return name
@@ -537,6 +616,7 @@ func (c *compiler) genSet(p *ppath) string {
 			sep = ", "
 		}
 		// the metas grow with the list when a rule writes an element of a list it did not decode
+		w.line("%s", c.touch(p))
 		body := fmt.Sprintf("\t\tfor len(%[1]s) < len(%[2]s) {\n\t\t\t%[1]s = append(%[1]s, FieldMeta{})\n\t\t}\n", w.elem.metaSlice, w.elem.slice)
 		body += fmt.Sprintf("\t\tif v.Ok {\n\t\t\t%s = %s(v.V)\n\t\t\t%s[%s] = FieldMeta{Pres: Set}\n\t\t} else {\n\t\t\t%s = \"\"\n\t\t\t%s[%s] = FieldMeta{}\n\t\t}\n",
 			w.elem.val(), valType(leaf), w.elem.metaSlice, w.elem.ix, w.elem.val(), w.elem.metaSlice, w.elem.ix)
@@ -563,6 +643,7 @@ func (c *compiler) genSet(p *ppath) string {
 	} else {
 		assign = fmt.Sprintf("\t\t%s.%s = %s(v.V)\n", w.ci, leaf.Access, valType(leaf))
 	}
+	w.line("%s", c.touch(p))
 	// a rule's write leaves the value without a location, as Go's writes do: @userconfig is false for it
 	w.line("if v.Ok {\n%s\t\t%s.F[%s] = FieldMeta{Pres: Set}\n\t} else {\n%s\t\t%s.F[%s].Pres = Absent\n\t}", assign, w.mi, cn, clear, w.mi, cn)
 	params := keyParams(p)
@@ -625,6 +706,7 @@ func (c *compiler) setObjFunc(p *ppath) string {
 	if !f.Ptr {
 		ptrOrValue = "*obj"
 	}
+	w.line("%s", c.touch(p))
 	w.line("%s.%s = %s", w.ci, f.Access, ptrOrValue)
 	w.line("%s.%sMeta = mm", w.mi, f.Name)
 	w.line("%s.F[%s] = FieldMeta{Pos: %s.F[%s].Pos, Pres: Set}", w.mi, c.emitterConst(last.owner, f), w.mi, c.emitterConst(last.owner, f))
@@ -665,7 +747,7 @@ func (c *compiler) resolveFunc(p *ppath) string {
 		}
 		w.line("if %s.F[%s].Pres != Set {\n\t\treturn\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf))
 	}
-	w.line("if r := s.resolveText(rt.Some(string(%s))); r.V != string(%s) {\n\t\t%s = %s(r.V)\n\t}", lv, lv, lv, valType(leaf))
+	w.line("if r := s.resolveText(rt.Some(string(%s))); r.V != string(%s) {\n\t\t%s = %s(r.V)\n\t\t%s\n\t}", lv, lv, lv, valType(leaf), c.touch(p))
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n%s}\n\n", name, keyParams(p), w.sb.String()))
 	return "s." + name
 }

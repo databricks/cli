@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -390,4 +391,38 @@ resources:
 		"expected string, found map at resources.jobs.j.email_notifications.on_failure[2]",
 		"expected string, found map at resources.jobs.j.tags.gone",
 	}, got)
+}
+
+func TestUserConfigIsTheTextAsWritten(t *testing.T) {
+	cfg, meta, ds := loadText(t, `bundle:
+  name: refs
+  git:
+    branch: ${var.b}
+workspace:
+  host: https://acme.test
+variables:
+  b:
+    default: main
+`)
+	assert.Empty(t, refDiags(ds, diag.Error))
+	require.Equal(t, "main", cfg.Bundle.Git.Branch)
+	s := &state{cfg: cfg, meta: meta, root: meta.Root}
+	// the field holds the resolved text; @userconfig is what the file wrote
+	assert.Equal(t, "main", s.getBundleGitBranch().V)
+	assert.Equal(t, "${var.b}", s.getUserBundleGitBranch().V)
+}
+
+// A let that names nothing of a rule is a method that keeps its value until a rule writes under a
+// root it reads, or the state changes in a way the write counts do not place.
+func TestLetValueIsKeptUntilAWrite(t *testing.T) {
+	cfg, meta, _ := loadText(t, refBundleHead)
+	s := &state{cfg: cfg, meta: meta, root: meta.Root}
+	assert.False(t, s.let_dev().V)
+	s.setBundleMode(rt.Some("development"))
+	assert.True(t, s.let_dev().V, "a rule's write of bundle.mode is counted")
+	s.setWorkspaceRootPath(rt.Some("/x"))
+	cfg.Bundle.Mode = config.Production
+	assert.True(t, s.let_dev().V, "a write under another root does not touch it")
+	s.epoch++
+	assert.False(t, s.let_dev().V, "a step or a round of resolution drops every kept value")
 }

@@ -56,11 +56,7 @@ func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
 	case *dspec.Select:
 		if dotted, ok := dottedName(x); ok {
 			if d, ok := c.lets[dotted]; ok {
-				body, err := dspec.ParseExpr(d.Expr, c.known)
-				if err != nil {
-					return val{}, fmt.Errorf("let %s: %w", dotted, err)
-				}
-				return c.eval(body, sc)
+				return c.letVal(dotted, d, sc)
 			}
 		}
 		base, err := c.eval(x.X, sc)
@@ -213,11 +209,7 @@ func (c *compiler) name(n string, sc *scope) (val, error) {
 		return val{opt: h.method + "()", ty: h.ty}, nil
 	}
 	if d, ok := c.lets[n]; ok {
-		body, err := dspec.ParseExpr(d.Expr, c.known)
-		if err != nil {
-			return val{}, fmt.Errorf("let %s: %w", n, err)
-		}
-		return c.eval(body, sc)
+		return c.letVal(n, d, sc)
 	}
 	if n == "host" {
 		// effect host (spec §6): the resolved workspace host the engine is given
@@ -668,15 +660,20 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		}
 		vars := map[string]val{}
 		maps.Copy(vars, sc.vars)
+		args := make([]val, len(d.Params))
 		for i, p := range d.Params {
 			a, err := c.eval(x.Args[i], sc)
 			if err != nil {
 				return val{}, err
 			}
+			args[i] = a
 			vars[p] = a
 		}
 		inner := *sc
 		inner.vars = vars
+		if v, ok := c.boundCall(x.Name, d, body, args, sc); ok {
+			return v, nil
+		}
 		return c.eval(body, &inner)
 	}
 	args := make([]val, len(x.Args))
@@ -980,19 +977,25 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 	}
 	var srcOpt, metaOpt string
 	var elem val
+	// The element variable is named by the depth of the macro, so the body of a macro inside another
+	// names both elements (a helper of the inner body takes the outer element as a parameter).
+	kv, elemMeta := "kv", "elemMeta"
+	if depth := countPrefix(sc.locals, "kv"); depth > 0 {
+		kv, elemMeta = fmt.Sprintf("kv_%d", depth), fmt.Sprintf("elemMeta_%d", depth)
+	}
 	switch {
 	case src.keys && src.path != nil:
 		// a map of objects, as the wildcard path resources.jobs.* gives: the elements are its values
 		srcOpt = c.keysFunc(src.path) + "(" + strings.Join(src.path.keyArgs(), ", ") + ")"
 		elemUnit := src.path.segs[len(src.path.segs)-1].field.Elem.Unit
-		elem = val{path: &ppath{segs: append(append([]pseg(nil), src.path.segs...), pseg{isKey: true, key: "rt.Some(kv)"}), unit: elemUnit}}
+		elem = val{path: &ppath{segs: append(append([]pseg(nil), src.path.segs...), pseg{isKey: true, key: "rt.Some(" + kv + ")"}), unit: elemUnit}}
 	case src.path != nil && listWithMetas(src.path):
 		// a list of strings that keeps where each element was written: each element carries its meta
 		srcOpt, metaOpt = c.listGetterCalls(src.path)
-		elem = val{opt: "rt.Some(kv)", ty: "string", elemMeta: "elemMeta"}
+		elem = val{opt: "rt.Some(" + kv + ")", ty: "string", elemMeta: elemMeta}
 	case src.ty == "[]string":
 		srcOpt = c.opt(src)
-		elem = val{opt: "rt.Some(kv)", ty: "string"}
+		elem = val{opt: "rt.Some(" + kv + ")", ty: "string"}
 	default:
 		return val{}, fmt.Errorf("%s of a value that is not a list or a map (ty=%q path=%v)", x.Name, src.ty, src.path != nil && src.path.leaf == nil)
 	}
@@ -1001,11 +1004,9 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 	vars[x.Var] = elem
 	inner := *sc
 	inner.vars = vars
-	inner.locals = slices.Clone(sc.locals)
-	for _, l := range []string{"kv string", "elemMeta FieldMeta"} {
-		if !slices.Contains(inner.locals, l) && (l == "kv string" || metaOpt != "") {
-			inner.locals = append(inner.locals, l)
-		}
+	inner.locals = append(slices.Clone(sc.locals), kv+" string")
+	if metaOpt != "" {
+		inner.locals = append(inner.locals, elemMeta+" FieldMeta")
 	}
 	body, err := c.eval(x.Body, &inner)
 	if err != nil {
@@ -1019,9 +1020,9 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 		args = append(args, metaOpt)
 	}
 	// the loop binds the element's meta only when the body reads it, so no variable is unused
-	header := "\tfor _, kv := range xs.V {\n"
-	if metaOpt != "" && strings.Contains(c.opt(body), "elemMeta") {
-		header = "\tfor i, kv := range xs.V {\n\t\telemMeta := metaAt(ms, i)\n"
+	header := "\tfor _, " + kv + " := range xs.V {\n"
+	if metaOpt != "" {
+		header = "\tfor i, " + kv + " := range xs.V {\n\t\t" + elemMeta + " := metaAt(ms, i)\n\t\t_ = " + elemMeta + "\n"
 	}
 	cond := c.opt(body)
 	switch x.Name {
@@ -1033,7 +1034,7 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 		if elem.ty != "string" {
 			return val{}, errors.New("filter over paths is not in the slice")
 		}
-		return val{opt: c.helper(prefix, sc, params, args, fmt.Sprintf("rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tif %s {\n\t\t\tout = append(out, kv)\n\t\t}\n\t}\n\treturn rt.Some(out)\n}\n\n", header, c.truthy(body))), ty: "[]string"}, nil
+		return val{opt: c.helper(prefix, sc, params, args, fmt.Sprintf("rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tif %s {\n\t\t\tout = append(out, "+kv+")\n\t\t}\n\t}\n\treturn rt.Some(out)\n}\n\n", header, c.truthy(body))), ty: "[]string"}, nil
 	case "flat_map":
 		// flat_map over strings: the body is a list of strings; the lists are joined in order. An
 		// absent body makes the whole result absent, as map does.
@@ -1051,15 +1052,15 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 	return val{}, fmt.Errorf("macro %s is not in the slice", x.Name)
 }
 
-// filterEmpty drops the empty arguments of a call.
-func filterEmpty(args []string) []string {
-	var out []string
-	for _, a := range args {
-		if a != "" {
-			out = append(out, a)
+// countPrefix is the number of strings that start with prefix.
+func countPrefix(xs []string, prefix string) int {
+	n := 0
+	for _, x := range xs {
+		if strings.HasPrefix(x, prefix) {
+			n++
 		}
 	}
-	return out
+	return n
 }
 
 // handCall calls a builtin the engine implements in Go: its name is the engine method.

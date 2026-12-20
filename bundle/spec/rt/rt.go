@@ -57,15 +57,6 @@ func Ne[T comparable](x, y Opt[T]) Opt[bool] { return Bool(!x.Ok || !y.Ok || x.V
 func Le[T cmp.Ordered](a, b Opt[T]) Opt[bool] { return Bool(a.Ok && b.Ok && a.V <= b.V) }
 func Gt[T cmp.Ordered](a, b Opt[T]) Opt[bool] { return Bool(a.Ok && b.Ok && a.V > b.V) }
 
-// Not is !x.
-func Not(x Opt[bool]) Opt[bool] { return Bool(!Truthy(x)) }
-
-// And is a && b.
-func And(a, b Opt[bool]) Opt[bool] { return Bool(Truthy(a) && Truthy(b)) }
-
-// Or2 is a || b.
-func Or2(a, b Opt[bool]) Opt[bool] { return Bool(Truthy(a) || Truthy(b)) }
-
 // Cond is c ? a : b. Both sides are already evaluated, so this selects, it does not branch.
 func Cond[T any](c bool, a, b Opt[T]) Opt[T] {
 	if c {

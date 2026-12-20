@@ -341,6 +341,9 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		if err != nil {
 			return "", err
 		}
+		if r.Rule.Kind == "xform" && len(sc.this.path.keyArgs()) == 0 && listWithMetas(sc.this.path) {
+			head += savePreMark(sc.this.path.shape())
+		}
 		return head + wrap(c.setStmt(sc, v)+c.resolveStmt(sc)), nil
 	case "default":
 		e, err := dspec.ParseExpr(body, c.known)
@@ -566,6 +569,7 @@ func (c *compiler) objectMapDefault(sc *scope, ml *dspec.MapLit) (string, error)
 	typ := elem.Unit.GoType
 	metaType := c.ident(elem.Unit) + "Meta"
 	var sb strings.Builder
+	sb.WriteString(c.touch(p) + "\n")
 	fmt.Fprintf(&sb, "if s.cfg.%s == nil {\n\ts.cfg.%s = map[string]*%s{}\n}\n", f.Access, f.Access, typ)
 	fmt.Fprintf(&sb, "if s.root.%sMeta == nil {\n\ts.root.%sMeta = map[string]*%s{}\n}\n", f.Name, f.Name, metaType)
 	for i, k := range ml.Keys {
@@ -658,7 +662,7 @@ func (c *compiler) mergeRule(sc *scope, r dspec.Result) (string, error) {
 	c.reads[src.shape()] = true
 	fmt.Fprintf(&sb, "\tif st, sm := %s(%s); st != nil && sm != nil {\n", c.refFunc(src), strings.Join(src.keyArgs(), ", "))
 	fmt.Fprintf(&sb, "\t\tdt, dm := %s(%s)\n", c.refFunc(dst), strings.Join(dst.keyArgs(), ", "))
-	fmt.Fprintf(&sb, "\t\tmerge%s(dt, dm, st, sm)\n\t}\n", c.ident(dst.unit))
+	fmt.Fprintf(&sb, "\t\tmerge%s(dt, dm, st, sm)\n\t\t%s\n\t}\n", c.ident(dst.unit), c.touch(dst))
 	return sb.String(), nil
 }
 
