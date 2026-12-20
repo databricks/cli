@@ -30811,7 +30811,7 @@ func (d *decoder) decodeAzureKeyVaultSecretScopeMetadata(n *yaml.Node, dst *work
 func decodeElemsSlicestring(d *decoder, n *yaml.Node, m *FieldMeta) ([]string, []FieldMeta, bool) {
 	items, ok := d.sequence(n, m)
 	if !ok {
-		return nil, nil, false
+		return nil, false
 	}
 	out := make([]string, 0, len(items))
 	metas := make([]FieldMeta, 0, len(items))

@@ -96,6 +96,15 @@ func (s *state) runRules() {
 	for _, k0 := range s.keysResourcesJobs().V {
 		s.rule_resources_jobs_x_name(rt.Some(k0))
 	}
+	for _, k0 := range s.keysResourcesDashboards().V {
+		s.rule_resources_dashboards_x_parent_path(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesGenieSpaces().V {
+		s.rule_resources_genie_spaces_x_parent_path(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesGenieAgents().V {
+		s.rule_resources_genie_agents_x_parent_path(rt.Some(k0))
+	}
 	for _, k0 := range s.keysResourcesJobs().V {
 		s.rule_resources_jobs_x_max_concurrent_runs(rt.Some(k0))
 	}
@@ -442,6 +451,33 @@ func (s *state) rule_resources_jobs_x_name(k0 rt.Opt[string]) {
 		s.setResourcesJobsName(k0, rt.Some(`Untitled`))
 		s.resolveResourcesJobsName(k0)
 	}
+}
+
+func (s *state) rule_resources_dashboards_x_parent_path(k0 rt.Opt[string]) {
+	if !s.getResourcesDashboardsParentPath(k0).Ok {
+		s.setResourcesDashboardsParentPath(k0, s.getWorkspaceResourcePath())
+		s.resolveResourcesDashboardsParentPath(k0)
+	}
+	s.setResourcesDashboardsParentPath(k0, rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Eq(s.getResourcesDashboardsParentPath(k0), rt.Some(`/Workspace`)), rt.StartsWith(s.getResourcesDashboardsParentPath(k0), rt.Some(`/Workspace/`))), rt.StartsWith(s.getResourcesDashboardsParentPath(k0), rt.Some(`${`)))), s.getResourcesDashboardsParentPath(k0), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(rt.Some(`/Workspace`), rt.Some(`/`)), s.getResourcesDashboardsParentPath(k0)), re4(), `/`), re5(), `$1`)))
+	s.resolveResourcesDashboardsParentPath(k0)
+}
+
+func (s *state) rule_resources_genie_spaces_x_parent_path(k0 rt.Opt[string]) {
+	if !s.getResourcesGenieSpacesParentPath(k0).Ok {
+		s.setResourcesGenieSpacesParentPath(k0, s.getWorkspaceResourcePath())
+		s.resolveResourcesGenieSpacesParentPath(k0)
+	}
+	s.setResourcesGenieSpacesParentPath(k0, rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Eq(s.getResourcesGenieSpacesParentPath(k0), rt.Some(`/Workspace`)), rt.StartsWith(s.getResourcesGenieSpacesParentPath(k0), rt.Some(`/Workspace/`))), rt.StartsWith(s.getResourcesGenieSpacesParentPath(k0), rt.Some(`${`)))), s.getResourcesGenieSpacesParentPath(k0), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(rt.Some(`/Workspace`), rt.Some(`/`)), s.getResourcesGenieSpacesParentPath(k0)), re4(), `/`), re5(), `$1`)))
+	s.resolveResourcesGenieSpacesParentPath(k0)
+}
+
+func (s *state) rule_resources_genie_agents_x_parent_path(k0 rt.Opt[string]) {
+	if !s.getResourcesGenieAgentsParentPath(k0).Ok {
+		s.setResourcesGenieAgentsParentPath(k0, s.getWorkspaceResourcePath())
+		s.resolveResourcesGenieAgentsParentPath(k0)
+	}
+	s.setResourcesGenieAgentsParentPath(k0, rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Eq(s.getResourcesGenieAgentsParentPath(k0), rt.Some(`/Workspace`)), rt.StartsWith(s.getResourcesGenieAgentsParentPath(k0), rt.Some(`/Workspace/`))), rt.StartsWith(s.getResourcesGenieAgentsParentPath(k0), rt.Some(`${`)))), s.getResourcesGenieAgentsParentPath(k0), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(rt.Some(`/Workspace`), rt.Some(`/`)), s.getResourcesGenieAgentsParentPath(k0)), re4(), `/`), re5(), `$1`)))
+	s.resolveResourcesGenieAgentsParentPath(k0)
 }
 
 func (s *state) rule_resources_jobs_x_max_concurrent_runs(k0 rt.Opt[string]) {
@@ -3281,6 +3317,183 @@ func (s *state) resolveResourcesJobsName(k0 rt.Opt[string]) {
 	}
 }
 
+func (s *state) setResourcesDashboardsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.DashboardConfig.ParentPath = string(v.V)
+		m6.F[fDashboard_ParentPath] = FieldMeta{Pos: m6.F[fDashboard_ParentPath].Pos, Pres: Set}
+	} else {
+		c5.DashboardConfig.ParentPath = ""
+		m6.F[fDashboard_ParentPath].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesDashboardsParentPath(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fDashboard_ParentPath].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.DashboardConfig.ParentPath))
+}
+
+func (s *state) resolveResourcesDashboardsParentPath(k0 rt.Opt[string]) {
+	v := s.getResourcesDashboardsParentPath(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesDashboardsParentPath(k0, r)
+	}
+}
+
+func (s *state) setResourcesGenieSpacesParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.GenieSpaceConfig.ParentPath = string(v.V)
+		m6.F[fGenieSpace_ParentPath] = FieldMeta{Pos: m6.F[fGenieSpace_ParentPath].Pos, Pres: Set}
+	} else {
+		c5.GenieSpaceConfig.ParentPath = ""
+		m6.F[fGenieSpace_ParentPath].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesGenieSpacesParentPath(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fGenieSpace_ParentPath].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.GenieSpaceConfig.ParentPath))
+}
+
+func (s *state) resolveResourcesGenieSpacesParentPath(k0 rt.Opt[string]) {
+	v := s.getResourcesGenieSpacesParentPath(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesGenieSpacesParentPath(k0, r)
+	}
+}
+
+func (s *state) setResourcesGenieAgentsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.GenieAgentConfig.GenieAgent.ParentPath = string(v.V)
+		m6.F[fGenieAgent_ParentPath] = FieldMeta{Pos: m6.F[fGenieAgent_ParentPath].Pos, Pres: Set}
+	} else {
+		c5.GenieAgentConfig.GenieAgent.ParentPath = ""
+		m6.F[fGenieAgent_ParentPath].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesGenieAgentsParentPath(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fGenieAgent_ParentPath].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.GenieAgentConfig.GenieAgent.ParentPath))
+}
+
+func (s *state) resolveResourcesGenieAgentsParentPath(k0 rt.Opt[string]) {
+	v := s.getResourcesGenieAgentsParentPath(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesGenieAgentsParentPath(k0, r)
+	}
+}
+
 func (s *state) setResourcesJobsMaxConcurrentRuns(k0 rt.Opt[string], v rt.Opt[int64]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -3726,6 +3939,69 @@ func (s *state) keysVariables() rt.Opt[[]string] {
 	keys := make([]string, 0, len(mc1))
 	for k := range mc1 {
 		if mm2[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesDashboards() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesGenieSpaces() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesGenieAgents() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
 			keys = append(keys, k)
 		}
 	}

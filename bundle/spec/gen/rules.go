@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/dspec"
 )
 
@@ -19,6 +21,9 @@ var sliceNodes = []string{
 	"bundle.mode",
 	"bundle.cluster_id",
 	"bundle",
+	"resources.dashboards.*.parent_path",
+	"resources.genie_spaces.*.parent_path",
+	"resources.genie_agents.*.parent_path",
 	"sync.paths",
 	"sync.include",
 	"sync.exclude",
@@ -168,6 +173,9 @@ type nodeRules struct {
 // expandHeader turns a header of the spec into the node patterns it names. Relative headers of the
 // resources section ("jobs.*.x") get their root, a type wildcard becomes the slice's type, and braces
 // expand as a list.
+// resourceGroups are the resource groups (config.Resources fields by JSON name), set by emitRules.
+var resourceGroups = map[string]bool{}
+
 func expandHeader(h string) []string {
 	h = strings.TrimSpace(h)
 	if i := strings.Index(h, " : "); i >= 0 {
@@ -181,7 +189,8 @@ func expandHeader(h string) []string {
 			if p == "" {
 				continue
 			}
-			if strings.HasPrefix(p, "jobs.") {
+			// the spec writes a resource group without its "resources." prefix, as the bundle YAML nests it
+			if first, _, _ := strings.Cut(p, "."); resourceGroups[first] {
 				p = "resources." + p
 			}
 			if after, ok := strings.CutPrefix(p, "resources.*.*."); ok {
@@ -351,6 +360,13 @@ func newCompiler(spec *dspec.File, s *Schema, e *emitter) *compiler {
 // emitRules compiles the slice and returns the body of gen_rules.go. The pre-target nodes run in
 // runTargetRules (stage target: the state after target selection), the rest in runRules (stage init).
 func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, error) {
+	resourceGroups = map[string]bool{}
+	rt := reflect.TypeFor[config.Resources]()
+	for f := range rt.Fields() {
+		if key := jsonKey(f); key != "" {
+			resourceGroups[key] = true
+		}
+	}
 	results := dspec.Classify(spec)
 	nodes, skipped := selectRules(results, inputSection(src))
 	c := newCompiler(spec, s, e)
