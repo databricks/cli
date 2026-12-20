@@ -41,6 +41,10 @@ func resolvePlain(s []byte) Tag {
 			// the common case, without the conversions (and their allocations) below
 			return TagInt
 		}
+		switch string(s) {
+		case "+.inf", "+.Inf", "+.INF", "-.inf", "-.Inf", "-.INF":
+			return TagFloat
+		}
 		if !numberChars(s) {
 			return TagStr
 		}
@@ -79,7 +83,7 @@ func numberChars(s []byte) bool {
 
 func resolveNumber(s string) Tag {
 	switch s {
-	case "+.inf", "+.Inf", "+.INF", "-.inf", "-.Inf", "-.INF", "-0", "-0.0":
+	case "-0", "-0.0":
 		return TagFloat
 	}
 	if isTimestamp(s) {

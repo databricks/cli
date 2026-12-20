@@ -36,56 +36,54 @@ func render(s *Stream) string {
 	return sb.String()
 }
 
-// corpusFiles are the YAML and JSON files of the acceptance tests.
+// corpusFiles are the YAML and JSON files of the acceptance tests and of the spec's test bundles.
 func corpusFiles(t testing.TB) []string {
 	var files []string
-	err := filepath.WalkDir(filepath.Join(repoRoot, "acceptance"), func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		switch strings.ToLower(filepath.Ext(p)) {
-		case ".yml", ".yaml", ".json":
-			files = append(files, p)
-		}
-		return nil
-	})
-	require.NoError(t, err)
+	for _, root := range []string{filepath.Join(repoRoot, "acceptance"), filepath.Join("..", "testdata")} {
+		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			switch strings.ToLower(filepath.Ext(p)) {
+			case ".yml", ".yaml", ".json":
+				files = append(files, p)
+			}
+			return nil
+		})
+		require.NoError(t, err)
+	}
 	return files
 }
 
-// TestLexerMatchesLibrary tokenizes every YAML and JSON file of the acceptance tests with the lexer
-// and with go-yaml (the fallback) and requires the same events. The container end positions are not
-// compared: go-yaml's nodes do not have them.
+// TestLexerMatchesLibrary tokenizes every YAML and JSON file of the tests with the lexer and with
+// go-yaml (the fallback) and requires the same events, for the file as it is and with CR LF line
+// breaks, as a checkout on Windows has it.
 func TestLexerMatchesLibrary(t *testing.T) {
 	files := corpusFiles(t)
-	lexed, fellBack, failed, crlf := 0, 0, 0, 0
+	lexed, crlf := 0, 0
 	for _, f := range files {
 		src, err := os.ReadFile(f)
 		require.NoError(t, err)
-		if bytes.IndexByte(src, '\r') >= 0 {
-			// a checkout with CRLF line ends (Windows): the lexer leaves CR to the fallback
+		// a checkout with CR LF line breaks is compared as it is
+		src = bytes.ReplaceAll(src, []byte("\r\n"), []byte("\n"))
+		diff, ok := differ(src)
+		if diff != "" {
+			t.Errorf("%s: %s", f, diff)
+		}
+		if ok {
+			lexed++
+		}
+		diff, ok = differ(withCRLF(src))
+		if diff != "" {
+			t.Errorf("%s with CR LF: %s", f, diff)
+		}
+		if ok {
 			crlf++
 		}
-		lex := &Stream{File: f}
-		lexErr := lexYAML(src, lex)
-		lib := &Stream{File: f}
-		libErr := fallback(f, src, lib)
-		if lexErr != nil {
-			fellBack++
-			continue
-		}
-		if libErr != nil {
-			failed++
-			t.Errorf("%s: the lexer read a file go-yaml rejects: %v", f, libErr)
-			continue
-		}
-		lexed++
-		if a, b := stripEnds(render(lib)), stripEnds(render(lex)); a != b {
-			t.Errorf("%s: %s", f, firstDiff(a, b))
-		}
 	}
-	t.Logf("%d files: %d lexed, %d fell back to go-yaml", len(files), lexed, fellBack)
-	assert.Greater(t, lexed, (len(files)-crlf)*9/10)
+	t.Logf("%d files: %d lexed, %d fell back to go-yaml; with CR LF %d lexed", len(files), lexed, len(files)-lexed, crlf)
+	assert.Greater(t, lexed, len(files)*9/10)
+	assert.Equal(t, lexed, crlf)
 }
 
 // stripEnds drops the positions of the closing events, which go-yaml does not report.

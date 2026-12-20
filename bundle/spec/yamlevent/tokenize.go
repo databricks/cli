@@ -22,16 +22,27 @@ type Diag struct {
 	Path     string
 }
 
-// Tokenize reads one file into a stream. Files the lexer does not read fall back to go-yaml. The
-// diagnostics are the file's duplicate keys (warnings); err is a file that cannot be loaded, with the
-// text the reference interpreter gives ("failed to load <file>: ...").
-func Tokenize(file string, src []byte) (*Stream, []Diag, error) {
+// Read reads one file into a stream, without the check pass of Tokenize: for a reader that checks
+// the events itself. A file the lexer does not read is read with go-yaml; err is a file that cannot
+// be loaded.
+func Read(file string, src []byte) (*Stream, error) {
 	s := &Stream{File: file}
 	err := lexYAML(src, s)
 	if errors.Is(err, errFallback) {
 		s.Fallback = true
 		err = fallback(file, src, s)
 	}
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Tokenize reads one file into a stream. Files the lexer does not read fall back to go-yaml. The
+// diagnostics are the file's duplicate keys (warnings); err is a file that cannot be loaded, with the
+// text the reference interpreter gives ("failed to load <file>: ...").
+func Tokenize(file string, src []byte) (*Stream, []Diag, error) {
+	s, err := Read(file, src)
 	if err != nil {
 		return nil, nil, err
 	}

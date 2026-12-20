@@ -16,7 +16,8 @@ var errFallback = errors.New("outside the lexer's YAML subset")
 // The subset: one document of block maps, block sequences, flow collections (so JSON), plain and
 // quoted single-line scalars, literal and folded block scalars, comments, anchors, aliases and merge
 // keys. Outside it: tags, directives, explicit keys, multi-line plain and quoted scalars, block scalar
-// indentation indicators, a tab or a CR in the input, a BOM, and a second document.
+// indentation indicators, a second document, nesting deeper than maxDepth, and the bytes plainBytes
+// names.
 
 // lexer emits the events of one file directly from its bytes, without a token layer.
 type lexer struct {
@@ -30,19 +31,75 @@ type lexer struct {
 	// anchorAt is the position of the last anchor read: go-yaml gives an anchored node the position of
 	// its anchor. The node it names is emitted before another anchor is read.
 	anchorLine, anchorCol int32
+	// depth is the number of open containers.
+	depth int
+	// colN is the column of offset colAt of the line that starts at colLine (see col).
+	colLine, colAt int
+	colN           int32
 }
 
 func lexYAML(src []byte, s *Stream) error {
-	if bytes.IndexByte(src, '\t') >= 0 || bytes.IndexByte(src, '\r') >= 0 || bytes.HasPrefix(src, []byte("\xef\xbb\xbf")) {
+	src, ok := plainBytes(src)
+	if !ok {
 		return errFallback
 	}
 	// Bundle YAML has two to three events per line; a good guess saves the regrowth copies.
-	l := &lexer{src: src, buf: src, line: 1, ev: make([]Event, 0, 3*bytes.Count(src, []byte{'\n'})+16)}
+	l := &lexer{src: src, buf: src, line: 1, colN: 1, ev: make([]Event, 0, 3*bytes.Count(src, []byte{'\n'})+16)}
 	if err := l.document(); err != nil {
 		return err
 	}
 	s.Buf, s.Events = l.buf, l.ev
 	return nil
+}
+
+// maxDepth is the nesting the lexer reads. A deeper file is left to the library, which has its own
+// limit and its own error for it; the lexer's recursion stays shallow whatever the input.
+const maxDepth = 500
+
+// plainBytes checks the bytes of a file before the lexer reads it, and gives the text the lexer
+// reads. ok is false for a file with a byte the lexer does not read: a tab or another control
+// character, a CR that is not part of a CR LF, a byte order mark, text that is not UTF-8, a
+// character YAML does not allow, or one of the line breaks of YAML 1.1 that are not ASCII (NEL, LS,
+// PS). A CR LF is one line break for YAML and no scalar the lexer reads holds one, so a file with
+// CR LF line breaks (a checkout on Windows) is read as a copy with LF line breaks: the events and
+// their positions are the same.
+func plainBytes(src []byte) (text []byte, ok bool) {
+	cr := 0
+	for i := 0; i < len(src); {
+		c := src[i]
+		switch {
+		case c >= 0x20 && c < 0x7f, c == '\n':
+			i++
+		case c == '\r':
+			if i+1 >= len(src) || src[i+1] != '\n' {
+				return nil, false
+			}
+			cr++
+			i += 2
+		case c < utf8.RuneSelf:
+			return nil, false
+		default:
+			r, size := utf8.DecodeRune(src[i:])
+			// what the library's reader takes as a character, less its line breaks and the byte order mark
+			if r == utf8.RuneError && size == 1 || r < 0xa0 || r == 0x2028 || r == 0x2029 || r == 0xfeff || r == 0xfffe || r == 0xffff {
+				return nil, false
+			}
+			i += size
+		}
+	}
+	if cr == 0 {
+		return src, true
+	}
+	text = make([]byte, 0, len(src)-cr)
+	for len(src) > 0 {
+		i := bytes.IndexByte(src, '\r')
+		if i < 0 {
+			i = len(src)
+		}
+		text = append(text, src[:i]...)
+		src = src[min(i+1, len(src)):]
+	}
+	return text, true
 }
 
 func (l *lexer) document() error {
@@ -62,6 +119,11 @@ func (l *lexer) document() error {
 			return errFallback
 		}
 	}
+	// Any other line that starts with a document marker ends the document, wherever it is (in a flow
+	// collection, in a block scalar): the library's rules for more than one document apply.
+	if l.atDocMarker("...") || l.markerLine(l.pos, "\n---") || l.markerLine(l.pos, "\n...") {
+		return errFallback
+	}
 	if err := l.node(-1, ind, false, -1); err != nil {
 		return err
 	}
@@ -70,6 +132,20 @@ func (l *lexer) document() error {
 		return errFallback
 	}
 	return nil
+}
+
+// markerLine reports whether a line after offset from starts with the marker m, which is a line
+// break and three characters.
+func (l *lexer) markerLine(from int, m string) bool {
+	for {
+		i := bytes.Index(l.src[from:], []byte(m))
+		if i < 0 {
+			return false
+		}
+		if from += i + len(m); l.blankAt(from) {
+			return true
+		}
+	}
 }
 
 func (l *lexer) atDocMarker(m string) bool {
@@ -86,12 +162,21 @@ func (l *lexer) skipToContent() int {
 		case '\n':
 			l.newline()
 		case '#':
+			if !l.commentStart() {
+				return l.pos - l.lineStart
+			}
 			l.skipComment()
 		default:
 			return l.pos - l.lineStart
 		}
 	}
 	return -1
+}
+
+// commentStart reports whether the # at the position starts a comment: it is at the start of the
+// line or after a space. Any other # is content, which no caller takes, so the input is refused.
+func (l *lexer) commentStart() bool {
+	return l.pos == l.lineStart || l.src[l.pos-1] == ' '
 }
 
 func (l *lexer) newline() {
@@ -117,7 +202,7 @@ func (l *lexer) skipSpaces() {
 // restIsBlank skips spaces and a comment and reports whether the line ends there.
 func (l *lexer) restIsBlank() bool {
 	l.skipSpaces()
-	if l.pos < len(l.src) && l.src[l.pos] == '#' {
+	if l.pos < len(l.src) && l.src[l.pos] == '#' && l.commentStart() {
 		l.skipComment()
 	}
 	return l.pos >= len(l.src) || l.src[l.pos] == '\n'
@@ -136,15 +221,28 @@ func (l *lexer) firstOnLine() bool {
 	return true
 }
 
-// col is the 1-based column of byte offset i on the current line, in characters.
+// col is the 1-based column of byte offset i on the current line, in characters. It counts on from
+// the offset it was last asked about, so the events of a long line (JSON on one line) cost the line
+// once.
 func (l *lexer) col(i int) int32 {
-	n := int32(1)
-	for _, c := range l.src[l.lineStart:i] {
+	if l.colLine != l.lineStart || i < l.colAt {
+		l.colLine, l.colAt, l.colN = l.lineStart, l.lineStart, 1
+	}
+	for _, c := range l.src[l.colAt:i] {
 		if c < utf8.RuneSelf || c >= 0xC0 {
-			n++
+			l.colN++
 		}
 	}
-	return n
+	l.colAt = i
+	return l.colN
+}
+
+// open emits the opening event of a container. A container nested deeper than maxDepth is refused.
+func (l *lexer) open(k Kind, at int) (int32, error) {
+	if l.depth++; l.depth > maxDepth {
+		return 0, errFallback
+	}
+	return l.emit(k, at), nil
 }
 
 func (l *lexer) emit(k Kind, at int) int32 {
@@ -157,6 +255,7 @@ func (l *lexer) emit(k Kind, at int) int32 {
 func (l *lexer) close(open int32, k Kind) {
 	i := l.emit(k, l.pos)
 	l.ev[open].End = i
+	l.depth--
 }
 
 // scalar emits a scalar or key event whose text is src[from:to].
@@ -197,7 +296,9 @@ func (l *lexer) setAnchor(name string, i int32) {
 func (l *lexer) node(parent, col int, inline bool, emptyAt int) error {
 	var anchor string
 	if l.src[l.pos] == '&' {
-		anchor = l.anchorName()
+		if anchor = l.anchorName(); anchor == "" {
+			return errFallback
+		}
 		if l.restIsBlank() {
 			// the anchor names the node on the next lines
 			if emptyAt < 0 {
@@ -318,6 +419,12 @@ func (l *lexer) plainStart() bool {
 	return !isIndicator(c) || c == '-' && !l.blankAt(l.pos+1)
 }
 
+// flowPlainStart is plainStart inside a flow collection, where a "-" before a flow indicator starts
+// no scalar either.
+func (l *lexer) flowPlainStart() bool {
+	return l.plainStart() && (l.src[l.pos] != '-' || !isFlowIndicator(l.src[l.pos+1]))
+}
+
 func isIndicator(c byte) bool {
 	switch c {
 	case '!', '%', '@', '`', ',', ']', '}', '#', '?', ':', '-', '&', '*', '[', '{', '|', '>', '"', '\'':
@@ -326,26 +433,36 @@ func isIndicator(c byte) bool {
 	return false
 }
 
+// anchorName reads the name after an & and the spaces after it. It is "" for a name the lexer does
+// not read: an empty one, or one with a character other than a letter, a digit, - and _.
 func (l *lexer) anchorName() string {
 	l.anchorLine, l.anchorCol = l.line, l.col(l.pos)
-	l.pos++
-	start := l.pos
-	for l.pos < len(l.src) && !l.blankAt(l.pos) && !isFlowIndicator(l.src[l.pos]) {
-		l.pos++
-	}
-	name := string(l.src[start:l.pos])
+	name := l.name()
 	l.skipSpaces()
 	return name
 }
 
-func (l *lexer) alias() error {
-	at := l.pos
+// name reads the name of an anchor or an alias after its indicator. The name ends at a space, a
+// line break, a comma or the end of a flow collection.
+func (l *lexer) name() string {
 	l.pos++
 	start := l.pos
-	for l.pos < len(l.src) && !l.blankAt(l.pos) && !isFlowIndicator(l.src[l.pos]) {
+	for l.pos < len(l.src) && isNameChar(l.src[l.pos]) {
 		l.pos++
 	}
-	target, ok := l.anchors[string(l.src[start:l.pos])]
+	if c := l.src[min(l.pos, len(l.src)-1)]; !l.blankAt(l.pos) && c != ',' && c != ']' && c != '}' {
+		return ""
+	}
+	return string(l.src[start:l.pos])
+}
+
+func isNameChar(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-' || c == '_'
+}
+
+func (l *lexer) alias() error {
+	at := l.pos
+	target, ok := l.anchors[l.name()]
 	if !ok || l.ev[target].End == target && l.ev[target].Kind != KindScalar {
 		// an unknown anchor, or one whose node is still open (a cycle): the library reports it
 		return errFallback
@@ -531,7 +648,10 @@ type key struct {
 // blockMap reads a block mapping at column col whose first key k was just scanned. The position is
 // after the key's colon.
 func (l *lexer) blockMap(col int, anchor string, k key) error {
-	m := l.emit(KindMapStart, k.at)
+	m, err := l.open(KindMapStart, k.at)
+	if err != nil {
+		return err
+	}
 	l.setAnchor(anchor, m)
 	for {
 		if k.quoted {
@@ -600,7 +720,10 @@ func (l *lexer) value(parent, emptyAt int, mapValue bool) error {
 }
 
 func (l *lexer) blockSeq(col int, anchor string) error {
-	s := l.emit(KindSeqStart, l.pos)
+	s, err := l.open(KindSeqStart, l.pos)
+	if err != nil {
+		return err
+	}
 	l.setAnchor(anchor, s)
 	for {
 		l.pos++
@@ -640,15 +763,22 @@ func (l *lexer) blockScalar(parent int, anchor string) error {
 	// non-empty line. nil is an empty line.
 	var lines [][]byte
 	indent := -1
+	// breaks counts the line breaks after the last content line (after the header when there is none).
+	breaks := 0
 	for l.pos < len(l.src) {
 		l.newline()
+		breaks++
 		i := l.pos
 		for i < len(l.src) && l.src[i] == ' ' {
 			i++
 		}
 		spaces := i - l.pos
+		if i >= len(l.src) && spaces == 0 {
+			// the input ends with the line break just read
+			break
+		}
 		if i >= len(l.src) || l.src[i] == '\n' {
-			if indent >= 0 && spaces > indent || indent < 0 && spaces > parent+1 {
+			if i >= len(l.src) || indent >= 0 && spaces > indent || indent < 0 && spaces > parent+1 {
 				return errFallback
 			}
 			lines = append(lines, nil)
@@ -673,9 +803,9 @@ func (l *lexer) blockScalar(parent int, anchor string) error {
 		}
 		lines = append(lines, l.src[l.pos+indent:i+end])
 		l.pos = i + end
+		breaks = 0
 	}
-	// The position is now at the start of the line that ends the scalar (or the end of the input);
-	// trailing empty lines are counted for the chomping.
+	// The position is now at the start of the line that ends the scalar (or the end of the input).
 	trailing := 0
 	for trailing < len(lines) && lines[len(lines)-1-trailing] == nil {
 		trailing++
@@ -697,12 +827,13 @@ func (l *lexer) blockScalar(parent int, anchor string) error {
 	}
 	switch {
 	case len(content) == 0:
+		// the first break ends the header
 		if chomp == '+' {
-			text = bytes.Repeat([]byte{'\n'}, trailing)
+			text = bytes.Repeat([]byte{'\n'}, max(breaks-1, 0))
 		}
 	case chomp == '+':
-		text = append(text, bytes.Repeat([]byte{'\n'}, trailing+1)...)
-	case chomp == 0:
+		text = append(text, bytes.Repeat([]byte{'\n'}, breaks)...)
+	case chomp == 0 && breaks > 0:
 		text = append(text, '\n')
 	}
 	if l.pos < len(l.src) && l.src[l.pos] != '\n' {
@@ -731,7 +862,10 @@ func (l *lexer) flowNode(anchor string) error {
 	}
 	switch c := l.src[l.pos]; c {
 	case '[':
-		s := l.emit(KindSeqStart, l.pos)
+		s, err := l.open(KindSeqStart, l.pos)
+		if err != nil {
+			return err
+		}
 		l.setAnchor(anchor, s)
 		l.pos++
 		for {
@@ -759,7 +893,10 @@ func (l *lexer) flowNode(anchor string) error {
 		l.pos++
 		return nil
 	case '{':
-		m := l.emit(KindMapStart, l.pos)
+		m, err := l.open(KindMapStart, l.pos)
+		if err != nil {
+			return err
+		}
 		l.setAnchor(anchor, m)
 		l.pos++
 		for {
@@ -796,7 +933,11 @@ func (l *lexer) flowNode(anchor string) error {
 		if anchor != "" {
 			return errFallback
 		}
-		return l.flowNode(l.anchorName())
+		name := l.anchorName()
+		if name == "" {
+			return errFallback
+		}
+		return l.flowNode(name)
 	case '*':
 		if anchor != "" {
 			return errFallback
@@ -811,7 +952,7 @@ func (l *lexer) flowNode(anchor string) error {
 		l.setAnchor(anchor, l.emitQuoted(KindScalar, start, text, ok))
 		return nil
 	}
-	if !l.plainStart() {
+	if !l.flowPlainStart() {
 		return errFallback
 	}
 	start := l.pos
@@ -826,6 +967,7 @@ func (l *lexer) flowNode(anchor string) error {
 // flowKey reads the key of a flow mapping entry and its colon. A key with no value is not read.
 func (l *lexer) flowKey() error {
 	start := l.pos
+	quoted := false
 	switch c := l.src[l.pos]; {
 	case c == '"' || c == '\'':
 		text, ok, err := l.quoted()
@@ -833,7 +975,8 @@ func (l *lexer) flowKey() error {
 			return err
 		}
 		l.emitQuoted(KindKey, start, text, ok)
-	case !l.plainStart():
+		quoted = true
+	case !l.flowPlainStart():
 		return errFallback
 	default:
 		end, ok := l.flowPlain()
@@ -847,6 +990,10 @@ func (l *lexer) flowKey() error {
 		return errFallback
 	}
 	l.pos++
+	// only a quoted key takes its value right after the colon, as JSON writes it
+	if !quoted && !l.blankAt(l.pos) {
+		return errFallback
+	}
 	if err := l.skipFlowSpace(); err != nil {
 		return err
 	}
