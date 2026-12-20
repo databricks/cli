@@ -1,6 +1,7 @@
 # DABs config processing, order-free form.   load → select target → initialize.          spec v1 (draft)
-# Normative. Derived from databricks/cli@d2b8fb00. Δn = deliberate change, see PROPOSAL.md §7.
-# Supersedes initialize.dspec in form; behavior is the same unless marked.
+# Normative. Derived from the Go pipeline of databricks/cli (bundle/config, bundle/phases): a comment above a rule
+# names the code it was taken from. Δn = a deliberate change from that pipeline, stated where it is marked; the ones
+# a test can see are listed in corpus/expected.go. LANG.md defines the language of the rules.
 
 ## 0  MODEL
 #   Rules are grouped by the field they define. A field has ONE final value, computed once:
@@ -17,6 +18,9 @@
 #             order of the Go code: convert.Normalize at load, then MergeTargetOverrides.
 #   default   used iff F absent. Several defaults on one field must have disjoint guards.
 #             A default or fill does not apply to a field whose as-written value is a whole reference (Go set_default.go:34-38).
+#             The default target is the one exception (§8 targets): Go's step reads the typed map, which is empty
+#             for a targets section written as one reference (define_default_target.go:20); the reference is
+#             still looked up in Initialize (acceptance validate/environments_reference).
 #   fill M    per-key default for a map (or keyed list): keys of M missing in F are added.
 #   resolve   ${...} substituted (§5). Kernel, automatic, not written per field.
 #   expand    list only: replaces the elements by generated ones, before any rule of an element runs. `.` is the
@@ -45,7 +49,7 @@
 #                          key  enclosing map key      type  resource type      task  enclosing task
 #   Containers: a map or list is final when its children are; its own xform sees final children.
 #   Evaluation is on demand and memoized. No rule order exists in this file.
-#     cycle between rules → lint error.   cycle through user data → E-cycle naming the path chain.
+#     cycle between rules → lint error.   cycle through user data (its references) → X4.
 #   A field whose computation fails is poisoned: dependents are skipped and not reported again.
 #   Explicit sequencing exists in three places only: preinit script, Python epochs (§9), postinit script.
 
@@ -91,7 +95,11 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
       a key that is not a scalar, a merge key whose value is not a map or a list of maps, a scalar its tag does not
       fit, an anchor that names itself (Go libs/dyn/yamlloader/loader.go, config/root.go:130-139).
       A second merge key in one mapping → E "duplicate YAML merge key ('<<') is not allowed; to merge multiple maps,
-      use a sequence: '<<: [*anchor1, *anchor2]'", at the key. An error of the loader ends the load: no rule runs.
+      use a sequence: '<<: [*anchor1, *anchor2]'", at the key. A file whose targets section is a scalar → E
+      "expected map, found <kind>", at targets; a target (targets as a map or as a list) whose variables block is a
+      scalar → E "failed to rewrite <file>: expected a map or sequence, found <kind>": the L8 rewrite walks the block
+      (Go config/root.go:601-616, 646-655; environments in such a shape is left to the normalization, a warning).
+      An error of the loader ends the load: no rule runs.
       Duplicate key → W "duplicate key "k" (first defined at line L, column C); the last value is used", at the later
       key; last wins (yamlloader/duplicates.go). Normalize against schema (formal: `**` input below), per file, before
       the files are merged: a value the normalization drops does not take part in the merge (config/root.go:152-154,
@@ -111,9 +119,6 @@ L3  preinit script (experimental.scripts.preinit) runs before includes. Non-zero
 experimental.scripts.preinit : Str
   check     !script_ok("preinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("preinit") == 0      E  failed to execute script: exit status {script_exit("preinit")}
   check     !script_ok("preinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                    E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set
-experimental.scripts.postinit : Str
-  check     !script_ok("postinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("postinit") == 0    E  failed to execute script: exit status {script_exit("postinit")}
-  check     !script_ok("postinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                   E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set
 L4  include: root file only; entries of included files are not expanded (formal below). Matches are
       sorted per entry, entries in order, each file once (include_files, §7). An entry that fails a check below
       (E) ends the load of the includes: no included file is read, the root file is the tree (Go
@@ -148,6 +153,12 @@ scripts.* : map
 targets.*.variables.* : any
   input     is_set(.) ? (is_scalar(.) || is_list(.) ? {default: .} : (full_var_def(.) ? . : {default: .})) : .   Δ4
   check     !is_map(.default) || .type == "complex" || variables[key].type == "complex"   W  a map is the default of variable {key}, which is not complex   Δ4
+# L8 under the old name of targets (root.go:627-690, legacy): only what the normalization would drop is rewritten: a
+# scalar, and a map or a list that is no definition when the variable is complex. Go reads the type of the variable
+# in the file of the target: a rule of the load reads the paths of the file it runs on. A variables block that is
+# no map is left to the normalization.
+environments.*.variables.* : any
+  input     is_scalar(.) ? {default: .} : ((is_map(.) || is_list(.)) && !full_var_def(.) && !legacy_var_def(.) && variables[key].type == "complex") ? {type: "complex", default: .} : .
 # L8: the selected target (bundle.target) only, as Go validateVariableOverrides; keys are the root variable names
 variables : map
   check     keys(tgt_vars).filter(v, !(v in keys(.)))                                            E  failed to perform target override for target={bundle.target}: variable {each} is not defined but is assigned a value
@@ -166,7 +177,7 @@ bundle.git : map
 bundle.mode : enum(development, production)
   input     tgt.mode ?? .
 bundle.cluster_id : Str
-  input     is_set(bundle.compute_id@userconfig) ? bundle.compute_id@userconfig : tgt.cluster_id ?? .   Δ5
+  input     tgt.cluster_id ?? .
 run_as : map
   input     tgt.run_as ?? .
 #   What a written zero, null or empty block is in the two merges and after them is the presence table (N7, §4).
@@ -180,7 +191,10 @@ N1  absent ⊕ x = x.   map ⊕ map per key, a's order then b's new keys.   scal
 N2  list ⊕ list by class merge_class_of(path) (§7):  keyed(k) | set | append.   Kind mismatch (a map, a list or a
     scalar of one kind with a value of another; a null is no kind, N7) → E "cannot merge <kind> with <kind>", the
     kinds as Go names them (map, sequence, string, bool, int, float). In the merge of the files (L5) the error ends
-    the load: no later file is read (Go libs/dyn/merge/merge.go:52-70, config/root.go:323-328)
+    the load: no later file is read (Go libs/dyn/merge/merge.go:52-70, config/root.go:323-328). In the merge of
+    the target (L9) it is E "failed to perform target override for target=<t>: failed to merge target=<t>
+    field=<f>: cannot merge <kind> with <kind>", f the top-level field, and ends the selection (config/root.go:419,
+    select_target.go:50)
 N3  keyed(k): equal k merged in place at first position, the key compared after its references are resolved (Go folds
     in Initialize, after the references of the resources: resource_mutator.go:149, 163; the load and the target merge append); jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
     set:      elements not deep-equal to an existing one are appended                             Δ3
@@ -241,7 +255,7 @@ N7  presence: what a written value is once the files are loaded. Decided here, o
 #   recording field is a value; a field that does not record is not measured (the corpus tool does not run Python).
 #   A value a rule writes is the value of the field; a zero in a field that does not record is absent in the output
 #   by the same conversion.
-#   Not yet said by the rules: the two tree defaults (jobs.*.queue, workload_type.clients); bundle 101 differs there.
+#   Not yet said by the rules: the tree default jobs.*.queue under `queue: null`; bundle 101 differs there.
 #   Measured on the old pipeline, one cell or row per test bundle: testdata/94 (target), 95-97 (included file: zeros,
 #   nulls, empty blocks), 98-100 (root file), 101 (the two tree defaults), 102-103 (any), 104 (required fields); and
 #   acceptance/bundle/override/written_zero_values, includes/written_zero_values, validate/written_empty_blocks,
@@ -259,13 +273,34 @@ X3  whole string is one ref → target value with its type (kernel).  Embedded r
   check     !is_string(.@userconfig) || is_pure_ref(.@userconfig) || refs(.@userconfig).all(rf, ref_mode(rf) != "resolve" || is_scalar(ref_value(rf)))   E  X3 embedded ref to a non-scalar or absent   Δ12
   check     !is_string(.@userconfig) || is_pure_ref(.@userconfig) || !refs(.@userconfig).exists(rf, ref_mode(rf) == "resolve" && null_ref(rf))   W  embedded ref to an explicit null renders as "" (Go renders "<nil>")   Δ12
 X4  resolution per ref_mode(path) (§7): resolve | defer | keep (X5, X6 are its table).
-      resolve: in rounds, at most 11 (Go resolve_variable_references.go:37); a ref still unresolved after round 11 stays as written, with W "stopping resolution after 11 rounds"   (kernel)
+      resolve: in rounds, at most 11 (Go resolve_variable_references.go:37, 183-207). A round replaces every reference
+      by the value its target had when the round began; a target that is itself a string with references is followed
+      in the same round. Without a cycle the result is the order-free value of §0. A cycle shows the rounds:
+      a cycle through strings only (a: ${var.b}, b: ${var.a}) → E "cycle detected in field resolution: <field> ->
+      <ref> -> ...", no path: the first field, in the order of the paths, whose references lead into the cycle, then
+      the references as written (libs/dyn/dynvar/resolve.go:112-141);
+      a cycle through a map or a list (a: {hello: ${var.a}}) does not end: each round puts the value of the target
+      in place of the reference again. After round 11 what is left stays as written, with W "Variables references are
+      too deep, stopping resolution after 11 rounds. Unresolved variables may remain.", no path (acceptance
+      variables/complex-cycle, complex-cycle-self: 2048 levels). A chain without a cycle that needs more than 11
+      rounds is cut the same way in Go; here it resolves (not modeled).   (kernel)
 X7  a reference to a key that no map has, or to a field the schema does not have → E "reference does not exist: ${...}"
       with nearest-name suggestions (Go dynvar.ReferenceError).  A struct field of the schema without a value → its zero value.
-      An index past the end of a list, or a step through a null or a scalar → the reference stays as written, with no
+      A reference to a struct of the schema takes it with every field it does not have as its zero value, in the
+      structs below it too: ${bundle.deployment} is {deployment_id: "", fail_on_active_runs: false, lock: {enabled:
+      false, force: false}, ...}. Go resolves against the tree with the missing fields of every type filled in
+      (libs/dyn/convert/normalize.go:208-250, resolve_variable_references.go:270; acceptance
+      validate/references/to_omitted_struct_defaults).
+      An index past the end of a list, or a step through a null → the reference stays as written, with no
       diagnostic: Go's lookup error is then not a missing key, and dyn.MapByPattern drops it (libs/dyn/visit_map.go:84,
       called from resolve_variable_references.go:275). Go drops the other substitutions of that pass with it; here the
       other references of the config still resolve.   Δ52
+      A step into a value of the wrong kind (a name into a scalar or a list, an index into a scalar or a map) → E
+      "expected a map to index "<path up to the step>", found <kind>" ("expected a sequence to index" for an index),
+      with no path (libs/dyn/visit.go:76-91; ${var.X} is named variables.X.value). A value written as one whole
+      reference is a string for a reference that steps into it, so ${var.c.name} is this error when the value of c
+      is written as ${var.m}: Go looks a reference up in the tree as the round found it, and the error ends the
+      resolution (acceptance variables/complex-transitive-deeper).
 X9  a block of a resource written as one whole reference to another resource (notebook_task:
       ${resources.jobs.a.tasks[0].notebook_task}) stays that reference: it is resolved at deploy, and no rule of a
       field below it runs here.  Δ55 (Go fails in its path step, which looks for the path field below the text:
@@ -280,7 +315,9 @@ X8  a value substituted for a whole reference is read against the type of the fi
 # Effects return values, and a failed effect is a failure value (LANG "Effects and failure"). The rules below
 # say what happens to that failure; a field left with one is E-effect (default).
 net  current_user          needs workspace auth fields        gives user.{user_name, display_name, groups, ...}
-       cached 30 min per (host, credential).  Failure → E (default)
+       cached 30 min per (host, credential).  Failure → E (default). Not asked when a file wrote
+       workspace.current_user, in the root or in the selected target: the section is then the user as written,
+       and the two managed short names of §8 are not set (Go populate_current_user.go:29-31)
 net  lookup(l)             needs variables.*.lookup           gives the id, via lookup(l) (§11). 0 or >1 match → failure
                            except service_principal: the first match (resolve_service_principal.go reads one item)
 net  cluster_get(id)       needs id                           gives spark_version.   Failure is tested by failed(...)
@@ -386,7 +423,7 @@ let sync.root    = !is_set(sync.paths@resolved) ? bundle_root : len(sync_roots) 
 #   none → E: not reachable while ancestors reach "/"; Go errors per sync path ("invalid sync path")
 ## 8  FIELDS
 
-### lets (from p2)
+### lets: the root path of the selected target
 let target_root_set = is_filled(tgt.workspace.root_path)
 let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_set(j.run_as))
 
@@ -394,6 +431,9 @@ let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_set(
 # Go define_default_target.go:20: a configuration with no target gets an empty default target
 targets : map
   default   {default: {}}  when len(keys(.)) == 0
+# Go environments_compat.go (a step of the load): environments is the old name of targets; both written is an error
+  alias     environments
+  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used: {loc(environments@userconfig)}
 # Go initialize_variables.go:24-27: a variable written with no value is an empty definition
 variables.* : map
   default   {}
@@ -479,7 +519,12 @@ workspace.{host, profile, auth_type, metadata_service_url, client_id, google_ser
            azure_workspace_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment,
            azure_login_app_id, account_id, workspace_id}
   check     !has_ref(.@userconfig)                                                            W  Variable interpolation is not supported for fields that configure authentication
-# Go populate_current_user.go:40-43: the user itself is the effect value (copied at init); its short names are derived from it
+# Go populate_current_user.go:29-43: the current user is the effect value (copied into the field at init, as the
+# SDK writes a user), and its short names are derived from it, unless a file wrote the section (§6). The field is
+# read-only in the schema (config/workspace.go:60), but nothing refuses it: a section a file wrote is the current
+# user as it stands. The workspace is not asked and nothing is derived, so a section without userName fails the root
+# path rule below (testdata/125). In development mode Go then panics where it normalizes the tags
+# (apply_presets.go:243: no tagging was set up); the rules here have no such state.
 workspace.current_user.short_name : Str
   managed   short_name(user)
 workspace.current_user.domain_friendly_name : Str
@@ -507,7 +552,7 @@ workspace.sync_mode : enum(in-place, overwrite, immutable)
 workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
   xform     starts_with(root_raw, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", first_filled(., "~/.bundle/" + bundle.name + "/" + bundle.target)) : ws_path(root_raw, .)
-  check     is_abs(.)                                                                   E  Δ9
+  check     is_abs(.)                                                                   E  workspace.root_path {.} is not an absolute path   Δ9
   check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
   check     !dev || is_filled(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
@@ -561,7 +606,8 @@ variables.*.lookup : map
 # Go resolve_lookup_variables.go:29: a variable without a lookup is skipped
   check     ["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].exists(k, is_filled(.[k]))   when is_set(.)   E  failed to resolve , err: no valid lookup fields provided
   check     len(["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].filter(k, is_filled(.[k]))) < 2   when is_set(.)   E  failed to resolve , err: exactly one lookup field must be provided
-  check     values(.).all(v, refs(v).all(r, !is_set(variables[segments(r)[1]].lookup)))   when is_set(.)   E
+# resolve_variable_references.go:152-160
+  check     values(.@userconfig).all(v, refs(v).all(r, !is_set(variables[segments(r)[1]].lookup@userconfig)))   when is_set(.@userconfig)   E  lookup variables cannot contain references to another lookup variables
 # Go inferSensitiveVariables (sensitive_variable_references.go) sets true even over an explicit false; it writes
 # nothing for a variable no sensitive field refers to
 variables.*.sensitive : bool
@@ -627,6 +673,10 @@ run_as : map
   check     is_me(.) || sync_mode != "in-place"                                         when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read source-linked files
   check     is_me(.) || sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read files in /Workspace/Shared
   check     is_me(.) || sync_mode == "in-place" || starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} is not in bundle top-level permissions
+# §9: the postinit hook runs at the end of Initialize; its status is read as that of the preinit hook is (L3)
+experimental.scripts.postinit : Str
+  check     !script_ok("postinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("postinit") == 0    E  failed to execute script: exit status {script_exit("postinit")}
+  check     !script_ok("postinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                   E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set
 # validate/scripts.go:36-56, 62-83, 85-110 (Initialize): a script needs content, the content holds no reference, and
 # a value of env refers only to what is resolved before a script runs
 scripts.*.content : Raw
@@ -634,7 +684,7 @@ scripts.*.content : Raw
   check     !is_filled(.@userconfig) || !has_ref(.@userconfig)                          E  Found {ref_text(refs(.@userconfig)[0])} in script {key}.content. Interpolation syntax ${...} is not supported in script content
 scripts.*.env.* : Raw
   check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, !(segments(r)[0] in ["bundle", "workspace", "var", "variables"])) : []   E  {ref_text(each)} cannot be used in scripts.{split(field, ".")[1]}.env.{key}; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute
-### lets (from p3)
+### lets: tables of the resource classes
 # Data behind the class rules. Lookups are [type] (the enclosing resource type); a type missing from a map is outside the class.
 # level_score: permission order; the highest score wins when a principal has several entries (best_entry, funcs).
 let level_score = {READ: 1, WRITE: 2, MANAGE: 3, CAN_VIEW: 2, CAN_READ: 3, CAN_VIEW_METADATA: 4, CAN_RUN: 5, CAN_QUERY: 6, CAN_USE: 7, CAN_EDIT: 8, CAN_EDIT_METADATA: 9, CAN_CREATE: 10, CAN_ATTACH_TO: 11, CAN_RESTART: 12, CAN_MONITOR: 13, CAN_MANAGE_RUN: 14, CAN_MANAGE_STAGING_VERSIONS: 15, CAN_MANAGE_PRODUCTION_VERSIONS: 16, CAN_MANAGE: 17, IS_OWNER: 18}
@@ -684,13 +734,13 @@ resources.** : Raw
 resources.*.*.name : Tmpl
   xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 resources.*.*.display_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "display_name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "display_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)
 resources.*.*.title : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "title" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "title" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)
 resources.*.*.cluster_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "cluster_name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "cluster_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)
 resources.*.*.instance_pool_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "instance_pool_name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "instance_pool_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)
 
 # class tagged: a map (jobs, pipelines) or a list of {key, value} (models, experiments)
 # jobs and pipelines replace an empty value with the preset (Go); the others add absent keys only
@@ -790,7 +840,7 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 {clusters.*, jobs.*.job_clusters[*].new_cluster, pipelines.*.clusters[*]} : map
   check   !(is_set(.num_workers@userconfig) && is_kind(.num_workers@resolved, "int") && .num_workers@resolved <= 0) || .is_single_node@resolved == true || is_filled(.policy_id@resolved) || single_node(.spark_conf@resolved, .custom_tags@resolved)      W  Single node cluster is not correctly configured
 
-# class local_path(kind): fields in path_fields (§11) and the file fields the Go path visitors translate too.
+# class local_path(kind): the fields the Go path visitors translate (bundle/config/mutator/paths), by kind.
 # Every rule: not local (POSIX-absolute, URL scheme) → unchanged; jobs with git_source: unchanged (LP below).
 # local_abs(.) = absolute path from the file where written (funcs). Every kind except local outside is checked inside sync.root.
 # The checks read the path before the xform (.@resolved): the final value is the remote path. Go checks a path in
@@ -819,21 +869,22 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
   check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E {local_abs(.@resolved)} is not a directory
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
-  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved)   E path {local_abs(.@resolved)} is not contained in sync root path
+  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.)   deferred: keep
 # kind local (Go LocalRelative): dashboards, genie spaces and alerts file_path are not uploaded, only made relative
 {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
-  xform     rel(sync.root, local_abs(.))                            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved)   E path {local_abs(.@resolved)} is not contained in sync root path
+  xform     rel(sync.root, local_abs(.))                            when is_local(.)   deferred: keep
 # local outside (no "./"): wheels and jars
 jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
   xform     rel(sync.root, local_abs(.))                            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
-# local outside, dependencies: "./" ensured; a package name or pip-flag entry is not a local path (is_local_dependency, p4)
+# local outside, dependencies: "./" ensured; a package name or pip-flag entry is not a local path (is_local_dependency, §11)
 # A dependency that is a pip flag with a local path (-r file, -e folder or file; paths/job_libraries_paths_visitor.go:
-# 55-72, translate_paths.go:121-126, 160-190) names the uploaded file or folder: the path must be in the sync root; after
+# 55-72, translate_paths.go:121-126, 160-190) names the uploaded file or folder: after
 # -e or --editable a folder (with extras such as [test] kept) is taken first; else it must be a file that is no notebook.
+# A path outside the sync root is not refused as such: Go fails to open it there, with the text of that failure.
 {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]} : Tmpl
-  check     under(pip_abs(.@resolved), sync.root)                   when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {pip_abs(.@resolved)} is not contained in sync root path
+  check     under(pip_abs(.@resolved), sync.root)                   when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E unable to determine if {pip_abs(.@resolved)} is not a notebook: open {rel(sync.root, pip_abs(.@resolved))}: invalid argument
   check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) != "absent"                                when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {rel(bundle_root, pip_abs(.@resolved))} not found
   check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) in ["absent", "file"]                      when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E expected a file for "{field}" but got a notebook: file at {pip_abs(.@resolved)} is a notebook
   xform     is_pip_local(.) ? pip_flag(.) + " " + (pip_is_folder(.) ? remote_of(pip_folder(rel(sync.root, pip_abs(.)))) + pip_extras(pip_path(.)) : remote_of(rel(sync.root, pip_abs(.)))) : dot_rel(rel(sync.root, local_abs(.)))                   when (is_pip_local(.) || is_local_dependency(.)) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
@@ -936,15 +987,14 @@ pipelines.*.libraries : list
 # Reads: references and depends_on entries as written (res_user, §7), except the UC name fields and the grants or
 # permissions lists, which are final (uc_refs, has_privileges): Go reads the tree after those mutators ran.
 # Δ31 Known gap: Go processes pipelines in key order and later pipelines see the waits added to earlier ones (reaches);
-# the spec reads the earlier pipelines as written, so only a multi-pipeline graph can differ (report, Unsure 5).
+# the spec reads the earlier pipelines as written, so only a multi-pipeline graph can differ.
 pipelines.*.lifecycle.depends_on : list
   xform     len(pipe_waits("resources.pipelines." + key)) == 0 ? . : flatten([is_set(.) ? . : [], pipe_depends("resources.pipelines." + key)])   (§10 E10)
 pipelines.*.deployment : map
   managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_pipelines.go)   Δ6a
-### lets (from p4)
+### lets: the bundle root, names and patterns, tables of the resource types
 # the bundle root (L1): the folder the environment names, else the nearest folder of the working directory that holds
-# a root file
-let bundle_names = ["databricks.yml", "databricks.yaml", "bundle.yml", "bundle.yaml"]
+# a root file (root_candidates, §7)
 # bundle/env/root.go: the first of the two variables that is set, to any value (an empty one too)
 let root_env     = first_set(env("DATABRICKS_BUNDLE_ROOT"), legacy_root_env)
 let bundle_root  = is_set(root_env) ? abs(root_env) : nearest_root(".")
@@ -975,7 +1025,7 @@ let perm_levels = {
   clusters: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_ATTACH_TO", CAN_RUN: "CAN_RESTART"},
   instance_pools: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_ATTACH_TO", CAN_RUN: "–"}
   }
-# UC name fields per type (§11 uc_fields); inference tables are keyed by their path
+# UC name fields per type (read by uc_refs, §11); inference tables are keyed by their path
 let uc_fields = {
   volumes: ["catalog_name", "schema_name"],
   secrets: ["catalog_name", "schema_name"],
@@ -985,35 +1035,6 @@ let uc_fields = {
   quality_monitors: ["output_schema_name"],
   "model_serving_endpoints.ai_gateway.inference_table_config": ["catalog_name", "schema_name"],
   "model_serving_endpoints.config.auto_capture_config": ["catalog_name", "schema_name"]
-  }
-# dotted UC name field per type (capture_uc_dependencies.go). materialization_sets, genie_agents: no field in Go, see p4.review.md
-let uc_dotted = {vector_search_indexes: "name", features: "full_name", feature_specs: "name"}
-# local_path(kind) fields (§11 path_fields). The jobs entries also apply under for_each_task.task
-let path_fields = {
-  "jobs.*.tasks[*].notebook_task.notebook_path": {kind: "notebook"},
-  "jobs.*.tasks[*].spark_python_task.python_file": {kind: "file"},
-  "jobs.*.tasks[*].sql_task.file.path": {kind: "file"},
-  "jobs.*.tasks[*].alert_task.workspace_path": {kind: "file"},
-  "jobs.*.tasks[*].libraries[*].requirements": {kind: "file"},
-  "jobs.*.tasks[*].libraries[*].whl": {kind: "local", outside: true},
-  "jobs.*.tasks[*].libraries[*].jar": {kind: "local", outside: true},
-  "jobs.*.tasks[*].dbt_task.project_directory": {kind: "dir"},
-  "jobs.*.environments[*].spec.dependencies[*]": {kind: "local", outside: true},
-  "jobs.*.schedule.**.sql_condition.file.path": {kind: "file"},
-  "jobs.*.trigger.**.sql_condition.file.path": {kind: "file"},
-  "jobs.*.triggers[*].**.sql_condition.file.path": {kind: "file"},
-  "pipelines.*.libraries[*].notebook.path": {kind: "notebook"},
-  "pipelines.*.libraries[*].file.path": {kind: "file"},
-  "pipelines.*.libraries[*].glob.include": {kind: "glob"},
-  "pipelines.*.testing.sources[*].glob.include": {kind: "glob"},
-  "pipelines.*.root_path": {kind: "dir"},
-  "pipelines.*.environment.dependencies[*]": {kind: "local", outside: true},
-  "pipelines.*.testing.environment.dependencies[*]": {kind: "local", outside: true},
-  "apps.*.source_code_path": {kind: "dir"},
-  "apps.*.thumbnail_path": {kind: "local"},
-  "dashboards.*.file_path": {kind: "file"},
-  "genie_spaces.*.file_path": {kind: "file"},
-  "alerts.*.file_path": {kind: "file"}
   }
 
 ### resources: other types
@@ -1199,20 +1220,17 @@ let legacy_run_as     = experimental.use_legacy_run_as == true
 # __TEST_DATABRICKS_IMMUTABLE_FOLDER (Go override_immutable_folder.go) is the first branch of workspace.sync_mode
 bundle.environment : Str
   check     !is_set(legacy_target_env) || is_set(env("DATABRICKS_BUNDLE_TARGET"))       W  DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET   Δ43
-# Go compute_id_compat.go:38-58: compute_id of a target is its cluster_id too; the warning is given when the target
-# is selected (select_target.go:45), for that target only
+# Go compute_id_compat.go:22-58, 69-98 (a step of the load): compute_id is the old name of cluster_id, in the bundle
+# and in every target. The rewrite sets cluster_id from it, over a cluster_id written next to it (both: old), and the
+# old key leaves the tree (acceptance/bundle/spec/compute_id_and_cluster_id); the target's value then replaces the
+# bundle's (L9). The warning of a target is given when the target is selected (select_target.go:45), for that
+# target only. The two names written in one place are reported (Δ5): the check counts the places, since the old name
+# is gone once the files are loaded.
 targets.*.cluster_id : Str
-  alias     ..compute_id   when key == bundle.target                                    W  compute_id is deprecated, please use cluster_id instead
+  alias     ..compute_id   when key == bundle.target       both: old                    W  compute_id is deprecated, please use cluster_id instead
 bundle.cluster_id : Str
-  alias     bundle.compute_id                                                           W  compute_id is deprecated, please use cluster_id instead
-  check     !(is_set(.@userconfig) && is_set(bundle.compute_id@userconfig))                         W  both set; compute_id is used (Go compute_id_compat.go)   Δ5
-# Go rewrites the old key into the new one (compute_id_compat.go rewriteComputeIdToClusterId): it leaves the tree
-# also when cluster_id is written next to it (acceptance/bundle/spec/compute_id_and_cluster_id)
-bundle.compute_id : Str
-  drop      when is_set(.)
-targets : map
-  alias     environments
-  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used: {loc(environments@userconfig)}
+  alias     bundle.compute_id                              both: old                    W  compute_id is deprecated, please use cluster_id instead
+  check     !(defs("bundle.cluster_id") > 0 && defs("bundle.compute_id") > 0)                       W  both set; compute_id is used (Go compute_id_compat.go)   Δ5
 # Go apply_sync_mode.go:111-150 warnDeprecatedSyncMode: a deprecated setting names the mode to set, or the setting that
 # overrides it (workspace.sync_mode, then experimental.immutable_folder)
 experimental.immutable_folder
@@ -1268,8 +1286,7 @@ E13 K3  artifact files: each source is replaced by its glob matches, and wheels 
 E14 K3  permission owner fix: the deploying user's CAN_MANAGE becomes IS_OWNER on jobs, pipelines and sql_warehouses
         (and an owner entry is added when there is none); on other types a missing CAN_MANAGE entry is added (owner_fix)
 
-## 11  FUNCTIONS   (each has an example table in functions.dspec; the examples are the tests)
-#   functions.dspec is not in this directory: the example lines below are the only tests for these functions.
+## 11  FUNCTIONS   (a body is an expression of LANG.md; the example lines below a function are its tests)
 is_blank(s)                = matches(s, "^[\t\n\x0b\f\r\x{85}\p{Z}]*$")
 snake(s)                   = trim(replace(lower(s), "[^\p{L}\p{Nd}]+", "_"), "_")
 #   snake("New Notebook 12:17") = "new_notebook_12_17"
@@ -1278,8 +1295,8 @@ domain_name(s)             = lower(replace(strip_marks(s), "[^a-zA-Z0-9]", "-"))
 #   domain_name("a_b.c") = "a-b-c"    domain_name("Jürgen") = "jurgen"
 id_prefix(p)               = snake(trim(replace(p, "\x5b", ""), " ")) + (ends_with(trim(replace(p, "\x5b", ""), " "), "]") ? "_" : "")
 #   id_prefix("[dev steve]") = "dev_steve_"    (apply_presets.go normalizePrefix, kind "id")
-nearest_root(d)            = flatten([bundle_names.flat_map(n, ancestors(abs(d) / "x").filter(a, exists(a / n))), [abs(d)]])[0]
-#   "x" is a child, so ancestors starts with folder d itself. Names are tried in bundle_names order; abs(d) when none.
+nearest_root(d)            = flatten([root_candidates.flat_map(n, ancestors(abs(d) / "x").filter(a, exists(a / n))), [abs(d)]])[0]
+#   "x" is a child, so ancestors starts with folder d itself. Names are tried in root_candidates order; abs(d) when none.
 prefix(kind, p, n)         = kind == "raw" ? p + n : kind == "id" ? id_prefix(p) + n : (dir(n) == "." || dir(n) == "" ? "" : dir(n) + "/") + p + base(n)
 mentions_user(p)           = contains(p, me.userName) || contains(p, me.short_name)
 # validate_target_mode.go:103-112 isNonUserPath: an empty path and a snapshot path (unique per deployment) pass
@@ -1356,13 +1373,16 @@ expand_globs(l)            = l.flat_map(f, !valid_glob(f.source) || len(glob(f.s
 native_tgz(a)              = a.type == "tgz" && (len(a.include ?? []) > 0 || is_set(a.git))
 globs_expand(a)            = !is_filled(a.build) && !native_tgz(a)
 #   with dist/a-1.0-py3-none-any.whl and dist/a-2.0-py3-none-any.whl and a non-wheel b.txt: the 2.0 wheel and b.txt
-#   functions added while formalizing part 1
-# Bodies are expressions; each example line is a test (§12). Indented lines are examples, not definitions.
+# Indented lines below a definition are examples, not definitions.
 is_scalar(v)       = is_kind(v, "string") || is_kind(v, "bool") || is_kind(v, "int") || is_kind(v, "float")
   is_scalar("a") true   is_scalar(1.5) true   is_scalar(true) true   is_scalar([]) false   is_scalar(absent) false
 full_var_def(v)    = is_map(v) && var_def_shapes.exists(s, s == sort(keys(v)))
   full_var_def({default: 1}) true   full_var_def({type: "string", default: 1}) true
   full_var_def({default: 1, sensitive: true}) false   full_var_def("x") false
+# root.go:583-599 isLegacyVariableOverrideDef: a map the normalization takes as a definition: it has a default or a
+# lookup, or only keys of a variable definition
+legacy_var_def(v)  = is_map(v) && (is_set(v.default) || is_set(v.lookup) || keys(v).all(k, k in ["type", "default", "description", "sensitive", "value", "lookup"]))
+  legacy_var_def({sensitive: false}) true   legacy_var_def({default: 1, x: 2}) true   legacy_var_def({k: 1}) false
 # a hook with an empty command is not run (scripts.go: command == "" skips it), so it is not ok
 script_ok(h)       = is_filled(experimental.scripts[h])
   script_ok("preinit") true   (when experimental.scripts.preinit is set and not "")   script_ok("x") false   (when it is not)
@@ -1374,7 +1394,6 @@ ref_mode(p)        = ref_init.exists(r, matches(p, r)) ? "resolve" : (ref_policy
 merge_class_of(p)  = len(merge_class.filter(c, matches(p, c[0]))) > 0 ? merge_class.filter(c, matches(p, c[0]))[0][1] : "append"
   merge_class_of("jobs.j.tasks") "keyed(task_key)"   merge_class_of("schemas.s.grants") "keyed(principal)"   merge_class_of("model_services.m.grants") "append"
   merge_class_of("sync.paths") "set"   merge_class_of("jobs.j.environments") "append"
-#   functions added while formalizing part 2
 is_filled(v)        = is_set(v) && v != ""
 #   is_filled(absent) = false    is_filled("") = false    is_filled("a") = true
 
@@ -1413,8 +1432,7 @@ var_name(kv)        = split(kv, "=")[0]
 var_flags(k)        = (flag("var") ?? []).filter(kv, contains(kv, "=") && var_name(kv) == k).map(kv, replace(kv, "^[^=]*=", ""))
 var_flag(k)         = var_flags(k)[0]
 #   with --var a=1 --var b=x=y:   var_flag("a") = "1"    var_flag("b") = "x=y"    var_flag("c") = absent
-#   functions added while formalizing part 3
-# Each definition is an expression. The example lines are the tests (comment lines).
+# permissions
 
 # principal of a permission entry, as resourcemutator readPrincipal: user, then service principal, then group; "" is absent
 principal_key(p) = is_filled(p.user_name) ? "user_name:" + p.user_name : is_filled(p.service_principal_name) ? "service_principal_name:" + p.service_principal_name : is_filled(p.group_name) ? "group_name:" + p.group_name : absent
@@ -1447,7 +1465,7 @@ one_principal(e)           = merge({level: e.level}, is_filled(e.user_name) ? {u
 #                                            [{level: "CAN_MANAGE", user_name: "a"}, {level: "CAN_RUN", group_name: "g"}]
 #   max_level_per_principal(absent)          absent
 
-# top-level permissions mapped to the level of resource type t (p4 perm_levels); "–" means no level for the type, dropped
+# top-level permissions mapped to the level of resource type t (perm_levels, §8); "–" means no level for the type, dropped
 mapped(l, t) = l.filter(p, is_filled(perm_levels[t][p.level]) && perm_levels[t][p.level] != "–").map(p, {level: perm_levels[t][p.level], user_name: p.user_name, service_principal_name: p.service_principal_name, group_name: p.group_name})
 #   mapped([{level: "CAN_RUN", user_name: "a"}], "experiments")   []
 #   mapped([{level: "CAN_RUN", user_name: "a"}], "jobs")          [{level: "CAN_MANAGE_RUN", user_name: "a"}]
@@ -1503,13 +1521,6 @@ match_entry(dir, e) = stat(dir + "/" + e) == "file" ? [abs(dir + "/" + e)] : glo
 # the references of a pipeline's run_as default: the top-level run_as is read as written (Go sees it after defaults)
 pipe_run_as_refs(n) = (split(n, ".")[1] == "pipelines" && !is_set((node_user(n) ?? {}).run_as)) ? refs_in(run_as@userconfig ?? {}) : []
 
-# a path that is local: not absolute, and not a URL with a scheme ("New Notebook 12:17.ipynb" is local)
-is_local(p) = !is_abs(p) && !matches(p, "^[A-Za-z][A-Za-z0-9+.-]*:")
-#   is_local("/Workspace/x")                 false
-#   is_local("https://example.com/a.py")     false
-#   is_local("./src/a.py")                   true
-#   is_local("New Notebook 12:17:43.ipynb")  true
-
 # a resource is defined on the current resource type with a permission-carrying cluster (has_compute, §8)
 has_compute(t) = is_set(t.new_cluster@userconfig) || is_set(t.existing_cluster_id@userconfig) || is_set(t.job_cluster_key@userconfig) || is_set(t.environment_key@userconfig)
 #   has_compute({new_cluster: {}})                 true
@@ -1521,13 +1532,6 @@ root_rel(p) = rel(bundle_root, local_abs(p))
 # the notebook extension a file next to path p has, the first of nb_exts (translate_paths.go:214-222)
 nb_ext(p)   = nb_exts.filter(e, stat(p + e) != "absent")[0]
 
-# directory of the file where p was written (the root dir for Python values)
-file_dir(p) = dir(file_of(p))
-
-# absolute local path of a relative p, resolved from the file where p was written (translate_paths.go localFullPath)
-local_abs(p) = abs(file_dir(p) + "/" + p)
-#   with p written in resources/jobs.yml as "../src/a.py" and root /r:   local_abs(p)   "/r/src/a.py"
-
 # A path that is absolute or has a URL scheme is left as written (translate_paths.go rewritePath: path.IsAbs, then
 # url.Parse with a scheme); any other path is local. A scheme is letters, digits, + - . then ":" (url.getScheme).
 is_local(p) = is_set(p) && !is_abs(p) && !matches(p, "^[A-Za-z][A-Za-z0-9+.-]*:")
@@ -1535,8 +1539,10 @@ is_local(p) = is_set(p) && !is_abs(p) && !matches(p, "^[A-Za-z][A-Za-z0-9+.-]*:"
 
 # "./" prefix ensured on a relative path (translate_paths.go HasPrefix ".")
 dot_rel(p) = starts_with(p, ".") ? p : "./" + p
-# local_abs(p): a local path made absolute from the file that wrote it (Go translate_paths.go, filepath.Join with the file's folder)
+# local_abs(p): a local path made absolute from the file that wrote it (Go translate_paths.go localFullPath,
+# filepath.Join with the file's folder; the root folder for a value from Python)
 local_abs(p)  = abs(dir(file_of(p)) + "/" + p)
+#   with p written in resources/jobs.yml as "../src/a.py" and root /r:   local_abs(p)   "/r/src/a.py"
 # strip_ext(p): the workspace name of a notebook (libs/notebook StripExtension): the extension goes, a designer file keeps its suffix
 strip_ext(p)  = ends_with(p, ".designer.ipynb") ? p : replace(p, "\.[^./]*$", "")
 #   dot_rel("src/a.py")      "./src/a.py"
@@ -1595,7 +1601,7 @@ tag_list(m) = is_set(m) ? keys(m).map(k, {key: k, value: m[k]}) : []
 #   tag_list({a: "1"})     [{key: "a", value: "1"}]
 #   tag_list(absent)       []
 
-# a tag map with keys and values normalized for the cloud (tag_key, tag_value of p4 §11); absent stays absent
+# a tag map with keys and values normalized for the cloud (tag_key, tag_value); absent stays absent
 cloud_tags(m) = is_set(m) ? to_map(keys(m).map(k, [tag_key(k), tag_value(m[k])])) : absent
 #   cloud_tags({k: v})     to_map([[tag_key("k"), tag_value("v")]])
 
@@ -1615,7 +1621,7 @@ existing_dbr(x) = !is_filled(x) ? absent : is_pure_ref(x) ? ((len(segments(x)) >
 #   existing_dbr("${resources.clusters.c.id}") with clusters.c.spark_version "12.2.x-scala2.12"   "12.2.x-scala2.12"
 #   existing_dbr(absent)                                                                          absent
 
-# round 3. Lookups, sensitivity, file kinds, and the pipeline and app helpers. Reads of resources in these
+# Lookups, sensitivity, file kinds, and the pipeline and app helpers. Reads of resources in these
 # functions use res_user (as written) unless they are the final value a rule writes.
 
 # lookup(l): the id of the one object the lookup names (§6). Per kind the Go resolver differs; list_by_name(kind, name)
@@ -1711,7 +1717,7 @@ pipe_depends(p)    = pipe_waits(p).map(t, {resource: replace(t, "^resources[.]",
 #   the refs); the candidate schemas.s.grants is in deps, so nothing is appended. Spec: dep_target accepts "schemas.s.grants"
 #   (grant_types has schemas); pipe_waits excludes it (direct_deps(p) has it); the xform returns the user list unchanged.
 # Not modeled: the order of the waits follows Go's walk order of fields and of the candidates; refs_in is not ordered in LANG
-#   (report, Unsure 5 and 6). Set-equal results are the claim; the order of depends_on entries is not.
+#   Set-equal results are the claim; the order of depends_on entries is not.
 
 # the definition an alert file gives (load_dbalert_files.go:157-183): the fields the file and the API share, and the
 # query and the description, which the file may write as lines (each line is followed by a newline)

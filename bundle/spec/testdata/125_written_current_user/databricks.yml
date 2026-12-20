@@ -1,0 +1,28 @@
+# populate_current_user.go:29-31: a workspace.current_user section that a file wrote is the current user as it stands.
+# The workspace is not asked and the short names are not derived from the name.
+bundle:
+  name: written-user
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: job of ${workspace.current_user.short_name}
+targets:
+  asked: {}
+  full:
+    workspace:
+      current_user:
+        userName: other@example.com
+        displayName: Other
+        short_name: someone
+        id: "42"
+        groups:
+          - display: admins
+    permissions:
+      - level: CAN_MANAGE
+        group_name: admins
+  no_name:
+    workspace:
+      current_user:
+        short_name: someone

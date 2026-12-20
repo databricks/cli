@@ -467,6 +467,9 @@ func (in *Interp) evalDef(c *ctx, d dspec.Def) *Value {
 	if c.depth >= maxDepth {
 		return Fail("recursion too deep in " + d.Name)
 	}
+	if v, ok := in.given[d.Name]; ok {
+		return v
+	}
 	if d.Name == "bundle_root" && in.rootKnown {
 		// the bundle folder is found once (L1), from the working directory
 		return Str(in.dir)

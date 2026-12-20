@@ -38,7 +38,7 @@ type expectedDiff struct {
 var expectedDiffs = []expectedDiff{
 	{marker: "Δ3", config: shorterList, reason: "an exact duplicate of an element of a set list is not appended; Go keeps both in the sync lists"},
 	{marker: "Δ2", reason: "an element of a keyed list without its key is reported; Go merges all such elements into one silently"},
-	{marker: "Δ4", reason: "a map given to a non-complex variable in a target is its default, with a warning"},
+	{marker: "Δ4", reason: "a map given to a non-complex variable in a target is its default, with a warning; the shorthand and a map written under default: are one value after Go's rewrite, so both forms are reported"},
 	{marker: "Δ4", class: "missing in new at targets.*.variables.*.type", reason: "Go copies type: complex into the target variable when the same file defines the variable; the spec keeps the target as written (the copy depends on the file split)"},
 	{marker: "Δ5", reason: "compute_id and cluster_id both set: compute_id is used and the user is told"},
 	{marker: "Δ6a", path: "resources.jobs.*.deployment", reason: "the CLI value wins and the user is told; Go overwrites silently"},

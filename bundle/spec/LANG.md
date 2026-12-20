@@ -21,8 +21,8 @@ let <name> = <expr>
 
 - One-line form is allowed: `<field path> : <type>    default <expr>`.
 - Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
-  `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `Δn`; `(§10 En)`. They are not part of
-  the expression.
+  `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `both: old` (alias); `Δn`; `(§10 En)`. They are
+  not part of the expression.
 - `phase: plan`, `phase: validate` or `phase: deploy` marks a rule of a later phase of the CLI. The rule
   is stated with its field, and no engine of this spec runs it: the generator does not compile it, no
   step claims it, it is not in `uncovered.txt`, and the generator counts it apart. `deferred: skip` is
@@ -43,8 +43,9 @@ let <name> = <expr>
   clause). Go gives some diagnostics several paths: every place of a key that is defined twice, every resource of
   a file. The location of the diagnostic is that of the value at the first path. The clause is the text after the
   last ` at ` (spaces on both sides) before the severity; the builtin `at(path)` is a call and is no clause.
-- `alias <old> [when <expr>]  [W message]`: the when clause is of the report, the old name is folded in
-  any case.
+- `alias <old> [when <expr>]  [both: old]  [W message]`: the when clause is of the report, the old name is folded in
+  any case. `both: old` says what the value is when the field and its old name are both written: the old name's
+  (Go's rewrite sets the new key from the old one). Without it both stay, and a check of the field reports them.
 - In a message `\n` is a newline: a Go message of several lines is written on the one line of its rule.
 - A string literal is raw: a backslash is a backslash (`"\["` is the regex `\[`). The one escape is `\n`, a newline,
   as in a message (`l + "\n"`); in a regex it matches the same character either way.
@@ -102,6 +103,8 @@ writes is not seen by a load check.
   guard) `.` is the input value, in `xform` and `drop` the resolved value, in `check` the final value.
   A read of the own field by path is a cycle (spec §12), and is reported as one. `F@resolved` of
   the own field in an xform is `.`.
+- A rule of the load that rewrites the value of a file before the files are merged (the shorthand of a target
+  variable, L8) reads the paths of that file: Go runs it on the file alone.
 - In an `input` rule every path is read as written. A managed field is the exception: it has no
   written value (a user value is rejected), so the read gives the value the CLI sets. The target merge
   reads `bundle.target` this way.
@@ -114,6 +117,13 @@ writes is not seen by a load check.
 - `F@userconfig` after the load is the input of F: the value the files give it after the target merge,
   with its references as written. A value a rule wrote, a default included, has no location and is
   absent. In an `input` rule it is the value of the files before the target merge.
+  The value of an `input` rule is the input of its field, whatever the base files wrote there. It is a user
+  value when it comes from a file: the base value (`.`), a value of the target (`tgt.mode`), a merge of the two,
+  or a value written under an old name; each keeps the location of the file that wrote it, as Go's merge of the
+  target keeps the locations of the target's values (config/root.go MergeTargetOverrides). So a field only the
+  target writes has `F@userconfig` (`run_as` written in a target is a section a file wrote). A value the rule
+  computes that no file wrote (a literal, the value of a let) has no location, like the value of any other rule,
+  and `absent` leaves the field without an input.
   Of a list that an `expand` rule replaced it is the list before the expansion: the elements as the files wrote them.
 - `res` and `task` are paths: `res.git_source` is that field of the enclosing resource, read as any
   path is. `task` is the innermost task (the task of a `for_each_task`, when the field is in one).
@@ -262,7 +272,8 @@ rule of the parent may read it.
 
 `alias <old path>` on field F: a value written under the old name is the value of F when F itself is
 not written, and the old name is then not part of the tree. With a severity and a message the old name
-is reported where it is written. Both written is left to a check of F. An old name of a root field is
+is reported where it is written. Both written is left to a check of F, or the old name's value is the value
+when the rule says `both: old`. An old name of a root field is
 folded at load (Go DefaultMutators: EnvironmentsToTargets, ComputeIdToClusterId); an old name of a
 resource field in Initialize. `var.*` with alias `variables.*.value` is a reference root, read by the
 resolver (X2), not a field.
@@ -275,7 +286,8 @@ Effects are builtins that do I/O: `list_by_name`, `cluster_get`, `stat`, `read`,
 - A failure is a value: `fail(msg)` makes one; `failed(x)` tests for one; `reason(x)` is its message.
 - Every operation on a failure yields that failure, except `failed`, `reason` and the condition of
   `?:` when it is a `failed(...)` test. `??` does not catch failures.
-- A field whose final value is a failure gets error `E-effect` with the reason and is poisoned.
+- A field whose final value is a failure gets an error whose text is the reason (its rule id is `E-effect`) and is
+  poisoned.
   So an unhandled failed lookup is an error without any rule saying so, and a rule that wants to
   continue writes `failed(x) ? fallback : x`.
 

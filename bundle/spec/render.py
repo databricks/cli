@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render initialize-orderfree.dspec as a phone-readable HTML page.
+"""Render a .dspec file (bundle/spec/initialize.dspec) as a phone-readable HTML page.
 
 Each rule is classified as executable (a strict expression an engine could interpret)
 or English (prose that a named Go step would implement). The classification is a
@@ -17,8 +17,11 @@ KINDS = ["input", "default", "fill", "xform", "expand", "drop", "managed", "chec
 KIND_RE = re.compile(r"^(%s)\b\s*(.*)$" % "|".join(KINDS))
 INLINE_RE = re.compile(r"^(.*?\S)\s{2,}(%s)\b\s*(.*)$" % "|".join(KINDS))
 ID_RE = re.compile(r"^([A-Z]{1,2}\d+)\s+(.*)$")
-DELTA_RE = re.compile(r"\s*Δ(\d+)")
+DELTA_RE = re.compile(r"\s*Δ(\d+[a-z]?)")
 DEFER_RE = re.compile(r"\s*deferred:\s*(skip|keep|error)")
+PHASE_RE = re.compile(r"\s*phase:\s*(plan|validate|deploy)\b")
+BOTH_RE = re.compile(r"\s*both:\s*old\b")
+AT_RE = re.compile(r"\sat\s")
 EXC_RE = re.compile(r"\s*\(§10 (E\d+)\)")
 SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
 WORDS_RE = re.compile(r"[A-Za-z_]{2,}\s+[A-Za-z_]{2,}")
@@ -44,13 +47,20 @@ def is_executable(expr):
 
 def split_tail(text):
     """Pull severity, note, delta, deferred clause and exception refs off a rule."""
-    meta = {"deltas": [], "defer": None, "exc": [], "sev": None, "note": ""}
+    meta = {"deltas": [], "defer": None, "phase": None, "both": False, "exc": [], "sev": None, "note": ""}
     meta["deltas"] = DELTA_RE.findall(text)
     text = DELTA_RE.sub("", text)
     m = DEFER_RE.search(text)
     if m:
         meta["defer"] = m.group(1)
         text = DEFER_RE.sub("", text)
+    m = PHASE_RE.search(text)
+    if m:
+        meta["phase"] = m.group(1)
+        text = PHASE_RE.sub("", text)
+    if BOTH_RE.search(text):
+        meta["both"] = True
+        text = BOTH_RE.sub("", text)
     meta["exc"] = EXC_RE.findall(text)
     text = EXC_RE.sub("", text)
     m = SEV_RE.search(text)
@@ -87,8 +97,8 @@ def parse(src):
             sec["items"].append({"t": "sub", "text": line[4:]})
             block = last = None
             continue
-        if line.startswith("#"):
-            text = line[1:]
+        if line.lstrip().startswith("#"):
+            text = line.lstrip()[1:]
             if last is not None and last.get("t") == "note":
                 last["lines"].append(text)
             else:
@@ -118,7 +128,7 @@ def parse(src):
                 last = {"t": "fn", "name": m.group(1), "sig": m.group(1) + (m.group(2) or ""), "text": m.group(4)}
                 sec["items"].append(last)
                 continue
-            if re.match(r"^(net|fs|proc)\s", stripped):
+            if re.match(r"^(net|fs|proc|in)\s", stripped):
                 kind, rest = stripped.split(None, 1)
                 last = {"t": "effect", "kind": kind, "text": rest}
                 sec["items"].append(last)
@@ -133,6 +143,10 @@ def parse(src):
                 block["rules"].append(last)
             continue
         # indented line
+        if block is not None and last is block and block["head"].count("{") > block["head"].count("}"):
+            # a header goes on over the next lines while a { group is open
+            block["head"] += " " + stripped
+            continue
         m = KIND_RE.match(stripped)
         if m and block is not None:
             last = {"t": "rule", "kind": m.group(1), "text": m.group(2), "sub": block.pop("cursub", None)}
@@ -183,6 +197,12 @@ def badges(meta):
         out.append(f'<span class="b sev-{meta["sev"]}">{name}</span>')
     if meta["defer"]:
         out.append(f'<span class="b">deferred: {meta["defer"]}</span>')
+    if meta["phase"]:
+        out.append(
+            f'<span class="b" title="a rule of a later phase of the CLI: no engine of this spec runs it">phase: {meta["phase"]}</span>'
+        )
+    if meta["both"]:
+        out.append('<span class="b" title="the old name wins when both names are written">both: old</span>')
     for d in meta["deltas"]:
         out.append(f'<span class="b delta" title="deliberate change from current behavior">Δ{d}</span>')
     for e in meta["exc"]:
@@ -203,7 +223,12 @@ def render(sections, ok, known):
     def rule_html(kind, text, sub=None):
         first, _, rest = text.partition("\n")
         expr, meta = split_tail(first)
-        full = expr + ("\n" + rest if rest else "")
+        at = ""
+        if kind == "check":
+            ms = list(AT_RE.finditer(expr))
+            if ms:
+                expr, at = expr[: ms[-1].start()].strip(), expr[ms[-1].end() :].strip()
+        full = expr + ("\n" + rest if rest else "") + ("\nat " + at if at else "")
         why = ""
         if kind in ("let", "fn"):
             cls = "x" if ok.get(sub_name[0], False) else "e"
@@ -300,9 +325,9 @@ def render(sections, ok, known):
                 body.append(rule_html("fn", it["text"]))
                 body.append("</div>")
             elif t == "effect":
-                counts["e"] += 1
+                counts["c"] += 1
                 body.append(
-                    f'<div class="rule e"><span class="kind">{it["kind"]}</span>'
+                    f'<div class="rule c"><span class="kind">{it["kind"]}</span>'
                     f'<div class="expr"><span class="prose">{esc(it["text"])}</span></div><div class="bs"></div></div>'
                 )
             elif t == "field":
@@ -493,7 +518,7 @@ __NAV__
 <div class="spec">
 __BODY__
 </div>
-<footer>A rule is executable when its expression parses with the grammar in LANG.md and everything it calls does too (check.py). Generated by render.py from initialize-orderfree.dspec.</footer>
+<footer>A rule is executable when its expression parses with the grammar in LANG.md and everything it calls does too (check.py). Generated by render.py from __SPEC__.</footer>
 </main>
 <script>
 document.querySelectorAll('.legend button').forEach(function (b) {
@@ -547,13 +572,22 @@ document.querySelectorAll('nav a').forEach(function (a) {
 
 
 def main():
-    here = Path(__file__).resolve().parent
-    src = (here / "initialize-orderfree.dspec").read_text(encoding="utf-8")
+    """render.py [SPEC] [-o OUT]: SPEC is initialize.dspec next to this file, OUT is SPEC with .html."""
+    args = sys.argv[1:]
+    out = None
+    if "-o" in args:
+        i = args.index("-o")
+        out = Path(args[i + 1])
+        del args[i : i + 2]
+    spec = Path(args[0]) if args else Path(__file__).resolve().parent / "initialize.dspec"
+    out = out or spec.with_suffix(".html")
+    src = spec.read_text(encoding="utf-8")
     ok, known = check.statuses(src)
     body, nav, counts = render(parse(src), ok, known)
     page = (
         PAGE.replace("__BODY__", body)
         .replace("__NAV__", nav)
+        .replace("__SPEC__", spec.name)
         .replace("__X__", str(counts["x"]))
         .replace("__E__", str(counts["e"]))
         .replace("__R__", str(counts["r"]))
@@ -561,7 +595,7 @@ def main():
         .replace("__COLS__", "3" if counts["r"] == 0 else "2")
         .replace("__C__", str(counts["c"]))
     )
-    out = here / "initialize-orderfree.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
     print(
         f"{out}: executable={counts['x']} rests={counts['r']} english={counts['e']} contract={counts['c']}",

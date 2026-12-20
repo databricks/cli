@@ -21,6 +21,8 @@ type aliasRule struct {
 	// it reads the selected target, so the report waits for the selection.
 	guard       dspec.Expr
 	selectGuard bool
+	// bothOld is the annotation `both: old`: the old name's value replaces a value of the field.
+	bothOld bool
 }
 
 // compileAlias reads an alias rule. An alias whose field is not a field of the config (var.*, the short
@@ -32,7 +34,7 @@ func (in *Interp) compileAlias(r dspec.Rule) {
 		in.skipped["alias of a reference root: the resolver reads it"]++
 		return
 	}
-	a := &aliasRule{Line: r.Line, Marker: dspec.Marker(r.Text), old: words[0], phase: phaseLoad}
+	a := &aliasRule{Line: r.Line, Marker: dspec.Marker(r.Text), old: words[0], phase: phaseLoad, bothOld: dspec.BothOld(r.Text)}
 	if guard = strings.TrimSpace(guard); guard != "" {
 		// The when clause is of the report: the old name is folded in any case.
 		g, err := in.parse(guard)
@@ -86,7 +88,7 @@ func (in *Interp) foldAliases() {
 						in.aliasReports = append(in.aliasReports, aliasReport{rule: a, field: f, diag: d})
 					}
 				}
-				if in.written(f).IsSet() {
+				if in.written(f).IsSet() && !a.bothOld {
 					continue
 				}
 				in.setWritten(f, v)
