@@ -1,0 +1,77 @@
+# Presence, source = the root file alone: zeros written where nothing else writes (spec §4, presence table).
+# The job `refs` reads them through references.
+bundle:
+  name: presence
+  uuid: ""
+  git:
+    branch: ""
+  deployment:
+    lock:
+      enabled: false
+workspace:
+  host: https://acme.test
+  root_path: ""
+  file_path: ""
+artifacts:
+  a:
+    type: whl
+    build: ""
+    path: ./a
+    dynamic_version: false
+presets:
+  name_prefix: ""
+  jobs_max_concurrent_runs: 0
+  artifacts_dynamic_version: false
+  pipelines_development: false
+resources:
+  jobs:
+    j:
+      name: ""
+      description: ""
+      max_concurrent_runs: 0
+      timeout_seconds: 0
+      queue:
+        enabled: false
+      tags:
+        a: ""
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: ""
+        pause_status: ""
+      email_notifications:
+        no_alert_for_skipped_runs: false
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 0
+      tasks:
+        - task_key: main
+          description: ""
+          notebook_task:
+            notebook_path: /Workspace/x
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: ""
+            num_workers: 1
+            azure_attributes:
+              spot_bid_max_price: 0.0
+    refs:
+      name: refs
+      tags:
+        string_plain: "<${bundle.uuid}>"
+        string_plain_default: "<${workspace.root_path}>"
+        string_recorded: "<${presets.name_prefix}>"
+        int_recorded: "<${presets.jobs_max_concurrent_runs}>"
+        bool_recorded: "<${presets.artifacts_dynamic_version}>"
+        bool_pointer: "<${bundle.deployment.lock.enabled}>"
+  pipelines:
+    p:
+      name: pipe
+      continuous: false
+      catalog: ""
+  schemas:
+    s:
+      name: ""
+      catalog_name: main
+      comment: ""

@@ -36,6 +36,12 @@ type Inputs struct {
 	// Lookup is the effect behind a variable with a lookup. nil when the caller has no workspace:
 	// such a variable then has no value.
 	Lookup LookupFunc
+	// ScriptExit is the effect proc: the exit status of a script hook by its name (preinit,
+	// postinit), the spec's script_exit(hook). nil when the caller runs no hook.
+	ScriptExit map[string]int
+	// CLIVersion is the version of the CLI of this run, the spec's cli_version(). "" is the version
+	// of the build.
+	CLIVersion string
 }
 
 // state is what the generated rules run on: the typed tree and its meta, the inputs and the

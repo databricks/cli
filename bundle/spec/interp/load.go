@@ -59,6 +59,7 @@ func (in *Interp) loadTree() {
 	}
 	in.includeFiles = rels
 	in.rootIncludes = len(root.Get("include").Elems)
+	settleWritten(nil, in.tree)
 	in.foldAliases()
 }
 

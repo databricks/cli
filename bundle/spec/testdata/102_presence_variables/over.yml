@@ -1,0 +1,11 @@
+variables:
+  inc_empty:
+    default: ""
+  inc_zero:
+    default: 0
+  inc_false:
+    default: false
+  inc_null:
+    default: null
+  inc_map:
+    default: {}

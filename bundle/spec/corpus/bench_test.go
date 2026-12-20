@@ -77,7 +77,7 @@ func writeShape(b *testing.B, host string, s shape) string {
 
 // benchSides loads the bundle of a shape with both pipelines to the end of the initialize phase.
 func benchSides(b *testing.B, s shape) (*bundle.Bundle, *config.Root, *engine.Meta) {
-	host, closeSrv := fakeWorkspace()
+	host, closeSrv := fakeWorkspace(testUser)
 	b.Cleanup(closeSrv)
 	b.Setenv("DATABRICKS_TOKEN", "dapi-offline-test")
 	dir := writeShape(b, host, s)

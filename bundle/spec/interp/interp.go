@@ -100,8 +100,10 @@ type Interp struct {
 	memoR map[string]*Value
 	// pre is the input of a field: the value of the files after its input rule, before its default
 	// (F@userconfig after the load, and "." of a default).
-	pre  map[string]*Value
-	busy map[string]bool
+	pre map[string]*Value
+	// unexpanded is the input of a list an expand rule replaced: what F@userconfig of the list reads.
+	unexpanded map[string]*Value
+	busy       map[string]bool
 	// layers are the input layers of the fields (layerOf); lbusy marks one being computed; overlay holds
 	// the input that a parent layer gave a child.
 	layers  map[string]layerRes
@@ -166,6 +168,7 @@ func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed 
 		memoF:         map[string]*Value{},
 		memoR:         map[string]*Value{},
 		pre:           map[string]*Value{},
+		unexpanded:    map[string]*Value{},
 		busy:          map[string]bool{},
 		layers:        map[string]layerRes{},
 		lbusy:         map[string]bool{},
@@ -540,6 +543,9 @@ func (in *Interp) userValue(p path) *Value {
 	if !ok {
 		v = in.written(p)
 	}
+	if u, ok := in.unexpanded[p.String()]; ok {
+		v = u
+	}
 	if u, ok := in.underManaged(p); ok {
 		v = u
 	}
@@ -677,6 +683,7 @@ func (in *Interp) layerOf(p path) layerRes {
 			// "." is the list with its references resolved.
 			if r := in.pick(p, "expand", inp); r != nil {
 				if out := in.runValue(r, p, in.resolveDeep(p, inp), false); out.K == list || out.IsFail() {
+					in.unexpanded[key] = inp
 					inp = out
 				}
 			}
