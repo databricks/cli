@@ -257,9 +257,6 @@ func scalarRes(im *imports, t *schema.Type, dst, n, e string) string {
 	return fmt.Sprintf("x, r := %s\nres = r\nif r != core.Skip { %s = %s }", call, dst, conv)
 }
 
-func genTable(g *schema.Graph) []byte   { return nil }
-func genSetters(g *schema.Graph) []byte { return nil }
-
 func keyConv(im *imports, t *schema.Type, k string) string {
 	if t.RT.PkgPath() == "" {
 		return k

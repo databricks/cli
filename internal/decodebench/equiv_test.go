@@ -86,3 +86,43 @@ func splitLines(s string) []string {
 func itoa(i int) string {
 	return string(rune('0'+i/1000000%10)) + string(rune('0'+i/100000%10)) + string(rune('0'+i/10000%10)) + string(rune('0'+i/1000%10)) + string(rune('0'+i/100%10)) + string(rune('0'+i/10%10)) + string(rune('0'+i%10))
 }
+
+// TestDumpDetectsDifferences guards the equivalence test itself: the common
+// dump must change when ForceSendFields, a flag, a reference or a location
+// changes.
+func TestDumpDetectsDifferences(t *testing.T) {
+	doc := parse(t, inputs.Refs(10))
+	var root config.Root
+	res := Decoders[0].Decode("databricks.yml", doc, &root)
+	base := core.DumpValue(root) + res.Dump()
+
+	job := root.Resources.Jobs["job_0"]
+	if len(job.Tasks[0].ForceSendFields) == 0 {
+		t.Fatal("expected ForceSendFields on job_0.tasks[0]")
+	}
+	saved := job.Tasks[0].ForceSendFields
+	job.Tasks[0].ForceSendFields = saved[1:]
+	if core.DumpValue(root)+res.Dump() == base {
+		t.Error("dump ignores ForceSendFields")
+	}
+	job.Tasks[0].ForceSendFields = saved
+
+	for _, mutate := range []func(e *core.Entry){
+		func(e *core.Entry) { e.Flags ^= core.FlagZero },
+		func(e *core.Entry) { e.Ref += "x" },
+		func(e *core.Entry) { e.Col++ },
+	} {
+		cp := append([]core.Entry(nil), res.Entries...)
+		r2 := *res
+		r2.Entries = cp
+		for i := range cp {
+			if cp[i].Flags&core.FlagRef != 0 {
+				mutate(&cp[i])
+				break
+			}
+		}
+		if core.DumpValue(root)+r2.Dump() == base {
+			t.Error("dump ignores an entry change")
+		}
+	}
+}

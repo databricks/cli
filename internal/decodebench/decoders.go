@@ -7,7 +7,10 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/internal/decodebench/core"
 	"github.com/databricks/cli/internal/decodebench/gen"
+	"github.com/databricks/cli/internal/decodebench/combin"
 	"github.com/databricks/cli/internal/decodebench/refl"
+	"github.com/databricks/cli/internal/decodebench/table"
+	"github.com/databricks/cli/internal/decodebench/unsafetab"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -23,4 +26,9 @@ type Decoder struct {
 var Decoders = []Decoder{
 	{"refl", refl.Decode},
 	{"gen", gen.Decode},
+	{"unsafetab", unsafetab.Decode},
+	{"combin", combin.Decode},
+	{"table_unsafe", table.DecodeUnsafe},
+	{"table_setters", table.DecodeSetters},
+	{"table_reflect", table.DecodeReflect},
 }
