@@ -219,7 +219,7 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 }
 
 // A type that the mapping has and the walk doesn't know is an error that names the
-// path of the value, as the classic walk's error did.
+// path of the value.
 func TestNormalizeMessageUnsupportedType(t *testing.T) {
 	m := &Mapping{Schemas: map[string]*Schema{
 		"test/v1.Message": {Fields: map[string]*Field{
