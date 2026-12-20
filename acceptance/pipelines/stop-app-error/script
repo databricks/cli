@@ -9,6 +9,6 @@ fault.py "GET /api/2.0/apps/my-app" 400 0 1
 trace musterr $CLI pipelines stop my_app
 trace print_requests.py --get //apps
 
-title "stopping the app again succeeds"
+title "after starting the app again, stopping it succeeds"
 $CLI apps start my-app &> LOG.start2
 trace $CLI pipelines stop my_app
