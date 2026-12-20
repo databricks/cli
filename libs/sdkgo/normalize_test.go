@@ -78,6 +78,10 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 			input: `{"ratio": 1, "child": {"name": 1.25}, "rows": [{"ratio": 9007199254740993}]}`,
 		},
 		{
+			name:  "fractional number",
+			input: `{"ratio": 1.5, "count": 0.5, "labels": {"half": 0.5}}`,
+		},
+		{
 			name:  "number that an integer cannot give exactly",
 			input: `{"ratio": 9007199254740993}`,
 		},
@@ -214,6 +218,65 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 	}
 }
 
+// A type that the mapping has and the walk doesn't know is an error that names the
+// path of the value, as the classic walk's error did.
+func TestNormalizeMessageUnsupportedType(t *testing.T) {
+	m := &Mapping{Schemas: map[string]*Schema{
+		"test/v1.Message": {Fields: map[string]*Field{
+			"odd":      {Go: "Odd", Type: "odd"},
+			"children": {Go: "Children", Type: JSONTypeArray, Items: JSONTypeObject, Ref: "test/v1.Child"},
+			"matrix":   {Go: "Matrix", Type: JSONTypeArray, Items: JSONTypeArray},
+			"labels":   {Go: "Labels", Type: JSONTypeMap, Items: "odd"},
+		}},
+		"test/v1.Child": {Fields: map[string]*Field{
+			"name": {Go: "Name", Type: JSONTypeString},
+			"odd":  {Go: "Odd", Type: "odd"},
+		}},
+	}}
+
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "top-level field",
+			input: `{"odd": 1}`,
+			want:  `unsupported climod type "odd" at odd`,
+		},
+		{
+			name:  "field of a list element",
+			input: `{"children": [{"name": "a"}, {"odd": 1}]}`,
+			want:  `unsupported climod type "odd" at children[1].odd`,
+		},
+		{
+			name:  "list element counts only the kept ones",
+			input: `{"children": [1, {"name": "a"}, {"odd": null}]}`,
+			want:  `unsupported climod type "odd" at children[1].odd`,
+		},
+		{
+			name:  "list of lists",
+			input: `{"matrix": [[1]]}`,
+			want:  `unsupported climod type "array" at matrix[0]`,
+		},
+		{
+			name:  "map value",
+			input: `{"labels": {"a.b": 1}}`,
+			want:  `unsupported climod type "odd" at labels.a.b`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source := &jsonSource{name: "(inline)", data: []byte(tc.input)}
+			tree, err := parseJSON(source)
+			require.NoError(t, err)
+			_, _, diags := normalizeMessage(m, "test/v1.Message", source, &tree)
+			assert.EqualError(t, diags.Error(), tc.want)
+		})
+	}
+}
+
 // TestParseJSONMatchesClassic checks the errors of malformed input against the classic
 // --json path, jsonloader.LoadJSON.
 func TestParseJSONMatchesClassic(t *testing.T) {
@@ -221,6 +284,8 @@ func TestParseJSONMatchesClassic(t *testing.T) {
 		``, ` `, "\n", `{`, `[`, `{"a"`, `{"a":`, `{"a": 1`, `{"a": 1,`, `[1`, `[1,`, `nul`, `-`, `"abc`,
 		`{"a": 1}}`, `{"a": 1}]`, `[1]]`, `[1]}`, `{"a": 1} x`, `{"a": 1} {"b": 2}`, `{"a": 1} // c`, `1 2`, `null 1`,
 		"{\"a\": 1}\n\n  x", "{\"a\": 1}\n\n  }",
+		"{\"a\": 1}\nx", "{\"a\": 1}\n{\"b\": 2}", "{\"a\": 1}\r\n]",
+		`{"a": [1}`, `{"a": 1]`, `[{"a": 1]`, `[1}`, "{\n  \"a\": {\"b\": [1, 2}\n}",
 		`{"a": 1,}`, `[1,]`, `{a: 1}`, `{"a": 'x'}`, `{1: 2}`, `{"a" 1}`, `{"a": 1 "b": 2}`, `[1 2]`, `{"a": tru}`, `}`, `]`, `{"a": 01}`,
 		"{\"a\": \"x\ny\"}", `{"a": "\x"}`, "\xff",
 		"{\n  \"a\": 1,\n  \"b\": 1e999\n}", `1e999`, `-1e999`,
