@@ -38,8 +38,10 @@ type Diag struct {
 	Path     path
 	// More are the further paths of a diagnostic that is reported at several (a check with an at clause).
 	More []path
-	Loc  Loc
-	Rule Rule
+	// AtRoot says that an empty Path is the root of the config; without it an empty Path is no path.
+	AtRoot bool
+	Loc    Loc
+	Rule   Rule
 }
 
 // phase is the stage at which a rule runs (see the package comment).
@@ -902,6 +904,13 @@ func (in *Interp) compute(p path) (resolved, final *Value) {
 		return lr.v, lr.v
 	}
 	res := in.resolveLayer(p, lr.v)
+	if in.typed && isPureRef(lr.v) && (res.K == mapv || res.K == list) && p[0].Key == "resources" {
+		// A map or a list substituted for a whole reference in a resource is the input of the fields
+		// below it: Go resolves the references of the resources before the steps that give them their
+		// defaults (process_static_resources.go:44), so the rules of those fields run on it.
+		in.giveChildren(p, res)
+		res = in.resolveLayer(p, res)
+	}
 	if res.IsFail() {
 		return res, in.origin(res, key)
 	}

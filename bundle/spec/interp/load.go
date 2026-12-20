@@ -54,7 +54,13 @@ func (in *Interp) loadTree() {
 			}
 			rel, _ := filepath.Rel(in.dir, f)
 			rels = append(rels, filepath.ToSlash(rel))
-			in.tree = in.merge(nil, in.tree, in.normalizeFile(f, v))
+			merged := in.merge(nil, in.tree, in.normalizeFile(f, v))
+			if merged.IsFail() {
+				// N2: a kind mismatch ends the load; the files after this one are not read
+				in.loadError(Diag{Severity: diag.Error, Summary: merged.Msg})
+				return
+			}
+			in.tree = merged
 		}
 	}
 	in.includeFiles = rels
