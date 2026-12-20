@@ -3,6 +3,6 @@ bundle:
 
 sync:
   include:
-    - "../outside/*.txt"
+    - "../sibling/*.txt"
   exclude:
-    - "../outside/skip.txt"
+    - "../sibling/skip.txt"
