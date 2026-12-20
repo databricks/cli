@@ -366,10 +366,10 @@ func (s *state) legacyRunAs() bool {
 	return x != nil && x.UseLegacyRunAs != nil && *x.UseLegacyRunAs
 }
 
-// runAsWritten reports whether a file wrote run_as, with a value or as a null (Go tests the kind of
-// the dynamic value, and a null is a valid one).
+// runAsWritten reports whether a file wrote a run_as section. A run_as written with no value (a
+// null) is no section: Go does not validate it (the golden output of run_as/empty_run_as).
 func (s *state) runAsWritten() bool {
-	return s.root.F[fRoot_RunAs].Pres != Absent
+	return s.root.F[fRoot_RunAs].Pres == Set
 }
 
 // userName is the name of the deploying user, "" when unknown.
