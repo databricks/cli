@@ -227,9 +227,9 @@ func (e *emitter) emitScalar(w *strings.Builder, f *Field, acc, mf string) error
 	return nil
 }
 
-// sendsWrittenZero is whether a written zero of a field is listed in ForceSendFields: a bool or a
-// number that the JSON would leave out. An empty string is not listed here: the rule that drops the
-// empty strings of a resource is not built, and without it the string would stay in the result.
+// sendsWrittenZero is whether a written zero of a field is listed in ForceSendFields: an optional
+// bool, number or string of a struct that has the list. The empty strings of the resources are
+// taken out again by the rule that drops them (drop_empty.go).
 func sendsWrittenZero(f *Field) bool {
 	return forceSendable(f)
 }
