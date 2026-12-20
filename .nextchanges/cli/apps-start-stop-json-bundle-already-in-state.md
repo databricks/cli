@@ -1,1 +1,1 @@
-* `databricks apps start` and `databricks apps stop` with `-o json` and no app name in a project directory now treat an app already in the requested state as success, as they do when the app name is given.
+* `databricks apps start` and `databricks apps stop` with `-o json` and no app name in a project directory now treat an app already in the requested state as success, as they do when the app name is given ([#9191](https://github.com/databricks/cli/pull/9191)). ([#9191](https://github.com/databricks/cli/pull/9191))
