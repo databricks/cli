@@ -65,12 +65,16 @@ the PR deletes or renames, and each existing symbol it newly calls, in that
 merged tree: `git -C <dir> grep <symbol>`. Any caller of a deleted symbol
 left there, even in a file the PR edited, or no definition for a called one,
 is a break. Name that caller or the removed symbol in the review body, so the
-author knows what to fix on rebase. Vet and test the merged tree only when
-CI has not already done so: skip them if a `task test` run for the PR's head
-started after main's last commit, because CI builds the PR merged with main
-when it runs. Get the times with `gh run list --branch <headRefName> --json
-headSha,startedAt` and `git log -1 --format=%cI origin/<baseRefName>`. When
-they run, use `go vet ./...` in the root module and in each nested module
+author knows what to fix on rebase. Vet and test the merged tree only when CI
+has not built it. CI builds the PR head merged with main on every run, so skip
+them when a `build` run for the head commit has every `task test (...)` job
+conclude `success`, and that run was created after main's latest push run.
+Get the runs with `gh run list --workflow build --branch <headRefName> --json
+databaseId,headSha,createdAt` and `gh run list --workflow build --branch
+<baseRefName> --event push -L 1 --json headSha,createdAt`. Check the jobs with
+`gh run view <id> --json jobs`. If the push run's `headSha` is not
+`origin/<baseRefName>`, main has moved since, so run them. When they run, use
+`go vet ./...` in the root module and in each nested module
 (`tools`, `tools/task`), and the touched packages' tests. Do not use
 `git archive` for this:
 acceptance tests and tools such as `tools/list_embeds.py` need a real
