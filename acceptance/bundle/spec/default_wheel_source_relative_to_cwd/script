@@ -7,5 +7,6 @@ cd ..
 title "default source, relative bundle root run from the parent folder"
 trace DATABRICKS_BUNDLE_ROOT=pkg $CLI bundle validate -o json | jq '.artifacts.mine.files'
 
+# The OS error text after the path differs on Windows; the path is what the test pins.
 title "deploy with a relative bundle root from the parent folder"
-trace DATABRICKS_BUNDLE_ROOT=pkg musterr $CLI bundle deploy
+trace DATABRICKS_BUNDLE_ROOT=pkg musterr $CLI bundle deploy 2>&1 | sed -E 's/(chdir [^:]*): .*/\1/'

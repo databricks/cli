@@ -9,4 +9,4 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle validate -o json
-"from-file"
+json.variables.known.value = "from-file";

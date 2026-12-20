@@ -12,3 +12,4 @@ resources:
       catalog: main
       schema: default
       continuous: true
+      development: false

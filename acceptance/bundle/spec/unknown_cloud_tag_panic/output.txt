@@ -7,3 +7,5 @@ https://github.com/databricks/cli
 CLI Version: [CLI_VERSION]
 
 Panic Payload: unknown cloud provider
+
+Stack Trace:

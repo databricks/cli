@@ -1,2 +1,0 @@
-# A user-set metadata_file_path of a job is replaced by the CLI's path, without a diagnostic.
-trace $CLI bundle validate -o json | jq .resources.jobs.my_job.deployment

@@ -2,3 +2,11 @@
 >>> musterr [CLI] bundle validate
 Error: Duplicate app source code path
 
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error

@@ -1,2 +1,2 @@
-# Pins that a user value for jobs format and edit_mode is replaced silently by the CLI's value.
+# Pins that user values for a job's format, edit_mode and deployment.metadata_file_path are replaced silently by the CLI's values.
 trace $CLI bundle validate -o json | jq '.resources.jobs.my_job | {format, edit_mode, deployment}'

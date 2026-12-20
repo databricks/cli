@@ -1,4 +1,6 @@
-# The output contains local paths, which use backslashes on Windows.
-GOOS.windows = false
-
+# Windows prints local paths with backslashes.
 Ignore = ["pkg/.databricks"]
+
+[[Repls]]
+Old = '\\'
+New = '/'

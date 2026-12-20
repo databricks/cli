@@ -1,6 +1,0 @@
-
->>> [CLI] bundle validate -o json
-{
-  "kind": "BUNDLE",
-  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json"
-}

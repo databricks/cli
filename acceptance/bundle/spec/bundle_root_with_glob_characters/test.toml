@@ -1,2 +1,4 @@
-# The output contains local paths, which use backslashes on Windows.
-GOOS.windows = false
+# Windows prints the bundle root with backslashes.
+[[Repls]]
+Old = '\\'
+New = '/'
