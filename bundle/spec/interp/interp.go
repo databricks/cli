@@ -227,10 +227,6 @@ func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool)
 			in.compileAlias(r)
 			continue
 		}
-		if r.Kind == "expand" {
-			in.skipped[r.Kind+" is a named step"]++
-			continue
-		}
 		ru, err := in.compileRule(r, inInput(r.Line), known)
 		if err != nil {
 			in.skipped["does not parse: "+err.Error()]++
@@ -563,6 +559,13 @@ func (in *Interp) inputOf(p path) *Value {
 	if v, ok := in.overlay[p.String()]; ok {
 		return v
 	}
+	// A parent whose layer is known gives all of its children: one it does not have is absent, even
+	// where the files have a value at that path (an expand moved the elements of a list).
+	if len(p) > 0 {
+		if l, ok := in.layers[p[:len(p)-1].String()]; ok && l.v.IsSet() {
+			return Abs
+		}
+	}
 	return in.written(p)
 }
 
@@ -609,6 +612,15 @@ func (in *Interp) layerOf(p path) layerRes {
 		if in.stage == engine.StageInit && inp.K == list && !underTargets(p) {
 			inp = in.foldKeyed(p, inp)
 		}
+		if inp.K == list && parentExists && !underTargets(p) {
+			// expand: the elements are replaced by generated ones before any rule of an element runs.
+			// "." is the list with its references resolved.
+			if r := in.pick(p, "expand", inp); r != nil {
+				if out := in.runValue(r, p, in.resolveDeep(p, inp), false); out.K == list || out.IsFail() {
+					inp = out
+				}
+			}
+		}
 		in.pre[key] = inp
 		res = layerRes{v: inp}
 		if !inp.IsFail() && parentExists && !underTargets(p) {
@@ -619,6 +631,31 @@ func (in *Interp) layerOf(p path) layerRes {
 	in.layers[key] = res
 	in.giveChildren(p, res.v)
 	return res
+}
+
+// resolveDeep is a value with the references of its strings resolved, and nothing else done to it: no
+// rule of a field below runs. An expand reads its list this way.
+func (in *Interp) resolveDeep(p path, v *Value) *Value {
+	switch v.K {
+	case mapv:
+		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, KeyLoc: v.KeyLoc}
+		for _, k := range v.Keys {
+			out.Set(k, in.resolveDeep(p, v.Fields[k]))
+		}
+		return out
+	case list:
+		out := &Value{K: list, Loc: v.Loc}
+		for _, e := range v.Elems {
+			out.Elems = append(out.Elems, in.resolveDeep(p, e))
+		}
+		return out
+	case scalar:
+		if in.stage == engine.StageInit {
+			return in.resolveRefs(p, v)
+		}
+	default:
+	}
+	return v
 }
 
 // managedRule is the managed rule of p whose guard holds, when the parent of p exists.

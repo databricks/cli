@@ -410,9 +410,6 @@ func isExecutable(kind, text string, known map[string]bool) (bool, string) {
 		rest = append(rest, splitTail(l))
 	}
 	body := strings.TrimSpace(strings.Join(append([]string{splitTail(lines[0])}, rest...), " "))
-	if kind == "expand" {
-		return false, "expand is always a named step"
-	}
 	var guard *string
 	if loc := whenRE.FindStringIndex(body); loc != nil {
 		g := strings.TrimSpace(body[loc[1]:])

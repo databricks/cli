@@ -14,7 +14,7 @@
   drop               when <expr>
   managed   <expr>   [when <expr>]  [W note]   a user value is E-managed, or W with the W tail (the CLI value wins)
   check     <expr>   [when <expr>]      E|W|R note      the when clause stands before the severity
-  expand    ...                         always a named step (never executable)
+  expand    <expr>   [when <expr>]      list only: the list that replaces `.` before the rules of its elements run
 
 let <name> = <expr>
 ```
@@ -190,6 +190,15 @@ Added after round 2 (accepted by the user):
 - `defs(path)` number of places (file locations) that define the value at `path` before target merge.
   `file_resources(file)` list of `{type, key}` for resources defined in that file, targets included.
 - `list_by_name(kind, name)` ids of workspace objects of that kind with that name (effect).
+
+## Expand
+
+`expand <expr>` on a list field gives the list its elements are taken from. It runs after the input of
+the list (the target merge, the fold of a keyed list) and before any rule of an element: the generated
+elements get the defaults, the xforms and the checks of an element. `.` is the list with the references
+of its strings resolved and nothing else done. A value the expression writes in place of another
+(`merge(a, {path: p})`) keeps the location of the value it replaces (N6), so `file_of` of a generated
+path is the file of the path it came from.
 
 ## Managed
 

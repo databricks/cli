@@ -19,7 +19,8 @@
 #             A default or fill does not apply to a field whose as-written value is a whole reference (Go set_default.go:34-38).
 #   fill M    per-key default for a map (or keyed list): keys of M missing in F are added.
 #   resolve   ${...} substituted (§5). Kernel, automatic, not written per field.
-#   expand    list only: replaces resolved elements by generated ones, before their xform.
+#   expand    list only: replaces the elements by generated ones, before any rule of an element runs. `.` is the
+#             list with its references resolved; a generated value keeps the location of the value it replaces.
 #   xform     function of the resolved value. At most one per field; `|>` composes inside it.
 #             A step that Go runs on the text before it resolves references (the workspace paths, §8) is an xform
 #             that decides on the text as written (F@userconfig, a Raw op) and writes the resolved value.
@@ -490,8 +491,10 @@ resources.*.* : map
   check     key_defs(key) <= 1                                                          E  L7 key defined in more than one place (any type, or a script)
   check     !(contains(key, "*") || contains(key, ".") || contains(key, "["))  when !(command() in ["destroy", "summary", "unbind"])   E
   check     !(contains(key, "*") || contains(key, ".") || contains(key, "["))  when command() in ["destroy", "summary", "unbind"]      W
-resources.internal_* : map
-  managed   (CLI-internal resources)
+# Go reject_internal_resources.go (the first step of Initialize): the snapshot resources are the CLI's own; a file may
+# not write one (config/resources.go:222-224). The CLI adds them at deploy, outside this spec (§14).
+resources : map
+  check     len(.internal_immutable_snapshots@userconfig) == 0                          E  Internal resources cannot be set in bundle configuration
 # drop_empty_strings.go: omitempty string fields; lifecycle (any depth) and apps.*.description are exempt.
 # "optional" = a string struct field whose JSON tag has omitempty or omitzero (libs/dyn/convert struct_info.go
 # ForceEmpty is false); not a schema fact in LANG, and not checked field by field (report, Unsure 7). Map values are not struct fields.
@@ -698,11 +701,14 @@ pipelines.*.development : bool?
   check     !is_set(.@userconfig) || .@userconfig == .                                              W  development set by the presets (Go apply_presets.go)   Δ48
   check     !is_set(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   check     bundle.mode != "production" || . != true                 E      deferred: skip
-# expand_pipeline_glob_paths.go stays a named step: the element rules (path translation, checks) must run on the
-# generated libraries, and an xform on the list sees children that already went through those rules.
+# Go expand_pipeline_glob_paths.go:22-73: a library with a local notebook or file path (the notebook first) is replaced
+# by one library per file its path matches as a pattern, in the order of the matches, wheels of one distribution
+# reduced to the latest; the path of each is the match relative to the folder the path was written in. No match, a
+# path that is not local, or no path: the library is kept as written (the path checks report a missing file). Go only
+# globs: a literal name with pattern characters is a pattern here too (no Δ41 for a library). The generated elements
+# then get the rules of an element (path translation, checks).
 pipelines.*.libraries : list
-  expand    each {notebook|file}.path: match_entry(bundle_root, path), i.e. the file itself when it exists, else glob_in → one library per match, sorted, path = rel(bundle_root, match) (Go filepath.Rel and ToSlash, expand_pipeline_glob_paths.go:68-72);
-            wheels: latest version per package only;  no match → kept;  a literal file that also matches a pattern is W (Δ41)
+  expand    .flat_map(l, lib_expand(l))
 pipelines.*.libraries[*].notebook.path : Tmpl
   check     !contains(., "**") || !is_local(.)                                                  W  ** matches one directory level only (Go filepath.Glob)   deferred: skip   Δ44
 pipelines.*.libraries[*].file.path : Tmpl
@@ -1389,6 +1395,16 @@ pipe_depends(p)    = pipe_waits(p).map(t, {resource: replace(t, "^resources[.]",
 alert_from_file(f) = merge(to_map(["custom_summary", "schedule", "evaluation", "effective_run_as", "run_as", "run_as_user_name", "parent_path", "parameters", "custom_template_format", "create_time", "owner_user_name", "update_time", "lifecycle_state", "id"].filter(k, is_set(f[k])).map(k, [k, f[k]])), {query_text: joined_lines(f.query_text, f.query_lines), custom_description: joined_lines(f.custom_description, f.custom_description_lines)})
 joined_lines(text, lines) = len(lines ?? []) == 0 ? text : join(lines.map(l, l + "\n"), "")
 #   joined_lines("select 2", absent) = "select 2"    joined_lines(absent, ["select 2"]) = "select 2" followed by a newline
+
+# pipeline library expansion (§8 pipelines.*.libraries). lib_field is the block that holds the path; lib_is_local is
+# libraries.IsLocalPath (local_path.go:30-47)
+lib_field(l)      = is_filled(l.notebook.path) ? "notebook" : is_filled(l.file.path) ? "file" : absent
+lib_is_local(p)   = lib_local_path(p) && !starts_with(unquote(p), "file://")
+lib_matches(p)    = latest_wheels(glob_in(dir(file_of(p)), p))
+lib_expand(l)     = (!is_set(lib_field(l)) || !lib_is_local(l[lib_field(l)].path) || len(lib_matches(l[lib_field(l)].path)) == 0) ? [l]
+                  : lib_matches(l[lib_field(l)].path).map(m, merge(l, to_map([[lib_field(l), merge(l[lib_field(l)], {path: rel(dir(file_of(l[lib_field(l)].path)), m)})]])))
+#   with src/a.py and src/b.py next to the file:   lib_expand({file: {path: "src/*.py"}})   [{file: {path: "src/a.py"}}, {file: {path: "src/b.py"}}]
+#   lib_expand({file: {path: "nope/*.py"}})   [{file: {path: "nope/*.py"}}]    lib_expand({jar: "x.jar"})   [{jar: "x.jar"}]
 
 # managed triggers_state key/value pairs: the resource's value triggers
 value_triggers(r)  = (r.lifecycle.triggers ?? []).filter(t, is_set(t.on_value_change))

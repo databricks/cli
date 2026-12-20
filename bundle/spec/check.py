@@ -256,8 +256,6 @@ def is_executable(kind, text, funcs):
     body = split_tail(text.split("\n")[0])
     rest = [split_tail(ln) for ln in text.split("\n")[1:]]
     body = " ".join([body, *rest]).strip()
-    if kind == "expand":
-        return False, "expand is always a named step"
     guard = None
     m = re.search(r"\bwhen\b", body)
     if m:
