@@ -1,1 +1,1 @@
-* Say in `databricks zerobus ingest` token errors what failed and what to do next, and exit with code 10 when the workspace host is not found or its TLS certificate is not valid.
+* Say in `databricks zerobus ingest` token errors what failed and what to do next, and exit with code 10 when the workspace host is not found or its TLS certificate is not valid. ([#9203](https://github.com/databricks/cli/pull/9203))
