@@ -150,8 +150,8 @@ records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not h
 ```
 
 If the server refused the batch, or the CLI did not send it (for example a
-token error before any attempt of the batch was sent), it was not written. The message says what to fix before you send
-the rest:
+token error before any attempt of the batch was sent), it was not written. The
+message says what to fix before you send the rest:
 
 ```
 records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: Zerobus reports that the table main.default.events doesn't exist (server message: "no table"). Check the table name, then send only records 3-5 again
