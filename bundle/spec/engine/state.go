@@ -37,8 +37,14 @@ type state struct {
 	in    Inputs
 	dir   string // the folder of the bundle root file
 	diags Diagnostics
-	// refUpd is the queue of reference updates of one round (refs.go).
-	refUpd []func()
+	// The state of reference resolution (refs.go): the queue of updates of one round, the path of
+	// the value the walkers are at, the errors of the round, the error of the lookup in progress, and
+	// the start of a chain of keys.
+	refUpd     []func()
+	refPath    []pathPart
+	refErrs    []refError
+	refFailure refError
+	refSeen    []string
 }
 
 // env reads an environment variable: absent when it is not set.

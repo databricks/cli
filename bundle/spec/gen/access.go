@@ -528,26 +528,7 @@ func (c *compiler) resolveFunc(p *ppath) string {
 	c.emitted[name] = true
 	get := c.getterCall(p)
 	set := c.setFunc(p)
-	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n\tv := %s\n\tif !v.Ok {\n\t\treturn\n\t}\n\tr := rt.ResolveText(v, s.refLookup)\n\tif r.V != v.V {\n\t\t%s(%s)\n\t}\n}\n\n",
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n\tv := %s\n\tif !v.Ok {\n\t\treturn\n\t}\n\tr := s.resolveText(v)\n\tif r.V != v.V {\n\t\t%s(%s)\n\t}\n}\n\n",
 		name, keyParams(p), get, set, argList(append(p.keyArgs(), "r")...)))
 	return "s." + name
-}
-
-// refLookupFunc is the engine's lookup of a reference path, as text. A variable is var.X or
-// variables.X.value; its value is read through the variables accessor with the key.
-func (c *compiler) refLookupFunc() string {
-	variable := &ppath{segs: []pseg{}}
-	root := c.schema.Units["config.Root"]
-	vars := fieldByJSON(root, "variables")
-	valueField := fieldByJSON(vars.Elem.Unit, "value")
-	variable.segs = []pseg{{field: vars, owner: root}, {isKey: true, key: "rt.Some(key)"}, {field: valueField, owner: vars.Elem.Unit}}
-	variable.leaf = valueField
-	get := c.getterCall(variable)
-	return "func (s *state) refLookup(path string) (rt.Opt[string], bool) {\n" +
-		"\tif key, ok := strings.CutPrefix(path, \"var.\"); ok {\n\t\treturn s.refVariable(key)\n\t}\n" +
-		"\tif key, ok := strings.CutSuffix(strings.TrimPrefix(path, \"variables.\"), \".value\"); ok && strings.HasPrefix(path, \"variables.\") {\n\t\treturn s.refVariable(key)\n\t}\n" +
-		"\tswitch path {\n" + c.refLookupCases() + "\t}\n\treturn rt.Opt[string]{}, false\n}\n\n" +
-		"// refVariable is the text of variable key's value, for a reference to it.\n" +
-		"func (s *state) refVariable(key string) (rt.Opt[string], bool) {\n" +
-		"\treturn rt.Text(" + strings.Replace(get, "(rt.Some(key))", "(rt.Some(key))", 1) + "), true\n}\n\n"
 }

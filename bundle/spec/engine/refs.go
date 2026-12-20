@@ -1,32 +1,630 @@
 package engine
 
 import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
 	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/libs/diag"
+	"go.yaml.in/yaml/v4"
 )
 
-// The engine's side of the reference kernel (spec §5). The text and the walkers are generated and
-// in the rt package; this file runs the rounds over the whole config.
+// The engine's side of the reference kernel (spec §5). The grammar is in the rt package and the
+// walkers and the lookup of the typed tree are generated (gen/refs.go); this file resolves one
+// reference, one string, and runs the rounds over the whole config.
+//
+// It follows libs/dyn/dynvar (resolve.go) and the mutator that drives it
+// (resolve_variable_references.go): a round reads the values of its start and applies its updates at
+// its end; the value a reference names is looked up in the tree with unset fields at their zero
+// value; a looked up string that holds references is resolved in turn, with the chain of keys kept to
+// find a cycle; one reference alone in a field gives the field the typed value it names.
 
-// refText is the text of a string after one pass of the kernel, with the engine's lookup.
-func (s *state) refText(v string) string {
-	return rt.ResolveOnce(v, s.refLookup)
+// refStatus is the outcome of a lookup.
+type refStatus uint8
+
+const (
+	// refSkip is a reference that is not resolved now: it stays as written (a deploy-time value of
+	// resources, a prefix that is not resolved at all).
+	refSkip refStatus = iota
+	// refOK is a value.
+	refOK
+	// refFail is an error, recorded in state.refFailure.
+	refFail
+	// refUnknown is a path the generated lookup has no case for: refMissing decides what it is.
+	refUnknown
+)
+
+// refError is an error of a reference of one field. path is the path of the field.
+type refError struct {
+	path    string
+	summary string
+	detail  string
 }
 
-// refAny is the kernel over a free-form value: the value with its references resolved, and whether
-// any changed.
-func (s *state) refAny(v any) (any, bool) {
-	return rt.ResolveAny(v, s.refLookup)
+// refSelf stands for the path of the field being resolved in a chain of keys: the path is built
+// only when an error names it.
+const refSelf = "\x00self"
+
+// fail records the error of the lookup in progress.
+func (s *state) fail(summary, detail string) refStatus {
+	s.refFailure = refError{summary: summary, detail: detail}
+	return refFail
+}
+
+// refPush, refIndex and refPop keep the path of the value the walkers are at, for errors.
+func (s *state) refPush(key string) { s.refPath = append(s.refPath, pathPart{key: key}) }
+
+func (s *state) refIndex(i int) { s.refPath = append(s.refPath, pathPart{index: i, isIndex: true}) }
+func (s *state) refPop()        { s.refPath = s.refPath[:len(s.refPath)-1] }
+
+// refPathText is the path of the value the walkers are at, as Go writes a path ("a.b[0].c").
+func (s *state) refPathText() string {
+	var sb strings.Builder
+	for i, p := range s.refPath {
+		switch {
+		case p.isIndex:
+			sb.WriteString("[" + strconv.Itoa(p.index) + "]")
+		case i > 0:
+			sb.WriteString("." + p.key)
+		default:
+			sb.WriteString(p.key)
+		}
+	}
+	return sb.String()
+}
+
+// refPathIs reports whether key is the path of the value the walkers are at, without building it.
+func (s *state) refPathIs(key string) bool {
+	for i, p := range s.refPath {
+		switch {
+		case p.isIndex:
+			rest, ok := strings.CutPrefix(key, "["+strconv.Itoa(p.index)+"]")
+			if !ok {
+				return false
+			}
+			key = rest
+		default:
+			if i > 0 {
+				if !strings.HasPrefix(key, ".") {
+					return false
+				}
+				key = key[1:]
+			}
+			rest, ok := strings.CutPrefix(key, p.key)
+			if !ok {
+				return false
+			}
+			key = rest
+		}
+	}
+	return key == "" && len(s.refPath) > 0
+}
+
+// inChain reports whether key is already in the chain of keys being resolved.
+func (s *state) inChain(seen []string, key string) bool {
+	for _, k := range seen {
+		if k == key || k == refSelf && s.refPathIs(key) {
+			return true
+		}
+	}
+	return false
+}
+
+// chainText is the chain of keys of a cycle, as Go names it.
+func (s *state) chainText(seen []string, key string) string {
+	parts := make([]string, 0, len(seen)+1)
+	for _, k := range seen {
+		if k == refSelf {
+			k = s.refPathText()
+		}
+		parts = append(parts, k)
+	}
+	return strings.Join(append(parts, key), " -> ")
+}
+
+// refString resolves the references of text (Go resolveRef). The result is the typed value of the
+// reference when text is one reference and nothing else, and the text with its resolved references
+// replaced otherwise; text itself when none resolves. seen is the chain of keys that led here.
+func (s *state) refString(text string, seen []string) (any, refStatus) {
+	ms := rt.RefMatches(text)
+	if len(ms) == 0 {
+		return text, refOK
+	}
+	vals := make([]any, len(ms))
+	done := make([]bool, len(ms))
+	complete := true
+	for j, m := range ms {
+		if s.inChain(seen, m.Path) {
+			return nil, s.fail("cycle detected in field resolution: "+s.chainText(seen, m.Path), "")
+		}
+		v, st := s.refKey(m.Path, append(seen, m.Path))
+		switch st {
+		case refFail:
+			return nil, refFail
+		case refOK:
+			vals[j], done[j] = v, true
+		default:
+			complete = false
+		}
+	}
+	if complete && len(ms) == 1 && ms[0].Start == 0 && ms[0].End == len(text) {
+		return vals[0], refOK
+	}
+	var sb strings.Builder
+	pos := 0
+	for j, m := range ms {
+		if !done[j] {
+			continue
+		}
+		t, ok := scalarRefText(vals[j])
+		if !ok {
+			return nil, s.fail(fmt.Sprintf("cannot interpolate non-primitive value of type %s into string", refKind(vals[j])), "")
+		}
+		sb.WriteString(text[pos:m.Start])
+		sb.WriteString(t)
+		pos = m.End
+	}
+	if pos == 0 {
+		return text, refOK
+	}
+	sb.WriteString(text[pos:])
+	return sb.String(), refOK
+}
+
+// refKey is the value a reference names (Go resolveKey): the lookup, and when the value is a string
+// with references, that string resolved.
+func (s *state) refKey(key string, seen []string) (any, refStatus) {
+	v, st := s.refGet(key)
+	if st != refOK {
+		return nil, st
+	}
+	if str, ok := v.(string); ok && rt.HasRefText(str) {
+		return s.refString(str, seen)
+	}
+	return v, refOK
+}
+
+// refGet is the lookup of a reference path in the tree (Go's lookup over the normalized root).
+// ${var.X} is ${variables.X.value} (X2). Only bundle, workspace and variables are resolved
+// (ref_policy, Go defaultPrefixes); any other reference stays as written.
+func (s *state) refGet(key string) (any, refStatus) {
+	root := key
+	if i := strings.IndexAny(key, ".["); i >= 0 {
+		root = key[:i]
+	}
+	switch root {
+	case "bundle", "workspace":
+		v, st := s.refTyped(key)
+		if st == refUnknown {
+			return s.refMissing(key)
+		}
+		return v, st
+	case "var":
+		segs := rt.RefSegs(key)
+		if len(segs) < 2 || segs[1].IsIndex {
+			return nil, refSkip
+		}
+		return s.refVariable(key, segs[1].Key, "value", segs[2:])
+	case "variables":
+		segs := rt.RefSegs(key)
+		if len(segs) < 3 || segs[1].IsIndex || segs[2].IsIndex {
+			// the variables map or one definition: not a value this engine substitutes
+			return nil, refSkip
+		}
+		return s.refVariable(key, segs[1].Key, segs[2].Key, segs[3:])
+	}
+	return nil, refSkip
+}
+
+// refVariable is the lookup of a field of variable name, and of the path rest below its value.
+// key is the reference as written, for the error.
+func (s *state) refVariable(key, name, field string, rest []rt.RefSeg) (any, refStatus) {
+	names := s.refVarNames()
+	if !slices.Contains(names, name) {
+		return nil, s.failMissing(key, name, names)
+	}
+	var v rt.Opt[any]
+	switch field {
+	case "value":
+		v = s.refVarValue(name)
+	case "default":
+		v = s.refVarDefault(name)
+	default:
+		if !slices.Contains(refVariableFields, field) {
+			return nil, s.failMissing(key, field, refVariableFields)
+		}
+		// description, type and lookup are not values a config refers to: left as written
+		return nil, refSkip
+	}
+	if !v.Ok {
+		return nil, s.failMissing(key, field, nil)
+	}
+	// Below the value Go reports a key that a map does not have, and a value of the wrong kind. An
+	// index past the end of a list and a path through a null are not errors there: the lookup fails
+	// with an error that dyn.MapByPattern takes as "nothing to do" (libs/dyn/visit_map.go), so the
+	// reference stays as written.
+	at := []rt.RefSeg{{Key: "variables"}, {Key: name}, {Key: field}}
+	cur := v.V
+	for _, seg := range rest {
+		at = append(at, seg)
+		if seg.IsIndex {
+			list, ok := cur.([]any)
+			if cur == nil || ok && seg.Index >= len(list) {
+				return nil, refSkip
+			}
+			if !ok {
+				return nil, s.fail(fmt.Sprintf("expected a sequence to index %q, found %s", rt.RefPath(at), refKind(cur)), "")
+			}
+			cur = list[seg.Index]
+			continue
+		}
+		m, ok := cur.(map[string]any)
+		if cur == nil {
+			return nil, refSkip
+		}
+		if !ok {
+			return nil, s.fail(fmt.Sprintf("expected a map to index %q, found %s", rt.RefPath(at), refKind(cur)), "")
+		}
+		next, ok := m[seg.Key]
+		if !ok {
+			keys := make([]string, 0, len(m))
+			for k := range m {
+				keys = append(keys, k)
+			}
+			slices.Sort(keys)
+			return nil, s.failMissing(key, seg.Key, keys)
+		}
+		cur = next
+	}
+	return cur, refOK
+}
+
+// refMissing decides what a bundle or workspace path without a lookup case is. A key that its
+// object does not have is an error (X7); a path below a scalar is one too; any other path (below a
+// list, a map or an object the lookup does not descend into) stays as written.
+func (s *state) refMissing(key string) (any, refStatus) {
+	segs := rt.RefSegs(key)
+	for i := 1; i < len(segs); i++ {
+		parent := rt.RefPath(segs[:i])
+		names := refFieldNames(parent)
+		if names == nil {
+			if v, st := s.refTyped(parent); st == refOK {
+				what := "map"
+				if segs[i].IsIndex {
+					what = "sequence"
+				}
+				return nil, s.fail(fmt.Sprintf("expected a %s to index %q, found %s", what, rt.RefPath(segs[:i+1]), refKind(v)), "")
+			}
+			return nil, refSkip
+		}
+		if segs[i].IsIndex {
+			return nil, s.fail(fmt.Sprintf("expected a sequence to index %q, found map", rt.RefPath(segs[:i+1])), "")
+		}
+		if !slices.Contains(names, segs[i].Key) {
+			return nil, s.failMissing(key, segs[i].Key, names)
+		}
+	}
+	return nil, refSkip
+}
+
+// failMissing is the error of a reference to a key that does not exist (X7): Go's message, and the
+// references it suggests, made by putting each near key in place of the missing one.
+func (s *state) failMissing(key, missing string, keys []string) refStatus {
+	near := rt.Suggest(keys, missing)
+	if len(near) == 0 {
+		return s.fail("reference does not exist: ${"+key+"}", "")
+	}
+	header := "did you mean:"
+	if len(near) > 1 {
+		header = "did you mean one of:"
+	}
+	var detail strings.Builder
+	detail.WriteString(header)
+	segs := rt.RefSegs(key)
+	for _, n := range near {
+		// Go replaces the first segment equal to the missing key (libs/dyn/suggest.go replaceKey)
+		out := slices.Clone(segs)
+		for i := range out {
+			if !out[i].IsIndex && out[i].Key == missing {
+				out[i].Key = n
+				break
+			}
+		}
+		detail.WriteString("\n  ${" + rt.RefPath(out) + "}")
+	}
+	return s.fail("reference does not exist: ${"+key+"}", detail.String())
+}
+
+// refScalar is the value of a scalar field for a reference: an unset field is its zero value (X7).
+func refScalar[T any](x rt.Opt[T]) (any, refStatus) {
+	return any(x.V), refOK
+}
+
+// refKind names the kind of a value as Go's dyn.Kind does.
+func refKind(v any) string {
+	switch v.(type) {
+	case nil:
+		return "nil"
+	case string:
+		return "string"
+	case bool:
+		return "bool"
+	case int64, int:
+		return "int"
+	case float64:
+		return "float"
+	case json.Number:
+		return "int"
+	case map[string]any:
+		return "map"
+	case []any:
+		return "sequence"
+	}
+	return "invalid"
+}
+
+// scalarRefText is the text a scalar takes inside a string (Go resolveRef formats it with fmt). A
+// null is the empty text (spec Δ12; Go writes "<nil>"). A map or a list has no text.
+func scalarRefText(v any) (string, bool) {
+	switch x := v.(type) {
+	case nil:
+		return "", true
+	case string:
+		return x, true
+	case bool, int64, int, float64, json.Number:
+		return fmt.Sprint(x), true
+	}
+	return "", false
+}
+
+// reportRef records the error of the lookup in progress for the field name of the value the walkers
+// are at ("" when the value itself is the field).
+func (s *state) reportRef(name string) {
+	if name != "" {
+		s.refPush(name)
+		defer s.refPop()
+	}
+	e := s.refFailure
+	e.path = s.refPathText()
+	s.refErrs = append(s.refErrs, e)
+}
+
+// refText is the text of a string field after one round. name is the field's key in the object the
+// walkers are at, or "" for an element. A reference to a map or a list cannot be the text of a
+// string, so it stays as written.
+func (s *state) refText(v, name string) string {
+	if !rt.HasRefText(v) {
+		return v
+	}
+	if name != "" {
+		s.refPush(name)
+		defer s.refPop()
+	}
+	nv, st := s.refString(v, s.refSeen[:1])
+	if st == refFail {
+		s.reportRef("")
+		return v
+	}
+	if t, ok := nv.(string); ok {
+		return t
+	}
+	if t, ok := scalarRefText(nv); ok && nv != nil {
+		return t
+	}
+	return v
+}
+
+// refAny is one round over a free-form value: the strings inside its maps and lists are resolved, and
+// a string that is one reference takes the value it names. A container is copied only when one of
+// its values changes, so a value shared with the variable it came from is not modified.
+func (s *state) refAny(v any, name string) (any, bool) {
+	if name != "" {
+		s.refPush(name)
+		defer s.refPop()
+	}
+	switch x := v.(type) {
+	case string:
+		if !rt.HasRefText(x) {
+			return v, false
+		}
+		nv, st := s.refString(x, s.refSeen[:1])
+		if st == refFail {
+			s.reportRef("")
+			return v, false
+		}
+		if t, ok := nv.(string); ok && t == x {
+			return v, false
+		}
+		return nv, true
+	case map[string]any:
+		var out map[string]any
+		for k, e := range x {
+			ne, changed := s.refAny(e, k)
+			if changed {
+				if out == nil {
+					out = make(map[string]any, len(x))
+					maps.Copy(out, x)
+				}
+				out[k] = ne
+			}
+		}
+		if out == nil {
+			return v, false
+		}
+		return out, true
+	case []any:
+		var out []any
+		for i, e := range x {
+			s.refIndex(i)
+			ne, changed := s.refAny(e, "")
+			s.refPop()
+			if changed {
+				if out == nil {
+					out = slices.Clone(x)
+				}
+				out[i] = ne
+			}
+		}
+		if out == nil {
+			return v, false
+		}
+		return out, true
+	}
+	return v, false
+}
+
+// refPending resolves the pending reference of a field that is not a string: a number, a bool, an
+// object, a list or a map written as one reference. It returns the value as the one-entry mapping
+// {name: value} for the field's generated decoder, and the decoder to run it with, or nil when
+// the reference does not resolve now. The decoder applies the same coercions and warnings as for a
+// value of a file (X8), at the location of the reference, as Go does.
+func (s *state) refPending(fm *FieldMeta, name string) (*decoder, *yaml.Node) {
+	text := s.meta.Refs[fm.Ref]
+	s.refPush(name)
+	defer s.refPop()
+	v, st := s.refString(text, s.refSeen[:1])
+	if st == refFail {
+		s.reportRef("")
+		return nil, nil
+	}
+	if t, ok := v.(string); ok && t == text {
+		return nil, nil
+	}
+	line, col := int(fm.Pos.Line), int(fm.Pos.Col)
+	key := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: name, Line: line, Column: col}
+	n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Line: line, Column: col, Content: []*yaml.Node{key, anyNode(v, line, col)}}
+	// the decoder pushes the field's key itself
+	return &decoder{meta: s.meta, file: fm.Pos.File, path: slices.Clone(s.refPath[:len(s.refPath)-1])}, n
+}
+
+// refDecoded takes the warnings of a decoder that applied a pending reference.
+func (s *state) refDecoded(d *decoder) {
+	for _, w := range d.diags {
+		s.diags = append(s.diags, Diagnostic{Diagnostic: w, Rule: Rule{Line: refRuleNormalize}})
+	}
+}
+
+// anyNode is a free-form value as a YAML node at a position, for the generated decoders.
+func anyNode(v any, line, col int) *yaml.Node {
+	n := &yaml.Node{Kind: yaml.ScalarNode, Line: line, Column: col}
+	switch x := v.(type) {
+	case nil:
+		n.Tag = "!!null"
+	case string:
+		n.Tag, n.Value = "!!str", x
+	case bool:
+		n.Tag, n.Value = "!!bool", strconv.FormatBool(x)
+	case int64:
+		n.Tag, n.Value = "!!int", strconv.FormatInt(x, 10)
+	case int:
+		n.Tag, n.Value = "!!int", strconv.Itoa(x)
+	case float64:
+		n.Tag, n.Value = "!!float", strconv.FormatFloat(x, 'g', -1, 64)
+	case json.Number:
+		n.Tag, n.Value = "!!float", x.String()
+		if _, err := x.Int64(); err == nil {
+			n.Tag = "!!int"
+		}
+	case map[string]any:
+		n.Kind, n.Tag = yaml.MappingNode, "!!map"
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k, Line: line, Column: col}, anyNode(x[k], line, col))
+		}
+	case []any:
+		n.Kind, n.Tag = yaml.SequenceNode, "!!seq"
+		for _, e := range x {
+			n.Content = append(n.Content, anyNode(e, line, col))
+		}
+	default:
+		n.Tag, n.Value = "!!str", fmt.Sprint(x)
+	}
+	return n
+}
+
+// resolveText resolves the references of a string a rule reads or has just written, so the rule
+// works on the resolved value (spec §0: final(F) = xform(resolve(default(input(F))))). A reference
+// that fails or does not resolve now leaves the text as it is: the rounds report the error.
+func (s *state) resolveText(v rt.Opt[string]) rt.Opt[string] {
+	if !v.Ok || !rt.HasRefText(v.V) {
+		return v
+	}
+	path := s.refPath
+	s.refPath = nil
+	nv, st := s.refString(v.V, nil)
+	s.refPath = path
+	if st != refOK {
+		return v
+	}
+	if t, ok := nv.(string); ok {
+		return rt.Some(t)
+	}
+	if t, ok := scalarRefText(nv); ok && nv != nil {
+		return rt.Some(t)
+	}
+	return v
+}
+
+// hasRefs reports whether the config can hold a reference: a file wrote one, or a variable got a
+// value with one from outside the files (the command line, the environment, the overrides file).
+// A config without one skips the rounds.
+func (s *state) hasRefs() bool {
+	if s.meta.RefSeen {
+		return true
+	}
+	for _, v := range s.cfg.Variables {
+		if v != nil && anyHasRef(v.Value) {
+			return true
+		}
+	}
+	return false
+}
+
+// anyHasRef reports whether a free-form value holds a string that may be a reference.
+func anyHasRef(v any) bool {
+	switch x := v.(type) {
+	case string:
+		return rt.HasRefText(x)
+	case map[string]any:
+		for _, e := range x {
+			if anyHasRef(e) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(x, anyHasRef)
+	}
+	return false
 }
 
 // resolveRefs runs the rounds of reference resolution over the whole config (X4). A round queues the
-// updates of every reference from the values at its start, then applies them, so a chain of
-// references takes one round per link. The rounds stop when a round changes nothing. If the last
-// round still changed something, the config may hold unresolved references, and a warning says so.
+// updates of every reference from the values at its start, then applies them. A chain of strings
+// resolves in one round; a map or a list brought in by a reference has its own references resolved
+// in the next. The rounds stop when a round changes nothing. If the last round still changed
+// something, the config may hold unresolved references, and a warning says so. An error stops the
+// rounds, and the round that found it changes nothing, as in Go.
 func (s *state) resolveRefs() {
+	if !s.hasRefs() {
+		return
+	}
+	s.refSeen = []string{refSelf}
 	for round := 1; round <= rt.MaxResolveRounds; round++ {
 		s.refUpd = s.refUpd[:0]
+		s.refErrs = s.refErrs[:0]
+		s.refPath = s.refPath[:0]
 		s.collectRefUpdates()
+		if len(s.refErrs) > 0 {
+			s.reportRefError()
+			return
+		}
 		if len(s.refUpd) == 0 {
 			return
 		}
@@ -37,8 +635,40 @@ func (s *state) resolveRefs() {
 			s.diags = append(s.diags, Diagnostic{
 				Severity: diag.Warning,
 				Summary:  "Variables references are too deep, stopping resolution after 11 rounds. Unresolved variables may remain.",
-				Rule:     Rule{Line: 164},
+				Rule:     Rule{Line: refRuleRounds},
 			})
 		}
 	}
+}
+
+// reportRefError reports one error of the round: Go stops at the first reference that fails, in the
+// order of the paths of the fields, and it resolves the fields outside resources before the ones
+// inside (ResolveVariableReferencesWithoutResources, then OnlyResources).
+func (s *state) reportRefError() {
+	first := s.refErrs[0]
+	for _, e := range s.refErrs[1:] {
+		if refErrLess(e, first) {
+			first = e
+		}
+	}
+	line := refRuleUnknown
+	if strings.HasPrefix(first.summary, "cycle detected") {
+		line = refRuleCycle
+	}
+	s.diags = append(s.diags, Diagnostic{
+		Severity: diag.Error, Summary: first.summary, Detail: first.detail,
+		Rule: Rule{Line: line},
+	})
+}
+
+func refErrLess(a, b refError) bool {
+	ar, br := inResources(a.path), inResources(b.path)
+	if ar != br {
+		return br
+	}
+	return a.path < b.path
+}
+
+func inResources(path string) bool {
+	return path == "resources" || strings.HasPrefix(path, "resources.")
 }
