@@ -5,11 +5,14 @@ package zerobus
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -138,7 +141,7 @@ func (s *TokenSource) refresh(ctx context.Context) (string, error) {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(s.Host, "/")+"/oidc/v1/token", strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", err
+		return "", s.tokenError(0, err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", useragent.FromContext(ctx))
@@ -152,15 +155,19 @@ func (s *TokenSource) refresh(ctx context.Context) (string, error) {
 	requestedAt := time.Now()
 	resp, err := s.HTTPClient.Do(req)
 	if err != nil {
-		return "", &TokenError{Source: s.Source, Table: s.Table, Err: err}
+		log.Debugf(ctx, "zerobus token request for %s: %v", s.Table, err)
+		return "", s.tokenError(0, err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return "", &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, Err: err}
+		log.Debugf(ctx, "zerobus token request for %s: HTTP %d: reading the body: %v", s.Table, resp.StatusCode, err)
+		return "", s.tokenError(resp.StatusCode, err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		tokenErr := &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(body))}
+		// An error response has no token, so its body is safe to log.
+		log.Debugf(ctx, "zerobus token request for %s: HTTP %d: %s", s.Table, resp.StatusCode, body)
+		tokenErr := s.tokenError(resp.StatusCode, nil)
 		_ = json.Unmarshal(body, &tokenErr.oauth)
 		return "", tokenErr
 	}
@@ -172,7 +179,9 @@ func (s *TokenSource) refresh(ctx context.Context) (string, error) {
 	}
 	decodeErr := json.Unmarshal(body, &r)
 	if decodeErr != nil || r.AccessToken == "" {
-		return "", &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, decodeErr: decodeErr}
+		tokenErr := s.tokenError(resp.StatusCode, nil)
+		tokenErr.decodeErr = decodeErr
+		return "", tokenErr
 	}
 	s.token = r.AccessToken
 	var seconds int64
@@ -192,6 +201,10 @@ func (s *TokenSource) refresh(ctx context.Context) (string, error) {
 		}
 	}
 	return s.token, nil
+}
+
+func (s *TokenSource) tokenError(statusCode int, err error) *TokenError {
+	return &TokenError{Source: s.Source, Host: s.Host, Table: s.Table, StatusCode: statusCode, Err: err}
 }
 
 // GetHeaders implements the SDK HeadersProvider, so the unary client reuses this
@@ -255,16 +268,17 @@ const (
 )
 
 // TokenError is a failed Zerobus token request. The server answered with an HTTP
-// status, or no complete response was read.
+// status, or no complete response was read. Its message is built only from typed
+// fields; the response body goes to the debug log, not to the user.
 type TokenError struct {
 	// Source says where the credentials came from, for error messages.
 	Source string
+	// Host is the workspace URL that the token was requested from.
+	Host string
 	// Table is the table that the token was requested for.
 	Table string
 	// StatusCode is the HTTP status, 0 when no response was read.
 	StatusCode int
-	// Body is the trimmed response body, empty when none was read.
-	Body string
 	// Err is set when no complete response was read, so it also covers a body read error.
 	Err error
 	// decodeErr is the error of a 200 response whose body has no usable access_token.
@@ -287,69 +301,132 @@ const tableGrantsHint = "ask the table owner to grant the service principal USE 
 // https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/purego/zerobus/unary.go
 // https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/purego/internal/stream/supervisor.go
 // A rejected secret or grant fails the same way on every try, so it is final,
-// even when its body could not be read and Err is set. A throttled, failing or
+// even when its body could not be read and Err is set. So is a host that does
+// not exist or a certificate that is not valid. A throttled, failing or
 // unreachable token endpoint may recover.
 func (e *TokenError) IsRetryable() bool {
-	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
-		return false
+	return e.exitCode() == ExitUnavailable
+}
+
+// isPermanentNetError reports a request error that the same request gets again:
+// an unknown host, or a TLS certificate that is not valid for the host.
+func isPermanentNetError(err error) bool {
+	if dns, ok := errors.AsType[*net.DNSError](err); ok {
+		return dns.IsNotFound
 	}
-	return e.Err != nil || e.StatusCode == http.StatusTooManyRequests || e.StatusCode >= http.StatusInternalServerError
+	_, unknownAuthority := errors.AsType[x509.UnknownAuthorityError](err)
+	_, hostname := errors.AsType[x509.HostnameError](err)
+	_, invalid := errors.AsType[x509.CertificateInvalidError](err)
+	_, verification := errors.AsType[*tls.CertificateVerificationError](err)
+	return unknownAuthority || hostname || invalid || verification
 }
 
 func (e *TokenError) Error() string {
-	code := e.exitCode()
-	if code == ExitCredentialsRejected || code == ExitNotAuthorized {
-		detail := e.oauth.Description
-		if detail == "" {
-			if e.Err != nil {
-				detail = e.Err.Error()
-			} else {
-				detail = e.Body
-			}
-			// Proxies can return large responses instead of an OAuth error.
-			if len(detail) > 512 {
-				detail = strings.ToValidUTF8(detail[:512], "") + "..."
-			}
+	msg := e.summary() + ". " + capitalize(e.fix())
+	if note := e.note(); note != "" {
+		msg += ". " + note
+	}
+	return msg
+}
+
+// summary says what went wrong, for a user; fix says what to do before running again.
+func (e *TokenError) summary() string {
+	switch code := e.exitCode(); {
+	case code == ExitCredentialsRejected:
+		return "the workspace rejected the client ID or secret in " + e.Source
+	case code == ExitNotAuthorized:
+		return fmt.Sprintf("the service principal in %s may not write to %s, or the table doesn't exist", e.Source, e.Table)
+	case e.Err != nil:
+		if dns, ok := errors.AsType[*net.DNSError](e.Err); ok && dns.IsNotFound {
+			return "the workspace host " + e.Host + " was not found"
 		}
-		desc := ""
-		if detail != "" {
-			desc = fmt.Sprintf(" (%s)", detail)
+		if isPermanentNetError(e.Err) {
+			return "the TLS certificate of the workspace host " + e.Host + " is not valid"
 		}
-		if code == ExitCredentialsRejected {
-			return fmt.Sprintf("the service principal credentials from %s were rejected: the client ID or secret is wrong, or the secret expired%s; fix client_id and client_secret in %s", e.Source, desc, e.Source)
+		if netErr, ok := errors.AsType[net.Error](e.Err); ok && netErr.Timeout() {
+			return "the Zerobus token request to the workspace host " + e.Host + " timed out"
 		}
-		return fmt.Sprintf("the service principal (credentials from %s) may not write to %s, or the table doesn't exist%s: check the table name, and %s", e.Source, e.Table, desc, tableGrantsHint)
+		return "the Zerobus token request to the workspace host " + e.Host + " failed"
+	case e.StatusCode == http.StatusTooManyRequests:
+		return "the workspace token endpoint is throttling requests (HTTP 429)"
+	case code == ExitUnavailable:
+		return fmt.Sprintf("the workspace token endpoint failed (HTTP %d)", e.StatusCode)
+	case e.StatusCode == http.StatusOK:
+		return "the workspace token endpoint returned no access token"
 	}
-	if e.Err != nil {
-		return fmt.Sprintf("minting Zerobus token: %v. Check the host in %s and run again", e.Err, e.Source)
+	msg := fmt.Sprintf("the workspace token endpoint refused the Zerobus token request (HTTP %d", e.StatusCode)
+	if e.oauth.Code != "" {
+		// A short OAuth error code names the cause; the description is in the debug log.
+		msg += ", OAuth error " + truncate(e.oauth.Code, 64)
 	}
-	if e.IsRetryable() {
-		return fmt.Sprintf("minting Zerobus token: HTTP %d: %s. The token endpoint is throttled or failing; wait and run again", e.StatusCode, e.Body)
+	return msg + ")"
+}
+
+func (e *TokenError) fix() string {
+	switch code := e.exitCode(); {
+	case code == ExitCredentialsRejected:
+		return "fix client_id and client_secret, or create a new secret if it expired"
+	case code == ExitNotAuthorized:
+		return "check the table name, or " + tableGrantsHint
+	case e.Err != nil:
+		return "check the host in " + e.Source + " and your network connection"
+	case code == ExitUnavailable:
+		return "wait a few minutes"
+	case e.StatusCode == http.StatusOK:
+		return "check the host in " + e.Source
 	}
-	if e.StatusCode == http.StatusOK {
-		return "minting Zerobus token: response has no access_token. Check the host and the credentials in " + e.Source + " and run again"
+	return "check the host and the service principal in " + e.Source
+}
+
+// note is extra help after the fix: the response body is only in the debug log.
+func (e *TokenError) note() string {
+	switch code := e.exitCode(); {
+	case (code == ExitCredentialsRejected || code == ExitNotAuthorized) && e.oauth.Code == "":
+		// A 401 or 403 without an OAuth error can come from a proxy or an IP
+		// access list, not from the grant; the response says which.
+	case code == ExitConfig, code == ExitCredentialsRejected, code == ExitNotAuthorized, code == ExitUnavailable, e.StatusCode == http.StatusOK:
+		return ""
 	}
-	return fmt.Sprintf("minting Zerobus token: HTTP %d: %s. Check the host and the credentials in %s and run again", e.StatusCode, e.Body, e.Source)
+	return "Run the command with --debug to see the response"
 }
 
 // exitCode returns the exit code of the ingest command for this failed request.
+// The OAuth error code comes first: the token endpoint answers a table that the
+// service principal may not use with HTTP 401 and invalid_authorization_details,
+// and a wrong secret with HTTP 401 and invalid_client.
 func (e *TokenError) exitCode() int {
-	if e.IsRetryable() {
-		return ExitUnavailable
-	}
-	// The token endpoint sends 401 only for a rejected client, so every 401 is
-	// exit 12 whatever the OAuth error code.
-	if e.StatusCode == http.StatusUnauthorized {
-		return ExitCredentialsRejected
-	}
 	switch e.oauth.Code {
 	case oauthInvalidClient, oauthInvalidGrant:
 		return ExitCredentialsRejected
 	case oauthInvalidAuthorizationDetails, oauthAccessDenied:
 		return ExitNotAuthorized
 	}
-	if e.StatusCode == http.StatusForbidden {
+	switch {
+	case e.StatusCode == http.StatusUnauthorized:
+		return ExitCredentialsRejected
+	case e.StatusCode == http.StatusForbidden:
 		return ExitNotAuthorized
+	case isPermanentNetError(e.Err):
+		// The host in the profile is wrong: the same request fails again.
+		return ExitConfig
+	case e.Err != nil, e.StatusCode == http.StatusTooManyRequests, e.StatusCode >= http.StatusInternalServerError:
+		return ExitUnavailable
 	}
 	return 1
+}
+
+// capitalize upper-cases the first letter of a message part that starts a sentence.
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// truncate shortens server text that ends up in a message.
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return strings.ToValidUTF8(s[:n], "") + "..."
 }

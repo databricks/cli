@@ -135,7 +135,7 @@ printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 # Check the mint failure, not the unrelated SDK telemetry request.
 withdir bundle musterr $CLI zerobus ingest main.default.events --debug --records "$ROW" --profile SERVICE_PRINCIPAL > debug.log 2>&1
-contains.py "were rejected" "!rejected-client-secret" "!Y2xpZW50X2lkOnJlamVjdGVkLWNsaWVudC1zZWNyZXQ=" < debug.log > /dev/null
+contains.py "rejected the client ID" "!rejected-client-secret" "!Y2xpZW50X2lkOnJlamVjdGVkLWNsaWVudC1zZWNyZXQ=" < debug.log > /dev/null
 rm debug.log
 
 title "a bundle target is refused"

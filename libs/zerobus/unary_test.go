@@ -423,7 +423,7 @@ func TestWriteBatchesReportsProgress(t *testing.T) {
 		},
 		{
 			name:     "a token error on the first batch was not sent",
-			err:      &TokenError{Source: "profile SERVICE_PRINCIPAL", Err: errors.New("no connection")},
+			err:      &TokenError{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Err: errors.New("no connection")},
 			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchNotSent},
 			exitCode: ExitPartiallyWritten,
 		},
