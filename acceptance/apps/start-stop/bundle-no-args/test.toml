@@ -1,0 +1,3 @@
+Cloud = false
+
+Badness = "From a project directory with -o json, apps start and apps stop pass the bundle's app name to the generated command without the already-in-state handling: starting a running app fails with 'Cannot start app ... ACTIVE state' and stopping a stopped app fails with 'Cannot stop app ... STOPPED state', both with exit 1. With NAME (apps start myapp -o json, apps stop myapp -o json) the same responses count as success: exit 0 with no output. Without NAME it should behave the same."

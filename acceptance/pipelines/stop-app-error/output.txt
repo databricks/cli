@@ -24,7 +24,7 @@ Error: Fault injected by test.
   "path": "/api/2.0/apps/my-app"
 }
 
-=== stopping the app again succeeds
+=== after starting the app again, stopping it succeeds
 
 >>> [CLI] pipelines stop my_app
 Stopping my_app...
