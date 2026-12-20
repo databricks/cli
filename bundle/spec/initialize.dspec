@@ -411,8 +411,12 @@ workspace.state_path : Str
 variables.*.value : any
   default   var_flag(key) ?? env("BUNDLE_VAR_" + key) ?? lookup(..lookup) ?? overrides_file[key] ?? ..default@userconfig ?? ..default
   check     is_set(.)                                                                   E  no value assigned to required variable {key}. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_{key} environment variable, or .databricks/bundle/<target>/variable-overrides.json
-  check     !(..type == "complex" && origin(.) in [flag, env])                          E
-  check     origin(.) != overrides || (is_map(.) || is_list(.)) == (..type == "complex")   E
+# set_variables.go:51-55, 71-80: the environment cannot give a complex variable its value, and the value of the
+# overrides file must be of the variable's kind. Both are read only when no value is set yet (:46-48), and the file
+# only when the environment and a lookup give none (:51, :66).
+  check     !(..type == "complex" && is_set(env("BUNDLE_VAR_" + key)))                  when !is_set(.@userconfig) && !is_set(var_flag(key))   E  setting via environment variables (BUNDLE_VAR_{key}) is not supported for complex variable {key}
+  check     !(..type == "complex" && !(is_kind(overrides_file[key], "map") || is_kind(overrides_file[key], "list")))   when overrides_used(key)   E  variable {key} is of type complex, but the value in the variable file is not a complex type
+  check     !(..type != "complex" && (is_kind(overrides_file[key], "map") || is_kind(overrides_file[key], "list")))    when overrides_used(key)   E  variable {key} is not of type complex, but the value in the variable file is a complex type
 variables.*.lookup : map
 # Go resolve_lookup_variables.go:29: a variable without a lookup is skipped
   check     exactly_one(["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].map(k, is_filled(.[k])))   when is_set(.)   E
@@ -852,7 +856,9 @@ volumes.*.{catalog_name, schema_name} : Raw
 # API requires the field
 apps.*.description                           default ""
 apps.*
-  check     is_set(.source_code_path) != is_set(.git_source)                            E
+# Go bundle/apps/validate.go:24-45 (apps.Validate, initialize.go:283)
+  check     is_filled(.source_code_path) || is_set(.git_source)                         E  Missing app source code path or git source
+  check     !(is_filled(.source_code_path) && is_set(.git_source))                      E  Both source_code_path and git_source fields are set
   check     !is_set(.source_code_path) || len(resources.apps.*.source_code_path.filter(v, v == .source_code_path)) == 1    E  Duplicate app source code path   Δ21
 # bundle/apps/validate.go warnForAppResourcePermissions: the app_ref_* tables are its switch and regexp (§7, §11)
 apps.*.resources[*]
@@ -1116,6 +1122,9 @@ is_me(p)            = !is_filled(p.group_name) && (is_filled(p.service_principal
 #   with me.userName = "steve@example.com":
 #   is_me({user_name: "steve@example.com"}) = true    is_me({group_name: "g"}) = false    is_me({user_name: "bob"}) = false
 
+# the overrides file gives variable k its value (set_variables.go:46-70): no value is set, and neither the environment
+# nor a lookup gives one
+overrides_used(k)   = is_set(overrides_file[k]) && !is_set(variables[k].value@userconfig) && !is_set(var_flag(k)) && !is_set(env("BUNDLE_VAR_" + k)) && !is_set(variables[k].lookup)
 # value of --var k=v (the flag is a repeated string list; the value is everything after the first "=")
 var_flag(k)         = to_map((flag("var") ?? []).map(kv, [split(kv, "=")[0], replace(kv, "^[^=]*=", "")]))[k]
 #   with --var a=1 --var b=x=y:   var_flag("a") = "1"    var_flag("b") = "x=y"    var_flag("c") = absent
@@ -1170,12 +1179,9 @@ bundle_added(l, t, bundle) = mapped(bundle ?? [], t).filter(m, !(is_set(l) && l.
 # an empty result is no list: Go writePermissions stores it as unset (apply_bundle_permissions.go:154-158), so a
 # written permissions: [] gets no owner entry
 with_bundle(l, t, bundle)  = len(flatten([is_set(l) ? l : [], bundle_added(l, t, bundle)])) == 0 ? absent : flatten([is_set(l) ? l : [], bundle_added(l, t, bundle)])
-# Plan phase, not initialize: Go SecretScopeFixups (the MANAGE entry of the deployer, one entry per principal, the sort,
-# its two errors) runs in phases/plan.go:25. In initialize a secret scope gets the top-level entries only
-# (apply_bundle_permissions.go levelsMap; fix_permissions.go:27-32 ignores the type). The functions below state the
-# plan-time result and are not called by a rule of this phase.
-# secret scopes always carry a MANAGE entry for the deployer (Go addManageForCurrentUser)
-secret_owner(l, u)  = flatten([is_set(l) ? l : [], (is_set(l) && l.exists(e, e.level == "MANAGE" && entry_user(e) == u.userName)) ? [] : [merge({level: "MANAGE"}, principal_of(u.userName))]])
+# Secret scopes: Go SecretScopeFixups (the MANAGE entry of the deployer, one entry per principal, the sort) runs in
+# the plan phase (phases/plan.go:25) and is not in this spec. In initialize a secret scope gets the top-level entries
+# only (apply_bundle_permissions.go levelsMap; fix_permissions.go:27-32 ignores the type).
 # legacy run_as (experimental.use_legacy_run_as): the run_as identity owns each pipeline, unless it is the deployer
 # (Go setPipelineOwnersToRunAsIdentity)
 legacy_owner(l, t)  = (t == "pipelines" && legacy_run_as && is_set(run_as) && !((is_filled(run_as.user_name) && run_as.user_name == me.userName) || (is_filled(run_as.service_principal_name) && run_as.service_principal_name == me.userName))) ? flatten([(is_set(l) ? l : []).filter(e, !((is_filled(run_as.service_principal_name) && e.service_principal_name == run_as.service_principal_name) || (is_filled(run_as.user_name) && e.user_name == run_as.user_name))), [merge({level: "IS_OWNER"}, {user_name: run_as.user_name, service_principal_name: run_as.service_principal_name})]]) : l
@@ -1185,9 +1191,6 @@ legacy_owner(l, t)  = (t == "pipelines" && legacy_run_as && is_set(run_as) && !(
 permission_result(l, t, bundle, u) = t == "cluster_policies" ? l
                                    : t == "secret_scopes" ? with_bundle(legacy_owner(l, t), t, bundle)
                                    : max_level_per_principal(owner_fix(with_bundle(legacy_owner(l, t), t, bundle), t, u))
-# secret scopes are written in the order of their principal's key string (SecretScopeFixups sorts by it)
-secret_sort_key(e) = is_filled(e.user_name) ? "user:" + e.user_name : is_filled(e.service_principal_name) ? "sp:" + e.service_principal_name : "group:" + (e.group_name ?? "")
-sorted_by_secret_key(l) = is_set(l) ? flatten(sort(unique(l.map(e, secret_sort_key(e)))).map(k, l.filter(e, secret_sort_key(e) == k))) : absent
 #   permission_result([{level: "CAN_VIEW", group_name: "g"}], "jobs", [{level: "CAN_MANAGE", group_name: "g"}], {userName: "me"})
 #                     [{level: "CAN_VIEW", group_name: "g"}, {level: "IS_OWNER", user_name: "me"}]
 

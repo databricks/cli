@@ -100,16 +100,17 @@ func main() {
 	jobs := flag.Int("j", runtime.NumCPU(), "pairs run in parallel")
 	filter := flag.String("filter", "", "only bundles whose path matches this regexp")
 	flag.BoolVar(&strictProjection, "strict", false, "side interp: report a scalar the config types convert, or a value they drop, as a difference")
+	bundles := flag.String("bundles", filepath.Join("acceptance", "bundle"), "the folder of the bundles, relative to the root: the acceptance corpus, or bundle/spec/testdata")
 	verbose := flag.Bool("v", false, "print every difference of every pair that differs")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
-	if err := run(*root, *stage, *out, *jobs, *filter, *side, *verbose); err != nil {
+	if err := run(*root, *stage, *out, *jobs, *filter, *side, *bundles, *verbose); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(root, stage, out string, jobs int, filter, side string, verbose bool) error {
+func run(root, stage, out string, jobs int, filter, side, bundles string, verbose bool) error {
 	st, err := parseStage(stage)
 	if err != nil {
 		return err
@@ -125,7 +126,7 @@ func run(root, stage, out string, jobs int, filter, side string, verbose bool) e
 		}
 		specSrc = string(b)
 	}
-	pairs, err := discover(filepath.Join(root, "acceptance", "bundle"), filter)
+	pairs, err := discover(filepath.Join(root, bundles), filter)
 	if err != nil {
 		return err
 	}

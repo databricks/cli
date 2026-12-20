@@ -29,8 +29,6 @@ bundle.name#check#1
 bundle.engine#check#1
 bundle.engine#check#2
 bundle.terraform#check#1
-variables.*.value#check#2
-variables.*.value#check#3
 variables.*.lookup#check#1
 variables.*.lookup#check#2
 variables.*.sensitive#xform#1
@@ -133,3 +131,4 @@ genie_spaces.*#check#1
 sql_warehouses.*#check#1
 job_runs.*.idempotency_token#managed#1
 job_runs.*.resolved_job_id#managed#1
+apps.*#check#3
