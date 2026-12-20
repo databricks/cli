@@ -594,6 +594,9 @@ func (in *Interp) layerOf(p path) layerRes {
 		if r := in.pick(p, "input", raw); r != nil {
 			inp = in.runValue(r, p, raw, true)
 		}
+		if in.stage == engine.StageInit && inp.K == list && !underTargets(p) {
+			inp = in.foldKeyed(p, inp)
+		}
 		in.pre[key] = inp
 		res = layerRes{v: inp}
 		if !inp.IsFail() && parentExists && !underTargets(p) {

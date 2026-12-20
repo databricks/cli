@@ -75,26 +75,7 @@ var stepCases = []stepCase{
 }
 
 // specFixes are the places where the spec differs from Go and the steps follow Go.
-var specFixes = []struct{ old, fixed, why string }{
-	{
-		old:   "  xform     false                                                      when is_set(..instance_pool_id)",
-		fixed: "  drop      when is_set(..instance_pool_id) && . == true",
-		why: "Go ModifyRequestOnInstancePool sets EnableElasticDisk to false without listing it in ForceSendFields, so a true is " +
-			"left out of the result and only a false that the user wrote is kept; the spec writes false.",
-	},
-	{
-		old: "jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   default  true",
-		fixed: "jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   default  true\n" +
-			"jobs.*.job_clusters[*].new_cluster.num_workers : int?\n  default   0                when !is_set(..autoscale)",
-		why: "Go initializeNumWorkers (cluster_fixups.go) sends num_workers 0 for a job cluster without autoscale; the spec has no rule for it.",
-	},
-	{
-		old:   `t == "secret_scopes" ? sorted_by_secret_key(max_level_per_principal(secret_owner(with_bundle(legacy_owner(l, t), t, bundle), u)))`,
-		fixed: `t == "secret_scopes" ? with_bundle(legacy_owner(l, t), t, bundle)`,
-		why: "Go SecretScopeFixups (the MANAGE entry of the deployer, one entry per principal, the sort) runs in the plan phase " +
-			"(bundle/phases/plan.go), not in initialize: at the end of initialize a secret scope has only the top-level entries added.",
-	},
-}
+var specFixes = []struct{ old, fixed, why string }{}
 
 // fixedSpec is the spec with specFixes applied.
 func fixedSpec(t *testing.T) string {

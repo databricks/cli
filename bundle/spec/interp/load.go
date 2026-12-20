@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/rt"
 	"go.yaml.in/yaml/v4"
 )
@@ -54,9 +53,6 @@ func (in *Interp) loadTree() error {
 	in.includeFiles = rels
 	in.rootIncludes = len(root.Get("include").Elems)
 	in.foldAliases()
-	if in.stage == engine.StageInit {
-		in.tree = in.foldKeyed(nil, in.tree)
-	}
 	return nil
 }
 

@@ -121,13 +121,14 @@ func resourceClusterMeta(m *ClusterMeta) clusterMeta {
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1
-//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#xform#1
+//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#drop#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}#check#1
 //spec:claims clusters.*.workload_type.clients.{notebooks,jobs}#default#1
 //spec:claims jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}#default#1
+//spec:claims jobs.*.job_clusters[*].new_cluster.num_workers#default#1
 //spec:writes {clusters.*,jobs.*.job_clusters[*].new_cluster,jobs.*.tasks[*].new_cluster}.{node_type_id,driver_node_type_id,driver_instance_pool_id,enable_elastic_disk,aws_attributes,azure_attributes,gcp_attributes}
 //spec:writes {clusters.*,jobs.*.job_clusters[*].new_cluster}.workload_type.clients.{notebooks,jobs}
 //spec:writes jobs.*.job_clusters[*].new_cluster.num_workers

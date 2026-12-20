@@ -439,8 +439,11 @@ func (s *state) stepSelectPermissions() {
 //spec:claims run_as#check#2
 //spec:claims run_as#check#3
 //spec:claims run_as#check#4
-//spec:claims run_as#check#8
-//spec:claims run_as#check#9
+//spec:claims run_as#check#5
+//spec:claims run_as#check#6
+//spec:claims run_as#check#7
+//spec:claims run_as#check#11
+//spec:claims experimental.use_legacy_run_as#check#1
 //spec:claims jobs.*.run_as#default#1
 //spec:claims pipelines.*.run_as#default#1
 //spec:claims alerts.*.run_as#default#1
@@ -780,9 +783,9 @@ func (s *state) resourcePermissions(c *permChain, res *config.Resources, rm *Res
 // workspace paths (Go PermissionDiagnostics and ValidateSharedRootPermissions).
 //
 //spec:claims permissions#check#1
-//spec:claims run_as#check#5
-//spec:claims run_as#check#6
-//spec:claims run_as#check#7
+//spec:claims run_as#check#8
+//spec:claims run_as#check#9
+//spec:claims run_as#check#10
 //spec:claims workspace.root_path#check#7
 //spec:reads permissions run_as workspace.root_path workspace.file_path workspace.sync_mode bundle variables
 func (s *state) stepPermissionAdvice() {

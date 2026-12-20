@@ -27,6 +27,7 @@ resources.*.*#check#1
 targets.*.resources.*.*#check#1
 bundle.name#check#1
 bundle.engine#check#1
+bundle.engine#check#2
 bundle.terraform#check#1
 variables.*.value#check#2
 variables.*.value#check#3

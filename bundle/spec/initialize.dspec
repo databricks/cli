@@ -134,7 +134,8 @@ L11 literal text ending "/Workspace" or "/Workspace/" directly before ${workspac
 ## 4  MERGE   merge(a, b), b later   (the builtin; N1-N6 are its definition, kernel)
 N1  absent ⊕ x = x.   map ⊕ map per key, a's order then b's new keys.   scalar ⊕ scalar = b
 N2  list ⊕ list by class merge_class_of(path) (§7):  keyed(k) | set | append.   Kind mismatch → E
-N3  keyed(k): equal k merged in place at first position; jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
+N3  keyed(k): equal k merged in place at first position, the key compared after its references are resolved (Go folds
+    in Initialize, after the references of the resources: resource_mutator.go:149, 163; the load and the target merge append); jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
     set:      elements not deep-equal to an existing one are appended                             Δ3
 # N3: an element of a keyed list needs its key. The Jobs API requires these keys to be non-empty, so a job with a keyless element never deployed
 jobs.*.tasks[*]
@@ -308,9 +309,11 @@ bundle.environment : Str
   managed   bundle.target
 bundle.mode : enum(development, production)
 bundle.engine : Str
-  check     !is_set(.) || . == "direct"                                                 E  ("terraform": removed; other: invalid)
+# Go validate/validate_engine.go:25-50
+  check     !is_set(.) || . == "direct" || . == "terraform"                             E  invalid value "{.}" for bundle.engine (expected "direct")
+  check     . != "terraform"                                                            E  the Terraform deployment engine has been removed in Databricks CLI v1.20.0
 bundle.terraform
-  check     !is_set(.)                                                                  W  no effect
+  check     !is_set(.)                                                                  W  bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
 bundle.cluster_id : Str
   check     !(is_filled(env("DATABRICKS_CLUSTER_ID")) && !dev)                           W  DATABRICKS_CLUSTER_ID outside development: no cluster override applies (Go override_compute.go)
   check     !(bundle.mode == "production" && is_filled(cluster_flag))                  W  cluster override for mode: production is not recommended (Go override_compute.go, checked before DATABRICKS_CLUSTER_ID)
@@ -371,7 +374,7 @@ workspace.root_path : Str
   check     !dev || is_filled(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
   check     !under(., "/Volumes")                                                       E
   check     !dev || mentions_user(.)                                                    E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)
-  check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W
+  check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W  the bundle root path {.} is writable by all workspace users
   check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:170)
   check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:163)
 workspace.file_path : Str
@@ -438,21 +441,30 @@ presets.pipelines_development : bool
   default   true                                           when dev
 
 ### top level
+# Go apply_bundle_permissions.go:171-176 validatePermissions
 permissions[*].level
-  check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        E
+  check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        E  invalid permission level: {.}, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
 permissions
   check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R  permissions section should explicitly include the current deployment identity '{me.userName}' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - {is_sp_name(me.userName) ? "service_principal_name" : "user_name"}: {me.userName}\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
   check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t] ?? {}) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
   check     !(len(.) > 0 && len(resources.cluster_policies ?? {}) > 0)                           W  top-level permissions do not reach cluster_policies (Go: ignored)   Δ51
 run_as : map
-# Go run_as.go:222-224 (SetRunAs returns when no run_as section is written): every check is of a written section
-  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   when is_set(.)   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name
-  check     legacy_run_as || is_me(.) || ["model_serving_endpoints", "quality_monitors", "data_quality_monitors", "apps"].all(t, len(resources[t] ?? {}) == 0)   when is_set(.)   E
-  check     legacy_run_as || is_me(.) || !resources.dashboards.*.exists(d, d.embed_credentials == true)   when is_set(.)   E
-  check     legacy_run_as || !is_set(.group_name) || resources.alerts.*.all(a, is_set(a.run_as@userconfig))    when is_set(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert
-  check     legacy_run_as || is_me(.) || sync_mode != "in-place"                      when is_set(.)   W  source-linked; first applicable warning only
-  check     legacy_run_as || is_me(.) || sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   when is_set(.)   W  first applicable only
-  check     legacy_run_as || is_me(.) || sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   when is_set(.)   W  first applicable only
+# Go run_as.go:226-228: SetRunAs validates a run_as section that is written, an empty or a null one too (defs counts
+# a null); with experimental.use_legacy_run_as it does not validate (:232-246). validateRunAs (:57-128): one identity;
+# the deployer may run anything; a group needs a run_as on every alert; the types of runAsUnsupportedResources and the
+# dashboards with embed_credentials do not take another identity, one error per type.
+  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   when (is_set(.) || defs("run_as") > 0) && !legacy_run_as   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name
+  check     legacy_run_as || !is_filled(.group_name) || resources.alerts.*.all(a, is_set(a.run_as@userconfig))    when is_set(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert
+  check     legacy_run_as || is_me(.) || len(resources.model_serving_endpoints ?? {}) == 0   when is_set(.)   E  model_serving_endpoints do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
+  check     legacy_run_as || is_me(.) || len(resources.quality_monitors ?? {}) == 0          when is_set(.)   E  quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
+  check     legacy_run_as || is_me(.) || len(resources.data_quality_monitors ?? {}) == 0     when is_set(.)   E  data_quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
+  check     legacy_run_as || is_me(.) || len(resources.apps ?? {}) == 0                      when is_set(.)   E  apps do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
+  check     legacy_run_as || is_me(.) || !resources.dashboards.*.exists(d, d.embed_credentials == true)   when is_set(.)   E  dashboards with embed_credentials set to true do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
+# Go permissions/permission_diagnostics.go:68-120 runAsAccessDiagnostics: the first of three warnings that applies. It
+# does not read experimental.use_legacy_run_as.
+  check     is_me(.) || sync_mode != "in-place"                                         when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read source-linked files
+  check     is_me(.) || sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read files in /Workspace/Shared
+  check     is_me(.) || sync_mode == "in-place" || starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} is not in bundle top-level permissions
 scripts.*.content : Raw
   check     is_set(.) && !has_ref(.)                                                    E
 scripts.*.env.* : Raw
@@ -485,9 +497,9 @@ resources.*.*.** : optional Str   Δ30
 # bundle entries are added unless the resource already has that user, group or principal (Go isPermissionOverlap)
 resources.*.*.permissions : list                (type in perm_levels §11)
   xform     permission_result(., type, permissions, me)                                       (§10 E14)
-  check     (.@userconfig ?? []).all(p, is_filled(p.level) && is_set(principal_key(p)))            W  entry without level or principal is dropped (Go fix_permissions.go)   when !(type in [secret_scopes, cluster_policies])   Δ20
-  check     (.@userconfig ?? []).all(p, len([p.user_name, p.service_principal_name, p.group_name].filter(x, is_filled(x))) <= 1)   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   when !(type in [secret_scopes, cluster_policies])   Δ23
-  check     (.).all(p, is_filled(p.level) && is_set(principal_key(p)))                       E  secret scope entry without level or principal (Go secret_scope_fixups.go)   when type == "secret_scopes"
+  check     (.@userconfig ?? []).all(p, is_filled(p.level) && is_set(principal_key(p)))            when !(type in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
+  check     (.@userconfig ?? []).all(p, len([p.user_name, p.service_principal_name, p.group_name].filter(x, is_filled(x))) <= 1)   when !(type in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
+  check     (.).all(p, is_filled(p.level) && is_set(principal_key(p)))                       when type == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go, plan phase)   deferred: skip
 resources.*.*.grants[*]
   check     is_filled(.principal)                                                       E  grant principal is required (Go required.go errorForInvalidGrants)
   check     len(.privileges ?? []) > 0                                                  E  grant privileges is required (Go required.go errorForInvalidGrants)
@@ -557,8 +569,9 @@ quality_monitors.*.output_schema_name : Tmpl
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id
   drop      when !is_set(..instance_pool_id)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk
-  xform     false                                                      when is_set(..instance_pool_id) && is_set(.)
-#   Go cluster_fixups.go:87 sets the typed bool to false: a flag no file wrote stays unwritten (false is its zero value)
+  drop      when is_set(..instance_pool_id) && . == true
+#   Go cluster_fixups.go:87 sets the typed bool to false and does not list it in ForceSendFields: a true leaves the
+#   result, and only a false that a file wrote stays
 # pool: keep only the instance profile (aws), nothing (azure), the service account (gcp)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes
   xform     {instance_profile_arn: .instance_profile_arn}              when is_set(..instance_pool_id) && is_set(.)
@@ -570,6 +583,9 @@ quality_monitors.*.output_schema_name : Tmpl
   check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)   Δ50
 clusters.*.workload_type.clients.{notebooks,jobs}                 default  true
 jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   default  true
+# Go cluster_fixups.go:105-118 initializeNumWorkers (job clusters only): without autoscale, num_workers 0 is sent
+jobs.*.job_clusters[*].new_cluster.num_workers : int?
+  default   0                when !is_set(..autoscale)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.num_workers : int?
   check   . != 0 || is_set(..autoscale) || ..is_single_node == true || is_set(..policy_id) || single_node(..spark_conf, ..custom_tags)      W      deferred: skip
 
@@ -662,8 +678,9 @@ pipelines.*.edition : enum?           default ADVANCED
 pipelines.*.channel : enum?           default CURRENT
 pipelines.*.run_as : map              default run_as        when !legacy_run_as
 pipelines.*.continuous : bool?
-  xform     false                   when presets.trigger_pause_status == "PAUSED" && is_set(.)        (§10 E2)
-#   Go apply_presets.go:110-112 sets the typed bool to false: a flag no file wrote stays unwritten (false is its zero value)
+  drop      when presets.trigger_pause_status == "PAUSED" && . == true        (§10 E2)
+#   Go apply_presets.go:110-112 sets the typed bool to false and does not list it in ForceSendFields: a true leaves the
+#   result, and only a false that a file wrote stays
   check     !is_set(.@userconfig) || .@userconfig == .                                              W  continuous set by trigger_pause_status (Go apply_presets.go)   Δ48
 pipelines.*.development : bool?
   xform     true                    when presets.pipelines_development == true           (§10 E2)
@@ -825,8 +842,10 @@ secrets.*.value : Raw
   check     !is_pure_ref(.) || segments(.)[0] != "var" || !is_set(variables[segments(.)[1]].default)    E
   check     !(is_pure_ref(.) && segments(.)[0] == "variables" && len(segments(.)) == 2)          W  variables.X is the variable definition, not its value: empty (Go: expected string, found map)   Δ7
   check     !(is_pure_ref(.) && segments(.)[0] == "variables" && len(segments(.)) >= 3 && segments(.)[2] == "value" && is_set(variables[segments(.)[1]].default))   W  secret comes from a variable that has a default, so it is written in the config; Go rejects this only for the ${var.X} spelling   Δ7
-secret_scopes.*.permissions[*]               check is_set(.user_name) || is_set(.group_name) || is_set(.service_principal_name)    E
-  check     ["READ", "WRITE", "MANAGE"].exists(l, l == .level)                          E  unknown secret scope permission level (Go secret_scope_fixups.go)
+# Go validate/required.go:213-231 errorForInvalidSecretScopePermissions; the level is checked in the plan phase
+secret_scopes.*.permissions[*]
+  check     is_filled(.user_name) || is_filled(.group_name) || is_filled(.service_principal_name)    E  secret scope permission principal is required
+  check     ["READ", "WRITE", "MANAGE"].exists(l, l == .level)                          E  unknown secret scope permission level (Go secret_scope_fixups.go, plan phase)   deferred: skip
 postgres_data_apis.*                         check keys(.@userconfig).all(k, k in ["parent", "lifecycle"])    E
 # set at run (§14: not part of config processing), same reading as the dashboards etag
 job_runs.*.idempotency_token, .resolved_job_id     managed absent
@@ -902,8 +921,10 @@ presets.source_linked_deployment
   check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && !in_ws)   W  source-linked deployment is available only in the Databricks Workspace
   check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && in_ws && !dev)   W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release
 run_as : map
-  check     !(legacy_run_as && is_set(.group_name))                                     E  run_as.group_name is not supported with experimental.use_legacy_run_as
-  check     !(legacy_run_as && is_set(.@userconfig))                                          W  legacy run_as mode: pipelines get an IS_OWNER permission, alerts get no run_as (Go run_as.go)
+  check     !(legacy_run_as && is_set(.group_name))                                     E  run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity
+# Go run_as.go:232-246: the legacy mode is reported at its switch, when a run_as section is written
+experimental.use_legacy_run_as : bool
+  check     !(. == true && (is_set(run_as) || defs("run_as") > 0) && !is_set(run_as.group_name))   W  You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
 
 ## 9  PYTHON   (when python.resources or python.mutators is set)
 #   epoch 0   YAML resources, all rules above.
@@ -1047,6 +1068,10 @@ inside_base(ps)     = ps.all(p, p != ".." && !starts_with(p, "../"))
 same_principal(a, b) = (a.user_name ?? "") == (b.user_name ?? "") && (a.group_name ?? "") == (b.group_name ?? "") && (a.service_principal_name ?? "") == (b.service_principal_name ?? "")
 #   same_principal({user_name: "a"}, {user_name: "a"}) = true    same_principal({user_name: "a"}, {group_name: "a"}) = false
 
+# the identity of a run_as section as Go names it (permission_diagnostics.go:75-80; run_as.go:76-79, 88): the service
+# principal, else the group, else the user; run_as_name is the text of the unsupported-type errors
+run_as_id(r)        = is_filled(r.service_principal_name) ? r.service_principal_name : is_filled(r.group_name) ? r.group_name : r.user_name
+run_as_name(r)      = is_filled(r.group_name) ? "group " + to_json(r.group_name) : is_filled(r.service_principal_name) ? r.service_principal_name : r.user_name
 is_me(p)            = !is_filled(p.group_name) && (is_filled(p.service_principal_name) ? p.service_principal_name : p.user_name) == me.userName
 #   with me.userName = "steve@example.com":
 #   is_me({user_name: "steve@example.com"}) = true    is_me({group_name: "g"}) = false    is_me({user_name: "bob"}) = false
@@ -1064,12 +1089,18 @@ principal_key(p) = is_filled(p.user_name) ? "user_name:" + p.user_name : is_fill
 #   principal_key({level: "CAN_VIEW"})       absent
 
 # rank of a permission level; a level outside level_score (or absent) ranks 0, below every known level
-level_rank(l) = level_score[l] ?? 0
+# Go resources/permission.go:67-89 (GetLevelScore, CompareLevels): an unknown level has the score of its longest known
+# prefix, 0 with none; of two levels with one score the one that is greater as text is higher
+level_prefix(l) = keys(level_score).filter(k, starts_with(l, k) && !keys(level_score).exists(j, starts_with(l, j) && len(j) > len(k)))[0]
+level_rank(l) = !is_filled(l) ? 0 : is_set(level_score[l]) ? level_score[l] : is_set(level_prefix(l)) ? level_score[level_prefix(l)] : 0
+level_above(a, b) = level_rank(a) > level_rank(b) || (level_rank(a) == level_rank(b) && a > b)
+#   level_rank("CAN_MANAGE_X")    17     (the score of CAN_MANAGE)
+#   level_above("UNKNOWN_B", "UNKNOWN_A")   true
 #   level_rank("CAN_VIEW")        2
 #   level_rank("CAN_SOMETHING")   0
 
 # the entry with the highest level in rows (the first one, when several tie)
-best_entry(rows) = rows.filter(q, !rows.exists(r, level_rank(r.level) > level_rank(q.level)))[0]
+best_entry(rows) = rows.filter(q, !rows.exists(r, level_above(r.level, q.level)))[0]
 #   best_entry([{level: "CAN_VIEW"}, {level: "CAN_MANAGE"}])     {level: "CAN_MANAGE"}
 #   best_entry([{level: "CAN_RUN"}, {level: "CAN_VIEW"}])        {level: "CAN_RUN"}
 
@@ -1096,7 +1127,13 @@ principal_of(u)     = is_sp_name(u) ? {service_principal_name: u} : {user_name: 
 # bundle entries of type t that the resource does not already have: a user, group or service principal already on
 # the resource is skipped at any level (Go convertPermissions, isPermissionOverlap)
 bundle_added(l, t, bundle) = mapped(bundle ?? [], t).filter(m, !(is_set(l) && l.exists(e, (is_filled(m.user_name) && e.user_name == m.user_name) || (is_filled(m.service_principal_name) && e.service_principal_name == m.service_principal_name) || (is_filled(m.group_name) && e.group_name == m.group_name))))
-with_bundle(l, t, bundle)  = (!is_set(l) && len(bundle_added(l, t, bundle)) == 0) ? absent : flatten([is_set(l) ? l : [], bundle_added(l, t, bundle)])
+# an empty result is no list: Go writePermissions stores it as unset (apply_bundle_permissions.go:154-158), so a
+# written permissions: [] gets no owner entry
+with_bundle(l, t, bundle)  = len(flatten([is_set(l) ? l : [], bundle_added(l, t, bundle)])) == 0 ? absent : flatten([is_set(l) ? l : [], bundle_added(l, t, bundle)])
+# Plan phase, not initialize: Go SecretScopeFixups (the MANAGE entry of the deployer, one entry per principal, the sort,
+# its two errors) runs in phases/plan.go:25. In initialize a secret scope gets the top-level entries only
+# (apply_bundle_permissions.go levelsMap; fix_permissions.go:27-32 ignores the type). The functions below state the
+# plan-time result and are not called by a rule of this phase.
 # secret scopes always carry a MANAGE entry for the deployer (Go addManageForCurrentUser)
 secret_owner(l, u)  = flatten([is_set(l) ? l : [], (is_set(l) && l.exists(e, e.level == "MANAGE" && entry_user(e) == u.userName)) ? [] : [merge({level: "MANAGE"}, principal_of(u.userName))]])
 # legacy run_as (experimental.use_legacy_run_as): the run_as identity owns each pipeline, unless it is the deployer
@@ -1106,7 +1143,7 @@ legacy_owner(l, t)  = (t == "pipelines" && legacy_run_as && is_set(run_as) && !(
 # owner (FixPermissions), one entry per principal. Secret scopes: owner and collapse (SecretScopeFixups).
 # cluster_policies are not processed (Go ignoredResources; no bundle mapping)
 permission_result(l, t, bundle, u) = t == "cluster_policies" ? l
-                                   : t == "secret_scopes" ? sorted_by_secret_key(max_level_per_principal(secret_owner(with_bundle(legacy_owner(l, t), t, bundle), u)))
+                                   : t == "secret_scopes" ? with_bundle(legacy_owner(l, t), t, bundle)
                                    : max_level_per_principal(owner_fix(with_bundle(legacy_owner(l, t), t, bundle), t, u))
 # secret scopes are written in the order of their principal's key string (SecretScopeFixups sorts by it)
 secret_sort_key(e) = is_filled(e.user_name) ? "user:" + e.user_name : is_filled(e.service_principal_name) ? "sp:" + e.service_principal_name : "group:" + (e.group_name ?? "")
