@@ -36,8 +36,8 @@ step_bench() {
 		echo "pass $i/$COUNT" >&2
 		"$OUT/decodebench.test" -test.run '^$' -test.bench . -test.benchmem -test.count 1 >>"$OUT/bench.txt"
 	done
-	go tool -modfile=tools/go.mod benchstat "$OUT/bench.txt" >"$OUT/benchstat.txt" 2>/dev/null ||
-		go run golang.org/x/perf/cmd/benchstat@latest "$OUT/bench.txt" >"$OUT/benchstat.txt"
+	# benchstat: go install golang.org/x/perf/cmd/benchstat@latest
+	"$(go env GOPATH)/bin/benchstat" "$OUT/bench.txt" >"$OUT/benchstat.txt"
 	cat "$OUT/benchstat.txt"
 }
 
