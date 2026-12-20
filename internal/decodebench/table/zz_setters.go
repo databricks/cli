@@ -7438,30 +7438,68 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.JobSettings.ForceSendFields
+		case 1:
+			return &s.JobSettings.ForceSendFields
+		case 2:
+			return &s.JobSettings.ForceSendFields
 		case 3:
 			return &s.JobSettings.ForceSendFields
 		case 4:
 			return &s.JobSettings.ForceSendFields
 		case 5:
 			return &s.JobSettings.ForceSendFields
+		case 6:
+			return &s.JobSettings.ForceSendFields
+		case 7:
+			return &s.JobSettings.ForceSendFields
+		case 8:
+			return &s.JobSettings.ForceSendFields
 		case 9:
+			return &s.JobSettings.ForceSendFields
+		case 10:
+			return &s.JobSettings.ForceSendFields
+		case 11:
+			return &s.JobSettings.ForceSendFields
+		case 13:
 			return &s.JobSettings.ForceSendFields
 		case 15:
 			return &s.JobSettings.ForceSendFields
 		case 17:
 			return &s.JobSettings.ForceSendFields
+		case 18:
+			return &s.JobSettings.ForceSendFields
+		case 19:
+			return &s.JobSettings.ForceSendFields
 		case 20:
 			return &s.JobSettings.ForceSendFields
 		case 21:
 			return &s.JobSettings.ForceSendFields
+		case 23:
+			return &s.JobSettings.ForceSendFields
+		case 24:
+			return &s.JobSettings.ForceSendFields
+		case 25:
+			return &s.JobSettings.ForceSendFields
+		case 26:
+			return &s.JobSettings.ForceSendFields
+		case 27:
+			return &s.JobSettings.ForceSendFields
 		case 28:
 			return &s.JobSettings.ForceSendFields
+		case 29:
+			return &s.JobSettings.ForceSendFields
+		case 30:
+			return &s.JobSettings.ForceSendFields
 		case 32:
+			return &s.JobSettings.ForceSendFields
+		case 33:
 			return &s.JobSettings.ForceSendFields
 		}
 	case 41:
 		s := p.(*resources.Lifecycle)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		}
@@ -7482,6 +7520,20 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
+		case 6:
+			return &s.ForceSendFields
+		case 7:
+			return &s.ForceSendFields
 		}
 	case 65:
 		s := p.(*compute.Environment)
@@ -7490,9 +7542,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
 		case 4:
+			return &s.ForceSendFields
+		case 5:
 			return &s.ForceSendFields
 		case 6:
 			return &s.ForceSendFields
@@ -7506,9 +7562,15 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
 		case 5:
+			return &s.ForceSendFields
+		case 6:
+			return &s.ForceSendFields
+		case 7:
 			return &s.ForceSendFields
 		}
 	case 71:
@@ -7522,6 +7584,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
 		}
@@ -7530,21 +7596,39 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
 		case 6:
+			return &s.ForceSendFields
+		case 7:
 			return &s.ForceSendFields
 		case 8:
 			return &s.ForceSendFields
 		case 9:
 			return &s.ForceSendFields
+		case 10:
+			return &s.ForceSendFields
 		case 11:
+			return &s.ForceSendFields
+		case 12:
 			return &s.ForceSendFields
 		case 13:
 			return &s.ForceSendFields
 		case 14:
 			return &s.ForceSendFields
 		case 15:
+			return &s.ForceSendFields
+		case 16:
+			return &s.ForceSendFields
+		case 17:
 			return &s.ForceSendFields
 		case 18:
 			return &s.ForceSendFields
@@ -7564,11 +7648,21 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 26:
 			return &s.ForceSendFields
+		case 27:
+			return &s.ForceSendFields
+		case 28:
+			return &s.ForceSendFields
 		case 29:
+			return &s.ForceSendFields
+		case 30:
 			return &s.ForceSendFields
 		case 31:
 			return &s.ForceSendFields
 		case 32:
+			return &s.ForceSendFields
+		case 33:
+			return &s.ForceSendFields
+		case 34:
 			return &s.ForceSendFields
 		}
 	case 89:
@@ -7612,6 +7706,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
 		}
@@ -7644,6 +7740,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 111:
 		s := p.(*compute.DockerImage)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		}
@@ -7658,6 +7756,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 115:
 		s := p.(*compute.NodeTypeFlexibility)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		}
@@ -7716,6 +7816,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 149:
 		s := p.(*jobs.SqlConditionConfiguration)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -7726,11 +7828,35 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 155:
 		s := p.(*jobs.Task)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
+		case 6:
+			return &s.ForceSendFields
+		case 7:
+			return &s.ForceSendFields
+		case 8:
+			return &s.ForceSendFields
+		case 9:
+			return &s.ForceSendFields
+		case 10:
+			return &s.ForceSendFields
 		case 11:
 			return &s.ForceSendFields
 		case 12:
 			return &s.ForceSendFields
 		case 13:
+			return &s.ForceSendFields
+		case 14:
 			return &s.ForceSendFields
 		case 15:
 			return &s.ForceSendFields
@@ -7738,19 +7864,53 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 17:
 			return &s.ForceSendFields
+		case 18:
+			return &s.ForceSendFields
+		case 19:
+			return &s.ForceSendFields
+		case 20:
+			return &s.ForceSendFields
 		case 21:
+			return &s.ForceSendFields
+		case 22:
 			return &s.ForceSendFields
 		case 23:
 			return &s.ForceSendFields
 		case 24:
 			return &s.ForceSendFields
+		case 25:
+			return &s.ForceSendFields
+		case 26:
+			return &s.ForceSendFields
+		case 27:
+			return &s.ForceSendFields
+		case 28:
+			return &s.ForceSendFields
+		case 29:
+			return &s.ForceSendFields
+		case 30:
+			return &s.ForceSendFields
+		case 31:
+			return &s.ForceSendFields
 		case 32:
 			return &s.ForceSendFields
 		case 33:
 			return &s.ForceSendFields
+		case 34:
+			return &s.ForceSendFields
+		case 35:
+			return &s.ForceSendFields
+		case 36:
+			return &s.ForceSendFields
+		case 37:
+			return &s.ForceSendFields
+		case 38:
+			return &s.ForceSendFields
 		case 39:
 			return &s.ForceSendFields
 		case 40:
+			return &s.ForceSendFields
+		case 41:
 			return &s.ForceSendFields
 		}
 	case 159:
@@ -7759,6 +7919,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 0:
 			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
@@ -7794,6 +7956,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 168:
 		s := p.(*jobs.AiParseDocumentFunction)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -7816,6 +7980,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		case 3:
@@ -7835,6 +8001,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		s := p.(*jobs.DeploymentSpec)
 		switch f {
 		case 0:
+			return &s.ForceSendFields
+		case 1:
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
@@ -7856,6 +8024,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
 		case 4:
@@ -7876,6 +8048,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
 		}
@@ -7884,15 +8058,23 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
 		}
 	case 198:
 		s := p.(*jobs.Subscription)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		}
 	case 202:
@@ -7901,6 +8083,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 0:
 			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		}
 	case 210:
@@ -7932,6 +8116,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		case 3:
@@ -7956,6 +8142,20 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
+		case 6:
+			return &s.ForceSendFields
+		case 7:
+			return &s.ForceSendFields
 		}
 	case 222:
 		s := p.(*jobs.ForEachTask)
@@ -7964,11 +8164,15 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		}
 	case 224:
 		s := p.(*jobs.GenAiComputeTask)
 		switch f {
 		case 0:
+			return &s.ForceSendFields
+		case 1:
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
@@ -7996,9 +8200,15 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 228:
 		s := p.(*compute.Library)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
 			return &s.ForceSendFields
 		case 5:
 			return &s.ForceSendFields
@@ -8018,6 +8228,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		}
@@ -8032,6 +8244,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 236:
 		s := p.(*jobs.NotebookTask)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -8054,7 +8268,17 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
+		case 6:
 			return &s.ForceSendFields
 		}
 	case 242:
@@ -8062,7 +8286,11 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
@@ -8098,6 +8326,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		}
 	case 252:
 		s := p.(*jobs.PythonOperatorTaskParameter)
@@ -8112,6 +8342,14 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
 		}
 	case 261:
 		s := p.(*jobs.SparkJarTask)
@@ -8119,6 +8357,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 0:
 			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
@@ -8129,6 +8369,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 0:
 			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		}
 	case 271:
@@ -8147,6 +8389,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 1:
 			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		}
 	case 285:
@@ -8170,6 +8414,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 292:
 		s := p.(*jobs.ModelTriggerConfiguration)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -8186,24 +8432,50 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
 		}
 	case 310:
 		s := p.(*resources.JobRun)
 		switch f {
+		case 0:
+			return &s.RunNow.ForceSendFields
 		case 1:
 			return &s.RunNow.ForceSendFields
 		case 3:
 			return &s.RunNow.ForceSendFields
+		case 4:
+			return &s.RunNow.ForceSendFields
 		case 5:
 			return &s.RunNow.ForceSendFields
+		case 6:
+			return &s.RunNow.ForceSendFields
+		case 9:
+			return &s.RunNow.ForceSendFields
+		case 10:
+			return &s.RunNow.ForceSendFields
 		case 11:
+			return &s.RunNow.ForceSendFields
+		case 12:
+			return &s.RunNow.ForceSendFields
+		case 13:
+			return &s.RunNow.ForceSendFields
+		case 14:
+			return &s.RunNow.ForceSendFields
+		case 15:
+			return &s.RunNow.ForceSendFields
+		case 17:
+			return &s.RunNow.ForceSendFields
+		case 18:
 			return &s.RunNow.ForceSendFields
 		}
 	case 312:
 		s := p.(*resources.JobRunLifecycle)
 		switch f {
+		case 0:
+			return &s.Lifecycle.ForceSendFields
 		case 1:
 			return &s.Lifecycle.ForceSendFields
 		}
@@ -8218,7 +8490,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.CreatePipeline.ForceSendFields
 		case 4:
 			return &s.CreatePipeline.ForceSendFields
+		case 5:
+			return &s.CreatePipeline.ForceSendFields
+		case 6:
+			return &s.CreatePipeline.ForceSendFields
 		case 7:
+			return &s.CreatePipeline.ForceSendFields
+		case 8:
 			return &s.CreatePipeline.ForceSendFields
 		case 9:
 			return &s.CreatePipeline.ForceSendFields
@@ -8226,13 +8504,33 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.CreatePipeline.ForceSendFields
 		case 11:
 			return &s.CreatePipeline.ForceSendFields
+		case 12:
+			return &s.CreatePipeline.ForceSendFields
+		case 13:
+			return &s.CreatePipeline.ForceSendFields
+		case 14:
+			return &s.CreatePipeline.ForceSendFields
+		case 15:
+			return &s.CreatePipeline.ForceSendFields
+		case 17:
+			return &s.CreatePipeline.ForceSendFields
+		case 18:
+			return &s.CreatePipeline.ForceSendFields
 		case 21:
+			return &s.CreatePipeline.ForceSendFields
+		case 22:
+			return &s.CreatePipeline.ForceSendFields
+		case 23:
 			return &s.CreatePipeline.ForceSendFields
 		case 24:
 			return &s.CreatePipeline.ForceSendFields
 		case 26:
 			return &s.CreatePipeline.ForceSendFields
+		case 27:
+			return &s.CreatePipeline.ForceSendFields
 		case 28:
+			return &s.CreatePipeline.ForceSendFields
+		case 29:
 			return &s.CreatePipeline.ForceSendFields
 		case 30:
 			return &s.CreatePipeline.ForceSendFields
@@ -8242,7 +8540,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.CreatePipeline.ForceSendFields
 		case 33:
 			return &s.CreatePipeline.ForceSendFields
+		case 34:
+			return &s.CreatePipeline.ForceSendFields
 		case 35:
+			return &s.CreatePipeline.ForceSendFields
+		case 36:
+			return &s.CreatePipeline.ForceSendFields
+		case 37:
 			return &s.CreatePipeline.ForceSendFields
 		case 39:
 			return &s.CreatePipeline.ForceSendFields
@@ -8252,11 +8556,25 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
 		case 6:
 			return &s.ForceSendFields
 		case 7:
 			return &s.ForceSendFields
 		case 8:
+			return &s.ForceSendFields
+		case 9:
+			return &s.ForceSendFields
+		case 10:
 			return &s.ForceSendFields
 		case 11:
 			return &s.ForceSendFields
@@ -8267,6 +8585,12 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 14:
 			return &s.ForceSendFields
 		case 15:
+			return &s.ForceSendFields
+		case 16:
+			return &s.ForceSendFields
+		case 17:
+			return &s.ForceSendFields
+		case 18:
 			return &s.ForceSendFields
 		}
 	case 330:
@@ -8284,6 +8608,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 333:
 		s := p.(*pipelines.PipelinesEnvironment)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		}
@@ -8303,6 +8629,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 0:
 			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
@@ -8324,13 +8652,23 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
 		case 5:
 			return &s.ForceSendFields
 		case 6:
 			return &s.ForceSendFields
+		case 7:
+			return &s.ForceSendFields
+		case 8:
+			return &s.ForceSendFields
 		case 9:
+			return &s.ForceSendFields
+		case 10:
 			return &s.ForceSendFields
 		}
 	case 346:
@@ -8346,6 +8684,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 348:
 		s := p.(*pipelines.OperationTimeWindow)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -8362,11 +8702,25 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
 		}
 	case 356:
 		s := p.(*pipelines.TableSpecificConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
+		case 6:
 			return &s.ForceSendFields
 		case 7:
 			return &s.ForceSendFields
@@ -8374,7 +8728,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 9:
 			return &s.ForceSendFields
+		case 10:
+			return &s.ForceSendFields
 		case 11:
+			return &s.ForceSendFields
+		case 12:
+			return &s.ForceSendFields
+		case 13:
 			return &s.ForceSendFields
 		}
 	case 358:
@@ -8388,6 +8748,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 360:
 		s := p.(*pipelines.IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -8397,6 +8759,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		s := p.(*pipelines.IngestionPipelineDefinitionWorkdayReportParameters)
 		switch f {
 		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		}
 	case 365:
@@ -8410,19 +8776,27 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 367:
 		s := p.(*pipelines.SchemaSpec)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
 		case 5:
+			return &s.ForceSendFields
+		case 6:
 			return &s.ForceSendFields
 		}
 	case 379:
 		s := p.(*pipelines.GoogleDriveOptions)
 		switch f {
 		case 0:
+			return &s.ForceSendFields
+		case 1:
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
@@ -8432,7 +8806,11 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
@@ -8462,6 +8840,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 388:
 		s := p.(*pipelines.GoogleAdsOptions)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -8472,21 +8852,35 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 394:
 		s := p.(*pipelines.KafkaOptions)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
+		case 6:
+			return &s.ForceSendFields
 		}
 	case 396:
 		s := p.(*pipelines.Transformer)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		case 4:
+			return &s.ForceSendFields
+		case 5:
 			return &s.ForceSendFields
 		}
 	case 398:
@@ -8498,10 +8892,14 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		}
 	case 401:
 		s := p.(*pipelines.SchemaRegistryConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -8538,10 +8936,14 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
 		}
 	case 410:
 		s := p.(*pipelines.LinkedInAdsOptions)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -8556,9 +8958,17 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 420:
 		s := p.(*pipelines.MetaMarketingOptions)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		case 4:
+			return &s.ForceSendFields
+		case 5:
 			return &s.ForceSendFields
 		case 6:
 			return &s.ForceSendFields
@@ -8570,7 +8980,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 422:
 		s := p.(*pipelines.MetaMarketingOptionsMetaMarketingCustomReportOptions)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
@@ -8582,6 +8998,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		}
@@ -8592,12 +9010,28 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
+		case 6:
+			return &s.ForceSendFields
+		case 7:
+			return &s.ForceSendFields
 		case 8:
+			return &s.ForceSendFields
+		case 9:
 			return &s.ForceSendFields
 		}
 	case 433:
 		s := p.(*pipelines.RedditAdsOptions)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -8607,6 +9041,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		s := p.(*pipelines.SharepointOptions)
 		switch f {
 		case 0:
+			return &s.ForceSendFields
+		case 1:
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
@@ -8620,9 +9056,15 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 442:
 		s := p.(*pipelines.TikTokAdsOptions)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
+			return &s.ForceSendFields
+		case 4:
 			return &s.ForceSendFields
 		case 5:
 			return &s.ForceSendFields
@@ -8635,6 +9077,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		s := p.(*pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions)
 		switch f {
 		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
@@ -8652,10 +9098,14 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		}
 	case 453:
 		s := p.(*pipelines.TableSpec)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -8668,10 +9118,14 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 6:
 			return &s.ForceSendFields
+		case 7:
+			return &s.ForceSendFields
 		}
 	case 459:
 		s := p.(*pipelines.SourceCatalogConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		}
@@ -8692,7 +9146,15 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 468:
 		s := p.(*pipelines.PipelineLibrary)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
 			return &s.ForceSendFields
 		case 5:
 			return &s.ForceSendFields
@@ -8718,6 +9180,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 478:
 		s := p.(*pipelines.RestartWindow)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -8746,19 +9210,35 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.Feature.ForceSendFields
+		case 1:
+			return &s.Feature.ForceSendFields
 		case 2:
 			return &s.Feature.ForceSendFields
 		case 3:
 			return &s.Feature.ForceSendFields
+		case 4:
+			return &s.Feature.ForceSendFields
 		case 5:
 			return &s.Feature.ForceSendFields
 		case 6:
+			return &s.Feature.ForceSendFields
+		case 7:
+			return &s.Feature.ForceSendFields
+		case 9:
+			return &s.Feature.ForceSendFields
+		case 11:
 			return &s.Feature.ForceSendFields
 		case 13:
 			return &s.Feature.ForceSendFields
 		case 14:
 			return &s.Feature.ForceSendFields
 		case 15:
+			return &s.Feature.ForceSendFields
+		case 16:
+			return &s.Feature.ForceSendFields
+		case 17:
+			return &s.Feature.ForceSendFields
+		case 18:
 			return &s.Feature.ForceSendFields
 		}
 	case 504:
@@ -8839,8 +9319,32 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 2:
 			return &s.ForceSendFields
 		}
+	case 534:
+		s := p.(*ml.TimeWindow)
+		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
+		}
 	case 536:
 		s := p.(*ml.ContinuousWindow)
+		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		}
+	case 538:
+		s := p.(*ml.RollingWindow)
 		switch f {
 		case 0:
 			return &s.ForceSendFields
@@ -8850,12 +9354,26 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 542:
 		s := p.(*ml.SawtoothWindow)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		case 4:
+			return &s.ForceSendFields
+		case 5:
 			return &s.ForceSendFields
 		}
 	case 545:
 		s := p.(*ml.SlidingWindow)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		case 3:
@@ -8864,12 +9382,18 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 547:
 		s := p.(*ml.TumblingWindow)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		}
 	case 571:
 		s := p.(*ml.LineageContext)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		}
@@ -8885,6 +9409,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		s := p.(*ml.DeltaTableSource)
 		switch f {
 		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
@@ -8908,6 +9436,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		case 3:
@@ -8918,9 +9448,19 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 585:
 		s := p.(*ml.KafkaSource)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		}
+	case 590:
+		s := p.(*ml.SourceLateness)
+		switch f {
+		case 0:
 			return &s.ForceSendFields
 		}
 	case 592:
@@ -8928,13 +9468,19 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		}
 	case 599:
 		s := p.(*ml.SdpSource)
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
@@ -8950,6 +9496,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		case 3:
@@ -8962,6 +9510,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 2:
 			return &s.MaterializationSet.ForceSendFields
+		case 3:
+			return &s.MaterializationSet.ForceSendFields
 		}
 	case 609:
 		s := p.(*ml.MaterializedFeature)
@@ -8969,6 +9519,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 0:
 			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
@@ -8984,11 +9538,25 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 10:
 			return &s.ForceSendFields
+		case 11:
+			return &s.ForceSendFields
+		case 12:
+			return &s.ForceSendFields
+		case 13:
+			return &s.ForceSendFields
+		case 14:
+			return &s.ForceSendFields
 		case 15:
 			return &s.ForceSendFields
 		case 16:
 			return &s.ForceSendFields
+		case 17:
+			return &s.ForceSendFields
 		case 18:
+			return &s.ForceSendFields
+		case 19:
+			return &s.ForceSendFields
+		case 20:
 			return &s.ForceSendFields
 		}
 	case 611:
@@ -9032,7 +9600,11 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		}
 	case 642:
@@ -9040,10 +9612,14 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		}
 	case 652:
 		s := p.(*ml.FeatureFunction)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -9052,7 +9628,19 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 656:
 		s := p.(*ml.FeatureLookup)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
 		case 5:
+			return &s.ForceSendFields
+		case 6:
 			return &s.ForceSendFields
 		}
 	case 658:
@@ -9070,6 +9658,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.CreateModelRequest.ForceSendFields
 		case 4:
 			return &s.CreateModelRequest.ForceSendFields
+		case 6:
+			return &s.CreateModelRequest.ForceSendFields
 		}
 	case 668:
 		s := p.(*ml.ModelTag)
@@ -9085,6 +9675,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 0:
 			return &s.CreateExperiment.ForceSendFields
 		case 4:
+			return &s.CreateExperiment.ForceSendFields
+		case 6:
+			return &s.CreateExperiment.ForceSendFields
+		case 7:
 			return &s.CreateExperiment.ForceSendFields
 		}
 	case 676:
@@ -9110,19 +9704,37 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 683:
 		s := p.(*resources.ModelServingEndpoint)
 		switch f {
+		case 0:
+			return &s.CreateServingEndpoint.ForceSendFields
 		case 1:
+			return &s.CreateServingEndpoint.ForceSendFields
+		case 2:
 			return &s.CreateServingEndpoint.ForceSendFields
 		case 3:
 			return &s.CreateServingEndpoint.ForceSendFields
+		case 4:
+			return &s.CreateServingEndpoint.ForceSendFields
 		case 8:
 			return &s.CreateServingEndpoint.ForceSendFields
+		case 10:
+			return &s.CreateServingEndpoint.ForceSendFields
 		case 11:
+			return &s.CreateServingEndpoint.ForceSendFields
+		case 12:
+			return &s.CreateServingEndpoint.ForceSendFields
+		case 13:
 			return &s.CreateServingEndpoint.ForceSendFields
 		}
 	case 694:
 		s := p.(*serving.AiGatewayGuardrailParameters)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		}
 	case 699:
@@ -9177,6 +9789,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 1:
 			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
 			return &s.ForceSendFields
 		case 5:
 			return &s.ForceSendFields
@@ -9328,6 +9944,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		case 3:
@@ -9374,6 +9992,12 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 755:
 		s := p.(*serving.TelemetryConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
 		}
@@ -9401,6 +10025,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		s := p.(*resources.ModelService)
 		switch f {
 		case 0:
+			return &s.ModelServiceConfig.ForceSendFields
+		case 1:
 			return &s.ModelServiceConfig.ForceSendFields
 		case 5:
 			return &s.ModelServiceConfig.ForceSendFields
@@ -9440,9 +10066,15 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
 			return &s.ForceSendFields
 		case 6:
 			return &s.ForceSendFields
@@ -9453,6 +10085,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 0:
 			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		}
 	case 784:
@@ -9468,6 +10102,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.McpServiceConfig.ForceSendFields
+		case 1:
+			return &s.McpServiceConfig.ForceSendFields
 		case 5:
 			return &s.McpServiceConfig.ForceSendFields
 		case 7:
@@ -9480,11 +10116,15 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		}
 	case 796:
 		s := p.(*resources.ModelProviderService)
 		switch f {
 		case 0:
+			return &s.ModelProviderServiceConfig.ForceSendFields
+		case 1:
 			return &s.ModelProviderServiceConfig.ForceSendFields
 		case 5:
 			return &s.ModelProviderServiceConfig.ForceSendFields
@@ -9496,19 +10136,47 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
 		case 6:
 			return &s.ForceSendFields
 		case 7:
 			return &s.ForceSendFields
 		case 8:
 			return &s.ForceSendFields
+		case 9:
+			return &s.ForceSendFields
+		case 10:
+			return &s.ForceSendFields
+		case 11:
+			return &s.ForceSendFields
+		case 12:
+			return &s.ForceSendFields
+		case 13:
+			return &s.ForceSendFields
 		case 14:
+			return &s.ForceSendFields
+		case 15:
+			return &s.ForceSendFields
+		case 16:
 			return &s.ForceSendFields
 		}
 	case 802:
 		s := p.(*catalog.ModelProviderServiceConfigAmazonBedrockProviderDirectConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		}
 	case 804:
@@ -9516,17 +10184,27 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		}
 	case 806:
 		s := p.(*catalog.ModelProviderServiceConfigProviderSecret)
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		}
 	case 820:
 		s := p.(*catalog.ModelProviderServiceConfigAzureOpenAiProviderDirectConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		}
 	case 822:
@@ -9534,13 +10212,19 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		}
 	case 826:
 		s := p.(*catalog.ModelProviderServiceConfigCustomProviderDirectConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		}
 	case 828:
@@ -9548,24 +10232,38 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		}
 	case 832:
 		s := p.(*catalog.ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		}
 	case 836:
 		s := p.(*catalog.ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		}
 	case 840:
 		s := p.(*catalog.ModelProviderServiceConfigOpenAiProviderDirectConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -9580,6 +10278,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 847:
 		s := p.(*resources.RegisteredModel)
 		switch f {
+		case 0:
+			return &s.CreateRegisteredModelRequest.ForceSendFields
 		case 1:
 			return &s.CreateRegisteredModelRequest.ForceSendFields
 		case 2:
@@ -9630,11 +10330,27 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.CreateMonitor.ForceSendFields
 		case 1:
 			return &s.CreateMonitor.ForceSendFields
+		case 2:
+			return &s.CreateMonitor.ForceSendFields
+		case 3:
+			return &s.CreateMonitor.ForceSendFields
+		case 5:
+			return &s.CreateMonitor.ForceSendFields
 		case 6:
+			return &s.CreateMonitor.ForceSendFields
+		case 9:
 			return &s.CreateMonitor.ForceSendFields
 		case 10:
 			return &s.CreateMonitor.ForceSendFields
+		case 11:
+			return &s.CreateMonitor.ForceSendFields
 		case 12:
+			return &s.CreateMonitor.ForceSendFields
+		case 13:
+			return &s.CreateMonitor.ForceSendFields
+		case 14:
+			return &s.CreateMonitor.ForceSendFields
+		case 16:
 			return &s.CreateMonitor.ForceSendFields
 		case 18:
 			return &s.CreateMonitor.ForceSendFields
@@ -9648,6 +10364,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 859:
 		s := p.(*catalog.MonitorInferenceLog)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -9668,11 +10386,15 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
 		case 5:
+			return &s.ForceSendFields
+		case 6:
 			return &s.ForceSendFields
 		case 7:
 			return &s.ForceSendFields
@@ -9680,13 +10402,23 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 9:
 			return &s.ForceSendFields
+		case 10:
+			return &s.ForceSendFields
 		case 11:
 			return &s.ForceSendFields
 		case 12:
 			return &s.ForceSendFields
+		case 13:
+			return &s.ForceSendFields
 		case 14:
 			return &s.ForceSendFields
+		case 15:
+			return &s.ForceSendFields
+		case 16:
+			return &s.ForceSendFields
 		case 17:
+			return &s.ForceSendFields
+		case 18:
 			return &s.ForceSendFields
 		case 19:
 			return &s.ForceSendFields
@@ -9694,6 +10426,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 888:
 		s := p.(*dataquality.InferenceLogConfig)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -9714,7 +10448,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.CreateCatalog.ForceSendFields
 		case 2:
 			return &s.CreateCatalog.ForceSendFields
+		case 7:
+			return &s.CreateCatalog.ForceSendFields
 		case 9:
+			return &s.CreateCatalog.ForceSendFields
+		case 10:
+			return &s.CreateCatalog.ForceSendFields
+		case 11:
 			return &s.CreateCatalog.ForceSendFields
 		case 12:
 			return &s.CreateCatalog.ForceSendFields
@@ -9726,6 +10466,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 905:
 		s := p.(*catalog.EncryptionSettings)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -9751,6 +10493,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 2:
 			return &s.CreateSchema.ForceSendFields
 		case 7:
+			return &s.CreateSchema.ForceSendFields
+		case 8:
+			return &s.CreateSchema.ForceSendFields
+		case 9:
 			return &s.CreateSchema.ForceSendFields
 		case 10:
 			return &s.CreateSchema.ForceSendFields
@@ -9788,9 +10534,15 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.CreateExternalLocation.ForceSendFields
 		case 2:
 			return &s.CreateExternalLocation.ForceSendFields
+		case 3:
+			return &s.CreateExternalLocation.ForceSendFields
 		case 4:
 			return &s.CreateExternalLocation.ForceSendFields
+		case 5:
+			return &s.CreateExternalLocation.ForceSendFields
 		case 6:
+			return &s.CreateExternalLocation.ForceSendFields
+		case 7:
 			return &s.CreateExternalLocation.ForceSendFields
 		case 12:
 			return &s.CreateExternalLocation.ForceSendFields
@@ -9842,21 +10594,39 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ClusterSpec.ForceSendFields
+		case 1:
+			return &s.ClusterSpec.ForceSendFields
 		case 2:
 			return &s.ClusterSpec.ForceSendFields
+		case 3:
+			return &s.ClusterSpec.ForceSendFields
+		case 4:
+			return &s.ClusterSpec.ForceSendFields
+		case 5:
+			return &s.ClusterSpec.ForceSendFields
 		case 6:
+			return &s.ClusterSpec.ForceSendFields
+		case 7:
 			return &s.ClusterSpec.ForceSendFields
 		case 8:
 			return &s.ClusterSpec.ForceSendFields
 		case 9:
 			return &s.ClusterSpec.ForceSendFields
+		case 10:
+			return &s.ClusterSpec.ForceSendFields
 		case 11:
+			return &s.ClusterSpec.ForceSendFields
+		case 12:
 			return &s.ClusterSpec.ForceSendFields
 		case 13:
 			return &s.ClusterSpec.ForceSendFields
 		case 14:
 			return &s.ClusterSpec.ForceSendFields
 		case 15:
+			return &s.ClusterSpec.ForceSendFields
+		case 16:
+			return &s.ClusterSpec.ForceSendFields
+		case 18:
 			return &s.ClusterSpec.ForceSendFields
 		case 19:
 			return &s.ClusterSpec.ForceSendFields
@@ -9876,16 +10646,28 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ClusterSpec.ForceSendFields
 		case 31:
 			return &s.ClusterSpec.ForceSendFields
+		case 32:
+			return &s.ClusterSpec.ForceSendFields
+		case 33:
+			return &s.ClusterSpec.ForceSendFields
 		case 34:
+			return &s.ClusterSpec.ForceSendFields
+		case 35:
 			return &s.ClusterSpec.ForceSendFields
 		case 36:
 			return &s.ClusterSpec.ForceSendFields
 		case 38:
 			return &s.ClusterSpec.ForceSendFields
+		case 39:
+			return &s.ClusterSpec.ForceSendFields
+		case 40:
+			return &s.ClusterSpec.ForceSendFields
 		}
 	case 938:
 		s := p.(*resources.LifecycleWithStarted)
 		switch f {
+		case 0:
+			return &s.Lifecycle.ForceSendFields
 		case 1:
 			return &s.Lifecycle.ForceSendFields
 		}
@@ -9912,6 +10694,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.DashboardConfig.ForceSendFields
 		case 13:
 			return &s.DashboardConfig.ForceSendFields
+		case 15:
+			return &s.DashboardConfig.ForceSendFields
 		case 16:
 			return &s.DashboardConfig.ForceSendFields
 		case 18:
@@ -9926,6 +10710,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.GenieSpaceConfig.ForceSendFields
 		case 6:
 			return &s.GenieSpaceConfig.ForceSendFields
+		case 8:
+			return &s.GenieSpaceConfig.ForceSendFields
 		case 9:
 			return &s.GenieSpaceConfig.ForceSendFields
 		case 11:
@@ -9934,6 +10720,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 954:
 		s := p.(*resources.GenieAgent)
 		switch f {
+		case 0:
+			return &s.GenieAgentConfig.GenieAgent.ForceSendFields
+		case 1:
+			return &s.GenieAgentConfig.GenieAgent.ForceSendFields
 		case 2:
 			return &s.GenieAgentConfig.GenieAgent.ForceSendFields
 		case 3:
@@ -9946,12 +10736,16 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.GenieAgentConfig.GenieAgent.ForceSendFields
 		case 11:
 			return &s.GenieAgentConfig.GenieAgent.ForceSendFields
+		case 13:
+			return &s.GenieAgentConfig.GenieAgent.ForceSendFields
 		case 15:
 			return &s.GenieAgentConfig.GenieAgent.ForceSendFields
 		}
 	case 959:
 		s := p.(*genieagents.GenieAgentBenchmarkQuestion)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -9964,6 +10758,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		case 3:
@@ -9974,6 +10770,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 972:
 		s := p.(*genieagents.GenieAgentSqlParameter)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -9998,7 +10796,11 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		case 4:
+			return &s.ForceSendFields
+		case 5:
 			return &s.ForceSendFields
 		case 6:
 			return &s.ForceSendFields
@@ -10024,6 +10826,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
 		}
 	case 986:
 		s := p.(*genieagents.GenieAgentSqlFilter)
@@ -10035,6 +10839,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 2:
 			return &s.ForceSendFields
 		case 3:
+			return &s.ForceSendFields
+		case 4:
 			return &s.ForceSendFields
 		}
 	case 988:
@@ -10050,10 +10856,14 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
 		}
 	case 998:
 		s := p.(*genieagents.GenieAgentTable)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -10074,6 +10884,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 5:
 			return &s.ForceSendFields
+		case 6:
+			return &s.ForceSendFields
 		}
 	case 1002:
 		s := p.(*genieagents.GenieAgentVolume)
@@ -10086,6 +10898,10 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 1005:
 		s := p.(*resources.App)
 		switch f {
+		case 0:
+			return &s.App.ForceSendFields
+		case 1:
+			return &s.App.ForceSendFields
 		case 2:
 			return &s.App.ForceSendFields
 		case 3:
@@ -10094,9 +10910,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.App.ForceSendFields
 		case 5:
 			return &s.App.ForceSendFields
+		case 6:
+			return &s.App.ForceSendFields
 		case 8:
 			return &s.App.ForceSendFields
 		case 9:
+			return &s.App.ForceSendFields
+		case 10:
 			return &s.App.ForceSendFields
 		case 11:
 			return &s.App.ForceSendFields
@@ -10104,15 +10924,27 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.App.ForceSendFields
 		case 13:
 			return &s.App.ForceSendFields
+		case 14:
+			return &s.App.ForceSendFields
 		case 15:
 			return &s.App.ForceSendFields
+		case 16:
+			return &s.App.ForceSendFields
 		case 17:
+			return &s.App.ForceSendFields
+		case 18:
+			return &s.App.ForceSendFields
+		case 19:
 			return &s.App.ForceSendFields
 		case 23:
 			return &s.App.ForceSendFields
 		case 24:
 			return &s.App.ForceSendFields
 		case 25:
+			return &s.App.ForceSendFields
+		case 26:
+			return &s.App.ForceSendFields
+		case 28:
 			return &s.App.ForceSendFields
 		case 29:
 			return &s.App.ForceSendFields
@@ -10124,6 +10956,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.App.ForceSendFields
 		case 34:
 			return &s.App.ForceSendFields
+		case 35:
+			return &s.App.ForceSendFields
 		case 38:
 			return &s.App.ForceSendFields
 		case 39:
@@ -10132,15 +10966,27 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.App.ForceSendFields
 		case 42:
 			return &s.App.ForceSendFields
+		case 43:
+			return &s.App.ForceSendFields
 		}
 	case 1014:
 		s := p.(*apps.AppDeployment)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
+		case 6:
+			return &s.ForceSendFields
+		case 7:
 			return &s.ForceSendFields
 		case 8:
 			return &s.ForceSendFields
@@ -10151,6 +10997,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 11:
 			return &s.ForceSendFields
 		case 12:
+			return &s.ForceSendFields
+		case 13:
 			return &s.ForceSendFields
 		case 14:
 			return &s.ForceSendFields
@@ -10178,6 +11026,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
 		case 4:
@@ -10201,6 +11051,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		s := p.(*apps.AppHealthCheck)
 		switch f {
 		case 0:
+			return &s.ForceSendFields
+		case 1:
 			return &s.ForceSendFields
 		}
 	case 1028:
@@ -10234,9 +11086,29 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 1038:
 		s := p.(*apps.AppResource)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
+			return &s.ForceSendFields
 		case 6:
+			return &s.ForceSendFields
+		case 7:
+			return &s.ForceSendFields
+		case 8:
+			return &s.ForceSendFields
+		case 9:
+			return &s.ForceSendFields
+		case 10:
+			return &s.ForceSendFields
+		case 11:
 			return &s.ForceSendFields
 		}
 	case 1040:
@@ -10282,15 +11154,25 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.AlertV2.ForceSendFields
 		case 4:
 			return &s.AlertV2.ForceSendFields
+		case 5:
+			return &s.AlertV2.ForceSendFields
+		case 6:
+			return &s.AlertV2.ForceSendFields
 		case 10:
 			return &s.AlertV2.ForceSendFields
 		case 12:
+			return &s.AlertV2.ForceSendFields
+		case 13:
 			return &s.AlertV2.ForceSendFields
 		case 14:
 			return &s.AlertV2.ForceSendFields
 		case 16:
 			return &s.AlertV2.ForceSendFields
+		case 17:
+			return &s.AlertV2.ForceSendFields
 		case 18:
+			return &s.AlertV2.ForceSendFields
+		case 19:
 			return &s.AlertV2.ForceSendFields
 		case 20:
 			return &s.AlertV2.ForceSendFields
@@ -10314,7 +11196,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
 		case 5:
+			return &s.ForceSendFields
+		case 6:
 			return &s.ForceSendFields
 		}
 	case 1093:
@@ -10323,6 +11211,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 0:
 			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
 			return &s.ForceSendFields
 		}
 	case 1095:
@@ -10368,6 +11258,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.CreateWarehouseRequest.ForceSendFields
+		case 1:
+			return &s.CreateWarehouseRequest.ForceSendFields
 		case 2:
 			return &s.CreateWarehouseRequest.ForceSendFields
 		case 3:
@@ -10394,6 +11286,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.CreateWarehouseRequest.ForceSendFields
 		case 18:
 			return &s.CreateWarehouseRequest.ForceSendFields
+		case 19:
+			return &s.CreateWarehouseRequest.ForceSendFields
 		case 21:
 			return &s.CreateWarehouseRequest.ForceSendFields
 		}
@@ -10418,11 +11312,17 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.DatabaseInstance.ForceSendFields
+		case 1:
+			return &s.DatabaseInstance.ForceSendFields
 		case 2:
 			return &s.DatabaseInstance.ForceSendFields
 		case 3:
 			return &s.DatabaseInstance.ForceSendFields
+		case 4:
+			return &s.DatabaseInstance.ForceSendFields
 		case 5:
+			return &s.DatabaseInstance.ForceSendFields
+		case 6:
 			return &s.DatabaseInstance.ForceSendFields
 		case 7:
 			return &s.DatabaseInstance.ForceSendFields
@@ -10443,6 +11343,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 18:
 			return &s.DatabaseInstance.ForceSendFields
 		case 19:
+			return &s.DatabaseInstance.ForceSendFields
+		case 20:
 			return &s.DatabaseInstance.ForceSendFields
 		case 22:
 			return &s.DatabaseInstance.ForceSendFields
@@ -10500,6 +11402,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 1137:
 		s := p.(*resources.SyncedDatabaseTable)
 		switch f {
+		case 0:
+			return &s.SyncedDatabaseTable.ForceSendFields
 		case 1:
 			return &s.SyncedDatabaseTable.ForceSendFields
 		case 2:
@@ -10510,22 +11414,36 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.SyncedDatabaseTable.ForceSendFields
 		case 8:
 			return &s.SyncedDatabaseTable.ForceSendFields
+		case 9:
+			return &s.SyncedDatabaseTable.ForceSendFields
 		case 10:
 			return &s.SyncedDatabaseTable.ForceSendFields
 		}
 	case 1139:
 		s := p.(*database.SyncedTableStatus)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
 			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
 		case 5:
 			return &s.ForceSendFields
+		case 6:
+			return &s.ForceSendFields
+		case 7:
+			return &s.ForceSendFields
 		}
 	case 1141:
 		s := p.(*database.SyncedTableContinuousUpdateStatus)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -10558,6 +11476,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 1149:
 		s := p.(*database.SyncedTablePosition)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
 		case 2:
@@ -10578,6 +11498,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 1:
 			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
 		}
 	case 1157:
 		s := p.(*database.SyncedTableSpec)
@@ -10588,11 +11510,17 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
 		case 5:
 			return &s.ForceSendFields
 		case 6:
 			return &s.ForceSendFields
 		case 7:
+			return &s.ForceSendFields
+		case 8:
 			return &s.ForceSendFields
 		}
 	case 1159:
@@ -10620,11 +11548,17 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.PostgresProjectConfig.ProjectSpec.ForceSendFields
+		case 1:
+			return &s.PostgresProjectConfig.ProjectSpec.ForceSendFields
 		case 2:
+			return &s.PostgresProjectConfig.ProjectSpec.ForceSendFields
+		case 3:
 			return &s.PostgresProjectConfig.ProjectSpec.ForceSendFields
 		case 4:
 			return &s.PostgresProjectConfig.ProjectSpec.ForceSendFields
 		case 5:
+			return &s.PostgresProjectConfig.ProjectSpec.ForceSendFields
+		case 6:
 			return &s.PostgresProjectConfig.ProjectSpec.ForceSendFields
 		case 11:
 			return &s.PostgresProjectConfig.ProjectSpec.ForceSendFields
@@ -10646,10 +11580,16 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
 		}
 	case 1174:
 		s := p.(*resources.PostgresBranch)
 		switch f {
+		case 1:
+			return &s.PostgresBranchConfig.BranchSpec.ForceSendFields
 		case 3:
 			return &s.PostgresBranchConfig.BranchSpec.ForceSendFields
 		case 6:
@@ -10658,7 +11598,11 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.PostgresBranchConfig.BranchSpec.ForceSendFields
 		case 11:
 			return &s.PostgresBranchConfig.BranchSpec.ForceSendFields
+		case 12:
+			return &s.PostgresBranchConfig.BranchSpec.ForceSendFields
 		case 13:
+			return &s.PostgresBranchConfig.BranchSpec.ForceSendFields
+		case 14:
 			return &s.PostgresBranchConfig.BranchSpec.ForceSendFields
 		}
 	case 1177:
@@ -10672,7 +11616,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.PostgresEndpointConfig.EndpointSpec.ForceSendFields
 		case 4:
 			return &s.PostgresEndpointConfig.EndpointSpec.ForceSendFields
+		case 5:
+			return &s.PostgresEndpointConfig.EndpointSpec.ForceSendFields
 		case 9:
+			return &s.PostgresEndpointConfig.EndpointSpec.ForceSendFields
+		case 12:
+			return &s.PostgresEndpointConfig.EndpointSpec.ForceSendFields
+		case 13:
 			return &s.PostgresEndpointConfig.EndpointSpec.ForceSendFields
 		}
 	case 1180:
@@ -10706,9 +11656,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 1191:
 		s := p.(*resources.PostgresRole)
 		switch f {
+		case 0:
+			return &s.PostgresRoleConfig.RoleRoleSpec.ForceSendFields
 		case 1:
 			return &s.PostgresRoleConfig.RoleRoleSpec.ForceSendFields
 		case 3:
+			return &s.PostgresRoleConfig.RoleRoleSpec.ForceSendFields
+		case 5:
 			return &s.PostgresRoleConfig.RoleRoleSpec.ForceSendFields
 		case 8:
 			return &s.PostgresRoleConfig.RoleRoleSpec.ForceSendFields
@@ -10734,13 +11688,21 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields
 		case 3:
 			return &s.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields
+		case 4:
+			return &s.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields
+		case 8:
+			return &s.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields
 		case 9:
+			return &s.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields
+		case 10:
 			return &s.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields
 		case 11:
 			return &s.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields
 		case 12:
 			return &s.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields
 		case 14:
+			return &s.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields
+		case 15:
 			return &s.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields
 		}
 	case 1202:
@@ -10782,6 +11744,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.PostgresSnapshotScheduleConfig.ForceSendFields
+		case 4:
+			return &s.PostgresSnapshotScheduleConfig.ForceSendFields
 		}
 	case 1217:
 		s := p.(*postgres.DailySchedule)
@@ -10810,11 +11774,19 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		switch f {
 		case 0:
 			return &s.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields
+		case 1:
+			return &s.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields
 		case 2:
+			return &s.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields
+		case 3:
+			return &s.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields
+		case 5:
 			return &s.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields
 		case 6:
 			return &s.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields
 		case 9:
+			return &s.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields
+		case 11:
 			return &s.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields
 		case 12:
 			return &s.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields
@@ -10836,6 +11808,14 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 1238:
 		s := p.(*vectorsearch.DeltaSyncVectorIndexSpecRequest)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
+		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
 		case 4:
 			return &s.ForceSendFields
 		case 5:
@@ -10864,13 +11844,27 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 	case 1245:
 		s := p.(*vectorsearch.DirectAccessVectorIndexSpec)
 		switch f {
+		case 0:
+			return &s.ForceSendFields
+		case 1:
+			return &s.ForceSendFields
 		case 2:
 			return &s.ForceSendFields
 		}
 	case 1250:
 		s := p.(*resources.InstancePool)
 		switch f {
+		case 0:
+			return &s.CreateInstancePool.ForceSendFields
+		case 1:
+			return &s.CreateInstancePool.ForceSendFields
+		case 2:
+			return &s.CreateInstancePool.ForceSendFields
+		case 3:
+			return &s.CreateInstancePool.ForceSendFields
 		case 4:
+			return &s.CreateInstancePool.ForceSendFields
+		case 5:
 			return &s.CreateInstancePool.ForceSendFields
 		case 7:
 			return &s.CreateInstancePool.ForceSendFields
@@ -10880,7 +11874,13 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.CreateInstancePool.ForceSendFields
 		case 11:
 			return &s.CreateInstancePool.ForceSendFields
+		case 13:
+			return &s.CreateInstancePool.ForceSendFields
 		case 14:
+			return &s.CreateInstancePool.ForceSendFields
+		case 16:
+			return &s.CreateInstancePool.ForceSendFields
+		case 17:
 			return &s.CreateInstancePool.ForceSendFields
 		case 18:
 			return &s.CreateInstancePool.ForceSendFields
@@ -10920,6 +11920,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.ForceSendFields
 		case 3:
 			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
 		}
 	case 1267:
 		s := p.(*compute.InstancePoolGcpAttributes)
@@ -10938,11 +11940,15 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.Secret.ForceSendFields
 		case 1:
 			return &s.Secret.ForceSendFields
+		case 2:
+			return &s.Secret.ForceSendFields
 		case 3:
 			return &s.Secret.ForceSendFields
 		case 4:
 			return &s.Secret.ForceSendFields
 		case 5:
+			return &s.Secret.ForceSendFields
+		case 6:
 			return &s.Secret.ForceSendFields
 		case 7:
 			return &s.Secret.ForceSendFields
@@ -10954,6 +11960,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 			return &s.Secret.ForceSendFields
 		case 15:
 			return &s.Secret.ForceSendFields
+		case 16:
+			return &s.Secret.ForceSendFields
 		case 17:
 			return &s.Secret.ForceSendFields
 		case 19:
@@ -10963,6 +11971,8 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		s := p.(*resources.ClusterPolicy)
 		switch f {
 		case 1:
+			return &s.CreatePolicy.ForceSendFields
+		case 3:
 			return &s.CreatePolicy.ForceSendFields
 		case 5:
 			return &s.CreatePolicy.ForceSendFields
@@ -10979,6 +11989,12 @@ func fsfPtr(t uint16, p any, f int) *[]string {
 		case 1:
 			return &s.ForceSendFields
 		case 2:
+			return &s.ForceSendFields
+		case 3:
+			return &s.ForceSendFields
+		case 4:
+			return &s.ForceSendFields
+		case 5:
 			return &s.ForceSendFields
 		case 6:
 			return &s.ForceSendFields
@@ -15162,12 +16178,6 @@ func ptrStruct(t uint16, p any) any {
 			*pp = new(resources.Feature)
 		}
 		return *pp
-	case 496:
-		pp := p.(**time.Time)
-		if *pp == nil {
-			*pp = new(time.Time)
-		}
-		return *pp
 	case 501:
 		pp := p.(**ml.AggregationFunction)
 		if *pp == nil {
@@ -15280,12 +16290,6 @@ func ptrStruct(t uint16, p any) any {
 		pp := p.(**ml.RollingWindow)
 		if *pp == nil {
 			*pp = new(ml.RollingWindow)
-		}
-		return *pp
-	case 539:
-		pp := p.(**duration.Duration)
-		if *pp == nil {
-			*pp = new(duration.Duration)
 		}
 		return *pp
 	case 541:
@@ -16721,6 +17725,12 @@ func ptrStore(t uint16, p any, v any) {
 		return
 	case 315:
 		*p.(**string) = v.(*string)
+		return
+	case 496:
+		*p.(**time.Time) = v.(*time.Time)
+		return
+	case 539:
+		*p.(**duration.Duration) = v.(*duration.Duration)
 		return
 	}
 	panic(t)

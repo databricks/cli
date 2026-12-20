@@ -5,6 +5,7 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -419,6 +420,14 @@ func isDup(m *yaml.Node, i int, name string, dups *map[string]struct{}) bool {
 	return false
 }
 
+// WrittenZero reports whether entry e was written as a value that
+// libs/dyn/convert treats as zero (dyn.Value.IsZero): null, a zero scalar, or
+// an empty mapping or sequence. Such fields go to ForceSendFields. References
+// do not.
+func (st *State) WrittenZero(e int32) bool {
+	return st.Entries[e].Flags&(FlagNull|FlagZero|FlagEmpty) != 0
+}
+
 // UnknownField reports a key that the target struct does not have.
 func (st *State) UnknownField(m *yaml.Node, i int, e int32, name string) {
 	st.Warnf(m.Content[i], e, "unknown field: %s", name)
@@ -480,4 +489,23 @@ func (st *State) anyValue(n *yaml.Node, e int32) any {
 		return n.Value
 	}
 	return nil
+}
+
+// Native decodes an SDK native type (duration, timestamp, field mask) from a
+// string through its UnmarshalJSON. A reference is pending like for any
+// non-string field.
+func (st *State) Native(n *yaml.Node, e int32, u json.Unmarshaler) Res {
+	n, ok := st.begin(n, e)
+	if !ok {
+		return Skip
+	}
+	if n.Kind != yaml.ScalarNode {
+		st.wrongKind(n, e, "string")
+		return Skip
+	}
+	if err := u.UnmarshalJSON([]byte(strconv.Quote(n.Value))); err != nil {
+		st.Errorf(n, e, "cannot parse %q: %v", n.Value, err)
+		return Skip
+	}
+	return Set
 }

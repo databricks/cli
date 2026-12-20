@@ -34,7 +34,7 @@ import (
 )
 
 // SchemaFingerprint is schema.Graph.Fingerprint at generation time.
-const SchemaFingerprint = "d9d7e85d2c915dd2"
+const SchemaFingerprint = "8db1961fffc0e19d"
 
 func Decode(file string, doc *yaml.Node, out *config.Root) *core.Result {
 	st := core.NewState(file)
@@ -1187,144 +1187,198 @@ func fields37(st *core.State, p *resources.Job, m *yaml.Node, e int32) {
 			fe := st.Push(e, "budget_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobSettings.BudgetPolicyId = x
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "BudgetPolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "BudgetPolicyId")
 			}
 		case "continuous":
 			fe := st.Push(e, "continuous", -1, v)
 			dec44(st, &p.JobSettings.Continuous, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Continuous")
+			}
 		case "deployment":
 			fe := st.Push(e, "deployment", -1, v)
 			dec51(st, &p.JobSettings.Deployment, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Deployment")
+			}
 		case "description":
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobSettings.Description = x
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Description")
 			}
 		case "duration_target":
 			fe := st.Push(e, "duration_target", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobSettings.DurationTarget = x
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "DurationTarget")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "DurationTarget")
 			}
 		case "edit_mode":
 			fe := st.Push(e, "edit_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobSettings.EditMode = jobs.JobEditMode(x)
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "EditMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "EditMode")
 			}
 		case "email_notifications":
 			fe := st.Push(e, "email_notifications", -1, v)
 			dec55(st, &p.JobSettings.EmailNotifications, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "EmailNotifications")
+			}
 		case "environment_variables":
 			fe := st.Push(e, "environment_variables", -1, v)
 			dec57(st, &p.JobSettings.EnvironmentVariables, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "EnvironmentVariables")
+			}
 		case "environments":
 			fe := st.Push(e, "environments", -1, v)
 			dec62(st, &p.JobSettings.Environments, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Environments")
+			}
 		case "format":
 			fe := st.Push(e, "format", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobSettings.Format = jobs.Format(x)
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Format")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Format")
 			}
 		case "git_source":
 			fe := st.Push(e, "git_source", -1, v)
 			dec67(st, &p.JobSettings.GitSource, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "GitSource")
+			}
 		case "health":
 			fe := st.Push(e, "health", -1, v)
 			dec77(st, &p.JobSettings.Health, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Health")
+			}
 		case "job_clusters":
 			fe := st.Push(e, "job_clusters", -1, v)
 			dec84(st, &p.JobSettings.JobClusters, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "JobClusters")
+			}
 		case "max_concurrent_runs":
 			fe := st.Push(e, "max_concurrent_runs", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.JobSettings.MaxConcurrentRuns = int(x)
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "MaxConcurrentRuns")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "MaxConcurrentRuns")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobSettings.Name = x
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Name")
 			}
 		case "notification_settings":
 			fe := st.Push(e, "notification_settings", -1, v)
 			dec137(st, &p.JobSettings.NotificationSettings, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "NotificationSettings")
+			}
 		case "parameters":
 			fe := st.Push(e, "parameters", -1, v)
 			dec139(st, &p.JobSettings.Parameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Parameters")
+			}
 		case "parent_path":
 			fe := st.Push(e, "parent_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobSettings.ParentPath = x
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "ParentPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "ParentPath")
 			}
 		case "performance_target":
 			fe := st.Push(e, "performance_target", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobSettings.PerformanceTarget = jobs.PerformanceTarget(x)
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "PerformanceTarget")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "PerformanceTarget")
 			}
 		case "queue":
 			fe := st.Push(e, "queue", -1, v)
 			dec142(st, &p.JobSettings.Queue, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Queue")
+			}
 		case "run_as":
 			fe := st.Push(e, "run_as", -1, v)
 			dec144(st, &p.JobSettings.RunAs, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "RunAs")
+			}
 		case "schedule":
 			fe := st.Push(e, "schedule", -1, v)
 			dec146(st, &p.JobSettings.Schedule, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Schedule")
+			}
 		case "tags":
 			fe := st.Push(e, "tags", -1, v)
 			dec61(st, &p.JobSettings.Tags, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Tags")
+			}
 		case "tasks":
 			fe := st.Push(e, "tasks", -1, v)
 			dec154(st, &p.JobSettings.Tasks, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Tasks")
+			}
 		case "timeout_seconds":
 			fe := st.Push(e, "timeout_seconds", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.JobSettings.TimeoutSeconds = int(x)
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "TimeoutSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "TimeoutSeconds")
 			}
 		case "trigger":
 			fe := st.Push(e, "trigger", -1, v)
 			dec282(st, &p.JobSettings.Trigger, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Trigger")
+			}
 		case "triggers":
 			fe := st.Push(e, "triggers", -1, v)
 			dec300(st, &p.JobSettings.Triggers, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "Triggers")
+			}
 		case "usage_policy_id":
 			fe := st.Push(e, "usage_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobSettings.UsagePolicyId = x
-				if r == core.SetZero {
-					p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "UsagePolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "UsagePolicyId")
 			}
 		case "webhook_notifications":
 			fe := st.Push(e, "webhook_notifications", -1, v)
 			dec278(st, &p.JobSettings.WebhookNotifications, v, fe)
+			if st.WrittenZero(fe) {
+				p.JobSettings.ForceSendFields = append(p.JobSettings.ForceSendFields, "WebhookNotifications")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -1411,13 +1465,16 @@ func fields41(st *core.State, p *resources.Lifecycle, m *yaml.Node, e int32) {
 			fe := st.Push(e, "prevent_destroy", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PreventDestroy = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PreventDestroy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PreventDestroy")
 			}
 		case "depends_on":
 			fe := st.Push(e, "depends_on", -1, v)
 			dec42(st, &p.DependsOn, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DependsOn")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -1601,33 +1658,33 @@ func fields52(st *core.State, p *jobs.JobDeployment, m *yaml.Node, e int32) {
 			fe := st.Push(e, "deployment_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DeploymentId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DeploymentId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DeploymentId")
 			}
 		case "kind":
 			fe := st.Push(e, "kind", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Kind = jobs.JobDeploymentKind(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Kind")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Kind")
 			}
 		case "metadata_file_path":
 			fe := st.Push(e, "metadata_file_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MetadataFilePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MetadataFilePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MetadataFilePath")
 			}
 		case "version_id":
 			fe := st.Push(e, "version_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.VersionId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "VersionId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "VersionId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -1669,31 +1726,52 @@ func fields56(st *core.State, p *jobs.JobEmailNotifications, m *yaml.Node, e int
 			fe := st.Push(e, "no_alert_for_skipped_runs", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.NoAlertForSkippedRuns = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NoAlertForSkippedRuns")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NoAlertForSkippedRuns")
 			}
 		case "on_duration_warning_threshold_exceeded":
 			fe := st.Push(e, "on_duration_warning_threshold_exceeded", -1, v)
 			dec20(st, &p.OnDurationWarningThresholdExceeded, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnDurationWarningThresholdExceeded")
+			}
 		case "on_failure":
 			fe := st.Push(e, "on_failure", -1, v)
 			dec20(st, &p.OnFailure, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnFailure")
+			}
 		case "on_maintenance_complete":
 			fe := st.Push(e, "on_maintenance_complete", -1, v)
 			dec20(st, &p.OnMaintenanceComplete, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnMaintenanceComplete")
+			}
 		case "on_maintenance_start":
 			fe := st.Push(e, "on_maintenance_start", -1, v)
 			dec20(st, &p.OnMaintenanceStart, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnMaintenanceStart")
+			}
 		case "on_start":
 			fe := st.Push(e, "on_start", -1, v)
 			dec20(st, &p.OnStart, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnStart")
+			}
 		case "on_streaming_backlog_exceeded":
 			fe := st.Push(e, "on_streaming_backlog_exceeded", -1, v)
 			dec20(st, &p.OnStreamingBacklogExceeded, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnStreamingBacklogExceeded")
+			}
 		case "on_success":
 			fe := st.Push(e, "on_success", -1, v)
 			dec20(st, &p.OnSuccess, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnSuccess")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -1893,47 +1971,53 @@ func fields65(st *core.State, p *compute.Environment, m *yaml.Node, e int32) {
 			fe := st.Push(e, "base_environment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BaseEnvironment = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BaseEnvironment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BaseEnvironment")
 			}
 		case "client":
 			fe := st.Push(e, "client", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Client = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Client")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Client")
 			}
 		case "dependencies":
 			fe := st.Push(e, "dependencies", -1, v)
 			dec20(st, &p.Dependencies, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Dependencies")
+			}
 		case "environment_version":
 			fe := st.Push(e, "environment_version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EnvironmentVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnvironmentVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnvironmentVersion")
 			}
 		case "image_uri":
 			fe := st.Push(e, "image_uri", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ImageUri = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ImageUri")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ImageUri")
 			}
 		case "java_dependencies":
 			fe := st.Push(e, "java_dependencies", -1, v)
 			dec20(st, &p.JavaDependencies, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JavaDependencies")
+			}
 		case "project_environment":
 			fe := st.Push(e, "project_environment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProjectEnvironment = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProjectEnvironment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProjectEnvironment")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -1975,51 +2059,60 @@ func fields68(st *core.State, p *jobs.GitSource, m *yaml.Node, e int32) {
 			fe := st.Push(e, "git_branch", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GitBranch = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GitBranch")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GitBranch")
 			}
 		case "git_commit":
 			fe := st.Push(e, "git_commit", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GitCommit = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GitCommit")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GitCommit")
 			}
 		case "git_provider":
 			fe := st.Push(e, "git_provider", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GitProvider = jobs.GitProvider(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GitProvider")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GitProvider")
 			}
 		case "git_snapshot":
 			fe := st.Push(e, "git_snapshot", -1, v)
 			dec70(st, &p.GitSnapshot, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GitSnapshot")
+			}
 		case "git_tag":
 			fe := st.Push(e, "git_tag", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GitTag = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GitTag")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GitTag")
 			}
 		case "git_url":
 			fe := st.Push(e, "git_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GitUrl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GitUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GitUrl")
 			}
 		case "job_source":
 			fe := st.Push(e, "job_source", -1, v)
 			dec72(st, &p.JobSource, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JobSource")
+			}
 		case "sparse_checkout":
 			fe := st.Push(e, "sparse_checkout", -1, v)
 			dec75(st, &p.SparseCheckout, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SparseCheckout")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -2060,9 +2153,9 @@ func fields71(st *core.State, p *jobs.GitSnapshot, m *yaml.Node, e int32) {
 			fe := st.Push(e, "used_commit", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UsedCommit = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UsedCommit")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UsedCommit")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -2288,23 +2381,29 @@ func fields85(st *core.State, p *jobs.JobCluster, m *yaml.Node, e int32) {
 			fe := st.Push(e, "job_cluster_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobClusterKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "JobClusterKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JobClusterKey")
 			}
 		case "new_cluster":
 			fe := st.Push(e, "new_cluster", -1, v)
 			dec86(st, &p.NewCluster, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NewCluster")
+			}
 		case "serverless_compute":
 			fe := st.Push(e, "serverless_compute", -1, v)
 			dec135(st, &p.ServerlessCompute, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServerlessCompute")
+			}
 		case "serverless_compute_id":
 			fe := st.Push(e, "serverless_compute_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ServerlessComputeId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ServerlessComputeId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServerlessComputeId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -2346,212 +2445,254 @@ func fields87(st *core.State, p *compute.ClusterSpec, m *yaml.Node, e int32) {
 			fe := st.Push(e, "apply_policy_default_values", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ApplyPolicyDefaultValues = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ApplyPolicyDefaultValues")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ApplyPolicyDefaultValues")
 			}
 		case "autoscale":
 			fe := st.Push(e, "autoscale", -1, v)
 			dec88(st, &p.Autoscale, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Autoscale")
+			}
 		case "autotermination_minutes":
 			fe := st.Push(e, "autotermination_minutes", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.AutoterminationMinutes = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AutoterminationMinutes")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AutoterminationMinutes")
 			}
 		case "aws_attributes":
 			fe := st.Push(e, "aws_attributes", -1, v)
 			dec90(st, &p.AwsAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AwsAttributes")
+			}
 		case "azure_attributes":
 			fe := st.Push(e, "azure_attributes", -1, v)
 			dec94(st, &p.AzureAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AzureAttributes")
+			}
 		case "cluster_log_conf":
 			fe := st.Push(e, "cluster_log_conf", -1, v)
 			dec100(st, &p.ClusterLogConf, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ClusterLogConf")
+			}
 		case "cluster_name":
 			fe := st.Push(e, "cluster_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ClusterName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ClusterName")
 			}
 		case "custom_tags":
 			fe := st.Push(e, "custom_tags", -1, v)
 			dec61(st, &p.CustomTags, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomTags")
+			}
 		case "data_security_mode":
 			fe := st.Push(e, "data_security_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DataSecurityMode = compute.DataSecurityMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DataSecurityMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DataSecurityMode")
 			}
 		case "dependency_mode":
 			fe := st.Push(e, "dependency_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DependencyMode = compute.DependencyMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DependencyMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DependencyMode")
 			}
 		case "docker_image":
 			fe := st.Push(e, "docker_image", -1, v)
 			dec110(st, &p.DockerImage, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DockerImage")
+			}
 		case "driver_instance_pool_id":
 			fe := st.Push(e, "driver_instance_pool_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DriverInstancePoolId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DriverInstancePoolId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DriverInstancePoolId")
 			}
 		case "driver_node_type_flexibility":
 			fe := st.Push(e, "driver_node_type_flexibility", -1, v)
 			dec114(st, &p.DriverNodeTypeFlexibility, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DriverNodeTypeFlexibility")
+			}
 		case "driver_node_type_id":
 			fe := st.Push(e, "driver_node_type_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DriverNodeTypeId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DriverNodeTypeId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DriverNodeTypeId")
 			}
 		case "enable_elastic_disk":
 			fe := st.Push(e, "enable_elastic_disk", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableElasticDisk = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableElasticDisk")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableElasticDisk")
 			}
 		case "enable_local_disk_encryption":
 			fe := st.Push(e, "enable_local_disk_encryption", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableLocalDiskEncryption = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableLocalDiskEncryption")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableLocalDiskEncryption")
 			}
 		case "gcp_attributes":
 			fe := st.Push(e, "gcp_attributes", -1, v)
 			dec116(st, &p.GcpAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GcpAttributes")
+			}
 		case "init_scripts":
 			fe := st.Push(e, "init_scripts", -1, v)
 			dec120(st, &p.InitScripts, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InitScripts")
+			}
 		case "instance_pool_id":
 			fe := st.Push(e, "instance_pool_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.InstancePoolId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "InstancePoolId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InstancePoolId")
 			}
 		case "is_single_node":
 			fe := st.Push(e, "is_single_node", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IsSingleNode = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IsSingleNode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IsSingleNode")
 			}
 		case "kind":
 			fe := st.Push(e, "kind", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Kind = compute.Kind(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Kind")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Kind")
 			}
 		case "node_type_id":
 			fe := st.Push(e, "node_type_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.NodeTypeId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NodeTypeId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NodeTypeId")
 			}
 		case "num_workers":
 			fe := st.Push(e, "num_workers", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.NumWorkers = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NumWorkers")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NumWorkers")
 			}
 		case "policy_id":
 			fe := st.Push(e, "policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PolicyId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PolicyId")
 			}
 		case "remote_disk_throughput":
 			fe := st.Push(e, "remote_disk_throughput", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.RemoteDiskThroughput = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RemoteDiskThroughput")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RemoteDiskThroughput")
 			}
 		case "runtime_engine":
 			fe := st.Push(e, "runtime_engine", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.RuntimeEngine = compute.RuntimeEngine(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RuntimeEngine")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RuntimeEngine")
 			}
 		case "single_user_name":
 			fe := st.Push(e, "single_user_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SingleUserName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SingleUserName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SingleUserName")
 			}
 		case "spark_conf":
 			fe := st.Push(e, "spark_conf", -1, v)
 			dec61(st, &p.SparkConf, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SparkConf")
+			}
 		case "spark_env_vars":
 			fe := st.Push(e, "spark_env_vars", -1, v)
 			dec61(st, &p.SparkEnvVars, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SparkEnvVars")
+			}
 		case "spark_version":
 			fe := st.Push(e, "spark_version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SparkVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SparkVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SparkVersion")
 			}
 		case "ssh_public_keys":
 			fe := st.Push(e, "ssh_public_keys", -1, v)
 			dec20(st, &p.SshPublicKeys, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SshPublicKeys")
+			}
 		case "total_initial_remote_disk_size":
 			fe := st.Push(e, "total_initial_remote_disk_size", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.TotalInitialRemoteDiskSize = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TotalInitialRemoteDiskSize")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TotalInitialRemoteDiskSize")
 			}
 		case "use_ml_runtime":
 			fe := st.Push(e, "use_ml_runtime", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.UseMlRuntime = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UseMlRuntime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UseMlRuntime")
 			}
 		case "worker_node_type_flexibility":
 			fe := st.Push(e, "worker_node_type_flexibility", -1, v)
 			dec114(st, &p.WorkerNodeTypeFlexibility, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WorkerNodeTypeFlexibility")
+			}
 		case "workload_type":
 			fe := st.Push(e, "workload_type", -1, v)
 			dec132(st, &p.WorkloadType, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WorkloadType")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -2592,17 +2733,17 @@ func fields89(st *core.State, p *compute.AutoScale, m *yaml.Node, e int32) {
 			fe := st.Push(e, "max_workers", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MaxWorkers = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaxWorkers")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaxWorkers")
 			}
 		case "min_workers":
 			fe := st.Push(e, "min_workers", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinWorkers = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinWorkers")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinWorkers")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -2644,81 +2785,81 @@ func fields91(st *core.State, p *compute.AwsAttributes, m *yaml.Node, e int32) {
 			fe := st.Push(e, "availability", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Availability = compute.AwsAvailability(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Availability")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Availability")
 			}
 		case "ebs_volume_count":
 			fe := st.Push(e, "ebs_volume_count", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.EbsVolumeCount = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EbsVolumeCount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EbsVolumeCount")
 			}
 		case "ebs_volume_iops":
 			fe := st.Push(e, "ebs_volume_iops", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.EbsVolumeIops = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EbsVolumeIops")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EbsVolumeIops")
 			}
 		case "ebs_volume_size":
 			fe := st.Push(e, "ebs_volume_size", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.EbsVolumeSize = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EbsVolumeSize")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EbsVolumeSize")
 			}
 		case "ebs_volume_throughput":
 			fe := st.Push(e, "ebs_volume_throughput", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.EbsVolumeThroughput = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EbsVolumeThroughput")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EbsVolumeThroughput")
 			}
 		case "ebs_volume_type":
 			fe := st.Push(e, "ebs_volume_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EbsVolumeType = compute.EbsVolumeType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EbsVolumeType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EbsVolumeType")
 			}
 		case "first_on_demand":
 			fe := st.Push(e, "first_on_demand", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.FirstOnDemand = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FirstOnDemand")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FirstOnDemand")
 			}
 		case "instance_profile_arn":
 			fe := st.Push(e, "instance_profile_arn", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.InstanceProfileArn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "InstanceProfileArn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InstanceProfileArn")
 			}
 		case "spot_bid_price_percent":
 			fe := st.Push(e, "spot_bid_price_percent", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.SpotBidPricePercent = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SpotBidPricePercent")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SpotBidPricePercent")
 			}
 		case "zone_id":
 			fe := st.Push(e, "zone_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ZoneId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ZoneId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ZoneId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -2760,36 +2901,39 @@ func fields95(st *core.State, p *compute.AzureAttributes, m *yaml.Node, e int32)
 			fe := st.Push(e, "availability", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Availability = compute.AzureAvailability(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Availability")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Availability")
 			}
 		case "capacity_reservation_group":
 			fe := st.Push(e, "capacity_reservation_group", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CapacityReservationGroup = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CapacityReservationGroup")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CapacityReservationGroup")
 			}
 		case "first_on_demand":
 			fe := st.Push(e, "first_on_demand", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.FirstOnDemand = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FirstOnDemand")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FirstOnDemand")
 			}
 		case "log_analytics_info":
 			fe := st.Push(e, "log_analytics_info", -1, v)
 			dec97(st, &p.LogAnalyticsInfo, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LogAnalyticsInfo")
+			}
 		case "spot_bid_max_price":
 			fe := st.Push(e, "spot_bid_max_price", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.SpotBidMaxPrice = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SpotBidMaxPrice")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SpotBidMaxPrice")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -2831,17 +2975,17 @@ func fields98(st *core.State, p *compute.LogAnalyticsInfo, m *yaml.Node, e int32
 			fe := st.Push(e, "log_analytics_primary_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.LogAnalyticsPrimaryKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LogAnalyticsPrimaryKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LogAnalyticsPrimaryKey")
 			}
 		case "log_analytics_workspace_id":
 			fe := st.Push(e, "log_analytics_workspace_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.LogAnalyticsWorkspaceId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LogAnalyticsWorkspaceId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LogAnalyticsWorkspaceId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -2969,57 +3113,57 @@ func fields105(st *core.State, p *compute.S3StorageInfo, m *yaml.Node, e int32) 
 			fe := st.Push(e, "canned_acl", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CannedAcl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CannedAcl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CannedAcl")
 			}
 		case "destination":
 			fe := st.Push(e, "destination", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Destination = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Destination")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Destination")
 			}
 		case "enable_encryption":
 			fe := st.Push(e, "enable_encryption", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableEncryption = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableEncryption")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableEncryption")
 			}
 		case "encryption_type":
 			fe := st.Push(e, "encryption_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EncryptionType = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EncryptionType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EncryptionType")
 			}
 		case "endpoint":
 			fe := st.Push(e, "endpoint", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Endpoint = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Endpoint")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Endpoint")
 			}
 		case "kms_key":
 			fe := st.Push(e, "kms_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.KmsKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "KmsKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "KmsKey")
 			}
 		case "region":
 			fe := st.Push(e, "region", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Region = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Region")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Region")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -3101,13 +3245,16 @@ func fields111(st *core.State, p *compute.DockerImage, m *yaml.Node, e int32) {
 		case "basic_auth":
 			fe := st.Push(e, "basic_auth", -1, v)
 			dec112(st, &p.BasicAuth, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BasicAuth")
+			}
 		case "url":
 			fe := st.Push(e, "url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Url = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Url")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Url")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -3149,17 +3296,17 @@ func fields113(st *core.State, p *compute.DockerBasicAuth, m *yaml.Node, e int32
 			fe := st.Push(e, "password", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Password = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Password")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Password")
 			}
 		case "username":
 			fe := st.Push(e, "username", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Username = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Username")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Username")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -3200,13 +3347,16 @@ func fields115(st *core.State, p *compute.NodeTypeFlexibility, m *yaml.Node, e i
 		case "alternate_node_type_ids":
 			fe := st.Push(e, "alternate_node_type_ids", -1, v)
 			dec20(st, &p.AlternateNodeTypeIds, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AlternateNodeTypeIds")
+			}
 		case "aws_context_id":
 			fe := st.Push(e, "aws_context_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AwsContextId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AwsContextId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AwsContextId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -3248,65 +3398,65 @@ func fields117(st *core.State, p *compute.GcpAttributes, m *yaml.Node, e int32) 
 			fe := st.Push(e, "availability", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Availability = compute.GcpAvailability(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Availability")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Availability")
 			}
 		case "boot_disk_size":
 			fe := st.Push(e, "boot_disk_size", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.BootDiskSize = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BootDiskSize")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BootDiskSize")
 			}
 		case "confidential_compute_type":
 			fe := st.Push(e, "confidential_compute_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ConfidentialComputeType = compute.ConfidentialComputeType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ConfidentialComputeType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConfidentialComputeType")
 			}
 		case "first_on_demand":
 			fe := st.Push(e, "first_on_demand", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.FirstOnDemand = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FirstOnDemand")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FirstOnDemand")
 			}
 		case "google_service_account":
 			fe := st.Push(e, "google_service_account", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GoogleServiceAccount = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GoogleServiceAccount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GoogleServiceAccount")
 			}
 		case "local_ssd_count":
 			fe := st.Push(e, "local_ssd_count", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.LocalSsdCount = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LocalSsdCount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LocalSsdCount")
 			}
 		case "use_preemptible_executors":
 			fe := st.Push(e, "use_preemptible_executors", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.UsePreemptibleExecutors = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UsePreemptibleExecutors")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UsePreemptibleExecutors")
 			}
 		case "zone_id":
 			fe := st.Push(e, "zone_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ZoneId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ZoneId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ZoneId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -3598,17 +3748,17 @@ func fields134(st *core.State, p *compute.ClientsTypes, m *yaml.Node, e int32) {
 			fe := st.Push(e, "jobs", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Jobs = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Jobs")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Jobs")
 			}
 		case "notebooks":
 			fe := st.Push(e, "notebooks", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Notebooks = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Notebooks")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Notebooks")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -3650,9 +3800,9 @@ func fields136(st *core.State, p *jobs.JobClusterServerlessCompute, m *yaml.Node
 			fe := st.Push(e, "policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PolicyId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PolicyId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -3694,17 +3844,17 @@ func fields138(st *core.State, p *jobs.JobNotificationSettings, m *yaml.Node, e 
 			fe := st.Push(e, "no_alert_for_canceled_runs", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.NoAlertForCanceledRuns = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NoAlertForCanceledRuns")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NoAlertForCanceledRuns")
 			}
 		case "no_alert_for_skipped_runs":
 			fe := st.Push(e, "no_alert_for_skipped_runs", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.NoAlertForSkippedRuns = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NoAlertForSkippedRuns")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NoAlertForSkippedRuns")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -3835,25 +3985,25 @@ func fields145(st *core.State, p *jobs.JobRunAs, m *yaml.Node, e int32) {
 			fe := st.Push(e, "group_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GroupName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GroupName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GroupName")
 			}
 		case "service_principal_name":
 			fe := st.Push(e, "service_principal_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ServicePrincipalName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ServicePrincipalName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServicePrincipalName")
 			}
 		case "user_name":
 			fe := st.Push(e, "user_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UserName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UserName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UserName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -3948,29 +4098,32 @@ func fields149(st *core.State, p *jobs.SqlConditionConfiguration, m *yaml.Node, 
 		case "file":
 			fe := st.Push(e, "file", -1, v)
 			dec150(st, &p.File, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "File")
+			}
 		case "sql_query_id":
 			fe := st.Push(e, "sql_query_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SqlQueryId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SqlQueryId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SqlQueryId")
 			}
 		case "trigger_mode":
 			fe := st.Push(e, "trigger_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TriggerMode = jobs.SqlConditionTriggerMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TriggerMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TriggerMode")
 			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WarehouseId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -4059,194 +4212,281 @@ func fields155(st *core.State, p *jobs.Task, m *yaml.Node, e int32) {
 		case "ai_function_task":
 			fe := st.Push(e, "ai_function_task", -1, v)
 			dec156(st, &p.AiFunctionTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AiFunctionTask")
+			}
 		case "ai_runtime_task":
 			fe := st.Push(e, "ai_runtime_task", -1, v)
 			dec176(st, &p.AiRuntimeTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AiRuntimeTask")
+			}
 		case "alert_task":
 			fe := st.Push(e, "alert_task", -1, v)
 			dec183(st, &p.AlertTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AlertTask")
+			}
 		case "clean_rooms_notebook_task":
 			fe := st.Push(e, "clean_rooms_notebook_task", -1, v)
 			dec187(st, &p.CleanRoomsNotebookTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CleanRoomsNotebookTask")
+			}
 		case "compute":
 			fe := st.Push(e, "compute", -1, v)
 			dec189(st, &p.Compute, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Compute")
+			}
 		case "condition_task":
 			fe := st.Push(e, "condition_task", -1, v)
 			dec192(st, &p.ConditionTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConditionTask")
+			}
 		case "dashboard_task":
 			fe := st.Push(e, "dashboard_task", -1, v)
 			dec195(st, &p.DashboardTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DashboardTask")
+			}
 		case "dbt_cloud_task":
 			fe := st.Push(e, "dbt_cloud_task", -1, v)
 			dec211(st, &p.DbtCloudTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DbtCloudTask")
+			}
 		case "dbt_platform_task":
 			fe := st.Push(e, "dbt_platform_task", -1, v)
 			dec213(st, &p.DbtPlatformTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DbtPlatformTask")
+			}
 		case "dbt_task":
 			fe := st.Push(e, "dbt_task", -1, v)
 			dec215(st, &p.DbtTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DbtTask")
+			}
 		case "depends_on":
 			fe := st.Push(e, "depends_on", -1, v)
 			dec217(st, &p.DependsOn, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DependsOn")
+			}
 		case "description":
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Description = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Description")
 			}
 		case "disable_auto_optimization":
 			fe := st.Push(e, "disable_auto_optimization", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.DisableAutoOptimization = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DisableAutoOptimization")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DisableAutoOptimization")
 			}
 		case "disabled":
 			fe := st.Push(e, "disabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Disabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Disabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Disabled")
 			}
 		case "email_notifications":
 			fe := st.Push(e, "email_notifications", -1, v)
 			dec219(st, &p.EmailNotifications, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EmailNotifications")
+			}
 		case "environment_key":
 			fe := st.Push(e, "environment_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EnvironmentKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnvironmentKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnvironmentKey")
 			}
 		case "environment_variables_key":
 			fe := st.Push(e, "environment_variables_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EnvironmentVariablesKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnvironmentVariablesKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnvironmentVariablesKey")
 			}
 		case "existing_cluster_id":
 			fe := st.Push(e, "existing_cluster_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ExistingClusterId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ExistingClusterId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ExistingClusterId")
 			}
 		case "for_each_task":
 			fe := st.Push(e, "for_each_task", -1, v)
 			dec221(st, &p.ForEachTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ForEachTask")
+			}
 		case "gen_ai_compute_task":
 			fe := st.Push(e, "gen_ai_compute_task", -1, v)
 			dec223(st, &p.GenAiComputeTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GenAiComputeTask")
+			}
 		case "health":
 			fe := st.Push(e, "health", -1, v)
 			dec77(st, &p.Health, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Health")
+			}
 		case "job_cluster_key":
 			fe := st.Push(e, "job_cluster_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobClusterKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "JobClusterKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JobClusterKey")
 			}
 		case "libraries":
 			fe := st.Push(e, "libraries", -1, v)
 			dec227(st, &p.Libraries, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Libraries")
+			}
 		case "max_retries":
 			fe := st.Push(e, "max_retries", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MaxRetries = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaxRetries")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaxRetries")
 			}
 		case "min_retry_interval_millis":
 			fe := st.Push(e, "min_retry_interval_millis", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinRetryIntervalMillis = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinRetryIntervalMillis")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinRetryIntervalMillis")
 			}
 		case "new_cluster":
 			fe := st.Push(e, "new_cluster", -1, v)
 			dec86(st, &p.NewCluster, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NewCluster")
+			}
 		case "notebook_task":
 			fe := st.Push(e, "notebook_task", -1, v)
 			dec235(st, &p.NotebookTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NotebookTask")
+			}
 		case "notification_settings":
 			fe := st.Push(e, "notification_settings", -1, v)
 			dec237(st, &p.NotificationSettings, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NotificationSettings")
+			}
 		case "pipeline_task":
 			fe := st.Push(e, "pipeline_task", -1, v)
 			dec239(st, &p.PipelineTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PipelineTask")
+			}
 		case "power_bi_task":
 			fe := st.Push(e, "power_bi_task", -1, v)
 			dec241(st, &p.PowerBiTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PowerBiTask")
+			}
 		case "python_operator_task":
 			fe := st.Push(e, "python_operator_task", -1, v)
 			dec249(st, &p.PythonOperatorTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PythonOperatorTask")
+			}
 		case "python_wheel_task":
 			fe := st.Push(e, "python_wheel_task", -1, v)
 			dec253(st, &p.PythonWheelTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PythonWheelTask")
+			}
 		case "retry_on_timeout":
 			fe := st.Push(e, "retry_on_timeout", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.RetryOnTimeout = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RetryOnTimeout")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RetryOnTimeout")
 			}
 		case "run_if":
 			fe := st.Push(e, "run_if", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.RunIf = jobs.RunIf(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RunIf")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RunIf")
 			}
 		case "run_job_task":
 			fe := st.Push(e, "run_job_task", -1, v)
 			dec256(st, &p.RunJobTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RunJobTask")
+			}
 		case "spark_jar_task":
 			fe := st.Push(e, "spark_jar_task", -1, v)
 			dec260(st, &p.SparkJarTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SparkJarTask")
+			}
 		case "spark_python_task":
 			fe := st.Push(e, "spark_python_task", -1, v)
 			dec262(st, &p.SparkPythonTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SparkPythonTask")
+			}
 		case "spark_submit_task":
 			fe := st.Push(e, "spark_submit_task", -1, v)
 			dec264(st, &p.SparkSubmitTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SparkSubmitTask")
+			}
 		case "sql_task":
 			fe := st.Push(e, "sql_task", -1, v)
 			dec266(st, &p.SqlTask, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SqlTask")
+			}
 		case "task_key":
 			fe := st.Push(e, "task_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TaskKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TaskKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TaskKey")
 			}
 		case "timeout_seconds":
 			fe := st.Push(e, "timeout_seconds", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.TimeoutSeconds = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimeoutSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimeoutSeconds")
 			}
 		case "webhook_notifications":
 			fe := st.Push(e, "webhook_notifications", -1, v)
 			dec278(st, &p.WebhookNotifications, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WebhookNotifications")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -4341,44 +4581,47 @@ func fields159(st *core.State, p *jobs.AiClassifyFunction, m *yaml.Node, e int32
 			fe := st.Push(e, "enable_confidence_scores", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableConfidenceScores = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableConfidenceScores")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableConfidenceScores")
 			}
 		case "enable_rationales":
 			fe := st.Push(e, "enable_rationales", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableRationales = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableRationales")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableRationales")
 			}
 		case "inline_labels":
 			fe := st.Push(e, "inline_labels", -1, v)
 			dec160(st, &p.InlineLabels, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InlineLabels")
+			}
 		case "instructions":
 			fe := st.Push(e, "instructions", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Instructions = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Instructions")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Instructions")
 			}
 		case "multilabel":
 			fe := st.Push(e, "multilabel", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Multilabel = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Multilabel")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Multilabel")
 			}
 		case "version":
 			fe := st.Push(e, "version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Version = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Version")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Version")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -4461,17 +4704,17 @@ func fields163(st *core.State, p *jobs.AiClassifyFunctionLabel, m *yaml.Node, e 
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Description = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Description")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -4513,49 +4756,49 @@ func fields165(st *core.State, p *jobs.AiExtractFunction, m *yaml.Node, e int32)
 			fe := st.Push(e, "enable_citations", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableCitations = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableCitations")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableCitations")
 			}
 		case "enable_confidence_scores":
 			fe := st.Push(e, "enable_confidence_scores", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableConfidenceScores = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableConfidenceScores")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableConfidenceScores")
 			}
 		case "instructions":
 			fe := st.Push(e, "instructions", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Instructions = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Instructions")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Instructions")
 			}
 		case "mode":
 			fe := st.Push(e, "mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Mode = jobs.AiExtractFunctionMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Mode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Mode")
 			}
 		case "schema":
 			fe := st.Push(e, "schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Schema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Schema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Schema")
 			}
 		case "version":
 			fe := st.Push(e, "version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Version = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Version")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Version")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -4596,29 +4839,32 @@ func fields168(st *core.State, p *jobs.AiParseDocumentFunction, m *yaml.Node, e 
 		case "description_element_types":
 			fe := st.Push(e, "description_element_types", -1, v)
 			dec169(st, &p.DescriptionElementTypes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DescriptionElementTypes")
+			}
 		case "image_output_path":
 			fe := st.Push(e, "image_output_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ImageOutputPath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ImageOutputPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ImageOutputPath")
 			}
 		case "page_range":
 			fe := st.Push(e, "page_range", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PageRange = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PageRange")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PageRange")
 			}
 		case "version":
 			fe := st.Push(e, "version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Version = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Version")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Version")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -4713,25 +4959,25 @@ func fields173(st *core.State, p *jobs.QualifiedName, m *yaml.Node, e int32) {
 			fe := st.Push(e, "catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Catalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Catalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Catalog")
 			}
 		case "schema":
 			fe := st.Push(e, "schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Schema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Schema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Schema")
 			}
 		case "table":
 			fe := st.Push(e, "table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Table = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Table")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Table")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -4814,68 +5060,71 @@ func fields177(st *core.State, p *jobs.AiRuntimeTask, m *yaml.Node, e int32) {
 			fe := st.Push(e, "code_source_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CodeSourcePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CodeSourcePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CodeSourcePath")
 			}
 		case "deployments":
 			fe := st.Push(e, "deployments", -1, v)
 			dec178(st, &p.Deployments, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Deployments")
+			}
 		case "docker_image_url":
 			fe := st.Push(e, "docker_image_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DockerImageUrl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DockerImageUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DockerImageUrl")
 			}
 		case "experiment":
 			fe := st.Push(e, "experiment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Experiment = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Experiment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Experiment")
 			}
 		case "mlflow_artifact_location":
 			fe := st.Push(e, "mlflow_artifact_location", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MlflowArtifactLocation = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MlflowArtifactLocation")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MlflowArtifactLocation")
 			}
 		case "mlflow_experiment_directory":
 			fe := st.Push(e, "mlflow_experiment_directory", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MlflowExperimentDirectory = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MlflowExperimentDirectory")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MlflowExperimentDirectory")
 			}
 		case "mlflow_run":
 			fe := st.Push(e, "mlflow_run", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MlflowRun = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MlflowRun")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MlflowRun")
 			}
 		case "priority_class":
 			fe := st.Push(e, "priority_class", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PriorityClass = jobs.AiRuntimeTaskPriorityClass(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PriorityClass")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PriorityClass")
 			}
 		case "unity_catalog_image_path":
 			fe := st.Push(e, "unity_catalog_image_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UnityCatalogImagePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UnityCatalogImagePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UnityCatalogImagePath")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -4919,20 +5168,23 @@ func fields179(st *core.State, p *jobs.DeploymentSpec, m *yaml.Node, e int32) {
 			fe := st.Push(e, "command_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CommandPath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CommandPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CommandPath")
 			}
 		case "compute":
 			fe := st.Push(e, "compute", -1, v)
 			dec180(st, &p.Compute, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Compute")
+			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -4962,33 +5214,33 @@ func fields180(st *core.State, p *jobs.ComputeSpec, m *yaml.Node, e int32) {
 			fe := st.Push(e, "accelerator_count", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.AcceleratorCount = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AcceleratorCount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AcceleratorCount")
 			}
 		case "accelerator_pool_id":
 			fe := st.Push(e, "accelerator_pool_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AcceleratorPoolId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AcceleratorPoolId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AcceleratorPoolId")
 			}
 		case "accelerator_type":
 			fe := st.Push(e, "accelerator_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AcceleratorType = jobs.ComputeSpecAcceleratorType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AcceleratorType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AcceleratorType")
 			}
 		case "provisioned_capacity_id":
 			fe := st.Push(e, "provisioned_capacity_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProvisionedCapacityId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProvisionedCapacityId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProvisionedCapacityId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -5030,31 +5282,37 @@ func fields184(st *core.State, p *jobs.AlertTask, m *yaml.Node, e int32) {
 			fe := st.Push(e, "alert_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AlertId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AlertId")
 			}
 		case "parameters":
 			fe := st.Push(e, "parameters", -1, v)
 			dec61(st, &p.Parameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Parameters")
+			}
 		case "subscribers":
 			fe := st.Push(e, "subscribers", -1, v)
 			dec185(st, &p.Subscribers, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Subscribers")
+			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WarehouseId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
 			}
 		case "workspace_path":
 			fe := st.Push(e, "workspace_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WorkspacePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WorkspacePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WorkspacePath")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -5098,17 +5356,17 @@ func fields186(st *core.State, p *jobs.AlertTaskSubscriber, m *yaml.Node, e int3
 			fe := st.Push(e, "destination_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationId")
 			}
 		case "user_name":
 			fe := st.Push(e, "user_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UserName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UserName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UserName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -5150,28 +5408,31 @@ func fields188(st *core.State, p *jobs.CleanRoomsNotebookTask, m *yaml.Node, e i
 			fe := st.Push(e, "clean_room_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CleanRoomName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CleanRoomName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CleanRoomName")
 			}
 		case "etag":
 			fe := st.Push(e, "etag", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Etag = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Etag")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Etag")
 			}
 		case "notebook_base_parameters":
 			fe := st.Push(e, "notebook_base_parameters", -1, v)
 			dec61(st, &p.NotebookBaseParameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NotebookBaseParameters")
+			}
 		case "notebook_name":
 			fe := st.Push(e, "notebook_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.NotebookName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NotebookName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NotebookName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -5305,23 +5566,29 @@ func fields196(st *core.State, p *jobs.DashboardTask, m *yaml.Node, e int32) {
 			fe := st.Push(e, "dashboard_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DashboardId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DashboardId")
 			}
 		case "filters":
 			fe := st.Push(e, "filters", -1, v)
 			dec61(st, &p.Filters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Filters")
+			}
 		case "subscription":
 			fe := st.Push(e, "subscription", -1, v)
 			dec197(st, &p.Subscription, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Subscription")
+			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WarehouseId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -5362,25 +5629,31 @@ func fields198(st *core.State, p *jobs.Subscription, m *yaml.Node, e int32) {
 		case "attachment":
 			fe := st.Push(e, "attachment", -1, v)
 			dec199(st, &p.Attachment, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Attachment")
+			}
 		case "custom_subject":
 			fe := st.Push(e, "custom_subject", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CustomSubject = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CustomSubject")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomSubject")
 			}
 		case "paused":
 			fe := st.Push(e, "paused", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Paused = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Paused")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Paused")
 			}
 		case "subscribers":
 			fe := st.Push(e, "subscribers", -1, v)
 			dec209(st, &p.Subscribers, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Subscribers")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -5463,21 +5736,24 @@ func fields202(st *core.State, p *jobs.SubscriptionAttachmentDataAttachment, m *
 			fe := st.Push(e, "file_format", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FileFormat = jobs.SubscriptionAttachmentDataAttachmentFileFormat(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FileFormat")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FileFormat")
 			}
 		case "include_applied_filters":
 			fe := st.Push(e, "include_applied_filters", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IncludeAppliedFilters = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IncludeAppliedFilters")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IncludeAppliedFilters")
 			}
 		case "widgets":
 			fe := st.Push(e, "widgets", -1, v)
 			dec204(st, &p.Widgets, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Widgets")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -5612,17 +5888,17 @@ func fields210(st *core.State, p *jobs.SubscriptionSubscriber, m *yaml.Node, e i
 			fe := st.Push(e, "destination_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationId")
 			}
 		case "user_name":
 			fe := st.Push(e, "user_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UserName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UserName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UserName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -5664,17 +5940,17 @@ func fields212(st *core.State, p *jobs.DbtCloudTask, m *yaml.Node, e int32) {
 			fe := st.Push(e, "connection_resource_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ConnectionResourceName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ConnectionResourceName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectionResourceName")
 			}
 		case "dbt_cloud_job_id":
 			fe := st.Push(e, "dbt_cloud_job_id", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DbtCloudJobId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DbtCloudJobId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DbtCloudJobId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -5716,17 +5992,17 @@ func fields214(st *core.State, p *jobs.DbtPlatformTask, m *yaml.Node, e int32) {
 			fe := st.Push(e, "connection_resource_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ConnectionResourceName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ConnectionResourceName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectionResourceName")
 			}
 		case "dbt_platform_job_id":
 			fe := st.Push(e, "dbt_platform_job_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DbtPlatformJobId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DbtPlatformJobId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DbtPlatformJobId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -5768,52 +6044,55 @@ func fields216(st *core.State, p *jobs.DbtTask, m *yaml.Node, e int32) {
 			fe := st.Push(e, "catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Catalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Catalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Catalog")
 			}
 		case "commands":
 			fe := st.Push(e, "commands", -1, v)
 			dec20(st, &p.Commands, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Commands")
+			}
 		case "profiles_directory":
 			fe := st.Push(e, "profiles_directory", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProfilesDirectory = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProfilesDirectory")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProfilesDirectory")
 			}
 		case "project_directory":
 			fe := st.Push(e, "project_directory", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProjectDirectory = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProjectDirectory")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProjectDirectory")
 			}
 		case "schema":
 			fe := st.Push(e, "schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Schema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Schema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Schema")
 			}
 		case "source":
 			fe := st.Push(e, "source", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Source = jobs.Source(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Source")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Source")
 			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WarehouseId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -5857,17 +6136,17 @@ func fields218(st *core.State, p *jobs.TaskDependency, m *yaml.Node, e int32) {
 			fe := st.Push(e, "outcome", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Outcome = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Outcome")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Outcome")
 			}
 		case "task_key":
 			fe := st.Push(e, "task_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TaskKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TaskKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TaskKey")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -5909,31 +6188,52 @@ func fields220(st *core.State, p *jobs.TaskEmailNotifications, m *yaml.Node, e i
 			fe := st.Push(e, "no_alert_for_skipped_runs", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.NoAlertForSkippedRuns = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NoAlertForSkippedRuns")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NoAlertForSkippedRuns")
 			}
 		case "on_duration_warning_threshold_exceeded":
 			fe := st.Push(e, "on_duration_warning_threshold_exceeded", -1, v)
 			dec20(st, &p.OnDurationWarningThresholdExceeded, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnDurationWarningThresholdExceeded")
+			}
 		case "on_failure":
 			fe := st.Push(e, "on_failure", -1, v)
 			dec20(st, &p.OnFailure, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnFailure")
+			}
 		case "on_maintenance_complete":
 			fe := st.Push(e, "on_maintenance_complete", -1, v)
 			dec20(st, &p.OnMaintenanceComplete, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnMaintenanceComplete")
+			}
 		case "on_maintenance_start":
 			fe := st.Push(e, "on_maintenance_start", -1, v)
 			dec20(st, &p.OnMaintenanceStart, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnMaintenanceStart")
+			}
 		case "on_start":
 			fe := st.Push(e, "on_start", -1, v)
 			dec20(st, &p.OnStart, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnStart")
+			}
 		case "on_streaming_backlog_exceeded":
 			fe := st.Push(e, "on_streaming_backlog_exceeded", -1, v)
 			dec20(st, &p.OnStreamingBacklogExceeded, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnStreamingBacklogExceeded")
+			}
 		case "on_success":
 			fe := st.Push(e, "on_success", -1, v)
 			dec20(st, &p.OnSuccess, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnSuccess")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -5974,21 +6274,24 @@ func fields222(st *core.State, p *jobs.ForEachTask, m *yaml.Node, e int32) {
 			fe := st.Push(e, "concurrency", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Concurrency = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Concurrency")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Concurrency")
 			}
 		case "inputs":
 			fe := st.Push(e, "inputs", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Inputs = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Inputs")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Inputs")
 			}
 		case "task":
 			fe := st.Push(e, "task", -1, v)
 			dec155(st, &p.Task, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Task")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -6029,60 +6332,63 @@ func fields224(st *core.State, p *jobs.GenAiComputeTask, m *yaml.Node, e int32) 
 			fe := st.Push(e, "command", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Command = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Command")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Command")
 			}
 		case "compute":
 			fe := st.Push(e, "compute", -1, v)
 			dec225(st, &p.Compute, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Compute")
+			}
 		case "dl_runtime_image":
 			fe := st.Push(e, "dl_runtime_image", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DlRuntimeImage = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DlRuntimeImage")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DlRuntimeImage")
 			}
 		case "mlflow_experiment_name":
 			fe := st.Push(e, "mlflow_experiment_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MlflowExperimentName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MlflowExperimentName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MlflowExperimentName")
 			}
 		case "source":
 			fe := st.Push(e, "source", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Source = jobs.Source(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Source")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Source")
 			}
 		case "training_script_path":
 			fe := st.Push(e, "training_script_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TrainingScriptPath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TrainingScriptPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TrainingScriptPath")
 			}
 		case "yaml_parameters":
 			fe := st.Push(e, "yaml_parameters", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.YamlParameters = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "YamlParameters")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "YamlParameters")
 			}
 		case "yaml_parameters_file_path":
 			fe := st.Push(e, "yaml_parameters_file_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.YamlParametersFilePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "YamlParametersFilePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "YamlParametersFilePath")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6124,25 +6430,25 @@ func fields226(st *core.State, p *jobs.ComputeConfig, m *yaml.Node, e int32) {
 			fe := st.Push(e, "gpu_node_pool_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GpuNodePoolId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GpuNodePoolId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GpuNodePoolId")
 			}
 		case "gpu_type":
 			fe := st.Push(e, "gpu_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GpuType = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GpuType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GpuType")
 			}
 		case "num_gpus":
 			fe := st.Push(e, "num_gpus", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.NumGpus = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NumGpus")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NumGpus")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6185,43 +6491,52 @@ func fields228(st *core.State, p *compute.Library, m *yaml.Node, e int32) {
 		case "cran":
 			fe := st.Push(e, "cran", -1, v)
 			dec229(st, &p.Cran, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Cran")
+			}
 		case "egg":
 			fe := st.Push(e, "egg", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Egg = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Egg")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Egg")
 			}
 		case "jar":
 			fe := st.Push(e, "jar", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Jar = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Jar")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Jar")
 			}
 		case "maven":
 			fe := st.Push(e, "maven", -1, v)
 			dec231(st, &p.Maven, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Maven")
+			}
 		case "pypi":
 			fe := st.Push(e, "pypi", -1, v)
 			dec233(st, &p.Pypi, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Pypi")
+			}
 		case "requirements":
 			fe := st.Push(e, "requirements", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Requirements = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Requirements")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Requirements")
 			}
 		case "whl":
 			fe := st.Push(e, "whl", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Whl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Whl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Whl")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6263,17 +6578,17 @@ func fields230(st *core.State, p *compute.RCranLibrary, m *yaml.Node, e int32) {
 			fe := st.Push(e, "package", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Package = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Package")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Package")
 			}
 		case "repo":
 			fe := st.Push(e, "repo", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Repo = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Repo")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Repo")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6315,20 +6630,23 @@ func fields232(st *core.State, p *compute.MavenLibrary, m *yaml.Node, e int32) {
 			fe := st.Push(e, "coordinates", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Coordinates = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Coordinates")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Coordinates")
 			}
 		case "exclusions":
 			fe := st.Push(e, "exclusions", -1, v)
 			dec20(st, &p.Exclusions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Exclusions")
+			}
 		case "repo":
 			fe := st.Push(e, "repo", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Repo = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Repo")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Repo")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6370,17 +6688,17 @@ func fields234(st *core.State, p *compute.PythonPyPiLibrary, m *yaml.Node, e int
 			fe := st.Push(e, "package", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Package = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Package")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Package")
 			}
 		case "repo":
 			fe := st.Push(e, "repo", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Repo = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Repo")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Repo")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6421,29 +6739,32 @@ func fields236(st *core.State, p *jobs.NotebookTask, m *yaml.Node, e int32) {
 		case "base_parameters":
 			fe := st.Push(e, "base_parameters", -1, v)
 			dec61(st, &p.BaseParameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BaseParameters")
+			}
 		case "notebook_path":
 			fe := st.Push(e, "notebook_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.NotebookPath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NotebookPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NotebookPath")
 			}
 		case "source":
 			fe := st.Push(e, "source", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Source = jobs.Source(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Source")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Source")
 			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WarehouseId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6485,25 +6806,25 @@ func fields238(st *core.State, p *jobs.TaskNotificationSettings, m *yaml.Node, e
 			fe := st.Push(e, "alert_on_last_attempt", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.AlertOnLastAttempt = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AlertOnLastAttempt")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AlertOnLastAttempt")
 			}
 		case "no_alert_for_canceled_runs":
 			fe := st.Push(e, "no_alert_for_canceled_runs", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.NoAlertForCanceledRuns = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NoAlertForCanceledRuns")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NoAlertForCanceledRuns")
 			}
 		case "no_alert_for_skipped_runs":
 			fe := st.Push(e, "no_alert_for_skipped_runs", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.NoAlertForSkippedRuns = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NoAlertForSkippedRuns")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NoAlertForSkippedRuns")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6545,33 +6866,48 @@ func fields240(st *core.State, p *jobs.PipelineTask, m *yaml.Node, e int32) {
 			fe := st.Push(e, "full_refresh", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.FullRefresh = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FullRefresh")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FullRefresh")
 			}
 		case "full_refresh_selection":
 			fe := st.Push(e, "full_refresh_selection", -1, v)
 			dec20(st, &p.FullRefreshSelection, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FullRefreshSelection")
+			}
 		case "parameters":
 			fe := st.Push(e, "parameters", -1, v)
 			dec61(st, &p.Parameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Parameters")
+			}
 		case "pipeline_id":
 			fe := st.Push(e, "pipeline_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PipelineId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PipelineId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PipelineId")
 			}
 		case "refresh_flow_selection":
 			fe := st.Push(e, "refresh_flow_selection", -1, v)
 			dec20(st, &p.RefreshFlowSelection, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RefreshFlowSelection")
+			}
 		case "refresh_selection":
 			fe := st.Push(e, "refresh_selection", -1, v)
 			dec20(st, &p.RefreshSelection, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RefreshSelection")
+			}
 		case "reset_checkpoint_selection":
 			fe := st.Push(e, "reset_checkpoint_selection", -1, v)
 			dec20(st, &p.ResetCheckpointSelection, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ResetCheckpointSelection")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -6612,31 +6948,37 @@ func fields242(st *core.State, p *jobs.PowerBiTask, m *yaml.Node, e int32) {
 			fe := st.Push(e, "connection_resource_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ConnectionResourceName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ConnectionResourceName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectionResourceName")
 			}
 		case "power_bi_model":
 			fe := st.Push(e, "power_bi_model", -1, v)
 			dec243(st, &p.PowerBiModel, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PowerBiModel")
+			}
 		case "refresh_after_update":
 			fe := st.Push(e, "refresh_after_update", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.RefreshAfterUpdate = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RefreshAfterUpdate")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RefreshAfterUpdate")
 			}
 		case "tables":
 			fe := st.Push(e, "tables", -1, v)
 			dec247(st, &p.Tables, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Tables")
+			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WarehouseId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6678,41 +7020,41 @@ func fields244(st *core.State, p *jobs.PowerBiModel, m *yaml.Node, e int32) {
 			fe := st.Push(e, "authentication_method", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AuthenticationMethod = jobs.AuthenticationMethod(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AuthenticationMethod")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AuthenticationMethod")
 			}
 		case "model_name":
 			fe := st.Push(e, "model_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ModelName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ModelName")
 			}
 		case "overwrite_existing":
 			fe := st.Push(e, "overwrite_existing", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.OverwriteExisting = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OverwriteExisting")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OverwriteExisting")
 			}
 		case "storage_mode":
 			fe := st.Push(e, "storage_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StorageMode = jobs.StorageMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StorageMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StorageMode")
 			}
 		case "workspace_name":
 			fe := st.Push(e, "workspace_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WorkspaceName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WorkspaceName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WorkspaceName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6756,33 +7098,33 @@ func fields248(st *core.State, p *jobs.PowerBiTable, m *yaml.Node, e int32) {
 			fe := st.Push(e, "catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Catalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Catalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Catalog")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "schema":
 			fe := st.Push(e, "schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Schema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Schema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Schema")
 			}
 		case "storage_mode":
 			fe := st.Push(e, "storage_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StorageMode = jobs.StorageMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StorageMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StorageMode")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -6824,13 +7166,16 @@ func fields250(st *core.State, p *jobs.PythonOperatorTask, m *yaml.Node, e int32
 			fe := st.Push(e, "main", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Main = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Main")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Main")
 			}
 		case "parameters":
 			fe := st.Push(e, "parameters", -1, v)
 			dec251(st, &p.Parameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Parameters")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -6873,17 +7218,17 @@ func fields252(st *core.State, p *jobs.PythonOperatorTaskParameter, m *yaml.Node
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -7045,22 +7390,34 @@ func fields259(st *core.State, p *jobs.PipelineParams, m *yaml.Node, e int32) {
 			fe := st.Push(e, "full_refresh", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.FullRefresh = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FullRefresh")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FullRefresh")
 			}
 		case "full_refresh_selection":
 			fe := st.Push(e, "full_refresh_selection", -1, v)
 			dec20(st, &p.FullRefreshSelection, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FullRefreshSelection")
+			}
 		case "refresh_flow_selection":
 			fe := st.Push(e, "refresh_flow_selection", -1, v)
 			dec20(st, &p.RefreshFlowSelection, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RefreshFlowSelection")
+			}
 		case "refresh_selection":
 			fe := st.Push(e, "refresh_selection", -1, v)
 			dec20(st, &p.RefreshSelection, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RefreshSelection")
+			}
 		case "reset_checkpoint_selection":
 			fe := st.Push(e, "reset_checkpoint_selection", -1, v)
 			dec20(st, &p.ResetCheckpointSelection, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ResetCheckpointSelection")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -7101,28 +7458,31 @@ func fields261(st *core.State, p *jobs.SparkJarTask, m *yaml.Node, e int32) {
 			fe := st.Push(e, "jar_uri", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JarUri = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "JarUri")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JarUri")
 			}
 		case "main_class_name":
 			fe := st.Push(e, "main_class_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MainClassName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MainClassName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MainClassName")
 			}
 		case "parameters":
 			fe := st.Push(e, "parameters", -1, v)
 			dec20(st, &p.Parameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Parameters")
+			}
 		case "run_as_repl":
 			fe := st.Push(e, "run_as_repl", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.RunAsRepl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RunAsRepl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RunAsRepl")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -7308,21 +7668,24 @@ func fields269(st *core.State, p *jobs.SqlTaskAlert, m *yaml.Node, e int32) {
 			fe := st.Push(e, "alert_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AlertId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AlertId")
 			}
 		case "pause_subscriptions":
 			fe := st.Push(e, "pause_subscriptions", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PauseSubscriptions = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PauseSubscriptions")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PauseSubscriptions")
 			}
 		case "subscriptions":
 			fe := st.Push(e, "subscriptions", -1, v)
 			dec270(st, &p.Subscriptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Subscriptions")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -7365,17 +7728,17 @@ func fields271(st *core.State, p *jobs.SqlTaskSubscription, m *yaml.Node, e int3
 			fe := st.Push(e, "destination_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationId")
 			}
 		case "user_name":
 			fe := st.Push(e, "user_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UserName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UserName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UserName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -7417,29 +7780,32 @@ func fields273(st *core.State, p *jobs.SqlTaskDashboard, m *yaml.Node, e int32) 
 			fe := st.Push(e, "custom_subject", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CustomSubject = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CustomSubject")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomSubject")
 			}
 		case "dashboard_id":
 			fe := st.Push(e, "dashboard_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DashboardId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DashboardId")
 			}
 		case "pause_subscriptions":
 			fe := st.Push(e, "pause_subscriptions", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PauseSubscriptions = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PauseSubscriptions")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PauseSubscriptions")
 			}
 		case "subscriptions":
 			fe := st.Push(e, "subscriptions", -1, v)
 			dec270(st, &p.Subscriptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Subscriptions")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -7726,25 +8092,25 @@ func fields285(st *core.State, p *jobs.FileArrivalTriggerConfiguration, m *yaml.
 			fe := st.Push(e, "min_time_between_triggers_seconds", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinTimeBetweenTriggersSeconds = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinTimeBetweenTriggersSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinTimeBetweenTriggersSeconds")
 			}
 		case "url":
 			fe := st.Push(e, "url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Url = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Url")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Url")
 			}
 		case "wait_after_last_change_seconds":
 			fe := st.Push(e, "wait_after_last_change_seconds", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.WaitAfterLastChangeSeconds = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WaitAfterLastChangeSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WaitAfterLastChangeSeconds")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -7832,17 +8198,17 @@ func fields290(st *core.State, p *jobs.JobCompletionTriggerConfigurationMonitore
 			fe := st.Push(e, "job_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.JobId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "JobId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JobId")
 			}
 		case "workspace_id":
 			fe := st.Push(e, "workspace_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WorkspaceId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WorkspaceId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WorkspaceId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -7883,37 +8249,40 @@ func fields292(st *core.State, p *jobs.ModelTriggerConfiguration, m *yaml.Node, 
 		case "aliases":
 			fe := st.Push(e, "aliases", -1, v)
 			dec20(st, &p.Aliases, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Aliases")
+			}
 		case "condition":
 			fe := st.Push(e, "condition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Condition = jobs.ModelTriggerConfigurationCondition(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Condition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Condition")
 			}
 		case "min_time_between_triggers_seconds":
 			fe := st.Push(e, "min_time_between_triggers_seconds", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinTimeBetweenTriggersSeconds = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinTimeBetweenTriggersSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinTimeBetweenTriggersSeconds")
 			}
 		case "securable_name":
 			fe := st.Push(e, "securable_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SecurableName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SecurableName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SecurableName")
 			}
 		case "wait_after_last_change_seconds":
 			fe := st.Push(e, "wait_after_last_change_seconds", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.WaitAfterLastChangeSeconds = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WaitAfterLastChangeSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WaitAfterLastChangeSeconds")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -8001,28 +8370,31 @@ func fields298(st *core.State, p *jobs.TableUpdateTriggerConfiguration, m *yaml.
 			fe := st.Push(e, "condition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Condition = jobs.Condition(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Condition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Condition")
 			}
 		case "min_time_between_triggers_seconds":
 			fe := st.Push(e, "min_time_between_triggers_seconds", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinTimeBetweenTriggersSeconds = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinTimeBetweenTriggersSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinTimeBetweenTriggersSeconds")
 			}
 		case "table_names":
 			fe := st.Push(e, "table_names", -1, v)
 			dec20(st, &p.TableNames, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableNames")
+			}
 		case "wait_after_last_change_seconds":
 			fe := st.Push(e, "wait_after_last_change_seconds", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.WaitAfterLastChangeSeconds = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WaitAfterLastChangeSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WaitAfterLastChangeSeconds")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -8308,68 +8680,101 @@ func fields310(st *core.State, p *resources.JobRun, m *yaml.Node, e int32) {
 		case "dbt_commands":
 			fe := st.Push(e, "dbt_commands", -1, v)
 			dec20(st, &p.RunNow.DbtCommands, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "DbtCommands")
+			}
 		case "duration_target":
 			fe := st.Push(e, "duration_target", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.RunNow.DurationTarget = x
-				if r == core.SetZero {
-					p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "DurationTarget")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "DurationTarget")
 			}
 		case "idempotency_token":
 			fe := st.Push(e, "idempotency_token", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.RunNow.IdempotencyToken = x
-				if r == core.SetZero {
-					p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "IdempotencyToken")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "IdempotencyToken")
 			}
 		case "jar_params":
 			fe := st.Push(e, "jar_params", -1, v)
 			dec20(st, &p.RunNow.JarParams, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "JarParams")
+			}
 		case "job_id":
 			fe := st.Push(e, "job_id", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.RunNow.JobId = x
-				if r == core.SetZero {
-					p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "JobId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "JobId")
 			}
 		case "job_parameters":
 			fe := st.Push(e, "job_parameters", -1, v)
 			dec61(st, &p.RunNow.JobParameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "JobParameters")
+			}
 		case "notebook_params":
 			fe := st.Push(e, "notebook_params", -1, v)
 			dec61(st, &p.RunNow.NotebookParams, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "NotebookParams")
+			}
 		case "only":
 			fe := st.Push(e, "only", -1, v)
 			dec20(st, &p.RunNow.Only, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "Only")
+			}
 		case "performance_target":
 			fe := st.Push(e, "performance_target", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.RunNow.PerformanceTarget = jobs.PerformanceTarget(x)
-				if r == core.SetZero {
-					p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "PerformanceTarget")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "PerformanceTarget")
 			}
 		case "pipeline_params":
 			fe := st.Push(e, "pipeline_params", -1, v)
 			dec258(st, &p.RunNow.PipelineParams, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "PipelineParams")
+			}
 		case "python_named_params":
 			fe := st.Push(e, "python_named_params", -1, v)
 			dec61(st, &p.RunNow.PythonNamedParams, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "PythonNamedParams")
+			}
 		case "python_params":
 			fe := st.Push(e, "python_params", -1, v)
 			dec20(st, &p.RunNow.PythonParams, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "PythonParams")
+			}
 		case "queue":
 			fe := st.Push(e, "queue", -1, v)
 			dec142(st, &p.RunNow.Queue, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "Queue")
+			}
 		case "spark_submit_params":
 			fe := st.Push(e, "spark_submit_params", -1, v)
 			dec20(st, &p.RunNow.SparkSubmitParams, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "SparkSubmitParams")
+			}
 		case "sql_params":
 			fe := st.Push(e, "sql_params", -1, v)
 			dec61(st, &p.RunNow.SqlParams, v, fe)
+			if st.WrittenZero(fe) {
+				p.RunNow.ForceSendFields = append(p.RunNow.ForceSendFields, "SqlParams")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -8416,13 +8821,16 @@ func fields312(st *core.State, p *resources.JobRunLifecycle, m *yaml.Node, e int
 			fe := st.Push(e, "prevent_destroy", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Lifecycle.PreventDestroy = x
-				if r == core.SetZero {
-					p.Lifecycle.ForceSendFields = append(p.Lifecycle.ForceSendFields, "PreventDestroy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Lifecycle.ForceSendFields = append(p.Lifecycle.ForceSendFields, "PreventDestroy")
 			}
 		case "depends_on":
 			fe := st.Push(e, "depends_on", -1, v)
 			dec42(st, &p.Lifecycle.DependsOn, v, fe)
+			if st.WrittenZero(fe) {
+				p.Lifecycle.ForceSendFields = append(p.Lifecycle.ForceSendFields, "DependsOn")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -8620,193 +9028,241 @@ func fields320(st *core.State, p *resources.Pipeline, m *yaml.Node, e int32) {
 			fe := st.Push(e, "allow_duplicate_names", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreatePipeline.AllowDuplicateNames = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "AllowDuplicateNames")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "AllowDuplicateNames")
 			}
 		case "budget_policy_id":
 			fe := st.Push(e, "budget_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.BudgetPolicyId = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "BudgetPolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "BudgetPolicyId")
 			}
 		case "catalog":
 			fe := st.Push(e, "catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.Catalog = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Catalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Catalog")
 			}
 		case "channel":
 			fe := st.Push(e, "channel", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.Channel = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Channel")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Channel")
 			}
 		case "clusters":
 			fe := st.Push(e, "clusters", -1, v)
 			dec324(st, &p.CreatePipeline.Clusters, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Clusters")
+			}
 		case "configuration":
 			fe := st.Push(e, "configuration", -1, v)
 			dec61(st, &p.CreatePipeline.Configuration, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Configuration")
+			}
 		case "continuous":
 			fe := st.Push(e, "continuous", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreatePipeline.Continuous = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Continuous")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Continuous")
 			}
 		case "deployment":
 			fe := st.Push(e, "deployment", -1, v)
 			dec329(st, &p.CreatePipeline.Deployment, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Deployment")
+			}
 		case "development":
 			fe := st.Push(e, "development", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreatePipeline.Development = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Development")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Development")
 			}
 		case "dry_run":
 			fe := st.Push(e, "dry_run", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreatePipeline.DryRun = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "DryRun")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "DryRun")
 			}
 		case "edition":
 			fe := st.Push(e, "edition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.Edition = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Edition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Edition")
 			}
 		case "environment":
 			fe := st.Push(e, "environment", -1, v)
 			dec332(st, &p.CreatePipeline.Environment, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Environment")
+			}
 		case "event_log":
 			fe := st.Push(e, "event_log", -1, v)
 			dec334(st, &p.CreatePipeline.EventLog, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "EventLog")
+			}
 		case "filters":
 			fe := st.Push(e, "filters", -1, v)
 			dec336(st, &p.CreatePipeline.Filters, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Filters")
+			}
 		case "gateway_definition":
 			fe := st.Push(e, "gateway_definition", -1, v)
 			dec338(st, &p.CreatePipeline.GatewayDefinition, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "GatewayDefinition")
+			}
 		case "ingestion_definition":
 			fe := st.Push(e, "ingestion_definition", -1, v)
 			dec342(st, &p.CreatePipeline.IngestionDefinition, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "IngestionDefinition")
+			}
 		case "libraries":
 			fe := st.Push(e, "libraries", -1, v)
 			dec467(st, &p.CreatePipeline.Libraries, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Libraries")
+			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.Name = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Name")
 			}
 		case "notifications":
 			fe := st.Push(e, "notifications", -1, v)
 			dec475(st, &p.CreatePipeline.Notifications, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Notifications")
+			}
 		case "parameters":
 			fe := st.Push(e, "parameters", -1, v)
 			dec61(st, &p.CreatePipeline.Parameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Parameters")
+			}
 		case "parent_path":
 			fe := st.Push(e, "parent_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.ParentPath = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "ParentPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "ParentPath")
 			}
 		case "photon":
 			fe := st.Push(e, "photon", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreatePipeline.Photon = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Photon")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Photon")
 			}
 		case "restart_window":
 			fe := st.Push(e, "restart_window", -1, v)
 			dec477(st, &p.CreatePipeline.RestartWindow, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "RestartWindow")
+			}
 		case "root_path":
 			fe := st.Push(e, "root_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.RootPath = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "RootPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "RootPath")
 			}
 		case "run_as":
 			fe := st.Push(e, "run_as", -1, v)
 			dec479(st, &p.CreatePipeline.RunAs, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "RunAs")
+			}
 		case "schema":
 			fe := st.Push(e, "schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.Schema = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Schema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Schema")
 			}
 		case "serverless":
 			fe := st.Push(e, "serverless", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreatePipeline.Serverless = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Serverless")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Serverless")
 			}
 		case "serverless_compute_id":
 			fe := st.Push(e, "serverless_compute_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.ServerlessComputeId = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "ServerlessComputeId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "ServerlessComputeId")
 			}
 		case "storage":
 			fe := st.Push(e, "storage", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.Storage = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Storage")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Storage")
 			}
 		case "tags":
 			fe := st.Push(e, "tags", -1, v)
 			dec61(st, &p.CreatePipeline.Tags, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Tags")
+			}
 		case "target":
 			fe := st.Push(e, "target", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.Target = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Target")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Target")
 			}
 		case "testing":
 			fe := st.Push(e, "testing", -1, v)
 			dec481(st, &p.CreatePipeline.Testing, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Testing")
+			}
 		case "trigger":
 			fe := st.Push(e, "trigger", -1, v)
 			dec487(st, &p.CreatePipeline.Trigger, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "Trigger")
+			}
 		case "usage_policy_id":
 			fe := st.Push(e, "usage_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePipeline.UsagePolicyId = x
-				if r == core.SetZero {
-					p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "UsagePolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePipeline.ForceSendFields = append(p.CreatePipeline.ForceSendFields, "UsagePolicyId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -8908,104 +9364,134 @@ func fields325(st *core.State, p *pipelines.PipelineCluster, m *yaml.Node, e int
 			fe := st.Push(e, "apply_policy_default_values", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ApplyPolicyDefaultValues = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ApplyPolicyDefaultValues")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ApplyPolicyDefaultValues")
 			}
 		case "autoscale":
 			fe := st.Push(e, "autoscale", -1, v)
 			dec326(st, &p.Autoscale, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Autoscale")
+			}
 		case "aws_attributes":
 			fe := st.Push(e, "aws_attributes", -1, v)
 			dec90(st, &p.AwsAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AwsAttributes")
+			}
 		case "azure_attributes":
 			fe := st.Push(e, "azure_attributes", -1, v)
 			dec94(st, &p.AzureAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AzureAttributes")
+			}
 		case "cluster_log_conf":
 			fe := st.Push(e, "cluster_log_conf", -1, v)
 			dec100(st, &p.ClusterLogConf, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ClusterLogConf")
+			}
 		case "custom_tags":
 			fe := st.Push(e, "custom_tags", -1, v)
 			dec61(st, &p.CustomTags, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomTags")
+			}
 		case "driver_instance_pool_id":
 			fe := st.Push(e, "driver_instance_pool_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DriverInstancePoolId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DriverInstancePoolId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DriverInstancePoolId")
 			}
 		case "driver_node_type_id":
 			fe := st.Push(e, "driver_node_type_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DriverNodeTypeId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DriverNodeTypeId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DriverNodeTypeId")
 			}
 		case "enable_local_disk_encryption":
 			fe := st.Push(e, "enable_local_disk_encryption", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableLocalDiskEncryption = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableLocalDiskEncryption")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableLocalDiskEncryption")
 			}
 		case "gcp_attributes":
 			fe := st.Push(e, "gcp_attributes", -1, v)
 			dec116(st, &p.GcpAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GcpAttributes")
+			}
 		case "init_scripts":
 			fe := st.Push(e, "init_scripts", -1, v)
 			dec120(st, &p.InitScripts, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InitScripts")
+			}
 		case "instance_pool_id":
 			fe := st.Push(e, "instance_pool_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.InstancePoolId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "InstancePoolId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InstancePoolId")
 			}
 		case "label":
 			fe := st.Push(e, "label", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Label = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Label")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Label")
 			}
 		case "node_type_id":
 			fe := st.Push(e, "node_type_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.NodeTypeId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NodeTypeId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NodeTypeId")
 			}
 		case "num_workers":
 			fe := st.Push(e, "num_workers", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.NumWorkers = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NumWorkers")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NumWorkers")
 			}
 		case "policy_id":
 			fe := st.Push(e, "policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PolicyId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PolicyId")
 			}
 		case "spark_conf":
 			fe := st.Push(e, "spark_conf", -1, v)
 			dec61(st, &p.SparkConf, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SparkConf")
+			}
 		case "spark_env_vars":
 			fe := st.Push(e, "spark_env_vars", -1, v)
 			dec61(st, &p.SparkEnvVars, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SparkEnvVars")
+			}
 		case "ssh_public_keys":
 			fe := st.Push(e, "ssh_public_keys", -1, v)
 			dec20(st, &p.SshPublicKeys, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SshPublicKeys")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -9097,33 +9583,33 @@ func fields330(st *core.State, p *pipelines.PipelineDeployment, m *yaml.Node, e 
 			fe := st.Push(e, "deployment_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DeploymentId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DeploymentId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DeploymentId")
 			}
 		case "kind":
 			fe := st.Push(e, "kind", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Kind = pipelines.DeploymentKind(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Kind")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Kind")
 			}
 		case "metadata_file_path":
 			fe := st.Push(e, "metadata_file_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MetadataFilePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MetadataFilePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MetadataFilePath")
 			}
 		case "version_id":
 			fe := st.Push(e, "version_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.VersionId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "VersionId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "VersionId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -9164,13 +9650,16 @@ func fields333(st *core.State, p *pipelines.PipelinesEnvironment, m *yaml.Node, 
 		case "dependencies":
 			fe := st.Push(e, "dependencies", -1, v)
 			dec20(st, &p.Dependencies, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Dependencies")
+			}
 		case "environment_version":
 			fe := st.Push(e, "environment_version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EnvironmentVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnvironmentVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnvironmentVersion")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -9212,25 +9701,25 @@ func fields335(st *core.State, p *pipelines.EventLogSpec, m *yaml.Node, e int32)
 			fe := st.Push(e, "catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Catalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Catalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Catalog")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "schema":
 			fe := st.Push(e, "schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Schema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Schema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Schema")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -9314,44 +9803,47 @@ func fields339(st *core.State, p *pipelines.IngestionGatewayPipelineDefinition, 
 			fe := st.Push(e, "connection_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ConnectionId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ConnectionId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectionId")
 			}
 		case "connection_name":
 			fe := st.Push(e, "connection_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ConnectionName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ConnectionName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectionName")
 			}
 		case "connection_parameters":
 			fe := st.Push(e, "connection_parameters", -1, v)
 			dec340(st, &p.ConnectionParameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectionParameters")
+			}
 		case "gateway_storage_catalog":
 			fe := st.Push(e, "gateway_storage_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GatewayStorageCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GatewayStorageCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GatewayStorageCatalog")
 			}
 		case "gateway_storage_name":
 			fe := st.Push(e, "gateway_storage_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GatewayStorageName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GatewayStorageName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GatewayStorageName")
 			}
 		case "gateway_storage_schema":
 			fe := st.Push(e, "gateway_storage_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GatewayStorageSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GatewayStorageSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GatewayStorageSchema")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -9393,9 +9885,9 @@ func fields341(st *core.State, p *pipelines.ConnectionParameters, m *yaml.Node, 
 			fe := st.Push(e, "source_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceCatalog")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -9437,65 +9929,80 @@ func fields343(st *core.State, p *pipelines.IngestionPipelineDefinition, m *yaml
 			fe := st.Push(e, "connection_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ConnectionName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ConnectionName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectionName")
 			}
 		case "connector_type":
 			fe := st.Push(e, "connector_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ConnectorType = pipelines.ConnectorType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ConnectorType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectorType")
 			}
 		case "data_staging_options":
 			fe := st.Push(e, "data_staging_options", -1, v)
 			dec345(st, &p.DataStagingOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DataStagingOptions")
+			}
 		case "full_refresh_window":
 			fe := st.Push(e, "full_refresh_window", -1, v)
 			dec347(st, &p.FullRefreshWindow, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FullRefreshWindow")
+			}
 		case "ingest_from_uc_foreign_catalog":
 			fe := st.Push(e, "ingest_from_uc_foreign_catalog", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IngestFromUcForeignCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IngestFromUcForeignCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IngestFromUcForeignCatalog")
 			}
 		case "ingestion_gateway_id":
 			fe := st.Push(e, "ingestion_gateway_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.IngestionGatewayId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IngestionGatewayId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IngestionGatewayId")
 			}
 		case "netsuite_jar_path":
 			fe := st.Push(e, "netsuite_jar_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.NetsuiteJarPath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NetsuiteJarPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NetsuiteJarPath")
 			}
 		case "objects":
 			fe := st.Push(e, "objects", -1, v)
 			dec351(st, &p.Objects, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Objects")
+			}
 		case "source_configurations":
 			fe := st.Push(e, "source_configurations", -1, v)
 			dec454(st, &p.SourceConfigurations, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceConfigurations")
+			}
 		case "source_type":
 			fe := st.Push(e, "source_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceType = pipelines.IngestionSourceType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceType")
 			}
 		case "table_configuration":
 			fe := st.Push(e, "table_configuration", -1, v)
 			dec355(st, &p.TableConfiguration, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableConfiguration")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -9536,25 +10043,25 @@ func fields346(st *core.State, p *pipelines.DataStagingOptions, m *yaml.Node, e 
 			fe := st.Push(e, "catalog_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CatalogName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CatalogName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CatalogName")
 			}
 		case "schema_name":
 			fe := st.Push(e, "schema_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaName")
 			}
 		case "volume_name":
 			fe := st.Push(e, "volume_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.VolumeName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "VolumeName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "VolumeName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -9595,21 +10102,24 @@ func fields348(st *core.State, p *pipelines.OperationTimeWindow, m *yaml.Node, e
 		case "days_of_week":
 			fe := st.Push(e, "days_of_week", -1, v)
 			dec349(st, &p.DaysOfWeek, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DaysOfWeek")
+			}
 		case "start_hour":
 			fe := st.Push(e, "start_hour", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.StartHour = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StartHour")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StartHour")
 			}
 		case "time_zone_id":
 			fe := st.Push(e, "time_zone_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TimeZoneId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimeZoneId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimeZoneId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -9714,37 +10224,40 @@ func fields354(st *core.State, p *pipelines.ReportSpec, m *yaml.Node, e int32) {
 			fe := st.Push(e, "destination_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationCatalog")
 			}
 		case "destination_schema":
 			fe := st.Push(e, "destination_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationSchema")
 			}
 		case "destination_table":
 			fe := st.Push(e, "destination_table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationTable = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationTable")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationTable")
 			}
 		case "source_url":
 			fe := st.Push(e, "source_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceUrl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceUrl")
 			}
 		case "table_configuration":
 			fe := st.Push(e, "table_configuration", -1, v)
 			dec355(st, &p.TableConfiguration, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableConfiguration")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -9784,70 +10297,97 @@ func fields356(st *core.State, p *pipelines.TableSpecificConfig, m *yaml.Node, e
 		case "auto_full_refresh_policy":
 			fe := st.Push(e, "auto_full_refresh_policy", -1, v)
 			dec357(st, &p.AutoFullRefreshPolicy, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AutoFullRefreshPolicy")
+			}
 		case "clustering_columns":
 			fe := st.Push(e, "clustering_columns", -1, v)
 			dec20(st, &p.ClusteringColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ClusteringColumns")
+			}
 		case "enable_auto_clustering":
 			fe := st.Push(e, "enable_auto_clustering", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableAutoClustering = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableAutoClustering")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableAutoClustering")
 			}
 		case "exclude_columns":
 			fe := st.Push(e, "exclude_columns", -1, v)
 			dec20(st, &p.ExcludeColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ExcludeColumns")
+			}
 		case "include_columns":
 			fe := st.Push(e, "include_columns", -1, v)
 			dec20(st, &p.IncludeColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IncludeColumns")
+			}
 		case "primary_keys":
 			fe := st.Push(e, "primary_keys", -1, v)
 			dec20(st, &p.PrimaryKeys, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PrimaryKeys")
+			}
 		case "query_based_connector_config":
 			fe := st.Push(e, "query_based_connector_config", -1, v)
 			dec359(st, &p.QueryBasedConnectorConfig, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "QueryBasedConnectorConfig")
+			}
 		case "row_filter":
 			fe := st.Push(e, "row_filter", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.RowFilter = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RowFilter")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RowFilter")
 			}
 		case "salesforce_include_formula_fields":
 			fe := st.Push(e, "salesforce_include_formula_fields", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.SalesforceIncludeFormulaFields = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SalesforceIncludeFormulaFields")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SalesforceIncludeFormulaFields")
 			}
 		case "scd_type":
 			fe := st.Push(e, "scd_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ScdType = pipelines.TableSpecificConfigScdType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ScdType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ScdType")
 			}
 		case "sequence_by":
 			fe := st.Push(e, "sequence_by", -1, v)
 			dec20(st, &p.SequenceBy, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SequenceBy")
+			}
 		case "source_metadata_column":
 			fe := st.Push(e, "source_metadata_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceMetadataColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceMetadataColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceMetadataColumn")
 			}
 		case "table_properties":
 			fe := st.Push(e, "table_properties", -1, v)
 			dec61(st, &p.TableProperties, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableProperties")
+			}
 		case "workday_report_parameters":
 			fe := st.Push(e, "workday_report_parameters", -1, v)
 			dec362(st, &p.WorkdayReportParameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WorkdayReportParameters")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -9888,17 +10428,17 @@ func fields358(st *core.State, p *pipelines.AutoFullRefreshPolicy, m *yaml.Node,
 			fe := st.Push(e, "enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Enabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Enabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Enabled")
 			}
 		case "min_interval_hours":
 			fe := st.Push(e, "min_interval_hours", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinIntervalHours = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinIntervalHours")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinIntervalHours")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -9939,21 +10479,24 @@ func fields360(st *core.State, p *pipelines.IngestionPipelineDefinitionTableSpec
 		case "cursor_columns":
 			fe := st.Push(e, "cursor_columns", -1, v)
 			dec20(st, &p.CursorColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CursorColumns")
+			}
 		case "deletion_condition":
 			fe := st.Push(e, "deletion_condition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DeletionCondition = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DeletionCondition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DeletionCondition")
 			}
 		case "hard_deletion_sync_min_interval_in_seconds":
 			fe := st.Push(e, "hard_deletion_sync_min_interval_in_seconds", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.HardDeletionSyncMinIntervalInSeconds = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "HardDeletionSyncMinIntervalInSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "HardDeletionSyncMinIntervalInSeconds")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -9995,16 +10538,22 @@ func fields363(st *core.State, p *pipelines.IngestionPipelineDefinitionWorkdayRe
 			fe := st.Push(e, "incremental", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Incremental = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Incremental")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Incremental")
 			}
 		case "parameters":
 			fe := st.Push(e, "parameters", -1, v)
 			dec61(st, &p.Parameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Parameters")
+			}
 		case "report_parameters":
 			fe := st.Push(e, "report_parameters", -1, v)
 			dec364(st, &p.ReportParameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ReportParameters")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -10047,17 +10596,17 @@ func fields365(st *core.State, p *pipelines.IngestionPipelineDefinitionWorkdayRe
 			fe := st.Push(e, "key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Key = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Key")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Key")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -10098,44 +10647,53 @@ func fields367(st *core.State, p *pipelines.SchemaSpec, m *yaml.Node, e int32) {
 		case "connector_options":
 			fe := st.Push(e, "connector_options", -1, v)
 			dec368(st, &p.ConnectorOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectorOptions")
+			}
 		case "destination_catalog":
 			fe := st.Push(e, "destination_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationCatalog")
 			}
 		case "destination_schema":
 			fe := st.Push(e, "destination_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationSchema")
 			}
 		case "fanout_options":
 			fe := st.Push(e, "fanout_options", -1, v)
 			dec449(st, &p.FanoutOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FanoutOptions")
+			}
 		case "source_catalog":
 			fe := st.Push(e, "source_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceCatalog")
 			}
 		case "source_schema":
 			fe := st.Push(e, "source_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceSchema")
 			}
 		case "table_configuration":
 			fe := st.Push(e, "table_configuration", -1, v)
 			dec355(st, &p.TableConfiguration, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableConfiguration")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -10437,20 +10995,23 @@ func fields379(st *core.State, p *pipelines.GoogleDriveOptions, m *yaml.Node, e 
 			fe := st.Push(e, "entity_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EntityType = pipelines.GoogleDriveOptionsGoogleDriveEntityType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EntityType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EntityType")
 			}
 		case "file_ingestion_options":
 			fe := st.Push(e, "file_ingestion_options", -1, v)
 			dec381(st, &p.FileIngestionOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FileIngestionOptions")
+			}
 		case "url":
 			fe := st.Push(e, "url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Url = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Url")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Url")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -10492,79 +11053,85 @@ func fields382(st *core.State, p *pipelines.FileIngestionOptions, m *yaml.Node, 
 			fe := st.Push(e, "corrupt_record_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CorruptRecordColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CorruptRecordColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CorruptRecordColumn")
 			}
 		case "file_filters":
 			fe := st.Push(e, "file_filters", -1, v)
 			dec383(st, &p.FileFilters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FileFilters")
+			}
 		case "format":
 			fe := st.Push(e, "format", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Format = pipelines.FileIngestionOptionsFileFormat(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Format")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Format")
 			}
 		case "format_options":
 			fe := st.Push(e, "format_options", -1, v)
 			dec61(st, &p.FormatOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FormatOptions")
+			}
 		case "ignore_corrupt_files":
 			fe := st.Push(e, "ignore_corrupt_files", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IgnoreCorruptFiles = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IgnoreCorruptFiles")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IgnoreCorruptFiles")
 			}
 		case "infer_column_types":
 			fe := st.Push(e, "infer_column_types", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.InferColumnTypes = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "InferColumnTypes")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InferColumnTypes")
 			}
 		case "reader_case_sensitive":
 			fe := st.Push(e, "reader_case_sensitive", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ReaderCaseSensitive = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ReaderCaseSensitive")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ReaderCaseSensitive")
 			}
 		case "rescued_data_column":
 			fe := st.Push(e, "rescued_data_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.RescuedDataColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RescuedDataColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RescuedDataColumn")
 			}
 		case "schema_evolution_mode":
 			fe := st.Push(e, "schema_evolution_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaEvolutionMode = pipelines.FileIngestionOptionsSchemaEvolutionMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaEvolutionMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaEvolutionMode")
 			}
 		case "schema_hints":
 			fe := st.Push(e, "schema_hints", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaHints = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaHints")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaHints")
 			}
 		case "single_variant_column":
 			fe := st.Push(e, "single_variant_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SingleVariantColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SingleVariantColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SingleVariantColumn")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -10608,25 +11175,25 @@ func fields384(st *core.State, p *pipelines.FileFilter, m *yaml.Node, e int32) {
 			fe := st.Push(e, "modified_after", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModifiedAfter = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ModifiedAfter")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ModifiedAfter")
 			}
 		case "modified_before":
 			fe := st.Push(e, "modified_before", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModifiedBefore = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ModifiedBefore")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ModifiedBefore")
 			}
 		case "path_filter":
 			fe := st.Push(e, "path_filter", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PathFilter = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PathFilter")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PathFilter")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -10667,29 +11234,32 @@ func fields388(st *core.State, p *pipelines.GoogleAdsOptions, m *yaml.Node, e in
 		case "custom_report_options":
 			fe := st.Push(e, "custom_report_options", -1, v)
 			dec389(st, &p.CustomReportOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomReportOptions")
+			}
 		case "lookback_window_days":
 			fe := st.Push(e, "lookback_window_days", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.LookbackWindowDays = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LookbackWindowDays")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LookbackWindowDays")
 			}
 		case "manager_account_id":
 			fe := st.Push(e, "manager_account_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ManagerAccountId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ManagerAccountId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ManagerAccountId")
 			}
 		case "sync_start_date":
 			fe := st.Push(e, "sync_start_date", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncStartDate = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SyncStartDate")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SyncStartDate")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -10819,39 +11389,51 @@ func fields394(st *core.State, p *pipelines.KafkaOptions, m *yaml.Node, e int32)
 		case "client_config":
 			fe := st.Push(e, "client_config", -1, v)
 			dec61(st, &p.ClientConfig, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ClientConfig")
+			}
 		case "key_transformer":
 			fe := st.Push(e, "key_transformer", -1, v)
 			dec395(st, &p.KeyTransformer, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "KeyTransformer")
+			}
 		case "max_offsets_per_trigger":
 			fe := st.Push(e, "max_offsets_per_trigger", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MaxOffsetsPerTrigger = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaxOffsetsPerTrigger")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaxOffsetsPerTrigger")
 			}
 		case "starting_offset":
 			fe := st.Push(e, "starting_offset", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StartingOffset = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StartingOffset")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StartingOffset")
 			}
 		case "topic_pattern":
 			fe := st.Push(e, "topic_pattern", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TopicPattern = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TopicPattern")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TopicPattern")
 			}
 		case "topics":
 			fe := st.Push(e, "topics", -1, v)
 			dec20(st, &p.Topics, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Topics")
+			}
 		case "value_transformer":
 			fe := st.Push(e, "value_transformer", -1, v)
 			dec395(st, &p.ValueTransformer, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ValueTransformer")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -10891,36 +11473,45 @@ func fields396(st *core.State, p *pipelines.Transformer, m *yaml.Node, e int32) 
 		case "avro_options":
 			fe := st.Push(e, "avro_options", -1, v)
 			dec397(st, &p.AvroOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AvroOptions")
+			}
 		case "format":
 			fe := st.Push(e, "format", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Format = pipelines.TransformerFormat(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Format")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Format")
 			}
 		case "input_column":
 			fe := st.Push(e, "input_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.InputColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "InputColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InputColumn")
 			}
 		case "json_options":
 			fe := st.Push(e, "json_options", -1, v)
 			dec405(st, &p.JsonOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JsonOptions")
+			}
 		case "output_column":
 			fe := st.Push(e, "output_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.OutputColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OutputColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OutputColumn")
 			}
 		case "protobuf_options":
 			fe := st.Push(e, "protobuf_options", -1, v)
 			dec407(st, &p.ProtobufOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProtobufOptions")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -10961,29 +11552,32 @@ func fields398(st *core.State, p *pipelines.AvroTransformerOptions, m *yaml.Node
 			fe := st.Push(e, "parse_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ParseMode = pipelines.ParseMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ParseMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ParseMode")
 			}
 		case "schema":
 			fe := st.Push(e, "schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Schema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Schema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Schema")
 			}
 		case "schema_file_path":
 			fe := st.Push(e, "schema_file_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaFilePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaFilePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaFilePath")
 			}
 		case "schema_registry":
 			fe := st.Push(e, "schema_registry", -1, v)
 			dec400(st, &p.SchemaRegistry, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaRegistry")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -11023,21 +11617,24 @@ func fields401(st *core.State, p *pipelines.SchemaRegistryConfig, m *yaml.Node, 
 		case "confluent_options":
 			fe := st.Push(e, "confluent_options", -1, v)
 			dec402(st, &p.ConfluentOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConfluentOptions")
+			}
 		case "connection_name":
 			fe := st.Push(e, "connection_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ConnectionName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ConnectionName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectionName")
 			}
 		case "protobuf_message_name":
 			fe := st.Push(e, "protobuf_message_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProtobufMessageName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProtobufMessageName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProtobufMessageName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11079,9 +11676,9 @@ func fields403(st *core.State, p *pipelines.ConfluentSchemaRegistryOptions, m *y
 			fe := st.Push(e, "subject", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Subject = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Subject")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Subject")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11123,41 +11720,41 @@ func fields406(st *core.State, p *pipelines.JsonTransformerOptions, m *yaml.Node
 			fe := st.Push(e, "as_variant", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.AsVariant = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AsVariant")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AsVariant")
 			}
 		case "schema":
 			fe := st.Push(e, "schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Schema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Schema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Schema")
 			}
 		case "schema_evolution_mode":
 			fe := st.Push(e, "schema_evolution_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaEvolutionMode = pipelines.FileIngestionOptionsSchemaEvolutionMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaEvolutionMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaEvolutionMode")
 			}
 		case "schema_file_path":
 			fe := st.Push(e, "schema_file_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaFilePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaFilePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaFilePath")
 			}
 		case "schema_hints":
 			fe := st.Push(e, "schema_hints", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaHints = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaHints")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaHints")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11199,37 +11796,40 @@ func fields408(st *core.State, p *pipelines.ProtobufTransformerOptions, m *yaml.
 			fe := st.Push(e, "desc_file_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DescFilePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DescFilePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DescFilePath")
 			}
 		case "message_name":
 			fe := st.Push(e, "message_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MessageName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MessageName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MessageName")
 			}
 		case "parse_mode":
 			fe := st.Push(e, "parse_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ParseMode = pipelines.ParseMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ParseMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ParseMode")
 			}
 		case "recursive_fields_max_depth":
 			fe := st.Push(e, "recursive_fields_max_depth", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.RecursiveFieldsMaxDepth = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RecursiveFieldsMaxDepth")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RecursiveFieldsMaxDepth")
 			}
 		case "schema_registry":
 			fe := st.Push(e, "schema_registry", -1, v)
 			dec400(st, &p.SchemaRegistry, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaRegistry")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -11269,21 +11869,24 @@ func fields410(st *core.State, p *pipelines.LinkedInAdsOptions, m *yaml.Node, e 
 		case "custom_report_options":
 			fe := st.Push(e, "custom_report_options", -1, v)
 			dec411(st, &p.CustomReportOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomReportOptions")
+			}
 		case "lookback_window_days":
 			fe := st.Push(e, "lookback_window_days", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.LookbackWindowDays = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LookbackWindowDays")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LookbackWindowDays")
 			}
 		case "sync_start_date":
 			fe := st.Push(e, "sync_start_date", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncStartDate = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SyncStartDate")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SyncStartDate")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11393,9 +11996,9 @@ func fields418(st *core.State, p *pipelines.MarketoOptions, m *yaml.Node, e int3
 			fe := st.Push(e, "sync_start_date", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncStartDate = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SyncStartDate")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SyncStartDate")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11436,54 +12039,66 @@ func fields420(st *core.State, p *pipelines.MetaMarketingOptions, m *yaml.Node, 
 		case "action_attribution_windows":
 			fe := st.Push(e, "action_attribution_windows", -1, v)
 			dec20(st, &p.ActionAttributionWindows, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ActionAttributionWindows")
+			}
 		case "action_breakdowns":
 			fe := st.Push(e, "action_breakdowns", -1, v)
 			dec20(st, &p.ActionBreakdowns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ActionBreakdowns")
+			}
 		case "action_report_time":
 			fe := st.Push(e, "action_report_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ActionReportTime = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ActionReportTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ActionReportTime")
 			}
 		case "breakdowns":
 			fe := st.Push(e, "breakdowns", -1, v)
 			dec20(st, &p.Breakdowns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Breakdowns")
+			}
 		case "custom_insights_lookback_window":
 			fe := st.Push(e, "custom_insights_lookback_window", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CustomInsightsLookbackWindow = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CustomInsightsLookbackWindow")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomInsightsLookbackWindow")
 			}
 		case "custom_report_options":
 			fe := st.Push(e, "custom_report_options", -1, v)
 			dec421(st, &p.CustomReportOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomReportOptions")
+			}
 		case "level":
 			fe := st.Push(e, "level", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Level = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Level")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Level")
 			}
 		case "start_date":
 			fe := st.Push(e, "start_date", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StartDate = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StartDate")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StartDate")
 			}
 		case "time_increment":
 			fe := st.Push(e, "time_increment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TimeIncrement = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimeIncrement")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimeIncrement")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11524,35 +12139,44 @@ func fields422(st *core.State, p *pipelines.MetaMarketingOptionsMetaMarketingCus
 		case "action_attribution_windows":
 			fe := st.Push(e, "action_attribution_windows", -1, v)
 			dec20(st, &p.ActionAttributionWindows, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ActionAttributionWindows")
+			}
 		case "action_breakdowns":
 			fe := st.Push(e, "action_breakdowns", -1, v)
 			dec20(st, &p.ActionBreakdowns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ActionBreakdowns")
+			}
 		case "action_report_time":
 			fe := st.Push(e, "action_report_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ActionReportTime = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ActionReportTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ActionReportTime")
 			}
 		case "breakdowns":
 			fe := st.Push(e, "breakdowns", -1, v)
 			dec20(st, &p.Breakdowns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Breakdowns")
+			}
 		case "level":
 			fe := st.Push(e, "level", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Level = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Level")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Level")
 			}
 		case "time_increment":
 			fe := st.Push(e, "time_increment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TimeIncrement = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimeIncrement")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimeIncrement")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11594,20 +12218,23 @@ func fields424(st *core.State, p *pipelines.OneDriveOptions, m *yaml.Node, e int
 			fe := st.Push(e, "entity_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EntityType = pipelines.OneDriveOptionsOneDriveEntityType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EntityType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EntityType")
 			}
 		case "file_ingestion_options":
 			fe := st.Push(e, "file_ingestion_options", -1, v)
 			dec381(st, &p.FileIngestionOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FileIngestionOptions")
+			}
 		case "url":
 			fe := st.Push(e, "url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Url = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Url")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Url")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11649,47 +12276,68 @@ func fields427(st *core.State, p *pipelines.OutlookOptions, m *yaml.Node, e int3
 			fe := st.Push(e, "attachment_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AttachmentMode = pipelines.OutlookAttachmentMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AttachmentMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AttachmentMode")
 			}
 		case "body_format":
 			fe := st.Push(e, "body_format", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BodyFormat = pipelines.OutlookBodyFormat(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BodyFormat")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BodyFormat")
 			}
 		case "folder_filter":
 			fe := st.Push(e, "folder_filter", -1, v)
 			dec20(st, &p.FolderFilter, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FolderFilter")
+			}
 		case "include_folders":
 			fe := st.Push(e, "include_folders", -1, v)
 			dec20(st, &p.IncludeFolders, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IncludeFolders")
+			}
 		case "include_mailboxes":
 			fe := st.Push(e, "include_mailboxes", -1, v)
 			dec20(st, &p.IncludeMailboxes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IncludeMailboxes")
+			}
 		case "include_senders":
 			fe := st.Push(e, "include_senders", -1, v)
 			dec20(st, &p.IncludeSenders, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IncludeSenders")
+			}
 		case "include_subjects":
 			fe := st.Push(e, "include_subjects", -1, v)
 			dec20(st, &p.IncludeSubjects, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IncludeSubjects")
+			}
 		case "sender_filter":
 			fe := st.Push(e, "sender_filter", -1, v)
 			dec20(st, &p.SenderFilter, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SenderFilter")
+			}
 		case "start_date":
 			fe := st.Push(e, "start_date", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StartDate = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StartDate")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StartDate")
 			}
 		case "subject_filter":
 			fe := st.Push(e, "subject_filter", -1, v)
 			dec20(st, &p.SubjectFilter, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SubjectFilter")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -11770,21 +12418,24 @@ func fields433(st *core.State, p *pipelines.RedditAdsOptions, m *yaml.Node, e in
 		case "custom_report_options":
 			fe := st.Push(e, "custom_report_options", -1, v)
 			dec434(st, &p.CustomReportOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomReportOptions")
+			}
 		case "lookback_window_days":
 			fe := st.Push(e, "lookback_window_days", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.LookbackWindowDays = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LookbackWindowDays")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LookbackWindowDays")
 			}
 		case "sync_start_date":
 			fe := st.Push(e, "sync_start_date", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncStartDate = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SyncStartDate")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SyncStartDate")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11868,20 +12519,23 @@ func fields437(st *core.State, p *pipelines.SharepointOptions, m *yaml.Node, e i
 			fe := st.Push(e, "entity_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EntityType = pipelines.SharepointOptionsSharepointEntityType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EntityType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EntityType")
 			}
 		case "file_ingestion_options":
 			fe := st.Push(e, "file_ingestion_options", -1, v)
 			dec381(st, &p.FileIngestionOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FileIngestionOptions")
+			}
 		case "url":
 			fe := st.Push(e, "url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Url = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Url")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Url")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11923,9 +12577,9 @@ func fields440(st *core.State, p *pipelines.SmartsheetOptions, m *yaml.Node, e i
 			fe := st.Push(e, "enforce_schema", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnforceSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnforceSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnforceSchema")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -11966,51 +12620,60 @@ func fields442(st *core.State, p *pipelines.TikTokAdsOptions, m *yaml.Node, e in
 		case "custom_report_options":
 			fe := st.Push(e, "custom_report_options", -1, v)
 			dec443(st, &p.CustomReportOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomReportOptions")
+			}
 		case "data_level":
 			fe := st.Push(e, "data_level", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DataLevel = pipelines.TikTokAdsOptionsTikTokDataLevel(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DataLevel")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DataLevel")
 			}
 		case "dimensions":
 			fe := st.Push(e, "dimensions", -1, v)
 			dec20(st, &p.Dimensions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Dimensions")
+			}
 		case "lookback_window_days":
 			fe := st.Push(e, "lookback_window_days", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.LookbackWindowDays = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LookbackWindowDays")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LookbackWindowDays")
 			}
 		case "metrics":
 			fe := st.Push(e, "metrics", -1, v)
 			dec20(st, &p.Metrics, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Metrics")
+			}
 		case "query_lifetime":
 			fe := st.Push(e, "query_lifetime", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.QueryLifetime = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "QueryLifetime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "QueryLifetime")
 			}
 		case "report_type":
 			fe := st.Push(e, "report_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ReportType = pipelines.TikTokAdsOptionsTikTokReportType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ReportType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ReportType")
 			}
 		case "sync_start_date":
 			fe := st.Push(e, "sync_start_date", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncStartDate = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SyncStartDate")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SyncStartDate")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12052,31 +12715,37 @@ func fields444(st *core.State, p *pipelines.TikTokAdsOptionsTikTokAdsCustomRepor
 			fe := st.Push(e, "data_level", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DataLevel = pipelines.TikTokAdsOptionsTikTokDataLevel(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DataLevel")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DataLevel")
 			}
 		case "dimensions":
 			fe := st.Push(e, "dimensions", -1, v)
 			dec20(st, &p.Dimensions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Dimensions")
+			}
 		case "metrics":
 			fe := st.Push(e, "metrics", -1, v)
 			dec20(st, &p.Metrics, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Metrics")
+			}
 		case "query_lifetime":
 			fe := st.Push(e, "query_lifetime", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.QueryLifetime = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "QueryLifetime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "QueryLifetime")
 			}
 		case "report_type":
 			fe := st.Push(e, "report_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ReportType = pipelines.TikTokAdsOptionsTikTokReportType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ReportType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ReportType")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12118,9 +12787,9 @@ func fields448(st *core.State, p *pipelines.ZendeskSupportOptions, m *yaml.Node,
 			fe := st.Push(e, "start_date", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StartDate = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StartDate")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StartDate")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12162,13 +12831,16 @@ func fields450(st *core.State, p *pipelines.IngestionPipelineDefinitionFanoutOpt
 			fe := st.Push(e, "fanout_by", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FanoutBy = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FanoutBy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FanoutBy")
 			}
 		case "transforms":
 			fe := st.Push(e, "transforms", -1, v)
 			dec451(st, &p.Transforms, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Transforms")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -12222,57 +12894,63 @@ func fields453(st *core.State, p *pipelines.TableSpec, m *yaml.Node, e int32) {
 		case "connector_options":
 			fe := st.Push(e, "connector_options", -1, v)
 			dec368(st, &p.ConnectorOptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectorOptions")
+			}
 		case "destination_catalog":
 			fe := st.Push(e, "destination_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationCatalog")
 			}
 		case "destination_schema":
 			fe := st.Push(e, "destination_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationSchema")
 			}
 		case "destination_table":
 			fe := st.Push(e, "destination_table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationTable = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationTable")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationTable")
 			}
 		case "source_catalog":
 			fe := st.Push(e, "source_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceCatalog")
 			}
 		case "source_schema":
 			fe := st.Push(e, "source_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceSchema")
 			}
 		case "source_table":
 			fe := st.Push(e, "source_table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceTable = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceTable")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceTable")
 			}
 		case "table_configuration":
 			fe := st.Push(e, "table_configuration", -1, v)
 			dec355(st, &p.TableConfiguration, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableConfiguration")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -12398,13 +13076,16 @@ func fields459(st *core.State, p *pipelines.SourceCatalogConfig, m *yaml.Node, e
 		case "postgres":
 			fe := st.Push(e, "postgres", -1, v)
 			dec460(st, &p.Postgres, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Postgres")
+			}
 		case "source_catalog":
 			fe := st.Push(e, "source_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceCatalog")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12485,17 +13166,17 @@ func fields463(st *core.State, p *pipelines.PostgresSlotConfig, m *yaml.Node, e 
 			fe := st.Push(e, "publication_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PublicationName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PublicationName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PublicationName")
 			}
 		case "slot_name":
 			fe := st.Push(e, "slot_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SlotName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SlotName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SlotName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12537,9 +13218,9 @@ func fields465(st *core.State, p *pipelines.GoogleAdsConfig, m *yaml.Node, e int
 			fe := st.Push(e, "manager_account_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ManagerAccountId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ManagerAccountId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ManagerAccountId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12582,30 +13263,42 @@ func fields468(st *core.State, p *pipelines.PipelineLibrary, m *yaml.Node, e int
 		case "file":
 			fe := st.Push(e, "file", -1, v)
 			dec469(st, &p.File, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "File")
+			}
 		case "glob":
 			fe := st.Push(e, "glob", -1, v)
 			dec471(st, &p.Glob, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Glob")
+			}
 		case "jar":
 			fe := st.Push(e, "jar", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Jar = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Jar")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Jar")
 			}
 		case "maven":
 			fe := st.Push(e, "maven", -1, v)
 			dec231(st, &p.Maven, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Maven")
+			}
 		case "notebook":
 			fe := st.Push(e, "notebook", -1, v)
 			dec473(st, &p.Notebook, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Notebook")
+			}
 		case "whl":
 			fe := st.Push(e, "whl", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Whl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Whl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Whl")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12647,9 +13340,9 @@ func fields470(st *core.State, p *pipelines.FileLibrary, m *yaml.Node, e int32) 
 			fe := st.Push(e, "path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Path = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Path")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Path")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12691,9 +13384,9 @@ func fields472(st *core.State, p *pipelines.PathPattern, m *yaml.Node, e int32) 
 			fe := st.Push(e, "include", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Include = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Include")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Include")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12735,9 +13428,9 @@ func fields474(st *core.State, p *pipelines.NotebookLibrary, m *yaml.Node, e int
 			fe := st.Push(e, "path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Path = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Path")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Path")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12822,21 +13515,24 @@ func fields478(st *core.State, p *pipelines.RestartWindow, m *yaml.Node, e int32
 		case "days_of_week":
 			fe := st.Push(e, "days_of_week", -1, v)
 			dec349(st, &p.DaysOfWeek, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DaysOfWeek")
+			}
 		case "start_hour":
 			fe := st.Push(e, "start_hour", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.StartHour = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StartHour")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StartHour")
 			}
 		case "time_zone_id":
 			fe := st.Push(e, "time_zone_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TimeZoneId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimeZoneId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimeZoneId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -12878,25 +13574,25 @@ func fields480(st *core.State, p *pipelines.RunAs, m *yaml.Node, e int32) {
 			fe := st.Push(e, "group_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GroupName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GroupName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GroupName")
 			}
 		case "service_principal_name":
 			fe := st.Push(e, "service_principal_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ServicePrincipalName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ServicePrincipalName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServicePrincipalName")
 			}
 		case "user_name":
 			fe := st.Push(e, "user_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UserName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UserName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UserName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -13102,17 +13798,17 @@ func fields490(st *core.State, p *pipelines.CronTrigger, m *yaml.Node, e int32) 
 			fe := st.Push(e, "quartz_cron_schedule", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.QuartzCronSchedule = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "QuartzCronSchedule")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "QuartzCronSchedule")
 			}
 		case "timezone_id":
 			fe := st.Push(e, "timezone_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TimezoneId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimezoneId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimezoneId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -13230,90 +13926,114 @@ func fields495(st *core.State, p *resources.Feature, m *yaml.Node, e int32) {
 			fe := st.Push(e, "catalog_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Feature.CatalogName = x
-				if r == core.SetZero {
-					p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "CatalogName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "CatalogName")
 			}
 		case "created_at":
 			fe := st.Push(e, "created_at", -1, v)
 			dec496(st, &p.Feature.CreatedAt, v, fe)
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "CreatedAt")
+			}
 		case "created_by":
 			fe := st.Push(e, "created_by", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Feature.CreatedBy = x
-				if r == core.SetZero {
-					p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "CreatedBy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "CreatedBy")
 			}
 		case "description":
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Feature.Description = x
-				if r == core.SetZero {
-					p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "Description")
 			}
 		case "entities":
 			fe := st.Push(e, "entities", -1, v)
 			dec498(st, &p.Feature.Entities, v, fe)
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "Entities")
+			}
 		case "filter_condition":
 			fe := st.Push(e, "filter_condition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Feature.FilterCondition = x
-				if r == core.SetZero {
-					p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "FilterCondition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "FilterCondition")
 			}
 		case "full_name":
 			fe := st.Push(e, "full_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Feature.FullName = x
-				if r == core.SetZero {
-					p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "FullName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "FullName")
 			}
 		case "function":
 			fe := st.Push(e, "function", -1, v)
 			dec500(st, &p.Feature.Function, v, fe)
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "Function")
+			}
 		case "inputs":
 			fe := st.Push(e, "inputs", -1, v)
 			dec20(st, &p.Feature.Inputs, v, fe)
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "Inputs")
+			}
 		case "lineage_context":
 			fe := st.Push(e, "lineage_context", -1, v)
 			dec570(st, &p.Feature.LineageContext, v, fe)
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "LineageContext")
+			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Feature.Name = x
-				if r == core.SetZero {
-					p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "Name")
 			}
 		case "output_type_text":
 			fe := st.Push(e, "output_type_text", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Feature.OutputTypeText = x
-				if r == core.SetZero {
-					p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "OutputTypeText")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "OutputTypeText")
 			}
 		case "schema_name":
 			fe := st.Push(e, "schema_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Feature.SchemaName = x
-				if r == core.SetZero {
-					p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "SchemaName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "SchemaName")
 			}
 		case "source":
 			fe := st.Push(e, "source", -1, v)
 			dec574(st, &p.Feature.Source, v, fe)
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "Source")
+			}
 		case "time_window":
 			fe := st.Push(e, "time_window", -1, v)
 			dec533(st, &p.Feature.TimeWindow, v, fe)
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "TimeWindow")
+			}
 		case "timeseries_column":
 			fe := st.Push(e, "timeseries_column", -1, v)
 			dec603(st, &p.Feature.TimeseriesColumn, v, fe)
+			if st.WrittenZero(fe) {
+				p.Feature.ForceSendFields = append(p.Feature.ForceSendFields, "TimeseriesColumn")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -13321,38 +14041,13 @@ func fields495(st *core.State, p *resources.Feature, m *yaml.Node, e int32) {
 }
 
 func dec496(st *core.State, p **time.Time, n *yaml.Node, e int32) core.Res {
-	m, ok := st.Struct(n, e)
-	if !ok {
-		return core.Skip
+	var tmp time.Time
+	var res core.Res
+	res = st.Native(n, e, &tmp)
+	if res != core.Skip {
+		*p = &tmp
 	}
-	if *p == nil {
-		*p = new(time.Time)
-	}
-	fields497(st, *p, m, e)
-	return core.Set
-}
-
-func dec497(st *core.State, p *time.Time, n *yaml.Node, e int32) core.Res {
-	m, ok := st.Struct(n, e)
-	if !ok {
-		return core.Skip
-	}
-	fields497(st, p, m, e)
-	return core.Set
-}
-
-func fields497(st *core.State, p *time.Time, m *yaml.Node, e int32) {
-	var dups map[string]struct{}
-	for i := 0; i < len(m.Content); i += 2 {
-		k, ok := st.Key(m, i, e, &dups)
-		if !ok {
-			continue
-		}
-		switch k {
-		default:
-			st.UnknownField(m, i, e, k)
-		}
-	}
+	return res
 }
 
 func dec498(st *core.State, p *[]ml.EntityColumn, n *yaml.Node, e int32) core.Res {
@@ -13569,25 +14264,25 @@ func fields504(st *core.State, p *ml.ApproxCountDistinctFunction, m *yaml.Node, 
 			fe := st.Push(e, "input", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Input = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Input")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Input")
 			}
 		case "relative_error":
 			fe := st.Push(e, "relative_error", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.RelativeError = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RelativeError")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RelativeError")
 			}
 		case "relative_sd":
 			fe := st.Push(e, "relative_sd", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.RelativeSd = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RelativeSd")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RelativeSd")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -13629,33 +14324,33 @@ func fields506(st *core.State, p *ml.ApproxPercentileFunction, m *yaml.Node, e i
 			fe := st.Push(e, "accuracy", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Accuracy = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Accuracy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Accuracy")
 			}
 		case "input":
 			fe := st.Push(e, "input", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Input = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Input")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Input")
 			}
 		case "percentile":
 			fe := st.Push(e, "percentile", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.Percentile = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Percentile")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Percentile")
 			}
 		case "relative_error":
 			fe := st.Push(e, "relative_error", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.RelativeError = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RelativeError")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RelativeError")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -13779,17 +14474,17 @@ func fields512(st *core.State, p *ml.FirstFunction, m *yaml.Node, e int32) {
 			fe := st.Push(e, "ignore_nulls", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IgnoreNulls = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
 			}
 		case "input":
 			fe := st.Push(e, "input", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Input = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Input")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Input")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -13831,25 +14526,25 @@ func fields514(st *core.State, p *ml.FirstDistinctFunction, m *yaml.Node, e int3
 			fe := st.Push(e, "ignore_nulls", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IgnoreNulls = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
 			}
 		case "input":
 			fe := st.Push(e, "input", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Input = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Input")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Input")
 			}
 		case "n":
 			fe := st.Push(e, "n", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.N = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "N")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "N")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -13891,25 +14586,25 @@ func fields516(st *core.State, p *ml.FirstNFunction, m *yaml.Node, e int32) {
 			fe := st.Push(e, "ignore_nulls", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IgnoreNulls = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
 			}
 		case "input":
 			fe := st.Push(e, "input", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Input = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Input")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Input")
 			}
 		case "n":
 			fe := st.Push(e, "n", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.N = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "N")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "N")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -13951,17 +14646,17 @@ func fields518(st *core.State, p *ml.LastFunction, m *yaml.Node, e int32) {
 			fe := st.Push(e, "ignore_nulls", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IgnoreNulls = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
 			}
 		case "input":
 			fe := st.Push(e, "input", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Input = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Input")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Input")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -14003,25 +14698,25 @@ func fields520(st *core.State, p *ml.LastDistinctFunction, m *yaml.Node, e int32
 			fe := st.Push(e, "ignore_nulls", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IgnoreNulls = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
 			}
 		case "input":
 			fe := st.Push(e, "input", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Input = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Input")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Input")
 			}
 		case "n":
 			fe := st.Push(e, "n", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.N = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "N")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "N")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -14063,25 +14758,25 @@ func fields522(st *core.State, p *ml.LastNFunction, m *yaml.Node, e int32) {
 			fe := st.Push(e, "ignore_nulls", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IgnoreNulls = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IgnoreNulls")
 			}
 		case "input":
 			fe := st.Push(e, "input", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Input = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Input")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Input")
 			}
 		case "n":
 			fe := st.Push(e, "n", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.N = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "N")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "N")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -14327,21 +15022,39 @@ func fields534(st *core.State, p *ml.TimeWindow, m *yaml.Node, e int32) {
 		case "continuous":
 			fe := st.Push(e, "continuous", -1, v)
 			dec535(st, &p.Continuous, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Continuous")
+			}
 		case "rolling":
 			fe := st.Push(e, "rolling", -1, v)
 			dec537(st, &p.Rolling, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Rolling")
+			}
 		case "sawtooth":
 			fe := st.Push(e, "sawtooth", -1, v)
 			dec541(st, &p.Sawtooth, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Sawtooth")
+			}
 		case "sliding":
 			fe := st.Push(e, "sliding", -1, v)
 			dec544(st, &p.Sliding, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Sliding")
+			}
 		case "start_time":
 			fe := st.Push(e, "start_time", -1, v)
 			dec496(st, &p.StartTime, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StartTime")
+			}
 		case "tumbling":
 			fe := st.Push(e, "tumbling", -1, v)
 			dec546(st, &p.Tumbling, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Tumbling")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -14382,17 +15095,17 @@ func fields536(st *core.State, p *ml.ContinuousWindow, m *yaml.Node, e int32) {
 			fe := st.Push(e, "offset", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Offset = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Offset")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Offset")
 			}
 		case "window_duration":
 			fe := st.Push(e, "window_duration", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WindowDuration = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WindowDuration")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WindowDuration")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -14433,9 +15146,15 @@ func fields538(st *core.State, p *ml.RollingWindow, m *yaml.Node, e int32) {
 		case "delay":
 			fe := st.Push(e, "delay", -1, v)
 			dec539(st, &p.Delay, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Delay")
+			}
 		case "window_duration":
 			fe := st.Push(e, "window_duration", -1, v)
 			dec539(st, &p.WindowDuration, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WindowDuration")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -14443,38 +15162,13 @@ func fields538(st *core.State, p *ml.RollingWindow, m *yaml.Node, e int32) {
 }
 
 func dec539(st *core.State, p **duration.Duration, n *yaml.Node, e int32) core.Res {
-	m, ok := st.Struct(n, e)
-	if !ok {
-		return core.Skip
+	var tmp duration.Duration
+	var res core.Res
+	res = st.Native(n, e, &tmp)
+	if res != core.Skip {
+		*p = &tmp
 	}
-	if *p == nil {
-		*p = new(duration.Duration)
-	}
-	fields540(st, *p, m, e)
-	return core.Set
-}
-
-func dec540(st *core.State, p *duration.Duration, n *yaml.Node, e int32) core.Res {
-	m, ok := st.Struct(n, e)
-	if !ok {
-		return core.Skip
-	}
-	fields540(st, p, m, e)
-	return core.Set
-}
-
-func fields540(st *core.State, p *duration.Duration, m *yaml.Node, e int32) {
-	var dups map[string]struct{}
-	for i := 0; i < len(m.Content); i += 2 {
-		k, ok := st.Key(m, i, e, &dups)
-		if !ok {
-			continue
-		}
-		switch k {
-		default:
-			st.UnknownField(m, i, e, k)
-		}
-	}
+	return res
 }
 
 func dec541(st *core.State, p **ml.SawtoothWindow, n *yaml.Node, e int32) core.Res {
@@ -14510,26 +15204,41 @@ func fields542(st *core.State, p *ml.SawtoothWindow, m *yaml.Node, e int32) {
 		case "delay":
 			fe := st.Push(e, "delay", -1, v)
 			dec539(st, &p.Delay, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Delay")
+			}
 		case "effective_step_duration":
 			fe := st.Push(e, "effective_step_duration", -1, v)
 			dec539(st, &p.EffectiveStepDuration, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EffectiveStepDuration")
+			}
 		case "refresh_cutoff_offset":
 			fe := st.Push(e, "refresh_cutoff_offset", -1, v)
 			dec539(st, &p.RefreshCutoffOffset, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RefreshCutoffOffset")
+			}
 		case "step_duration":
 			fe := st.Push(e, "step_duration", -1, v)
 			dec539(st, &p.StepDuration, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StepDuration")
+			}
 		case "step_policy":
 			fe := st.Push(e, "step_policy", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StepPolicy = ml.SawtoothWindowStepPolicy(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StepPolicy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StepPolicy")
 			}
 		case "window_duration":
 			fe := st.Push(e, "window_duration", -1, v)
 			dec539(st, &p.WindowDuration, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WindowDuration")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -14569,24 +15278,30 @@ func fields545(st *core.State, p *ml.SlidingWindow, m *yaml.Node, e int32) {
 		case "delay":
 			fe := st.Push(e, "delay", -1, v)
 			dec539(st, &p.Delay, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Delay")
+			}
 		case "offset":
 			fe := st.Push(e, "offset", -1, v)
 			dec539(st, &p.Offset, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Offset")
+			}
 		case "slide_duration":
 			fe := st.Push(e, "slide_duration", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SlideDuration = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SlideDuration")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SlideDuration")
 			}
 		case "window_duration":
 			fe := st.Push(e, "window_duration", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WindowDuration = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WindowDuration")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WindowDuration")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -14627,16 +15342,22 @@ func fields547(st *core.State, p *ml.TumblingWindow, m *yaml.Node, e int32) {
 		case "delay":
 			fe := st.Push(e, "delay", -1, v)
 			dec539(st, &p.Delay, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Delay")
+			}
 		case "offset":
 			fe := st.Push(e, "offset", -1, v)
 			dec539(st, &p.Offset, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Offset")
+			}
 		case "window_duration":
 			fe := st.Push(e, "window_duration", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WindowDuration = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WindowDuration")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WindowDuration")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -15145,13 +15866,16 @@ func fields571(st *core.State, p *ml.LineageContext, m *yaml.Node, e int32) {
 		case "job_context":
 			fe := st.Push(e, "job_context", -1, v)
 			dec572(st, &p.JobContext, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JobContext")
+			}
 		case "notebook_id":
 			fe := st.Push(e, "notebook_id", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.NotebookId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NotebookId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NotebookId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -15193,17 +15917,17 @@ func fields573(st *core.State, p *ml.JobContext, m *yaml.Node, e int32) {
 			fe := st.Push(e, "job_id", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.JobId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "JobId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JobId")
 			}
 		case "job_run_id":
 			fe := st.Push(e, "job_run_id", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.JobRunId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "JobRunId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JobRunId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -15293,47 +16017,53 @@ func fields576(st *core.State, p *ml.DeltaTableSource, m *yaml.Node, e int32) {
 			fe := st.Push(e, "dataframe_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DataframeSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DataframeSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DataframeSchema")
 			}
 		case "date_partition":
 			fe := st.Push(e, "date_partition", -1, v)
 			dec577(st, &p.DatePartition, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DatePartition")
+			}
 		case "entity_columns":
 			fe := st.Push(e, "entity_columns", -1, v)
 			dec20(st, &p.EntityColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EntityColumns")
+			}
 		case "filter_condition":
 			fe := st.Push(e, "filter_condition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FilterCondition = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FilterCondition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FilterCondition")
 			}
 		case "full_name":
 			fe := st.Push(e, "full_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FullName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FullName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FullName")
 			}
 		case "timeseries_column":
 			fe := st.Push(e, "timeseries_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TimeseriesColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimeseriesColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimeseriesColumn")
 			}
 		case "transformation_sql":
 			fe := st.Push(e, "transformation_sql", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TransformationSql = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TransformationSql")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TransformationSql")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -15375,17 +16105,17 @@ func fields578(st *core.State, p *ml.DatePartition, m *yaml.Node, e int32) {
 			fe := st.Push(e, "column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Column = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Column")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Column")
 			}
 		case "spark_datetime_format":
 			fe := st.Push(e, "spark_datetime_format", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SparkDatetimeFormat = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SparkDatetimeFormat")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SparkDatetimeFormat")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -15480,36 +16210,39 @@ func fields583(st *core.State, p *ml.IcebergTableSource, m *yaml.Node, e int32) 
 			fe := st.Push(e, "dataframe_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DataframeSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DataframeSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DataframeSchema")
 			}
 		case "date_partition":
 			fe := st.Push(e, "date_partition", -1, v)
 			dec577(st, &p.DatePartition, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DatePartition")
+			}
 		case "filter_condition":
 			fe := st.Push(e, "filter_condition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FilterCondition = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FilterCondition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FilterCondition")
 			}
 		case "full_name":
 			fe := st.Push(e, "full_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FullName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FullName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FullName")
 			}
 		case "transformation_sql":
 			fe := st.Push(e, "transformation_sql", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TransformationSql = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TransformationSql")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TransformationSql")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -15550,25 +16283,31 @@ func fields585(st *core.State, p *ml.KafkaSource, m *yaml.Node, e int32) {
 		case "entity_column_identifiers":
 			fe := st.Push(e, "entity_column_identifiers", -1, v)
 			dec586(st, &p.EntityColumnIdentifiers, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EntityColumnIdentifiers")
+			}
 		case "filter_condition":
 			fe := st.Push(e, "filter_condition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FilterCondition = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FilterCondition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FilterCondition")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "timeseries_column_identifier":
 			fe := st.Push(e, "timeseries_column_identifier", -1, v)
 			dec588(st, &p.TimeseriesColumnIdentifier, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimeseriesColumnIdentifier")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -15663,6 +16402,9 @@ func fields590(st *core.State, p *ml.SourceLateness, m *yaml.Node, e int32) {
 		case "settling_delay":
 			fe := st.Push(e, "settling_delay", -1, v)
 			dec539(st, &p.SettlingDelay, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SettlingDelay")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -15703,13 +16445,16 @@ func fields592(st *core.State, p *ml.RequestSource, m *yaml.Node, e int32) {
 			fe := st.Push(e, "dataframe_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DataframeSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DataframeSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DataframeSchema")
 			}
 		case "flat_schema":
 			fe := st.Push(e, "flat_schema", -1, v)
 			dec593(st, &p.FlatSchema, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FlatSchema")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -15837,55 +16582,61 @@ func fields599(st *core.State, p *ml.SdpSource, m *yaml.Node, e int32) {
 			fe := st.Push(e, "dataframe_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DataframeSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DataframeSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DataframeSchema")
 			}
 		case "date_partition":
 			fe := st.Push(e, "date_partition", -1, v)
 			dec577(st, &p.DatePartition, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DatePartition")
+			}
 		case "filter_condition":
 			fe := st.Push(e, "filter_condition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FilterCondition = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FilterCondition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FilterCondition")
 			}
 		case "input_tables":
 			fe := st.Push(e, "input_tables", -1, v)
 			dec20(st, &p.InputTables, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InputTables")
+			}
 		case "output_table":
 			fe := st.Push(e, "output_table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.OutputTable = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OutputTable")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OutputTable")
 			}
 		case "pipeline_id":
 			fe := st.Push(e, "pipeline_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PipelineId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PipelineId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PipelineId")
 			}
 		case "pipeline_state":
 			fe := st.Push(e, "pipeline_state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PipelineState = ml.SdpSourceState(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PipelineState")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PipelineState")
 			}
 		case "transformation_sql":
 			fe := st.Push(e, "transformation_sql", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TransformationSql = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TransformationSql")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TransformationSql")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -15927,36 +16678,39 @@ func fields602(st *core.State, p *ml.StreamSource, m *yaml.Node, e int32) {
 			fe := st.Push(e, "dataframe_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DataframeSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DataframeSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DataframeSchema")
 			}
 		case "date_partition":
 			fe := st.Push(e, "date_partition", -1, v)
 			dec577(st, &p.DatePartition, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DatePartition")
+			}
 		case "filter_condition":
 			fe := st.Push(e, "filter_condition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FilterCondition = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FilterCondition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FilterCondition")
 			}
 		case "full_name":
 			fe := st.Push(e, "full_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FullName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FullName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FullName")
 			}
 		case "transformation_sql":
 			fe := st.Push(e, "transformation_sql", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TransformationSql = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TransformationSql")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TransformationSql")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -16080,13 +16834,16 @@ func fields607(st *core.State, p *resources.MaterializationSet, m *yaml.Node, e 
 			fe := st.Push(e, "materialization_set_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MaterializationSet.MaterializationSetId = x
-				if r == core.SetZero {
-					p.MaterializationSet.ForceSendFields = append(p.MaterializationSet.ForceSendFields, "MaterializationSetId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.MaterializationSet.ForceSendFields = append(p.MaterializationSet.ForceSendFields, "MaterializationSetId")
 			}
 		case "materialized_features":
 			fe := st.Push(e, "materialized_features", -1, v)
 			dec608(st, &p.MaterializationSet.MaterializedFeatures, v, fe)
+			if st.WrittenZero(fe) {
+				p.MaterializationSet.ForceSendFields = append(p.MaterializationSet.ForceSendFields, "MaterializedFeatures")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -16129,125 +16886,152 @@ func fields609(st *core.State, p *ml.MaterializedFeature, m *yaml.Node, e int32)
 			fe := st.Push(e, "budget_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BudgetPolicyId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BudgetPolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BudgetPolicyId")
 			}
 		case "cron_schedule":
 			fe := st.Push(e, "cron_schedule", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CronSchedule = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CronSchedule")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CronSchedule")
 			}
 		case "cron_schedule_trigger":
 			fe := st.Push(e, "cron_schedule_trigger", -1, v)
 			dec610(st, &p.CronScheduleTrigger, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CronScheduleTrigger")
+			}
 		case "external_trigger":
 			fe := st.Push(e, "external_trigger", -1, v)
 			dec613(st, &p.ExternalTrigger, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ExternalTrigger")
+			}
 		case "feature_name":
 			fe := st.Push(e, "feature_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FeatureName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FeatureName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FeatureName")
 			}
 		case "is_online":
 			fe := st.Push(e, "is_online", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IsOnline = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IsOnline")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IsOnline")
 			}
 		case "job_id":
 			fe := st.Push(e, "job_id", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.JobId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "JobId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JobId")
 			}
 		case "last_materialization_time":
 			fe := st.Push(e, "last_materialization_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.LastMaterializationTime = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LastMaterializationTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LastMaterializationTime")
 			}
 		case "latest_backfill_operation":
 			fe := st.Push(e, "latest_backfill_operation", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.LatestBackfillOperation = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LatestBackfillOperation")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LatestBackfillOperation")
 			}
 		case "materialization_set_id":
 			fe := st.Push(e, "materialization_set_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MaterializationSetId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaterializationSetId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaterializationSetId")
 			}
 		case "materialized_feature_id":
 			fe := st.Push(e, "materialized_feature_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MaterializedFeatureId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaterializedFeatureId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaterializedFeatureId")
 			}
 		case "notifications":
 			fe := st.Push(e, "notifications", -1, v)
 			dec615(st, &p.Notifications, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Notifications")
+			}
 		case "offline_store_config":
 			fe := st.Push(e, "offline_store_config", -1, v)
 			dec623(st, &p.OfflineStoreConfig, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OfflineStoreConfig")
+			}
 		case "online_store_config":
 			fe := st.Push(e, "online_store_config", -1, v)
 			dec625(st, &p.OnlineStoreConfig, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OnlineStoreConfig")
+			}
 		case "operations":
 			fe := st.Push(e, "operations", -1, v)
 			dec629(st, &p.Operations, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Operations")
+			}
 		case "pipeline_id":
 			fe := st.Push(e, "pipeline_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PipelineId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PipelineId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PipelineId")
 			}
 		case "pipeline_schedule_state":
 			fe := st.Push(e, "pipeline_schedule_state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PipelineScheduleState = ml.MaterializedFeaturePipelineScheduleState(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PipelineScheduleState")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PipelineScheduleState")
 			}
 		case "streaming_mode":
 			fe := st.Push(e, "streaming_mode", -1, v)
 			dec632(st, &p.StreamingMode, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StreamingMode")
+			}
 		case "table_name":
 			fe := st.Push(e, "table_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TableName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TableName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableName")
 			}
 		case "table_trigger":
 			fe := st.Push(e, "table_trigger", -1, v)
 			dec635(st, &p.TableTrigger, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableTrigger")
+			}
 		case "tags":
 			fe := st.Push(e, "tags", -1, v)
 			dec61(st, &p.Tags, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Tags")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -16288,33 +17072,33 @@ func fields611(st *core.State, p *ml.CronSchedule, m *yaml.Node, e int32) {
 			fe := st.Push(e, "cron_expression", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CronExpression = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CronExpression")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CronExpression")
 			}
 		case "mode":
 			fe := st.Push(e, "mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Mode = ml.CronScheduleMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Mode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Mode")
 			}
 		case "paused":
 			fe := st.Push(e, "paused", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Paused = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Paused")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Paused")
 			}
 		case "timezone_id":
 			fe := st.Push(e, "timezone_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TimezoneId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimezoneId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimezoneId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -16440,7 +17224,7 @@ func fields618(st *core.State, p *ml.MaterializationDurationWarningNotification,
 			dec20(st, &p.EmailAddresses, v, fe)
 		case "threshold":
 			fe := st.Push(e, "threshold", -1, v)
-			dec540(st, &p.Threshold, v, fe)
+			st.Native(v, fe, &p.Threshold)
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -16675,9 +17459,9 @@ func fields628(st *core.State, p *ml.OnlineStoreConfigServingOptimizations, m *y
 			fe := st.Push(e, "secondary_key_index", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.SecondaryKeyIndex = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SecondaryKeyIndex")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SecondaryKeyIndex")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -16719,9 +17503,9 @@ func fields630(st *core.State, p *ml.MaterializedFeatureOperations, m *yaml.Node
 			fe := st.Push(e, "latest_entity_purge_operation", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.LatestEntityPurgeOperation = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LatestEntityPurgeOperation")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LatestEntityPurgeOperation")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -16763,33 +17547,33 @@ func fields633(st *core.State, p *ml.StreamingMode, m *yaml.Node, e int32) {
 			fe := st.Push(e, "freshness_target", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.FreshnessTarget = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "FreshnessTarget")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FreshnessTarget")
 			}
 		case "max_rows_per_second":
 			fe := st.Push(e, "max_rows_per_second", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MaxRowsPerSecond = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaxRowsPerSecond")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaxRowsPerSecond")
 			}
 		case "mode":
 			fe := st.Push(e, "mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Mode = ml.StreamingModeStreamingModeType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Mode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Mode")
 			}
 		case "shuffle_partitions":
 			fe := st.Push(e, "shuffle_partitions", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.ShufflePartitions = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ShufflePartitions")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ShufflePartitions")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -16831,24 +17615,30 @@ func fields636(st *core.State, p *ml.TableTrigger, m *yaml.Node, e int32) {
 			fe := st.Push(e, "condition", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Condition = ml.TableTriggerTableTriggerCondition(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Condition")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Condition")
 			}
 		case "min_time_between_triggers":
 			fe := st.Push(e, "min_time_between_triggers", -1, v)
 			dec539(st, &p.MinTimeBetweenTriggers, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinTimeBetweenTriggers")
+			}
 		case "paused":
 			fe := st.Push(e, "paused", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Paused = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Paused")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Paused")
 			}
 		case "wait_after_last_change":
 			fe := st.Push(e, "wait_after_last_change", -1, v)
 			dec539(st, &p.WaitAfterLastChange, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WaitAfterLastChange")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -16985,13 +17775,16 @@ func fields642(st *core.State, p *catalog.PrivilegeAssignment, m *yaml.Node, e i
 			fe := st.Push(e, "principal", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Principal = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Principal")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Principal")
 			}
 		case "privileges":
 			fe := st.Push(e, "privileges", -1, v)
 			dec643(st, &p.Privileges, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Privileges")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -17174,21 +17967,24 @@ func fields652(st *core.State, p *ml.FeatureFunction, m *yaml.Node, e int32) {
 		case "input_bindings":
 			fe := st.Push(e, "input_bindings", -1, v)
 			dec653(st, &p.InputBindings, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InputBindings")
+			}
 		case "output":
 			fe := st.Push(e, "output", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Output = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Output")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Output")
 			}
 		case "udf":
 			fe := st.Push(e, "udf", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Udf = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Udf")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Udf")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -17277,29 +18073,47 @@ func fields656(st *core.State, p *ml.FeatureLookup, m *yaml.Node, e int32) {
 		case "default_values":
 			fe := st.Push(e, "default_values", -1, v)
 			dec657(st, &p.DefaultValues, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DefaultValues")
+			}
 		case "feature_names":
 			fe := st.Push(e, "feature_names", -1, v)
 			dec20(st, &p.FeatureNames, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FeatureNames")
+			}
 		case "lookback_window":
 			fe := st.Push(e, "lookback_window", -1, v)
 			dec539(st, &p.LookbackWindow, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LookbackWindow")
+			}
 		case "lookup_keys":
 			fe := st.Push(e, "lookup_keys", -1, v)
 			dec20(st, &p.LookupKeys, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LookupKeys")
+			}
 		case "rename_outputs":
 			fe := st.Push(e, "rename_outputs", -1, v)
 			dec659(st, &p.RenameOutputs, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RenameOutputs")
+			}
 		case "table":
 			fe := st.Push(e, "table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Table = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Table")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Table")
 			}
 		case "timestamp_lookup_keys":
 			fe := st.Push(e, "timestamp_lookup_keys", -1, v)
 			dec20(st, &p.TimestampLookupKeys, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimestampLookupKeys")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -17342,17 +18156,17 @@ func fields658(st *core.State, p *ml.DefaultValue, m *yaml.Node, e int32) {
 			fe := st.Push(e, "default_value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DefaultValue = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DefaultValue")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DefaultValue")
 			}
 		case "feature":
 			fe := st.Push(e, "feature", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Feature = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Feature")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Feature")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -17486,21 +18300,24 @@ func fields663(st *core.State, p *resources.MlflowModel, m *yaml.Node, e int32) 
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateModelRequest.Description = x
-				if r == core.SetZero {
-					p.CreateModelRequest.ForceSendFields = append(p.CreateModelRequest.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateModelRequest.ForceSendFields = append(p.CreateModelRequest.ForceSendFields, "Description")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateModelRequest.Name = x
-				if r == core.SetZero {
-					p.CreateModelRequest.ForceSendFields = append(p.CreateModelRequest.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateModelRequest.ForceSendFields = append(p.CreateModelRequest.ForceSendFields, "Name")
 			}
 		case "tags":
 			fe := st.Push(e, "tags", -1, v)
 			dec667(st, &p.CreateModelRequest.Tags, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateModelRequest.ForceSendFields = append(p.CreateModelRequest.ForceSendFields, "Tags")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -17601,17 +18418,17 @@ func fields668(st *core.State, p *ml.ModelTag, m *yaml.Node, e int32) {
 			fe := st.Push(e, "key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Key = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Key")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Key")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -17697,24 +18514,30 @@ func fields671(st *core.State, p *resources.MlflowExperiment, m *yaml.Node, e in
 			fe := st.Push(e, "artifact_location", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateExperiment.ArtifactLocation = x
-				if r == core.SetZero {
-					p.CreateExperiment.ForceSendFields = append(p.CreateExperiment.ForceSendFields, "ArtifactLocation")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExperiment.ForceSendFields = append(p.CreateExperiment.ForceSendFields, "ArtifactLocation")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateExperiment.Name = x
-				if r == core.SetZero {
-					p.CreateExperiment.ForceSendFields = append(p.CreateExperiment.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExperiment.ForceSendFields = append(p.CreateExperiment.ForceSendFields, "Name")
 			}
 		case "tags":
 			fe := st.Push(e, "tags", -1, v)
 			dec675(st, &p.CreateExperiment.Tags, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateExperiment.ForceSendFields = append(p.CreateExperiment.ForceSendFields, "Tags")
+			}
 		case "trace_location":
 			fe := st.Push(e, "trace_location", -1, v)
 			dec677(st, &p.CreateExperiment.TraceLocation, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateExperiment.ForceSendFields = append(p.CreateExperiment.ForceSendFields, "TraceLocation")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -17815,17 +18638,17 @@ func fields676(st *core.State, p *ml.ExperimentTag, m *yaml.Node, e int32) {
 			fe := st.Push(e, "key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Key = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Key")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Key")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -17906,33 +18729,33 @@ func fields680(st *core.State, p *ml.UcTraceLocation, m *yaml.Node, e int32) {
 			fe := st.Push(e, "catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Catalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Catalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Catalog")
 			}
 		case "effective_table_prefix":
 			fe := st.Push(e, "effective_table_prefix", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EffectiveTablePrefix = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EffectiveTablePrefix")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EffectiveTablePrefix")
 			}
 		case "schema":
 			fe := st.Push(e, "schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Schema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Schema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Schema")
 			}
 		case "table_prefix":
 			fe := st.Push(e, "table_prefix", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TablePrefix = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TablePrefix")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TablePrefix")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -18017,53 +18840,71 @@ func fields683(st *core.State, p *resources.ModelServingEndpoint, m *yaml.Node, 
 		case "ai_gateway":
 			fe := st.Push(e, "ai_gateway", -1, v)
 			dec687(st, &p.CreateServingEndpoint.AiGateway, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "AiGateway")
+			}
 		case "budget_policy_id":
 			fe := st.Push(e, "budget_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateServingEndpoint.BudgetPolicyId = x
-				if r == core.SetZero {
-					p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "BudgetPolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "BudgetPolicyId")
 			}
 		case "config":
 			fe := st.Push(e, "config", -1, v)
 			dec706(st, &p.CreateServingEndpoint.Config, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "Config")
+			}
 		case "description":
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateServingEndpoint.Description = x
-				if r == core.SetZero {
-					p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "Description")
 			}
 		case "email_notifications":
 			fe := st.Push(e, "email_notifications", -1, v)
 			dec746(st, &p.CreateServingEndpoint.EmailNotifications, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "EmailNotifications")
+			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateServingEndpoint.Name = x
-				if r == core.SetZero {
-					p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "Name")
 			}
 		case "rate_limits":
 			fe := st.Push(e, "rate_limits", -1, v)
 			dec748(st, &p.CreateServingEndpoint.RateLimits, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "RateLimits")
+			}
 		case "route_optimized":
 			fe := st.Push(e, "route_optimized", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateServingEndpoint.RouteOptimized = x
-				if r == core.SetZero {
-					p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "RouteOptimized")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "RouteOptimized")
 			}
 		case "tags":
 			fe := st.Push(e, "tags", -1, v)
 			dec752(st, &p.CreateServingEndpoint.Tags, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "Tags")
+			}
 		case "telemetry_config":
 			fe := st.Push(e, "telemetry_config", -1, v)
 			dec754(st, &p.CreateServingEndpoint.TelemetryConfig, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateServingEndpoint.ForceSendFields = append(p.CreateServingEndpoint.ForceSendFields, "TelemetryConfig")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -18295,20 +19136,29 @@ func fields694(st *core.State, p *serving.AiGatewayGuardrailParameters, m *yaml.
 		case "invalid_keywords":
 			fe := st.Push(e, "invalid_keywords", -1, v)
 			dec20(st, &p.InvalidKeywords, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InvalidKeywords")
+			}
 		case "pii":
 			fe := st.Push(e, "pii", -1, v)
 			dec695(st, &p.Pii, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Pii")
+			}
 		case "safety":
 			fe := st.Push(e, "safety", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Safety = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Safety")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Safety")
 			}
 		case "valid_topics":
 			fe := st.Push(e, "valid_topics", -1, v)
 			dec20(st, &p.ValidTopics, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ValidTopics")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -18390,33 +19240,33 @@ func fields699(st *core.State, p *serving.AiGatewayInferenceTableConfig, m *yaml
 			fe := st.Push(e, "catalog_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CatalogName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CatalogName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CatalogName")
 			}
 		case "enabled":
 			fe := st.Push(e, "enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Enabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Enabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Enabled")
 			}
 		case "schema_name":
 			fe := st.Push(e, "schema_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaName")
 			}
 		case "table_name_prefix":
 			fe := st.Push(e, "table_name_prefix", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TableNamePrefix = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TableNamePrefix")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableNamePrefix")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -18460,41 +19310,41 @@ func fields701(st *core.State, p *serving.AiGatewayRateLimit, m *yaml.Node, e in
 			fe := st.Push(e, "calls", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Calls = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Calls")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Calls")
 			}
 		case "key":
 			fe := st.Push(e, "key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Key = serving.AiGatewayRateLimitKey(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Key")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Key")
 			}
 		case "principal":
 			fe := st.Push(e, "principal", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Principal = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Principal")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Principal")
 			}
 		case "renewal_period":
 			fe := st.Push(e, "renewal_period", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.RenewalPeriod = serving.AiGatewayRateLimitRenewalPeriod(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RenewalPeriod")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RenewalPeriod")
 			}
 		case "tokens":
 			fe := st.Push(e, "tokens", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Tokens = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Tokens")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Tokens")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -18536,9 +19386,9 @@ func fields705(st *core.State, p *serving.AiGatewayUsageTrackingConfig, m *yaml.
 			fe := st.Push(e, "enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Enabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Enabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Enabled")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -18628,33 +19478,33 @@ func fields709(st *core.State, p *serving.AutoCaptureConfigInput, m *yaml.Node, 
 			fe := st.Push(e, "catalog_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CatalogName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CatalogName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CatalogName")
 			}
 		case "enabled":
 			fe := st.Push(e, "enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Enabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Enabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Enabled")
 			}
 		case "schema_name":
 			fe := st.Push(e, "schema_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaName")
 			}
 		case "table_name_prefix":
 			fe := st.Push(e, "table_name_prefix", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TableNamePrefix = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TableNamePrefix")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableNamePrefix")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -18698,127 +19548,133 @@ func fields711(st *core.State, p *serving.ServedEntityInput, m *yaml.Node, e int
 			fe := st.Push(e, "burst_scaling_enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.BurstScalingEnabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BurstScalingEnabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BurstScalingEnabled")
 			}
 		case "entity_name":
 			fe := st.Push(e, "entity_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EntityName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EntityName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EntityName")
 			}
 		case "entity_version":
 			fe := st.Push(e, "entity_version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EntityVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EntityVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EntityVersion")
 			}
 		case "environment_vars":
 			fe := st.Push(e, "environment_vars", -1, v)
 			dec61(st, &p.EnvironmentVars, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnvironmentVars")
+			}
 		case "external_model":
 			fe := st.Push(e, "external_model", -1, v)
 			dec712(st, &p.ExternalModel, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ExternalModel")
+			}
 		case "instance_profile_arn":
 			fe := st.Push(e, "instance_profile_arn", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.InstanceProfileArn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "InstanceProfileArn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InstanceProfileArn")
 			}
 		case "max_provisioned_concurrency":
 			fe := st.Push(e, "max_provisioned_concurrency", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MaxProvisionedConcurrency = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaxProvisionedConcurrency")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaxProvisionedConcurrency")
 			}
 		case "max_provisioned_throughput":
 			fe := st.Push(e, "max_provisioned_throughput", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MaxProvisionedThroughput = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaxProvisionedThroughput")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaxProvisionedThroughput")
 			}
 		case "max_replicas":
 			fe := st.Push(e, "max_replicas", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MaxReplicas = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaxReplicas")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaxReplicas")
 			}
 		case "min_provisioned_concurrency":
 			fe := st.Push(e, "min_provisioned_concurrency", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinProvisionedConcurrency = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinProvisionedConcurrency")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinProvisionedConcurrency")
 			}
 		case "min_provisioned_throughput":
 			fe := st.Push(e, "min_provisioned_throughput", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinProvisionedThroughput = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinProvisionedThroughput")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinProvisionedThroughput")
 			}
 		case "min_replicas":
 			fe := st.Push(e, "min_replicas", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinReplicas = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinReplicas")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinReplicas")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "provisioned_model_units":
 			fe := st.Push(e, "provisioned_model_units", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.ProvisionedModelUnits = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProvisionedModelUnits")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProvisionedModelUnits")
 			}
 		case "scale_to_zero_enabled":
 			fe := st.Push(e, "scale_to_zero_enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ScaleToZeroEnabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ScaleToZeroEnabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ScaleToZeroEnabled")
 			}
 		case "workload_size":
 			fe := st.Push(e, "workload_size", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WorkloadSize = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WorkloadSize")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WorkloadSize")
 			}
 		case "workload_type":
 			fe := st.Push(e, "workload_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WorkloadType = serving.ServingModelWorkloadType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WorkloadType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WorkloadType")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -18938,17 +19794,17 @@ func fields715(st *core.State, p *serving.Ai21LabsConfig, m *yaml.Node, e int32)
 			fe := st.Push(e, "ai21labs_api_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Ai21labsApiKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Ai21labsApiKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Ai21labsApiKey")
 			}
 		case "ai21labs_api_key_plaintext":
 			fe := st.Push(e, "ai21labs_api_key_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Ai21labsApiKeyPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Ai21labsApiKeyPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Ai21labsApiKeyPlaintext")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -18990,65 +19846,65 @@ func fields717(st *core.State, p *serving.AmazonBedrockConfig, m *yaml.Node, e i
 			fe := st.Push(e, "aws_access_key_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AwsAccessKeyId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AwsAccessKeyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AwsAccessKeyId")
 			}
 		case "aws_access_key_id_plaintext":
 			fe := st.Push(e, "aws_access_key_id_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AwsAccessKeyIdPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AwsAccessKeyIdPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AwsAccessKeyIdPlaintext")
 			}
 		case "aws_region":
 			fe := st.Push(e, "aws_region", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AwsRegion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AwsRegion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AwsRegion")
 			}
 		case "aws_secret_access_key":
 			fe := st.Push(e, "aws_secret_access_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AwsSecretAccessKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AwsSecretAccessKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AwsSecretAccessKey")
 			}
 		case "aws_secret_access_key_plaintext":
 			fe := st.Push(e, "aws_secret_access_key_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AwsSecretAccessKeyPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AwsSecretAccessKeyPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AwsSecretAccessKeyPlaintext")
 			}
 		case "bedrock_provider":
 			fe := st.Push(e, "bedrock_provider", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BedrockProvider = serving.AmazonBedrockConfigBedrockProvider(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BedrockProvider")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BedrockProvider")
 			}
 		case "instance_profile_arn":
 			fe := st.Push(e, "instance_profile_arn", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.InstanceProfileArn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "InstanceProfileArn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InstanceProfileArn")
 			}
 		case "uc_service_credential_name":
 			fe := st.Push(e, "uc_service_credential_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UcServiceCredentialName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UcServiceCredentialName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UcServiceCredentialName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -19090,17 +19946,17 @@ func fields720(st *core.State, p *serving.AnthropicConfig, m *yaml.Node, e int32
 			fe := st.Push(e, "anthropic_api_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AnthropicApiKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AnthropicApiKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AnthropicApiKey")
 			}
 		case "anthropic_api_key_plaintext":
 			fe := st.Push(e, "anthropic_api_key_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AnthropicApiKeyPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AnthropicApiKeyPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AnthropicApiKeyPlaintext")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -19142,25 +19998,25 @@ func fields722(st *core.State, p *serving.CohereConfig, m *yaml.Node, e int32) {
 			fe := st.Push(e, "cohere_api_base", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CohereApiBase = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CohereApiBase")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CohereApiBase")
 			}
 		case "cohere_api_key":
 			fe := st.Push(e, "cohere_api_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CohereApiKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CohereApiKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CohereApiKey")
 			}
 		case "cohere_api_key_plaintext":
 			fe := st.Push(e, "cohere_api_key_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CohereApiKeyPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CohereApiKeyPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CohereApiKeyPlaintext")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -19249,25 +20105,25 @@ func fields726(st *core.State, p *serving.ApiKeyAuth, m *yaml.Node, e int32) {
 			fe := st.Push(e, "key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Key = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Key")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Key")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		case "value_plaintext":
 			fe := st.Push(e, "value_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ValuePlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ValuePlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ValuePlaintext")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -19309,17 +20165,17 @@ func fields728(st *core.State, p *serving.BearerTokenAuth, m *yaml.Node, e int32
 			fe := st.Push(e, "token", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Token = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Token")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Token")
 			}
 		case "token_plaintext":
 			fe := st.Push(e, "token_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TokenPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TokenPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TokenPlaintext")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -19361,25 +20217,25 @@ func fields730(st *core.State, p *serving.DatabricksModelServingConfig, m *yaml.
 			fe := st.Push(e, "databricks_api_token", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabricksApiToken = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DatabricksApiToken")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DatabricksApiToken")
 			}
 		case "databricks_api_token_plaintext":
 			fe := st.Push(e, "databricks_api_token_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabricksApiTokenPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DatabricksApiTokenPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DatabricksApiTokenPlaintext")
 			}
 		case "databricks_workspace_url":
 			fe := st.Push(e, "databricks_workspace_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabricksWorkspaceUrl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DatabricksWorkspaceUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DatabricksWorkspaceUrl")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -19421,33 +20277,33 @@ func fields732(st *core.State, p *serving.GoogleCloudVertexAiConfig, m *yaml.Nod
 			fe := st.Push(e, "private_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PrivateKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PrivateKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PrivateKey")
 			}
 		case "private_key_plaintext":
 			fe := st.Push(e, "private_key_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PrivateKeyPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PrivateKeyPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PrivateKeyPlaintext")
 			}
 		case "project_id":
 			fe := st.Push(e, "project_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProjectId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProjectId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProjectId")
 			}
 		case "region":
 			fe := st.Push(e, "region", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Region = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Region")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Region")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -19489,89 +20345,89 @@ func fields734(st *core.State, p *serving.OpenAiConfig, m *yaml.Node, e int32) {
 			fe := st.Push(e, "microsoft_entra_client_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MicrosoftEntraClientId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MicrosoftEntraClientId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MicrosoftEntraClientId")
 			}
 		case "microsoft_entra_client_secret":
 			fe := st.Push(e, "microsoft_entra_client_secret", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MicrosoftEntraClientSecret = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MicrosoftEntraClientSecret")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MicrosoftEntraClientSecret")
 			}
 		case "microsoft_entra_client_secret_plaintext":
 			fe := st.Push(e, "microsoft_entra_client_secret_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MicrosoftEntraClientSecretPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MicrosoftEntraClientSecretPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MicrosoftEntraClientSecretPlaintext")
 			}
 		case "microsoft_entra_tenant_id":
 			fe := st.Push(e, "microsoft_entra_tenant_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MicrosoftEntraTenantId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MicrosoftEntraTenantId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MicrosoftEntraTenantId")
 			}
 		case "openai_api_base":
 			fe := st.Push(e, "openai_api_base", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.OpenaiApiBase = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OpenaiApiBase")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OpenaiApiBase")
 			}
 		case "openai_api_key":
 			fe := st.Push(e, "openai_api_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.OpenaiApiKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OpenaiApiKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OpenaiApiKey")
 			}
 		case "openai_api_key_plaintext":
 			fe := st.Push(e, "openai_api_key_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.OpenaiApiKeyPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OpenaiApiKeyPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OpenaiApiKeyPlaintext")
 			}
 		case "openai_api_type":
 			fe := st.Push(e, "openai_api_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.OpenaiApiType = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OpenaiApiType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OpenaiApiType")
 			}
 		case "openai_api_version":
 			fe := st.Push(e, "openai_api_version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.OpenaiApiVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OpenaiApiVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OpenaiApiVersion")
 			}
 		case "openai_deployment_name":
 			fe := st.Push(e, "openai_deployment_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.OpenaiDeploymentName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OpenaiDeploymentName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OpenaiDeploymentName")
 			}
 		case "openai_organization":
 			fe := st.Push(e, "openai_organization", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.OpenaiOrganization = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OpenaiOrganization")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OpenaiOrganization")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -19613,17 +20469,17 @@ func fields736(st *core.State, p *serving.PaLmConfig, m *yaml.Node, e int32) {
 			fe := st.Push(e, "palm_api_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PalmApiKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PalmApiKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PalmApiKey")
 			}
 		case "palm_api_key_plaintext":
 			fe := st.Push(e, "palm_api_key_plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PalmApiKeyPlaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PalmApiKeyPlaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PalmApiKeyPlaintext")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -19667,108 +20523,111 @@ func fields740(st *core.State, p *serving.ServedModelInput, m *yaml.Node, e int3
 			fe := st.Push(e, "burst_scaling_enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.BurstScalingEnabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BurstScalingEnabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BurstScalingEnabled")
 			}
 		case "environment_vars":
 			fe := st.Push(e, "environment_vars", -1, v)
 			dec61(st, &p.EnvironmentVars, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnvironmentVars")
+			}
 		case "instance_profile_arn":
 			fe := st.Push(e, "instance_profile_arn", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.InstanceProfileArn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "InstanceProfileArn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InstanceProfileArn")
 			}
 		case "max_provisioned_concurrency":
 			fe := st.Push(e, "max_provisioned_concurrency", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MaxProvisionedConcurrency = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaxProvisionedConcurrency")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaxProvisionedConcurrency")
 			}
 		case "max_provisioned_throughput":
 			fe := st.Push(e, "max_provisioned_throughput", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MaxProvisionedThroughput = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MaxProvisionedThroughput")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MaxProvisionedThroughput")
 			}
 		case "min_provisioned_concurrency":
 			fe := st.Push(e, "min_provisioned_concurrency", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinProvisionedConcurrency = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinProvisionedConcurrency")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinProvisionedConcurrency")
 			}
 		case "min_provisioned_throughput":
 			fe := st.Push(e, "min_provisioned_throughput", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MinProvisionedThroughput = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MinProvisionedThroughput")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MinProvisionedThroughput")
 			}
 		case "model_name":
 			fe := st.Push(e, "model_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ModelName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ModelName")
 			}
 		case "model_version":
 			fe := st.Push(e, "model_version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ModelVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ModelVersion")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "provisioned_model_units":
 			fe := st.Push(e, "provisioned_model_units", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.ProvisionedModelUnits = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProvisionedModelUnits")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProvisionedModelUnits")
 			}
 		case "scale_to_zero_enabled":
 			fe := st.Push(e, "scale_to_zero_enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ScaleToZeroEnabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ScaleToZeroEnabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ScaleToZeroEnabled")
 			}
 		case "workload_size":
 			fe := st.Push(e, "workload_size", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WorkloadSize = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WorkloadSize")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WorkloadSize")
 			}
 		case "workload_type":
 			fe := st.Push(e, "workload_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WorkloadType = serving.ServedModelInputWorkloadType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WorkloadType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WorkloadType")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -19851,25 +20710,25 @@ func fields745(st *core.State, p *serving.Route, m *yaml.Node, e int32) {
 			fe := st.Push(e, "served_entity_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ServedEntityName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ServedEntityName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServedEntityName")
 			}
 		case "served_model_name":
 			fe := st.Push(e, "served_model_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ServedModelName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ServedModelName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServedModelName")
 			}
 		case "traffic_percentage":
 			fe := st.Push(e, "traffic_percentage", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.TrafficPercentage = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TrafficPercentage")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TrafficPercentage")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -20008,17 +20867,17 @@ func fields753(st *core.State, p *serving.EndpointTag, m *yaml.Node, e int32) {
 			fe := st.Push(e, "key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Key = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Key")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Key")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -20059,19 +20918,28 @@ func fields755(st *core.State, p *serving.TelemetryConfig, m *yaml.Node, e int32
 		case "enabled_telemetry_features":
 			fe := st.Push(e, "enabled_telemetry_features", -1, v)
 			dec756(st, &p.EnabledTelemetryFeatures, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnabledTelemetryFeatures")
+			}
 		case "inference_table_config":
 			fe := st.Push(e, "inference_table_config", -1, v)
 			dec758(st, &p.InferenceTableConfig, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InferenceTableConfig")
+			}
 		case "table_names":
 			fe := st.Push(e, "table_names", -1, v)
 			dec760(st, &p.TableNames, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableNames")
+			}
 		case "telemetry_profile_id":
 			fe := st.Push(e, "telemetry_profile_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TelemetryProfileId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TelemetryProfileId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TelemetryProfileId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -20129,17 +20997,17 @@ func fields759(st *core.State, p *serving.TelemetryInferenceTableConfig, m *yaml
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "sampling_fraction":
 			fe := st.Push(e, "sampling_fraction", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.SamplingFraction = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SamplingFraction")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SamplingFraction")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -20181,33 +21049,33 @@ func fields761(st *core.State, p *serving.UnityCatalogTableNames, m *yaml.Node, 
 			fe := st.Push(e, "annotations_table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AnnotationsTable = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AnnotationsTable")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AnnotationsTable")
 			}
 		case "logs_table":
 			fe := st.Push(e, "logs_table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.LogsTable = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LogsTable")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LogsTable")
 			}
 		case "metrics_table":
 			fe := st.Push(e, "metrics_table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MetricsTable = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MetricsTable")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MetricsTable")
 			}
 		case "traces_table":
 			fe := st.Push(e, "traces_table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TracesTable = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TracesTable")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TracesTable")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -20293,29 +21161,32 @@ func fields764(st *core.State, p *resources.ModelService, m *yaml.Node, e int32)
 			fe := st.Push(e, "parent", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelServiceConfig.Parent = x
-				if r == core.SetZero {
-					p.ModelServiceConfig.ForceSendFields = append(p.ModelServiceConfig.ForceSendFields, "Parent")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ModelServiceConfig.ForceSendFields = append(p.ModelServiceConfig.ForceSendFields, "Parent")
 			}
 		case "model_service_id":
 			fe := st.Push(e, "model_service_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelServiceConfig.ModelServiceId = x
-				if r == core.SetZero {
-					p.ModelServiceConfig.ForceSendFields = append(p.ModelServiceConfig.ForceSendFields, "ModelServiceId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ModelServiceConfig.ForceSendFields = append(p.ModelServiceConfig.ForceSendFields, "ModelServiceId")
 			}
 		case "comment":
 			fe := st.Push(e, "comment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelServiceConfig.Comment = x
-				if r == core.SetZero {
-					p.ModelServiceConfig.ForceSendFields = append(p.ModelServiceConfig.ForceSendFields, "Comment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ModelServiceConfig.ForceSendFields = append(p.ModelServiceConfig.ForceSendFields, "Comment")
 			}
 		case "config":
 			fe := st.Push(e, "config", -1, v)
 			dec765(st, &p.ModelServiceConfig.Config, v, fe)
+			if st.WrittenZero(fe) {
+				p.ModelServiceConfig.ForceSendFields = append(p.ModelServiceConfig.ForceSendFields, "Config")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -20401,41 +21272,41 @@ func fields768(st *core.State, p *catalog.InferenceTableConfig, m *yaml.Node, e 
 			fe := st.Push(e, "disabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Disabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Disabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Disabled")
 			}
 		case "is_deleted":
 			fe := st.Push(e, "is_deleted", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IsDeleted = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IsDeleted")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IsDeleted")
 			}
 		case "parent":
 			fe := st.Push(e, "parent", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Parent = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Parent")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Parent")
 			}
 		case "table":
 			fe := st.Push(e, "table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Table = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Table")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Table")
 			}
 		case "table_name_prefix":
 			fe := st.Push(e, "table_name_prefix", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TableNamePrefix = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TableNamePrefix")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TableNamePrefix")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -20479,41 +21350,41 @@ func fields770(st *core.State, p *catalog.RateLimit, m *yaml.Node, e int32) {
 			fe := st.Push(e, "key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Key = catalog.RateLimitRateLimitKey(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Key")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Key")
 			}
 		case "principal":
 			fe := st.Push(e, "principal", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Principal = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Principal")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Principal")
 			}
 		case "renewal_period":
 			fe := st.Push(e, "renewal_period", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.RenewalPeriod = catalog.RateLimitRateLimitRenewalPeriod(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RenewalPeriod")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RenewalPeriod")
 			}
 		case "requests":
 			fe := st.Push(e, "requests", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Requests = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Requests")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Requests")
 			}
 		case "tokens":
 			fe := st.Push(e, "tokens", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Tokens = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Tokens")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Tokens")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -20599,42 +21470,51 @@ func fields776(st *core.State, p *catalog.ModelServiceConfigDestinationConfig, m
 			fe := st.Push(e, "destination_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationType = catalog.ModelServiceConfigDestinationConfigDestinationType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationType")
 			}
 		case "external_model_config":
 			fe := st.Push(e, "external_model_config", -1, v)
 			dec778(st, &p.ExternalModelConfig, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ExternalModelConfig")
+			}
 		case "is_deleted":
 			fe := st.Push(e, "is_deleted", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IsDeleted = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IsDeleted")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IsDeleted")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "pay_per_token_config":
 			fe := st.Push(e, "pay_per_token_config", -1, v)
 			dec781(st, &p.PayPerTokenConfig, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PayPerTokenConfig")
+			}
 		case "provisioned_throughput_config":
 			fe := st.Push(e, "provisioned_throughput_config", -1, v)
 			dec783(st, &p.ProvisionedThroughputConfig, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProvisionedThroughputConfig")
+			}
 		case "traffic_percentage":
 			fe := st.Push(e, "traffic_percentage", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.TrafficPercentage = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TrafficPercentage")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TrafficPercentage")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -20708,21 +21588,24 @@ func fields780(st *core.State, p *catalog.ModelProviderServiceConfigModelTargetC
 			fe := st.Push(e, "endpoint_route", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EndpointRoute = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EndpointRoute")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EndpointRoute")
 			}
 		case "model":
 			fe := st.Push(e, "model", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Model = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Model")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Model")
 			}
 		case "native_api_types":
 			fe := st.Push(e, "native_api_types", -1, v)
 			dec20(st, &p.NativeApiTypes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NativeApiTypes")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -20804,17 +21687,17 @@ func fields784(st *core.State, p *catalog.ModelServiceConfigProvisionedThroughpu
 			fe := st.Push(e, "model", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Model = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Model")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Model")
 			}
 		case "model_serving_endpoint":
 			fe := st.Push(e, "model_serving_endpoint", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelServingEndpoint = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ModelServingEndpoint")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ModelServingEndpoint")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -20939,29 +21822,32 @@ func fields789(st *core.State, p *resources.McpService, m *yaml.Node, e int32) {
 			fe := st.Push(e, "parent", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.McpServiceConfig.Parent = x
-				if r == core.SetZero {
-					p.McpServiceConfig.ForceSendFields = append(p.McpServiceConfig.ForceSendFields, "Parent")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.McpServiceConfig.ForceSendFields = append(p.McpServiceConfig.ForceSendFields, "Parent")
 			}
 		case "mcp_service_id":
 			fe := st.Push(e, "mcp_service_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.McpServiceConfig.McpServiceId = x
-				if r == core.SetZero {
-					p.McpServiceConfig.ForceSendFields = append(p.McpServiceConfig.ForceSendFields, "McpServiceId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.McpServiceConfig.ForceSendFields = append(p.McpServiceConfig.ForceSendFields, "McpServiceId")
 			}
 		case "comment":
 			fe := st.Push(e, "comment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.McpServiceConfig.Comment = x
-				if r == core.SetZero {
-					p.McpServiceConfig.ForceSendFields = append(p.McpServiceConfig.ForceSendFields, "Comment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.McpServiceConfig.ForceSendFields = append(p.McpServiceConfig.ForceSendFields, "Comment")
 			}
 		case "config":
 			fe := st.Push(e, "config", -1, v)
 			dec790(st, &p.McpServiceConfig.Config, v, fe)
+			if st.WrittenZero(fe) {
+				p.McpServiceConfig.ForceSendFields = append(p.McpServiceConfig.ForceSendFields, "Config")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -21047,21 +21933,24 @@ func fields793(st *core.State, p *catalog.McpServiceConfigSourceConnection, m *y
 			fe := st.Push(e, "is_deleted", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.IsDeleted = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "IsDeleted")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "IsDeleted")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "options":
 			fe := st.Push(e, "options", -1, v)
 			dec61(st, &p.Options, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Options")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -21146,29 +22035,32 @@ func fields796(st *core.State, p *resources.ModelProviderService, m *yaml.Node, 
 			fe := st.Push(e, "parent", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelProviderServiceConfig.Parent = x
-				if r == core.SetZero {
-					p.ModelProviderServiceConfig.ForceSendFields = append(p.ModelProviderServiceConfig.ForceSendFields, "Parent")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ModelProviderServiceConfig.ForceSendFields = append(p.ModelProviderServiceConfig.ForceSendFields, "Parent")
 			}
 		case "model_provider_service_id":
 			fe := st.Push(e, "model_provider_service_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelProviderServiceConfig.ModelProviderServiceId = x
-				if r == core.SetZero {
-					p.ModelProviderServiceConfig.ForceSendFields = append(p.ModelProviderServiceConfig.ForceSendFields, "ModelProviderServiceId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ModelProviderServiceConfig.ForceSendFields = append(p.ModelProviderServiceConfig.ForceSendFields, "ModelProviderServiceId")
 			}
 		case "comment":
 			fe := st.Push(e, "comment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelProviderServiceConfig.Comment = x
-				if r == core.SetZero {
-					p.ModelProviderServiceConfig.ForceSendFields = append(p.ModelProviderServiceConfig.ForceSendFields, "Comment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ModelProviderServiceConfig.ForceSendFields = append(p.ModelProviderServiceConfig.ForceSendFields, "Comment")
 			}
 		case "config":
 			fe := st.Push(e, "config", -1, v)
 			dec797(st, &p.ModelProviderServiceConfig.Config, v, fe)
+			if st.WrittenZero(fe) {
+				p.ModelProviderServiceConfig.ForceSendFields = append(p.ModelProviderServiceConfig.ForceSendFields, "Config")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -21209,78 +22101,114 @@ func fields798(st *core.State, p *catalog.ModelProviderServiceConfig, m *yaml.No
 			fe := st.Push(e, "allow_all_targets", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.AllowAllTargets = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AllowAllTargets")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AllowAllTargets")
 			}
 		case "amazon_bedrock":
 			fe := st.Push(e, "amazon_bedrock", -1, v)
 			dec799(st, &p.AmazonBedrock, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AmazonBedrock")
+			}
 		case "anthropic":
 			fe := st.Push(e, "anthropic", -1, v)
 			dec811(st, &p.Anthropic, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Anthropic")
+			}
 		case "azure_openai":
 			fe := st.Push(e, "azure_openai", -1, v)
 			dec817(st, &p.AzureOpenai, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AzureOpenai")
+			}
 		case "bedrock_mantle":
 			fe := st.Push(e, "bedrock_mantle", -1, v)
 			dec799(st, &p.BedrockMantle, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BedrockMantle")
+			}
 		case "custom":
 			fe := st.Push(e, "custom", -1, v)
 			dec823(st, &p.Custom, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Custom")
+			}
 		case "forward_headers":
 			fe := st.Push(e, "forward_headers", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ForwardHeaders = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ForwardHeaders")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ForwardHeaders")
 			}
 		case "forward_query_parameters":
 			fe := st.Push(e, "forward_query_parameters", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ForwardQueryParameters = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ForwardQueryParameters")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ForwardQueryParameters")
 			}
 		case "forward_unmanaged_paths":
 			fe := st.Push(e, "forward_unmanaged_paths", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ForwardUnmanagedPaths = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ForwardUnmanagedPaths")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ForwardUnmanagedPaths")
 			}
 		case "gemini_enterprise":
 			fe := st.Push(e, "gemini_enterprise", -1, v)
 			dec829(st, &p.GeminiEnterprise, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GeminiEnterprise")
+			}
 		case "inference_table":
 			fe := st.Push(e, "inference_table", -1, v)
 			dec767(st, &p.InferenceTable, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InferenceTable")
+			}
 		case "microsoft_foundry":
 			fe := st.Push(e, "microsoft_foundry", -1, v)
 			dec833(st, &p.MicrosoftFoundry, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MicrosoftFoundry")
+			}
 		case "openai":
 			fe := st.Push(e, "openai", -1, v)
 			dec837(st, &p.Openai, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Openai")
+			}
 		case "pricing":
 			fe := st.Push(e, "pricing", -1, v)
 			dec841(st, &p.Pricing, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Pricing")
+			}
 		case "provider_type":
 			fe := st.Push(e, "provider_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProviderType = catalog.ModelProviderServiceConfigExternalModelProviderType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProviderType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProviderType")
 			}
 		case "rate_limits":
 			fe := st.Push(e, "rate_limits", -1, v)
 			dec769(st, &p.RateLimits, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RateLimits")
+			}
 		case "targets":
 			fe := st.Push(e, "targets", -1, v)
 			dec844(st, &p.Targets, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Targets")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -21359,17 +22287,23 @@ func fields802(st *core.State, p *catalog.ModelProviderServiceConfigAmazonBedroc
 		case "aws_access_key":
 			fe := st.Push(e, "aws_access_key", -1, v)
 			dec803(st, &p.AwsAccessKey, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AwsAccessKey")
+			}
 		case "region":
 			fe := st.Push(e, "region", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Region = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Region")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Region")
 			}
 		case "service_credential":
 			fe := st.Push(e, "service_credential", -1, v)
 			dec809(st, &p.ServiceCredential, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServiceCredential")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -21410,13 +22344,16 @@ func fields804(st *core.State, p *catalog.ModelProviderServiceConfigAwsAccessKey
 			fe := st.Push(e, "access_key_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AccessKeyId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AccessKeyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AccessKeyId")
 			}
 		case "secret_access_key":
 			fe := st.Push(e, "secret_access_key", -1, v)
 			dec805(st, &p.SecretAccessKey, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SecretAccessKey")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -21457,13 +22394,16 @@ func fields806(st *core.State, p *catalog.ModelProviderServiceConfigProviderSecr
 			fe := st.Push(e, "plaintext", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Plaintext = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Plaintext")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Plaintext")
 			}
 		case "secret_reference":
 			fe := st.Push(e, "secret_reference", -1, v)
 			dec807(st, &p.SecretReference, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SecretReference")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -21740,20 +22680,29 @@ func fields820(st *core.State, p *catalog.ModelProviderServiceConfigAzureOpenAiP
 		case "api_key":
 			fe := st.Push(e, "api_key", -1, v)
 			dec805(st, &p.ApiKey, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ApiKey")
+			}
 		case "base_url":
 			fe := st.Push(e, "base_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BaseUrl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BaseUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BaseUrl")
 			}
 		case "entra_service_principal":
 			fe := st.Push(e, "entra_service_principal", -1, v)
 			dec821(st, &p.EntraServicePrincipal, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EntraServicePrincipal")
+			}
 		case "service_credential":
 			fe := st.Push(e, "service_credential", -1, v)
 			dec809(st, &p.ServiceCredential, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServiceCredential")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -21794,20 +22743,23 @@ func fields822(st *core.State, p *catalog.ModelProviderServiceConfigEntraService
 			fe := st.Push(e, "client_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClientId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ClientId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ClientId")
 			}
 		case "client_secret":
 			fe := st.Push(e, "client_secret", -1, v)
 			dec805(st, &p.ClientSecret, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ClientSecret")
+			}
 		case "tenant_id":
 			fe := st.Push(e, "tenant_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TenantId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TenantId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TenantId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -21887,17 +22839,23 @@ func fields826(st *core.State, p *catalog.ModelProviderServiceConfigCustomProvid
 		case "api_key":
 			fe := st.Push(e, "api_key", -1, v)
 			dec805(st, &p.ApiKey, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ApiKey")
+			}
 		case "base_url":
 			fe := st.Push(e, "base_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BaseUrl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BaseUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BaseUrl")
 			}
 		case "header_auth":
 			fe := st.Push(e, "header_auth", -1, v)
 			dec827(st, &p.HeaderAuth, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "HeaderAuth")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -21938,13 +22896,16 @@ func fields828(st *core.State, p *catalog.ModelProviderServiceConfigCustomProvid
 			fe := st.Push(e, "api_key_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ApiKeyName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ApiKeyName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ApiKeyName")
 			}
 		case "api_key_value":
 			fe := st.Push(e, "api_key_value", -1, v)
 			dec805(st, &p.ApiKeyValue, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ApiKeyValue")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -22023,25 +22984,31 @@ func fields832(st *core.State, p *catalog.ModelProviderServiceConfigGeminiEnterp
 		case "api_key":
 			fe := st.Push(e, "api_key", -1, v)
 			dec805(st, &p.ApiKey, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ApiKey")
+			}
 		case "project_id":
 			fe := st.Push(e, "project_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProjectId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProjectId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProjectId")
 			}
 		case "region":
 			fe := st.Push(e, "region", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Region = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Region")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Region")
 			}
 		case "service_credential":
 			fe := st.Push(e, "service_credential", -1, v)
 			dec809(st, &p.ServiceCredential, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServiceCredential")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -22120,20 +23087,29 @@ func fields836(st *core.State, p *catalog.ModelProviderServiceConfigMicrosoftFou
 		case "api_key":
 			fe := st.Push(e, "api_key", -1, v)
 			dec805(st, &p.ApiKey, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ApiKey")
+			}
 		case "base_url":
 			fe := st.Push(e, "base_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BaseUrl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BaseUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BaseUrl")
 			}
 		case "entra_service_principal":
 			fe := st.Push(e, "entra_service_principal", -1, v)
 			dec821(st, &p.EntraServicePrincipal, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EntraServicePrincipal")
+			}
 		case "service_credential":
 			fe := st.Push(e, "service_credential", -1, v)
 			dec809(st, &p.ServiceCredential, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServiceCredential")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -22212,21 +23188,24 @@ func fields840(st *core.State, p *catalog.ModelProviderServiceConfigOpenAiProvid
 		case "api_key":
 			fe := st.Push(e, "api_key", -1, v)
 			dec805(st, &p.ApiKey, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ApiKey")
+			}
 		case "base_url":
 			fe := st.Push(e, "base_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BaseUrl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BaseUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BaseUrl")
 			}
 		case "organization":
 			fe := st.Push(e, "organization", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Organization = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Organization")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Organization")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -22268,9 +23247,9 @@ func fields842(st *core.State, p *catalog.ModelProviderServiceConfigProviderPric
 			fe := st.Push(e, "default_discount_basis_points", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DefaultDiscountBasisPoints = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DefaultDiscountBasisPoints")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DefaultDiscountBasisPoints")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -22369,109 +23348,112 @@ func fields847(st *core.State, p *resources.RegisteredModel, m *yaml.Node, e int
 		case "aliases":
 			fe := st.Push(e, "aliases", -1, v)
 			dec848(st, &p.CreateRegisteredModelRequest.Aliases, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "Aliases")
+			}
 		case "browse_only":
 			fe := st.Push(e, "browse_only", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.BrowseOnly = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "BrowseOnly")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "BrowseOnly")
 			}
 		case "catalog_name":
 			fe := st.Push(e, "catalog_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.CatalogName = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "CatalogName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "CatalogName")
 			}
 		case "comment":
 			fe := st.Push(e, "comment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.Comment = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "Comment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "Comment")
 			}
 		case "created_at":
 			fe := st.Push(e, "created_at", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateRegisteredModelRequest.CreatedAt = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "CreatedAt")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "CreatedAt")
 			}
 		case "created_by":
 			fe := st.Push(e, "created_by", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.CreatedBy = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "CreatedBy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "CreatedBy")
 			}
 		case "full_name":
 			fe := st.Push(e, "full_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.FullName = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "FullName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "FullName")
 			}
 		case "metastore_id":
 			fe := st.Push(e, "metastore_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.MetastoreId = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "MetastoreId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "MetastoreId")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.Name = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "Name")
 			}
 		case "owner":
 			fe := st.Push(e, "owner", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.Owner = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "Owner")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "Owner")
 			}
 		case "schema_name":
 			fe := st.Push(e, "schema_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.SchemaName = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "SchemaName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "SchemaName")
 			}
 		case "storage_location":
 			fe := st.Push(e, "storage_location", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.StorageLocation = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "StorageLocation")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "StorageLocation")
 			}
 		case "updated_at":
 			fe := st.Push(e, "updated_at", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateRegisteredModelRequest.UpdatedAt = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "UpdatedAt")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "UpdatedAt")
 			}
 		case "updated_by":
 			fe := st.Push(e, "updated_by", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateRegisteredModelRequest.UpdatedBy = x
-				if r == core.SetZero {
-					p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "UpdatedBy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateRegisteredModelRequest.ForceSendFields = append(p.CreateRegisteredModelRequest.ForceSendFields, "UpdatedBy")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -22515,49 +23497,49 @@ func fields849(st *core.State, p *catalog.RegisteredModelAlias, m *yaml.Node, e 
 			fe := st.Push(e, "alias_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AliasName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AliasName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AliasName")
 			}
 		case "catalog_name":
 			fe := st.Push(e, "catalog_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CatalogName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CatalogName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CatalogName")
 			}
 		case "id":
 			fe := st.Push(e, "id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Id = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Id")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Id")
 			}
 		case "model_name":
 			fe := st.Push(e, "model_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ModelName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ModelName")
 			}
 		case "schema_name":
 			fe := st.Push(e, "schema_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaName")
 			}
 		case "version_num":
 			fe := st.Push(e, "version_num", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.VersionNum = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "VersionNum")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "VersionNum")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -22645,73 +23627,97 @@ func fields852(st *core.State, p *resources.QualityMonitor, m *yaml.Node, e int3
 			fe := st.Push(e, "assets_dir", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateMonitor.AssetsDir = x
-				if r == core.SetZero {
-					p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "AssetsDir")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "AssetsDir")
 			}
 		case "baseline_table_name":
 			fe := st.Push(e, "baseline_table_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateMonitor.BaselineTableName = x
-				if r == core.SetZero {
-					p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "BaselineTableName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "BaselineTableName")
 			}
 		case "custom_metrics":
 			fe := st.Push(e, "custom_metrics", -1, v)
 			dec853(st, &p.CreateMonitor.CustomMetrics, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "CustomMetrics")
+			}
 		case "data_classification_config":
 			fe := st.Push(e, "data_classification_config", -1, v)
 			dec856(st, &p.CreateMonitor.DataClassificationConfig, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "DataClassificationConfig")
+			}
 		case "inference_log":
 			fe := st.Push(e, "inference_log", -1, v)
 			dec858(st, &p.CreateMonitor.InferenceLog, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "InferenceLog")
+			}
 		case "latest_monitor_failure_msg":
 			fe := st.Push(e, "latest_monitor_failure_msg", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateMonitor.LatestMonitorFailureMsg = x
-				if r == core.SetZero {
-					p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "LatestMonitorFailureMsg")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "LatestMonitorFailureMsg")
 			}
 		case "notifications":
 			fe := st.Push(e, "notifications", -1, v)
 			dec861(st, &p.CreateMonitor.Notifications, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "Notifications")
+			}
 		case "output_schema_name":
 			fe := st.Push(e, "output_schema_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateMonitor.OutputSchemaName = x
-				if r == core.SetZero {
-					p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "OutputSchemaName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "OutputSchemaName")
 			}
 		case "schedule":
 			fe := st.Push(e, "schedule", -1, v)
 			dec865(st, &p.CreateMonitor.Schedule, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "Schedule")
+			}
 		case "skip_builtin_dashboard":
 			fe := st.Push(e, "skip_builtin_dashboard", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateMonitor.SkipBuiltinDashboard = x
-				if r == core.SetZero {
-					p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "SkipBuiltinDashboard")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "SkipBuiltinDashboard")
 			}
 		case "slicing_exprs":
 			fe := st.Push(e, "slicing_exprs", -1, v)
 			dec20(st, &p.CreateMonitor.SlicingExprs, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "SlicingExprs")
+			}
 		case "snapshot":
 			fe := st.Push(e, "snapshot", -1, v)
 			dec868(st, &p.CreateMonitor.Snapshot, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "Snapshot")
+			}
 		case "time_series":
 			fe := st.Push(e, "time_series", -1, v)
 			dec870(st, &p.CreateMonitor.TimeSeries, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "TimeSeries")
+			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateMonitor.WarehouseId = x
-				if r == core.SetZero {
-					p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateMonitor.ForceSendFields = append(p.CreateMonitor.ForceSendFields, "WarehouseId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -22814,9 +23820,9 @@ func fields857(st *core.State, p *catalog.MonitorDataClassificationConfig, m *ya
 			fe := st.Push(e, "enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Enabled = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Enabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Enabled")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -22857,53 +23863,56 @@ func fields859(st *core.State, p *catalog.MonitorInferenceLog, m *yaml.Node, e i
 		case "granularities":
 			fe := st.Push(e, "granularities", -1, v)
 			dec20(st, &p.Granularities, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Granularities")
+			}
 		case "label_col":
 			fe := st.Push(e, "label_col", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.LabelCol = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LabelCol")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LabelCol")
 			}
 		case "model_id_col":
 			fe := st.Push(e, "model_id_col", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelIdCol = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ModelIdCol")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ModelIdCol")
 			}
 		case "prediction_col":
 			fe := st.Push(e, "prediction_col", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PredictionCol = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PredictionCol")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PredictionCol")
 			}
 		case "prediction_proba_col":
 			fe := st.Push(e, "prediction_proba_col", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PredictionProbaCol = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PredictionProbaCol")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PredictionProbaCol")
 			}
 		case "problem_type":
 			fe := st.Push(e, "problem_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProblemType = catalog.MonitorInferenceLogProblemType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProblemType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProblemType")
 			}
 		case "timestamp_col":
 			fe := st.Push(e, "timestamp_col", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TimestampCol = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimestampCol")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimestampCol")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -23394,126 +24403,147 @@ func fields883(st *core.State, p *dataquality.DataProfilingConfig, m *yaml.Node,
 			fe := st.Push(e, "assets_dir", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AssetsDir = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AssetsDir")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AssetsDir")
 			}
 		case "baseline_table_name":
 			fe := st.Push(e, "baseline_table_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BaselineTableName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BaselineTableName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BaselineTableName")
 			}
 		case "custom_metrics":
 			fe := st.Push(e, "custom_metrics", -1, v)
 			dec884(st, &p.CustomMetrics, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomMetrics")
+			}
 		case "dashboard_id":
 			fe := st.Push(e, "dashboard_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DashboardId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DashboardId")
 			}
 		case "drift_metrics_table_name":
 			fe := st.Push(e, "drift_metrics_table_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DriftMetricsTableName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DriftMetricsTableName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DriftMetricsTableName")
 			}
 		case "effective_warehouse_id":
 			fe := st.Push(e, "effective_warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EffectiveWarehouseId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EffectiveWarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EffectiveWarehouseId")
 			}
 		case "inference_log":
 			fe := st.Push(e, "inference_log", -1, v)
 			dec887(st, &p.InferenceLog, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InferenceLog")
+			}
 		case "latest_monitor_failure_message":
 			fe := st.Push(e, "latest_monitor_failure_message", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.LatestMonitorFailureMessage = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LatestMonitorFailureMessage")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LatestMonitorFailureMessage")
 			}
 		case "monitor_version":
 			fe := st.Push(e, "monitor_version", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.MonitorVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MonitorVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MonitorVersion")
 			}
 		case "monitored_table_name":
 			fe := st.Push(e, "monitored_table_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.MonitoredTableName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "MonitoredTableName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "MonitoredTableName")
 			}
 		case "notification_settings":
 			fe := st.Push(e, "notification_settings", -1, v)
 			dec877(st, &p.NotificationSettings, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NotificationSettings")
+			}
 		case "output_schema_id":
 			fe := st.Push(e, "output_schema_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.OutputSchemaId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "OutputSchemaId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "OutputSchemaId")
 			}
 		case "profile_metrics_table_name":
 			fe := st.Push(e, "profile_metrics_table_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProfileMetricsTableName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProfileMetricsTableName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProfileMetricsTableName")
 			}
 		case "schedule":
 			fe := st.Push(e, "schedule", -1, v)
 			dec892(st, &p.Schedule, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Schedule")
+			}
 		case "skip_builtin_dashboard":
 			fe := st.Push(e, "skip_builtin_dashboard", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.SkipBuiltinDashboard = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SkipBuiltinDashboard")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SkipBuiltinDashboard")
 			}
 		case "slicing_exprs":
 			fe := st.Push(e, "slicing_exprs", -1, v)
 			dec20(st, &p.SlicingExprs, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SlicingExprs")
+			}
 		case "snapshot":
 			fe := st.Push(e, "snapshot", -1, v)
 			dec895(st, &p.Snapshot, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Snapshot")
+			}
 		case "status":
 			fe := st.Push(e, "status", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Status = dataquality.DataProfilingStatus(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Status")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Status")
 			}
 		case "time_series":
 			fe := st.Push(e, "time_series", -1, v)
 			dec898(st, &p.TimeSeries, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimeSeries")
+			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.WarehouseId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "WarehouseId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -23615,45 +24645,48 @@ func fields888(st *core.State, p *dataquality.InferenceLogConfig, m *yaml.Node, 
 		case "granularities":
 			fe := st.Push(e, "granularities", -1, v)
 			dec889(st, &p.Granularities, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Granularities")
+			}
 		case "label_column":
 			fe := st.Push(e, "label_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.LabelColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LabelColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LabelColumn")
 			}
 		case "model_id_column":
 			fe := st.Push(e, "model_id_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelIdColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ModelIdColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ModelIdColumn")
 			}
 		case "prediction_column":
 			fe := st.Push(e, "prediction_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PredictionColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PredictionColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PredictionColumn")
 			}
 		case "problem_type":
 			fe := st.Push(e, "problem_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProblemType = dataquality.InferenceProblemType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProblemType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProblemType")
 			}
 		case "timestamp_column":
 			fe := st.Push(e, "timestamp_column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TimestampColumn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimestampColumn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimestampColumn")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -23890,66 +24923,75 @@ func fields902(st *core.State, p *resources.Catalog, m *yaml.Node, e int32) {
 			fe := st.Push(e, "comment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateCatalog.Comment = x
-				if r == core.SetZero {
-					p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "Comment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "Comment")
 			}
 		case "connection_name":
 			fe := st.Push(e, "connection_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateCatalog.ConnectionName = x
-				if r == core.SetZero {
-					p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "ConnectionName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "ConnectionName")
 			}
 		case "custom_max_retention_hours":
 			fe := st.Push(e, "custom_max_retention_hours", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateCatalog.CustomMaxRetentionHours = x
-				if r == core.SetZero {
-					p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "CustomMaxRetentionHours")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "CustomMaxRetentionHours")
 			}
 		case "managed_encryption_settings":
 			fe := st.Push(e, "managed_encryption_settings", -1, v)
 			dec904(st, &p.CreateCatalog.ManagedEncryptionSettings, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "ManagedEncryptionSettings")
+			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateCatalog.Name = x
-				if r == core.SetZero {
-					p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "Name")
 			}
 		case "options":
 			fe := st.Push(e, "options", -1, v)
 			dec61(st, &p.CreateCatalog.Options, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "Options")
+			}
 		case "properties":
 			fe := st.Push(e, "properties", -1, v)
 			dec61(st, &p.CreateCatalog.Properties, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "Properties")
+			}
 		case "provider_name":
 			fe := st.Push(e, "provider_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateCatalog.ProviderName = x
-				if r == core.SetZero {
-					p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "ProviderName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "ProviderName")
 			}
 		case "share_name":
 			fe := st.Push(e, "share_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateCatalog.ShareName = x
-				if r == core.SetZero {
-					p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "ShareName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "ShareName")
 			}
 		case "storage_root":
 			fe := st.Push(e, "storage_root", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateCatalog.StorageRoot = x
-				if r == core.SetZero {
-					p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "StorageRoot")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateCatalog.ForceSendFields = append(p.CreateCatalog.ForceSendFields, "StorageRoot")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -23990,21 +25032,24 @@ func fields905(st *core.State, p *catalog.EncryptionSettings, m *yaml.Node, e in
 		case "azure_encryption_settings":
 			fe := st.Push(e, "azure_encryption_settings", -1, v)
 			dec906(st, &p.AzureEncryptionSettings, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AzureEncryptionSettings")
+			}
 		case "azure_key_vault_key_id":
 			fe := st.Push(e, "azure_key_vault_key_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AzureKeyVaultKeyId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AzureKeyVaultKeyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AzureKeyVaultKeyId")
 			}
 		case "customer_managed_key_id":
 			fe := st.Push(e, "customer_managed_key_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CustomerManagedKeyId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CustomerManagedKeyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CustomerManagedKeyId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -24046,25 +25091,25 @@ func fields907(st *core.State, p *catalog.AzureEncryptionSettings, m *yaml.Node,
 			fe := st.Push(e, "azure_cmk_access_connector_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AzureCmkAccessConnectorId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AzureCmkAccessConnectorId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AzureCmkAccessConnectorId")
 			}
 		case "azure_cmk_managed_identity_id":
 			fe := st.Push(e, "azure_cmk_managed_identity_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AzureCmkManagedIdentityId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AzureCmkManagedIdentityId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AzureCmkManagedIdentityId")
 			}
 		case "azure_tenant_id":
 			fe := st.Push(e, "azure_tenant_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AzureTenantId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AzureTenantId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AzureTenantId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -24150,47 +25195,53 @@ func fields910(st *core.State, p *resources.Schema, m *yaml.Node, e int32) {
 			fe := st.Push(e, "catalog_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateSchema.CatalogName = x
-				if r == core.SetZero {
-					p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "CatalogName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "CatalogName")
 			}
 		case "comment":
 			fe := st.Push(e, "comment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateSchema.Comment = x
-				if r == core.SetZero {
-					p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "Comment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "Comment")
 			}
 		case "custom_max_retention_hours":
 			fe := st.Push(e, "custom_max_retention_hours", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateSchema.CustomMaxRetentionHours = x
-				if r == core.SetZero {
-					p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "CustomMaxRetentionHours")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "CustomMaxRetentionHours")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateSchema.Name = x
-				if r == core.SetZero {
-					p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "Name")
 			}
 		case "properties":
 			fe := st.Push(e, "properties", -1, v)
 			dec61(st, &p.CreateSchema.Properties, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "Properties")
+			}
 		case "secret_storage":
 			fe := st.Push(e, "secret_storage", -1, v)
 			dec911(st, &p.CreateSchema.SecretStorage, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "SecretStorage")
+			}
 		case "storage_root":
 			fe := st.Push(e, "storage_root", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateSchema.StorageRoot = x
-				if r == core.SetZero {
-					p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "StorageRoot")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateSchema.ForceSendFields = append(p.CreateSchema.ForceSendFields, "StorageRoot")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -24232,17 +25283,17 @@ func fields912(st *core.State, p *catalog.SchemaInfoSchemaSecretStorage, m *yaml
 			fe := st.Push(e, "connection_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ConnectionName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ConnectionName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ConnectionName")
 			}
 		case "storage_type":
 			fe := st.Push(e, "storage_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StorageType = catalog.SchemaInfoSchemaSecretStorageStorageType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StorageType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StorageType")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -24333,49 +25384,49 @@ func fields916(st *core.State, p *resources.Volume, m *yaml.Node, e int32) {
 			fe := st.Push(e, "catalog_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateVolumeRequestContent.CatalogName = x
-				if r == core.SetZero {
-					p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "CatalogName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "CatalogName")
 			}
 		case "comment":
 			fe := st.Push(e, "comment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateVolumeRequestContent.Comment = x
-				if r == core.SetZero {
-					p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "Comment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "Comment")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateVolumeRequestContent.Name = x
-				if r == core.SetZero {
-					p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "Name")
 			}
 		case "schema_name":
 			fe := st.Push(e, "schema_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateVolumeRequestContent.SchemaName = x
-				if r == core.SetZero {
-					p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "SchemaName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "SchemaName")
 			}
 		case "storage_location":
 			fe := st.Push(e, "storage_location", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateVolumeRequestContent.StorageLocation = x
-				if r == core.SetZero {
-					p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "StorageLocation")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "StorageLocation")
 			}
 		case "volume_type":
 			fe := st.Push(e, "volume_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateVolumeRequestContent.VolumeType = catalog.VolumeType(x)
-				if r == core.SetZero {
-					p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "VolumeType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateVolumeRequestContent.ForceSendFields = append(p.CreateVolumeRequestContent.ForceSendFields, "VolumeType")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -24456,82 +25507,91 @@ func fields920(st *core.State, p *resources.ExternalLocation, m *yaml.Node, e in
 			fe := st.Push(e, "comment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateExternalLocation.Comment = x
-				if r == core.SetZero {
-					p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "Comment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "Comment")
 			}
 		case "credential_name":
 			fe := st.Push(e, "credential_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateExternalLocation.CredentialName = x
-				if r == core.SetZero {
-					p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "CredentialName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "CredentialName")
 			}
 		case "effective_enable_file_events":
 			fe := st.Push(e, "effective_enable_file_events", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateExternalLocation.EffectiveEnableFileEvents = x
-				if r == core.SetZero {
-					p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "EffectiveEnableFileEvents")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "EffectiveEnableFileEvents")
 			}
 		case "effective_file_event_queue":
 			fe := st.Push(e, "effective_file_event_queue", -1, v)
 			dec921(st, &p.CreateExternalLocation.EffectiveFileEventQueue, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "EffectiveFileEventQueue")
+			}
 		case "enable_file_events":
 			fe := st.Push(e, "enable_file_events", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateExternalLocation.EnableFileEvents = x
-				if r == core.SetZero {
-					p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "EnableFileEvents")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "EnableFileEvents")
 			}
 		case "encryption_details":
 			fe := st.Push(e, "encryption_details", -1, v)
 			dec929(st, &p.CreateExternalLocation.EncryptionDetails, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "EncryptionDetails")
+			}
 		case "fallback":
 			fe := st.Push(e, "fallback", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateExternalLocation.Fallback = x
-				if r == core.SetZero {
-					p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "Fallback")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "Fallback")
 			}
 		case "file_event_queue":
 			fe := st.Push(e, "file_event_queue", -1, v)
 			dec921(st, &p.CreateExternalLocation.FileEventQueue, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "FileEventQueue")
+			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateExternalLocation.Name = x
-				if r == core.SetZero {
-					p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "Name")
 			}
 		case "read_only":
 			fe := st.Push(e, "read_only", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateExternalLocation.ReadOnly = x
-				if r == core.SetZero {
-					p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "ReadOnly")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "ReadOnly")
 			}
 		case "skip_validation":
 			fe := st.Push(e, "skip_validation", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateExternalLocation.SkipValidation = x
-				if r == core.SetZero {
-					p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "SkipValidation")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "SkipValidation")
 			}
 		case "url":
 			fe := st.Push(e, "url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateExternalLocation.Url = x
-				if r == core.SetZero {
-					p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "Url")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateExternalLocation.ForceSendFields = append(p.CreateExternalLocation.ForceSendFields, "Url")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -24627,33 +25687,33 @@ func fields924(st *core.State, p *catalog.AzureQueueStorage, m *yaml.Node, e int
 			fe := st.Push(e, "managed_resource_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ManagedResourceId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ManagedResourceId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ManagedResourceId")
 			}
 		case "queue_url":
 			fe := st.Push(e, "queue_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.QueueUrl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "QueueUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "QueueUrl")
 			}
 		case "resource_group":
 			fe := st.Push(e, "resource_group", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ResourceGroup = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ResourceGroup")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ResourceGroup")
 			}
 		case "subscription_id":
 			fe := st.Push(e, "subscription_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SubscriptionId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SubscriptionId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SubscriptionId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -24695,17 +25755,17 @@ func fields926(st *core.State, p *catalog.GcpPubsub, m *yaml.Node, e int32) {
 			fe := st.Push(e, "managed_resource_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ManagedResourceId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ManagedResourceId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ManagedResourceId")
 			}
 		case "subscription_name":
 			fe := st.Push(e, "subscription_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SubscriptionName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SubscriptionName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SubscriptionName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -24747,17 +25807,17 @@ func fields928(st *core.State, p *catalog.AwsSqsQueue, m *yaml.Node, e int32) {
 			fe := st.Push(e, "managed_resource_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ManagedResourceId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ManagedResourceId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ManagedResourceId")
 			}
 		case "queue_url":
 			fe := st.Push(e, "queue_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.QueueUrl = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "QueueUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "QueueUrl")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -24838,17 +25898,17 @@ func fields932(st *core.State, p *catalog.SseEncryptionDetails, m *yaml.Node, e 
 			fe := st.Push(e, "algorithm", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Algorithm = catalog.SseEncryptionDetailsAlgorithm(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Algorithm")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Algorithm")
 			}
 		case "aws_kms_key_arn":
 			fe := st.Push(e, "aws_kms_key_arn", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AwsKmsKeyArn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AwsKmsKeyArn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AwsKmsKeyArn")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -24937,212 +25997,254 @@ func fields936(st *core.State, p *resources.Cluster, m *yaml.Node, e int32) {
 			fe := st.Push(e, "apply_policy_default_values", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ClusterSpec.ApplyPolicyDefaultValues = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "ApplyPolicyDefaultValues")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "ApplyPolicyDefaultValues")
 			}
 		case "autoscale":
 			fe := st.Push(e, "autoscale", -1, v)
 			dec88(st, &p.ClusterSpec.Autoscale, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "Autoscale")
+			}
 		case "autotermination_minutes":
 			fe := st.Push(e, "autotermination_minutes", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.ClusterSpec.AutoterminationMinutes = int(x)
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "AutoterminationMinutes")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "AutoterminationMinutes")
 			}
 		case "aws_attributes":
 			fe := st.Push(e, "aws_attributes", -1, v)
 			dec90(st, &p.ClusterSpec.AwsAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "AwsAttributes")
+			}
 		case "azure_attributes":
 			fe := st.Push(e, "azure_attributes", -1, v)
 			dec94(st, &p.ClusterSpec.AzureAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "AzureAttributes")
+			}
 		case "cluster_log_conf":
 			fe := st.Push(e, "cluster_log_conf", -1, v)
 			dec100(st, &p.ClusterSpec.ClusterLogConf, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "ClusterLogConf")
+			}
 		case "cluster_name":
 			fe := st.Push(e, "cluster_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.ClusterName = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "ClusterName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "ClusterName")
 			}
 		case "custom_tags":
 			fe := st.Push(e, "custom_tags", -1, v)
 			dec61(st, &p.ClusterSpec.CustomTags, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "CustomTags")
+			}
 		case "data_security_mode":
 			fe := st.Push(e, "data_security_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.DataSecurityMode = compute.DataSecurityMode(x)
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "DataSecurityMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "DataSecurityMode")
 			}
 		case "dependency_mode":
 			fe := st.Push(e, "dependency_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.DependencyMode = compute.DependencyMode(x)
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "DependencyMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "DependencyMode")
 			}
 		case "docker_image":
 			fe := st.Push(e, "docker_image", -1, v)
 			dec110(st, &p.ClusterSpec.DockerImage, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "DockerImage")
+			}
 		case "driver_instance_pool_id":
 			fe := st.Push(e, "driver_instance_pool_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.DriverInstancePoolId = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "DriverInstancePoolId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "DriverInstancePoolId")
 			}
 		case "driver_node_type_flexibility":
 			fe := st.Push(e, "driver_node_type_flexibility", -1, v)
 			dec114(st, &p.ClusterSpec.DriverNodeTypeFlexibility, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "DriverNodeTypeFlexibility")
+			}
 		case "driver_node_type_id":
 			fe := st.Push(e, "driver_node_type_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.DriverNodeTypeId = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "DriverNodeTypeId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "DriverNodeTypeId")
 			}
 		case "enable_elastic_disk":
 			fe := st.Push(e, "enable_elastic_disk", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ClusterSpec.EnableElasticDisk = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "EnableElasticDisk")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "EnableElasticDisk")
 			}
 		case "enable_local_disk_encryption":
 			fe := st.Push(e, "enable_local_disk_encryption", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ClusterSpec.EnableLocalDiskEncryption = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "EnableLocalDiskEncryption")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "EnableLocalDiskEncryption")
 			}
 		case "gcp_attributes":
 			fe := st.Push(e, "gcp_attributes", -1, v)
 			dec116(st, &p.ClusterSpec.GcpAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "GcpAttributes")
+			}
 		case "init_scripts":
 			fe := st.Push(e, "init_scripts", -1, v)
 			dec120(st, &p.ClusterSpec.InitScripts, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "InitScripts")
+			}
 		case "instance_pool_id":
 			fe := st.Push(e, "instance_pool_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.InstancePoolId = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "InstancePoolId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "InstancePoolId")
 			}
 		case "is_single_node":
 			fe := st.Push(e, "is_single_node", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ClusterSpec.IsSingleNode = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "IsSingleNode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "IsSingleNode")
 			}
 		case "kind":
 			fe := st.Push(e, "kind", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.Kind = compute.Kind(x)
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "Kind")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "Kind")
 			}
 		case "node_type_id":
 			fe := st.Push(e, "node_type_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.NodeTypeId = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "NodeTypeId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "NodeTypeId")
 			}
 		case "num_workers":
 			fe := st.Push(e, "num_workers", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.ClusterSpec.NumWorkers = int(x)
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "NumWorkers")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "NumWorkers")
 			}
 		case "policy_id":
 			fe := st.Push(e, "policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.PolicyId = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "PolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "PolicyId")
 			}
 		case "remote_disk_throughput":
 			fe := st.Push(e, "remote_disk_throughput", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.ClusterSpec.RemoteDiskThroughput = int(x)
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "RemoteDiskThroughput")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "RemoteDiskThroughput")
 			}
 		case "runtime_engine":
 			fe := st.Push(e, "runtime_engine", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.RuntimeEngine = compute.RuntimeEngine(x)
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "RuntimeEngine")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "RuntimeEngine")
 			}
 		case "single_user_name":
 			fe := st.Push(e, "single_user_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.SingleUserName = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "SingleUserName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "SingleUserName")
 			}
 		case "spark_conf":
 			fe := st.Push(e, "spark_conf", -1, v)
 			dec61(st, &p.ClusterSpec.SparkConf, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "SparkConf")
+			}
 		case "spark_env_vars":
 			fe := st.Push(e, "spark_env_vars", -1, v)
 			dec61(st, &p.ClusterSpec.SparkEnvVars, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "SparkEnvVars")
+			}
 		case "spark_version":
 			fe := st.Push(e, "spark_version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ClusterSpec.SparkVersion = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "SparkVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "SparkVersion")
 			}
 		case "ssh_public_keys":
 			fe := st.Push(e, "ssh_public_keys", -1, v)
 			dec20(st, &p.ClusterSpec.SshPublicKeys, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "SshPublicKeys")
+			}
 		case "total_initial_remote_disk_size":
 			fe := st.Push(e, "total_initial_remote_disk_size", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.ClusterSpec.TotalInitialRemoteDiskSize = int(x)
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "TotalInitialRemoteDiskSize")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "TotalInitialRemoteDiskSize")
 			}
 		case "use_ml_runtime":
 			fe := st.Push(e, "use_ml_runtime", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ClusterSpec.UseMlRuntime = x
-				if r == core.SetZero {
-					p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "UseMlRuntime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "UseMlRuntime")
 			}
 		case "worker_node_type_flexibility":
 			fe := st.Push(e, "worker_node_type_flexibility", -1, v)
 			dec114(st, &p.ClusterSpec.WorkerNodeTypeFlexibility, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "WorkerNodeTypeFlexibility")
+			}
 		case "workload_type":
 			fe := st.Push(e, "workload_type", -1, v)
 			dec132(st, &p.ClusterSpec.WorkloadType, v, fe)
+			if st.WrittenZero(fe) {
+				p.ClusterSpec.ForceSendFields = append(p.ClusterSpec.ForceSendFields, "WorkloadType")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -25186,13 +26288,16 @@ func fields938(st *core.State, p *resources.LifecycleWithStarted, m *yaml.Node, 
 			fe := st.Push(e, "prevent_destroy", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Lifecycle.PreventDestroy = x
-				if r == core.SetZero {
-					p.Lifecycle.ForceSendFields = append(p.Lifecycle.ForceSendFields, "PreventDestroy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Lifecycle.ForceSendFields = append(p.Lifecycle.ForceSendFields, "PreventDestroy")
 			}
 		case "depends_on":
 			fe := st.Push(e, "depends_on", -1, v)
 			dec42(st, &p.Lifecycle.DependsOn, v, fe)
+			if st.WrittenZero(fe) {
+				p.Lifecycle.ForceSendFields = append(p.Lifecycle.ForceSendFields, "DependsOn")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -25340,102 +26445,105 @@ func fields944(st *core.State, p *resources.Dashboard, m *yaml.Node, e int32) {
 			fe := st.Push(e, "create_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.CreateTime = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "CreateTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "CreateTime")
 			}
 		case "dashboard_id":
 			fe := st.Push(e, "dashboard_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.DashboardId = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "DashboardId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "DashboardId")
 			}
 		case "display_name":
 			fe := st.Push(e, "display_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.DisplayName = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "DisplayName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "DisplayName")
 			}
 		case "etag":
 			fe := st.Push(e, "etag", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.Etag = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "Etag")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "Etag")
 			}
 		case "lifecycle_state":
 			fe := st.Push(e, "lifecycle_state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.LifecycleState = dashboards.LifecycleState(x)
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "LifecycleState")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "LifecycleState")
 			}
 		case "parent_path":
 			fe := st.Push(e, "parent_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.ParentPath = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "ParentPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "ParentPath")
 			}
 		case "path":
 			fe := st.Push(e, "path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.Path = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "Path")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "Path")
 			}
 		case "update_time":
 			fe := st.Push(e, "update_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.UpdateTime = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "UpdateTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "UpdateTime")
 			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.WarehouseId = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "WarehouseId")
 			}
 		case "serialized_dashboard":
 			fe := st.Push(e, "serialized_dashboard", -1, v)
 			if x, r := st.Any(v, fe); r != core.Skip {
 				p.DashboardConfig.SerializedDashboard = x
 			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "SerializedDashboard")
+			}
 		case "embed_credentials":
 			fe := st.Push(e, "embed_credentials", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.DashboardConfig.EmbedCredentials = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "EmbedCredentials")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "EmbedCredentials")
 			}
 		case "dataset_catalog":
 			fe := st.Push(e, "dataset_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.DatasetCatalog = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "DatasetCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "DatasetCatalog")
 			}
 		case "dataset_schema":
 			fe := st.Push(e, "dataset_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DashboardConfig.DatasetSchema = x
-				if r == core.SetZero {
-					p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "DatasetSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DashboardConfig.ForceSendFields = append(p.DashboardConfig.ForceSendFields, "DatasetSchema")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -25584,46 +26692,49 @@ func fields951(st *core.State, p *resources.GenieSpace, m *yaml.Node, e int32) {
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieSpaceConfig.Description = x
-				if r == core.SetZero {
-					p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "Description")
 			}
 		case "etag":
 			fe := st.Push(e, "etag", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieSpaceConfig.Etag = x
-				if r == core.SetZero {
-					p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "Etag")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "Etag")
 			}
 		case "title":
 			fe := st.Push(e, "title", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieSpaceConfig.Title = x
-				if r == core.SetZero {
-					p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "Title")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "Title")
 			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieSpaceConfig.WarehouseId = x
-				if r == core.SetZero {
-					p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "WarehouseId")
 			}
 		case "parent_path":
 			fe := st.Push(e, "parent_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieSpaceConfig.ParentPath = x
-				if r == core.SetZero {
-					p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "ParentPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "ParentPath")
 			}
 		case "serialized_space":
 			fe := st.Push(e, "serialized_space", -1, v)
 			if x, r := st.Any(v, fe); r != core.Skip {
 				p.GenieSpaceConfig.SerializedSpace = x
+			}
+			if st.WrittenZero(fe) {
+				p.GenieSpaceConfig.ForceSendFields = append(p.GenieSpaceConfig.ForceSendFields, "SerializedSpace")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -25713,67 +26824,76 @@ func fields954(st *core.State, p *resources.GenieAgent, m *yaml.Node, e int32) {
 		case "create_time":
 			fe := st.Push(e, "create_time", -1, v)
 			dec496(st, &p.GenieAgentConfig.GenieAgent.CreateTime, v, fe)
+			if st.WrittenZero(fe) {
+				p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "CreateTime")
+			}
 		case "definition":
 			fe := st.Push(e, "definition", -1, v)
 			dec955(st, &p.GenieAgentConfig.GenieAgent.Definition, v, fe)
+			if st.WrittenZero(fe) {
+				p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "Definition")
+			}
 		case "description":
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieAgentConfig.GenieAgent.Description = x
-				if r == core.SetZero {
-					p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "Description")
 			}
 		case "display_name":
 			fe := st.Push(e, "display_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieAgentConfig.GenieAgent.DisplayName = x
-				if r == core.SetZero {
-					p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "DisplayName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "DisplayName")
 			}
 		case "effective_parent_path":
 			fe := st.Push(e, "effective_parent_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieAgentConfig.GenieAgent.EffectiveParentPath = x
-				if r == core.SetZero {
-					p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "EffectiveParentPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "EffectiveParentPath")
 			}
 		case "etag":
 			fe := st.Push(e, "etag", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieAgentConfig.GenieAgent.Etag = x
-				if r == core.SetZero {
-					p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "Etag")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "Etag")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieAgentConfig.GenieAgent.Name = x
-				if r == core.SetZero {
-					p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "Name")
 			}
 		case "parent_path":
 			fe := st.Push(e, "parent_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieAgentConfig.GenieAgent.ParentPath = x
-				if r == core.SetZero {
-					p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath")
 			}
 		case "update_time":
 			fe := st.Push(e, "update_time", -1, v)
 			dec496(st, &p.GenieAgentConfig.GenieAgent.UpdateTime, v, fe)
+			if st.WrittenZero(fe) {
+				p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "UpdateTime")
+			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GenieAgentConfig.GenieAgent.WarehouseId = x
-				if r == core.SetZero {
-					p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.GenieAgentConfig.GenieAgent.ForceSendFields = append(p.GenieAgentConfig.GenieAgent.ForceSendFields, "WarehouseId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -25891,29 +27011,32 @@ func fields959(st *core.State, p *genieagents.GenieAgentBenchmarkQuestion, m *ya
 		case "answer":
 			fe := st.Push(e, "answer", -1, v)
 			dec960(st, &p.Answer, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Answer")
+			}
 		case "evaluation_note":
 			fe := st.Push(e, "evaluation_note", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EvaluationNote = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EvaluationNote")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EvaluationNote")
 			}
 		case "id":
 			fe := st.Push(e, "id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Id = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Id")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Id")
 			}
 		case "question":
 			fe := st.Push(e, "question", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Question = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Question")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Question")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -26140,36 +27263,39 @@ func fields970(st *core.State, p *genieagents.GenieAgentExampleQuestionSql, m *y
 			fe := st.Push(e, "id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Id = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Id")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Id")
 			}
 		case "parameters":
 			fe := st.Push(e, "parameters", -1, v)
 			dec971(st, &p.Parameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Parameters")
+			}
 		case "question":
 			fe := st.Push(e, "question", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Question = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Question")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Question")
 			}
 		case "sql":
 			fe := st.Push(e, "sql", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Sql = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Sql")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Sql")
 			}
 		case "usage_guidance":
 			fe := st.Push(e, "usage_guidance", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UsageGuidance = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UsageGuidance")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UsageGuidance")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -26212,29 +27338,32 @@ func fields972(st *core.State, p *genieagents.GenieAgentSqlParameter, m *yaml.No
 		case "default_value":
 			fe := st.Push(e, "default_value", -1, v)
 			dec973(st, &p.DefaultValue, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DefaultValue")
+			}
 		case "description":
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Description = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Description")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "type_hint":
 			fe := st.Push(e, "type_hint", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TypeHint = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TypeHint")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TypeHint")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -26318,17 +27447,17 @@ func fields976(st *core.State, p *genieagents.GenieAgentSqlParameterDefaultRange
 			fe := st.Push(e, "max", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Max = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Max")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Max")
 			}
 		case "min":
 			fe := st.Push(e, "min", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Min = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Min")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Min")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -26372,47 +27501,53 @@ func fields978(st *core.State, p *genieagents.GenieAgentJoinSpec, m *yaml.Node, 
 			fe := st.Push(e, "comment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Comment = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Comment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Comment")
 			}
 		case "id":
 			fe := st.Push(e, "id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Id = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Id")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Id")
 			}
 		case "instruction":
 			fe := st.Push(e, "instruction", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Instruction = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Instruction")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Instruction")
 			}
 		case "left":
 			fe := st.Push(e, "left", -1, v)
 			dec979(st, &p.Left, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Left")
+			}
 		case "relationship_type":
 			fe := st.Push(e, "relationship_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.RelationshipType = genieagents.GenieAgentJoinRelationshipType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RelationshipType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RelationshipType")
 			}
 		case "right":
 			fe := st.Push(e, "right", -1, v)
 			dec979(st, &p.Right, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Right")
+			}
 		case "sql":
 			fe := st.Push(e, "sql", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Sql = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Sql")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Sql")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -26442,17 +27577,17 @@ func fields979(st *core.State, p *genieagents.GenieAgentJoinSource, m *yaml.Node
 			fe := st.Push(e, "alias", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Alias = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Alias")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Alias")
 			}
 		case "identifier":
 			fe := st.Push(e, "identifier", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Identifier = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Identifier")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Identifier")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -26541,45 +27676,48 @@ func fields984(st *core.State, p *genieagents.GenieAgentSqlExpression, m *yaml.N
 			fe := st.Push(e, "alias", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Alias = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Alias")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Alias")
 			}
 		case "display_name":
 			fe := st.Push(e, "display_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DisplayName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DisplayName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DisplayName")
 			}
 		case "id":
 			fe := st.Push(e, "id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Id = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Id")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Id")
 			}
 		case "instruction":
 			fe := st.Push(e, "instruction", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Instruction = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Instruction")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Instruction")
 			}
 		case "sql":
 			fe := st.Push(e, "sql", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Sql = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Sql")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Sql")
 			}
 		case "synonyms":
 			fe := st.Push(e, "synonyms", -1, v)
 			dec20(st, &p.Synonyms, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Synonyms")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -26622,37 +27760,40 @@ func fields986(st *core.State, p *genieagents.GenieAgentSqlFilter, m *yaml.Node,
 			fe := st.Push(e, "display_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DisplayName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DisplayName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DisplayName")
 			}
 		case "id":
 			fe := st.Push(e, "id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Id = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Id")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Id")
 			}
 		case "instruction":
 			fe := st.Push(e, "instruction", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Instruction = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Instruction")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Instruction")
 			}
 		case "sql":
 			fe := st.Push(e, "sql", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Sql = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Sql")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Sql")
 			}
 		case "synonyms":
 			fe := st.Push(e, "synonyms", -1, v)
 			dec20(st, &p.Synonyms, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Synonyms")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -26695,45 +27836,48 @@ func fields988(st *core.State, p *genieagents.GenieAgentSqlMeasure, m *yaml.Node
 			fe := st.Push(e, "alias", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Alias = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Alias")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Alias")
 			}
 		case "display_name":
 			fe := st.Push(e, "display_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DisplayName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DisplayName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DisplayName")
 			}
 		case "id":
 			fe := st.Push(e, "id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Id = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Id")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Id")
 			}
 		case "instruction":
 			fe := st.Push(e, "instruction", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Instruction = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Instruction")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Instruction")
 			}
 		case "sql":
 			fe := st.Push(e, "sql", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Sql = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Sql")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Sql")
 			}
 		case "synonyms":
 			fe := st.Push(e, "synonyms", -1, v)
 			dec20(st, &p.Synonyms, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Synonyms")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -26960,21 +28104,24 @@ func fields998(st *core.State, p *genieagents.GenieAgentTable, m *yaml.Node, e i
 		case "column_configs":
 			fe := st.Push(e, "column_configs", -1, v)
 			dec999(st, &p.ColumnConfigs, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ColumnConfigs")
+			}
 		case "description":
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Description = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Description")
 			}
 		case "identifier":
 			fe := st.Push(e, "identifier", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Identifier = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Identifier")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Identifier")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -27018,53 +28165,56 @@ func fields1000(st *core.State, p *genieagents.GenieAgentColumnConfig, m *yaml.N
 			fe := st.Push(e, "column", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Column = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Column")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Column")
 			}
 		case "description":
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Description = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Description")
 			}
 		case "display_name":
 			fe := st.Push(e, "display_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DisplayName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DisplayName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DisplayName")
 			}
 		case "enable_entity_matching":
 			fe := st.Push(e, "enable_entity_matching", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableEntityMatching = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableEntityMatching")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableEntityMatching")
 			}
 		case "enable_format_assistance":
 			fe := st.Push(e, "enable_format_assistance", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableFormatAssistance = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableFormatAssistance")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableFormatAssistance")
 			}
 		case "exclude":
 			fe := st.Push(e, "exclude", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Exclude = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Exclude")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Exclude")
 			}
 		case "synonyms":
 			fe := st.Push(e, "synonyms", -1, v)
 			dec20(st, &p.Synonyms, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Synonyms")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -27107,17 +28257,17 @@ func fields1002(st *core.State, p *genieagents.GenieAgentVolume, m *yaml.Node, e
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Description = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Description")
 			}
 		case "path":
 			fe := st.Push(e, "path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Path = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Path")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Path")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -27220,223 +28370,259 @@ func fields1005(st *core.State, p *resources.App, m *yaml.Node, e int32) {
 		case "active_deployment":
 			fe := st.Push(e, "active_deployment", -1, v)
 			dec1013(st, &p.App.ActiveDeployment, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "ActiveDeployment")
+			}
 		case "app_status":
 			fe := st.Push(e, "app_status", -1, v)
 			dec1030(st, &p.App.AppStatus, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "AppStatus")
+			}
 		case "budget_policy_id":
 			fe := st.Push(e, "budget_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.BudgetPolicyId = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "BudgetPolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "BudgetPolicyId")
 			}
 		case "compute_max_instances":
 			fe := st.Push(e, "compute_max_instances", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.App.ComputeMaxInstances = int(x)
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "ComputeMaxInstances")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "ComputeMaxInstances")
 			}
 		case "compute_min_instances":
 			fe := st.Push(e, "compute_min_instances", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.App.ComputeMinInstances = int(x)
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "ComputeMinInstances")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "ComputeMinInstances")
 			}
 		case "compute_size":
 			fe := st.Push(e, "compute_size", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.ComputeSize = apps.ComputeSize(x)
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "ComputeSize")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "ComputeSize")
 			}
 		case "compute_status":
 			fe := st.Push(e, "compute_status", -1, v)
 			dec1034(st, &p.App.ComputeStatus, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "ComputeStatus")
+			}
 		case "create_time":
 			fe := st.Push(e, "create_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.CreateTime = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "CreateTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "CreateTime")
 			}
 		case "creator":
 			fe := st.Push(e, "creator", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.Creator = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "Creator")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "Creator")
 			}
 		case "default_git_source":
 			fe := st.Push(e, "default_git_source", -1, v)
 			dec1019(st, &p.App.DefaultGitSource, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "DefaultGitSource")
+			}
 		case "default_source_code_path":
 			fe := st.Push(e, "default_source_code_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.DefaultSourceCodePath = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "DefaultSourceCodePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "DefaultSourceCodePath")
 			}
 		case "description":
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.Description = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "Description")
 			}
 		case "effective_budget_policy_id":
 			fe := st.Push(e, "effective_budget_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.EffectiveBudgetPolicyId = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "EffectiveBudgetPolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "EffectiveBudgetPolicyId")
 			}
 		case "effective_resources":
 			fe := st.Push(e, "effective_resources", -1, v)
 			dec1037(st, &p.App.EffectiveResources, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "EffectiveResources")
+			}
 		case "effective_usage_policy_id":
 			fe := st.Push(e, "effective_usage_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.EffectiveUsagePolicyId = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "EffectiveUsagePolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "EffectiveUsagePolicyId")
 			}
 		case "effective_user_api_scopes":
 			fe := st.Push(e, "effective_user_api_scopes", -1, v)
 			dec20(st, &p.App.EffectiveUserApiScopes, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "EffectiveUserApiScopes")
+			}
 		case "forward_user_access_token":
 			fe := st.Push(e, "forward_user_access_token", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.App.ForwardUserAccessToken = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "ForwardUserAccessToken")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "ForwardUserAccessToken")
 			}
 		case "git_repository":
 			fe := st.Push(e, "git_repository", -1, v)
 			dec1021(st, &p.App.GitRepository, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "GitRepository")
+			}
 		case "git_source":
 			fe := st.Push(e, "git_source", -1, v)
 			dec1019(st, &p.App.GitSource, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "GitSource")
+			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.Name = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "Name")
 			}
 		case "oauth2_app_client_id":
 			fe := st.Push(e, "oauth2_app_client_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.Oauth2AppClientId = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "Oauth2AppClientId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "Oauth2AppClientId")
 			}
 		case "oauth2_app_integration_id":
 			fe := st.Push(e, "oauth2_app_integration_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.Oauth2AppIntegrationId = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "Oauth2AppIntegrationId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "Oauth2AppIntegrationId")
 			}
 		case "pending_deployment":
 			fe := st.Push(e, "pending_deployment", -1, v)
 			dec1013(st, &p.App.PendingDeployment, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "PendingDeployment")
+			}
 		case "resources":
 			fe := st.Push(e, "resources", -1, v)
 			dec1037(st, &p.App.Resources, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "Resources")
+			}
 		case "service_principal_client_id":
 			fe := st.Push(e, "service_principal_client_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.ServicePrincipalClientId = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "ServicePrincipalClientId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "ServicePrincipalClientId")
 			}
 		case "service_principal_id":
 			fe := st.Push(e, "service_principal_id", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.App.ServicePrincipalId = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "ServicePrincipalId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "ServicePrincipalId")
 			}
 		case "service_principal_name":
 			fe := st.Push(e, "service_principal_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.ServicePrincipalName = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "ServicePrincipalName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "ServicePrincipalName")
 			}
 		case "source_code_path":
 			fe := st.Push(e, "source_code_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.SourceCodePath = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "SourceCodePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "SourceCodePath")
 			}
 		case "space":
 			fe := st.Push(e, "space", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.Space = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "Space")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "Space")
 			}
 		case "telemetry_export_destinations":
 			fe := st.Push(e, "telemetry_export_destinations", -1, v)
 			dec1070(st, &p.App.TelemetryExportDestinations, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "TelemetryExportDestinations")
+			}
 		case "thumbnail_url":
 			fe := st.Push(e, "thumbnail_url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.ThumbnailUrl = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "ThumbnailUrl")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "ThumbnailUrl")
 			}
 		case "update_time":
 			fe := st.Push(e, "update_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.UpdateTime = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "UpdateTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "UpdateTime")
 			}
 		case "updater":
 			fe := st.Push(e, "updater", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.Updater = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "Updater")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "Updater")
 			}
 		case "usage_policy_id":
 			fe := st.Push(e, "usage_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.App.UsagePolicyId = x
-				if r == core.SetZero {
-					p.App.ForceSendFields = append(p.App.ForceSendFields, "UsagePolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "UsagePolicyId")
 			}
 		case "user_api_scopes":
 			fe := st.Push(e, "user_api_scopes", -1, v)
 			dec20(st, &p.App.UserApiScopes, v, fe)
+			if st.WrittenZero(fe) {
+				p.App.ForceSendFields = append(p.App.ForceSendFields, "UserApiScopes")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -27629,92 +28815,110 @@ func fields1014(st *core.State, p *apps.AppDeployment, m *yaml.Node, e int32) {
 		case "command":
 			fe := st.Push(e, "command", -1, v)
 			dec20(st, &p.Command, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Command")
+			}
 		case "create_time":
 			fe := st.Push(e, "create_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateTime = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CreateTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CreateTime")
 			}
 		case "creator":
 			fe := st.Push(e, "creator", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Creator = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Creator")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Creator")
 			}
 		case "deployment_artifacts":
 			fe := st.Push(e, "deployment_artifacts", -1, v)
 			dec1015(st, &p.DeploymentArtifacts, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DeploymentArtifacts")
+			}
 		case "deployment_id":
 			fe := st.Push(e, "deployment_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DeploymentId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DeploymentId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DeploymentId")
 			}
 		case "env_vars":
 			fe := st.Push(e, "env_vars", -1, v)
 			dec1017(st, &p.EnvVars, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnvVars")
+			}
 		case "git_source":
 			fe := st.Push(e, "git_source", -1, v)
 			dec1019(st, &p.GitSource, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GitSource")
+			}
 		case "health_check":
 			fe := st.Push(e, "health_check", -1, v)
 			dec1023(st, &p.HealthCheck, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "HealthCheck")
+			}
 		case "mode":
 			fe := st.Push(e, "mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Mode = apps.AppDeploymentMode(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Mode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Mode")
 			}
 		case "scan_omitted_count_is_lower_bound":
 			fe := st.Push(e, "scan_omitted_count_is_lower_bound", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ScanOmittedCountIsLowerBound = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ScanOmittedCountIsLowerBound")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ScanOmittedCountIsLowerBound")
 			}
 		case "scan_omitted_findings_count":
 			fe := st.Push(e, "scan_omitted_findings_count", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.ScanOmittedFindingsCount = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ScanOmittedFindingsCount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ScanOmittedFindingsCount")
 			}
 		case "scan_status":
 			fe := st.Push(e, "scan_status", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ScanStatus = apps.AppDeploymentScanStatus(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ScanStatus")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ScanStatus")
 			}
 		case "source_code_path":
 			fe := st.Push(e, "source_code_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceCodePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceCodePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceCodePath")
 			}
 		case "status":
 			fe := st.Push(e, "status", -1, v)
 			dec1027(st, &p.Status, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Status")
+			}
 		case "update_time":
 			fe := st.Push(e, "update_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UpdateTime = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UpdateTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UpdateTime")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -27756,9 +28960,9 @@ func fields1016(st *core.State, p *apps.AppDeploymentArtifacts, m *yaml.Node, e 
 			fe := st.Push(e, "source_code_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceCodePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceCodePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceCodePath")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -27802,25 +29006,25 @@ func fields1018(st *core.State, p *apps.EnvVar, m *yaml.Node, e int32) {
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		case "value_from":
 			fe := st.Push(e, "value_from", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ValueFrom = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ValueFrom")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ValueFrom")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -27862,44 +29066,47 @@ func fields1020(st *core.State, p *apps.GitSource, m *yaml.Node, e int32) {
 			fe := st.Push(e, "branch", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Branch = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Branch")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Branch")
 			}
 		case "commit":
 			fe := st.Push(e, "commit", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Commit = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Commit")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Commit")
 			}
 		case "git_repository":
 			fe := st.Push(e, "git_repository", -1, v)
 			dec1021(st, &p.GitRepository, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GitRepository")
+			}
 		case "resolved_commit":
 			fe := st.Push(e, "resolved_commit", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ResolvedCommit = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ResolvedCommit")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ResolvedCommit")
 			}
 		case "source_code_path":
 			fe := st.Push(e, "source_code_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceCodePath = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceCodePath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceCodePath")
 			}
 		case "tag":
 			fe := st.Push(e, "tag", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Tag = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Tag")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Tag")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -27941,33 +29148,33 @@ func fields1022(st *core.State, p *apps.GitRepository, m *yaml.Node, e int32) {
 			fe := st.Push(e, "auto_deploy", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.AutoDeploy = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AutoDeploy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AutoDeploy")
 			}
 		case "caller_credential_id":
 			fe := st.Push(e, "caller_credential_id", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CallerCredentialId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CallerCredentialId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CallerCredentialId")
 			}
 		case "provider":
 			fe := st.Push(e, "provider", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Provider = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Provider")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Provider")
 			}
 		case "url":
 			fe := st.Push(e, "url", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Url = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Url")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Url")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -28009,13 +29216,16 @@ func fields1024(st *core.State, p *apps.AppHealthCheck, m *yaml.Node, e int32) {
 			fe := st.Push(e, "path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Path = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Path")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Path")
 			}
 		case "timeout":
 			fe := st.Push(e, "timeout", -1, v)
 			dec539(st, &p.Timeout, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Timeout")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -28056,17 +29266,17 @@ func fields1028(st *core.State, p *apps.AppDeploymentStatus, m *yaml.Node, e int
 			fe := st.Push(e, "message", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Message = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Message")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Message")
 			}
 		case "state":
 			fe := st.Push(e, "state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.State = apps.AppDeploymentState(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "State")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "State")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -28108,25 +29318,25 @@ func fields1031(st *core.State, p *apps.ApplicationStatus, m *yaml.Node, e int32
 			fe := st.Push(e, "message", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Message = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Message")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Message")
 			}
 		case "running_instances":
 			fe := st.Push(e, "running_instances", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.RunningInstances = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RunningInstances")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RunningInstances")
 			}
 		case "state":
 			fe := st.Push(e, "state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.State = apps.ApplicationState(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "State")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "State")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -28168,25 +29378,25 @@ func fields1035(st *core.State, p *apps.ComputeStatus, m *yaml.Node, e int32) {
 			fe := st.Push(e, "active_instances", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.ActiveInstances = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ActiveInstances")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ActiveInstances")
 			}
 		case "message":
 			fe := st.Push(e, "message", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Message = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Message")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Message")
 			}
 		case "state":
 			fe := st.Push(e, "state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.State = apps.ComputeState(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "State")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "State")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -28229,49 +29439,79 @@ func fields1038(st *core.State, p *apps.AppResource, m *yaml.Node, e int32) {
 		case "app":
 			fe := st.Push(e, "app", -1, v)
 			dec1039(st, &p.App, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "App")
+			}
 		case "database":
 			fe := st.Push(e, "database", -1, v)
 			dec1042(st, &p.Database, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Database")
+			}
 		case "description":
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Description = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Description")
 			}
 		case "experiment":
 			fe := st.Push(e, "experiment", -1, v)
 			dec1045(st, &p.Experiment, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Experiment")
+			}
 		case "genie_space":
 			fe := st.Push(e, "genie_space", -1, v)
 			dec1048(st, &p.GenieSpace, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GenieSpace")
+			}
 		case "job":
 			fe := st.Push(e, "job", -1, v)
 			dec1051(st, &p.Job, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Job")
+			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "postgres":
 			fe := st.Push(e, "postgres", -1, v)
 			dec1054(st, &p.Postgres, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Postgres")
+			}
 		case "secret":
 			fe := st.Push(e, "secret", -1, v)
 			dec1057(st, &p.Secret, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Secret")
+			}
 		case "serving_endpoint":
 			fe := st.Push(e, "serving_endpoint", -1, v)
 			dec1060(st, &p.ServingEndpoint, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServingEndpoint")
+			}
 		case "sql_warehouse":
 			fe := st.Push(e, "sql_warehouse", -1, v)
 			dec1063(st, &p.SqlWarehouse, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SqlWarehouse")
+			}
 		case "uc_securable":
 			fe := st.Push(e, "uc_securable", -1, v)
 			dec1066(st, &p.UcSecurable, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UcSecurable")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -28312,17 +29552,17 @@ func fields1040(st *core.State, p *apps.AppResourceApp, m *yaml.Node, e int32) {
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "permission":
 			fe := st.Push(e, "permission", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Permission = apps.AppResourceAppAppPermission(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Permission")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Permission")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -28558,25 +29798,25 @@ func fields1055(st *core.State, p *apps.AppResourcePostgres, m *yaml.Node, e int
 			fe := st.Push(e, "branch", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Branch = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Branch")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Branch")
 			}
 		case "database":
 			fe := st.Push(e, "database", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Database = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Database")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Database")
 			}
 		case "permission":
 			fe := st.Push(e, "permission", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Permission = apps.AppResourcePostgresPostgresPermission(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Permission")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Permission")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -28761,33 +30001,33 @@ func fields1067(st *core.State, p *apps.AppResourceUcSecurable, m *yaml.Node, e 
 			fe := st.Push(e, "permission", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Permission = apps.AppResourceUcSecurableUcSecurablePermission(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Permission")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Permission")
 			}
 		case "securable_full_name":
 			fe := st.Push(e, "securable_full_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SecurableFullName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SecurableFullName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SecurableFullName")
 			}
 		case "securable_kind":
 			fe := st.Push(e, "securable_kind", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SecurableKind = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SecurableKind")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SecurableKind")
 			}
 		case "securable_type":
 			fe := st.Push(e, "securable_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SecurableType = apps.AppResourceUcSecurableUcSecurableType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SecurableType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SecurableType")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -29167,112 +30407,127 @@ func fields1085(st *core.State, p *resources.Alert, m *yaml.Node, e int32) {
 			fe := st.Push(e, "create_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.CreateTime = x
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "CreateTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "CreateTime")
 			}
 		case "custom_description":
 			fe := st.Push(e, "custom_description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.CustomDescription = x
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "CustomDescription")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "CustomDescription")
 			}
 		case "custom_summary":
 			fe := st.Push(e, "custom_summary", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.CustomSummary = x
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "CustomSummary")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "CustomSummary")
 			}
 		case "custom_template_format":
 			fe := st.Push(e, "custom_template_format", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.CustomTemplateFormat = sql.CustomTemplateFormat(x)
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "CustomTemplateFormat")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "CustomTemplateFormat")
 			}
 		case "display_name":
 			fe := st.Push(e, "display_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.DisplayName = x
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "DisplayName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "DisplayName")
 			}
 		case "effective_run_as":
 			fe := st.Push(e, "effective_run_as", -1, v)
 			dec1087(st, &p.AlertV2.EffectiveRunAs, v, fe)
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "EffectiveRunAs")
+			}
 		case "evaluation":
 			fe := st.Push(e, "evaluation", -1, v)
 			dec1089(st, &p.AlertV2.Evaluation, v, fe)
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "Evaluation")
+			}
 		case "lifecycle_state":
 			fe := st.Push(e, "lifecycle_state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.LifecycleState = sql.AlertLifecycleState(x)
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "LifecycleState")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "LifecycleState")
 			}
 		case "owner_user_name":
 			fe := st.Push(e, "owner_user_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.OwnerUserName = x
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "OwnerUserName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "OwnerUserName")
 			}
 		case "parameters":
 			fe := st.Push(e, "parameters", -1, v)
 			dec1104(st, &p.AlertV2.Parameters, v, fe)
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "Parameters")
+			}
 		case "parent_path":
 			fe := st.Push(e, "parent_path", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.ParentPath = x
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "ParentPath")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "ParentPath")
 			}
 		case "query_text":
 			fe := st.Push(e, "query_text", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.QueryText = x
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "QueryText")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "QueryText")
 			}
 		case "run_as":
 			fe := st.Push(e, "run_as", -1, v)
 			dec1087(st, &p.AlertV2.RunAs, v, fe)
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "RunAs")
+			}
 		case "run_as_user_name":
 			fe := st.Push(e, "run_as_user_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.RunAsUserName = x
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "RunAsUserName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "RunAsUserName")
 			}
 		case "schedule":
 			fe := st.Push(e, "schedule", -1, v)
 			dec1106(st, &p.AlertV2.Schedule, v, fe)
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "Schedule")
+			}
 		case "update_time":
 			fe := st.Push(e, "update_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.UpdateTime = x
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "UpdateTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "UpdateTime")
 			}
 		case "warehouse_id":
 			fe := st.Push(e, "warehouse_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.AlertV2.WarehouseId = x
-				if r == core.SetZero {
-					p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "WarehouseId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.AlertV2.ForceSendFields = append(p.AlertV2.ForceSendFields, "WarehouseId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -29314,17 +30569,17 @@ func fields1088(st *core.State, p *sql.AlertV2RunAs, m *yaml.Node, e int32) {
 			fe := st.Push(e, "service_principal_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ServicePrincipalName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ServicePrincipalName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ServicePrincipalName")
 			}
 		case "user_name":
 			fe := st.Push(e, "user_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UserName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UserName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UserName")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -29354,43 +30609,52 @@ func fields1089(st *core.State, p *sql.AlertV2Evaluation, m *yaml.Node, e int32)
 			fe := st.Push(e, "comparison_operator", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ComparisonOperator = sql.ComparisonOperator(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ComparisonOperator")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ComparisonOperator")
 			}
 		case "empty_result_state":
 			fe := st.Push(e, "empty_result_state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EmptyResultState = sql.AlertEvaluationState(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EmptyResultState")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EmptyResultState")
 			}
 		case "last_evaluated_at":
 			fe := st.Push(e, "last_evaluated_at", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.LastEvaluatedAt = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LastEvaluatedAt")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LastEvaluatedAt")
 			}
 		case "notification":
 			fe := st.Push(e, "notification", -1, v)
 			dec1092(st, &p.Notification, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Notification")
+			}
 		case "source":
 			fe := st.Push(e, "source", -1, v)
 			dec1096(st, &p.Source, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Source")
+			}
 		case "state":
 			fe := st.Push(e, "state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.State = sql.AlertEvaluationState(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "State")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "State")
 			}
 		case "threshold":
 			fe := st.Push(e, "threshold", -1, v)
 			dec1098(st, &p.Threshold, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Threshold")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -29431,21 +30695,24 @@ func fields1093(st *core.State, p *sql.AlertV2Notification, m *yaml.Node, e int3
 			fe := st.Push(e, "notify_on_ok", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.NotifyOnOk = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NotifyOnOk")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NotifyOnOk")
 			}
 		case "retrigger_seconds":
 			fe := st.Push(e, "retrigger_seconds", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.RetriggerSeconds = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "RetriggerSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "RetriggerSeconds")
 			}
 		case "subscriptions":
 			fe := st.Push(e, "subscriptions", -1, v)
 			dec1094(st, &p.Subscriptions, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Subscriptions")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -29488,17 +30755,17 @@ func fields1095(st *core.State, p *sql.AlertV2Subscription, m *yaml.Node, e int3
 			fe := st.Push(e, "destination_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DestinationId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DestinationId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DestinationId")
 			}
 		case "user_email":
 			fe := st.Push(e, "user_email", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.UserEmail = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "UserEmail")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "UserEmail")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -29528,25 +30795,25 @@ func fields1096(st *core.State, p *sql.AlertV2OperandColumn, m *yaml.Node, e int
 			fe := st.Push(e, "aggregation", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Aggregation = sql.Aggregation(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Aggregation")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Aggregation")
 			}
 		case "display":
 			fe := st.Push(e, "display", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Display = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Display")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Display")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -29642,25 +30909,25 @@ func fields1102(st *core.State, p *sql.AlertV2OperandValue, m *yaml.Node, e int3
 			fe := st.Push(e, "bool_value", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.BoolValue = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BoolValue")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BoolValue")
 			}
 		case "double_value":
 			fe := st.Push(e, "double_value", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.DoubleValue = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DoubleValue")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DoubleValue")
 			}
 		case "string_value":
 			fe := st.Push(e, "string_value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StringValue = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StringValue")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StringValue")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -29704,25 +30971,25 @@ func fields1105(st *core.State, p *sql.AlertStatementParameter, m *yaml.Node, e 
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "type":
 			fe := st.Push(e, "type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Type = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Type")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Type")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -29847,127 +31114,133 @@ func fields1110(st *core.State, p *resources.SqlWarehouse, m *yaml.Node, e int32
 			fe := st.Push(e, "auto_stop_mins", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateWarehouseRequest.AutoStopMins = int(x)
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "AutoStopMins")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "AutoStopMins")
 			}
 		case "channel":
 			fe := st.Push(e, "channel", -1, v)
 			dec1114(st, &p.CreateWarehouseRequest.Channel, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "Channel")
+			}
 		case "cluster_size":
 			fe := st.Push(e, "cluster_size", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateWarehouseRequest.ClusterSize = x
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "ClusterSize")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "ClusterSize")
 			}
 		case "creator_name":
 			fe := st.Push(e, "creator_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateWarehouseRequest.CreatorName = x
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "CreatorName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "CreatorName")
 			}
 		case "customer_version_label":
 			fe := st.Push(e, "customer_version_label", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateWarehouseRequest.CustomerVersionLabel = x
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "CustomerVersionLabel")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "CustomerVersionLabel")
 			}
 		case "enable_photon":
 			fe := st.Push(e, "enable_photon", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateWarehouseRequest.EnablePhoton = x
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "EnablePhoton")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "EnablePhoton")
 			}
 		case "enable_serverless_compute":
 			fe := st.Push(e, "enable_serverless_compute", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateWarehouseRequest.EnableServerlessCompute = x
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "EnableServerlessCompute")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "EnableServerlessCompute")
 			}
 		case "instance_profile_arn":
 			fe := st.Push(e, "instance_profile_arn", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateWarehouseRequest.InstanceProfileArn = x
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "InstanceProfileArn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "InstanceProfileArn")
 			}
 		case "max_dbu":
 			fe := st.Push(e, "max_dbu", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateWarehouseRequest.MaxDbu = int(x)
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "MaxDbu")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "MaxDbu")
 			}
 		case "max_num_clusters":
 			fe := st.Push(e, "max_num_clusters", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateWarehouseRequest.MaxNumClusters = int(x)
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters")
 			}
 		case "min_num_clusters":
 			fe := st.Push(e, "min_num_clusters", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateWarehouseRequest.MinNumClusters = int(x)
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "MinNumClusters")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "MinNumClusters")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateWarehouseRequest.Name = x
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "Name")
 			}
 		case "reyden_cluster_size_multiplier":
 			fe := st.Push(e, "reyden_cluster_size_multiplier", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.CreateWarehouseRequest.ReydenClusterSizeMultiplier = x
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "ReydenClusterSizeMultiplier")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "ReydenClusterSizeMultiplier")
 			}
 		case "spot_instance_policy":
 			fe := st.Push(e, "spot_instance_policy", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateWarehouseRequest.SpotInstancePolicy = sql.SpotInstancePolicy(x)
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy")
 			}
 		case "statement_timeout":
 			fe := st.Push(e, "statement_timeout", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateWarehouseRequest.StatementTimeout = int(x)
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "StatementTimeout")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "StatementTimeout")
 			}
 		case "tags":
 			fe := st.Push(e, "tags", -1, v)
 			dec1118(st, &p.CreateWarehouseRequest.Tags, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "Tags")
+			}
 		case "warehouse_type":
 			fe := st.Push(e, "warehouse_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateWarehouseRequest.WarehouseType = sql.CreateWarehouseRequestWarehouseType(x)
-				if r == core.SetZero {
-					p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "WarehouseType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateWarehouseRequest.ForceSendFields = append(p.CreateWarehouseRequest.ForceSendFields, "WarehouseType")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -30067,17 +31340,17 @@ func fields1115(st *core.State, p *sql.Channel, m *yaml.Node, e int32) {
 			fe := st.Push(e, "dbsql_version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DbsqlVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DbsqlVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DbsqlVersion")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = sql.ChannelName(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -30160,17 +31433,17 @@ func fields1121(st *core.State, p *sql.EndpointTagPair, m *yaml.Node, e int32) {
 			fe := st.Push(e, "key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Key = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Key")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Key")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -30256,189 +31529,201 @@ func fields1125(st *core.State, p *resources.DatabaseInstance, m *yaml.Node, e i
 			fe := st.Push(e, "capacity", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.Capacity = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "Capacity")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "Capacity")
 			}
 		case "child_instance_refs":
 			fe := st.Push(e, "child_instance_refs", -1, v)
 			dec1126(st, &p.DatabaseInstance.ChildInstanceRefs, v, fe)
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "ChildInstanceRefs")
+			}
 		case "creation_time":
 			fe := st.Push(e, "creation_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.CreationTime = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "CreationTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "CreationTime")
 			}
 		case "creator":
 			fe := st.Push(e, "creator", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.Creator = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "Creator")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "Creator")
 			}
 		case "custom_tags":
 			fe := st.Push(e, "custom_tags", -1, v)
 			dec1128(st, &p.DatabaseInstance.CustomTags, v, fe)
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "CustomTags")
+			}
 		case "effective_capacity":
 			fe := st.Push(e, "effective_capacity", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.EffectiveCapacity = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveCapacity")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveCapacity")
 			}
 		case "effective_custom_tags":
 			fe := st.Push(e, "effective_custom_tags", -1, v)
 			dec1128(st, &p.DatabaseInstance.EffectiveCustomTags, v, fe)
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveCustomTags")
+			}
 		case "effective_enable_pg_native_login":
 			fe := st.Push(e, "effective_enable_pg_native_login", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.DatabaseInstance.EffectiveEnablePgNativeLogin = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveEnablePgNativeLogin")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveEnablePgNativeLogin")
 			}
 		case "effective_enable_readable_secondaries":
 			fe := st.Push(e, "effective_enable_readable_secondaries", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.DatabaseInstance.EffectiveEnableReadableSecondaries = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveEnableReadableSecondaries")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveEnableReadableSecondaries")
 			}
 		case "effective_node_count":
 			fe := st.Push(e, "effective_node_count", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DatabaseInstance.EffectiveNodeCount = int(x)
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveNodeCount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveNodeCount")
 			}
 		case "effective_retention_window_in_days":
 			fe := st.Push(e, "effective_retention_window_in_days", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DatabaseInstance.EffectiveRetentionWindowInDays = int(x)
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveRetentionWindowInDays")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveRetentionWindowInDays")
 			}
 		case "effective_stopped":
 			fe := st.Push(e, "effective_stopped", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.DatabaseInstance.EffectiveStopped = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveStopped")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveStopped")
 			}
 		case "effective_usage_policy_id":
 			fe := st.Push(e, "effective_usage_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.EffectiveUsagePolicyId = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveUsagePolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EffectiveUsagePolicyId")
 			}
 		case "enable_pg_native_login":
 			fe := st.Push(e, "enable_pg_native_login", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.DatabaseInstance.EnablePgNativeLogin = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EnablePgNativeLogin")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EnablePgNativeLogin")
 			}
 		case "enable_readable_secondaries":
 			fe := st.Push(e, "enable_readable_secondaries", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.DatabaseInstance.EnableReadableSecondaries = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EnableReadableSecondaries")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "EnableReadableSecondaries")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.Name = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "Name")
 			}
 		case "node_count":
 			fe := st.Push(e, "node_count", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DatabaseInstance.NodeCount = int(x)
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "NodeCount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "NodeCount")
 			}
 		case "parent_instance_ref":
 			fe := st.Push(e, "parent_instance_ref", -1, v)
 			dec1130(st, &p.DatabaseInstance.ParentInstanceRef, v, fe)
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "ParentInstanceRef")
+			}
 		case "pg_version":
 			fe := st.Push(e, "pg_version", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.PgVersion = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "PgVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "PgVersion")
 			}
 		case "read_only_dns":
 			fe := st.Push(e, "read_only_dns", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.ReadOnlyDns = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "ReadOnlyDns")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "ReadOnlyDns")
 			}
 		case "read_write_dns":
 			fe := st.Push(e, "read_write_dns", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.ReadWriteDns = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "ReadWriteDns")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "ReadWriteDns")
 			}
 		case "retention_window_in_days":
 			fe := st.Push(e, "retention_window_in_days", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DatabaseInstance.RetentionWindowInDays = int(x)
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "RetentionWindowInDays")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "RetentionWindowInDays")
 			}
 		case "state":
 			fe := st.Push(e, "state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.State = database.DatabaseInstanceState(x)
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "State")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "State")
 			}
 		case "stopped":
 			fe := st.Push(e, "stopped", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.DatabaseInstance.Stopped = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "Stopped")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "Stopped")
 			}
 		case "uid":
 			fe := st.Push(e, "uid", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.Uid = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "Uid")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "Uid")
 			}
 		case "usage_policy_id":
 			fe := st.Push(e, "usage_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseInstance.UsagePolicyId = x
-				if r == core.SetZero {
-					p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "UsagePolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseInstance.ForceSendFields = append(p.DatabaseInstance.ForceSendFields, "UsagePolicyId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -30482,41 +31767,41 @@ func fields1127(st *core.State, p *database.DatabaseInstanceRef, m *yaml.Node, e
 			fe := st.Push(e, "branch_time", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BranchTime = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BranchTime")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BranchTime")
 			}
 		case "effective_lsn":
 			fe := st.Push(e, "effective_lsn", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EffectiveLsn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EffectiveLsn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EffectiveLsn")
 			}
 		case "lsn":
 			fe := st.Push(e, "lsn", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Lsn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Lsn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Lsn")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		case "uid":
 			fe := st.Push(e, "uid", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Uid = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Uid")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Uid")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -30560,17 +31845,17 @@ func fields1129(st *core.State, p *database.CustomTag, m *yaml.Node, e int32) {
 			fe := st.Push(e, "key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Key = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Key")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Key")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -30665,41 +31950,41 @@ func fields1134(st *core.State, p *resources.DatabaseCatalog, m *yaml.Node, e in
 			fe := st.Push(e, "create_database_if_not_exists", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.DatabaseCatalog.CreateDatabaseIfNotExists = x
-				if r == core.SetZero {
-					p.DatabaseCatalog.ForceSendFields = append(p.DatabaseCatalog.ForceSendFields, "CreateDatabaseIfNotExists")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseCatalog.ForceSendFields = append(p.DatabaseCatalog.ForceSendFields, "CreateDatabaseIfNotExists")
 			}
 		case "database_instance_name":
 			fe := st.Push(e, "database_instance_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseCatalog.DatabaseInstanceName = x
-				if r == core.SetZero {
-					p.DatabaseCatalog.ForceSendFields = append(p.DatabaseCatalog.ForceSendFields, "DatabaseInstanceName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseCatalog.ForceSendFields = append(p.DatabaseCatalog.ForceSendFields, "DatabaseInstanceName")
 			}
 		case "database_name":
 			fe := st.Push(e, "database_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseCatalog.DatabaseName = x
-				if r == core.SetZero {
-					p.DatabaseCatalog.ForceSendFields = append(p.DatabaseCatalog.ForceSendFields, "DatabaseName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseCatalog.ForceSendFields = append(p.DatabaseCatalog.ForceSendFields, "DatabaseName")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseCatalog.Name = x
-				if r == core.SetZero {
-					p.DatabaseCatalog.ForceSendFields = append(p.DatabaseCatalog.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseCatalog.ForceSendFields = append(p.DatabaseCatalog.ForceSendFields, "Name")
 			}
 		case "uid":
 			fe := st.Push(e, "uid", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DatabaseCatalog.Uid = x
-				if r == core.SetZero {
-					p.DatabaseCatalog.ForceSendFields = append(p.DatabaseCatalog.ForceSendFields, "Uid")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.DatabaseCatalog.ForceSendFields = append(p.DatabaseCatalog.ForceSendFields, "Uid")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -30781,56 +32066,62 @@ func fields1137(st *core.State, p *resources.SyncedDatabaseTable, m *yaml.Node, 
 		case "data_synchronization_status":
 			fe := st.Push(e, "data_synchronization_status", -1, v)
 			dec1138(st, &p.SyncedDatabaseTable.DataSynchronizationStatus, v, fe)
+			if st.WrittenZero(fe) {
+				p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "DataSynchronizationStatus")
+			}
 		case "database_instance_name":
 			fe := st.Push(e, "database_instance_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncedDatabaseTable.DatabaseInstanceName = x
-				if r == core.SetZero {
-					p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "DatabaseInstanceName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "DatabaseInstanceName")
 			}
 		case "effective_database_instance_name":
 			fe := st.Push(e, "effective_database_instance_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncedDatabaseTable.EffectiveDatabaseInstanceName = x
-				if r == core.SetZero {
-					p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "EffectiveDatabaseInstanceName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "EffectiveDatabaseInstanceName")
 			}
 		case "effective_logical_database_name":
 			fe := st.Push(e, "effective_logical_database_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncedDatabaseTable.EffectiveLogicalDatabaseName = x
-				if r == core.SetZero {
-					p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "EffectiveLogicalDatabaseName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "EffectiveLogicalDatabaseName")
 			}
 		case "logical_database_name":
 			fe := st.Push(e, "logical_database_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncedDatabaseTable.LogicalDatabaseName = x
-				if r == core.SetZero {
-					p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "LogicalDatabaseName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "LogicalDatabaseName")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncedDatabaseTable.Name = x
-				if r == core.SetZero {
-					p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "Name")
 			}
 		case "spec":
 			fe := st.Push(e, "spec", -1, v)
 			dec1156(st, &p.SyncedDatabaseTable.Spec, v, fe)
+			if st.WrittenZero(fe) {
+				p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "Spec")
+			}
 		case "unity_catalog_provisioning_state":
 			fe := st.Push(e, "unity_catalog_provisioning_state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncedDatabaseTable.UnityCatalogProvisioningState = database.ProvisioningInfoState(x)
-				if r == core.SetZero {
-					p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "UnityCatalogProvisioningState")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.SyncedDatabaseTable.ForceSendFields = append(p.SyncedDatabaseTable.ForceSendFields, "UnityCatalogProvisioningState")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -30871,42 +32162,57 @@ func fields1139(st *core.State, p *database.SyncedTableStatus, m *yaml.Node, e i
 		case "continuous_update_status":
 			fe := st.Push(e, "continuous_update_status", -1, v)
 			dec1140(st, &p.ContinuousUpdateStatus, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ContinuousUpdateStatus")
+			}
 		case "detailed_state":
 			fe := st.Push(e, "detailed_state", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DetailedState = database.SyncedTableState(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DetailedState")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DetailedState")
 			}
 		case "failed_status":
 			fe := st.Push(e, "failed_status", -1, v)
 			dec1146(st, &p.FailedStatus, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "FailedStatus")
+			}
 		case "last_sync":
 			fe := st.Push(e, "last_sync", -1, v)
 			dec1148(st, &p.LastSync, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LastSync")
+			}
 		case "message":
 			fe := st.Push(e, "message", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Message = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Message")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Message")
 			}
 		case "pipeline_id":
 			fe := st.Push(e, "pipeline_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PipelineId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PipelineId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PipelineId")
 			}
 		case "provisioning_status":
 			fe := st.Push(e, "provisioning_status", -1, v)
 			dec1152(st, &p.ProvisioningStatus, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProvisioningStatus")
+			}
 		case "triggered_update_status":
 			fe := st.Push(e, "triggered_update_status", -1, v)
 			dec1154(st, &p.TriggeredUpdateStatus, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TriggeredUpdateStatus")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -30946,21 +32252,24 @@ func fields1141(st *core.State, p *database.SyncedTableContinuousUpdateStatus, m
 		case "initial_pipeline_sync_progress":
 			fe := st.Push(e, "initial_pipeline_sync_progress", -1, v)
 			dec1142(st, &p.InitialPipelineSyncProgress, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InitialPipelineSyncProgress")
+			}
 		case "last_processed_commit_version":
 			fe := st.Push(e, "last_processed_commit_version", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.LastProcessedCommitVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LastProcessedCommitVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LastProcessedCommitVersion")
 			}
 		case "timestamp":
 			fe := st.Push(e, "timestamp", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Timestamp = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Timestamp")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Timestamp")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -31002,49 +32311,49 @@ func fields1143(st *core.State, p *database.SyncedTablePipelineProgress, m *yaml
 			fe := st.Push(e, "estimated_completion_time_seconds", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.EstimatedCompletionTimeSeconds = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EstimatedCompletionTimeSeconds")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EstimatedCompletionTimeSeconds")
 			}
 		case "latest_version_currently_processing":
 			fe := st.Push(e, "latest_version_currently_processing", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.LatestVersionCurrentlyProcessing = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LatestVersionCurrentlyProcessing")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LatestVersionCurrentlyProcessing")
 			}
 		case "provisioning_phase":
 			fe := st.Push(e, "provisioning_phase", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ProvisioningPhase = database.ProvisioningPhase(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ProvisioningPhase")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ProvisioningPhase")
 			}
 		case "sync_progress_completion":
 			fe := st.Push(e, "sync_progress_completion", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.SyncProgressCompletion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SyncProgressCompletion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SyncProgressCompletion")
 			}
 		case "synced_row_count":
 			fe := st.Push(e, "synced_row_count", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.SyncedRowCount = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SyncedRowCount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SyncedRowCount")
 			}
 		case "total_row_count":
 			fe := st.Push(e, "total_row_count", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.TotalRowCount = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TotalRowCount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TotalRowCount")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -31086,17 +32395,17 @@ func fields1147(st *core.State, p *database.SyncedTableFailedStatus, m *yaml.Nod
 			fe := st.Push(e, "last_processed_commit_version", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.LastProcessedCommitVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LastProcessedCommitVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LastProcessedCommitVersion")
 			}
 		case "timestamp":
 			fe := st.Push(e, "timestamp", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Timestamp = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Timestamp")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Timestamp")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -31137,21 +32446,24 @@ func fields1149(st *core.State, p *database.SyncedTablePosition, m *yaml.Node, e
 		case "delta_table_sync_info":
 			fe := st.Push(e, "delta_table_sync_info", -1, v)
 			dec1150(st, &p.DeltaTableSyncInfo, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DeltaTableSyncInfo")
+			}
 		case "sync_end_timestamp":
 			fe := st.Push(e, "sync_end_timestamp", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncEndTimestamp = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SyncEndTimestamp")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SyncEndTimestamp")
 			}
 		case "sync_start_timestamp":
 			fe := st.Push(e, "sync_start_timestamp", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SyncStartTimestamp = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SyncStartTimestamp")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SyncStartTimestamp")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -31193,17 +32505,17 @@ func fields1151(st *core.State, p *database.DeltaTableSyncInfo, m *yaml.Node, e 
 			fe := st.Push(e, "delta_commit_timestamp", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DeltaCommitTimestamp = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DeltaCommitTimestamp")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DeltaCommitTimestamp")
 			}
 		case "delta_commit_version":
 			fe := st.Push(e, "delta_commit_version", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DeltaCommitVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DeltaCommitVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DeltaCommitVersion")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -31284,21 +32596,24 @@ func fields1155(st *core.State, p *database.SyncedTableTriggeredUpdateStatus, m 
 			fe := st.Push(e, "last_processed_commit_version", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.LastProcessedCommitVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LastProcessedCommitVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LastProcessedCommitVersion")
 			}
 		case "timestamp":
 			fe := st.Push(e, "timestamp", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Timestamp = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Timestamp")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Timestamp")
 			}
 		case "triggered_update_progress":
 			fe := st.Push(e, "triggered_update_progress", -1, v)
 			dec1142(st, &p.TriggeredUpdateProgress, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TriggeredUpdateProgress")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -31339,59 +32654,68 @@ func fields1157(st *core.State, p *database.SyncedTableSpec, m *yaml.Node, e int
 			fe := st.Push(e, "accelerated_sync", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.AcceleratedSync = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AcceleratedSync")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AcceleratedSync")
 			}
 		case "create_database_objects_if_missing":
 			fe := st.Push(e, "create_database_objects_if_missing", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateDatabaseObjectsIfMissing = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CreateDatabaseObjectsIfMissing")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CreateDatabaseObjectsIfMissing")
 			}
 		case "existing_pipeline_id":
 			fe := st.Push(e, "existing_pipeline_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ExistingPipelineId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ExistingPipelineId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ExistingPipelineId")
 			}
 		case "new_pipeline_spec":
 			fe := st.Push(e, "new_pipeline_spec", -1, v)
 			dec1158(st, &p.NewPipelineSpec, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NewPipelineSpec")
+			}
 		case "primary_key_columns":
 			fe := st.Push(e, "primary_key_columns", -1, v)
 			dec20(st, &p.PrimaryKeyColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PrimaryKeyColumns")
+			}
 		case "scheduling_policy":
 			fe := st.Push(e, "scheduling_policy", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchedulingPolicy = database.SyncedTableSchedulingPolicy(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchedulingPolicy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchedulingPolicy")
 			}
 		case "source_table_full_name":
 			fe := st.Push(e, "source_table_full_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceTableFullName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceTableFullName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceTableFullName")
 			}
 		case "timeseries_key":
 			fe := st.Push(e, "timeseries_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TimeseriesKey = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TimeseriesKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TimeseriesKey")
 			}
 		case "type_overrides":
 			fe := st.Push(e, "type_overrides", -1, v)
 			dec1161(st, &p.TypeOverrides, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TypeOverrides")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -31432,25 +32756,25 @@ func fields1159(st *core.State, p *database.NewPipelineSpec, m *yaml.Node, e int
 			fe := st.Push(e, "budget_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BudgetPolicyId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BudgetPolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BudgetPolicyId")
 			}
 		case "storage_catalog":
 			fe := st.Push(e, "storage_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StorageCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StorageCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StorageCatalog")
 			}
 		case "storage_schema":
 			fe := st.Push(e, "storage_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StorageSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StorageSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StorageSchema")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -31494,25 +32818,25 @@ func fields1162(st *core.State, p *database.SyncedTableSpecTypeOverride, m *yaml
 			fe := st.Push(e, "column_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ColumnName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ColumnName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ColumnName")
 			}
 		case "pg_type":
 			fe := st.Push(e, "pg_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PgType = database.SyncedTableSpecPgSpecificType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PgType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PgType")
 			}
 		case "size":
 			fe := st.Push(e, "size", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Size = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Size")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Size")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -31611,50 +32935,59 @@ func fields1167(st *core.State, p *resources.PostgresProject, m *yaml.Node, e in
 			fe := st.Push(e, "budget_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresProjectConfig.ProjectSpec.BudgetPolicyId = x
-				if r == core.SetZero {
-					p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "BudgetPolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "BudgetPolicyId")
 			}
 		case "custom_tags":
 			fe := st.Push(e, "custom_tags", -1, v)
 			dec1168(st, &p.PostgresProjectConfig.ProjectSpec.CustomTags, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "CustomTags")
+			}
 		case "default_branch":
 			fe := st.Push(e, "default_branch", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresProjectConfig.ProjectSpec.DefaultBranch = x
-				if r == core.SetZero {
-					p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DefaultBranch")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DefaultBranch")
 			}
 		case "default_endpoint_settings":
 			fe := st.Push(e, "default_endpoint_settings", -1, v)
 			dec1170(st, &p.PostgresProjectConfig.ProjectSpec.DefaultEndpointSettings, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DefaultEndpointSettings")
+			}
 		case "display_name":
 			fe := st.Push(e, "display_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresProjectConfig.ProjectSpec.DisplayName = x
-				if r == core.SetZero {
-					p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DisplayName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DisplayName")
 			}
 		case "enable_pg_native_login":
 			fe := st.Push(e, "enable_pg_native_login", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PostgresProjectConfig.ProjectSpec.EnablePgNativeLogin = x
-				if r == core.SetZero {
-					p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "EnablePgNativeLogin")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "EnablePgNativeLogin")
 			}
 		case "history_retention_duration":
 			fe := st.Push(e, "history_retention_duration", -1, v)
 			dec539(st, &p.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "HistoryRetentionDuration")
+			}
 		case "pg_version":
 			fe := st.Push(e, "pg_version", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.PostgresProjectConfig.ProjectSpec.PgVersion = int(x)
-				if r == core.SetZero {
-					p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "PgVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresProjectConfig.ProjectSpec.ForceSendFields = append(p.PostgresProjectConfig.ProjectSpec.ForceSendFields, "PgVersion")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -31698,17 +33031,17 @@ func fields1169(st *core.State, p *postgres.ProjectCustomTag, m *yaml.Node, e in
 			fe := st.Push(e, "key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Key = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Key")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Key")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Value = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Value")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -31750,32 +33083,38 @@ func fields1171(st *core.State, p *postgres.ProjectDefaultEndpointSettings, m *y
 			fe := st.Push(e, "autoscaling_limit_max_cu", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.AutoscalingLimitMaxCu = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AutoscalingLimitMaxCu")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AutoscalingLimitMaxCu")
 			}
 		case "autoscaling_limit_min_cu":
 			fe := st.Push(e, "autoscaling_limit_min_cu", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.AutoscalingLimitMinCu = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "AutoscalingLimitMinCu")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "AutoscalingLimitMinCu")
 			}
 		case "no_suspension":
 			fe := st.Push(e, "no_suspension", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.NoSuspension = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NoSuspension")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NoSuspension")
 			}
 		case "pg_settings":
 			fe := st.Push(e, "pg_settings", -1, v)
 			dec61(st, &p.PgSettings, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PgSettings")
+			}
 		case "suspend_timeout_duration":
 			fe := st.Push(e, "suspend_timeout_duration", -1, v)
 			dec539(st, &p.SuspendTimeoutDuration, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SuspendTimeoutDuration")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -31872,52 +33211,61 @@ func fields1174(st *core.State, p *resources.PostgresBranch, m *yaml.Node, e int
 		case "expire_time":
 			fe := st.Push(e, "expire_time", -1, v)
 			dec496(st, &p.PostgresBranchConfig.BranchSpec.ExpireTime, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "ExpireTime")
+			}
 		case "is_protected":
 			fe := st.Push(e, "is_protected", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PostgresBranchConfig.BranchSpec.IsProtected = x
-				if r == core.SetZero {
-					p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "IsProtected")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "IsProtected")
 			}
 		case "no_expiry":
 			fe := st.Push(e, "no_expiry", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PostgresBranchConfig.BranchSpec.NoExpiry = x
-				if r == core.SetZero {
-					p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "NoExpiry")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "NoExpiry")
 			}
 		case "source_branch":
 			fe := st.Push(e, "source_branch", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresBranchConfig.BranchSpec.SourceBranch = x
-				if r == core.SetZero {
-					p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranch")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranch")
 			}
 		case "source_branch_lsn":
 			fe := st.Push(e, "source_branch_lsn", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresBranchConfig.BranchSpec.SourceBranchLsn = x
-				if r == core.SetZero {
-					p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranchLsn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranchLsn")
 			}
 		case "source_branch_time":
 			fe := st.Push(e, "source_branch_time", -1, v)
 			dec496(st, &p.PostgresBranchConfig.BranchSpec.SourceBranchTime, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranchTime")
+			}
 		case "source_snapshot":
 			fe := st.Push(e, "source_snapshot", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresBranchConfig.BranchSpec.SourceSnapshot = x
-				if r == core.SetZero {
-					p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceSnapshot")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceSnapshot")
 			}
 		case "ttl":
 			fe := st.Push(e, "ttl", -1, v)
 			dec539(st, &p.PostgresBranchConfig.BranchSpec.Ttl, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresBranchConfig.BranchSpec.ForceSendFields = append(p.PostgresBranchConfig.BranchSpec.ForceSendFields, "Ttl")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -32012,51 +33360,60 @@ func fields1177(st *core.State, p *resources.PostgresEndpoint, m *yaml.Node, e i
 			fe := st.Push(e, "autoscaling_limit_max_cu", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.PostgresEndpointConfig.EndpointSpec.AutoscalingLimitMaxCu = x
-				if r == core.SetZero {
-					p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "AutoscalingLimitMaxCu")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "AutoscalingLimitMaxCu")
 			}
 		case "autoscaling_limit_min_cu":
 			fe := st.Push(e, "autoscaling_limit_min_cu", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.PostgresEndpointConfig.EndpointSpec.AutoscalingLimitMinCu = x
-				if r == core.SetZero {
-					p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "AutoscalingLimitMinCu")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "AutoscalingLimitMinCu")
 			}
 		case "disabled":
 			fe := st.Push(e, "disabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PostgresEndpointConfig.EndpointSpec.Disabled = x
-				if r == core.SetZero {
-					p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "Disabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "Disabled")
 			}
 		case "endpoint_type":
 			fe := st.Push(e, "endpoint_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresEndpointConfig.EndpointSpec.EndpointType = postgres.EndpointType(x)
-				if r == core.SetZero {
-					p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "EndpointType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "EndpointType")
 			}
 		case "group":
 			fe := st.Push(e, "group", -1, v)
 			dec1179(st, &p.PostgresEndpointConfig.EndpointSpec.Group, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "Group")
+			}
 		case "no_suspension":
 			fe := st.Push(e, "no_suspension", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PostgresEndpointConfig.EndpointSpec.NoSuspension = x
-				if r == core.SetZero {
-					p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "NoSuspension")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "NoSuspension")
 			}
 		case "settings":
 			fe := st.Push(e, "settings", -1, v)
 			dec1181(st, &p.PostgresEndpointConfig.EndpointSpec.Settings, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "Settings")
+			}
 		case "suspend_timeout_duration":
 			fe := st.Push(e, "suspend_timeout_duration", -1, v)
 			dec539(st, &p.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresEndpointConfig.EndpointSpec.ForceSendFields = append(p.PostgresEndpointConfig.EndpointSpec.ForceSendFields, "SuspendTimeoutDuration")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -32097,25 +33454,25 @@ func fields1180(st *core.State, p *postgres.EndpointGroupSpec, m *yaml.Node, e i
 			fe := st.Push(e, "enable_readable_secondaries", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.EnableReadableSecondaries = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EnableReadableSecondaries")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EnableReadableSecondaries")
 			}
 		case "max":
 			fe := st.Push(e, "max", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Max = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Max")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Max")
 			}
 		case "min":
 			fe := st.Push(e, "min", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Min = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Min")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Min")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -32242,25 +33599,25 @@ func fields1185(st *core.State, p *resources.PostgresCatalog, m *yaml.Node, e in
 			fe := st.Push(e, "branch", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresCatalogConfig.CatalogCatalogSpec.Branch = x
-				if r == core.SetZero {
-					p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields = append(p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields, "Branch")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields = append(p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields, "Branch")
 			}
 		case "create_database_if_missing":
 			fe := st.Push(e, "create_database_if_missing", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PostgresCatalogConfig.CatalogCatalogSpec.CreateDatabaseIfMissing = x
-				if r == core.SetZero {
-					p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields = append(p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields, "CreateDatabaseIfMissing")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields = append(p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields, "CreateDatabaseIfMissing")
 			}
 		case "postgres_database":
 			fe := st.Push(e, "postgres_database", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresCatalogConfig.CatalogCatalogSpec.PostgresDatabase = x
-				if r == core.SetZero {
-					p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields = append(p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields, "PostgresDatabase")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields = append(p.PostgresCatalogConfig.CatalogCatalogSpec.ForceSendFields, "PostgresDatabase")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -32356,17 +33713,17 @@ func fields1188(st *core.State, p *resources.PostgresDatabase, m *yaml.Node, e i
 			fe := st.Push(e, "postgres_database", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase = x
-				if r == core.SetZero {
-					p.PostgresDatabaseConfig.DatabaseDatabaseSpec.ForceSendFields = append(p.PostgresDatabaseConfig.DatabaseDatabaseSpec.ForceSendFields, "PostgresDatabase")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresDatabaseConfig.DatabaseDatabaseSpec.ForceSendFields = append(p.PostgresDatabaseConfig.DatabaseDatabaseSpec.ForceSendFields, "PostgresDatabase")
 			}
 		case "role":
 			fe := st.Push(e, "role", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresDatabaseConfig.DatabaseDatabaseSpec.Role = x
-				if r == core.SetZero {
-					p.PostgresDatabaseConfig.DatabaseDatabaseSpec.ForceSendFields = append(p.PostgresDatabaseConfig.DatabaseDatabaseSpec.ForceSendFields, "Role")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresDatabaseConfig.DatabaseDatabaseSpec.ForceSendFields = append(p.PostgresDatabaseConfig.DatabaseDatabaseSpec.ForceSendFields, "Role")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -32461,32 +33818,38 @@ func fields1191(st *core.State, p *resources.PostgresRole, m *yaml.Node, e int32
 		case "attributes":
 			fe := st.Push(e, "attributes", -1, v)
 			dec1192(st, &p.PostgresRoleConfig.RoleRoleSpec.Attributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields = append(p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "Attributes")
+			}
 		case "auth_method":
 			fe := st.Push(e, "auth_method", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresRoleConfig.RoleRoleSpec.AuthMethod = postgres.RoleAuthMethod(x)
-				if r == core.SetZero {
-					p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields = append(p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "AuthMethod")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields = append(p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "AuthMethod")
 			}
 		case "identity_type":
 			fe := st.Push(e, "identity_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresRoleConfig.RoleRoleSpec.IdentityType = postgres.RoleIdentityType(x)
-				if r == core.SetZero {
-					p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields = append(p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "IdentityType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields = append(p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "IdentityType")
 			}
 		case "membership_roles":
 			fe := st.Push(e, "membership_roles", -1, v)
 			dec1196(st, &p.PostgresRoleConfig.RoleRoleSpec.MembershipRoles, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields = append(p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "MembershipRoles")
+			}
 		case "postgres_role":
 			fe := st.Push(e, "postgres_role", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresRoleConfig.RoleRoleSpec.PostgresRole = x
-				if r == core.SetZero {
-					p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields = append(p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "PostgresRole")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields = append(p.PostgresRoleConfig.RoleRoleSpec.ForceSendFields, "PostgresRole")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -32528,25 +33891,25 @@ func fields1193(st *core.State, p *postgres.RoleAttributes, m *yaml.Node, e int3
 			fe := st.Push(e, "bypassrls", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Bypassrls = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Bypassrls")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Bypassrls")
 			}
 		case "createdb":
 			fe := st.Push(e, "createdb", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Createdb = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Createdb")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Createdb")
 			}
 		case "createrole":
 			fe := st.Push(e, "createrole", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.Createrole = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Createrole")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Createrole")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -32650,78 +34013,90 @@ func fields1200(st *core.State, p *resources.PostgresSyncedTable, m *yaml.Node, 
 			fe := st.Push(e, "accelerated_sync", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.AcceleratedSync = x
-				if r == core.SetZero {
-					p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "AcceleratedSync")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "AcceleratedSync")
 			}
 		case "branch":
 			fe := st.Push(e, "branch", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch = x
-				if r == core.SetZero {
-					p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "Branch")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "Branch")
 			}
 		case "create_database_objects_if_missing":
 			fe := st.Push(e, "create_database_objects_if_missing", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.CreateDatabaseObjectsIfMissing = x
-				if r == core.SetZero {
-					p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "CreateDatabaseObjectsIfMissing")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "CreateDatabaseObjectsIfMissing")
 			}
 		case "existing_pipeline_id":
 			fe := st.Push(e, "existing_pipeline_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId = x
-				if r == core.SetZero {
-					p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "ExistingPipelineId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "ExistingPipelineId")
 			}
 		case "extra_columns":
 			fe := st.Push(e, "extra_columns", -1, v)
 			dec1201(st, &p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "ExtraColumns")
+			}
 		case "new_pipeline_spec":
 			fe := st.Push(e, "new_pipeline_spec", -1, v)
 			dec1204(st, &p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.NewPipelineSpec, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "NewPipelineSpec")
+			}
 		case "postgres_database":
 			fe := st.Push(e, "postgres_database", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase = x
-				if r == core.SetZero {
-					p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "PostgresDatabase")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "PostgresDatabase")
 			}
 		case "primary_key_columns":
 			fe := st.Push(e, "primary_key_columns", -1, v)
 			dec20(st, &p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "PrimaryKeyColumns")
+			}
 		case "scheduling_policy":
 			fe := st.Push(e, "scheduling_policy", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy = postgres.SyncedTableSyncedTableSpecSyncedTableSchedulingPolicy(x)
-				if r == core.SetZero {
-					p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "SchedulingPolicy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "SchedulingPolicy")
 			}
 		case "source_table_full_name":
 			fe := st.Push(e, "source_table_full_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName = x
-				if r == core.SetZero {
-					p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "SourceTableFullName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "SourceTableFullName")
 			}
 		case "timeseries_key":
 			fe := st.Push(e, "timeseries_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey = x
-				if r == core.SetZero {
-					p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "TimeseriesKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "TimeseriesKey")
 			}
 		case "type_overrides":
 			fe := st.Push(e, "type_overrides", -1, v)
 			dec1208(st, &p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields = append(p.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ForceSendFields, "TypeOverrides")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -32764,33 +34139,33 @@ func fields1202(st *core.State, p *postgres.SyncedTableSyncedTableSpecExtraColum
 			fe := st.Push(e, "column_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ColumnName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ColumnName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ColumnName")
 			}
 		case "column_type":
 			fe := st.Push(e, "column_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ColumnType = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ColumnType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ColumnType")
 			}
 		case "compute":
 			fe := st.Push(e, "compute", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Compute = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Compute")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Compute")
 			}
 		case "maintenance":
 			fe := st.Push(e, "maintenance", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Maintenance = postgres.SyncedTableSyncedTableSpecExtraColumnMaintenance(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Maintenance")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Maintenance")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -32832,33 +34207,33 @@ func fields1205(st *core.State, p *postgres.NewPipelineSpec, m *yaml.Node, e int
 			fe := st.Push(e, "budget_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.BudgetPolicyId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "BudgetPolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "BudgetPolicyId")
 			}
 		case "pipeline_channel":
 			fe := st.Push(e, "pipeline_channel", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PipelineChannel = postgres.NewPipelineSpecPipelineChannel(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PipelineChannel")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PipelineChannel")
 			}
 		case "storage_catalog":
 			fe := st.Push(e, "storage_catalog", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StorageCatalog = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StorageCatalog")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StorageCatalog")
 			}
 		case "storage_schema":
 			fe := st.Push(e, "storage_schema", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.StorageSchema = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "StorageSchema")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "StorageSchema")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -32902,25 +34277,25 @@ func fields1209(st *core.State, p *postgres.SyncedTableSyncedTableSpecTypeOverri
 			fe := st.Push(e, "column_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ColumnName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ColumnName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ColumnName")
 			}
 		case "pg_type":
 			fe := st.Push(e, "pg_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PgType = postgres.SyncedTableSyncedTableSpecPgSpecificType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PgType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PgType")
 			}
 		case "size":
 			fe := st.Push(e, "size", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Size = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Size")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Size")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -33003,13 +34378,16 @@ func fields1213(st *core.State, p *resources.PostgresSnapshotSchedule, m *yaml.N
 			fe := st.Push(e, "branch", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresSnapshotScheduleConfig.Branch = x
-				if r == core.SetZero {
-					p.PostgresSnapshotScheduleConfig.ForceSendFields = append(p.PostgresSnapshotScheduleConfig.ForceSendFields, "Branch")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresSnapshotScheduleConfig.ForceSendFields = append(p.PostgresSnapshotScheduleConfig.ForceSendFields, "Branch")
 			}
 		case "schedule":
 			fe := st.Push(e, "schedule", -1, v)
 			dec1214(st, &p.PostgresSnapshotScheduleConfig.Schedule, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresSnapshotScheduleConfig.ForceSendFields = append(p.PostgresSnapshotScheduleConfig.ForceSendFields, "Schedule")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -33056,7 +34434,7 @@ func fields1215(st *core.State, p *postgres.ScheduleCadence, m *yaml.Node, e int
 			dec1218(st, &p.MonthlySchedule, v, fe)
 		case "retention":
 			fe := st.Push(e, "retention", -1, v)
-			dec540(st, &p.Retention, v, fe)
+			st.Native(v, fe, &p.Retention)
 		case "weekly_schedule":
 			fe := st.Push(e, "weekly_schedule", -1, v)
 			dec1220(st, &p.WeeklySchedule, v, fe)
@@ -33100,9 +34478,9 @@ func fields1217(st *core.State, p *postgres.DailySchedule, m *yaml.Node, e int32
 			fe := st.Push(e, "hour", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Hour = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Hour")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Hour")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -33144,17 +34522,17 @@ func fields1219(st *core.State, p *postgres.MonthlySchedule, m *yaml.Node, e int
 			fe := st.Push(e, "day", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Day = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Day")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Day")
 			}
 		case "hour":
 			fe := st.Push(e, "hour", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Hour = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Hour")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Hour")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -33196,17 +34574,17 @@ func fields1221(st *core.State, p *postgres.WeeklySchedule, m *yaml.Node, e int3
 			fe := st.Push(e, "day_of_week", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.DayOfWeek = postgres.DayOfWeek(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DayOfWeek")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DayOfWeek")
 			}
 		case "hour":
 			fe := st.Push(e, "hour", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.Hour = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Hour")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Hour")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -33294,53 +34672,65 @@ func fields1225(st *core.State, p *resources.PostgresDataApi, m *yaml.Node, e in
 			fe := st.Push(e, "db_aggregates_enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PostgresDataApiConfig.DataApiDataApiSpec.DbAggregatesEnabled = x
-				if r == core.SetZero {
-					p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "DbAggregatesEnabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "DbAggregatesEnabled")
 			}
 		case "db_extra_search_path":
 			fe := st.Push(e, "db_extra_search_path", -1, v)
 			dec20(st, &p.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "DbExtraSearchPath")
+			}
 		case "db_max_rows":
 			fe := st.Push(e, "db_max_rows", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.PostgresDataApiConfig.DataApiDataApiSpec.DbMaxRows = int(x)
-				if r == core.SetZero {
-					p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "DbMaxRows")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "DbMaxRows")
 			}
 		case "db_schemas":
 			fe := st.Push(e, "db_schemas", -1, v)
 			dec20(st, &p.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "DbSchemas")
+			}
 		case "jwt_cache_max_lifetime":
 			fe := st.Push(e, "jwt_cache_max_lifetime", -1, v)
 			dec539(st, &p.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "JwtCacheMaxLifetime")
+			}
 		case "jwt_role_claim_key":
 			fe := st.Push(e, "jwt_role_claim_key", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey = x
-				if r == core.SetZero {
-					p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "JwtRoleClaimKey")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "JwtRoleClaimKey")
 			}
 		case "openapi_mode":
 			fe := st.Push(e, "openapi_mode", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode = postgres.OpenApiMode(x)
-				if r == core.SetZero {
-					p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "OpenapiMode")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "OpenapiMode")
 			}
 		case "server_cors_allowed_origins":
 			fe := st.Push(e, "server_cors_allowed_origins", -1, v)
 			dec20(st, &p.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins, v, fe)
+			if st.WrittenZero(fe) {
+				p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "ServerCorsAllowedOrigins")
+			}
 		case "server_timing_enabled":
 			fe := st.Push(e, "server_timing_enabled", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.PostgresDataApiConfig.DataApiDataApiSpec.ServerTimingEnabled = x
-				if r == core.SetZero {
-					p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "ServerTimingEnabled")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields = append(p.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "ServerTimingEnabled")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -33426,41 +34816,41 @@ func fields1229(st *core.State, p *resources.VectorSearchEndpoint, m *yaml.Node,
 			fe := st.Push(e, "budget_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateEndpoint.BudgetPolicyId = x
-				if r == core.SetZero {
-					p.CreateEndpoint.ForceSendFields = append(p.CreateEndpoint.ForceSendFields, "BudgetPolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateEndpoint.ForceSendFields = append(p.CreateEndpoint.ForceSendFields, "BudgetPolicyId")
 			}
 		case "endpoint_type":
 			fe := st.Push(e, "endpoint_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateEndpoint.EndpointType = vectorsearch.EndpointType(x)
-				if r == core.SetZero {
-					p.CreateEndpoint.ForceSendFields = append(p.CreateEndpoint.ForceSendFields, "EndpointType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateEndpoint.ForceSendFields = append(p.CreateEndpoint.ForceSendFields, "EndpointType")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateEndpoint.Name = x
-				if r == core.SetZero {
-					p.CreateEndpoint.ForceSendFields = append(p.CreateEndpoint.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateEndpoint.ForceSendFields = append(p.CreateEndpoint.ForceSendFields, "Name")
 			}
 		case "target_qps":
 			fe := st.Push(e, "target_qps", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateEndpoint.TargetQps = x
-				if r == core.SetZero {
-					p.CreateEndpoint.ForceSendFields = append(p.CreateEndpoint.ForceSendFields, "TargetQps")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateEndpoint.ForceSendFields = append(p.CreateEndpoint.ForceSendFields, "TargetQps")
 			}
 		case "usage_policy_id":
 			fe := st.Push(e, "usage_policy_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateEndpoint.UsagePolicyId = x
-				if r == core.SetZero {
-					p.CreateEndpoint.ForceSendFields = append(p.CreateEndpoint.ForceSendFields, "UsagePolicyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateEndpoint.ForceSendFields = append(p.CreateEndpoint.ForceSendFields, "UsagePolicyId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -33670,38 +35060,50 @@ func fields1238(st *core.State, p *vectorsearch.DeltaSyncVectorIndexSpecRequest,
 		case "columns_to_index":
 			fe := st.Push(e, "columns_to_index", -1, v)
 			dec20(st, &p.ColumnsToIndex, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ColumnsToIndex")
+			}
 		case "columns_to_sync":
 			fe := st.Push(e, "columns_to_sync", -1, v)
 			dec20(st, &p.ColumnsToSync, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ColumnsToSync")
+			}
 		case "embedding_source_columns":
 			fe := st.Push(e, "embedding_source_columns", -1, v)
 			dec1239(st, &p.EmbeddingSourceColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EmbeddingSourceColumns")
+			}
 		case "embedding_vector_columns":
 			fe := st.Push(e, "embedding_vector_columns", -1, v)
 			dec1241(st, &p.EmbeddingVectorColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EmbeddingVectorColumns")
+			}
 		case "embedding_writeback_table":
 			fe := st.Push(e, "embedding_writeback_table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EmbeddingWritebackTable = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EmbeddingWritebackTable")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EmbeddingWritebackTable")
 			}
 		case "pipeline_type":
 			fe := st.Push(e, "pipeline_type", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.PipelineType = vectorsearch.PipelineType(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "PipelineType")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PipelineType")
 			}
 		case "source_table":
 			fe := st.Push(e, "source_table", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SourceTable = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SourceTable")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceTable")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -33745,25 +35147,25 @@ func fields1240(st *core.State, p *vectorsearch.EmbeddingSourceColumn, m *yaml.N
 			fe := st.Push(e, "embedding_model_endpoint_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.EmbeddingModelEndpointName = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EmbeddingModelEndpointName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EmbeddingModelEndpointName")
 			}
 		case "model_endpoint_name_for_query":
 			fe := st.Push(e, "model_endpoint_name_for_query", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ModelEndpointNameForQuery = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ModelEndpointNameForQuery")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ModelEndpointNameForQuery")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -33807,17 +35209,17 @@ func fields1242(st *core.State, p *vectorsearch.EmbeddingVectorColumn, m *yaml.N
 			fe := st.Push(e, "embedding_dimension", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.EmbeddingDimension = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "EmbeddingDimension")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EmbeddingDimension")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Name = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Name")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -33858,16 +35260,22 @@ func fields1245(st *core.State, p *vectorsearch.DirectAccessVectorIndexSpec, m *
 		case "embedding_source_columns":
 			fe := st.Push(e, "embedding_source_columns", -1, v)
 			dec1239(st, &p.EmbeddingSourceColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EmbeddingSourceColumns")
+			}
 		case "embedding_vector_columns":
 			fe := st.Push(e, "embedding_vector_columns", -1, v)
 			dec1241(st, &p.EmbeddingVectorColumns, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "EmbeddingVectorColumns")
+			}
 		case "schema_json":
 			fe := st.Push(e, "schema_json", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.SchemaJson = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SchemaJson")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SchemaJson")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -33952,90 +35360,114 @@ func fields1250(st *core.State, p *resources.InstancePool, m *yaml.Node, e int32
 		case "aws_attributes":
 			fe := st.Push(e, "aws_attributes", -1, v)
 			dec1254(st, &p.CreateInstancePool.AwsAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "AwsAttributes")
+			}
 		case "azure_attributes":
 			fe := st.Push(e, "azure_attributes", -1, v)
 			dec1257(st, &p.CreateInstancePool.AzureAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "AzureAttributes")
+			}
 		case "custom_tags":
 			fe := st.Push(e, "custom_tags", -1, v)
 			dec61(st, &p.CreateInstancePool.CustomTags, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "CustomTags")
+			}
 		case "disk_spec":
 			fe := st.Push(e, "disk_spec", -1, v)
 			dec1260(st, &p.CreateInstancePool.DiskSpec, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "DiskSpec")
+			}
 		case "enable_elastic_disk":
 			fe := st.Push(e, "enable_elastic_disk", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.CreateInstancePool.EnableElasticDisk = x
-				if r == core.SetZero {
-					p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "EnableElasticDisk")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "EnableElasticDisk")
 			}
 		case "gcp_attributes":
 			fe := st.Push(e, "gcp_attributes", -1, v)
 			dec1266(st, &p.CreateInstancePool.GcpAttributes, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "GcpAttributes")
+			}
 		case "idle_instance_autotermination_minutes":
 			fe := st.Push(e, "idle_instance_autotermination_minutes", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateInstancePool.IdleInstanceAutoterminationMinutes = int(x)
-				if r == core.SetZero {
-					p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "IdleInstanceAutoterminationMinutes")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "IdleInstanceAutoterminationMinutes")
 			}
 		case "instance_pool_name":
 			fe := st.Push(e, "instance_pool_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateInstancePool.InstancePoolName = x
-				if r == core.SetZero {
-					p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "InstancePoolName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "InstancePoolName")
 			}
 		case "max_capacity":
 			fe := st.Push(e, "max_capacity", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateInstancePool.MaxCapacity = int(x)
-				if r == core.SetZero {
-					p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "MaxCapacity")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "MaxCapacity")
 			}
 		case "min_idle_instances":
 			fe := st.Push(e, "min_idle_instances", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateInstancePool.MinIdleInstances = int(x)
-				if r == core.SetZero {
-					p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "MinIdleInstances")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "MinIdleInstances")
 			}
 		case "node_type_flexibility":
 			fe := st.Push(e, "node_type_flexibility", -1, v)
 			dec114(st, &p.CreateInstancePool.NodeTypeFlexibility, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "NodeTypeFlexibility")
+			}
 		case "node_type_id":
 			fe := st.Push(e, "node_type_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreateInstancePool.NodeTypeId = x
-				if r == core.SetZero {
-					p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "NodeTypeId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "NodeTypeId")
 			}
 		case "preloaded_docker_images":
 			fe := st.Push(e, "preloaded_docker_images", -1, v)
 			dec1268(st, &p.CreateInstancePool.PreloadedDockerImages, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "PreloadedDockerImages")
+			}
 		case "preloaded_spark_versions":
 			fe := st.Push(e, "preloaded_spark_versions", -1, v)
 			dec20(st, &p.CreateInstancePool.PreloadedSparkVersions, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "PreloadedSparkVersions")
+			}
 		case "remote_disk_throughput":
 			fe := st.Push(e, "remote_disk_throughput", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateInstancePool.RemoteDiskThroughput = int(x)
-				if r == core.SetZero {
-					p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "RemoteDiskThroughput")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "RemoteDiskThroughput")
 			}
 		case "total_initial_remote_disk_size":
 			fe := st.Push(e, "total_initial_remote_disk_size", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreateInstancePool.TotalInitialRemoteDiskSize = int(x)
-				if r == core.SetZero {
-					p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "TotalInitialRemoteDiskSize")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreateInstancePool.ForceSendFields = append(p.CreateInstancePool.ForceSendFields, "TotalInitialRemoteDiskSize")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -34135,33 +35567,33 @@ func fields1255(st *core.State, p *compute.InstancePoolAwsAttributes, m *yaml.No
 			fe := st.Push(e, "availability", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Availability = compute.InstancePoolAwsAttributesAvailability(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Availability")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Availability")
 			}
 		case "instance_profile_arn":
 			fe := st.Push(e, "instance_profile_arn", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.InstanceProfileArn = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "InstanceProfileArn")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "InstanceProfileArn")
 			}
 		case "spot_bid_price_percent":
 			fe := st.Push(e, "spot_bid_price_percent", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.SpotBidPricePercent = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SpotBidPricePercent")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SpotBidPricePercent")
 			}
 		case "zone_id":
 			fe := st.Push(e, "zone_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ZoneId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ZoneId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ZoneId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -34203,25 +35635,25 @@ func fields1258(st *core.State, p *compute.InstancePoolAzureAttributes, m *yaml.
 			fe := st.Push(e, "availability", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Availability = compute.InstancePoolAzureAttributesAvailability(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "Availability")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Availability")
 			}
 		case "capacity_reservation_group":
 			fe := st.Push(e, "capacity_reservation_group", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CapacityReservationGroup = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "CapacityReservationGroup")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "CapacityReservationGroup")
 			}
 		case "spot_bid_max_price":
 			fe := st.Push(e, "spot_bid_max_price", -1, v)
 			if x, r := st.Float(v, fe); r != core.Skip {
 				p.SpotBidMaxPrice = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "SpotBidMaxPrice")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SpotBidMaxPrice")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -34263,37 +35695,40 @@ func fields1261(st *core.State, p *compute.DiskSpec, m *yaml.Node, e int32) {
 			fe := st.Push(e, "disk_count", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DiskCount = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DiskCount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DiskCount")
 			}
 		case "disk_iops":
 			fe := st.Push(e, "disk_iops", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DiskIops = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DiskIops")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DiskIops")
 			}
 		case "disk_size":
 			fe := st.Push(e, "disk_size", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DiskSize = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DiskSize")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DiskSize")
 			}
 		case "disk_throughput":
 			fe := st.Push(e, "disk_throughput", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.DiskThroughput = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "DiskThroughput")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DiskThroughput")
 			}
 		case "disk_type":
 			fe := st.Push(e, "disk_type", -1, v)
 			dec1262(st, &p.DiskType, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "DiskType")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}
@@ -34380,25 +35815,25 @@ func fields1267(st *core.State, p *compute.InstancePoolGcpAttributes, m *yaml.No
 			fe := st.Push(e, "gcp_availability", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.GcpAvailability = compute.GcpAvailability(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "GcpAvailability")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "GcpAvailability")
 			}
 		case "local_ssd_count":
 			fe := st.Push(e, "local_ssd_count", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.LocalSsdCount = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "LocalSsdCount")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "LocalSsdCount")
 			}
 		case "zone_id":
 			fe := st.Push(e, "zone_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.ZoneId = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ZoneId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ZoneId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -34498,106 +35933,115 @@ func fields1271(st *core.State, p *resources.Secret, m *yaml.Node, e int32) {
 			fe := st.Push(e, "catalog_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.CatalogName = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "CatalogName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "CatalogName")
 			}
 		case "comment":
 			fe := st.Push(e, "comment", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.Comment = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "Comment")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "Comment")
 			}
 		case "create_time":
 			fe := st.Push(e, "create_time", -1, v)
 			dec496(st, &p.Secret.CreateTime, v, fe)
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "CreateTime")
+			}
 		case "created_by":
 			fe := st.Push(e, "created_by", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.CreatedBy = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "CreatedBy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "CreatedBy")
 			}
 		case "effective_owner":
 			fe := st.Push(e, "effective_owner", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.EffectiveOwner = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "EffectiveOwner")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "EffectiveOwner")
 			}
 		case "effective_value":
 			fe := st.Push(e, "effective_value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.EffectiveValue = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "EffectiveValue")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "EffectiveValue")
 			}
 		case "expire_time":
 			fe := st.Push(e, "expire_time", -1, v)
 			dec496(st, &p.Secret.ExpireTime, v, fe)
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "ExpireTime")
+			}
 		case "full_name":
 			fe := st.Push(e, "full_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.FullName = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "FullName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "FullName")
 			}
 		case "metastore_id":
 			fe := st.Push(e, "metastore_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.MetastoreId = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "MetastoreId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "MetastoreId")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.Name = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "Name")
 			}
 		case "owner":
 			fe := st.Push(e, "owner", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.Owner = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "Owner")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "Owner")
 			}
 		case "schema_name":
 			fe := st.Push(e, "schema_name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.SchemaName = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "SchemaName")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "SchemaName")
 			}
 		case "update_time":
 			fe := st.Push(e, "update_time", -1, v)
 			dec496(st, &p.Secret.UpdateTime, v, fe)
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "UpdateTime")
+			}
 		case "updated_by":
 			fe := st.Push(e, "updated_by", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.UpdatedBy = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "UpdatedBy")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "UpdatedBy")
 			}
 		case "value":
 			fe := st.Push(e, "value", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.Secret.Value = x
-				if r == core.SetZero {
-					p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "Value")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.Secret.ForceSendFields = append(p.Secret.ForceSendFields, "Value")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -34693,36 +36137,39 @@ func fields1274(st *core.State, p *resources.ClusterPolicy, m *yaml.Node, e int3
 			fe := st.Push(e, "description", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePolicy.Description = x
-				if r == core.SetZero {
-					p.CreatePolicy.ForceSendFields = append(p.CreatePolicy.ForceSendFields, "Description")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePolicy.ForceSendFields = append(p.CreatePolicy.ForceSendFields, "Description")
 			}
 		case "libraries":
 			fe := st.Push(e, "libraries", -1, v)
 			dec227(st, &p.CreatePolicy.Libraries, v, fe)
+			if st.WrittenZero(fe) {
+				p.CreatePolicy.ForceSendFields = append(p.CreatePolicy.ForceSendFields, "Libraries")
+			}
 		case "max_clusters_per_user":
 			fe := st.Push(e, "max_clusters_per_user", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.CreatePolicy.MaxClustersPerUser = x
-				if r == core.SetZero {
-					p.CreatePolicy.ForceSendFields = append(p.CreatePolicy.ForceSendFields, "MaxClustersPerUser")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePolicy.ForceSendFields = append(p.CreatePolicy.ForceSendFields, "MaxClustersPerUser")
 			}
 		case "name":
 			fe := st.Push(e, "name", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePolicy.Name = x
-				if r == core.SetZero {
-					p.CreatePolicy.ForceSendFields = append(p.CreatePolicy.ForceSendFields, "Name")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePolicy.ForceSendFields = append(p.CreatePolicy.ForceSendFields, "Name")
 			}
 		case "policy_family_id":
 			fe := st.Push(e, "policy_family_id", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.CreatePolicy.PolicyFamilyId = x
-				if r == core.SetZero {
-					p.CreatePolicy.ForceSendFields = append(p.CreatePolicy.ForceSendFields, "PolicyFamilyId")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.CreatePolicy.ForceSendFields = append(p.CreatePolicy.ForceSendFields, "PolicyFamilyId")
 			}
 		default:
 			st.UnknownField(m, i, e, k)
@@ -35108,43 +36555,52 @@ func fields1288(st *core.State, p *config.Presets, m *yaml.Node, e int32) {
 			fe := st.Push(e, "name_prefix", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.NamePrefix = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "NamePrefix")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "NamePrefix")
 			}
 		case "pipelines_development":
 			fe := st.Push(e, "pipelines_development", -1, v)
 			dec7(st, &p.PipelinesDevelopment, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "PipelinesDevelopment")
+			}
 		case "trigger_pause_status":
 			fe := st.Push(e, "trigger_pause_status", -1, v)
 			if x, r := st.String(v, fe); r != core.Skip {
 				p.TriggerPauseStatus = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "TriggerPauseStatus")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "TriggerPauseStatus")
 			}
 		case "jobs_max_concurrent_runs":
 			fe := st.Push(e, "jobs_max_concurrent_runs", -1, v)
 			if x, r := st.Int(v, fe, 64); r != core.Skip {
 				p.JobsMaxConcurrentRuns = int(x)
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "JobsMaxConcurrentRuns")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "JobsMaxConcurrentRuns")
 			}
 		case "source_linked_deployment":
 			fe := st.Push(e, "source_linked_deployment", -1, v)
 			dec7(st, &p.SourceLinkedDeployment, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "SourceLinkedDeployment")
+			}
 		case "artifacts_dynamic_version":
 			fe := st.Push(e, "artifacts_dynamic_version", -1, v)
 			if x, r := st.Bool(v, fe); r != core.Skip {
 				p.ArtifactsDynamicVersion = x
-				if r == core.SetZero {
-					p.ForceSendFields = append(p.ForceSendFields, "ArtifactsDynamicVersion")
-				}
+			}
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "ArtifactsDynamicVersion")
 			}
 		case "tags":
 			fe := st.Push(e, "tags", -1, v)
 			dec61(st, &p.Tags, v, fe)
+			if st.WrittenZero(fe) {
+				p.ForceSendFields = append(p.ForceSendFields, "Tags")
+			}
 		default:
 			st.UnknownField(m, i, e, k)
 		}

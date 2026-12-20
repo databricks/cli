@@ -197,6 +197,14 @@ func synth(t *schema.Type, name string, depth int) any {
 		return 1.5
 	case schema.Any:
 		return map[string]any{"a": []any{1, "x"}}
+	case schema.Native:
+		switch t.RT.Name() {
+		case "Duration":
+			return "300s"
+		case "Time":
+			return "2024-01-02T03:04:05Z"
+		}
+		return "a,b.c"
 	case schema.Ptr:
 		return synth(t.Elem, name, depth)
 	case schema.Slice:
@@ -227,24 +235,25 @@ func synth(t *schema.Type, name string, depth int) any {
 // Malformed lists small documents that exercise every diagnostic.
 func Malformed() []Input {
 	cases := map[string]string{
-		"empty":          "",
-		"null_root":      "null\n",
-		"scalar_root":    "hello\n",
-		"seq_root":       "- a\n- b\n",
-		"wrong_kinds":    "bundle: [1, 2]\nresources:\n  jobs:\n    a:\n      name: {x: 1}\n      tasks: abc\n      tags: [a]\n      max_concurrent_runs: [1]\n      email_notifications: 5\n",
-		"numbers":        "resources:\n  jobs:\n    a:\n      max_concurrent_runs: 1.5\n      timeout_seconds: 99999999999999999999\n      tasks:\n        - task_key: t\n          max_retries: 2.0\n          min_retry_interval_millis: 0x10\n  model_serving_endpoints:\n    m:\n      config:\n        traffic_config:\n          routes:\n            - traffic_percentage: 1e3\n",
-		"floats":         "resources:\n  quality_monitors:\n    q:\n      inference_log:\n        granularities: [a]\n  model_serving_endpoints:\n    m:\n      ai_gateway:\n        rate_limits:\n          - calls: 9007199254740993\n",
-		"unknown":        "bundel:\n  name: x\nresources:\n  jobs:\n    a:\n      nme: x\n      tasks:\n        - task_ky: t\n",
-		"duplicates":     "bundle:\n  name: a\n  name: b\nresources:\n  jobs:\n    a: {name: x}\n    a: {name: y}\n",
-		"bad_keys":       "? [a]\n: b\nresources:\n  jobs:\n    ? {x: 1}\n    : {}\n",
-		"aliases":        "x-common: &c\n  spark_version: 15.4\n  num_workers: 2\nresources:\n  jobs:\n    a:\n      job_clusters:\n        - job_cluster_key: k\n          new_cluster: *c\n    b:\n      job_clusters:\n        - job_cluster_key: k\n          new_cluster: *c\n",
-		"merge_key":      "resources:\n  jobs:\n    a: &a\n      name: x\n    b:\n      <<: *a\n      description: y\n",
-		"nulls":          "bundle:\nworkspace: ~\ntargets:\n  dev: null\n  prod:\n    default: false\nresources:\n  jobs:\n    a:\n    b: {}\n",
-		"any_values":     "variables:\n  v:\n    default: {a: [1, {b: c}], n: null, f: 1.5, t: true}\n  w:\n    default: [1, 2]\n  x:\n    default: ~\n",
-		"bools":          "resources:\n  jobs:\n    a:\n      tasks:\n        - task_key: t\n          retry_on_timeout: yes\n          disable_auto_optimization: True\n          run_if: false\n",
+		"empty":           "",
+		"null_root":       "null\n",
+		"scalar_root":     "hello\n",
+		"seq_root":        "- a\n- b\n",
+		"wrong_kinds":     "bundle: [1, 2]\nresources:\n  jobs:\n    a:\n      name: {x: 1}\n      tasks: abc\n      tags: [a]\n      max_concurrent_runs: [1]\n      email_notifications: 5\n",
+		"numbers":         "resources:\n  jobs:\n    a:\n      max_concurrent_runs: 1.5\n      timeout_seconds: 99999999999999999999\n      tasks:\n        - task_key: t\n          max_retries: 2.0\n          min_retry_interval_millis: 0x10\n  model_serving_endpoints:\n    m:\n      config:\n        traffic_config:\n          routes:\n            - traffic_percentage: 1e3\n",
+		"floats":          "resources:\n  quality_monitors:\n    q:\n      inference_log:\n        granularities: [a]\n  model_serving_endpoints:\n    m:\n      ai_gateway:\n        rate_limits:\n          - calls: 9007199254740993\n",
+		"unknown":         "bundel:\n  name: x\nresources:\n  jobs:\n    a:\n      nme: x\n      tasks:\n        - task_ky: t\n",
+		"duplicates":      "bundle:\n  name: a\n  name: b\nresources:\n  jobs:\n    a: {name: x}\n    a: {name: y}\n",
+		"bad_keys":        "? [a]\n: b\nresources:\n  jobs:\n    ? {x: 1}\n    : {}\n",
+		"aliases":         "x-common: &c\n  spark_version: 15.4\n  num_workers: 2\nresources:\n  jobs:\n    a:\n      job_clusters:\n        - job_cluster_key: k\n          new_cluster: *c\n    b:\n      job_clusters:\n        - job_cluster_key: k\n          new_cluster: *c\n",
+		"merge_key":       "resources:\n  jobs:\n    a: &a\n      name: x\n    b:\n      <<: *a\n      description: y\n",
+		"nulls":           "bundle:\nworkspace: ~\ntargets:\n  dev: null\n  prod:\n    default: false\nresources:\n  jobs:\n    a:\n    b: {}\n",
+		"any_values":      "variables:\n  v:\n    default: {a: [1, {b: c}], n: null, f: 1.5, t: true}\n  w:\n    default: [1, 2]\n  x:\n    default: ~\n",
+		"bools":           "resources:\n  jobs:\n    a:\n      tasks:\n        - task_key: t\n          retry_on_timeout: yes\n          disable_auto_optimization: True\n          run_if: false\n",
 		"refs_everywhere": "resources: ${var.r}\nbundle: ${var.b}\ninclude: ${var.i}\ntargets:\n  dev: ${var.t}\n",
-		"tags":           "bundle:\n  name: !!binary aGVsbG8=\n  uuid: !custom x\nresources:\n  jobs:\n    a:\n      max_concurrent_runs: !!str 5\n",
-		"script_hooks":   "scripts:\n  pre_deploy:\n    content: echo hi\n    env: {A: b}\nexperimental:\n  scripts:\n    preinit: echo\n",
+		"tags":            "bundle:\n  name: !!binary aGVsbG8=\n  uuid: !custom x\nresources:\n  jobs:\n    a:\n      max_concurrent_runs: !!str 5\n",
+		"natives":         "resources:\n  apps:\n    a:\n      health_check:\n        timeout: 30s\n    b:\n      health_check:\n        timeout: banana\n    c:\n      health_check:\n        timeout: ${var.t}\n    d:\n      health_check:\n        timeout: {x: 1}\n    e:\n      health_check:\n        timeout: \"\"\n",
+		"script_hooks":    "scripts:\n  pre_deploy:\n    content: echo hi\n    env: {A: b}\nexperimental:\n  scripts:\n    preinit: echo\n",
 	}
 	names := make([]string, 0, len(cases))
 	for k := range cases {

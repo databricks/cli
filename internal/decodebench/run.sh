@@ -11,7 +11,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 OUT=${OUT:-/tmp/decodebench-results}
-COUNT=${COUNT:-10}
+COUNT=${COUNT:-8}
+BENCHTIME=${BENCHTIME:-0.3s}
 FUZZTIME=${FUZZTIME:-10m}
 PKG=./internal/decodebench
 APPROACHES="refl gen unsafetab combin table_unsafe table_setters table_reflect"
@@ -34,7 +35,7 @@ step_bench() {
 	go version >>"$OUT/bench.txt"
 	for i in $(seq "$COUNT"); do
 		echo "pass $i/$COUNT" >&2
-		"$OUT/decodebench.test" -test.run '^$' -test.bench . -test.benchmem -test.count 1 >>"$OUT/bench.txt"
+		"$OUT/decodebench.test" -test.run '^$' -test.bench . -test.benchmem -test.cpu 1 -test.benchtime "$BENCHTIME" -test.count 1 >>"$OUT/bench.txt"
 	done
 	# benchstat: go install golang.org/x/perf/cmd/benchstat@latest
 	"$(go env GOPATH)/bin/benchstat" "$OUT/bench.txt" >"$OUT/benchstat.txt"

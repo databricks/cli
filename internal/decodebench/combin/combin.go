@@ -6,6 +6,7 @@
 package combin
 
 import (
+	"encoding/json"
 	"reflect"
 	"sync"
 	"unsafe"
@@ -99,6 +100,11 @@ func compile(t *schema.Type, cells []*decFn) decFn {
 				*(*any)(p) = a
 			}
 			return r
+		}
+	case schema.Native:
+		rt := t.RT
+		return func(st *core.State, p unsafe.Pointer, n *yaml.Node, e int32) core.Res {
+			return st.Native(n, e, reflect.NewAt(rt, p).Interface().(json.Unmarshaler))
 		}
 	case schema.Ptr:
 		ert := t.Elem.RT
@@ -248,8 +254,8 @@ func structFields(t *schema.Type, cells []*decFn) fieldsFn {
 			}
 			c := m.Content[i+1]
 			fe := st.Push(e, f.name, -1, c)
-			r := (*f.dec)(st, unsafe.Add(p, f.off), c, fe)
-			if r == core.SetZero && f.hasFSF {
+			(*f.dec)(st, unsafe.Add(p, f.off), c, fe)
+			if f.hasFSF && st.WrittenZero(fe) {
 				fsf := (*[]string)(unsafe.Add(p, f.fsfOff))
 				*fsf = append(*fsf, f.goName)
 			}

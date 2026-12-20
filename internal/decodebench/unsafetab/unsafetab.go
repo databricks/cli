@@ -11,6 +11,7 @@
 package unsafetab
 
 import (
+	"encoding/json"
 	"reflect"
 	"sync"
 	"unsafe"
@@ -145,6 +146,8 @@ func dec(st *core.State, t *utype, p unsafe.Pointer, n *yaml.Node, e int32) core
 			*(*any)(p) = a
 		}
 		return r
+	case schema.Native:
+		return st.Native(n, e, reflect.NewAt(t.rt, p).Interface().(json.Unmarshaler))
 	case schema.Ptr:
 		pp := (*unsafe.Pointer)(p)
 		if t.elem.kind == schema.Struct {
@@ -257,8 +260,8 @@ func fields(st *core.State, t *utype, p unsafe.Pointer, m *yaml.Node, e int32) {
 		f := &t.fields[fi]
 		c := m.Content[i+1]
 		fe := st.Push(e, f.name, -1, c)
-		r := dec(st, f.t, unsafe.Add(p, f.off), c, fe)
-		if r == core.SetZero && f.hasFSF {
+		dec(st, f.t, unsafe.Add(p, f.off), c, fe)
+		if f.hasFSF && st.WrittenZero(fe) {
 			fsf := (*[]string)(unsafe.Add(p, f.fsfOff))
 			*fsf = append(*fsf, f.goName)
 		}

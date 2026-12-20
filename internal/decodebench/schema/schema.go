@@ -13,7 +13,26 @@ import (
 	"sort"
 
 	"github.com/databricks/cli/libs/structs/structtag"
+	sdkduration "github.com/databricks/databricks-sdk-go/common/types/duration"
+	sdkfieldmask "github.com/databricks/databricks-sdk-go/common/types/fieldmask"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 )
+
+// NativeTypes are the SDK types listed in libs/dyn/convert/sdk_native_types.go.
+var NativeTypes = []reflect.Type{
+	reflect.TypeFor[sdkduration.Duration](),
+	reflect.TypeFor[sdktime.Time](),
+	reflect.TypeFor[sdkfieldmask.FieldMask](),
+}
+
+func IsNative(rt reflect.Type) bool {
+	for _, n := range NativeTypes {
+		if rt == n {
+			return true
+		}
+	}
+	return false
+}
 
 type Kind uint8
 
@@ -28,10 +47,14 @@ const (
 	Ptr
 	Slice
 	Map
+	// Native: SDK types written as a string and decoded by their
+	// UnmarshalJSON (duration.Duration, time.Time, fieldmask.FieldMask), as
+	// in libs/dyn/convert.
+	Native
 )
 
 func (k Kind) String() string {
-	return [...]string{"", "string", "bool", "int", "int64", "float64", "any", "struct", "ptr", "slice", "map"}[k]
+	return [...]string{"", "string", "bool", "int", "int64", "float64", "any", "struct", "ptr", "slice", "map", "native"}[k]
 }
 
 // Type is one node of the graph. Named string types share Kind String.
@@ -52,8 +75,9 @@ type Field struct {
 	Offset uintptr
 	Type   *Type
 
-	// HasFSF: the declaring struct has ForceSendFields and the field is a
-	// non-pointer scalar, so a written zero is recorded there.
+	// HasFSF: the declaring struct has ForceSendFields, so a written zero
+	// value (null, false, 0, "", {} or [], see core.State.WrittenZero) is
+	// recorded there, as libs/dyn/convert does.
 	HasFSF    bool
 	FSFIndex  []int
 	FSFOffset uintptr
@@ -120,6 +144,10 @@ func (g *Graph) typ(rt reflect.Type) *Type {
 		t.Key = g.typ(rt.Key())
 		t.Elem = g.typ(rt.Elem())
 	case reflect.Struct:
+		if IsNative(rt) {
+			t.Kind = Native
+			break
+		}
 		t.Kind = Struct
 		g.fields(t)
 	default:
@@ -204,7 +232,7 @@ func FieldsOf(rt reflect.Type) []Field {
 				Offset: offsetOf(rt, idx),
 				Hops:   hops,
 			}
-			if fsfIndex != nil && isScalar(sf.Type.Kind()) {
+			if fsfIndex != nil {
 				f.HasFSF = true
 				f.FSFIndex = fsfIndex
 				f.FSFOffset = offsetOf(rt, fsfIndex)

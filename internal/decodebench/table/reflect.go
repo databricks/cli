@@ -1,6 +1,7 @@
 package table
 
 import (
+	"encoding/json"
 	"reflect"
 	"sync"
 
@@ -60,6 +61,8 @@ func decR(st *core.State, ti uint16, v reflect.Value, n *yaml.Node, e int32) cor
 			v.Set(reflect.ValueOf(a))
 		}
 		return r
+	case kNative:
+		return st.Native(n, e, v.Addr().Interface().(json.Unmarshaler))
 	case kPtr:
 		if types[t.elem].kind == kStruct {
 			m, ok := st.Struct(n, e)
@@ -149,8 +152,8 @@ func fieldsR(st *core.State, ti uint16, v reflect.Value, m *yaml.Node, e int32) 
 		f := &fields[int(t.first)+fi]
 		c := m.Content[i+1]
 		fe := st.Push(e, f.nameStr(), -1, c)
-		r := decR(st, f.typ, fieldByIndex(v, f), c, fe)
-		if r == core.SetZero && f.fsf {
+		decR(st, f.typ, fieldByIndex(v, f), c, fe)
+		if f.fsf && st.WrittenZero(fe) {
 			// The FSF path is the field's path with the last hop replaced.
 			fsf := fsfValue(v, f)
 			fsf.Set(reflect.Append(fsf, reflect.ValueOf(f.goNameStr())))

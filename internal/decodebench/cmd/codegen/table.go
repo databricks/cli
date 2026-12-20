@@ -141,6 +141,13 @@ func genTable(g *schema.Graph) []byte {
 		w("case %d:\nreturn unsafe.Pointer(new(%s))\n", t.ID, im.expr(t.RT))
 	}
 	w("}\npanic(t)\n}\n\n")
+	w("func nativeAt(t uint16, p unsafe.Pointer) json.Unmarshaler {\nswitch t {\n")
+	for _, t := range g.Types {
+		if t.Kind == schema.Native {
+			w("case %d:\nreturn (*%s)(p)\n", t.ID, im.expr(t.RT))
+		}
+	}
+	w("}\npanic(t)\n}\n\n")
 	w("func makeSlice(t uint16, p unsafe.Pointer, n int) unsafe.Pointer {\nswitch t {\n")
 	for _, t := range g.Types {
 		if t.Kind == schema.Slice {
@@ -173,7 +180,7 @@ func genTable(g *schema.Graph) []byte {
 	}
 	w("}\n}\n")
 
-	head := im.header("table", `"reflect"`, `"unsafe"`)
+	head := im.header("table", `"encoding/json"`, `"reflect"`, `"unsafe"`)
 	return append([]byte(head), body.Bytes()...)
 }
 

@@ -140,7 +140,7 @@ func genDecoders(g *schema.Graph) []byte {
 
 	for _, t := range g.Types {
 		switch t.Kind {
-		case schema.String, schema.Bool, schema.Int, schema.Int64, schema.Float64, schema.Any:
+		case schema.String, schema.Bool, schema.Int, schema.Int64, schema.Float64, schema.Any, schema.Native:
 			// Inlined at use sites through scalar().
 			continue
 		}
@@ -163,9 +163,13 @@ func genDecoders(g *schema.Graph) []byte {
 				w("fe := st.Push(e, %q, -1, v)\n", f.Name)
 				dst := "p." + selector(f)
 				if isScalar(f.Type) {
-					w("%s\n", scalar(im, f.Type, dst, "v", "fe", f.HasFSF, "p."+fsfSelector(f), f.GoName))
+					w("%s\n", scalar(im, f.Type, dst, "v", "fe", false, "", ""))
 				} else {
 					w("dec%d(st, &%s, v, fe)\n", f.Type.ID, dst)
+				}
+				if f.HasFSF {
+					fd := "p." + fsfSelector(f)
+					w("if st.WrittenZero(fe) { %s = append(%s, %q) }\n", fd, fd, f.GoName)
 				}
 			}
 			w("default:\nst.UnknownField(m, i, e, k)\n}\n}\n")
@@ -215,7 +219,7 @@ func genDecoders(g *schema.Graph) []byte {
 
 func isScalar(t *schema.Type) bool {
 	switch t.Kind {
-	case schema.String, schema.Bool, schema.Int, schema.Int64, schema.Float64, schema.Any:
+	case schema.String, schema.Bool, schema.Int, schema.Int64, schema.Float64, schema.Any, schema.Native:
 		return true
 	}
 	return false
@@ -243,6 +247,9 @@ func scalarCall(im *imports, t *schema.Type, n, e string) (call, conv string) {
 }
 
 func scalar(im *imports, t *schema.Type, dst, n, e string, fsf bool, fsfDst, goName string) string {
+	if t.Kind == schema.Native {
+		return fmt.Sprintf("st.Native(%s, %s, &%s)", n, e, dst)
+	}
 	call, conv := scalarCall(im, t, n, e)
 	var b strings.Builder
 	fmt.Fprintf(&b, "if x, r := %s; r != core.Skip {\n%s = %s\n", call, dst, conv)
@@ -254,6 +261,9 @@ func scalar(im *imports, t *schema.Type, dst, n, e string, fsf bool, fsfDst, goN
 }
 
 func scalarRes(im *imports, t *schema.Type, dst, n, e string) string {
+	if t.Kind == schema.Native {
+		return fmt.Sprintf("res = st.Native(%s, %s, &%s)", n, e, dst)
+	}
 	call, conv := scalarCall(im, t, n, e)
 	return fmt.Sprintf("x, r := %s\nres = r\nif r != core.Skip { %s = %s }", call, dst, conv)
 }

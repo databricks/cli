@@ -59,6 +59,8 @@ func decU(st *core.State, ti uint16, p unsafe.Pointer, n *yaml.Node, e int32) co
 			*(*any)(p) = a
 		}
 		return r
+	case kNative:
+		return st.Native(n, e, nativeAt(ti, p))
 	case kPtr:
 		pp := (*unsafe.Pointer)(p)
 		if types[t.elem].kind == kStruct {
@@ -136,8 +138,8 @@ func fieldsU(st *core.State, ti uint16, p unsafe.Pointer, m *yaml.Node, e int32)
 		f := &fields[int(t.first)+fi]
 		c := m.Content[i+1]
 		fe := st.Push(e, f.nameStr(), -1, c)
-		r := decU(st, f.typ, unsafe.Add(p, f.off), c, fe)
-		if r == core.SetZero && f.fsf {
+		decU(st, f.typ, unsafe.Add(p, f.off), c, fe)
+		if f.fsf && st.WrittenZero(fe) {
 			fsf := (*[]string)(unsafe.Add(p, f.fsfOff))
 			*fsf = append(*fsf, f.goNameStr())
 		}

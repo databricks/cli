@@ -1,6 +1,8 @@
 package table
 
 import (
+	"encoding/json"
+
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/internal/decodebench/core"
 	"go.yaml.in/yaml/v4"
@@ -51,6 +53,8 @@ func decS(st *core.State, ti uint16, p any, n *yaml.Node, e int32) core.Res {
 			*p.(*any) = a
 		}
 		return r
+	case kNative:
+		return st.Native(n, e, p.(json.Unmarshaler))
 	case kPtr:
 		if types[t.elem].kind == kStruct {
 			m, ok := st.Struct(n, e)
@@ -123,8 +127,8 @@ func fieldsS(st *core.State, ti uint16, p any, m *yaml.Node, e int32) {
 		f := &fields[int(t.first)+fi]
 		c := m.Content[i+1]
 		fe := st.Push(e, f.nameStr(), -1, c)
-		r := decS(st, f.typ, fieldPtr(ti, p, fi), c, fe)
-		if r == core.SetZero && f.fsf {
+		decS(st, f.typ, fieldPtr(ti, p, fi), c, fe)
+		if f.fsf && st.WrittenZero(fe) {
 			fsf := fsfPtr(ti, p, fi)
 			*fsf = append(*fsf, f.goNameStr())
 		}

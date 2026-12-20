@@ -31,37 +31,34 @@ func BenchmarkDecode(b *testing.B) {
 			for _, dec := range Decoders {
 				b.Run(dec.Name, func(b *testing.B) {
 					warm(dec)
-					b.ReportAllocs()
-					for b.Loop() {
+					cpuLoop(b, func() {
 						var root config.Root
 						sink = dec.Decode("databricks.yml", doc, &root)
-					}
+					})
 				})
 			}
 			// References without a side channel.
 			b.Run("ref_node_decode_any", func(b *testing.B) {
-				b.ReportAllocs()
-				for b.Loop() {
+				cpuLoop(b, func() {
 					var v any
 					if err := doc.Decode(&v); err != nil {
-						b.Fatal(err)
+						panic(err)
 					}
 					sink = v
-				}
+				})
 			})
 			dv, _, err := yamlloader.LoadYAMLWithDiagnostics("databricks.yml", bytes.NewReader(in.Data))
 			if err != nil {
-				b.Fatal(err)
+				panic(err)
 			}
 			b.Run("ref_cli_totyped", func(b *testing.B) {
-				b.ReportAllocs()
-				for b.Loop() {
+				cpuLoop(b, func() {
 					var root config.Root
 					if err := convert.ToTyped(&root, dv); err != nil {
-						b.Fatal(err)
+						panic(err)
 					}
 					sink = root
-				}
+				})
 			})
 		})
 	}
@@ -72,42 +69,39 @@ func BenchmarkParseDecode(b *testing.B) {
 	for _, in := range inputs.All() {
 		b.Run(in.Name, func(b *testing.B) {
 			b.Run("parse_only", func(b *testing.B) {
-				b.ReportAllocs()
-				for b.Loop() {
+				cpuLoop(b, func() {
 					var doc yaml.Node
 					if err := yaml.Unmarshal(in.Data, &doc); err != nil {
-						b.Fatal(err)
+						panic(err)
 					}
 					sink = &doc
-				}
+				})
 			})
 			for _, dec := range Decoders {
 				b.Run(dec.Name, func(b *testing.B) {
 					warm(dec)
-					b.ReportAllocs()
-					for b.Loop() {
+					cpuLoop(b, func() {
 						var doc yaml.Node
 						if err := yaml.Unmarshal(in.Data, &doc); err != nil {
-							b.Fatal(err)
+							panic(err)
 						}
 						var root config.Root
 						sink = dec.Decode("databricks.yml", &doc, &root)
-					}
+					})
 				})
 			}
 			b.Run("ref_cli_dyn_totyped", func(b *testing.B) {
-				b.ReportAllocs()
-				for b.Loop() {
+				cpuLoop(b, func() {
 					dv, _, err := yamlloader.LoadYAMLWithDiagnostics("databricks.yml", bytes.NewReader(in.Data))
 					if err != nil {
-						b.Fatal(err)
+						panic(err)
 					}
 					var root config.Root
 					if err := convert.ToTyped(&root, dv); err != nil {
-						b.Fatal(err)
+						panic(err)
 					}
 					sink = root
-				}
+				})
 			})
 		})
 	}
@@ -118,16 +112,14 @@ func BenchmarkParseDecode(b *testing.B) {
 // data), except table.rtypes, which costs one reflect.TypeFor per type.
 func BenchmarkInit(b *testing.B) {
 	b.Run("unsafetab", func(b *testing.B) {
-		b.ReportAllocs()
-		for b.Loop() {
+		cpuLoop(b, func() {
 			sink = unsafetab.Build()
-		}
+		})
 	})
 	b.Run("combin", func(b *testing.B) {
-		b.ReportAllocs()
-		for b.Loop() {
+		cpuLoop(b, func() {
 			sink = combin.Build()
-		}
+		})
 	})
 }
 
@@ -136,7 +128,7 @@ func BenchmarkInit(b *testing.B) {
 // a map keyed by path string, and a tree mirroring the value. Lookup is
 // measured for every entry path.
 func BenchmarkSideChannel(b *testing.B) {
-	for _, name := range []string{"large", "refs"} {
+	for _, name := range []string{"refs"} {
 		var data []byte
 		for _, in := range inputs.All() {
 			if in.Name == name {
@@ -151,16 +143,14 @@ func BenchmarkSideChannel(b *testing.B) {
 			paths[i] = res.EntryPath(int32(i))
 		}
 		b.Run(name+"/build/pathmap", func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
+			cpuLoop(b, func() {
 				sink = core.BuildPathMap(res)
-			}
+			})
 		})
 		b.Run(name+"/build/tree", func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
+			cpuLoop(b, func() {
 				sink = core.BuildTree(res)
-			}
+			})
 		})
 		pm := core.BuildPathMap(res)
 		tr := core.BuildTree(res)
@@ -169,22 +159,22 @@ func BenchmarkSideChannel(b *testing.B) {
 			segs[i] = res.EntrySegs(int32(i))
 		}
 		b.Run(name+"/lookup/pathmap", func(b *testing.B) {
-			for b.Loop() {
+			cpuLoop(b, func() {
 				for _, p := range paths {
 					if _, ok := pm[p]; !ok {
-						b.Fatal(p)
+						panic(p)
 					}
 				}
-			}
+			})
 		})
 		b.Run(name+"/lookup/tree", func(b *testing.B) {
-			for b.Loop() {
+			cpuLoop(b, func() {
 				for _, p := range segs {
 					if tr.Lookup(p) == nil {
-						b.Fatal(p)
+						panic(p)
 					}
 				}
-			}
+			})
 		})
 	}
 }

@@ -22,6 +22,7 @@ const (
 	kPtr     = 8
 	kSlice   = 9
 	kMap     = 10
+	kNative  = 11
 )
 
 const flagNamedKey = 1

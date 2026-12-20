@@ -3,6 +3,7 @@
 package refl
 
 import (
+	"encoding/json"
 	"reflect"
 	"sync"
 
@@ -80,7 +81,7 @@ func decodeValue(st *core.State, v reflect.Value, n *yaml.Node, e int32) core.Re
 		return r
 	case reflect.Pointer:
 		et := v.Type().Elem()
-		if et.Kind() == reflect.Struct {
+		if et.Kind() == reflect.Struct && !schema.IsNative(et) {
 			m, ok := st.Struct(n, e)
 			if !ok {
 				return core.Skip
@@ -98,6 +99,9 @@ func decodeValue(st *core.State, v reflect.Value, n *yaml.Node, e int32) core.Re
 		}
 		return r
 	case reflect.Struct:
+		if schema.IsNative(v.Type()) {
+			return st.Native(n, e, v.Addr().Interface().(json.Unmarshaler))
+		}
 		m, ok := st.Struct(n, e)
 		if !ok {
 			return core.Skip
@@ -162,8 +166,8 @@ func decodeStruct(st *core.State, v reflect.Value, m *yaml.Node, e int32) {
 		f := &si.fields[fi]
 		c := m.Content[i+1]
 		fe := st.Push(e, f.Name, -1, c)
-		r := decodeValue(st, v.FieldByIndex(f.Index), c, fe)
-		if r == core.SetZero && f.HasFSF {
+		decodeValue(st, v.FieldByIndex(f.Index), c, fe)
+		if f.HasFSF && st.WrittenZero(fe) {
 			fsf := v.FieldByIndex(f.FSFIndex)
 			fsf.Set(reflect.Append(fsf, reflect.ValueOf(f.GoName)))
 		}
