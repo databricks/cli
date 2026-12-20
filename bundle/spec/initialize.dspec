@@ -260,7 +260,7 @@ let sync.root    = !is_set(sync.paths@resolved) ? bundle_root : len(sync_roots) 
 
 ### lets (from p2)
 let target_root_set = is_filled(tgt.workspace.root_path)
-let prod_root_soft  = is_sp_name(me.user_name) || resources.jobs.*.all(j, is_set(j.run_as))
+let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_set(j.run_as))
 
 ### input
 # Go define_default_target.go:20: a configuration with no target gets an empty default target
@@ -338,10 +338,10 @@ workspace.sync_mode : enum(in-place, overwrite, immutable)
   check     !(. == "in-place" && !dev)                                                  W
 workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
-  xform     ws_prefix(expand_home(., me.user_name))
+  xform     ws_prefix(expand_home(., me.userName))
   check     is_abs(.)                                                                   E  Δ9
   check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
-  check     !dev || split(., "/").exists(s, s == me.user_name || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
+  check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
   check     !dev || is_filled(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
   check     !under(., "/Volumes")                                                       E
   check     !dev || mentions_user(.)                                                    E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)
@@ -411,11 +411,11 @@ presets.pipelines_development : bool
 permissions[*].level
   check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        E
 permissions
-  check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.user_name || p.service_principal_name == me.user_name || me.groups.exists(g, g.display == p.group_name)))   R
+  check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R
   check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t] ?? {}) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
   check     !(len(.) > 0 && len(resources.cluster_policies ?? {}) > 0)                           W  top-level permissions do not reach cluster_policies (Go: ignored)   Δ51
 run_as : map
-  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   E
+  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   when is_set(.)   E
   check     legacy_run_as || is_me(.) || ["model_serving_endpoints", "quality_monitors", "data_quality_monitors", "apps"].all(t, len(resources[t] ?? {}) == 0)   E
   check     legacy_run_as || is_me(.) || !resources.dashboards.*.exists(d, d.embed_credentials == true)   E
   check     legacy_run_as || !is_set(.group_name) || resources.alerts.*.all(a, is_set(a.run_as@userconfig))    E
@@ -468,15 +468,15 @@ resources.** : Raw
 
 # class named: name field and prefix kind per type from the lets above
 resources.*.*.name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix, .)     when named_field[type] == "name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", .)     when named_field[type] == "name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 resources.*.*.display_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix, .)     when named_field[type] == "display_name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", .)     when named_field[type] == "display_name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 resources.*.*.title : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix, .)     when named_field[type] == "title" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", .)     when named_field[type] == "title" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 resources.*.*.cluster_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix, .)     when named_field[type] == "cluster_name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", .)     when named_field[type] == "cluster_name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 resources.*.*.instance_pool_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix, .)     when named_field[type] == "instance_pool_name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", .)     when named_field[type] == "instance_pool_name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 
 # class tagged: a map (jobs, pipelines) or a list of {key, value} (models, experiments)
 # jobs and pipelines replace an empty value with the preset (Go); the others add absent keys only
@@ -896,7 +896,7 @@ id_prefix(p)               = snake(trim(replace(p, "\x5b", ""), " ")) + (ends_wi
 nearest_root(d)            = flatten([bundle_names.flat_map(n, ancestors(abs(d) / "x").filter(a, !(is_set(home_dir) && under(home_dir, a)) && exists(a / n))), [abs(d)]])[0]
 #   "x" is a child, so ancestors starts with folder d itself. Names are tried in bundle_names order; abs(d) when none.
 prefix(kind, p, n)         = kind == "raw" ? p + n : kind == "id" ? id_prefix(p) + n : (dir(n) == "." || dir(n) == "" ? "" : dir(n) + "/") + p + base(n)
-mentions_user(p)           = contains(p, me.user_name) || contains(p, me.short_name)
+mentions_user(p)           = contains(p, me.userName) || contains(p, me.short_name)
 mentions_user_or_domain(p) = mentions_user(p) || (is_filled(me.domain_friendly_name) && contains(p, me.domain_friendly_name))
 ws_prefix(p)               = (starts_with(p, "/Workspace/") || starts_with(p, "/Volumes/") || !is_abs(p) || starts_with(p, "${")) ? p : "/Workspace" + p
 ensure_ws(p)               = (p == "/Workspace" || starts_with(p, "/Workspace/") || starts_with(p, "${")) ? p : path_join("/Workspace", p)
@@ -979,8 +979,8 @@ inside_base(ps)     = ps.all(p, p != ".." && !starts_with(p, "../"))
 same_principal(a, b) = (a.user_name ?? "") == (b.user_name ?? "") && (a.group_name ?? "") == (b.group_name ?? "") && (a.service_principal_name ?? "") == (b.service_principal_name ?? "")
 #   same_principal({user_name: "a"}, {user_name: "a"}) = true    same_principal({user_name: "a"}, {group_name: "a"}) = false
 
-is_me(p)            = !is_filled(p.group_name) && (is_filled(p.service_principal_name) ? p.service_principal_name : p.user_name) == me.user_name
-#   with me.user_name = "steve@example.com":
+is_me(p)            = !is_filled(p.group_name) && (is_filled(p.service_principal_name) ? p.service_principal_name : p.user_name) == me.userName
+#   with me.userName = "steve@example.com":
 #   is_me({user_name: "steve@example.com"}) = true    is_me({group_name: "g"}) = false    is_me({user_name: "bob"}) = false
 
 # value of --var k=v (the flag is a repeated string list; the value is everything after the first "=")
@@ -1033,7 +1033,7 @@ with_bundle(l, t, bundle)  = (!is_set(l) && len(bundle_added(l, t, bundle)) == 0
 secret_owner(l, u)  = flatten([is_set(l) ? l : [], (is_set(l) && l.exists(e, e.level == "MANAGE" && entry_user(e) == u.user_name)) ? [] : [merge({level: "MANAGE"}, principal_of(u.user_name))]])
 # legacy run_as (experimental.use_legacy_run_as): the run_as identity owns each pipeline, unless it is the deployer
 # (Go setPipelineOwnersToRunAsIdentity)
-legacy_owner(l, t)  = (t == "pipelines" && legacy_run_as && is_set(run_as) && !((is_filled(run_as.user_name) && run_as.user_name == me.user_name) || (is_filled(run_as.service_principal_name) && run_as.service_principal_name == me.user_name))) ? flatten([(is_set(l) ? l : []).filter(e, !((is_filled(run_as.service_principal_name) && e.service_principal_name == run_as.service_principal_name) || (is_filled(run_as.user_name) && e.user_name == run_as.user_name))), [merge({level: "IS_OWNER"}, {user_name: run_as.user_name, service_principal_name: run_as.service_principal_name})]]) : l
+legacy_owner(l, t)  = (t == "pipelines" && legacy_run_as && is_set(run_as) && !((is_filled(run_as.user_name) && run_as.user_name == me.userName) || (is_filled(run_as.service_principal_name) && run_as.service_principal_name == me.userName))) ? flatten([(is_set(l) ? l : []).filter(e, !((is_filled(run_as.service_principal_name) && e.service_principal_name == run_as.service_principal_name) || (is_filled(run_as.user_name) && e.user_name == run_as.user_name))), [merge({level: "IS_OWNER"}, {user_name: run_as.user_name, service_principal_name: run_as.service_principal_name})]]) : l
 # the final permissions of a resource, in Go's order: legacy owner (SetRunAs), bundle entries (ApplyBundlePermissions),
 # owner (FixPermissions), one entry per principal. Secret scopes: owner and collapse (SecretScopeFixups).
 # cluster_policies are not processed (Go ignoredResources; no bundle mapping)
