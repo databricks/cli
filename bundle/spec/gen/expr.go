@@ -347,6 +347,25 @@ func (c *compiler) index(x *dspec.Index, sc *scope) (val, error) {
 	return val{path: np, cond: base.cond}, nil
 }
 
+// constTypeEq folds type == "lit" and type != "lit" of a node's resource type. It reports the value and
+// whether e is such a comparison.
+func constTypeEq(e dspec.Expr, sc *scope) (bool, bool) {
+	b, ok := e.(*dspec.Binary)
+	if !ok || sc.typ == "" || (b.Op != "==" && b.Op != "!=") {
+		return false, false
+	}
+	n, ok := b.L.(*dspec.Name)
+	if !ok || n.Name != "type" {
+		return false, false
+	}
+	lit, ok := b.R.(*dspec.Lit)
+	if !ok || lit.Kind != dspec.LitStr {
+		return false, false
+	}
+	eq := lit.Text[1:len(lit.Text)-1] == sc.typ
+	return eq == (b.Op == "=="), true
+}
+
 // keysOf is the wildcard of a map path: its keys, sorted.
 // dottedName is a chain of selects on a name ("sync.root"), the name a dotted let is written with.
 func dottedName(e dspec.Expr) (string, bool) {
@@ -459,6 +478,16 @@ func (c *compiler) convTo(v val, ty string) string {
 }
 
 func (c *compiler) binary(x *dspec.Binary, sc *scope) (val, error) {
+	// type == "lit" is a constant in a node: a && whose left side is false is false, and its right side
+	// (which may name a field of another type, such as res.git_source) is not compiled.
+	if x.Op == "&&" {
+		if v, ok := constTypeEq(x.L, sc); ok {
+			if !v {
+				return boolVal("rt.Bool(false)"), nil
+			}
+			return c.eval(x.R, sc)
+		}
+	}
 	l, err := c.eval(x.L, sc)
 	if err != nil {
 		return val{}, err
@@ -633,8 +662,16 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		if err := need(1); err != nil {
 			return val{}, err
 		}
+		if p := args[0].path; args[0].elemMeta == "" && p != nil && p.leaf != nil {
+			// a scalar: its meta names the file it was written in (fill_pairs.go is not involved; file_meta.go)
+			name, err := c.fieldMetaOf(p)
+			if err != nil {
+				return val{}, err
+			}
+			return val{opt: fmt.Sprintf("s.fileOf(s.%s(%s))", name, strings.Join(p.keyArgs(), ", ")), ty: "string"}, nil
+		}
 		if args[0].elemMeta == "" {
-			return val{}, errors.New("file_of of a value without a location: only list elements of sync paths are compiled")
+			return val{}, errors.New("file_of of a value without a location: only list elements of sync paths and scalars are compiled")
 		}
 		return val{opt: "s.fileOf(" + args[0].elemMeta + ")", ty: "string"}, nil
 	case "matches", "replace":

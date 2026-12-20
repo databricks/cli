@@ -52,6 +52,15 @@ var sliceNodes = []string{
 	"resources.jobs.*.tags",
 	"resources.pipelines.*.tags",
 	"resources.models.*.tags",
+
+	// group 2: scalar local paths (translate_paths.go); lists of objects (tasks, libraries) are not compiled yet
+	"resources.apps.*.source_code_path",
+	"resources.apps.*.thumbnail_path",
+	"resources.pipelines.*.root_path",
+	"resources.dashboards.*.file_path",
+	"resources.alerts.*.file_path",
+	"artifacts.*.path",
+	"resources.volumes.*.volume_path",
 	"resources.experiments.*.tags",
 	"presets.jobs_max_concurrent_runs",
 	"presets.trigger_pause_status",

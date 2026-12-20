@@ -1084,6 +1084,11 @@ file_dir(p) = dir(file_of(p))
 local_abs(p) = abs(file_dir(p) + "/" + p)
 #   with p written in resources/jobs.yml as "../src/a.py" and root /r:   local_abs(p)   "/r/src/a.py"
 
+# A path that is absolute or has a URL scheme is left as written (translate_paths.go rewritePath: path.IsAbs, then
+# url.Parse with a scheme); any other path is local. A scheme is letters, digits, + - . then ":" (url.getScheme).
+is_local(p) = is_set(p) && !is_abs(p) && !matches(p, "^[A-Za-z][A-Za-z0-9+.-]*:")
+#   is_local("src/a.py") true    is_local("/Workspace/a") false    is_local("s3://b/k") false    is_local("New 12:17.ipynb") true
+
 # "./" prefix ensured on a relative path (translate_paths.go HasPrefix ".")
 dot_rel(p) = starts_with(p, ".") ? p : "./" + p
 #   dot_rel("src/a.py")      "./src/a.py"
