@@ -1,0 +1,18 @@
+# Presence: two defaults that Go sets on the tree by a key (set_default.go:39-42), where a written key
+# that holds nothing still counts. `queue: null` is a key, so the job gets no queue; `workload_type: {}`
+# has no `clients` key, so the clients are not filled in and the block gets the required-field warning.
+bundle:
+  name: presence
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: job
+      queue: null
+      job_clusters:
+        - job_cluster_key: c
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            num_workers: 1
+            workload_type: {}

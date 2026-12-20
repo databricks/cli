@@ -46,6 +46,7 @@ import (
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
@@ -148,7 +149,7 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	if err != nil {
 		return err
 	}
-	host, closeSrv := fakeWorkspace()
+	host, closeSrv := fakeWorkspace(testUser)
 	defer closeSrv()
 	// The old pipeline reads the workspace and the environment from these.
 	for k, v := range map[string]string{"DATABRICKS_HOST": host, "DATABRICKS_TOKEN": "dapi-offline-test", "DATABRICKS_CONFIG_FILE": filepath.Join(out, "no-such-cfg")} {
@@ -330,11 +331,11 @@ func targetNames(path string) ([]string, error) {
 
 // fakeWorkspace serves the current user and nothing else: any other call is a 404, which the
 // comparison reports as a call that needs a workspace.
-func fakeWorkspace() (string, func()) {
+func fakeWorkspace(user *iam.User) (string, func()) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
 			w.Header().Set("Content-Type", "application/json")
-			data, _ := json.Marshal(testUser)
+			data, _ := json.Marshal(user)
 			_, _ = w.Write(data)
 			return
 		}
@@ -472,13 +473,31 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	if p.target == "" {
 		res.Name = p.rel
 	}
-	if usesScripts(p.dir) {
+	if usesScripts(p.dir) && (p.in == nil || p.in.ScriptExit == nil) {
 		res.Status, res.Skip = "skipped", "scripts section runs commands"
 		return res
 	}
 	if usesPython(p.dir) {
 		res.Status, res.Skip = "skipped", "python section: PyDABs phases are out of scope"
 		return res
+	}
+	user := testUser
+	if p.in != nil && p.in.UserName != nil {
+		// a pair with a user of its own has a workspace of its own
+		user = &iam.User{UserName: *p.in.UserName, DisplayName: testUser.DisplayName, Id: testUser.Id}
+		var closeSrv func()
+		host, closeSrv = fakeWorkspace(user)
+		defer closeSrv()
+	}
+	if p.in != nil && p.in.CLIVersion != "" {
+		buildMu.Lock()
+		defer buildMu.Unlock()
+		was := build.GetInfo().Version
+		build.SetBuildVersion(p.in.CLIVersion)
+		defer build.SetBuildVersion(was)
+	} else {
+		buildMu.RLock()
+		defer buildMu.RUnlock()
 	}
 	top, err := materialize(p.dir, host)
 	if err != nil {
@@ -489,7 +508,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	// dir is the folder of the bundle root file; start is where the run begins when it finds the root
 	// itself (a test bundle with inputs may have its root in a folder of its own).
 	dir, start := top, ""
-	inputs := engine.Inputs{Command: "validate", Target: p.target, Host: host, User: testUser}
+	inputs := engine.Inputs{Command: "validate", Target: p.target, Host: host, User: user}
 	if p.in != nil {
 		dir = filepath.Join(top, p.in.Root)
 		if p.in.discovers() {
@@ -500,6 +519,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 			return res
 		}
 		inputs.Env, inputs.Vars, inputs.Flags = p.in.env(top), p.in.Vars, p.in.Flags
+		inputs.ScriptExit, inputs.CLIVersion = p.in.ScriptExit, p.in.CLIVersion
 		if p.in.Command != "" {
 			inputs.Command = p.in.Command
 		}
@@ -574,9 +594,9 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	// its first failing mutator, so the config it leaves is a partial state, not a contract (P1).
 	res.ErrorPair = hasError(oldDiags)
 	if res.ErrorPair {
-		res.Diffs = errorDiffs(oldDiags, newDiags)
+		res.Diffs, res.Expected = errorDiffs(oldDiags, newDiags, plainTree(newCfg))
 	} else {
-		diags, expected := diagDiffs(oldDiags, newDiags)
+		diags, expected := diagDiffs(oldDiags, newDiags, plainTree(newCfg))
 		if len(expected) > 0 {
 			// a config difference may be expected only where its marker was also reported
 			withDiags := map[string]int{}
@@ -1046,13 +1066,17 @@ var (
 // diagDiffs matches the diagnostics of the two sides as a multiset. A diagnostic matches when its
 // severity and message are equal and, when the old side has a path, its path pattern is equal too:
 // the old pipeline leaves the path unset on some diagnostics, and the engine always sets it (P2).
-func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics) ([]diff, []string) {
+func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any) ([]diff, []string) {
 	used := make([]bool, len(nw))
 	var out []diff
 	var expected []string
 	for _, o := range old {
 		if j := matchDiag(o, nw, used); j >= 0 {
 			used[j] = true
+			continue
+		}
+		if e := expectedOld(o, nw, newCfg); e != nil {
+			expected = append(expected, e.marker)
 			continue
 		}
 		out = append(out, diff{Class: "diagnostic missing in new: " + diagLabel(o), Message: o.Summary})
@@ -1072,9 +1096,10 @@ func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics) ([]diff, []string) {
 
 // errorDiffs is the comparison of an error pair (P1): every error the old side reports must be
 // reported by the new side. The new side may report more errors, and warnings are not compared.
-func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics) []diff {
+func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any) ([]diff, []string) {
 	used := make([]bool, len(nw))
 	var out []diff
+	var expected []string
 	for _, o := range old {
 		if o.Severity != diag.Error {
 			continue
@@ -1083,9 +1108,25 @@ func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics) []diff {
 			used[j] = true
 			continue
 		}
+		if e := expectedOld(o, nw, newCfg); e != nil {
+			expected = append(expected, e.marker)
+			continue
+		}
 		out = append(out, diff{Class: "diagnostic missing in new: " + diagLabel(o), Message: o.Summary})
 	}
-	return out
+	return out, expected
+}
+
+// plainTree is the config of the new side as a JSON tree, for the tests of the expected differences.
+func plainTree(cfg any) any {
+	if _, ok := cfg.(map[string]any); ok {
+		return cfg
+	}
+	tree, err := toAny(cfg)
+	if err != nil {
+		return nil
+	}
+	return tree
 }
 
 // matchDiag is the first unused diagnostic of nw that matches o, or -1.

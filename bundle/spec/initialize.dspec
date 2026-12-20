@@ -60,7 +60,7 @@
 #   it belongs to the field, and is outside load, target selection and initialize: the engines of this spec do not run it.
 
 ## 2  LAWS   (property-tested on generated bundles; deviations listed in §10)
-K1 deterministic   K2 null = absent   K3 explicit wins (xform on a user-set value only if listed)
+K1 deterministic   K2 null = absent (N7 lists what a written null still does)   K3 explicit wins (xform on a user-set value only if listed)
 K4 idempotent      K5 file-split invariant     K6 target repeating base = no-op
 K7 literal ≡ ${var} holding it      K8 a rule on a class covers the whole class
 K9 diagnostics carry id, path, file:line:col   K10 no panic, all offenders listed in path order
@@ -99,10 +99,13 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
   input     is_kind(., "string") && has_ref(.) ? . : schema(.).type == "string" && is_scalar(.) ? text(.) : (schema(.).type in ["bool", "int", "float"] && is_kind(., "string")) ? parse(., schema(.).type) : .
 L3  preinit script (experimental.scripts.preinit) runs before includes. Non-zero exit → E  (formal below)
 # L3, §9: script hooks. The exit status is an effect (§6); a hook that is not configured has no status.
+# scripts.go:35-75: the text is that of the failed command (Go exec: "exit status N"); :92-94 for a run that is not allowed
 experimental.scripts.preinit : Str
-  check     !script_ok("preinit") || script_exit("preinit") == 0                                 E  L3 preinit script exited non-zero
+  check     !script_ok("preinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("preinit") == 0      E  failed to execute script: exit status {script_exit("preinit")}
+  check     !script_ok("preinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                    E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set
 experimental.scripts.postinit : Str
-  check     !script_ok("postinit") || script_exit("postinit") == 0                               E  postinit script exited non-zero (§9)
+  check     !script_ok("postinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("postinit") == 0    E  failed to execute script: exit status {script_exit("postinit")}
+  check     !script_ok("postinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                   E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set
 L4  include: root file only; entries of included files are not expanded (formal below). Matches are
       sorted per entry, entries in order, each file once (include_files, §7).
       `*.<type>.yml` file → R when it holds a resource of another type or more than one key (formal below)
@@ -120,11 +123,13 @@ L5  tree = merge(root, f1, f2, ...)                                             
 L7  ! a key under resources.* ∪ scripts is defined once across types and files  E  (formal below)
 # L7 (Go counts definitions by location before target merge): resources and scripts keys are defined once
 scripts.* : map
-  check     defs(field) <= 1                                                                     E  L7 defined in more than one place
+  check     defs(field) <= 1                                                                     E  multiple resources or scripts have been defined with the same key: {key}
 # L8: shorthand rewrite of each target variable; null is absent (K2), passes through unchanged (Go)
+# The check reads the value after the rewrite, where a shorthand map and a map written under `default` are the same
+# value, so it reports both. Go root.go:689-691 takes either as the default silently.
 targets.*.variables.* : any
   input     is_set(.) ? (is_scalar(.) || is_list(.) ? {default: .} : (full_var_def(.) ? . : {default: .})) : .   Δ4
-  check     !is_set(.@userconfig) || is_scalar(.@userconfig) || is_list(.@userconfig) || full_var_def(.@userconfig) || variables[key].type == "complex"   W  other map of a non-complex variable is used as its default (Go root.go)   Δ4
+  check     !is_map(.default) || .type == "complex" || variables[key].type == "complex"   W  a map is the default of variable {key}, which is not complex   Δ4
 # L8: the selected target (bundle.target) only, as Go validateVariableOverrides; keys are the root variable names
 variables : map
   check     keys(tgt_vars).filter(v, !(v in keys(.)))                                            E  failed to perform target override for target={bundle.target}: variable {each} is not defined but is assigned a value
@@ -146,13 +151,7 @@ bundle.cluster_id : Str
   input     is_set(bundle.compute_id@userconfig) ? bundle.compute_id@userconfig : tgt.cluster_id ?? .   Δ5
 run_as : map
   input     tgt.run_as ?? .
-#   Presence in the two merges (measured on the old pipeline; acceptance tests override/written_zero_values,
-#   includes/written_zero_values, validate/includes/clears_unforced_preset_values, validate/written_empty_blocks):
-#   an included file's value replaces an earlier file's value whatever it is, a written "" or 0 too. A target's value
-#   replaces the base value too (a false replaces a true), with one exception: a target's "" in a string field does
-#   not replace the base value. A written empty or null block is present. A null written in a field of any type (a
-#   variable's default) keeps the earlier value. The rules of this spec read a written zero as a value (is_set) and
-#   say is_filled where Go compares the typed field with its zero. Not yet a table with a bundle per cell.
+#   What a written zero, null or empty block is in the two merges and after them is the presence table (N7, §4).
 L10 targets, environments are dropped from the tree
 L11 literal text ending "/Workspace" or "/Workspace/" directly before ${workspace.X_path}, X ∈
       {root, file, artifact, state, resource}, loses that literal part.  W "update this to ...".
@@ -180,6 +179,52 @@ N4  classes: merge_class (§7). label of keyed(label) is lowercased; absent = "d
     in the result (Go libs/dyn/merge/elements_by_key.go:54-58), so it is not a missing required field.
 N5  the same classes fold duplicates inside a single list
 N6  locations: result keeps a's and accumulates b's; a scalar keeps b's first
+
+N7  presence: what a written value is once the files are loaded. Decided here, once; L5, L9, N1, K2 and every rule
+    read a field the way this table gives it. Go holds the config twice, as a tree and as typed structs, and writes the
+    structs back into the tree after every step (config/root.go:271-289). A zero survives that only where something
+    tells that it was written (libs/dyn/convert/from_typed.go:147, 169-184; to_typed.go:112-123). A field RECORDS when
+    it has no omitempty, or the struct that declares it has ForceSendFields (the SDK request structs, presets,
+    lifecycle), or it is a pointer or of type any; a map value and a list element always record. The load is one
+    step, so the table holds for the merged files, and the targets are part of them: a target is merged later (L9)
+    out of the tree the load left.
+#
+#   written              field                          merge of the files (L5)     after the load, and in a target merge (L9)
+#   "" 0 0.0 false       records                        replaces the earlier value  a value: replaces the base value, blocks a default, is
+#                                                                                   checked (enum, required), is in the output, is what a
+#                                                                                   reference reads. A "" in an optional string field of
+#                                                                                   a resource is then dropped by its rule (§8), not here.
+#   "" 0 0.0 false       does not record                replaces the earlier value  absent. From an included file the field is so cleared:
+#                                                                                   the earlier value is gone and the default applies.
+#                                                                                   From a target nothing happens: the base value stays.
+#   null                 scalar                         W "expected a <kind> value, found null", and the key is dropped where it is written (L2)
+#   null                 map, list, pointer to struct   keeps the earlier value     absent (K2): the other side of a merge stays, and the
+#                                                       (its location is added)     location is added; no rule of a field below runs; a
+#                                                                                   required field so written is missing. The key is still
+#                                                                                   a key for the one default Go sets on the tree by key,
+#                                                                                   jobs.*.queue (set_default.go:39-42): no queue is added.
+#   null                 struct, no pointer, records    keeps the earlier value     an empty block {} (alerts.*.evaluation, .schedule)
+#   null                 any (variables.*.default)      keeps the earlier value     absent: a variable written with only `default: null`
+#                                                                                   has no default; a target's null keeps the base default
+#   {}                   struct, map                    merged: changes nothing     present and empty: the rules of its fields run (their
+#                                                                                   defaults, the required-field warning of the block), and
+#                                                                                   the block itself gets no default. A struct that is no
+#                                                                                   pointer below it is not made: `workload_type: {}` has
+#                                                                                   no clients for the defaults Go sets on the tree.
+#   []                   list                           merged: adds nothing        present and empty
+#   "" 0 false {} []     any (variables.*.default)      replaces; {} is merged      a value: the default of the variable
+#
+#   Sources. The root file and an included file are the two columns above. A resource cannot be written in two files
+#   (L7), so an included file changes a resource only through a target; the section of a target is merged across the
+#   files like any other. A value from Python: acceptance/bundle/python/written-zero-values pins that a zero in a
+#   recording field is a value; a field that does not record is not measured (the corpus tool does not run Python).
+#   A value a rule writes is the value of the field; a zero in a field that does not record is absent in the output
+#   by the same conversion.
+#   Not yet said by the rules: the two tree defaults (jobs.*.queue, workload_type.clients); bundle 101 differs there.
+#   Measured on the old pipeline, one cell or row per test bundle: testdata/94 (target), 95-97 (included file: zeros,
+#   nulls, empty blocks), 98-100 (root file), 101 (the two tree defaults), 102-103 (any), 104 (required fields); and
+#   acceptance/bundle/override/written_zero_values, includes/written_zero_values, validate/written_empty_blocks,
+#   validate/written_empty_strings, validate/nulls/schedule_default_materialization, variables/locations.
 
 ## 5  REFERENCES   (contract of the kernel resolver)
 X1  "$${" is an escaped "${": not a ref; unescaped when sent to the API. Other "${" text is literal.
@@ -343,10 +388,12 @@ targets.*.resources.*.* : map
 bundle.name : Str
   check     !has_ref(.@userconfig)                                                            W  Please do not use variable interpolation in the name of your bundle. The name of your bundle\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\nruntime can have unexpected consequences like duplicate deployments or resources not being\ncleaned up during bundle destroy.
 # Go select_target.go:25-37: the name is set only when the target exists; a failed selection leaves it unset
+# Δ53: Go names the default targets in the order of a Go map, which differs from run to run
+# (select_default_target.go:34-47 ranges over the targets); here they are sorted (K1)
 bundle.target : Str
   managed   target_name   when target_name in keys(targets)
   check     is_set(target_name)                                                         E  please specify target
-  check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets are marked as default ({join(sort(default_targets), ", ")})
+  check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets are marked as default ({join(sort(default_targets), ", ")})   Δ53
   check     !is_set(target_name) || target_name in keys(targets)                        E  {target_name}: no such target. Available targets: {join(sort(keys(targets)), ", ")}
 bundle.environment : Str
   managed   bundle.target
@@ -435,6 +482,8 @@ workspace.root_path : Str
   check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W  the bundle root path {.} is writable by all workspace users
   check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed
   check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
+# expand_workspace_root.go:29-32
+  check     is_filled(me.userName)                                                      E  unable to expand workspace root: current user not set
 workspace.file_path : Str
   default   sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")
   xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), first_filled(., sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")))
@@ -462,9 +511,10 @@ workspace.state_path : Str
 # set_variables.go assignVariable: a value that is already set is kept (:46-48: a file wrote it, or --var did); else
 # env, lookup (the file is not read for it), the overrides file, the default. The default is copied as written
 # (:95-101, before any reference is resolved): its references resolve in the value, each leaf on its own.
+# :64-68: a variable with a lookup section is left to the lookup, so it is never "required" here
 variables.*.value : any
   default   var_flag(key) ?? env("BUNDLE_VAR_" + key) ?? lookup(..lookup) ?? overrides_file[key] ?? ..default@userconfig ?? ..default
-  check     is_set(.)                                                                   E  no value assigned to required variable {key}. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_{key} environment variable, or .databricks/bundle/<target>/variable-overrides.json
+  check     is_set(.) || is_set(..lookup)                                               E  no value assigned to required variable {key}. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_{key} environment variable, or .databricks/bundle/<target>/variable-overrides.json
 # set_variables.go:51-55, 71-80: the environment cannot give a complex variable its value, and the value of the
 # overrides file must be of the variable's kind. Both are read only when no value is set yet (:46-48), and the file
 # only when the environment and a lookup give none (:51, :66).
@@ -541,10 +591,13 @@ run_as : map
   check     is_me(.) || sync_mode != "in-place"                                         when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read source-linked files
   check     is_me(.) || sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read files in /Workspace/Shared
   check     is_me(.) || sync_mode == "in-place" || starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} is not in bundle top-level permissions
+# validate/scripts.go:36-56, 62-83, 85-110 (Initialize): a script needs content, the content holds no reference, and
+# a value of env refers only to what is resolved before a script runs
 scripts.*.content : Raw
-  check     is_set(.) && !has_ref(.)                                                    E
+  check     is_filled(.@userconfig)                                                     E  Script {key} has no content
+  check     !is_filled(.@userconfig) || !has_ref(.@userconfig)                          E  Found {ref_text(refs(.@userconfig)[0])} in script {key}.content. Interpolation syntax ${...} is not supported in script content
 scripts.*.env.* : Raw
-  check     refs(.).all(r, segments(r)[0] in ["bundle", "workspace", "var", "variables"])   E
+  check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, !(segments(r)[0] in ["bundle", "workspace", "var", "variables"])) : []   E  {ref_text(each)} cannot be used in scripts.{split(field, ".")[1]}.env.{key}; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute
 ### lets (from p3)
 # Data behind the class rules. Lookups are [type] (the enclosing resource type); a type missing from a map is outside the class.
 # level_score: permission order; the highest score wins when a principal has several entries (best_entry, funcs).
@@ -560,7 +613,7 @@ let named_kind = {jobs: "raw", pipelines: "raw", models: "raw", clusters: "raw",
 # Kept: "." and "[" are the path syntax of the engine identity and of references (ref_seg); "*" is --select syntax.
 resources.*.* : map
   check     is_set(.)                                                                   E  {type_singular(type)} {key} is not defined
-  check     key_defs(key) <= 1                                                          E  L7 key defined in more than one place (any type, or a script)
+  check     key_defs(key) <= 1                                                          E  multiple resources or scripts have been defined with the same key: {key}
   check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed
   check     !(contains(key, ".") || contains(key, "["))        when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" must not contain "." or "["
   check     !contains(key, "*")                                when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" contains "*", which is not allowed
@@ -632,7 +685,8 @@ alerts.*.parent_path : Tmpl
 # class uc_name (capture_uc_dependencies.go, runs in ProcessStaticResources before the name prefix): a literal UC name
 # equal to the name of a bundle catalog or schema becomes a reference to it. A catalog is found by its name; a schema by
 # its name and by the catalog written in the same resource (findSchema), so a schema of another catalog is not captured.
-# Ambiguity is an error (Δ15). Dotted UC names (vector_search_indexes, features, feature_specs) are not converted here (Δ33).
+# Ambiguity is an error (Δ15). A name written with dots (catalog.schema.object, catalog.schema, schemas/catalog.schema)
+# and a volume path are taken apart and captured part by part (:94-155); a value that holds a reference is left.
 {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name : Tmpl
   xform     uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
   check     len(catalog_hits(.@resolved)) <= 1                            E  {.@resolved} is the name of more than one catalog of the bundle: {join(catalog_hits(.@resolved), ", ")}   Δ15
@@ -645,6 +699,25 @@ pipelines.*.{schema,target} : Tmpl
 quality_monitors.*.output_schema_name : Tmpl
   xform     uc_pair(.)                                                    deferred: keep   Δ15   (§10 E12)
   check     uc_pair_ok(.@resolved)                                        E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
+# capture_uc_dependencies.go:123-135 resolveThreePartName, called for the tables, functions and joins of a genie
+# agent (:163-178), a vector search index (:232-237), a feature (:238-243) and a feature spec (:260-265)
+{vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier} : Tmpl
+  xform     uc_triple(.)                                                  deferred: keep   Δ15   (§10 E12)
+  check     uc_triple_ok(.@resolved)                                      E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
+# :137-155 resolveVolumePath: /Volumes/<catalog>/<schema>/<volume>[/...]; the volume is found by its three names
+genie_agents.*.definition.resources.volumes[*].path : Tmpl
+  xform     uc_volume_path(.)                                             deferred: keep   Δ15   (§10 E12)
+# :244-259 the stores of a materialized feature, :266-279 the two inference table blocks of a serving endpoint
+{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name : Tmpl
+  xform     uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
+  check     len(catalog_hits(.@resolved)) <= 1                            E  {.@resolved} is the name of more than one catalog of the bundle: {join(catalog_hits(.@resolved), ", ")}   Δ15
+{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name : Tmpl
+  xform     uc_ref(schema_hits(., ..catalog_name@resolved), .)            deferred: keep   Δ15   (§10 E12)
+  check     len(schema_hits(.@resolved, ..catalog_name@resolved)) <= 1    E  {.@resolved} is the name of more than one schema of the bundle in catalog {..catalog_name@resolved}: {join(schema_hits(.@resolved, ..catalog_name@resolved), ", ")}   Δ15
+# :106-121 resolveAiGatewayParent, :280-300
+{model_services,mcp_services,model_provider_services}.*.parent : Tmpl
+  xform     starts_with(., "schemas/") ? "schemas/" + uc_pair(replace(., "^schemas/", "")) : .    deferred: keep   Δ15   (§10 E12)
+  check     !starts_with(.@resolved, "schemas/") || uc_pair_ok(replace(.@resolved, "^schemas/", ""))    E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
 
 # class cluster_spec: clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster (Go cluster_fixups.go; the pool rules below do NOT reach for_each_task.task)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}
@@ -670,9 +743,13 @@ jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   defa
 # Go cluster_fixups.go:105-118 initializeNumWorkers (job clusters only): without autoscale, num_workers 0 is sent
 jobs.*.job_clusters[*].new_cluster.num_workers : int?
   default   0                when !is_set(..autoscale)
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.num_workers : int?
-# Go validate/single_node_cluster.go, a mutator of the validate phase (validate/validate.go), not of initialize
-  check   . != 0 || is_set(..autoscale) || ..is_single_node == true || is_set(..policy_id) || single_node(..spark_conf, ..custom_tags)      W  phase: validate
+# Go validate/single_node_cluster.go, the first of the normalize steps of Initialize (resource_mutator.go:141): it reads
+# a num_workers that a file wrote, after the references of the resources are resolved (process_static_resources.go:44)
+# and before any default or fixup, and reports at the cluster. Autoscale is not looked at.
+# Go checks the cluster of a task and of the task of a for_each_task too (:118-121); that header is not here yet
+# (testdata/106 differs).
+{clusters.*, jobs.*.job_clusters[*].new_cluster, pipelines.*.clusters[*]} : map
+  check   !(is_set(.num_workers@userconfig) && is_kind(.num_workers@resolved, "int") && .num_workers@resolved <= 0) || .is_single_node@resolved == true || is_filled(.policy_id@resolved) || single_node(.spark_conf@resolved, .custom_tags@resolved)      W  Single node cluster is not correctly configured
 
 # class local_path(kind): fields in path_fields (§11) and the file fields the Go path visitors translate too.
 # Every rule: not local (POSIX-absolute, URL scheme) → unchanged; jobs with git_source: unchanged (LP below).
@@ -972,8 +1049,9 @@ quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.sched
   drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"
   check     !(presets.trigger_pause_status == "PAUSED" && is_set(.@userconfig) && .@userconfig.pause_status != "UNPAUSED")   W  schedule dropped by trigger_pause_status (Go apply_presets.go)   Δ50
 # validate_secret_value_is_variable.go:25-104: the checks read the value as written (the field resolves to the secret)
+# :31-41: a secret without a value is reported too (the key is missing)
 secrets.*.value : Raw
-  check     !is_set(.@userconfig) || is_kind(.@userconfig, "string")                    E  Secret value must be a string
+  check     is_kind(.@userconfig, "string")                                             E  Secret value must be a string
   check     !is_kind(.@userconfig, "string") || is_pure_ref(.@userconfig)               E  Secret value must be a variable reference
   check     !is_pure_ref(.@userconfig) || segments(.@userconfig)[0] != "var" || !is_set(variables[segments(.@userconfig)[1]].default)    E  Variable used for secret value must not have a default value
   check     !(is_pure_ref(.@userconfig) && segments(.@userconfig)[0] == "variables" && len(segments(.@userconfig)) == 2)          W  variables.X is the variable definition, not its value: empty (Go: expected string, found map)   Δ7
@@ -1066,6 +1144,10 @@ targets.*.cluster_id : Str
 bundle.cluster_id : Str
   alias     bundle.compute_id                                                           W  compute_id is deprecated, please use cluster_id instead
   check     !(is_set(.@userconfig) && is_set(bundle.compute_id@userconfig))                         W  both set; compute_id is used (Go compute_id_compat.go)   Δ5
+# Go rewrites the old key into the new one (compute_id_compat.go rewriteComputeIdToClusterId): it leaves the tree
+# also when cluster_id is written next to it (acceptance/bundle/spec/compute_id_and_cluster_id)
+bundle.compute_id : Str
+  drop      when is_set(.)
 targets : map
   alias     environments
   check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used
@@ -1417,6 +1499,16 @@ uc_ref(hits, v)    = len(hits) == 1 ? "${resources." + hits[0] + ".name}" : v
 uc_pair(v)         = (len(split(v, ".")) == 2 && !contains(v, "${")) ? uc_ref(catalog_hits(split(v, ".")[0]), split(v, ".")[0]) + "." + uc_ref(schema_hits(split(v, ".")[1], split(v, ".")[0]), split(v, ".")[1]) : v
 #   uc_pair("main.sch") = "${resources.catalogs.c1.name}.${resources.schemas.s.name}"    uc_pair("a.b.c") = "a.b.c"
 uc_pair_ok(v)      = !(len(split(v, ".")) == 2 && !contains(v, "${")) || (len(catalog_hits(split(v, ".")[0])) <= 1 && len(schema_hits(split(v, ".")[1], split(v, ".")[0])) <= 1)
+uc_triple(v)       = (len(split(v, ".")) == 3 && !contains(v, "${")) ? uc_ref(catalog_hits(split(v, ".")[0]), split(v, ".")[0]) + "." + uc_ref(schema_hits(split(v, ".")[1], split(v, ".")[0]), split(v, ".")[1]) + "." + split(v, ".")[2] : v
+#   with catalog c named main and schema s named sales in it, "main.sales.orders" becomes
+#   "${resources.catalogs.c.name}.${resources.schemas.s.name}.orders"; with neither in the bundle:
+#   uc_triple("main.sales.orders") = "main.sales.orders"      uc_triple("main.orders") = "main.orders"
+uc_triple_ok(v)    = !(len(split(v, ".")) == 3 && !contains(v, "${")) || (len(catalog_hits(split(v, ".")[0])) <= 1 && len(schema_hits(split(v, ".")[1], split(v, ".")[0])) <= 1)
+volume_hits(v, c, s) = keys(resources.volumes).filter(k, resources.volumes[k].name@resolved == v && resources.volumes[k].catalog_name@resolved == c && resources.volumes[k].schema_name@resolved == s).map(k, "volumes." + k)
+uc_volume_path(p)  = (!starts_with(p, "/Volumes/") || contains(p, "${") || len(split(p, "/")) < 5 || split(p, "/")[2] == "" || split(p, "/")[3] == "" || split(p, "/")[4] == "") ? p : "/Volumes/" + uc_ref(catalog_hits(split(p, "/")[2]), split(p, "/")[2]) + "/" + uc_ref(schema_hits(split(p, "/")[3], split(p, "/")[2]), split(p, "/")[3]) + "/" + uc_ref(volume_hits(split(p, "/")[4], split(p, "/")[2], split(p, "/")[3]), split(p, "/")[4]) + replace(p, "^/Volumes/[^/]*/[^/]*/[^/]*", "")
+#   with volume v named raw in that schema, "/Volumes/main/sales/raw/in.csv" becomes
+#   "/Volumes/${resources.catalogs.c.name}/${resources.schemas.s.name}/${resources.volumes.v.name}/in.csv"
+#   uc_volume_path("/Volumes/main/sales") = "/Volumes/main/sales"      uc_volume_path("/tmp/x") = "/tmp/x"
 #   uc_pair_ok("main.sch") with one catalog and one schema of that pair: true    uc_pair_ok("a.b.c") = true
 # L7 (unique_resource_keys.go): how many places define key k, under any resource type, plus scripts, before target merge
 key_defs(k)        = sum(resource_types.map(t, defs("resources." + t + "." + k))) + defs("scripts." + k)
@@ -1461,10 +1553,11 @@ existing_dbr(x) = !is_filled(x) ? absent : is_pure_ref(x) ? ((len(segments(x)) >
 lookup_kind(l)     = keys(l).filter(k, is_filled(l[k]))[0]
 #   lookup_kind({job: "etl"}) = "job"
 lookup_ids(l)      = list_by_name(lookup_kind(l), l[lookup_kind(l)])
-lookup(l)          = !is_set(l) ? absent
+lookup(l)          = !is_set(l) || len(keys(l).filter(k, is_filled(l[k]))) != 1 ? absent
                    : lookup_kind(l) == "service_principal" ? (len(lookup_ids(l)) == 0 ? fail("no service principal named " + l[lookup_kind(l)] + " exists") : lookup_ids(l)[0])
                    : len(lookup_ids(l)) == 1 ? lookup_ids(l)[0] : len(lookup_ids(l)) == 0 ? fail("no " + lookup_kind(l) + " named " + l[lookup_kind(l)] + " exists") : fail("multiple " + lookup_kind(l) + " objects named " + l[lookup_kind(l)])
 #   lookup(absent) = absent    lookup({job: "etl"}) = "123" when one job is named etl (list_by_name)
+#   lookup({}) = absent    lookup({job: "a", cluster: "b"}) = absent: nothing is looked up, the checks of the field report it
 #   lookup({service_principal: "sp"}) with two principals named sp: the first one's id, no failure (ToSliceN(ctx, it, 1))
 
 # a value when set, else the zero value of its schema field (X7; for a reference to an unset known field)
@@ -1546,7 +1639,10 @@ pipe_depends(p)    = pipe_waits(p).map(t, {resource: replace(t, "^resources[.]",
 
 # the definition an alert file gives (load_dbalert_files.go:157-183): the fields the file and the API share, and the
 # query and the description, which the file may write as lines (each line is followed by a newline)
-alert_from_file(f) = merge(to_map(["custom_summary", "schedule", "evaluation", "effective_run_as", "run_as", "run_as_user_name", "parent_path", "parameters", "custom_template_format", "create_time", "owner_user_name", "update_time", "lifecycle_state", "id"].filter(k, is_set(f[k])).map(k, [k, f[k]])), {query_text: joined_lines(f.query_text, f.query_lines), custom_description: joined_lines(f.custom_description, f.custom_description_lines)})
+# The name and the warehouse are not taken from the file (:162-163), but a file that writes one makes the field a
+# written one: the SDK decoder lists every scalar field it finds in ForceSendFields, the loader copies that list
+# (:182), and so the field is "" in the tree when the bundle writes none (no required-field warning).
+alert_from_file(f) = merge(merge(to_map(["display_name", "warehouse_id"].filter(k, is_set(f[k])).map(k, [k, ""])), to_map(["custom_summary", "schedule", "evaluation", "effective_run_as", "run_as", "run_as_user_name", "parent_path", "parameters", "custom_template_format", "create_time", "owner_user_name", "update_time", "lifecycle_state", "id"].filter(k, is_set(f[k])).map(k, [k, f[k]]))), {query_text: joined_lines(f.query_text, f.query_lines), custom_description: joined_lines(f.custom_description, f.custom_description_lines)})
 joined_lines(text, lines) = len(lines ?? []) == 0 ? text : join(lines.map(l, l + "\n"), "")
 #   joined_lines("select 2", absent) = "select 2"    joined_lines(absent, ["select 2"]) = "select 2" followed by a newline
 

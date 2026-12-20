@@ -1,0 +1,36 @@
+# Δ15 for the names written with dots: a part that two catalogs or two schemas of the bundle have is reported
+# (Go takes the first one in map order).
+bundle:
+  name: uc-dotted-ambiguous
+workspace:
+  host: https://acme.test
+resources:
+  catalogs:
+    c1:
+      name: main
+    c2:
+      name: main
+  schemas:
+    s1:
+      catalog_name: main
+      name: sales
+    s2:
+      catalog_name: main
+      name: sales
+  vector_search_indexes:
+    i:
+      name: main.sales.idx
+      endpoint_name: e
+      primary_key: id
+      index_type: DELTA_SYNC
+  model_serving_endpoints:
+    e:
+      name: e
+      ai_gateway:
+        inference_table_config:
+          catalog_name: main
+          schema_name: sales
+  model_services:
+    m:
+      model_service_id: m
+      parent: schemas/main.sales

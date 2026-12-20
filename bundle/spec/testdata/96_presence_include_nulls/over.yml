@@ -1,0 +1,18 @@
+bundle:
+  git:
+    branch: null
+  deployment:
+    lock:
+      enabled: null
+workspace:
+  root_path: null
+artifacts:
+  a:
+    build: null
+    dynamic_version: null
+presets:
+  name_prefix: null
+  jobs_max_concurrent_runs: null
+  artifacts_dynamic_version: null
+  pipelines_development: null
+  tags: null

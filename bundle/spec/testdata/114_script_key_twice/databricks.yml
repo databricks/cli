@@ -1,0 +1,16 @@
+# unique_resource_keys.go: a script and a resource, or two files, may not define one key twice.
+bundle:
+  name: script-key-twice
+workspace:
+  host: https://acme.test
+include:
+  - more.yml
+scripts:
+  twice:
+    content: echo one
+  shared:
+    content: echo script
+resources:
+  jobs:
+    shared:
+      name: job

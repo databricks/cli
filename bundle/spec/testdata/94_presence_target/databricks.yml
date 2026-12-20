@@ -1,0 +1,189 @@
+# Presence, source = a target: zeros, nulls and empty blocks written over values of the base (spec §4, presence table).
+bundle:
+  name: presence
+  git:
+    branch: feature
+  deployment:
+    lock:
+      enabled: true
+workspace:
+  host: https://acme.test
+  root_path: /Workspace/Users/steve@example.com/x
+  file_path: /Workspace/Users/steve@example.com/x/f
+artifacts:
+  a:
+    type: whl
+    build: echo build
+    path: ./a
+    dynamic_version: true
+presets:
+  name_prefix: "p-"
+  jobs_max_concurrent_runs: 7
+  artifacts_dynamic_version: true
+  pipelines_development: true
+  tags:
+    t: v
+resources:
+  jobs:
+    j:
+      name: job
+      description: base
+      max_concurrent_runs: 5
+      timeout_seconds: 60
+      queue:
+        enabled: true
+      tags:
+        a: b
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      email_notifications:
+        no_alert_for_skipped_runs: true
+        on_failure: [a@acme.test]
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 10
+      tasks:
+        - task_key: main
+          description: base task
+          notebook_task:
+            notebook_path: /Workspace/x
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 2
+            azure_attributes:
+              spot_bid_max_price: 1.5
+  pipelines:
+    p:
+      name: pipe
+      continuous: true
+      catalog: main
+      schema: s
+  schemas:
+    s:
+      name: sch
+      catalog_name: main
+      comment: c
+targets:
+  base:
+    default: true
+  zeros:
+    bundle:
+      git:
+        branch: ""
+      deployment:
+        lock:
+          enabled: false
+    workspace:
+      root_path: ""
+      file_path: ""
+    artifacts:
+      a:
+        build: ""
+        path: ""
+        dynamic_version: false
+    presets:
+      name_prefix: ""
+      jobs_max_concurrent_runs: 0
+      artifacts_dynamic_version: false
+      pipelines_development: false
+    resources:
+      jobs:
+        j:
+          name: ""
+          description: ""
+          max_concurrent_runs: 0
+          timeout_seconds: 0
+          queue:
+            enabled: false
+          tags:
+            a: ""
+          schedule:
+            timezone_id: ""
+            pause_status: ""
+          email_notifications:
+            no_alert_for_skipped_runs: false
+          health:
+            rules:
+              - metric: RUN_DURATION_SECONDS
+                op: GREATER_THAN
+                value: 0
+          tasks:
+            - task_key: main
+              description: ""
+              new_cluster:
+                node_type_id: ""
+                num_workers: 1
+                azure_attributes:
+                  spot_bid_max_price: 0.0
+      pipelines:
+        p:
+          continuous: false
+          catalog: ""
+      schemas:
+        s:
+          name: ""
+          comment: ""
+  nulls:
+    bundle:
+      git:
+        branch: null
+      deployment:
+        lock:
+          enabled: null
+    workspace:
+      root_path: null
+    artifacts:
+      a:
+        build: null
+        dynamic_version: null
+    presets:
+      name_prefix: null
+      jobs_max_concurrent_runs: null
+      artifacts_dynamic_version: null
+      pipelines_development: null
+      tags: null
+    resources:
+      jobs:
+        j:
+          name: null
+          description: null
+          max_concurrent_runs: null
+          queue: null
+          tags: null
+          schedule: null
+          email_notifications: null
+          health: null
+          tasks:
+            - task_key: main
+              description: null
+              new_cluster: null
+      pipelines:
+        p:
+          continuous: null
+      schemas:
+        s:
+          name: null
+          comment: null
+  empties:
+    bundle:
+      git: {}
+      deployment: {}
+    presets:
+      tags: {}
+    resources:
+      jobs:
+        j:
+          queue: {}
+          tags: {}
+          schedule: {}
+          email_notifications:
+            on_failure: []
+          health: {}
+          tasks: []
+      pipelines:
+        p: {}

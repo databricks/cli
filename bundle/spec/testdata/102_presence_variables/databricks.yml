@@ -1,0 +1,81 @@
+# Presence in a field of any type, a variable's default: zeros, empty containers and nulls written in the root
+# file, over a value by an included file, and over a value by a target (spec §4, presence table).
+bundle:
+  name: presence
+workspace:
+  host: https://acme.test
+include:
+  - over.yml
+variables:
+  root_empty:
+    default: ""
+  root_zero:
+    default: 0
+  root_false:
+    default: false
+  root_map:
+    type: complex
+    default: {}
+  root_list:
+    type: complex
+    default: []
+  inc_empty:
+    default: base
+  inc_zero:
+    default: 5
+  inc_false:
+    default: true
+  inc_null:
+    default: base
+  inc_map:
+    type: complex
+    default:
+      a: b
+  tgt_empty:
+    default: base
+  tgt_zero:
+    default: 5
+  tgt_false:
+    default: true
+  tgt_null:
+    default: base
+  tgt_default_empty:
+    default: base
+  tgt_default_null:
+    default: base
+resources:
+  jobs:
+    refs:
+      name: refs
+      tags:
+        root_empty: "<${var.root_empty}>"
+        root_zero: "<${var.root_zero}>"
+        root_false: "<${var.root_false}>"
+        inc_empty: "<${var.inc_empty}>"
+        inc_zero: "<${var.inc_zero}>"
+        inc_false: "<${var.inc_false}>"
+        inc_null: "<${var.inc_null}>"
+        tgt_empty: "<${var.tgt_empty}>"
+        tgt_zero: "<${var.tgt_zero}>"
+        tgt_false: "<${var.tgt_false}>"
+        tgt_null: "<${var.tgt_null}>"
+        tgt_default_empty: "<${var.tgt_default_empty}>"
+        tgt_default_null: "<${var.tgt_default_null}>"
+      parameters:
+        - name: root_map
+          default: ${var.root_map}
+        - name: inc_map
+          default: ${var.inc_map}
+targets:
+  base:
+    default: true
+  over:
+    variables:
+      tgt_empty: ""
+      tgt_zero: 0
+      tgt_false: false
+      tgt_null: null
+      tgt_default_empty:
+        default: ""
+      tgt_default_null:
+        default: null

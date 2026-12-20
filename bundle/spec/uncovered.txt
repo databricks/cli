@@ -122,3 +122,15 @@ secrets.*.value#check#5
 job_runs.*.lifecycle.triggers[*]#check#9
 variables.*.lookup#check#3
 pipelines.*.libraries#check#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, pipelines.*.clusters[*]}#check#1
+experimental.scripts.preinit#check#2
+experimental.scripts.postinit#check#2
+scripts.*.content#check#2
+bundle.compute_id#drop#1
+genie_agents.*.definition.resources.volumes[*].path#xform#1
+{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#xform#1
+{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1
+{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#xform#1
+{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1
+{model_services,mcp_services,model_provider_services}.*.parent#xform#1
+{model_services,mcp_services,model_provider_services}.*.parent#check#1

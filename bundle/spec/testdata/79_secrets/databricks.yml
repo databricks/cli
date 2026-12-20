@@ -56,3 +56,18 @@ targets:
           scope: sc
           key: k
           value: ${var.no_default}
+  # validate_secret_value_is_variable.go:31-41: no value at all is "must be a string" too
+  missing:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+  map_value:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+          value:
+            a: b
