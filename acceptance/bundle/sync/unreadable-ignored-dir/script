@@ -15,10 +15,9 @@ trap cleanup EXIT
 trace $CLI sync --dry-run . /Workspace/Users/$CURRENT_USER_NAME/plain-sync 2>&1 | sort
 
 # Bundles always add an include pattern for their internal directory.
-# Validate runs its checks in parallel, so their errors come in any order.
-musterr trace $CLI bundle validate 2>&1 | sort
-musterr trace $CLI bundle sync --dry-run --output text
-musterr trace $CLI bundle deploy
+trace $CLI bundle validate
+trace $CLI bundle sync --dry-run --output text | sort
+trace $CLI bundle deploy
 
 # An include that can select files in pgdata must read it. Validate runs its checks in
 # parallel, so their errors come in any order.
