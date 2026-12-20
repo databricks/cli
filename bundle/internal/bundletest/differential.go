@@ -1,6 +1,8 @@
 package bundletest
 
 import (
+	"slices"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
@@ -73,7 +75,7 @@ func plainConversions(path []any, a, b dyn.Value, out *[]PlainConversion) {
 		bm := b.MustMap()
 		for _, p := range a.MustMap().Pairs() {
 			k := p.Key.MustString()
-			at := append(path[:len(path):len(path)], k)
+			at := append(slices.Clip(path), k)
 			bv, ok := bm.GetByString(k)
 			if !ok {
 				if p.Value.Kind() != dyn.KindNil {
@@ -90,7 +92,7 @@ func plainConversions(path []any, a, b dyn.Value, out *[]PlainConversion) {
 		}
 		for i, e := range a.MustSequence() {
 			if i < len(b.MustSequence()) {
-				plainConversions(append(path[:len(path):len(path)], i), e, b.MustSequence()[i], out)
+				plainConversions(append(slices.Clip(path), i), e, b.MustSequence()[i], out)
 			}
 		}
 		return

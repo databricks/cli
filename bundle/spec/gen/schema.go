@@ -229,7 +229,7 @@ func outputOnly(t reflect.Type) bool {
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	return strings.HasPrefix(t.PkgPath(), "github.com/databricks/cli/libs/dyn")
+	return strings.Contains(t.PkgPath()+"/", "/libs/dyn/")
 }
 
 // hasOmitEmpty is whether a field's JSON tag has omitempty (or omitzero, which drops the same zero values).
