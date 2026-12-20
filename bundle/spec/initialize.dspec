@@ -776,8 +776,9 @@ genie_agents.*.definition.resources.volumes[*].path : Tmpl
   xform     {google_service_account: .google_service_account}          when is_set(..instance_pool_id) && is_set(.)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}
   check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)   Δ50
-clusters.*.workload_type.clients.{notebooks,jobs}                 default  true
-jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   default  true
+# Go set_default.go: the pattern stops at a clients key that is not written, so `workload_type: {}` gets none
+{clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients : map
+  fill      {notebooks: true, jobs: true}                              when is_set(.)
 # Go cluster_fixups.go:105-118 initializeNumWorkers (job clusters only): without autoscale, num_workers 0 is sent
 jobs.*.job_clusters[*].new_cluster.num_workers : int?
   default   0                when !is_set(..autoscale)
