@@ -21,6 +21,8 @@
 #   resolve   ${...} substituted (§5). Kernel, automatic, not written per field.
 #   expand    list only: replaces resolved elements by generated ones, before their xform.
 #   xform     function of the resolved value. At most one per field; `|>` composes inside it.
+#             A step that Go runs on the text before it resolves references (the workspace paths, §8) is an xform
+#             that decides on the text as written (F@userconfig, a Raw op) and writes the resolved value.
 #   drop      F is absent in the result when the guard holds.
 #   managed   value owned by the CLI. A user value is error E-managed, or W when the rule says so (the CLI value wins);
 #             a user "" is no user value (Go InitializeVolumePaths). Excludes default and xform.
@@ -162,7 +164,12 @@ X3  whole string is one ref → target value with its type (kernel).  Embedded r
   check     !is_string(.@userconfig) || is_pure_ref(.@userconfig) || !refs(.@userconfig).exists(rf, ref_mode(rf) == "resolve" && null_ref(rf))   W  embedded ref to an explicit null renders as "" (Go renders "<nil>")   Δ12
 X4  resolution per ref_mode(path) (§7): resolve | defer | keep (X5, X6 are its table).
       resolve: in rounds, at most 11 (Go resolve_variable_references.go:37); a ref still unresolved after round 11 stays as written, with W "stopping resolution after 11 rounds"   (kernel)
-X7  unknown path → E-ref with nearest-name suggestions.  Known schema field without value → zero value
+X7  a reference to a key that no map has, or to a field the schema does not have → E "reference does not exist: ${...}"
+      with nearest-name suggestions (Go dynvar.ReferenceError).  A struct field of the schema without a value → its zero value.
+      An index past the end of a list, or a step through a null or a scalar → the reference stays as written, with no
+      diagnostic: Go's lookup error is then not a missing key, and dyn.MapByPattern drops it (libs/dyn/visit_map.go:84,
+      called from resolve_variable_references.go:275). Go drops the other substitutions of that pass with it; here the
+      other references of the config still resolve (not yet a Δ: an owner decision).
 X8  the substituted value is normalized against the field type (L2)
 
 ## 6  EFFECTS   an effect runs only when a demanded value needs it and its inputs are clean
@@ -215,8 +222,16 @@ let merge_class     = [
 let in_ws        = is_filled(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
 let dev          = bundle.mode == "development"
 let me           = workspace.current_user
+# the workspace root as written (the default text when none is written); root_shape is that text with a home folder
+# written out, read only for its prefix; root_base is the resolved root without the /Workspace prefix the rule added
+let root_raw     = first_filled(workspace.root_path@userconfig, "~/.bundle/${bundle.name}/${bundle.target}")
+let root_shape   = starts_with(root_raw, "~/") ? "/Workspace/Users/" + rel("~", root_raw) : root_raw
+let root_base    = needs_ws(root_raw) ? replace(workspace.root_path, "^/Workspace", "") : workspace.root_path
 let snapshot     = "${resources.internal_immutable_snapshots.immutable.full_path}"
-let remote_root  = workspace.sync_mode == "in-place" ? sync.root : workspace.file_path
+# Go bundle.go:514-528 SyncMode(): the mode in effect is the field, else the deprecated settings (the first that is set)
+let sync_dep     = experimental.immutable_folder == true ? "immutable" : presets.source_linked_deployment == true ? "in-place" : presets.source_linked_deployment == false ? "overwrite" : absent
+let sync_mode    = first_filled(workspace.sync_mode, sync_dep)
+let remote_root  = sync_mode == "in-place" ? sync.root : workspace.file_path
 # Go override_compute.go: in development DATABRICKS_CLUSTER_ID wins over the flag and yaml; elsewhere it disables the override.
 # --compute-id is the deprecated alias of --cluster-id (cmd/bundle/deploy.go sets the same variable).
 # A flag given as "" (Changed) sets ClusterId to "": no override, and the yaml value is not used.
@@ -280,8 +295,8 @@ targets.*.resources.*.* : map
   check     !has_ref(key)                                                               E
 
 ### bundle
+# a bundle without a name gets the warning of the required fields (schema-wide, below), as Go: validate/required.go:74-80
 bundle.name : Str
-  check     is_set(.)                                                                   E
   check     !has_ref(.@userconfig)                                                            W
 # Go select_target.go:25-37: the name is set only when the target exists; a failed selection leaves it unset
 bundle.target : Str
@@ -332,16 +347,24 @@ workspace.current_user.short_name : Str
   managed   short_name(user)
 workspace.current_user.domain_friendly_name : Str
   managed   domain_name(short_name(user))
+# Go apply_sync_mode.go:47-90 writes the field in two cases only: in-place asked for (by the field or by the deprecated
+# preset) outside the Databricks workspace becomes overwrite, and a development deployment in the workspace with no
+# other mode becomes in-place. The deprecated settings are read through sync_mode (§7); they are not copied into the field.
 workspace.sync_mode : enum(in-place, overwrite, immutable)
-  default   experimental.immutable_folder == true ? "immutable"
-          : presets.source_linked_deployment == true ? "in-place"
-          : presets.source_linked_deployment == false ? "overwrite"
-          : (in_ws && dev) ? "in-place" : absent
-  xform     is_filled(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (. == "in-place" && !in_ws) ? "overwrite" : .   W  when changed   (§10 E6)
-  check     !(. == "in-place" && !dev)                                                  W
+  default   is_filled(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (sync_dep == "in-place" && !in_ws) ? "overwrite" : ((!is_set(sync_dep) || sync_dep == "in-place") && in_ws && dev) ? "in-place" : absent
+  xform     is_filled(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (. == "in-place" && !in_ws) ? "overwrite" : .   (§10 E6)
+  check     !(.@userconfig == "in-place" && !in_ws)                                     W  source-linked deployment is available only in the Databricks Workspace
+  check     !(.@userconfig == "in-place" && in_ws && !dev)                              W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release
+# Go runs these steps before any reference is resolved (initialize.go:93-106): the default root, "~/" written out
+# (expand_workspace_root.go:34-37), the default paths under the root (default_workspace_paths.go:29-50), then the
+# /Workspace prefix on each of the five paths whose text starts with "/" (prepend_workspace_prefix.go:42-54). So these
+# rules decide on the text as written (root_raw, .@userconfig) and write the resolved value: a path that starts with
+# a reference gets no prefix, whatever it resolves to, and neither do the default paths under such a root.
+# A path written as "" is no value: Go compares the typed field with "" (default_workspace_root.go:28,
+# default_workspace_paths.go:29-50), so the xform gives it the default too (first_filled).
 workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
-  xform     ws_prefix(expand_home(., me.userName))
+  xform     starts_with(root_raw, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", first_filled(., "~/.bundle/" + bundle.name + "/" + bundle.target)) : ws_path(root_raw, .)
   check     is_abs(.)                                                                   E  Δ9
   check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
@@ -352,42 +375,44 @@ workspace.root_path : Str
   check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:170)
   check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:163)
 workspace.file_path : Str
-  default   workspace.sync_mode == "immutable" ? snapshot + "/files" : path_join(workspace.root_path, "files")
-  xform     ws_prefix(.)
-  check     !(is_set(.@userconfig) && workspace.sync_mode == "in-place")                      W  ignored
-  check     !(is_set(.@userconfig) && workspace.sync_mode == "immutable")                     E
+  default   sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")
+  xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), first_filled(., sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")))
+  check     !(is_set(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode
+  check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E
   check     !under(., "/Volumes")                                                       E
   check     !dev || mentions_user(.) || starts_with(., snapshot)                        E  deferred: skip
 workspace.artifact_path : Str
-  default   workspace.sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(workspace.root_path, "artifacts")
-  xform     ws_prefix(.)
+  default   sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")
+  xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "artifacts")), first_filled(., sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")))
   check     !dev || mentions_user(.) || starts_with(., snapshot)                        E  deferred: skip
 workspace.resource_path : Str
-  default   path_join(workspace.root_path, "resources")
-  xform     ws_prefix(.)
+  default   path_join(root_base, "resources")
+  xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "resources")), first_filled(., path_join(root_base, "resources")))
   check     !under(., "/Volumes")                                                       E
   check     !dev || mentions_user(.)                                                    E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)
 workspace.state_path : Str
-  default   path_join(workspace.root_path, "state")
-  xform     ws_prefix(.)
+  default   path_join(root_base, "state")
+  xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "state")), first_filled(., path_join(root_base, "state")))
   check     !under(., "/Volumes")                                                       E
   check     !dev || mentions_user(.)                                                    E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)
 
 ### variables
-# set_variables.go assignVariable order: --var, env, lookup (the file is not read for it), overrides file, default
+# set_variables.go assignVariable: a value that is already set is kept (:46-48: a file wrote it, or --var did); else
+# env, lookup (the file is not read for it), the overrides file, the default. The default is copied as written
+# (:95-101, before any reference is resolved): its references resolve in the value, each leaf on its own.
 variables.*.value : any
-  managed   var_flag(key) ?? env("BUNDLE_VAR_" + key) ?? lookup(..lookup) ?? overrides_file[key] ?? ..default
-  check     is_set(.)                                                                   E  required
+  default   var_flag(key) ?? env("BUNDLE_VAR_" + key) ?? lookup(..lookup) ?? overrides_file[key] ?? ..default@userconfig ?? ..default
+  check     is_set(.)                                                                   E  no value assigned to required variable {key}. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_{key} environment variable, or .databricks/bundle/<target>/variable-overrides.json
   check     !(..type == "complex" && origin(.) in [flag, env])                          E
   check     origin(.) != overrides || (is_map(.) || is_list(.)) == (..type == "complex")   E
 variables.*.lookup : map
 # Go resolve_lookup_variables.go:29: a variable without a lookup is skipped
   check     exactly_one(["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].map(k, is_filled(.[k])))   when is_set(.)   E
   check     values(.).all(v, refs(v).all(r, !is_set(variables[segments(r)[1]].lookup)))   when is_set(.)   E
-# Go inferSensitiveVariables (sensitive_variable_references.go) sets true even over an explicit false
+# Go inferSensitiveVariables (sensitive_variable_references.go) sets true even over an explicit false; it writes
+# nothing for a variable no sensitive field refers to
 variables.*.sensitive : bool
-  default   false
-  xform     . == true || ref_sites("variables." + key).exists(f, schema(f).sensitive == true)   (§10 E9)
+  xform     true                    when ref_sites("variables." + key).exists(f, schema(f).sensitive == true)   (§10 E9)
   check     !(.@userconfig == false && . == true)                                                      W  set true because a sensitive field refers to it, over an explicit false (Go)   Δ49
   check     . != true || ref_sites("variables." + key).all(f, sensitive_site(f))        E  sensitive variable used in a non-sensitive field
 # --var k=v: the variable must be defined, and is given once
@@ -425,9 +450,9 @@ run_as : map
   check     legacy_run_as || is_me(.) || ["model_serving_endpoints", "quality_monitors", "data_quality_monitors", "apps"].all(t, len(resources[t] ?? {}) == 0)   when is_set(.)   E
   check     legacy_run_as || is_me(.) || !resources.dashboards.*.exists(d, d.embed_credentials == true)   when is_set(.)   E
   check     legacy_run_as || !is_set(.group_name) || resources.alerts.*.all(a, is_set(a.run_as@userconfig))    when is_set(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert
-  check     legacy_run_as || is_me(.) || workspace.sync_mode != "in-place"                      when is_set(.)   W  source-linked; first applicable warning only
-  check     legacy_run_as || is_me(.) || workspace.sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   when is_set(.)   W  first applicable only
-  check     legacy_run_as || is_me(.) || workspace.sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   when is_set(.)   W  first applicable only
+  check     legacy_run_as || is_me(.) || sync_mode != "in-place"                      when is_set(.)   W  source-linked; first applicable warning only
+  check     legacy_run_as || is_me(.) || sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   when is_set(.)   W  first applicable only
+  check     legacy_run_as || is_me(.) || sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   when is_set(.)   W  first applicable only
 scripts.*.content : Raw
   check     is_set(.) && !has_ref(.)                                                    E
 scripts.*.env.* : Raw
@@ -532,7 +557,8 @@ quality_monitors.*.output_schema_name : Tmpl
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id
   drop      when !is_set(..instance_pool_id)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk
-  xform     false                                                      when is_set(..instance_pool_id)
+  xform     false                                                      when is_set(..instance_pool_id) && is_set(.)
+#   Go cluster_fixups.go:87 sets the typed bool to false: a flag no file wrote stays unwritten (false is its zero value)
 # pool: keep only the instance profile (aws), nothing (azure), the service account (gcp)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes
   xform     {instance_profile_arn: .instance_profile_arn}              when is_set(..instance_pool_id) && is_set(.)
@@ -553,18 +579,18 @@ jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   defa
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path} : Tmpl
   check     under(local_abs(.), sync.root)                          when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E path is not contained in sync root path
   check     stat(local_abs(.)) == "notebook"                        when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E notebook not found or not a notebook
-  xform     remote_root + "/" + strip_ext(rel(sync.root, local_abs(.)))   when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  xform     remote_of(strip_ext(rel(sync.root, local_abs(.))))            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path} : Tmpl
   check     under(local_abs(.), sync.root)                          when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E path is not contained in sync root path
   check     stat(local_abs(.)) == "file"                            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E file not found or a notebook
-  xform     remote_root + "/" + rel(sync.root, local_abs(.))        when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path} : Tmpl
   check     under(local_abs(.), sync.root)                          when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E path is not contained in sync root path
   check     stat(local_abs(.)) == "dir"                             when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E not a directory
-  xform     remote_root + "/" + rel(sync.root, local_abs(.))        when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include : Tmpl
   check     under(local_abs(.), sync.root)                          when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E path is not contained in sync root path
-  xform     remote_root + "/" + rel(sync.root, local_abs(.))        when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 # kind local (Go LocalRelative): dashboards, genie spaces and alerts file_path are not uploaded, only made relative
 {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path : Tmpl
   check     under(local_abs(.), sync.root)                          when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: skip   E path is not contained in sync root path
@@ -604,17 +630,18 @@ jobs.*.tasks[*]†.existing_cluster_id : Tmpl
   xform     cluster_over            when is_set(cluster_over) && has_compute(task)       (§10 E7)
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}
   drop      when is_set(cluster_over) && has_compute(task)
+# A rule runs only where its block is written (LANG Existence), so each rule tests the blocks before its own.
 # source GIT: on the first of these five blocks that is present and has no source (Go: apply_default_task_source.go setGitTaskSource)
 jobs.*.tasks[*]†.dbt_task.source : enum?
-  default   "GIT"        when is_set(res.git_source) && is_set(task.dbt_task) && !is_set(task.dbt_task.source@userconfig)
+  default   "GIT"        when is_set(res.git_source) && !is_set(task.dbt_task.source@userconfig)
 jobs.*.tasks[*]†.gen_ai_compute_task.source : enum?
-  default   "GIT"        when is_set(res.git_source) && is_set(task.gen_ai_compute_task) && !is_set(task.gen_ai_compute_task.source@userconfig) && !(is_set(task.dbt_task) && !is_set(task.dbt_task.source@userconfig))
+  default   "GIT"        when is_set(res.git_source) && !is_set(task.gen_ai_compute_task.source@userconfig) && !(is_set(task.dbt_task@userconfig) && !is_set(task.dbt_task.source@userconfig))
 jobs.*.tasks[*]†.notebook_task.source : enum?
-  default   "GIT"        when is_set(res.git_source) && is_set(task.notebook_task) && !is_set(task.notebook_task.source@userconfig) && !(is_set(task.dbt_task) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task) && !is_set(task.gen_ai_compute_task.source@userconfig))
+  default   "GIT"        when is_set(res.git_source) && !is_set(task.notebook_task.source@userconfig) && !(is_set(task.dbt_task@userconfig) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task@userconfig) && !is_set(task.gen_ai_compute_task.source@userconfig))
 jobs.*.tasks[*]†.spark_python_task.source : enum?
-  default   "GIT"        when is_set(res.git_source) && is_set(task.spark_python_task) && !is_set(task.spark_python_task.source@userconfig) && !(is_set(task.dbt_task) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task) && !is_set(task.gen_ai_compute_task.source@userconfig)) && !(is_set(task.notebook_task) && !is_set(task.notebook_task.source@userconfig))
+  default   "GIT"        when is_set(res.git_source) && !is_set(task.spark_python_task.source@userconfig) && !(is_set(task.dbt_task@userconfig) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task@userconfig) && !is_set(task.gen_ai_compute_task.source@userconfig)) && !(is_set(task.notebook_task@userconfig) && !is_set(task.notebook_task.source@userconfig))
 jobs.*.tasks[*]†.sql_task.file.source : enum?
-  default   "GIT"        when is_set(res.git_source) && is_set(task.sql_task.file) && !is_set(task.sql_task.file.source@userconfig) && !(is_set(task.dbt_task) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task) && !is_set(task.gen_ai_compute_task.source@userconfig)) && !(is_set(task.notebook_task) && !is_set(task.notebook_task.source@userconfig)) && !(is_set(task.spark_python_task) && !is_set(task.spark_python_task.source@userconfig))
+  default   "GIT"        when is_set(res.git_source) && !is_set(task.sql_task.file.source@userconfig) && !(is_set(task.dbt_task@userconfig) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task@userconfig) && !is_set(task.gen_ai_compute_task.source@userconfig)) && !(is_set(task.notebook_task@userconfig) && !is_set(task.notebook_task.source@userconfig)) && !(is_set(task.spark_python_task@userconfig) && !is_set(task.spark_python_task.source@userconfig))
 jobs.*.deployment : map
   managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ6a
 jobs.*.format : enum
@@ -623,7 +650,7 @@ jobs.*.format : enum
 jobs.*.edit_mode : enum
   managed   (in_ws && dev && is_set(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ29
 jobs.*.tasks[*].python_wheel_task
-  check     !experimental.python_wheel_wrapper || workspace.sync_mode != "in-place"     W
+  check     !experimental.python_wheel_wrapper || sync_mode != "in-place"     W
   check     experimental.python_wheel_wrapper || !(dbr_below(task.new_cluster.spark_version) || res.job_clusters.exists(c, c.job_cluster_key == task.job_cluster_key && dbr_below(c.new_cluster.spark_version)) || existing_dbr_below(task.existing_cluster_id))     E     deferred: skip
 # Go trampoline/python_dbr_warning.go checks each of: new_cluster, the task's job cluster, existing_cluster_id (funcs dbr_below, existing_dbr_below).
 # All three are final values: OverrideCompute (ProcessStaticResources) runs before WrapperWarning (initialize.go:268).
@@ -635,12 +662,13 @@ pipelines.*.edition : enum?           default ADVANCED
 pipelines.*.channel : enum?           default CURRENT
 pipelines.*.run_as : map              default run_as        when !legacy_run_as
 pipelines.*.continuous : bool?
-  xform     false                   when presets.trigger_pause_status == "PAUSED"        (§10 E2)
+  xform     false                   when presets.trigger_pause_status == "PAUSED" && is_set(.)        (§10 E2)
+#   Go apply_presets.go:110-112 sets the typed bool to false: a flag no file wrote stays unwritten (false is its zero value)
   check     !is_set(.@userconfig) || .@userconfig == .                                              W  continuous set by trigger_pause_status (Go apply_presets.go)   Δ48
 pipelines.*.development : bool?
   xform     true                    when presets.pipelines_development == true           (§10 E2)
   check     !is_set(.@userconfig) || .@userconfig == .                                              W  development set by the presets (Go apply_presets.go)   Δ48
-  check     !is_set(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles
+  check     !is_set(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   check     bundle.mode != "production" || . != true                 E      deferred: skip
 # expand_pipeline_glob_paths.go stays a named step: the element rules (path translation, checks) must run on the
 # generated libraries, and an xform on the list sees children that already went through those rules.
@@ -771,7 +799,7 @@ clusters.*.autotermination_minutes           default 60
 volumes.*.volume_type                        default MANAGED
 # init: computed at initialize, as the managed rule below
 volumes.*.volume_path : Tmpl
-  managed   "/Volumes/" + ..catalog_name + "/" + ..schema_name + "/" + ..name
+  managed   "/Volumes/" + res_ref(..catalog_name) + "/" + res_ref(..schema_name) + "/" + res_ref(..name)   E  resources.volumes.{key}.volume_path is computed and read-only; remove it from the configuration
 volumes.*.{catalog_name, schema_name} : Raw
 # API requires the field
 apps.*.description                           default ""
@@ -862,10 +890,17 @@ bundle.cluster_id : Str
 targets : map
   alias     environments
   check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both set
+# Go apply_sync_mode.go:111-150 warnDeprecatedSyncMode: a deprecated setting names the mode to set, or the setting that
+# overrides it (workspace.sync_mode, then experimental.immutable_folder)
 experimental.immutable_folder
-  check     !is_set(.)                                                                  W  deprecated
+  check     !(. == true && !is_filled(workspace.sync_mode@userconfig))                  W  experimental.immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead
+  check     !(. == true && is_filled(workspace.sync_mode@userconfig))                   W  experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it
 presets.source_linked_deployment
-  check     !is_set(.)                                                                  W  deprecated
+  check     !is_set(.) || is_filled(workspace.sync_mode@userconfig) || experimental.immutable_folder == true   W  presets.source_linked_deployment is deprecated, please set workspace.sync_mode to "{. == true ? "in-place" : "overwrite"}" instead
+  check     !(is_set(.) && is_filled(workspace.sync_mode@userconfig))                   W  presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it
+  check     !(is_set(.) && !is_filled(workspace.sync_mode@userconfig) && experimental.immutable_folder == true)   W  presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it
+  check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && !in_ws)   W  source-linked deployment is available only in the Databricks Workspace
+  check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && in_ws && !dev)   W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release
 run_as : map
   check     !(legacy_run_as && is_set(.group_name))                                     E  run_as.group_name is not supported with experimental.use_legacy_run_as
   check     !(legacy_run_as && is_set(.@userconfig))                                          W  legacy run_as mode: pipelines get an IS_OWNER permission, alerts get no run_as (Go run_as.go)
@@ -923,11 +958,18 @@ nearest_root(d)            = flatten([bundle_names.flat_map(n, ancestors(abs(d) 
 prefix(kind, p, n)         = kind == "raw" ? p + n : kind == "id" ? id_prefix(p) + n : (dir(n) == "." || dir(n) == "" ? "" : dir(n) + "/") + p + base(n)
 mentions_user(p)           = contains(p, me.userName) || contains(p, me.short_name)
 mentions_user_or_domain(p) = mentions_user(p) || (is_filled(me.domain_friendly_name) && contains(p, me.domain_friendly_name))
-ws_prefix(p)               = (starts_with(p, "/Workspace/") || starts_with(p, "/Volumes/") || !is_abs(p) || starts_with(p, "${")) ? p : "/Workspace" + p
+# prepend_workspace_prefix.go:42-54: the text of a path gets the prefix when it starts with "/" and not with one of
+# the two prefixes; ws_path(raw, v) is the value v with the prefix its as-written text raw asks for
+needs_ws(p)                = starts_with(p, "/") && !starts_with(p, "/Workspace/") && !starts_with(p, "/Volumes/")
+ws_path(raw, v)            = needs_ws(raw) ? "/Workspace" + v : v
+#   needs_ws("/Users/a") = true    needs_ws("/Workspace") = true (Go: an exact root is prefixed)    needs_ws("/Volumes/v") = false
+#   needs_ws("${var.root}/x") = false    needs_ws("~/x") = false
+# translate_paths.go:203-288 path.Join(remoteRoot, rel): the sync root itself is the remote root
+remote_of(r)               = r == "." ? remote_root : remote_root + "/" + r
+# initialize_volume_paths.go:62-79: a part that is one whole reference to a resource field is that field's string
+res_ref(s)                 = (is_pure_ref(s) && segments(s)[0] == "resources" && is_kind(at(s), "string")) ? at(s) : s
 ensure_ws(p)               = (p == "/Workspace" || starts_with(p, "/Workspace/") || starts_with(p, "${")) ? p : path_join("/Workspace", p)
 #   ensure_ws("Users/a") = "/Workspace/Users/a"    ensure_ws("/Volumes/v") = "/Workspace/Volumes/v"    ensure_ws("/Workspace") = "/Workspace"
-#   ws_prefix("/Workspace") = "/Workspace/Workspace" (Go: exact root is prefixed)    ws_prefix("/Volumes/v") = "/Volumes/v"
-expand_home(p, u)          = starts_with(p, "~/") ? "/Workspace/Users/" + u + "/" + rel("~", p) : p
 short_name(u)              = snake(split(is_sp_name(u.user_name) && is_filled(u.display_name) ? u.display_name : u.user_name, "@")[0])
 #   short_name({user_name: "a.b@x.com"}) = "a_b"    (libs/iamutil GetShortUserName)
 # the deploying user is matched by entry_user (user name, else service principal, as Go readUser); the added entry names

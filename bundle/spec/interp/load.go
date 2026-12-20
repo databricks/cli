@@ -20,6 +20,7 @@ var rootFileNames = []string{"databricks.yml", "databricks.yaml", "bundle.yml", 
 func (in *Interp) loadTree() error {
 	in.tree = NewMap()
 	var root *Value
+	var rootPath string
 	var rootEntries []string
 	for _, name := range rootFileNames {
 		p := filepath.Join(in.dir, name)
@@ -30,14 +31,14 @@ func (in *Interp) loadTree() error {
 		if err != nil {
 			return err
 		}
-		root = v
+		root, rootPath = v, p
 		rootEntries = includeEntries(v)
 		break
 	}
 	if root == nil {
 		return nil
 	}
-	in.tree = in.normalizeFile(root)
+	in.tree = in.normalizeFile(rootPath, root)
 	var rels []string
 	for _, e := range rootEntries {
 		for _, f := range includeMatches(in.dir, e) {
@@ -47,7 +48,7 @@ func (in *Interp) loadTree() error {
 			}
 			rel, _ := filepath.Rel(in.dir, f)
 			rels = append(rels, filepath.ToSlash(rel))
-			in.tree = in.merge(nil, in.tree, in.normalizeFile(v))
+			in.tree = in.merge(nil, in.tree, in.normalizeFile(f, v))
 		}
 	}
 	in.includeFiles = rels
@@ -187,7 +188,7 @@ func mappingValue(n *yaml.Node, file string, loc Loc, busy map[*yaml.Node]bool) 
 
 // normalizeFile is L2 for the value of one file: the kernel normalization against the schema (drops
 // and warnings), then the formal part of the spec, the `**` input rule, on every scalar leaf.
-func (in *Interp) normalizeFile(v *Value) *Value {
+func (in *Interp) normalizeFile(file string, v *Value) *Value {
 	if !in.typed {
 		return in.normalizeLeaves(v)
 	}
@@ -195,6 +196,7 @@ func (in *Interp) normalizeFile(v *Value) *Value {
 	if !ok {
 		return NewMap()
 	}
+	in.fileDefs(rt.SlashPath(file), nil, n)
 	return in.normalizeLeaves(n)
 }
 

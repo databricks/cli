@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newInterp is an interpreter of spec over an empty bundle folder: expressions are evaluated in it.
-func newInterp(t *testing.T, spec string) *Interp {
+// emptyInterp is an interpreter of spec over an empty bundle folder: expressions are evaluated in it.
+func emptyInterp(t *testing.T, spec string) *Interp {
 	t.Helper()
-	it, err := build(spec, t.TempDir(), engine.StageInit, engine.Inputs{Env: map[string]string{}}, false)
+	it, err := newInterp(spec, t.TempDir(), engine.StageInit, engine.Inputs{Env: map[string]string{}}, false)
 	require.NoError(t, err)
 	return it
 }
@@ -37,7 +37,7 @@ func eval(t *testing.T, it *Interp, src string) *Value {
 }
 
 func TestExpressionOperators(t *testing.T) {
-	it := newInterp(t, "")
+	it := emptyInterp(t, "")
 	cases := map[string]*Value{
 		`1 + 2`:                            Int(3),
 		`7 / 2`:                            Int(3),
@@ -112,7 +112,7 @@ func TestExpressionOperators(t *testing.T) {
 // machine: a path with a leading "/" is not absolute on Windows (it has no drive), so it is taken from
 // the bundle folder like any relative path.
 func TestAbsIsASlashPath(t *testing.T) {
-	it := newInterp(t, "")
+	it := emptyInterp(t, "")
 	root := rt.SlashPath(t.TempDir())
 	assert.Equal(t, root+"/a/b", eval(t, it, `abs("`+root+`/a/./b")`).V)
 	assert.Equal(t, it.dir+"/x/y", eval(t, it, `abs("x/./y")`).V)
@@ -127,7 +127,7 @@ func mapOf(k string, v *Value) *Value {
 }
 
 func TestFailureAndAbsentPropagation(t *testing.T) {
-	it := newInterp(t, "")
+	it := emptyInterp(t, "")
 	// An operation on a failure is that failure (LANG "Effects and failure").
 	for _, src := range []string{`fail("x") + 1`, `fail("x") == "a"`, `!fail("x")`, `len(fail("x"))`, `"a" in fail("x")`, `is_set(fail("x"))`} {
 		got := eval(t, it, src)
@@ -233,7 +233,7 @@ func specRules(t *testing.T, spec, bundle string) (any, []Diag) {
 	t.Helper()
 	dir := t.TempDir()
 	writeFile(t, dir, "databricks.yml", bundle)
-	it, err := build(spec, dir, engine.StageInit, engine.Inputs{Env: map[string]string{}}, false)
+	it, err := newInterp(spec, dir, engine.StageInit, engine.Inputs{Env: map[string]string{}}, false)
 	require.NoError(t, err)
 	return it.Output()
 }
@@ -272,7 +272,7 @@ g: bad
 	for _, d := range diags {
 		summaries[d.Summary] = d.Severity
 	}
-	assert.Equal(t, diag.Warning, summaries["managed by the CLI: d"])
+	assert.Equal(t, diag.Warning, summaries["user value of d is replaced"], "a managed rule reports a user value with its message")
 	assert.Equal(t, diag.Error, summaries["f must be set"])
 	assert.Equal(t, diag.Warning, summaries["g is bad: bad"], "a message hole is the text of its value")
 }
@@ -355,7 +355,7 @@ bundle.x : Str
 `
 	dir := t.TempDir()
 	writeFile(t, dir, "databricks.yml", "bundle:\n  name: a\n")
-	it, err := build(spec, dir, engine.StageLoad, engine.Inputs{Env: map[string]string{}}, false)
+	it, err := newInterp(spec, dir, engine.StageLoad, engine.Inputs{Env: map[string]string{}}, false)
 	require.NoError(t, err)
 	out, _ := it.Output()
 	plain := out.(map[string]any)
@@ -378,7 +378,7 @@ var exampleRE = regexp.MustCompile(`^#\s+([a-z_][a-z0-9_]*\(.*\))\s+=\s+(.+)$`)
 func TestSpecExamples(t *testing.T) {
 	src, err := os.ReadFile("../initialize.dspec")
 	require.NoError(t, err)
-	it := newInterp(t, string(src))
+	it := emptyInterp(t, string(src))
 	ran, skipped := 0, 0
 	sc := bufio.NewScanner(strings.NewReader(string(src)))
 	for sc.Scan() {

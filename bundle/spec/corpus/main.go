@@ -472,7 +472,14 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		if side == sideVsTyped {
 			cfgDiffs = ownedDiffs(cfgDiffs)
 		}
-		res.Diffs = append(cfgDiffs, diags...)
+		for _, d := range cfgDiffs {
+			if e := expectedClass(d.Class); e != nil {
+				expected = append(expected, e.marker)
+				continue
+			}
+			res.Diffs = append(res.Diffs, d)
+		}
+		res.Diffs = append(res.Diffs, diags...)
 		res.Expected = expected
 	}
 	res.Status = "clean"

@@ -35,7 +35,12 @@ func parsePath(s string) path {
 		}
 		for idxs != "" {
 			j := strings.IndexByte(idxs, ']')
-			n, _ := strconv.Atoi(idxs[1:j])
+			n, err := strconv.Atoi(idxs[1:max(j, 1)])
+			if j < 0 || err != nil {
+				// not an index: a key that holds a bracket
+				out = append(out, seg{Key: idxs})
+				break
+			}
 			out = append(out, seg{Idx: n, IsIdx: true})
 			idxs = idxs[j+1:]
 		}

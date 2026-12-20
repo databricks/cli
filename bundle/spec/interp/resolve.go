@@ -4,16 +4,26 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/spec/rt"
+	"github.com/databricks/cli/libs/diag"
 )
 
-// refMode is the mode of a reference by its root (spec §7 ref_policy): a reference to a resource is
-// deferred to plan time and kept as written; every other root is resolved now.
-func refMode(name string) string {
-	root, _, _ := strings.Cut(name, ".")
-	if root == "resources" {
-		return "defer"
+// refMode is the mode of a reference: the spec's own function ref_mode (§7 ref_policy and ref_init).
+// resolve: the value is substituted now; defer and keep: the reference stays as written.
+func (in *Interp) refMode(name string) string {
+	if m, ok := in.modes[name]; ok {
+		return m
 	}
-	return "resolve"
+	mode := "resolve"
+	if d, ok := in.funcs["ref_mode"]; ok && len(d.Params) == 1 {
+		v := in.evalDef(&ctx{in: in, bind: map[string]*Value{d.Params[0]: Str(name)}}, d)
+		if s, ok := v.Text(); ok {
+			mode = s
+		}
+	} else if root, _, _ := strings.Cut(name, "."); root == "resources" {
+		mode = "defer"
+	}
+	in.modes[name] = mode
+	return mode
 }
 
 // refPath is the path a reference names. var.X is variables.X.value (X2).
@@ -24,11 +34,60 @@ func refPath(name string) path {
 	return parsePath(name)
 }
 
-// resolveRefs substitutes the references of a string value (spec §5 X3, X4), with the grammar and the
-// rounds of the kernel in rt. A string that is one whole reference takes the referenced value with its
-// type. An embedded reference takes its text; an absent or non-scalar value leaves the reference as
-// written, and the check X3 reports it. A failure of a referenced value is the failure of the string.
-// The as-written text is kept in Raw.
+// refKind is what a reference to an absent value is (X7), as Go's lookup in the tree with the
+// missing struct fields filled in gives it.
+type refKind int
+
+const (
+	// refValue is a reference to a value, or to a struct field of the schema without one: its zero value.
+	refValue refKind = iota
+	// refMissing is a reference to a key that no map has: "reference does not exist".
+	refMissing
+	// refKept is a reference through a null or past the end of a list: Go keeps it as written.
+	refKept
+)
+
+// refTarget is the value a resolved reference takes, and what the reference is when there is none.
+func (in *Interp) refTarget(name string) (*Value, refKind) {
+	p := refPath(name)
+	v := in.final(p)
+	if v.IsFail() || v.IsSet() {
+		return v, refValue
+	}
+	// The deepest step that has a value decides: below it, a struct field of the schema reads as its
+	// zero value, a list element or a step below a null or a scalar is kept, and a map key is missing.
+	n := len(p)
+	for n > 0 && !in.final(p[:n]).IsSet() {
+		n--
+	}
+	if n < len(p) {
+		have := in.final(p[:n])
+		next := p[n]
+		_, isField := typeAt(p[:n+1])
+		switch {
+		case next.IsIdx || have.K == scalar || in.final(p[:n+1]).Null:
+			return Abs, refKept
+		case have.K == list:
+			return Abs, refKept
+		case !isField && in.typed:
+			return Abs, refMissing
+		}
+	}
+	if z := schemaZero(p); z != nil {
+		return z, refValue
+	}
+	if !in.typed {
+		return Abs, refValue
+	}
+	return Abs, refMissing
+}
+
+// resolveRefs substitutes the references of a string value (spec §5 X3, X4, X7), with the grammar and
+// the rounds of the kernel in rt. A string that is one whole reference takes the referenced value with
+// its type. An embedded reference takes its text; a map or a list leaves the reference as written, and
+// the check X3 reports it. A reference to a key that does not exist is an error; one through a null or
+// past the end of a list stays as written. A failure of a referenced value is the failure of the
+// string. The as-written text is kept in Raw.
 func (in *Interp) resolveRefs(p path, v *Value) *Value {
 	// A string a default or an xform wrote has no as-written text, but its references still resolve.
 	if v.Raw == "" {
@@ -42,12 +101,16 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 	}
 	var failed *Value
 	lookup := func(name string) (rt.Opt[string], bool) {
-		if refMode(name) == "defer" {
+		if in.refMode(name) != "resolve" {
 			return rt.Opt[string]{}, false
 		}
-		target := in.final(refPath(name))
+		target, kind := in.refTarget(name)
 		if target.IsFail() {
 			failed = target
+			return rt.Opt[string]{}, false
+		}
+		if kind == refMissing {
+			in.missingRef(p, v, name)
 			return rt.Opt[string]{}, false
 		}
 		s, ok := target.Text()
@@ -55,15 +118,18 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 	}
 	if rt.IsPure(v.Raw) {
 		name := rt.Refs(v.Raw)[0]
-		if refMode(name) == "defer" {
+		if in.refMode(name) != "resolve" {
 			return v
 		}
-		target := in.final(refPath(name))
-		if target.IsFail() {
+		target, kind := in.refTarget(name)
+		switch {
+		case target.IsFail():
 			return target
-		}
-		if target.K == absent {
-			return Abs
+		case kind == refMissing:
+			in.missingRef(p, v, name)
+			return v
+		case kind == refKept:
+			return v
 		}
 		out := *target
 		out.Loc = v.Loc
@@ -78,6 +144,11 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 	out.Loc = v.Loc
 	out.Raw = v.Raw
 	return out
+}
+
+// missingRef reports a reference to a path that does not exist, with Go's text (dynvar.ReferenceError).
+func (in *Interp) missingRef(p path, v *Value, name string) {
+	in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: "reference does not exist: ${" + name + "}", Path: p, Loc: v.Loc})
 }
 
 // resolveText replaces the references of text that lookup gives a text for, pass after pass, until

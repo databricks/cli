@@ -164,3 +164,28 @@ func (s *state) setCurrentUser() {
 	}
 	s.root.WorkspaceMeta.CurrentUserMeta = um
 }
+
+// resRef is res_ref(v): a value that is one whole reference to a string field of a resource is that
+// string (Go initialize_volume_paths.go resolveResourceReference). The typed tree has no lookup by
+// path, so this covers the references the volume path is made of: the name of a bundle catalog or
+// schema. Any other value is returned as it is, as Go returns a reference it cannot resolve.
+func (s *state) resRef(v rt.Opt[string]) rt.Opt[string] {
+	if !v.Ok || !rt.IsPure(v.V) {
+		return v
+	}
+	segs := rt.RefSegs(rt.Refs(v.V)[0])
+	if len(segs) != 4 || segs[0].Key != "resources" || segs[2].IsIndex || segs[3].Key != "name" {
+		return v
+	}
+	switch segs[1].Key {
+	case "catalogs":
+		if c := s.cfg.Resources.Catalogs[segs[2].Key]; c != nil {
+			return rt.Some(c.Name)
+		}
+	case "schemas":
+		if c := s.cfg.Resources.Schemas[segs[2].Key]; c != nil {
+			return rt.Some(c.Name)
+		}
+	}
+	return v
+}

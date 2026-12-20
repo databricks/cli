@@ -355,16 +355,30 @@ func (c *ctx) accessor(e *dspec.Accessor) *Value {
 	var p path
 	var ok bool
 	var v *Value
-	if _, isThis := e.X.(dspec.This); isThis && c.hasField {
-		p, ok = c.field, true
-	} else {
+	// The accessor is of a field, so .x and ..x name the fields x of this value and of the same map.
+	switch x := e.X.(type) {
+	case dspec.This:
+		p, ok = c.field, c.hasField
+	case *dspec.ThisField:
+		p, ok = c.field.with(seg{Key: x.Name}), c.hasField
+	case *dspec.Sibling:
+		if c.hasField && len(c.field) > 0 {
+			p, ok = c.field[:len(c.field)-1].with(seg{Key: x.Name}), true
+		}
+	default:
 		p, ok, v = c.refPath(e.X)
 	}
+	if !ok && v == nil {
+		v = c.eval(e.X)
+	}
 	if ok {
-		if e.Name == "userconfig" {
+		switch {
+		case e.Name != "userconfig":
+			return c.in.resolved(p)
+		case c.input:
 			return c.in.written(p)
 		}
-		return c.in.resolved(p)
+		return c.in.userValue(p)
 	}
 	if e.Name == "resolved" {
 		return v
@@ -393,14 +407,41 @@ func (c *ctx) call(e *dspec.Call) *Value {
 		if c.depth >= maxDepth {
 			return Fail("recursion too deep in " + e.Name)
 		}
+		// An argument that is a path is passed as the path: the body reads its fields, and their
+		// accessors, as it reads any path (has_compute(task) reads task.new_cluster@userconfig). Any
+		// other argument is passed as its value.
 		bind := map[string]*Value{}
+		named := map[string]path{}
 		for i, p := range d.Params {
+			if ap, ok := c.argPath(e.Args[i]); ok {
+				named[p] = ap
+				continue
+			}
 			bind[p] = c.eval(e.Args[i])
 		}
-		fc := &ctx{in: c.in, bind: bind, input: c.input, phase: c.phase, depth: c.depth + 1}
+		fc := &ctx{in: c.in, bind: bind, named: named, input: c.input, phase: c.phase, depth: c.depth + 1}
 		return c.in.evalDef(fc, d)
 	}
 	return c.in.builtin(c, e.Name, e.Args)
+}
+
+// argPath is the path an argument names, when it is one: a name, or a field or an element of a path.
+// "." is not passed as a path: in a default or a fill it is the input value, not the field.
+func (c *ctx) argPath(e dspec.Expr) (path, bool) {
+	switch e.(type) {
+	case *dspec.Name, *dspec.Select, *dspec.Index:
+		if hasWild(e) || c.input {
+			return nil, false
+		}
+		p, ok, _ := c.refPath(e)
+		if ok {
+			if _, isLet := c.in.lets[p.String()]; isLet {
+				return nil, false
+			}
+		}
+		return p, ok
+	}
+	return nil, false
 }
 
 // evalDef evaluates the body of a let or a function in c, with a memoized parse.
