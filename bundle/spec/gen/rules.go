@@ -135,6 +135,28 @@ var sliceNodes = []string{
 	"resources.*.*.cluster_name",
 	"resources.*.*.instance_pool_name",
 
+	// the source of a task of a job with a git source (Go resource_mutator.go defaults)
+	"resources.jobs.*.tasks[*].dbt_task.source",
+	"resources.jobs.*.tasks[*].for_each_task.task.dbt_task.source",
+	"resources.jobs.*.tasks[*].gen_ai_compute_task.source",
+	"resources.jobs.*.tasks[*].for_each_task.task.gen_ai_compute_task.source",
+	"resources.jobs.*.tasks[*].notebook_task.source",
+	"resources.jobs.*.tasks[*].for_each_task.task.notebook_task.source",
+	"resources.jobs.*.tasks[*].spark_python_task.source",
+	"resources.jobs.*.tasks[*].for_each_task.task.spark_python_task.source",
+	"resources.jobs.*.tasks[*].sql_task.file.source",
+	"resources.jobs.*.tasks[*].for_each_task.task.sql_task.file.source",
+
+	// the cluster override (Go override_compute.go)
+	"resources.jobs.*.tasks[*].existing_cluster_id",
+	"resources.jobs.*.tasks[*].for_each_task.task.existing_cluster_id",
+	"resources.jobs.*.tasks[*].new_cluster",
+	"resources.jobs.*.tasks[*].for_each_task.task.new_cluster",
+	"resources.jobs.*.tasks[*].job_cluster_key",
+	"resources.jobs.*.tasks[*].for_each_task.task.job_cluster_key",
+	"resources.jobs.*.tasks[*].environment_key",
+	"resources.jobs.*.tasks[*].for_each_task.task.environment_key",
+
 	// the key of an element of a keyed list
 	"resources.jobs.*.tasks[*]",
 	"resources.jobs.*.job_clusters[*]",

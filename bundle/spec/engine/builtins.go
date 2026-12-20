@@ -175,25 +175,37 @@ func (s *state) setCurrentUser() {
 
 // resRef is res_ref(v): a value that is one whole reference to a string field of a resource is that
 // string (Go initialize_volume_paths.go resolveResourceReference). The typed tree has no lookup by
-// path, so this covers the references the volume path is made of: the name of a bundle catalog or
-// schema. Any other value is returned as it is, as Go returns a reference it cannot resolve.
+// path, so this covers the references a volume path is made of: the name of a catalog, and the names
+// of a schema or a volume and of their parents. Any other value is returned as it is, as Go returns
+// a reference it cannot resolve. The string is not resolved further: it may be a reference itself.
 func (s *state) resRef(v rt.Opt[string]) rt.Opt[string] {
 	if !v.Ok || !rt.IsPure(v.V) {
 		return v
 	}
 	segs := rt.RefSegs(rt.Refs(v.V)[0])
-	if len(segs) != 4 || segs[0].Key != "resources" || segs[2].IsIndex || segs[3].Key != "name" {
+	if len(segs) != 4 || segs[0].Key != "resources" || segs[2].IsIndex || segs[3].IsIndex {
 		return v
 	}
+	r := &s.cfg.Resources
+	var name, catalog, schema *string
 	switch segs[1].Key {
 	case "catalogs":
-		if c := s.cfg.Resources.Catalogs[segs[2].Key]; c != nil {
-			return rt.Some(c.Name)
+		if c := r.Catalogs[segs[2].Key]; c != nil {
+			name = &c.Name
 		}
 	case "schemas":
-		if c := s.cfg.Resources.Schemas[segs[2].Key]; c != nil {
-			return rt.Some(c.Name)
+		if c := r.Schemas[segs[2].Key]; c != nil {
+			name, catalog = &c.Name, &c.CatalogName
+		}
+	case "volumes":
+		if c := r.Volumes[segs[2].Key]; c != nil {
+			name, catalog, schema = &c.Name, &c.CatalogName, &c.SchemaName
 		}
 	}
-	return v
+	field := map[string]*string{"name": name, "catalog_name": catalog, "schema_name": schema}[segs[3].Key]
+	// Go's lookup is of the dynamic value, which has no key for an empty string
+	if field == nil || *field == "" {
+		return v
+	}
+	return rt.Some(*field)
 }

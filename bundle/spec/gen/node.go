@@ -636,6 +636,9 @@ func goBase(p *ppath) string {
 // clearStmt removes the value of this node's path.
 func (c *compiler) clearStmt(sc *scope) string {
 	p := sc.this.path
+	if last := p.segs[len(p.segs)-1]; p.leaf == nil && last.field != nil && last.field.Kind == KObj {
+		return fmt.Sprintf("%s(%s)\n", c.dropObjFunc(p), argList(p.keyArgs()...))
+	}
 	return fmt.Sprintf("%s(%s)\n", c.setFunc(p), argList(append(p.keyArgs(), "rt.Opt["+goBase(p)+"]{}")...))
 }
 

@@ -85,6 +85,11 @@ var stepCases = []stepCase{
 	{"25_python_artifact", "dynamic", []string{"artifacts"}, ""},
 	{"26_uc_names", "prod", ucNameFields, ""},
 	{"26_uc_names", "dev", ucNameFields, ""},
+	// compiled rules: the source of a task of a job with a git source
+	{"27_task_source", "dev", []string{"resources.jobs.*.tasks"}, ""},
+	// compiled rules: the cluster override
+	{"28_cluster_override", "over", []string{"resources.jobs.*.tasks", "bundle.cluster_id"}, ""},
+	{"28_cluster_override", "plain", []string{"resources.jobs.*.tasks", "bundle.cluster_id"}, ""},
 }
 
 // ucNameFields are the fields the capture of Unity Catalog names writes.

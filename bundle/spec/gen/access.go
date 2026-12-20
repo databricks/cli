@@ -719,6 +719,30 @@ func (c *compiler) setObjFunc(p *ppath) string {
 	return "s." + name
 }
 
+// dropObjFunc removes the object at a path: the owner's field is emptied, with its meta. A missing
+// owner has nothing to remove.
+func (c *compiler) dropObjFunc(p *ppath) string {
+	name := c.methodName("dropObj", p)
+	if c.emitted[name] {
+		return "s." + name
+	}
+	c.emitted[name] = true
+	parent := &ppath{segs: p.segs[:len(p.segs)-1]}
+	f, owner := p.segs[len(p.segs)-1].field, p.segs[len(p.segs)-1].owner
+	w := &walker{c: c, fail: "return"}
+	w.walkTo(c.lower(parent, false))
+	empty := "nil"
+	if !f.Ptr {
+		empty = f.Unit.GoType + "{}"
+	}
+	w.line("%s", c.touch(p))
+	w.line("%s.%s = %s", w.ci, f.Access, empty)
+	w.line("%s.%sMeta = nil", w.mi, f.Name)
+	w.line("%s.F[%s] = FieldMeta{}", w.mi, c.emitterConst(owner, f))
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n%s}\n\n", name, keyParams(parent), w.sb.String()))
+	return "s." + name
+}
+
 // resolveFunc resolves the references of a string leaf, in place. The value is written without
 // touching its meta: a resolved value keeps the location of the reference, as in Go, so it is still
 // a value a file wrote (@userconfig).

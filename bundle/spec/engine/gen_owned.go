@@ -105,17 +105,32 @@ var OwnedFields = []string{
 	"resources.jobs.*.tasks[*]",
 	"resources.jobs.*.tasks[*].alert_task.workspace_path",
 	"resources.jobs.*.tasks[*].dbt_task.project_directory",
+	"resources.jobs.*.tasks[*].dbt_task.source",
+	"resources.jobs.*.tasks[*].environment_key",
+	"resources.jobs.*.tasks[*].existing_cluster_id",
 	"resources.jobs.*.tasks[*].for_each_task.task.alert_task.workspace_path",
 	"resources.jobs.*.tasks[*].for_each_task.task.dbt_task.project_directory",
+	"resources.jobs.*.tasks[*].for_each_task.task.dbt_task.source",
+	"resources.jobs.*.tasks[*].for_each_task.task.environment_key",
+	"resources.jobs.*.tasks[*].for_each_task.task.existing_cluster_id",
+	"resources.jobs.*.tasks[*].for_each_task.task.gen_ai_compute_task.source",
+	"resources.jobs.*.tasks[*].for_each_task.task.job_cluster_key",
 	"resources.jobs.*.tasks[*].for_each_task.task.libraries[*].jar",
 	"resources.jobs.*.tasks[*].for_each_task.task.libraries[*].requirements",
 	"resources.jobs.*.tasks[*].for_each_task.task.libraries[*].whl",
+	"resources.jobs.*.tasks[*].for_each_task.task.new_cluster",
 	"resources.jobs.*.tasks[*].for_each_task.task.notebook_task.notebook_path",
+	"resources.jobs.*.tasks[*].for_each_task.task.notebook_task.source",
 	"resources.jobs.*.tasks[*].for_each_task.task.spark_python_task.python_file",
+	"resources.jobs.*.tasks[*].for_each_task.task.spark_python_task.source",
 	"resources.jobs.*.tasks[*].for_each_task.task.sql_task.file.path",
+	"resources.jobs.*.tasks[*].for_each_task.task.sql_task.file.source",
+	"resources.jobs.*.tasks[*].gen_ai_compute_task.source",
+	"resources.jobs.*.tasks[*].job_cluster_key",
 	"resources.jobs.*.tasks[*].libraries[*].jar",
 	"resources.jobs.*.tasks[*].libraries[*].requirements",
 	"resources.jobs.*.tasks[*].libraries[*].whl",
+	"resources.jobs.*.tasks[*].new_cluster",
 	"resources.jobs.*.tasks[*].new_cluster.aws_attributes",
 	"resources.jobs.*.tasks[*].new_cluster.azure_attributes",
 	"resources.jobs.*.tasks[*].new_cluster.driver_instance_pool_id",
@@ -124,8 +139,11 @@ var OwnedFields = []string{
 	"resources.jobs.*.tasks[*].new_cluster.gcp_attributes",
 	"resources.jobs.*.tasks[*].new_cluster.node_type_id",
 	"resources.jobs.*.tasks[*].notebook_task.notebook_path",
+	"resources.jobs.*.tasks[*].notebook_task.source",
 	"resources.jobs.*.tasks[*].spark_python_task.python_file",
+	"resources.jobs.*.tasks[*].spark_python_task.source",
 	"resources.jobs.*.tasks[*].sql_task.file.path",
+	"resources.jobs.*.tasks[*].sql_task.file.source",
 	"resources.jobs.*.tasks[*].task_key",
 	"resources.jobs.*.trigger.pause_status",
 	"resources.jobs.*.triggers[*].pause_status",
@@ -357,6 +375,13 @@ var OwnedRules = map[int]bool{
 	658: true, // jobs.*.triggers[*].pause_status#default#1
 	659: true, // jobs.*.triggers[*].pause_status#xform#1
 	661: true, // jobs.*.run_as#default#1
+	663: true, // jobs.*.tasks[*]†.existing_cluster_id#xform#1
+	665: true, // jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}#drop#1
+	669: true, // jobs.*.tasks[*]†.dbt_task.source#default#1
+	671: true, // jobs.*.tasks[*]†.gen_ai_compute_task.source#default#1
+	673: true, // jobs.*.tasks[*]†.notebook_task.source#default#1
+	675: true, // jobs.*.tasks[*]†.spark_python_task.source#default#1
+	677: true, // jobs.*.tasks[*]†.sql_task.file.source#default#1
 	684: true, // jobs.*.deployment#managed#1
 	686: true, // jobs.*.format#managed#1
 	689: true, // jobs.*.edit_mode#managed#1

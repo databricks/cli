@@ -7,6 +7,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -85,4 +86,27 @@ func TestCaptureUCAmbiguousNameIsAnError(t *testing.T) {
 	assert.Contains(t, paths, "resources.volumes.found.schema_name")
 	assert.Contains(t, paths, "resources.quality_monitors.pair.output_schema_name")
 	assert.IsIncreasing(t, paths[:3])
+}
+
+// res_ref is one lookup of a string field of a catalog, a schema or a volume (Go
+// initialize_volume_paths.go resolveResourceReference); everything else stays as it is.
+func TestResRef(t *testing.T) {
+	s := &state{cfg: ucConfig(false)}
+	s.cfg.Resources.Volumes["found"].SchemaName = "${resources.schemas.s1.name}"
+	for in, want := range map[string]string{
+		"${resources.catalogs.c1.name}":           "main",
+		"${resources.schemas.s2.catalog_name}":    "other",
+		"${resources.volumes.none.schema_name}":   "y",
+		"${resources.volumes.found.schema_name}":  "${resources.schemas.s1.name}",
+		"${resources.volumes.empty.catalog_name}": "${resources.volumes.empty.catalog_name}",
+		"${resources.volumes.none.comment}":       "${resources.volumes.none.comment}",
+		"${resources.volumes.missing.name}":       "${resources.volumes.missing.name}",
+		"${resources.catalogs.c1.schema_name}":    "${resources.catalogs.c1.schema_name}",
+		"x ${resources.catalogs.c1.name}":         "x ${resources.catalogs.c1.name}",
+		"${var.c}":                                "${var.c}",
+		"plain":                                   "plain",
+	} {
+		assert.Equal(t, want, s.resRef(rt.Some(in)).V, in)
+	}
+	assert.False(t, s.resRef(rt.Opt[string]{}).Ok)
 }

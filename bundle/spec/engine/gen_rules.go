@@ -560,6 +560,132 @@ func (s *state) runRules() {
 	}
 	for _, k0 := range s.keysResourcesJobs().V {
 		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_existing_cluster_id(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_existing_cluster_id(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_new_cluster(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_new_cluster(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_job_cluster_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_job_cluster_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_environment_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_environment_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_dbt_task_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_dbt_task_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_gen_ai_compute_task_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_gen_ai_compute_task_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_notebook_task_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_notebook_task_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_spark_python_task_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_spark_python_task_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_sql_task_file_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_sql_task_file_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
 		s.rule_resources_jobs_x_deployment(rt.Some(k0), ck0, mk0)
 	}
 	for _, k0 := range s.keysResourcesJobs().V {
@@ -731,6 +857,7 @@ type letValues struct {
 	let_remote_root       letMemo[string]
 	let_pep440_re         letMemo[string]
 	let_package_re        letMemo[string]
+	let_cluster_over      letMemo[string]
 }
 
 func (s *state) runAliases() {
@@ -2106,6 +2233,146 @@ func (s *state) rule_resources_jobs_x_trigger_pause_status(k0 rt.Opt[string], ck
 	}
 	s.setResourcesJobsTriggerPauseStatusIn3(ck0, mk0, rt.Cond(((s.hasResourcesJobsTriggerPauseStatusIn3(ck0, mk0) && rt.Truthy(rt.Ne(s.getResourcesJobsTriggerPauseStatusIn3(ck0, mk0), rt.Some(``)))) || !(s.hasPresetsTriggerPauseStatus() && rt.Truthy(rt.Ne(s.getPresetsTriggerPauseStatus(), rt.Some(``))))), s.getResourcesJobsTriggerPauseStatusIn3(ck0, mk0), s.getPresetsTriggerPauseStatus()))
 	s.resolveResourcesJobsTriggerPauseStatusIn3(ck0, mk0)
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_existing_cluster_id(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0)) {
+		s.setResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0, s.let_cluster_over())
+		s.resolveResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_existing_cluster_id(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0)) {
+		s.setResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0, s.let_cluster_over())
+		s.resolveResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_new_cluster(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0)) {
+		s.dropObjResourcesJobsTasksEachNewClusterIn5(ci0, mi0)
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_new_cluster(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0)) {
+		s.dropObjResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0)
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_job_cluster_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0)) {
+		s.setResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0, rt.Opt[string]{})
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_job_cluster_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0)) {
+		s.setResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0, rt.Opt[string]{})
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_environment_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0)) {
+		s.setResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0, rt.Opt[string]{})
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_environment_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0)) {
+		s.setResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0, rt.Opt[string]{})
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_dbt_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0) {
+		if !s.getResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0).Ok) {
+			s.setDResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
+			s.resolveResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_dbt_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0) {
+		if !s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0).Ok) {
+			s.setDResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
+			s.resolveResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_gen_ai_compute_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if (s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)) && !(s.hasResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0)) {
+		if !s.getResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0).Ok) {
+			s.setDResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
+			s.resolveResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_gen_ai_compute_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if (s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)) && !(s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0)) {
+		if !s.getResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0).Ok) {
+			s.setDResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
+			s.resolveResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_notebook_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if ((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)) && !(s.hasResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)) {
+		if !s.getResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0).Ok) {
+			s.setDResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
+			s.resolveResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_notebook_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if ((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)) && !(s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)) {
+		if !s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0).Ok) {
+			s.setDResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
+			s.resolveResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_spark_python_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if (((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)) && !(s.hasResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)) {
+		if !s.getResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0).Ok) {
+			s.setResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
+			s.resolveResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_spark_python_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if (((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)) && !(s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)) {
+		if !s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0).Ok) {
+			s.setResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
+			s.resolveResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_sql_task_file_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if ((((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0)) && !(s.hasResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)) {
+		if !s.getResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0).Ok) {
+			s.setResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0, rt.Some(`GIT`))
+			s.resolveResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_sql_task_file_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	if ((((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0)) && !(s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0))) && !(s.hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)) {
+		if !s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0).Ok) {
+			s.setResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0, rt.Some(`GIT`))
+			s.resolveResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0)
+		}
+	}
 }
 
 func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
@@ -44630,6 +44897,2063 @@ func (s *state) hasResourcesJobsTriggerPauseStatusIn3(ac *resources.Job, am *Job
 	}
 	_ = c1
 	return true
+}
+
+func (s *state) let_cluster_over() rt.Opt[string] {
+	stamp := s.epoch + uint64(s.ver[fRoot_Bundle])
+	m := &s.lets.let_cluster_over
+	if m.ok && m.stamp == stamp {
+		return m.v
+	}
+	v := rt.Cond((rt.Truthy(s.let_dev()) && (rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``))))), s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Cond((rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``)))), rt.Opt[string]{}, rt.Cond((rt.Truthy(rt.IsSet(s.let_cluster_flag())) && rt.Truthy(rt.Ne(s.let_cluster_flag(), rt.Some(``)))), s.let_cluster_flag(), rt.Opt[string]{})))
+	*m = letMemo[string]{ok: true, stamp: stamp, v: v}
+	return v
+}
+
+func (s *state) hasResourcesJobsTasksEachNewClusterIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.NewCluster == nil {
+		return false
+	}
+	c1 := c0.NewCluster
+	m2 := m0.NewClusterMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fTask_ExistingClusterId].Pres != Set || m0.F[fTask_ExistingClusterId].Pos.Line == 0 {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachJobClusterKeyIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fTask_JobClusterKey].Pres != Set || m0.F[fTask_JobClusterKey].Pos.Line == 0 {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fTask_EnvironmentKey].Pres != Set || m0.F[fTask_EnvironmentKey].Pos.Line == 0 {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) setResourcesJobsTasksEachExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		c0.ExistingClusterId = string(v.V)
+		m0.F[fTask_ExistingClusterId] = FieldMeta{Pres: Set}
+	} else {
+		c0.ExistingClusterId = ""
+		m0.F[fTask_ExistingClusterId].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if m0.F[fTask_ExistingClusterId].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c0.ExistingClusterId))); r.V != string(c0.ExistingClusterId) {
+		c0.ExistingClusterId = string(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.NewCluster == nil {
+		return false
+	}
+	c5 := c3.NewCluster
+	m6 := m4.NewClusterMeta
+	if m6 == nil {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if m4.F[fTask_ExistingClusterId].Pres != Set || m4.F[fTask_ExistingClusterId].Pos.Line == 0 {
+		return false
+	}
+	_ = c3
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if m4.F[fTask_JobClusterKey].Pres != Set || m4.F[fTask_JobClusterKey].Pos.Line == 0 {
+		return false
+	}
+	_ = c3
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if m4.F[fTask_EnvironmentKey].Pres != Set || m4.F[fTask_EnvironmentKey].Pos.Line == 0 {
+		return false
+	}
+	_ = c3
+	return true
+}
+
+func (s *state) setResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	if m0.ForEachTaskMeta == nil {
+		m0.ForEachTaskMeta = &ForEachTaskMeta{}
+	}
+	m2 := m0.ForEachTaskMeta
+	c3 := &c1.Task
+	if m2.TaskMeta == nil {
+		m2.TaskMeta = &TaskMeta{}
+	}
+	m4 := m2.TaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		c3.ExistingClusterId = string(v.V)
+		m4.F[fTask_ExistingClusterId] = FieldMeta{Pres: Set}
+	} else {
+		c3.ExistingClusterId = ""
+		m4.F[fTask_ExistingClusterId].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return
+	}
+	if m4.F[fTask_ExistingClusterId].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.ExistingClusterId))); r.V != string(c3.ExistingClusterId) {
+		c3.ExistingClusterId = string(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) dropObjResourcesJobsTasksEachNewClusterIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	c0.NewCluster = nil
+	m0.NewClusterMeta = nil
+	m0.F[fTask_NewCluster] = FieldMeta{}
+}
+
+func (s *state) dropObjResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	c3.NewCluster = nil
+	m4.NewClusterMeta = nil
+	m4.F[fTask_NewCluster] = FieldMeta{}
+}
+
+func (s *state) setResourcesJobsTasksEachJobClusterKeyIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		c0.JobClusterKey = string(v.V)
+		m0.F[fTask_JobClusterKey] = FieldMeta{Pres: Set}
+	} else {
+		c0.JobClusterKey = ""
+		m0.F[fTask_JobClusterKey].Pres = Absent
+	}
+}
+
+func (s *state) setResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	if m0.ForEachTaskMeta == nil {
+		m0.ForEachTaskMeta = &ForEachTaskMeta{}
+	}
+	m2 := m0.ForEachTaskMeta
+	c3 := &c1.Task
+	if m2.TaskMeta == nil {
+		m2.TaskMeta = &TaskMeta{}
+	}
+	m4 := m2.TaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		c3.JobClusterKey = string(v.V)
+		m4.F[fTask_JobClusterKey] = FieldMeta{Pres: Set}
+	} else {
+		c3.JobClusterKey = ""
+		m4.F[fTask_JobClusterKey].Pres = Absent
+	}
+}
+
+func (s *state) setResourcesJobsTasksEachEnvironmentKeyIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		c0.EnvironmentKey = string(v.V)
+		m0.F[fTask_EnvironmentKey] = FieldMeta{Pres: Set}
+	} else {
+		c0.EnvironmentKey = ""
+		m0.F[fTask_EnvironmentKey].Pres = Absent
+	}
+}
+
+func (s *state) setResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	if m0.ForEachTaskMeta == nil {
+		m0.ForEachTaskMeta = &ForEachTaskMeta{}
+	}
+	m2 := m0.ForEachTaskMeta
+	c3 := &c1.Task
+	if m2.TaskMeta == nil {
+		m2.TaskMeta = &TaskMeta{}
+	}
+	m4 := m2.TaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		c3.EnvironmentKey = string(v.V)
+		m4.F[fTask_EnvironmentKey] = FieldMeta{Pres: Set}
+	} else {
+		c3.EnvironmentKey = ""
+		m4.F[fTask_EnvironmentKey].Pres = Absent
+	}
+}
+
+func (s *state) hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.DbtTask == nil {
+		return false
+	}
+	c1 := c0.DbtTask
+	m2 := m0.DbtTaskMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fDbtTask_Source].Pres != Set || m2.F[fDbtTask_Source].Pos.Line == 0 {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) setDResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.DbtTask == nil {
+		return
+	}
+	c1 := c0.DbtTask
+	if m0.DbtTaskMeta == nil {
+		m0.DbtTaskMeta = &DbtTaskMeta{}
+	}
+	m2 := m0.DbtTaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		fsv := jobs.Source(v.V)
+		c1.Source = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c1.ForceSendFields, "Source")
+		}
+		m2.F[fDbtTask_Source] = FieldMeta{Pres: Set}
+	} else {
+		c1.Source = ""
+		rt.RemoveForceSend(&c1.ForceSendFields, "Source")
+		m2.F[fDbtTask_Source].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.DbtTask == nil {
+		return
+	}
+	c1 := c0.DbtTask
+	m2 := m0.DbtTaskMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fDbtTask_Source].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.Source))); r.V != string(c1.Source) {
+		c1.Source = jobs.Source(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.DbtTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.DbtTask
+	m2 := m0.DbtTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fDbtTask_Source].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.Source))
+}
+
+func (s *state) getUserResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.DbtTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.DbtTask
+	m2 := m0.DbtTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fDbtTask_Source].Pres != Set || m2.F[fDbtTask_Source].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fDbtTask_Source].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.Source))
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.DbtTask == nil {
+		return false
+	}
+	c5 := c3.DbtTask
+	m6 := m4.DbtTaskMeta
+	if m6 == nil {
+		return false
+	}
+	if m6.F[fDbtTask_Source].Pres != Set || m6.F[fDbtTask_Source].Pos.Line == 0 {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) setDResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	if m0.ForEachTaskMeta == nil {
+		m0.ForEachTaskMeta = &ForEachTaskMeta{}
+	}
+	m2 := m0.ForEachTaskMeta
+	c3 := &c1.Task
+	if m2.TaskMeta == nil {
+		m2.TaskMeta = &TaskMeta{}
+	}
+	m4 := m2.TaskMeta
+	if c3.DbtTask == nil {
+		return
+	}
+	c5 := c3.DbtTask
+	if m4.DbtTaskMeta == nil {
+		m4.DbtTaskMeta = &DbtTaskMeta{}
+	}
+	m6 := m4.DbtTaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		fsv := jobs.Source(v.V)
+		c5.Source = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.ForceSendFields, "Source")
+		}
+		m6.F[fDbtTask_Source] = FieldMeta{Pres: Set}
+	} else {
+		c5.Source = ""
+		rt.RemoveForceSend(&c5.ForceSendFields, "Source")
+		m6.F[fDbtTask_Source].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return
+	}
+	if c3.DbtTask == nil {
+		return
+	}
+	c5 := c3.DbtTask
+	m6 := m4.DbtTaskMeta
+	if m6 == nil {
+		return
+	}
+	if m6.F[fDbtTask_Source].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.Source))); r.V != string(c5.Source) {
+		c5.Source = jobs.Source(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.ForEachTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.DbtTask == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.DbtTask
+	m6 := m4.DbtTaskMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fDbtTask_Source].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.Source))
+}
+
+func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.ForEachTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.DbtTask == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.DbtTask
+	m6 := m4.DbtTaskMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fDbtTask_Source].Pres != Set || m6.F[fDbtTask_Source].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	if r := m6.F[fDbtTask_Source].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c5.Source))
+}
+
+func (s *state) hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.GenAiComputeTask == nil {
+		return false
+	}
+	c1 := c0.GenAiComputeTask
+	m2 := m0.GenAiComputeTaskMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fGenAiComputeTask_Source].Pres != Set || m2.F[fGenAiComputeTask_Source].Pos.Line == 0 {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasResourcesJobsTasksEachDbtTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.DbtTask == nil {
+		return false
+	}
+	c1 := c0.DbtTask
+	m2 := m0.DbtTaskMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) setDResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.GenAiComputeTask == nil {
+		return
+	}
+	c1 := c0.GenAiComputeTask
+	if m0.GenAiComputeTaskMeta == nil {
+		m0.GenAiComputeTaskMeta = &GenAiComputeTaskMeta{}
+	}
+	m2 := m0.GenAiComputeTaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		fsv := jobs.Source(v.V)
+		c1.Source = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c1.ForceSendFields, "Source")
+		}
+		m2.F[fGenAiComputeTask_Source] = FieldMeta{Pres: Set}
+	} else {
+		c1.Source = ""
+		rt.RemoveForceSend(&c1.ForceSendFields, "Source")
+		m2.F[fGenAiComputeTask_Source].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.GenAiComputeTask == nil {
+		return
+	}
+	c1 := c0.GenAiComputeTask
+	m2 := m0.GenAiComputeTaskMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fGenAiComputeTask_Source].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.Source))); r.V != string(c1.Source) {
+		c1.Source = jobs.Source(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.GenAiComputeTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.GenAiComputeTask
+	m2 := m0.GenAiComputeTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fGenAiComputeTask_Source].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.Source))
+}
+
+func (s *state) getUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.GenAiComputeTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.GenAiComputeTask
+	m2 := m0.GenAiComputeTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fGenAiComputeTask_Source].Pres != Set || m2.F[fGenAiComputeTask_Source].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fGenAiComputeTask_Source].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.Source))
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.GenAiComputeTask == nil {
+		return false
+	}
+	c5 := c3.GenAiComputeTask
+	m6 := m4.GenAiComputeTaskMeta
+	if m6 == nil {
+		return false
+	}
+	if m6.F[fGenAiComputeTask_Source].Pres != Set || m6.F[fGenAiComputeTask_Source].Pos.Line == 0 {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) hasResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.DbtTask == nil {
+		return false
+	}
+	c5 := c3.DbtTask
+	m6 := m4.DbtTaskMeta
+	if m6 == nil {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) setDResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	if m0.ForEachTaskMeta == nil {
+		m0.ForEachTaskMeta = &ForEachTaskMeta{}
+	}
+	m2 := m0.ForEachTaskMeta
+	c3 := &c1.Task
+	if m2.TaskMeta == nil {
+		m2.TaskMeta = &TaskMeta{}
+	}
+	m4 := m2.TaskMeta
+	if c3.GenAiComputeTask == nil {
+		return
+	}
+	c5 := c3.GenAiComputeTask
+	if m4.GenAiComputeTaskMeta == nil {
+		m4.GenAiComputeTaskMeta = &GenAiComputeTaskMeta{}
+	}
+	m6 := m4.GenAiComputeTaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		fsv := jobs.Source(v.V)
+		c5.Source = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.ForceSendFields, "Source")
+		}
+		m6.F[fGenAiComputeTask_Source] = FieldMeta{Pres: Set}
+	} else {
+		c5.Source = ""
+		rt.RemoveForceSend(&c5.ForceSendFields, "Source")
+		m6.F[fGenAiComputeTask_Source].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return
+	}
+	if c3.GenAiComputeTask == nil {
+		return
+	}
+	c5 := c3.GenAiComputeTask
+	m6 := m4.GenAiComputeTaskMeta
+	if m6 == nil {
+		return
+	}
+	if m6.F[fGenAiComputeTask_Source].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.Source))); r.V != string(c5.Source) {
+		c5.Source = jobs.Source(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.ForEachTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.GenAiComputeTask == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.GenAiComputeTask
+	m6 := m4.GenAiComputeTaskMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fGenAiComputeTask_Source].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.Source))
+}
+
+func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.ForEachTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.GenAiComputeTask == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.GenAiComputeTask
+	m6 := m4.GenAiComputeTaskMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fGenAiComputeTask_Source].Pres != Set || m6.F[fGenAiComputeTask_Source].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	if r := m6.F[fGenAiComputeTask_Source].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c5.Source))
+}
+
+func (s *state) hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.NotebookTask == nil {
+		return false
+	}
+	c1 := c0.NotebookTask
+	m2 := m0.NotebookTaskMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fNotebookTask_Source].Pres != Set || m2.F[fNotebookTask_Source].Pos.Line == 0 {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasResourcesJobsTasksEachGenAiComputeTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.GenAiComputeTask == nil {
+		return false
+	}
+	c1 := c0.GenAiComputeTask
+	m2 := m0.GenAiComputeTaskMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) setDResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.NotebookTask == nil {
+		return
+	}
+	c1 := c0.NotebookTask
+	if m0.NotebookTaskMeta == nil {
+		m0.NotebookTaskMeta = &NotebookTaskMeta{}
+	}
+	m2 := m0.NotebookTaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		fsv := jobs.Source(v.V)
+		c1.Source = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c1.ForceSendFields, "Source")
+		}
+		m2.F[fNotebookTask_Source] = FieldMeta{Pres: Set}
+	} else {
+		c1.Source = ""
+		rt.RemoveForceSend(&c1.ForceSendFields, "Source")
+		m2.F[fNotebookTask_Source].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.NotebookTask == nil {
+		return
+	}
+	c1 := c0.NotebookTask
+	m2 := m0.NotebookTaskMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fNotebookTask_Source].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.Source))); r.V != string(c1.Source) {
+		c1.Source = jobs.Source(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.NotebookTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.NotebookTask
+	m2 := m0.NotebookTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fNotebookTask_Source].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.Source))
+}
+
+func (s *state) getUserResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.NotebookTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.NotebookTask
+	m2 := m0.NotebookTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fNotebookTask_Source].Pres != Set || m2.F[fNotebookTask_Source].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fNotebookTask_Source].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.Source))
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.NotebookTask == nil {
+		return false
+	}
+	c5 := c3.NotebookTask
+	m6 := m4.NotebookTaskMeta
+	if m6 == nil {
+		return false
+	}
+	if m6.F[fNotebookTask_Source].Pres != Set || m6.F[fNotebookTask_Source].Pos.Line == 0 {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) hasResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.GenAiComputeTask == nil {
+		return false
+	}
+	c5 := c3.GenAiComputeTask
+	m6 := m4.GenAiComputeTaskMeta
+	if m6 == nil {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) setDResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	if m0.ForEachTaskMeta == nil {
+		m0.ForEachTaskMeta = &ForEachTaskMeta{}
+	}
+	m2 := m0.ForEachTaskMeta
+	c3 := &c1.Task
+	if m2.TaskMeta == nil {
+		m2.TaskMeta = &TaskMeta{}
+	}
+	m4 := m2.TaskMeta
+	if c3.NotebookTask == nil {
+		return
+	}
+	c5 := c3.NotebookTask
+	if m4.NotebookTaskMeta == nil {
+		m4.NotebookTaskMeta = &NotebookTaskMeta{}
+	}
+	m6 := m4.NotebookTaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		fsv := jobs.Source(v.V)
+		c5.Source = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.ForceSendFields, "Source")
+		}
+		m6.F[fNotebookTask_Source] = FieldMeta{Pres: Set}
+	} else {
+		c5.Source = ""
+		rt.RemoveForceSend(&c5.ForceSendFields, "Source")
+		m6.F[fNotebookTask_Source].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return
+	}
+	if c3.NotebookTask == nil {
+		return
+	}
+	c5 := c3.NotebookTask
+	m6 := m4.NotebookTaskMeta
+	if m6 == nil {
+		return
+	}
+	if m6.F[fNotebookTask_Source].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.Source))); r.V != string(c5.Source) {
+		c5.Source = jobs.Source(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.ForEachTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.NotebookTask == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.NotebookTask
+	m6 := m4.NotebookTaskMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fNotebookTask_Source].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.Source))
+}
+
+func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.ForEachTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.NotebookTask == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.NotebookTask
+	m6 := m4.NotebookTaskMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fNotebookTask_Source].Pres != Set || m6.F[fNotebookTask_Source].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	if r := m6.F[fNotebookTask_Source].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c5.Source))
+}
+
+func (s *state) hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.SparkPythonTask == nil {
+		return false
+	}
+	c1 := c0.SparkPythonTask
+	m2 := m0.SparkPythonTaskMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fSparkPythonTask_Source].Pres != Set || m2.F[fSparkPythonTask_Source].Pos.Line == 0 {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasResourcesJobsTasksEachNotebookTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.NotebookTask == nil {
+		return false
+	}
+	c1 := c0.NotebookTask
+	m2 := m0.NotebookTaskMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) setResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.SparkPythonTask == nil {
+		return
+	}
+	c1 := c0.SparkPythonTask
+	if m0.SparkPythonTaskMeta == nil {
+		m0.SparkPythonTaskMeta = &SparkPythonTaskMeta{}
+	}
+	m2 := m0.SparkPythonTaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		c1.Source = jobs.Source(v.V)
+		m2.F[fSparkPythonTask_Source] = FieldMeta{Pres: Set}
+	} else {
+		c1.Source = ""
+		m2.F[fSparkPythonTask_Source].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.SparkPythonTask == nil {
+		return
+	}
+	c1 := c0.SparkPythonTask
+	m2 := m0.SparkPythonTaskMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fSparkPythonTask_Source].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.Source))); r.V != string(c1.Source) {
+		c1.Source = jobs.Source(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.SparkPythonTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.SparkPythonTask
+	m2 := m0.SparkPythonTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fSparkPythonTask_Source].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.Source))
+}
+
+func (s *state) getUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.SparkPythonTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.SparkPythonTask
+	m2 := m0.SparkPythonTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fSparkPythonTask_Source].Pres != Set || m2.F[fSparkPythonTask_Source].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fSparkPythonTask_Source].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.Source))
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.SparkPythonTask == nil {
+		return false
+	}
+	c5 := c3.SparkPythonTask
+	m6 := m4.SparkPythonTaskMeta
+	if m6 == nil {
+		return false
+	}
+	if m6.F[fSparkPythonTask_Source].Pres != Set || m6.F[fSparkPythonTask_Source].Pos.Line == 0 {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.NotebookTask == nil {
+		return false
+	}
+	c5 := c3.NotebookTask
+	m6 := m4.NotebookTaskMeta
+	if m6 == nil {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) setResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	if m0.ForEachTaskMeta == nil {
+		m0.ForEachTaskMeta = &ForEachTaskMeta{}
+	}
+	m2 := m0.ForEachTaskMeta
+	c3 := &c1.Task
+	if m2.TaskMeta == nil {
+		m2.TaskMeta = &TaskMeta{}
+	}
+	m4 := m2.TaskMeta
+	if c3.SparkPythonTask == nil {
+		return
+	}
+	c5 := c3.SparkPythonTask
+	if m4.SparkPythonTaskMeta == nil {
+		m4.SparkPythonTaskMeta = &SparkPythonTaskMeta{}
+	}
+	m6 := m4.SparkPythonTaskMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		c5.Source = jobs.Source(v.V)
+		m6.F[fSparkPythonTask_Source] = FieldMeta{Pres: Set}
+	} else {
+		c5.Source = ""
+		m6.F[fSparkPythonTask_Source].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return
+	}
+	if c3.SparkPythonTask == nil {
+		return
+	}
+	c5 := c3.SparkPythonTask
+	m6 := m4.SparkPythonTaskMeta
+	if m6 == nil {
+		return
+	}
+	if m6.F[fSparkPythonTask_Source].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.Source))); r.V != string(c5.Source) {
+		c5.Source = jobs.Source(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.ForEachTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.SparkPythonTask == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.SparkPythonTask
+	m6 := m4.SparkPythonTaskMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fSparkPythonTask_Source].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.Source))
+}
+
+func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.ForEachTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.SparkPythonTask == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.SparkPythonTask
+	m6 := m4.SparkPythonTaskMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fSparkPythonTask_Source].Pres != Set || m6.F[fSparkPythonTask_Source].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	if r := m6.F[fSparkPythonTask_Source].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c5.Source))
+}
+
+func (s *state) hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.SqlTask == nil {
+		return false
+	}
+	c1 := c0.SqlTask
+	m2 := m0.SqlTaskMeta
+	if m2 == nil {
+		return false
+	}
+	if c1.File == nil {
+		return false
+	}
+	c3 := c1.File
+	m4 := m2.FileMeta
+	if m4 == nil {
+		return false
+	}
+	if m4.F[fSqlTaskFile_Source].Pres != Set || m4.F[fSqlTaskFile_Source].Pos.Line == 0 {
+		return false
+	}
+	_ = c3
+	return true
+}
+
+func (s *state) hasResourcesJobsTasksEachSparkPythonTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.SparkPythonTask == nil {
+		return false
+	}
+	c1 := c0.SparkPythonTask
+	m2 := m0.SparkPythonTaskMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) setResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.SqlTask == nil {
+		return
+	}
+	c1 := c0.SqlTask
+	if m0.SqlTaskMeta == nil {
+		m0.SqlTaskMeta = &SqlTaskMeta{}
+	}
+	m2 := m0.SqlTaskMeta
+	if c1.File == nil {
+		return
+	}
+	c3 := c1.File
+	if m2.FileMeta == nil {
+		m2.FileMeta = &SqlTaskFileMeta{}
+	}
+	m4 := m2.FileMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		c3.Source = jobs.Source(v.V)
+		m4.F[fSqlTaskFile_Source] = FieldMeta{Pres: Set}
+	} else {
+		c3.Source = ""
+		m4.F[fSqlTaskFile_Source].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.SqlTask == nil {
+		return
+	}
+	c1 := c0.SqlTask
+	m2 := m0.SqlTaskMeta
+	if m2 == nil {
+		return
+	}
+	if c1.File == nil {
+		return
+	}
+	c3 := c1.File
+	m4 := m2.FileMeta
+	if m4 == nil {
+		return
+	}
+	if m4.F[fSqlTaskFile_Source].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.Source))); r.V != string(c3.Source) {
+		c3.Source = jobs.Source(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.SqlTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.SqlTask
+	m2 := m0.SqlTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.File == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.File
+	m4 := m2.FileMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fSqlTaskFile_Source].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.Source))
+}
+
+func (s *state) getUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.SqlTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.SqlTask
+	m2 := m0.SqlTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.File == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.File
+	m4 := m2.FileMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fSqlTaskFile_Source].Pres != Set || m4.F[fSqlTaskFile_Source].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	if r := m4.F[fSqlTaskFile_Source].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c3.Source))
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.SqlTask == nil {
+		return false
+	}
+	c5 := c3.SqlTask
+	m6 := m4.SqlTaskMeta
+	if m6 == nil {
+		return false
+	}
+	if c5.File == nil {
+		return false
+	}
+	c7 := c5.File
+	m8 := m6.FileMeta
+	if m8 == nil {
+		return false
+	}
+	if m8.F[fSqlTaskFile_Source].Pres != Set || m8.F[fSqlTaskFile_Source].Pos.Line == 0 {
+		return false
+	}
+	_ = c7
+	return true
+}
+
+func (s *state) hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.SparkPythonTask == nil {
+		return false
+	}
+	c5 := c3.SparkPythonTask
+	m6 := m4.SparkPythonTaskMeta
+	if m6 == nil {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) setResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	if m0.ForEachTaskMeta == nil {
+		m0.ForEachTaskMeta = &ForEachTaskMeta{}
+	}
+	m2 := m0.ForEachTaskMeta
+	c3 := &c1.Task
+	if m2.TaskMeta == nil {
+		m2.TaskMeta = &TaskMeta{}
+	}
+	m4 := m2.TaskMeta
+	if c3.SqlTask == nil {
+		return
+	}
+	c5 := c3.SqlTask
+	if m4.SqlTaskMeta == nil {
+		m4.SqlTaskMeta = &SqlTaskMeta{}
+	}
+	m6 := m4.SqlTaskMeta
+	if c5.File == nil {
+		return
+	}
+	c7 := c5.File
+	if m6.FileMeta == nil {
+		m6.FileMeta = &SqlTaskFileMeta{}
+	}
+	m8 := m6.FileMeta
+	s.ver[fRoot_Resources]++
+	if v.Ok {
+		c7.Source = jobs.Source(v.V)
+		m8.F[fSqlTaskFile_Source] = FieldMeta{Pres: Set}
+	} else {
+		c7.Source = ""
+		m8.F[fSqlTaskFile_Source].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return
+	}
+	if c3.SqlTask == nil {
+		return
+	}
+	c5 := c3.SqlTask
+	m6 := m4.SqlTaskMeta
+	if m6 == nil {
+		return
+	}
+	if c5.File == nil {
+		return
+	}
+	c7 := c5.File
+	m8 := m6.FileMeta
+	if m8 == nil {
+		return
+	}
+	if m8.F[fSqlTaskFile_Source].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c7.Source))); r.V != string(c7.Source) {
+		c7.Source = jobs.Source(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.ForEachTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.SqlTask == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.SqlTask
+	m6 := m4.SqlTaskMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if c5.File == nil {
+		return rt.Opt[string]{}
+	}
+	c7 := c5.File
+	m8 := m6.FileMeta
+	if m8 == nil {
+		return rt.Opt[string]{}
+	}
+	if m8.F[fSqlTaskFile_Source].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.Source))
+}
+
+func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.ForEachTask == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.SqlTask == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.SqlTask
+	m6 := m4.SqlTaskMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if c5.File == nil {
+		return rt.Opt[string]{}
+	}
+	c7 := c5.File
+	m8 := m6.FileMeta
+	if m8 == nil {
+		return rt.Opt[string]{}
+	}
+	if m8.F[fSqlTaskFile_Source].Pres != Set || m8.F[fSqlTaskFile_Source].Pos.Line == 0 {
+		return rt.Opt[string]{}
+	}
+	if r := m8.F[fSqlTaskFile_Source].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c7.Source))
 }
 
 func (s *state) setObjResourcesJobsDeploymentIn3(ac *resources.Job, am *JobMeta, obj *jobs.JobDeployment, mm *JobDeploymentMeta) {

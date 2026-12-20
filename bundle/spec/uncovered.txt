@@ -49,13 +49,6 @@ resources.**#check#1
 resources.sql_warehouses.*.tags.custom_tags#fill#1
 alerts.*.parent_path#default#1
 alerts.*.parent_path#check#1
-jobs.*.tasks[*]†.existing_cluster_id#xform#1
-jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}#drop#1
-jobs.*.tasks[*]†.dbt_task.source#default#1
-jobs.*.tasks[*]†.gen_ai_compute_task.source#default#1
-jobs.*.tasks[*]†.notebook_task.source#default#1
-jobs.*.tasks[*]†.spark_python_task.source#default#1
-jobs.*.tasks[*]†.sql_task.file.source#default#1
 jobs.*.tasks[*].python_wheel_task#check#1
 jobs.*.tasks[*].python_wheel_task#check#2
 pipelines.*.lifecycle.depends_on#xform#1

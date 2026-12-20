@@ -33,8 +33,8 @@ func isIndexSlot(name string) bool {
 }
 
 // contextPaths are the paths of the names "res" (the enclosing resource entry, resources.<group>.<key>)
-// and "task" (the enclosing task, the element of the last tasks list), for a node under resources. A
-// node outside resources has neither.
+// and "task" (the enclosing task: the element of the last tasks list, or its for_each_task.task when
+// the node is under it), for a node under resources. A node outside resources has neither.
 func contextPaths(p *ppath, pattern string) (res, task *ppath) {
 	if !strings.HasPrefix(pattern, "resources.") {
 		return nil, nil
@@ -49,6 +49,10 @@ func contextPaths(p *ppath, pattern string) (res, task *ppath) {
 		}
 		if list := p.segs[i-1].field; list.JSON == "tasks" {
 			task = &ppath{segs: p.segs[:i+1], unit: list.Elem.Unit}
+			// under for_each_task.task the task is that one, the task that runs (the † of a header)
+			if len(p.segs) > i+2 && p.segs[i+1].field != nil && p.segs[i+1].field.JSON == "for_each_task" && p.segs[i+2].field != nil && p.segs[i+2].field.JSON == "task" {
+				task = &ppath{segs: p.segs[:i+3], unit: p.segs[i+2].field.Unit}
+			}
 		}
 		break
 	}
