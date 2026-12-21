@@ -130,7 +130,7 @@ trace $CLI bundle deploy $(readplanarg plan.json)
 trace print_requests.py //unity-catalog/permissions
 SCHEMA_FULL_NAME=main.${SCHEMA_NAME}_renamed
 trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "Additive updates leave adoption pending until revocations are approved"
 $CLI bundle plan -o json > plan.json
