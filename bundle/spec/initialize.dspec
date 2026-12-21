@@ -538,6 +538,8 @@ bundle.mode : enum(development, production)
 bundle.engine : Str
 # Go validate/validate_engine.go:25-50
   check     !is_set(.) || . == "direct" || . == "terraform"                             E  invalid value "{.}" for bundle.engine (expected "direct")   path: none   stop: entry
+# :52-64: the removed engine is an error. Not modeled: for the commands that read a deployment made with it (summary,
+# run: b.AllowTerraformEngineConfig, cmd/bundle/summary.go:45, run.go:130, 150) Go gives it as a warning and goes on.
   check     . != "terraform"                                                            E  the Terraform deployment engine has been removed in Databricks CLI v1.20.0   path: none   stop: entry   detail: Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.\nSee https://docs.databricks.com/dev-tools/bundles/direct for details
 bundle.terraform
   check     !is_set(.)                                                                  W  bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0   stop: entry
@@ -622,6 +624,8 @@ workspace.root_path : Str
   check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
   check     !dev || is_filled(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
+# validate_volume_path.go:28-52: the four paths in this order; a root under /Volumes ends the check, so the three
+# paths below it are reported only under another root
   check     !starts_with(., "/Volumes/")                                                E  workspace.root_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
   check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W  the bundle root path {.} is writable by all workspace users   path: none   location: none   detail: The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared
@@ -636,7 +640,7 @@ workspace.file_path : Str
   xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), .)
   check     !(is_set(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode   stop: user   detail: In source-linked deployment files are not copied to the destination and resources use source files instead
   check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E  workspace.file_path cannot be configured when workspace.sync_mode is immutable   path: none
-  check     !starts_with(., "/Volumes/")                                                E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
+  check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path)   E  file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 workspace.artifact_path : Str
   default   sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")
@@ -646,12 +650,12 @@ workspace.artifact_path : Str
 workspace.resource_path : Str
   default   path_join(root_base, "resources")
   xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "resources")), .)
-  check     !starts_with(., "/Volumes/")                                                E  workspace.resource_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
+  check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.resource_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path)   E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 workspace.state_path : Str
   default   path_join(root_base, "state")
   xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "state")), .)
-  check     !starts_with(., "/Volumes/")                                                E  workspace.state_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
+  check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.state_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path) && user_path(workspace.artifact_path)   E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 
 ### variables

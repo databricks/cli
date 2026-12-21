@@ -888,6 +888,7 @@ func runOld(dir, start string, st engine.Stage, in engine.Inputs) (any, diag.Dia
 		// the commands set these inside a mutator (ProcessOptions.InitFunc), so the typed value is kept
 		bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
 			b.AllowStarInResourceKey = slices.Contains([]string{"destroy", "summary", "unbind"}, in.Command)
+			b.AllowTerraformEngineConfig = slices.Contains([]string{"summary", "run"}, in.Command)
 			for _, name := range []string{"compute-id", "cluster-id"} {
 				if v, ok := in.Flags[name]; ok {
 					b.Config.Bundle.ClusterId = v
