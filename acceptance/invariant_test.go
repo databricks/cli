@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -146,9 +145,6 @@ func TestInvariant(t *testing.T) {
 	if selectChanged && len(changed) == 0 {
 		t.Skip("No invariant test changed (" + selection.EnvVar + ")")
 	}
-
-	prevGC := debug.SetGCPercent(1600)
-	t.Cleanup(func() { debug.SetGCPercent(prevGC) })
 
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
