@@ -11,7 +11,7 @@ Error: read-only field: id
   at resources.jobs.foo.id
   in databricks.yml:10:7
 
-The CLI sets this field. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
+The CLI sets this field. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default jobs.foo 123
 
 
 >>> musterr [CLI] bundle run foo
@@ -19,7 +19,7 @@ Error: read-only field: id
   at resources.jobs.foo.id
   in databricks.yml:10:7
 
-The CLI sets this field. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
+The CLI sets this field. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default jobs.foo 123
 
 
 >>> print_requests.py --nostamp //jobs/run-now

@@ -177,7 +177,7 @@ func (m *warnInternalFields) Apply(_ context.Context, b *bundle.Bundle) diag.Dia
 					summary = "read-only field: " + f.key
 					detail = "The CLI sets this field."
 					if f.key == "id" {
-						detail += bindHint(target, p[len(p)-1].Key(), pair.Value)
+						detail += bindHint(target, p[1].Key()+"."+p[2].Key(), pair.Value)
 					}
 				}
 				diags = diags.Append(diag.Diagnostic{
