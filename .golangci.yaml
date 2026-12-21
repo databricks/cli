@@ -127,7 +127,6 @@ linters:
             - "!${config-path}/bundle/config/*.go"
             - "!${config-path}/bundle/config/loader/*.go"
             - "!${config-path}/bundle/config/mutator/*.go"
-            - "!${config-path}/bundle/config/mutator/paths/*.go"
             - "!${config-path}/bundle/config/mutator/python/*.go"
             - "!${config-path}/bundle/config/mutator/resourcemutator/*.go"
             - "!${config-path}/bundle/config/validate/*.go"

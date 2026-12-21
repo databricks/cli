@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/libs/dyn/merge"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
@@ -95,15 +94,6 @@ func ResolveVariableReferencesWithoutResources(prefixes ...string) bundle.Mutato
 	}
 }
 
-func ResolveVariableReferencesInLookup() bundle.Mutator {
-	return &resolveVariableReferences{
-		prefixes:    defaultPrefixes,
-		pattern:     dyn.NewPattern(dyn.Key("variables"), dyn.AnyKey(), dyn.Key("lookup")),
-		lookupFn:    lookupForVariables,
-		extraRounds: maxResolutionRounds - 1,
-	}
-}
-
 // ResolveVariableReferencesInGit resolves references in bundle.git only, for a command that reads
 // the Git settings without running Initialize. It leaves ${workspace.*} references unresolved,
 // since only Initialize sets those values.
@@ -113,18 +103,6 @@ func ResolveVariableReferencesInGit() bundle.Mutator {
 		pattern:     dyn.NewPattern(dyn.Key("bundle"), dyn.Key("git")),
 		lookupFn:    lookup,
 		extraRounds: maxResolutionRounds - 1,
-	}
-}
-
-// ResolveVolumePathReferencesOnlyResources resolves only references to resources.volumes.*.volume_path.
-func ResolveVolumePathReferencesOnlyResources() bundle.Mutator {
-	return &resolveVariableReferences{
-		prefixes:                 []string{"resources"},
-		lookupFn:                 lookup,
-		allowPathFn:              isVolumePathReferencePath,
-		extraRounds:              maxResolutionRounds - 1,
-		includeResources:         true,
-		validateVolumeSchemaRefs: true,
 	}
 }
 
@@ -138,29 +116,6 @@ func lookup(v dyn.Value, path dyn.Path, b *bundle.Bundle) (dyn.Value, error) {
 	// and the synthesized root, we know if it was explicitly set or implied to be empty.
 	// Then we can emit a warning if it was not explicitly set.
 	return dyn.GetByPath(v, path)
-}
-
-func lookupForVariables(v dyn.Value, path dyn.Path, b *bundle.Bundle) (dyn.Value, error) {
-	if path[0].Key() != "variables" {
-		return lookup(v, path, b)
-	}
-
-	varV, err := dyn.GetByPath(v, path[:len(path)-1])
-	if err != nil {
-		return dyn.InvalidValue, err
-	}
-
-	var vv variable.Variable
-	err = convert.ToTyped(&vv, varV)
-	if err != nil {
-		return dyn.InvalidValue, err
-	}
-
-	if vv.Lookup != nil && vv.Lookup.String() != "" {
-		return dyn.InvalidValue, errors.New("lookup variables cannot contain references to another lookup variables")
-	}
-
-	return lookup(v, path, b)
 }
 
 func (m *resolveVariableReferences) Name() string {
@@ -410,13 +365,4 @@ func getAllKeys(root dyn.Value) ([]string, error) {
 	}
 
 	return keys, nil
-}
-
-func isVolumePathReferencePath(path dyn.Path) bool {
-	if len(path) != 4 {
-		return false
-	}
-	return path[0].Key() == "resources" &&
-		path[1].Key() == "volumes" &&
-		path[3].Key() == "volume_path"
 }
