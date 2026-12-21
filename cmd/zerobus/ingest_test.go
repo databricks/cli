@@ -649,7 +649,7 @@ func TestRunIngestCachesToken(t *testing.T) {
 	calls := 0
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
-	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool) (int, error) {
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, error) {
 		calls++
 		tok, err := tokens.Token(ctx)
 		if reject {
@@ -725,7 +725,7 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
 	first := true
-	ingestUnary = func(ctx context.Context, endpoint, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool) (int, error) {
+	ingestUnary = func(ctx context.Context, endpoint, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, error) {
 		_, err := tokens.Token(ctx)
 		if err != nil {
 			return 0, err
@@ -735,7 +735,7 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 			tokens.Invalidate(ctx, "main.default.events")
 			// An oversized record stops the real unary path before any network write.
 			rows := []json.RawMessage{[]byte(strings.Repeat("a", 10*1024*1024))}
-			return zb.IngestUnary(ctx, endpoint, host, tokens, rows, false)
+			return zb.IngestUnary(ctx, endpoint, host, tokens, rows, false, func(string) {})
 		}
 		return 1, nil
 	}
@@ -763,7 +763,7 @@ func TestCacheWarningNamesKeyring(t *testing.T) {
 func TestRunIngestStorageErrors(t *testing.T) {
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
-	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool) (int, error) {
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, error) {
 		_, err := tokens.Token(ctx)
 		return 1, err
 	}
