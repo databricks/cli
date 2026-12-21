@@ -1,0 +1,154 @@
+package direct
+
+import (
+	"testing"
+
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/experimental/mocks"
+	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+const testPolicyDefinition = `{
+	"custom_tags.CostCenter": {"type": "fixed", "value": "from-policy"},
+	"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"},
+	"autotermination_minutes": {"type": "range", "maxValue": 60, "defaultValue": 30},
+	"data_security_mode": {"type": "allowlist", "values": ["SINGLE_USER"], "defaultValue": "SINGLE_USER"}
+}`
+
+func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
+	tests := []struct {
+		name          string
+		field         string
+		remote        any
+		applyDefaults bool
+		action        deployplan.ActionType
+		reason        string
+	}{
+		{
+			name:   "fixed scalar",
+			field:  "spark_version",
+			remote: "15.4.x-scala2.12",
+			action: deployplan.Skip,
+			reason: deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:   "map with only a fixed key",
+			field:  "custom_tags",
+			remote: map[string]string{"CostCenter": "from-policy"},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:   "map with a key the policy does not supply",
+			field:  "custom_tags",
+			remote: map[string]string{"CostCenter": "from-policy", "Owner": "someone"},
+			action: deployplan.Update,
+		},
+		{
+			// A policy element removed after the value was applied leaves the value behind.
+			name:   "key no element supplies",
+			field:  "spark_env_vars['PIP_INDEX_URL']",
+			remote: "https://pypi.example.test/simple",
+			action: deployplan.Update,
+		},
+		{
+			name:          "integer default with apply_policy_default_values",
+			field:         "autotermination_minutes",
+			remote:        30,
+			applyDefaults: true,
+			action:        deployplan.Skip,
+			reason:        deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:          "enum default with apply_policy_default_values",
+			field:         "data_security_mode",
+			remote:        compute.DataSecurityModeSingleUser,
+			applyDefaults: true,
+			action:        deployplan.Skip,
+			reason:        deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:          "value other than the default",
+			field:         "autotermination_minutes",
+			remote:        45,
+			applyDefaults: true,
+			action:        deployplan.Update,
+		},
+		{
+			// Without apply_policy_default_values the backend does not apply defaults.
+			name:   "default without apply_policy_default_values",
+			field:  "autotermination_minutes",
+			remote: 30,
+			action: deployplan.Update,
+		},
+	}
+
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["clusters"], "clusters", nil)
+	require.NoError(t, err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+			api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: testPolicyDefinition}, nil).Once()
+
+			newState := &dresources.ClusterState{PolicyId: "p1", ApplyPolicyDefaultValues: tt.applyDefaults}
+			changes := deployplan.Changes{tt.field: &deployplan.ChangeDesc{Remote: tt.remote}}
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(api), changes, newState, nil, nil))
+			assert.Equal(t, tt.action, changes[tt.field].Action)
+			assert.Equal(t, tt.reason, changes[tt.field].Reason)
+		})
+	}
+}
+
+// A job cluster's fields are checked by their path relative to the cluster spec.
+func TestRemoteAdditionCheckedAgainstPolicyInJobCluster(t *testing.T) {
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+	api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: testPolicyDefinition}, nil).Once()
+
+	newState := &jobs.JobSettings{JobClusters: []jobs.JobCluster{{
+		JobClusterKey: "c",
+		NewCluster:    &compute.ClusterSpec{PolicyId: "p1"},
+	}}}
+	const fixed = "job_clusters[job_cluster_key='c'].new_cluster.spark_version"
+	const leftOver = "job_clusters[job_cluster_key='c'].new_cluster.spark_env_vars['PIP_INDEX_URL']"
+	changes := deployplan.Changes{
+		fixed:    &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
+		leftOver: &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"},
+	}
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(api), changes, newState, nil, nil))
+	assert.Equal(t, deployplan.ReasonSetByPolicy, changes[fixed].Reason)
+	assert.Equal(t, deployplan.Update, changes[leftOver].Action)
+}
+
+// When the policy cannot be read, remote-only values stay skipped as before and the failure
+// is reported once per policy, not once per field.
+func TestRemoteAdditionWhenPolicyCannotBeRead(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	logdiag.SetCollect(ctx, true)
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["clusters"], "clusters", nil)
+	require.NoError(t, err)
+	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+	api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(nil, apierr.ErrPermissionDenied).Once()
+
+	newState := &dresources.ClusterState{PolicyId: "p1"}
+	changes := deployplan.Changes{
+		"spark_version":                  &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
+		"spark_env_vars['PIP_INDEX_URL']": &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"},
+	}
+	require.NoError(t, addPerFieldActions(ctx, adapter, newClusterPolicies(api), changes, newState, nil, nil))
+	for field, change := range changes {
+		assert.Equal(t, deployplan.Skip, change.Action, field)
+		assert.Equal(t, deployplan.ReasonRemoteAddition, change.Reason, field)
+	}
+	diags := logdiag.FlushCollected(ctx)
+	require.Len(t, diags, 1)
+	assert.Contains(t, diags[0].Summary, "cluster policy p1")
+}

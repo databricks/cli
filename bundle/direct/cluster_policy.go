@@ -1,0 +1,105 @@
+package direct
+
+import (
+	"context"
+	"reflect"
+	"sync"
+
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/clusterpolicy"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structwalk"
+	"github.com/databricks/databricks-sdk-go/service/compute"
+)
+
+// clusterPolicyGate is the gate of the ignore_remote_additions rules on cluster specs.
+const clusterPolicyGate = "policy_id"
+
+// clusterPolicies reads the policies a plan checks remote-only cluster values against.
+// Resources are planned in parallel, so reads are serialized. Each policy is read once per
+// plan, and a failed read is reported once.
+type clusterPolicies struct {
+	mu       sync.Mutex
+	loader   *clusterpolicy.Loader
+	reported map[string]bool
+}
+
+func newClusterPolicies(api compute.ClusterPoliciesInterface) *clusterPolicies {
+	return &clusterPolicies{loader: clusterpolicy.NewLoader(api), reported: make(map[string]bool)}
+}
+
+func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpolicy.Definition, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	definition, err := p.loader.Get(ctx, policyID)
+	if err == nil {
+		return definition, true
+	}
+	if !p.reported[policyID] {
+		p.reported[policyID] = true
+		logdiag.LogDiag(ctx, diag.Warningf("cannot check cluster settings against cluster policy %s, so settings the bundle does not declare are not reported as drift: %s", policyID, err)[0])
+	}
+	return nil, false
+}
+
+// classifyPolicyAddition classifies a remote-only value inside a cluster spec gated on a
+// policy. relPath is the value's path relative to the spec.
+//
+// The value is skipped as set_by_policy only when the policy supplies every leaf of it.
+// Anything else is drift, such as a value left behind by a policy element that was removed
+// since: the update sends the spec as configured, which drops it, and the backend applies the
+// current policy again. When the policy cannot be read, the value is skipped as
+// remote_addition, as it was before policies were read.
+func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, policyID string, spec any, relPath *structpath.PathNode, remote any) (string, bool) {
+	definition, ok := p.get(ctx, policyID)
+	if !ok {
+		return deployplan.ReasonRemoteAddition, true
+	}
+	// apply_policy_default_values is input-only: the remote spec never has it.
+	applyDefaults, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "apply_policy_default_values"))
+	setByPolicy := true
+	_ = structwalk.Walk(remote, func(leafPath *structpath.PathNode, value any, _ *reflect.StructField) {
+		if setByPolicy && !definition.IsPolicyValue(appendPath(relPath, leafPath), normalizeScalar(value), applyDefaults == true) {
+			setByPolicy = false
+		}
+	})
+	if setByPolicy {
+		return deployplan.ReasonSetByPolicy, true
+	}
+	return "", false
+}
+
+// appendPath returns base followed by the nodes of rel.
+func appendPath(base, rel *structpath.PathNode) *structpath.PathNode {
+	for _, node := range rel.AsSlice() {
+		if key, ok := node.StringKey(); ok {
+			base = structpath.NewStringKey(base, key)
+		} else if index, ok := node.Index(); ok {
+			base = structpath.NewIndex(base, index)
+		}
+	}
+	return base
+}
+
+// normalizeScalar converts a typed cluster field value to the types clusterpolicy.ValueEquals
+// compares against: string for enums such as compute.DataSecurityMode, int64 and float64 for
+// numbers.
+func normalizeScalar(value any) any {
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.String:
+		return v.String()
+	case reflect.Bool:
+		return v.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return v.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return int64(v.Uint())
+	case reflect.Float32, reflect.Float64:
+		return v.Float()
+	}
+	return value
+}
