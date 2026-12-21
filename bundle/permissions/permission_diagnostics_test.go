@@ -2,7 +2,6 @@ package permissions_test
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -10,8 +9,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/yamlloader"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/require"
@@ -81,6 +79,19 @@ func TestPermissionDiagnosticsReferencedDeployer(t *testing.T) {
 			name:  "application ID not set",
 			level: "CAN_MANAGE",
 			value: reference,
+		},
+		{
+			name:        "application ID is a reference",
+			principalID: "${var.application_id}",
+			level:       "CAN_MANAGE",
+			value:       reference,
+		},
+		{
+			name:        "application ID is partially interpolated",
+			principalID: "prefix-${var.application_id}",
+			level:       "CAN_MANAGE",
+			value:       reference,
+			wantAdvice:  true,
 		},
 		{
 			name:        "principal missing",
@@ -309,24 +320,27 @@ func mockBundle(permissions []resources.Permission) *bundle.Bundle {
 	}
 }
 
+func mockBundleFromYAML(t *testing.T, source string) *bundle.Bundle {
+	t.Helper()
+	root, diags := config.LoadFromBytes("bundle.yml", []byte(source))
+	require.NoError(t, diags.Error())
+	deployment := mockBundle(nil)
+	require.NoError(t, root.MarkMutatorEntry(t.Context()))
+	root.Workspace.CurrentUser = deployment.Config.Workspace.CurrentUser
+	require.NoError(t, root.MarkMutatorExit(t.Context()))
+	deployment.Config = *root
+	return deployment
+}
+
 func TestImmutablePrincipalPermissionError(t *testing.T) {
-	deployment := mockBundle([]resources.Permission{
-		{Level: "CAN_MANAGE", UserName: "testuser@databricks.com"},
-		{Level: "CAN_VIEW", ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
-	})
-	deployment.Config.Workspace.SyncMode = config.SyncModeImmutable
-	parsed, err := yamlloader.LoadYAML("bundle.yml", strings.NewReader(`permissions:
+	deployment := mockBundleFromYAML(t, `permissions:
   - user_name: testuser@databricks.com
     level: CAN_MANAGE
   - service_principal_name: ${resources.service_principals.sp1.application_id}
     level: CAN_VIEW
-`))
-	require.NoError(t, err)
-	entries, err := dyn.Get(parsed, "permissions")
-	require.NoError(t, err)
-	require.NoError(t, deployment.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		return dyn.Set(root, "permissions", entries)
-	}))
+workspace:
+  sync_mode: immutable
+`)
 	diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
 	require.Len(t, diags, 1)
 	require.Equal(t, diag.Error, diags[0].Severity)
@@ -376,19 +390,12 @@ func TestServicePrincipalPermissionFieldDiagnostics(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			parsed, err := yamlloader.LoadYAML("bundle.yml", strings.NewReader(fmt.Sprintf(`permissions:
+			deployment := mockBundleFromYAML(t, fmt.Sprintf(`permissions:
   - user_name: testuser@databricks.com
     level: CAN_MANAGE
   - %s: %s
     level: CAN_VIEW
-`, tc.field, tc.value)))
-			require.NoError(t, err)
-			entries, err := dyn.Get(parsed, "permissions")
-			require.NoError(t, err)
-			deployment := mockBundle(nil)
-			require.NoError(t, deployment.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-				return dyn.Set(root, "permissions", entries)
-			}))
+`, tc.field, tc.value))
 			diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
 			if tc.wantErr {
 				require.Len(t, diags, 1)
@@ -396,11 +403,36 @@ func TestServicePrincipalPermissionFieldDiagnostics(t *testing.T) {
 				require.Contains(t, diags[0].Summary, tc.field)
 				require.Contains(t, diags[0].Detail, "Use service_principal_name")
 				require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 4, Column: 5}}, diags[0].Locations)
+				require.Equal(t, structpath.NewPathSlice("permissions", 1), diags[0].Paths)
 			} else {
 				require.Empty(t, diags)
 			}
 		})
 	}
+}
+
+func TestServicePrincipalPermissionDiagnosticsResourcePaths(t *testing.T) {
+	deployment := mockBundleFromYAML(t, `permissions:
+  - user_name: testuser@databricks.com
+    level: CAN_MANAGE
+resources:
+  jobs:
+    job.key:
+      permissions:
+        - user_name: ${resources.service_principals.sp.application_id}
+          level: CAN_VIEW
+  service_principals:
+    sp:
+      permissions:
+        - group_name: ${resources.service_principals.sp.application_id}
+          level: CAN_USE
+`)
+	diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+	require.Len(t, diags, 2)
+	require.Equal(t, structpath.NewPathSlice("resources", "jobs", "job.key", "permissions", 0), diags[0].Paths)
+	require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 8, Column: 11}}, diags[0].Locations)
+	require.Equal(t, structpath.NewPathSlice("resources", "service_principals", "sp", "permissions", 0), diags[1].Paths)
+	require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 13, Column: 11}}, diags[1].Locations)
 }
 
 func TestServicePrincipalPermissionDiagnosticsBundleCopies(t *testing.T) {

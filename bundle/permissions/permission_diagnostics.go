@@ -3,6 +3,7 @@ package permissions
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -10,10 +11,11 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/set"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structwalk"
 )
 
 type permissionDiagnostics struct{}
@@ -83,7 +85,7 @@ func bundlePrincipalMayBeDeployer(b *bundle.Bundle) bool {
 			continue
 		}
 		id := principal.ApplicationId
-		if id == "" || dynvar.ContainsVariableReference(id) || id == b.Config.Workspace.CurrentUser.UserName {
+		if id == "" || structpath.IsPureReference(id) || id == b.Config.Workspace.CurrentUser.UserName {
 			return true
 		}
 	}
@@ -148,46 +150,70 @@ func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 
 func servicePrincipalPermissionFieldDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
-	patterns := []dyn.Pattern{
-		dyn.NewPattern(dyn.Key("permissions"), dyn.AnyIndex()),
-		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("permissions"), dyn.AnyIndex()),
-	}
-	for _, pattern := range patterns {
-		_, err := dyn.MapByPattern(b.Config.Value(), pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			if len(p) == 5 && isBundlePermissionCopy(b.Config.Permissions, v) {
-				return v, nil
-			}
-			for _, field := range []string{"user_name", "group_name"} {
-				identity, _ := v.Get(field).AsString()
-				if _, ok := resources.ServicePrincipalApplicationIDReference(identity); ok {
-					diags = append(diags, diag.Diagnostic{
-						Severity:  diag.Error,
-						Summary:   field + " cannot reference a service principal defined in this bundle",
-						Detail:    "Use service_principal_name to reference a service principal defined in this bundle.",
-						Locations: v.Locations(),
-						Paths:     dyn.ToStructPaths(p),
-					})
-				}
-			}
-			return v, nil
-		})
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
+	check := func(field, identity string, path *structpath.PathNode) {
+		if _, ok := resources.ServicePrincipalApplicationIDReference(identity); ok {
+			diags = append(diags, diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   field + " cannot reference a service principal defined in this bundle",
+				Detail:    "Use service_principal_name to reference a service principal defined in this bundle.",
+				Locations: b.Config.GetLocationsOf(path),
+				Paths:     []*structpath.PathNode{path},
+			})
 		}
 	}
-	return diags
+	for i, permission := range b.Config.Permissions {
+		path := structpath.NewPath(nil, "permissions", i)
+		check("user_name", permission.UserName, path)
+		check("group_name", permission.GroupName, path)
+	}
+
+	err := structwalk.Walk(&b.Config.Resources, func(path *structpath.PathNode, value any, _ *reflect.StructField) {
+		parts := path.AsSlice()
+		if len(parts) != 5 {
+			return
+		}
+		resourceType, isResourceType := parts[0].StringKey()
+		resourceKey, isResourceKey := parts[1].StringKey()
+		permissionField, _ := parts[2].StringKey()
+		index, isIndex := parts[3].Index()
+		field, _ := parts[4].StringKey()
+		if !isResourceType || !isResourceKey || !isIndex || permissionField != "permissions" || (field != "user_name" && field != "group_name") {
+			return
+		}
+		identity, ok := value.(string)
+		if !ok {
+			return
+		}
+		if _, ok := resources.ServicePrincipalApplicationIDReference(identity); !ok {
+			return
+		}
+		entry, err := structaccess.Get(&b.Config.Resources, path.Parent())
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return
+		}
+		user, _ := structaccess.GetByString(entry, "user_name")
+		group, _ := structaccess.GetByString(entry, "group_name")
+		principal, _ := structaccess.GetByString(entry, "service_principal_name")
+		permission := resources.Permission{}
+		permission.UserName, _ = user.(string)
+		permission.GroupName, _ = group.(string)
+		permission.ServicePrincipalName, _ = principal.(string)
+		if isBundlePermissionCopy(b.Config.Permissions, permission) {
+			return
+		}
+		check(field, identity, structpath.NewPath(nil, "resources", resourceType, resourceKey, "permissions", index))
+	})
+	return diags.Extend(diag.FromErr(err))
 }
 
 // ApplyBundlePermissions copies top-level grants before permission diagnostics run. The
 // copy is recognized by its principal alone: a resource entry that names the same
 // principal as a top-level grant is its copy, at whatever level the resource converts the
 // grant to.
-func isBundlePermissionCopy(topLevel []resources.Permission, value dyn.Value) bool {
-	user, _ := value.Get("user_name").AsString()
-	group, _ := value.Get("group_name").AsString()
-	principal, _ := value.Get("service_principal_name").AsString()
+func isBundlePermissionCopy(topLevel []resources.Permission, value resources.Permission) bool {
 	for _, permission := range topLevel {
-		if permission.UserName == user && permission.GroupName == group && permission.ServicePrincipalName == principal {
+		if permission.UserName == value.UserName && permission.GroupName == value.GroupName && permission.ServicePrincipalName == value.ServicePrincipalName {
 			return true
 		}
 	}
