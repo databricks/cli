@@ -2,6 +2,7 @@
 Ignore = [".databricks"]
 # 503 is retried by the SDK, 500 by repeatTokenCreate.
 EnvMatrix.RUN_NOW_STATUS = ["500", "503"]
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
 
 # Distinct numbers the tokens only when they differ: one reused token shows as
 # [IDEMPOTENCY_TOKEN] on both requests, a new token per attempt as [0] and [1].

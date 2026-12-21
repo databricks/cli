@@ -1,5 +1,6 @@
 # The lost response is staged by injecting a fault into the testserver.
 Cloud = false
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
 
 [[Repls]]
 Old = 'request_id=[0-9a-f-]{36}'
