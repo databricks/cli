@@ -19,19 +19,19 @@ require (
 	github.com/databricks/databricks-sdk-go v0.214.0 // Apache-2.0
 	github.com/databricks/sdk-go/accessmanagement v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.17.0 // Apache-2.0
-	github.com/databricks/sdk-go/auth v0.6.0 // Apache-2.0
+	github.com/databricks/sdk-go/auth v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/cleanrooms v0.14.0 // Apache-2.0
-	github.com/databricks/sdk-go/clusterpolicies v0.16.0 // Apache-2.0
+	github.com/databricks/sdk-go/clusterpolicies v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusters v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/computemigrations v0.8.0 // Apache-2.0
-	github.com/databricks/sdk-go/core v0.5.0 // Apache-2.0
+	github.com/databricks/sdk-go/core v0.6.0 // Apache-2.0
 	github.com/databricks/sdk-go/customllms v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.16.0 // Apache-2.0
 	github.com/databricks/sdk-go/lakeview v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/marketplaces v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/notificationdestinations v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/oauth v0.14.0 // Apache-2.0
-	github.com/databricks/sdk-go/options v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/options v0.8.0 // Apache-2.0
 	github.com/databricks/sdk-go/policyfamilies v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/postgres v0.22.0 // Apache-2.0
 	github.com/databricks/sdk-go/scim v0.11.0 // Apache-2.0
