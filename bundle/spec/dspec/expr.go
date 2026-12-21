@@ -97,7 +97,7 @@ func (*ThisField) exprNode() {}
 func (*Sibling) exprNode()   {}
 
 // Builtins are the functions the language provides (LANG.md, "Builtins" and the later additions).
-var Builtins = setOf(`is_present has_ref is_pure_ref refs segments lit len keys values flag env under is_abs rel abs dir
+var Builtins = setOf(`is_present has_ref is_pure_ref refs segments len keys values flag env under is_abs rel abs dir
 	base slash read exists stat glob to_json is_map is_list is_string contains starts_with ends_with
 	matches lower upper split join base64 satisfies min max sort unique cluster_get type_of
 	first_present count sum is_kind at flatten replace trim ancestors file_of to_map version command schema merge

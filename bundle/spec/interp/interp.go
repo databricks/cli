@@ -1184,18 +1184,18 @@ func (in *Interp) runValue(r *rule, p path, dot *Value, input bool) *Value {
 	return in.ctxFor(r, p, dot, input).eval(r.body).settled()
 }
 
-// managedDiag reports a user value of a managed field: E, or W when the rule says so.
+// managedDiag reports a user value of a managed field with the severity and the message of the rule.
+// A rule without them is silent: the CLI's value replaces the user's, as Go overwrites the field.
 func (in *Interp) managedDiag(r *rule, p path, raw *Value) {
+	if len(r.msgParts) == 0 {
+		return
+	}
 	sev := diag.Error
 	if r.sev == 'W' {
 		sev = diag.Warning
 	}
-	summary := "managed by the CLI: " + p.String()
 	c := in.ctxFor(r, p, raw, false)
-	if len(r.msgParts) > 0 {
-		summary = in.message(c, r)
-	}
-	d := Diag{Severity: sev, Summary: summary, Path: p, Loc: raw.Loc, Rule: r.Rule}
+	d := Diag{Severity: sev, Summary: in.message(c, r), Path: p, Loc: raw.Loc, Rule: r.Rule}
 	in.report(c, r, d)
 }
 

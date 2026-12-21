@@ -185,11 +185,11 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	case "text":
 		return textOf(arg(0))
 	case "to_json":
-		b, err := json.Marshal(toGo(arg(0)))
+		s, err := rt.MarshalJSON(toGo(arg(0)))
 		if err != nil {
 			return Fail(err.Error())
 		}
-		return Str(string(b))
+		return Str(s)
 	case "from_json":
 		s, ok := strArg(arg(0))
 		if !ok {
@@ -227,15 +227,6 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	case "refs":
 		s, _ := strArg(arg(0))
 		return StrList(rt.Refs(s))
-	case "lit":
-		s, ok := strArg(arg(0))
-		if !ok {
-			return Abs
-		}
-		if len(rt.Refs(s)) > 0 {
-			return Abs
-		}
-		return Str(s)
 	case "under":
 		return Bool(under(strOf(arg(0)), strOf(arg(1))))
 	case "is_abs":

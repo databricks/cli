@@ -39,7 +39,7 @@
 #             value (from_typed.go:40-43; acceptance override/cluster_id_clears_new_cluster_reference,
 #             override/preset_clears_forced_schedule_reference).
 #   drop      F is absent in the result when the guard holds.
-#   managed   value owned by the CLI. A user value is error E-managed, or W when the rule says so (the CLI value wins);
+#   managed   value owned by the CLI: it replaces a user value, silently, or with the E or W the rule states;
 #             a user "" is no user value (Go InitializeVolumePaths). Excludes default and xform.
 #   check     reads final values, emits E | W | R, never writes.
 #   let N     named derived value, not part of the output tree.
@@ -57,8 +57,8 @@
 #   What the output is after an error is G5 (§7): three stop points, marked `stop:` on the rules of the first steps.
 
 ## 1  TYPES   (how the type of a header reads; no tool checks them)
-#   Raw     as-written string. Ops: has_ref, is_pure_ref, refs, segments, lit (literal text, absent if
-#           it has a ref), is_present.  Any other string op on Raw is a type error.
+#   Raw     as-written string. Ops: has_ref, is_pure_ref, refs, segments, is_present.  Any other string op on Raw
+#           is a type error.
 #   Str     resolved string, all string ops.
 #   Tmpl    string that may hold a deferred ${resources.*} ref. Ops: head (literal prefix), p + . , . + s.
 #           Other ops need   deferred: skip | keep   on the rule.

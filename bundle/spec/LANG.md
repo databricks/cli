@@ -12,7 +12,7 @@
   fill      <expr>   [when <expr>]      expr yields a map or a keyed list; missing entries are added
   xform     <expr>   [when <expr>]      `.` is the resolved value
   drop               when <expr>
-  managed   <expr>   [when <expr>]  [W note]   a user value is E-managed, or W with the W tail (the CLI value wins)
+  managed   <expr>   [when <expr>]  [E|W note] the CLI value wins; a user value is reported when the rule has a severity
   check     <expr>   [when <expr>]  [at <expr>]   E|W|R note  [detail: text]     the clauses stand before the severity
   expand    <expr>   [when <expr>]      list only: the list that replaces `.` before the rules of its elements run
 
@@ -221,7 +221,7 @@ value in its place.
 
 ## Builtins
 
-`is_present has_ref is_pure_ref refs segments lit len keys values flag env under is_abs rel abs dir base
+`is_present has_ref is_pure_ref refs segments len keys values flag env under is_abs rel abs dir base
 slash read exists stat glob to_json is_map is_list is_string contains starts_with ends_with
 matches lower upper split join base64 satisfies min max sort unique cluster_get type_of
 first_present count sum is_kind path_of`
@@ -240,7 +240,7 @@ Meaning where not obvious:
   whose keys are plain may be written as text (`"resources." + group`).
 
 - `is_present(x)` x is not absent. `is_nonempty(x)` (a function of the spec) x is present and not `""`. It is
-  asked of strings only: every use reads a string field, a flag or an environment variable. `lit(raw)` literal text of an as-written string, absent if it has a ref.
+  asked of strings only: every use reads a string field, a flag or an environment variable.
 - `under(p, dir)` path p equals dir or is below it. `rel(base, p)`, `abs(p)`, `dir(p)`, `base(p)`.
 - Paths. A path in an expression is a slash path on every OS. The builtins that read a path from the
   machine (`bundle_root`, `file_of`, `glob`, `glob_in`, `match_entry`, `abs`, `ancestors`, `git.worktree`)
@@ -302,6 +302,8 @@ Context, references, JSON and effects:
 - `refs_in(v)` all refs (as path strings) in every string of the subtree `v`.
 - `cli_version()` running CLI version string (`Inputs.CLIVersion` when the caller gives one, else the build's).
   `cli_is_dev()` true for a development build.
+- `to_json(v)` the value as JSON, the keys of a map sorted, `<`, `>` and `&` as they are: a text is then what Go's
+  `%q` prints (`"~> 1"`), which is what a message uses it for.
 - `from_json(s)` parsed JSON value, a failure if `s` is not JSON. `from_json(s, file)`: `file` is the name of the
   file `s` was read from; the failure then has the text of the JSON loader, which names the file and the place. `text(v)` scalar as text; map and
   list as JSON with sorted keys. `parse(s, kind)` string parsed as `bool|int|float`, absent if it
@@ -342,9 +344,10 @@ path is the file of the path it came from.
 
 ## Managed
 
-`managed <expr> [when <expr>]  [E|W message]`. The CLI's value replaces any value of the field. A value
-a file wrote is reported: an error, or a warning when the rule says `W`, with the rule's message when
-it has one (the default text names the field). A value written as `""` is no user value. `F@userconfig` of a
+`managed <expr> [when <expr>]  [E|W message]`. The CLI's value replaces any value of the field. A rule
+without a severity is silent, as Go overwrites the field (`bundle.target`, `bundle.git.actual_branch`). A rule
+with one reports a value a file wrote, with its severity and its message. A value written as `""` is no user
+value. `F@userconfig` of a
 field below a managed field is still the value the files wrote there (a check on
 `jobs.*.deployment.deployment_id` reads it). A managed
 field is not resolved and has no xform; it does not wait for the layer of its parent, so an input
