@@ -3198,10 +3198,10 @@ func (s *state) rule_experimental_immutable_folder() {
 	}
 	s.ran[12] = true
 	if !!(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
-		s.report(Rule{Line: 1154, Marker: "", Stop: StopUser}, diag.Warning, "experimental.immutable_folder is deprecated, please set workspace.sync_mode to \"immutable\" instead", Pos{}, "experimental", "immutable_folder")
+		s.report(Rule{Line: 1155, Marker: "", Stop: StopUser}, diag.Warning, "experimental.immutable_folder is deprecated, please set workspace.sync_mode to \"immutable\" instead", Pos{}, "experimental", "immutable_folder")
 	}
 	if !!(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))) && (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
-		s.report(Rule{Line: 1155, Marker: "", Stop: StopUser}, diag.Warning, "experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "experimental", "immutable_folder")
+		s.report(Rule{Line: 1156, Marker: "", Stop: StopUser}, diag.Warning, "experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "experimental", "immutable_folder")
 	}
 }
 
@@ -3213,19 +3213,19 @@ func (s *state) rule_presets_source_linked_deployment() {
 	s.rule_experimental_immutable_folder()
 	s.resolveBundleMode()
 	if !((!s.hasPresetsSourceLinkedDeployment() || (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) || rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true)))) {
-		s.report(Rule{Line: 1157, Marker: "", Stop: StopUser}, diag.Warning, "presets.source_linked_deployment is deprecated, please set workspace.sync_mode to \""+rt.Text(rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Some(`overwrite`))).V+"\" instead", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1158, Marker: "", Stop: StopUser}, diag.Warning, "presets.source_linked_deployment is deprecated, please set workspace.sync_mode to \""+rt.Text(rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Some(`overwrite`))).V+"\" instead", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!(s.hasPresetsSourceLinkedDeployment() && (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
-		s.report(Rule{Line: 1158, Marker: "", Stop: StopUser}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1159, Marker: "", Stop: StopUser}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!((s.hasPresetsSourceLinkedDeployment() && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true)))) {
-		s.report(Rule{Line: 1159, Marker: "", Stop: StopUser}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1160, Marker: "", Stop: StopUser}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!((rt.Truthy(rt.Eq(s.let_deprecated_sync_mode(), rt.Some(`in-place`))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && !rt.Truthy(s.let_in_workspace())) {
-		s.report(Rule{Line: 1160, Marker: "", Stop: StopUser}, diag.Warning, "source-linked deployment is available only in the Databricks Workspace", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1161, Marker: "", Stop: StopUser}, diag.Warning, "source-linked deployment is available only in the Databricks Workspace", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!(((rt.Truthy(rt.Eq(s.let_deprecated_sync_mode(), rt.Some(`in-place`))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && rt.Truthy(s.let_in_workspace())) && !rt.Truthy(s.let_dev())) {
-		s.report(Rule{Line: 1161, Marker: "", Stop: StopUser}, diag.Warning, "source-linked deployment in non-development mode is deprecated and will not be supported in a future release", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1162, Marker: "", Stop: StopUser}, diag.Warning, "source-linked deployment in non-development mode is deprecated and will not be supported in a future release", Pos{}, "presets", "source_linked_deployment")
 	}
 }
 

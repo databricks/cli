@@ -1054,8 +1054,9 @@ job_runs.*.idempotency_token                       managed absent   E  idempoten
 # the CLI sets itself (tagged bundle:"internal") is ignored where the configuration writes it, a value that comes
 # through a variable too, with a warning at its key. The fields: url and modified_status of every resource, and the
 # ones below; apps.*.thumbnail and job_runs.*.lifecycle.triggers_state have the same warning on their own rules.
+# The url of an external location is its own field, not an internal one (resources/external_location.go:14-18).
 {resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id} : any
-  managed   absent                                                                      W  internal field: {segments(field)[3]}   detail: The CLI sets this field. The value in the configuration is ignored.
+  managed   absent   when !(group == "external_locations" && segments(field)[3] == "url")   W  internal field: {segments(field)[3]}   detail: The CLI sets this field. The value in the configuration is ignored.
 # resolve_job_run_value_triggers.go: key is the as-written expression of a string trigger, else the value text;
 # value is text(resolved). The rule is on triggers_state, which the CLI creates (a managed rule never creates its parent).
 # Duplicate expressions in one job get an extra self key in Go (not modeled).
