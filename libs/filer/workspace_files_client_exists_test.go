@@ -37,3 +37,18 @@ func TestWorkspaceFilesClientWriteExistsNamesUploadPath(t *testing.T) {
 		})
 	}
 }
+
+// A notebook upload whose name a file holds is refused like any existing path,
+// so callers that skip existing files (fs cp, workspace import-dir) skip it.
+func TestWorkspaceFilesClientWriteNotebookOverFileExists(t *testing.T) {
+	const root = "/Users/tester/exists"
+	ctx := t.Context()
+	f, err := filer.NewWorkspaceFilesClient(newTestserverWorkspaceClient(t), root)
+	require.NoError(t, err)
+
+	require.NoError(t, f.Write(ctx, "dup.py", strings.NewReader("print(1)"), filer.CreateParentDirectories))
+
+	err = f.Write(ctx, "dup.py", strings.NewReader("# Databricks notebook source\nprint(1)"))
+	assert.ErrorIs(t, err, fs.ErrExist)
+	assert.EqualError(t, err, "file already exists: "+root+"/dup.py")
+}

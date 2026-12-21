@@ -222,13 +222,15 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		return fileAlreadyExistsError{absPath}
 	}
 
-	// This API returns 400 if the file already exists when the object type is notebook.
-	// Both the historical "Path (<path>) already exists." format and the newer
+	// This API returns 400 if the path of a notebook upload is taken. Both the
+	// historical "Path (<path>) already exists." format and the newer
 	// "RESOURCE_ALREADY_EXISTS: <path> already exists. ..." format end with the same
 	// "already exists." marker; the JSON error_code is empty in both. The new format
 	// might not have been rolled out to all workspaces yet, so we anchor on the shared
 	// marker and return absPath rather than parsing the message.
-	if aerr.StatusCode == http.StatusBadRequest && strings.Contains(aerr.Message, "already exists.") {
+	// It also returns 400 when another node holds the notebook's name.
+	if aerr.StatusCode == http.StatusBadRequest &&
+		(strings.Contains(aerr.Message, "already exists.") || messageNames(fileHoldsNotebookName, aerr.Message, path.Base(absPath))) {
 		return fileAlreadyExistsError{absPath}
 	}
 
