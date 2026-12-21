@@ -1,0 +1,13 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+# On a real workspace the job stores the concrete version auto:latest-lts resolves to.
+title "The resolved version is not drift"
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_version"))) | map_values({action, reason})'

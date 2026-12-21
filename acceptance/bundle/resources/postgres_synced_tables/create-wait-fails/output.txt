@@ -7,7 +7,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Created postgres_catalogs.my_catalog
 Created postgres_projects.my_project
 Created schemas.pipeline_storage
-Error: cannot create resources.postgres_synced_tables.my_table: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+Error: created resources.postgres_synced_tables.my_table, but waiting for its create operation failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: GET [DATABRICKS_URL]/api/2.0/postgres/synced_tables/lakebase_test.public.trips_synced/operations/[UUID]?
 HTTP Status: 400 Bad Request

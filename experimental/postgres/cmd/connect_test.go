@@ -3,6 +3,7 @@ package postgrescmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"testing"
 	"time"
@@ -48,6 +49,21 @@ func TestIsRetryableConnectError(t *testing.T) {
 			name: "57P03 cannot_connect_now",
 			err:  &pgconn.PgError{Code: "57P03", Message: "the database system is starting up"},
 			want: true,
+		},
+		{
+			name: "XX000 compute node not ready",
+			err:  &pgconn.PgError{Severity: "ERROR", Code: "XX000", Message: "Couldn't connect to compute node"},
+			want: true,
+		},
+		{
+			name: "XX000 compute node not ready with trailing detail",
+			err:  &pgconn.PgError{Code: "XX000", Message: "Couldn't connect to compute node: timed out"},
+			want: true,
+		},
+		{
+			name: "XX000 other internal error not retryable",
+			err:  &pgconn.PgError{Code: "XX000", Message: "internal error"},
+			want: false,
 		},
 		{
 			name: "57P01 admin shutdown not retryable",
@@ -112,6 +128,28 @@ func TestConnectWithRetry_RespectsMaxAttempts(t *testing.T) {
 	_, err := connectWithRetry(ctx, cfg, rc, dial)
 	require.Error(t, err)
 	assert.Equal(t, 3, calls, "expected 3 attempts (1 initial + 2 retries)")
+}
+
+func TestConnectWithRetry_RecoversFromComputeNodeNotReady(t *testing.T) {
+	ctx := testCtx(t)
+	calls := 0
+	// pgx wraps startup errors in *pgconn.ConnectError; fmt.Errorf stands in
+	// for it, since any wrap that unwraps to the PgError takes the same path.
+	notReady := fmt.Errorf("failed to connect: %w", &pgconn.PgError{Code: "XX000", Message: "Couldn't connect to compute node"})
+	conn := &pgx.Conn{}
+	dial := func(ctx context.Context, cfg *pgx.ConnConfig) (*pgx.Conn, error) {
+		calls++
+		if calls == 1 {
+			return nil, notReady
+		}
+		return conn, nil
+	}
+	rc := retryConfig{MaxAttempts: 3, InitialDelay: 0, MaxDelay: 0}
+
+	got, err := connectWithRetry(ctx, &pgx.ConnConfig{}, rc, dial)
+	require.NoError(t, err)
+	assert.Same(t, conn, got)
+	assert.Equal(t, 2, calls)
 }
 
 func TestConnectWithRetry_StopsOnNonRetryable(t *testing.T) {

@@ -148,12 +148,13 @@ New bundles use the direct engine automatically, no migration is needed.`)
 		}()
 
 		// Apply SecretScopeFixups so the config matches what the direct engine expects.
-		// This adds MANAGE ACL for the current user to all secret scopes, ensuring
+		// This adds MANAGE ACL for the current user to secret scopes with permissions, ensuring
 		// the migrated state and config agree on .permissions entries.
 		bundle.ApplyContext(ctx, b, resourcemutator.SecretScopeFixups())
 		if logdiag.HasError(ctx) {
 			return root.ErrAlreadyPrinted
 		}
+		migrate.DropSecretScopeAclsNotInConfig(&b.Config, tfState.IDs)
 
 		adapters, err := dresources.InitAll(nil)
 		if err != nil {

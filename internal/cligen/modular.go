@@ -21,43 +21,63 @@ import (
 // DATABRICKS_CLI_GO_SDK selects it. A command of such a group without a plan keeps only
 // its legacy constructor.
 var modularGroups = map[string]bool{
-	"access-control":                         true,
-	"account o-auth-published-apps":          true,
-	"agent-bricks":                           true,
-	"ai-functions":                           true,
-	"assume-group":                           true,
-	"clean-room-asset-revisions":             true,
-	"clean-room-task-runs":                   true,
-	"cluster-policies":                       true,
-	"compute-migrations":                     true,
-	"consumer-fulfillments":                  true,
-	"consumer-installations":                 true,
-	"consumer-listings":                      true,
-	"consumer-personalization-requests":      true,
-	"consumer-providers":                     true,
-	"credentials-manager":                    true,
-	"current-user":                           true,
-	"groups-v2":                              true,
-	"lakeview-embedded":                      true,
-	"notification-destinations":              true,
-	"permission-migration":                   true,
-	"permissions":                            true,
-	"policy-compliance-for-clusters":         true,
-	"policy-families":                        true,
-	"provider-exchange-filters":              true,
-	"provider-exchanges":                     true,
-	"provider-files":                         true,
-	"provider-listings":                      true,
-	"provider-personalization-requests":      true,
-	"provider-provider-analytics-dashboards": true,
-	"provider-providers":                     true,
-	"recipient-activation":                   true,
-	"recipient-federation-policies":          true,
-	"resource-quotas":                        true,
-	"service-principals-v2":                  true,
-	"statement-execution-v2":                 true,
-	"users-v2":                               true,
-	"workspace-settings-v2":                  true,
+	"access-control":                          true,
+	"account access-control":                  true,
+	"account custom-app-integration":          true,
+	"account endpoints":                       true,
+	"account groups-v2":                       true,
+	"account metastores":                      true,
+	"account network-policies":                true,
+	"account o-auth-published-apps":           true,
+	"account published-app-integration":       true,
+	"account service-principals-v2":           true,
+	"account settings-v2":                     true,
+	"account usage-dashboards":                true,
+	"account users-v2":                        true,
+	"account workspace-assignment":            true,
+	"account workspace-network-configuration": true,
+	"agent-bricks":                            true,
+	"ai-functions":                            true,
+	"artifact-allowlists":                     true,
+	"assume-group":                            true,
+	"clean-room-asset-revisions":              true,
+	"clean-room-task-runs":                    true,
+	"cluster-policies":                        true,
+	"compute-migrations":                      true,
+	"consumer-fulfillments":                   true,
+	"consumer-installations":                  true,
+	"consumer-listings":                       true,
+	"consumer-personalization-requests":       true,
+	"consumer-providers":                      true,
+	"credentials-manager":                     true,
+	"current-user":                            true,
+	"groups-v2":                               true,
+	"jobs":                                    true,
+	"lakeview-embedded":                       true,
+	"notification-destinations":               true,
+	"permission-migration":                    true,
+	"permissions":                             true,
+	"pipelines":                               true,
+	"policy-compliance-for-clusters":          true,
+	"policy-compliance-for-jobs":              true,
+	"policy-families":                         true,
+	"provider-exchange-filters":               true,
+	"provider-exchanges":                      true,
+	"provider-files":                          true,
+	"provider-listings":                       true,
+	"provider-personalization-requests":       true,
+	"provider-provider-analytics-dashboards":  true,
+	"provider-providers":                      true,
+	"recipient-activation":                    true,
+	"recipient-federation-policies":           true,
+	"resource-quotas":                         true,
+	"service-principals-v2":                   true,
+	"statement-execution-v2":                  true,
+	"temporary-path-credentials":              true,
+	"temporary-table-credentials":             true,
+	"temporary-volume-credentials":            true,
+	"users-v2":                                true,
+	"workspace-settings-v2":                   true,
 }
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with
@@ -135,9 +155,13 @@ type ModularFieldJSON struct {
 	Target string
 
 	// Pointer reports that the Go field is a pointer, and GoType is its Go type, a scalar
-	// type, a qualified enum type or sdk-go's qualified timestamp type.
+	// type, a qualified enum or message type or sdk-go's qualified timestamp type.
 	Pointer bool
 	GoType  string
+
+	// Message reports that the field holds a message, which a required field that nothing
+	// sets gets empty.
+	Message bool
 
 	// Parents are the messages that hold the field of a nested path parameter through a
 	// pointer, outermost first, which the command allocates when they are nil.
@@ -301,6 +325,9 @@ func newModularJSON(
 		}
 		if e := p.climod.Enums[fp.Climod.Enum]; e != nil {
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
+		} else if isMessage(fp.Climod) {
+			f.GoType = imports.qualify(fp.Climod.Ref)
+			f.Message = true
 		}
 		return f
 	}

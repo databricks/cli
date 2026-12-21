@@ -8,6 +8,5 @@ trace $CLI consumer-installations update $TAXI_LISTING_ID $INSTALLATION_ID --rot
 title "An update whose --json leaves out the required installation"
 trace $CLI consumer-installations update $TAXI_LISTING_ID $INSTALLATION_ID --json '{"rotate_token": true}'
 
-# KD-33: the last request's body leaves out the required installation.
 title "Recorded requests"
-trace print_requests.py --get //marketplace-consumer &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py --get //marketplace-consumer
