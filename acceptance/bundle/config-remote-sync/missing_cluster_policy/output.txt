@@ -15,7 +15,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 === Selecting the unaffected job syncs it; planning still reads the policy of every planned job
 
 >>> [CLI] bundle config-remote-sync --select-ids jobs:[UNAFFECTED_ID] -o json
-Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: reading cluster policy [POLICY_ID]: Can't find a cluster policy with id: [POLICY_ID].
+Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: Can't find a cluster policy with id: [POLICY_ID].
 
 {
   "status": "success",
@@ -36,7 +36,7 @@ Warning: cannot check cluster settings against cluster policy [POLICY_ID], so se
 === A selected job's policy read error leaves the job unchanged without saving
 
 >>> [CLI] bundle config-remote-sync --select-ids jobs:[ARRAY_CHANGE_ID] --save -o json
-Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: reading cluster policy [POLICY_ID]: Fault injected by test.
+Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: Fault injected by test.
 
 {
   "status": "partial",
@@ -59,7 +59,7 @@ Warning: cannot check cluster settings against cluster policy [POLICY_ID], so se
 === An array replacement leaves the selected job unchanged
 
 >>> [CLI] bundle config-remote-sync --select-ids jobs:[ARRAY_CHANGE_ID] --save -o json
-Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: reading cluster policy [POLICY_ID]: Can't find a cluster policy with id: [POLICY_ID].
+Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: Can't find a cluster policy with id: [POLICY_ID].
 
 {
   "status": "partial",
@@ -78,7 +78,7 @@ Warning: cannot check cluster settings against cluster policy [POLICY_ID], so se
 === A log-storage switch leaves the selected job unchanged
 
 >>> [CLI] bundle config-remote-sync --select-ids jobs:[LOG_STORAGE_CHANGE_ID] --save -o json
-Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: reading cluster policy [POLICY_ID]: Can't find a cluster policy with id: [POLICY_ID].
+Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: Can't find a cluster policy with id: [POLICY_ID].
 
 {
   "status": "partial",
@@ -97,7 +97,7 @@ Warning: cannot check cluster settings against cluster policy [POLICY_ID], so se
 === Switching autoscale to a fixed worker count leaves the selected job unchanged
 
 >>> [CLI] bundle config-remote-sync --select-ids jobs:[WORKER_COUNT_CHANGE_ID] --save -o json
-Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: reading cluster policy [POLICY_ID]: Can't find a cluster policy with id: [POLICY_ID].
+Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: Can't find a cluster policy with id: [POLICY_ID].
 
 {
   "status": "partial",
@@ -116,7 +116,7 @@ Warning: cannot check cluster settings against cluster policy [POLICY_ID], so se
 === Unrelated jobs still sync when other jobs depend on the missing policy
 
 >>> [CLI] bundle config-remote-sync --save -o json
-Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: reading cluster policy [POLICY_ID]: Can't find a cluster policy with id: [POLICY_ID].
+Warning: cannot check cluster settings against cluster policy [POLICY_ID], so settings the bundle does not declare are not reported as drift: Can't find a cluster policy with id: [POLICY_ID].
 
 {
   "status": "partial",

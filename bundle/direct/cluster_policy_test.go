@@ -83,6 +83,14 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			action:        deployplan.Update,
 		},
 		{
+			// The backend adds ResourceClass to single-node clusters (backend_defaults).
+			name:   "map with a fixed key and a backend default",
+			field:  "custom_tags",
+			remote: map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonSetByPolicy,
+		},
+		{
 			// The policy's libraries are not part of its definition.
 			name:   "library",
 			field:  "libraries[whl='/Workspace/policy/lib.whl']",
@@ -160,4 +168,17 @@ func TestRemoteAdditionWhenPolicyCannotBeRead(t *testing.T) {
 	diags := logdiag.FlushCollected(ctx)
 	require.Len(t, diags, 1)
 	assert.Contains(t, diags[0].Summary, "cluster policy p1")
+}
+
+// A job pointed at a policy this deploy creates still holds the reference: it is not read.
+func TestRemoteAdditionWithUnresolvedPolicyReference(t *testing.T) {
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["clusters"], "clusters", nil)
+	require.NoError(t, err)
+	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+
+	newState := &dresources.ClusterState{PolicyId: "${resources.cluster_policies.p.id}"}
+	changes := deployplan.Changes{"spark_version": &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"}}
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api)), changes, newState, nil, nil))
+	assert.Equal(t, deployplan.Skip, changes["spark_version"].Action)
+	assert.Equal(t, deployplan.ReasonRemoteAddition, changes["spark_version"].Reason)
 }

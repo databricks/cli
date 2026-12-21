@@ -2,12 +2,16 @@ package direct
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"sync"
 
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -38,23 +42,28 @@ func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpoli
 	defer p.mu.Unlock()
 	if !p.reported[policyID] {
 		p.reported[policyID] = true
-		logdiag.LogDiag(ctx, diag.Warningf("cannot check cluster settings against cluster policy %s, so settings the bundle does not declare are not reported as drift: %s", policyID, err)[0])
+		logdiag.LogDiag(ctx, diag.Warningf("cannot check cluster settings against cluster policy %s, so settings the bundle does not declare are not reported as drift: %s", policyID, errors.Unwrap(err))[0])
 	}
 	return nil, false
 }
 
-// classifyPolicyAddition classifies a remote-only value inside a cluster spec gated on a
-// policy. relPath is the value's path relative to the spec.
+// classifyPolicyAddition classifies a remote-only value at path inside a cluster spec gated
+// on a policy. relPath is the value's path relative to the spec.
 //
-// The value is skipped as set_by_policy only when the policy supplies every leaf of it.
-// Anything else is drift, such as a value left behind by a policy element that was removed
-// since: the update sends the spec as configured, which drops it, and the backend applies the
-// current policy again. When the policy cannot be read, the value is skipped as
-// remote_addition, as it was before policies were read.
-func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, policyID string, spec any, relPath *structpath.PathNode, remote any) (string, bool) {
+// The value is skipped as set_by_policy only when every leaf of it is supplied by the policy
+// or is a backend default, as in a custom_tags map with both a policy tag and the tag the
+// backend adds to single-node clusters. Anything else is drift, such as a value left behind
+// by a policy element that was removed since: the update sends the spec as configured, which
+// drops it, and the backend applies the current policy again. When the policy cannot be read,
+// the value is skipped as remote_addition, as it was before policies were read.
+func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, policyID string, spec any, path, relPath *structpath.PathNode, remote any) (string, bool) {
 	// A policy installs its libraries on the clusters that use it, but lists them outside its
 	// definition, so the definition cannot tell them from libraries a job run installed.
 	if key, ok := relPath.Prefix(1).StringKey(); ok && key == "libraries" {
+		return deployplan.ReasonRemoteAddition, true
+	}
+	// A policy this deploy creates has no ID yet: the reference is resolved at apply time.
+	if _, isRef := dynvar.NewRef(dyn.V(policyID)); isRef {
 		return deployplan.ReasonRemoteAddition, true
 	}
 	definition, ok := p.get(ctx, policyID)
@@ -65,9 +74,13 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, policyID s
 	applyDefaults, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "apply_policy_default_values"))
 	setByPolicy := true
 	_ = structwalk.Walk(remote, func(leafPath *structpath.PathNode, value any, _ *reflect.StructField) {
-		if setByPolicy && !definition.IsPolicyValue(appendPath(relPath, leafPath), normalizeScalar(value), applyDefaults == true) {
-			setByPolicy = false
+		if !setByPolicy {
+			return
 		}
+		if definition.IsPolicyValue(appendPath(relPath, leafPath), normalizeScalar(value), applyDefaults == true) {
+			return
+		}
+		setByPolicy = cfg.IsBackendDefault(appendPath(path, leafPath), value)
 	})
 	if setByPolicy {
 		return deployplan.ReasonSetByPolicy, true
@@ -75,11 +88,14 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, policyID s
 	return "", false
 }
 
-// appendPath returns base followed by the nodes of rel.
+// appendPath returns base followed by the nodes of rel. Map keys stay bracketed, as the
+// backend_defaults patterns write them.
 func appendPath(base, rel *structpath.PathNode) *structpath.PathNode {
 	for _, node := range rel.AsSlice() {
-		if key, ok := node.StringKey(); ok {
-			base = structpath.NewStringKey(base, key)
+		if key, ok := node.BracketString(); ok {
+			base = structpath.NewBracketString(base, key)
+		} else if key, ok := node.DotString(); ok {
+			base = structpath.NewDotString(base, key)
 		} else if index, ok := node.Index(); ok {
 			base = structpath.NewIndex(base, index)
 		}

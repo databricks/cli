@@ -8,8 +8,7 @@ trap cleanup EXIT
 trace $CLI bundle deploy
 
 title "Both values come from the policy"
-trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
-  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
+trace $CLI bundle plan -o json | plan_filter.py resources.jobs.my_job
 
 title "Removing a policy element leaves its value on the job"
 grep -v REMOVE_ELEMENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
@@ -19,8 +18,7 @@ trace $CLI jobs get "$job_id" | jq '.settings.job_clusters[0].new_cluster.spark_
 
 title "The value no element supplies is drift"
 trace $CLI bundle plan
-trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
-  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
+trace $CLI bundle plan -o json | plan_filter.py resources.jobs.my_job
 
 title "Deploying removes it"
 trace $CLI bundle deploy
