@@ -378,6 +378,8 @@ var OwnedRules = map[int]bool{
 	455:  true, // bundle.target#check#3
 	457:  true, // bundle.environment#managed#1
 	461:  true, // bundle.engine#check#1
+	465:  true, // bundle.engine#check#2
+	466:  true, // bundle.engine#check#3
 	468:  true, // bundle.terraform#check#1
 	475:  true, // bundle.cluster_id#xform#1
 	476:  true, // bundle.cluster_id#check#1
@@ -539,6 +541,8 @@ var OwnedRules = map[int]bool{
 	852:  true, // {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#xform#1
 	855:  true, // {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#check#1
 	856:  true, // {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#xform#1
+	862:  true, // {jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]}#check#1
+	863:  true, // {jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]}#check#2
 	866:  true, // jobs.*.tasks[*]†.libraries[*].{whl,jar}#xform#1
 	874:  true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#check#1
 	875:  true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#check#2
@@ -577,6 +581,7 @@ var OwnedRules = map[int]bool{
 	964:  true, // pipelines.*.development#check#1
 	965:  true, // pipelines.*.development#check#2
 	968:  true, // pipelines.*.development#check#3
+	981:  true, // pipelines.*.libraries#check#1
 	996:  true, // pipelines.*.deployment#xform#1
 	999:  true, // alerts.*.run_as#default#1
 	1000: true, // alerts.*.schedule.pause_status#default#1
@@ -727,11 +732,14 @@ var stepRules = map[string]Rule{
 	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1":                     {Line: 809, Marker: ""},
 	"{clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients#fill#1":                                            {Line: 812, Marker: ""},
 	"jobs.*.job_clusters[*].new_cluster.num_workers#default#1":                                                                 {Line: 815, Marker: ""},
+	"{jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]}#check#1":                        {Line: 862, Marker: "", Detail: "Set one of whl, jar, pypi, maven, cran or requirements"},
+	"{jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]}#check#2":                        {Line: 863, Marker: "", Detail: "Set one of whl, jar, pypi, maven, cran or requirements"},
 	"jobs.*.triggers[*].pause_status#default#1":                                                                                {Line: 906, Marker: ""},
 	"jobs.*.triggers[*].pause_status#xform#1":                                                                                  {Line: 907, Marker: ""},
 	"jobs.*.run_as#default#1":                                  {Line: 909, Marker: ""},
 	"pipelines.*.run_as#default#1":                             {Line: 957, Marker: ""},
 	"pipelines.*.libraries#expand#1":                           {Line: 976, Marker: ""},
+	"pipelines.*.libraries#check#1":                            {Line: 981, Marker: "", Detail: "To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**."},
 	"alerts.*.run_as#default#1":                                {Line: 999, Marker: ""},
 	"alerts.*.schedule.pause_status#default#1":                 {Line: 1000, Marker: ""},
 	"alerts.*#fill#1":                                          {Line: 1005, Marker: ""},

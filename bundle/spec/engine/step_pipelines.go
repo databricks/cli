@@ -1,12 +1,15 @@
 package engine
 
 import (
+	"maps"
 	"net/url"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/spec/rt"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
@@ -27,17 +30,26 @@ import (
 // Of the matches that are wheels only the latest version of each is kept, as for the files of an
 // artifact (Go patchwheel.FilterLatestWheels).
 //
+// A local path with "**" is warned about first, at the path as it was before the expansion: Glob
+// reads it as "*".
+//
 //spec:claims pipelines.*.libraries#expand#1
+//spec:claims pipelines.*.libraries#check#1
 //spec:before resources.pipelines.*.libraries[*].notebook.path resources.pipelines.*.libraries[*].file.path
 func (s *state) stepPipelineLibraries() {
 	rm := s.root.ResourcesMeta
 	if rm == nil {
 		return
 	}
-	for k, p := range s.cfg.Resources.Pipelines {
+	// Go visits the pipelines in the order of their keys, for the order of the warnings
+	for _, k := range slices.Sorted(maps.Keys(s.cfg.Resources.Pipelines)) {
+		p := s.cfg.Resources.Pipelines[k]
 		m := rm.PipelinesMeta[k]
 		if p == nil || m == nil || len(p.Libraries) == 0 || len(m.LibrariesMeta) != len(p.Libraries) {
 			continue
+		}
+		for i := range p.Libraries {
+			s.warnDoubleStar(k, i, &p.Libraries[i])
 		}
 		// The list is rebuilt only from the first library that changes.
 		var libs []pipelines.PipelineLibrary
@@ -104,6 +116,25 @@ func (s *state) libraryMatches(lib *pipelines.PipelineLibrary, m *PipelineLibrar
 		return nil, false
 	}
 	return found, true
+}
+
+// warnDoubleStar warns about a "**" in the local path of library i of pipeline k (Go
+// expand_pipeline_glob_paths.go doubleStarWarning).
+func (s *state) warnDoubleStar(k string, i int, lib *pipelines.PipelineLibrary) {
+	field, p := "", ""
+	switch {
+	case lib.Notebook != nil && lib.Notebook.Path != "":
+		field, p = "notebook", lib.Notebook.Path
+	case lib.File != nil && lib.File.Path != "":
+		field, p = "file", lib.File.Path
+	}
+	if !strings.Contains(p, "**") || !isLocalPath(p) {
+		return
+	}
+	s.report(stepRule("pipelines.*.libraries#check#1"), diag.Warning,
+		"** in a library path matches exactly one directory level, like *; files at other depths are not included",
+		Pos{}, "resources", "pipelines", k, "libraries", i, field, "path")
+	s.detail("To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.")
 }
 
 // libraryAt is a copy of lib with the path p in its notebook or file.

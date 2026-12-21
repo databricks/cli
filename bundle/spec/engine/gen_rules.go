@@ -677,9 +677,6 @@ func (s *state) runRules() {
 	s.rule_step_stepInternalFields()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
-	s.rule_step_stepTriggerPause()
-	s.keys = [keyCaches]keyCache{}
-	s.epoch++
 	for _, k0 := range s.keysResourcesDashboards().V {
 		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
 		s.rule_resources_dashboards_x_embed_credentials(rt.Some(k0), ck0, mk0)
@@ -927,6 +924,9 @@ func (s *state) runRules() {
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
 	s.rule_step_stepClusterFixups()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	s.rule_step_stepTriggerPause()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
 	s.rule_step_stepServedModels()
@@ -1229,6 +1229,18 @@ func (s *state) rule_bundle_engine() {
 	s.resolveBundleEngine()
 	if !((!s.hasBundleEngine() || rt.Truthy(rt.Eq(s.getBundleEngine(), rt.Some(`direct`)))) || rt.Truthy(rt.Eq(s.getBundleEngine(), rt.Some(`terraform`)))) {
 		s.report(Rule{Line: 461, Marker: "", NoPath: true, Stop: StopEntry}, diag.Error, "invalid value \""+rt.Text(s.getBundleEngine()).V+"\" for bundle.engine (expected \"direct\")", Pos{}, "bundle", "engine")
+	}
+	if !rt.Truthy(rt.In(s.command(), rt.Some([]string{rt.Some(`summary`).V, rt.Some(`run`).V}))) {
+		if !rt.Truthy(rt.Ne(s.getBundleEngine(), rt.Some(`terraform`))) {
+			s.report(Rule{Line: 465, Marker: "", NoPath: true, Stop: StopEntry}, diag.Error, "the Terraform deployment engine has been removed in Databricks CLI v1.20.0", Pos{}, "bundle", "engine")
+			s.detail("Remove the \"bundle.engine\" setting (or set it to \"direct\") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.\nSee https://docs.databricks.com/dev-tools/bundles/direct for details")
+		}
+	}
+	if rt.Truthy(rt.In(s.command(), rt.Some([]string{rt.Some(`summary`).V, rt.Some(`run`).V}))) {
+		if !rt.Truthy(rt.Ne(s.getBundleEngine(), rt.Some(`terraform`))) {
+			s.report(Rule{Line: 466, Marker: "", NoPath: true, Stop: StopEntry}, diag.Warning, "the Terraform deployment engine has been removed in Databricks CLI v1.20.0", Pos{}, "bundle", "engine")
+			s.detail("Remove the \"bundle.engine\" setting (or set it to \"direct\") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.\nSee https://docs.databricks.com/dev-tools/bundles/direct for details")
+		}
 	}
 }
 
@@ -3701,7 +3713,11 @@ func (s *state) refsOfAppDeployment(o *apps.AppDeployment, m *AppDeploymentMeta)
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfEnvVar(&o.EnvVars[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.EnvVars[i], em) })
+			} else {
+				s.refsOfEnvVar(&o.EnvVars[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -4511,7 +4527,11 @@ func (s *state) refsOfMcpServiceConfig(o *catalog.McpServiceConfig, m *McpServic
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfRateLimit(&o.RateLimits[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.RateLimits[i], em) })
+			} else {
+				s.refsOfRateLimit(&o.RateLimits[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -4723,7 +4743,11 @@ func (s *state) refsOfModelProviderServiceConfig(o *catalog.ModelProviderService
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfRateLimit(&o.RateLimits[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.RateLimits[i], em) })
+			} else {
+				s.refsOfRateLimit(&o.RateLimits[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -4740,7 +4764,11 @@ func (s *state) refsOfModelProviderServiceConfig(o *catalog.ModelProviderService
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfModelProviderServiceConfigModelTargetConfig(&o.Targets[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Targets[i], em) })
+			} else {
+				s.refsOfModelProviderServiceConfigModelTargetConfig(&o.Targets[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -5593,7 +5621,11 @@ func (s *state) refsOfModelServiceConfig(o *catalog.ModelServiceConfig, m *Model
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfRateLimit(&o.RateLimits[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.RateLimits[i], em) })
+			} else {
+				s.refsOfRateLimit(&o.RateLimits[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -5737,7 +5769,11 @@ func (s *state) refsOfModelServiceConfigFallbackConfig(o *catalog.ModelServiceCo
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfModelServiceConfigDestinationConfig(&o.Destinations[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Destinations[i], em) })
+			} else {
+				s.refsOfModelServiceConfigDestinationConfig(&o.Destinations[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -5794,7 +5830,11 @@ func (s *state) refsOfModelServiceConfigRoutingConfig(o *catalog.ModelServiceCon
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfModelServiceConfigDestinationConfig(&o.Destinations[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Destinations[i], em) })
+			} else {
+				s.refsOfModelServiceConfigDestinationConfig(&o.Destinations[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -6581,7 +6621,11 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfInitScriptInfo(&o.InitScripts[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.InitScripts[i], em) })
+			} else {
+				s.refsOfInitScriptInfo(&o.InitScripts[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -7424,7 +7468,11 @@ func (s *state) refsOfArtifact(o *config.Artifact, m *ArtifactMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfArtifactFile(&o.Files[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Files[i], em) })
+			} else {
+				s.refsOfArtifactFile(&o.Files[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -9123,7 +9171,11 @@ func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -9452,7 +9504,11 @@ func (s *state) refsOfTarget(o *config.Target, m *TargetMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -9514,7 +9570,11 @@ func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfComplexValue(&o.User.Emails[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.User.Emails[i], em) })
+			} else {
+				s.refsOfComplexValue(&o.User.Emails[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -9531,7 +9591,11 @@ func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfComplexValue(&o.User.Entitlements[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.User.Entitlements[i], em) })
+			} else {
+				s.refsOfComplexValue(&o.User.Entitlements[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -9551,7 +9615,11 @@ func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfComplexValue(&o.User.Groups[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.User.Groups[i], em) })
+			} else {
+				s.refsOfComplexValue(&o.User.Groups[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -9580,7 +9648,11 @@ func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfComplexValue(&o.User.Roles[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.User.Roles[i], em) })
+			} else {
+				s.refsOfComplexValue(&o.User.Roles[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -10008,7 +10080,11 @@ func (s *state) refsOfSyncedTableSpec(o *database.SyncedTableSpec, m *SyncedTabl
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfSyncedTableSpecTypeOverride(&o.TypeOverrides[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.TypeOverrides[i], em) })
+			} else {
+				s.refsOfSyncedTableSpecTypeOverride(&o.TypeOverrides[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -10277,7 +10353,11 @@ func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfDataProfilingCustomMetric(&o.CustomMetrics[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CustomMetrics[i], em) })
+			} else {
+				s.refsOfDataProfilingCustomMetric(&o.CustomMetrics[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -10679,7 +10759,11 @@ func (s *state) refsOfGenieAgentBenchmarkQuestion(o *genieagents.GenieAgentBench
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentBenchmarkAnswer(&o.Answer[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Answer[i], em) })
+			} else {
+				s.refsOfGenieAgentBenchmarkAnswer(&o.Answer[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -10729,7 +10813,11 @@ func (s *state) refsOfGenieAgentBenchmarks(o *genieagents.GenieAgentBenchmarks, 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentBenchmarkQuestion(&o.Questions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Questions[i], em) })
+			} else {
+				s.refsOfGenieAgentBenchmarkQuestion(&o.Questions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -10825,7 +10913,11 @@ func (s *state) refsOfGenieAgentConfig(o *genieagents.GenieAgentConfig, m *Genie
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentSampleQuestion(&o.SampleQuestions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.SampleQuestions[i], em) })
+			} else {
+				s.refsOfGenieAgentSampleQuestion(&o.SampleQuestions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -10932,7 +11024,11 @@ func (s *state) refsOfGenieAgentExampleQuestionSql(o *genieagents.GenieAgentExam
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentSqlParameter(&o.Parameters[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Parameters[i], em) })
+			} else {
+				s.refsOfGenieAgentSqlParameter(&o.Parameters[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -10985,7 +11081,11 @@ func (s *state) refsOfGenieAgentInstructions(o *genieagents.GenieAgentInstructio
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentExampleQuestionSql(&o.ExampleQuestionSqls[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.ExampleQuestionSqls[i], em) })
+			} else {
+				s.refsOfGenieAgentExampleQuestionSql(&o.ExampleQuestionSqls[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11002,7 +11102,11 @@ func (s *state) refsOfGenieAgentInstructions(o *genieagents.GenieAgentInstructio
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentJoinSpec(&o.JoinSpecs[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.JoinSpecs[i], em) })
+			} else {
+				s.refsOfGenieAgentJoinSpec(&o.JoinSpecs[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11131,7 +11235,11 @@ func (s *state) refsOfGenieAgentResources(o *genieagents.GenieAgentResources, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentMcpConnection(&o.McpConnections[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.McpConnections[i], em) })
+			} else {
+				s.refsOfGenieAgentMcpConnection(&o.McpConnections[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11148,7 +11256,11 @@ func (s *state) refsOfGenieAgentResources(o *genieagents.GenieAgentResources, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentSqlFunction(&o.SqlFunctions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.SqlFunctions[i], em) })
+			} else {
+				s.refsOfGenieAgentSqlFunction(&o.SqlFunctions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11165,7 +11277,11 @@ func (s *state) refsOfGenieAgentResources(o *genieagents.GenieAgentResources, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentTable(&o.Tables[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Tables[i], em) })
+			} else {
+				s.refsOfGenieAgentTable(&o.Tables[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11182,7 +11298,11 @@ func (s *state) refsOfGenieAgentResources(o *genieagents.GenieAgentResources, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentVolume(&o.Volumes[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Volumes[i], em) })
+			} else {
+				s.refsOfGenieAgentVolume(&o.Volumes[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11518,7 +11638,11 @@ func (s *state) refsOfGenieAgentSqlSnippets(o *genieagents.GenieAgentSqlSnippets
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentSqlExpression(&o.Expressions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Expressions[i], em) })
+			} else {
+				s.refsOfGenieAgentSqlExpression(&o.Expressions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11535,7 +11659,11 @@ func (s *state) refsOfGenieAgentSqlSnippets(o *genieagents.GenieAgentSqlSnippets
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentSqlFilter(&o.Filters[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Filters[i], em) })
+			} else {
+				s.refsOfGenieAgentSqlFilter(&o.Filters[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11552,7 +11680,11 @@ func (s *state) refsOfGenieAgentSqlSnippets(o *genieagents.GenieAgentSqlSnippets
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentSqlMeasure(&o.Measures[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Measures[i], em) })
+			} else {
+				s.refsOfGenieAgentSqlMeasure(&o.Measures[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11593,7 +11725,11 @@ func (s *state) refsOfGenieAgentTable(o *genieagents.GenieAgentTable, m *GenieAg
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfGenieAgentColumnConfig(&o.ColumnConfigs[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.ColumnConfigs[i], em) })
+			} else {
+				s.refsOfGenieAgentColumnConfig(&o.ColumnConfigs[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11745,7 +11881,11 @@ func (s *state) refsOfAiClassifyFunctionInlineLabels(o *jobs.AiClassifyFunctionI
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfAiClassifyFunctionLabel(&o.Labels[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Labels[i], em) })
+			} else {
+				s.refsOfAiClassifyFunctionLabel(&o.Labels[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -11963,7 +12103,11 @@ func (s *state) refsOfAiRuntimeTask(o *jobs.AiRuntimeTask, m *AiRuntimeTaskMeta)
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfDeploymentSpec(&o.Deployments[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Deployments[i], em) })
+			} else {
+				s.refsOfDeploymentSpec(&o.Deployments[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -12055,7 +12199,11 @@ func (s *state) refsOfAlertTask(o *jobs.AlertTask, m *AlertTaskMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfAlertTaskSubscriber(&o.Subscribers[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Subscribers[i], em) })
+			} else {
+				s.refsOfAlertTaskSubscriber(&o.Subscribers[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -12873,7 +13021,11 @@ func (s *state) refsOfJobCompletionTriggerConfiguration(o *jobs.JobCompletionTri
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfJobCompletionTriggerConfigurationMonitoredJob(&o.Jobs[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Jobs[i], em) })
+			} else {
+				s.refsOfJobCompletionTriggerConfigurationMonitoredJob(&o.Jobs[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -13332,7 +13484,11 @@ func (s *state) refsOfJobsHealthRules(o *jobs.JobsHealthRules, m *JobsHealthRule
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfJobsHealthRule(&o.Rules[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Rules[i], em) })
+			} else {
+				s.refsOfJobsHealthRule(&o.Rules[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -13843,7 +13999,11 @@ func (s *state) refsOfPowerBiTask(o *jobs.PowerBiTask, m *PowerBiTaskMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPowerBiTable(&o.Tables[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Tables[i], em) })
+			} else {
+				s.refsOfPowerBiTable(&o.Tables[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -13890,7 +14050,11 @@ func (s *state) refsOfPythonOperatorTask(o *jobs.PythonOperatorTask, m *PythonOp
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPythonOperatorTaskParameter(&o.Parameters[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Parameters[i], em) })
+			} else {
+				s.refsOfPythonOperatorTaskParameter(&o.Parameters[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -14607,7 +14771,11 @@ func (s *state) refsOfSqlTaskAlert(o *jobs.SqlTaskAlert, m *SqlTaskAlertMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfSqlTaskSubscription(&o.Subscriptions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Subscriptions[i], em) })
+			} else {
+				s.refsOfSqlTaskSubscription(&o.Subscriptions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -14655,7 +14823,11 @@ func (s *state) refsOfSqlTaskDashboard(o *jobs.SqlTaskDashboard, m *SqlTaskDashb
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfSqlTaskSubscription(&o.Subscriptions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Subscriptions[i], em) })
+			} else {
+				s.refsOfSqlTaskSubscription(&o.Subscriptions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -14734,7 +14906,11 @@ func (s *state) refsOfSubscription(o *jobs.Subscription, m *SubscriptionMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfSubscriptionSubscriber(&o.Subscribers[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Subscribers[i], em) })
+			} else {
+				s.refsOfSubscriptionSubscriber(&o.Subscribers[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -14822,7 +14998,11 @@ func (s *state) refsOfSubscriptionAttachmentDataAttachment(o *jobs.SubscriptionA
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfSubscriptionAttachmentDataAttachmentWidget(&o.Widgets[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Widgets[i], em) })
+			} else {
+				s.refsOfSubscriptionAttachmentDataAttachmentWidget(&o.Widgets[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -15099,7 +15279,11 @@ func (s *state) refsOfTask(o *jobs.Task, m *TaskMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfTaskDependency(&o.DependsOn[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.DependsOn[i], em) })
+			} else {
+				s.refsOfTaskDependency(&o.DependsOn[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -15167,7 +15351,11 @@ func (s *state) refsOfTask(o *jobs.Task, m *TaskMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfLibrary(&o.Libraries[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Libraries[i], em) })
+			} else {
+				s.refsOfLibrary(&o.Libraries[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -15800,7 +15988,11 @@ func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications, m *Webh
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfWebhook(&o.OnDurationWarningThresholdExceeded[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.OnDurationWarningThresholdExceeded[i], em) })
+			} else {
+				s.refsOfWebhook(&o.OnDurationWarningThresholdExceeded[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -15817,7 +16009,11 @@ func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications, m *Webh
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfWebhook(&o.OnFailure[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.OnFailure[i], em) })
+			} else {
+				s.refsOfWebhook(&o.OnFailure[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -15834,7 +16030,11 @@ func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications, m *Webh
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfWebhook(&o.OnMaintenanceComplete[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.OnMaintenanceComplete[i], em) })
+			} else {
+				s.refsOfWebhook(&o.OnMaintenanceComplete[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -15851,7 +16051,11 @@ func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications, m *Webh
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfWebhook(&o.OnMaintenanceStart[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.OnMaintenanceStart[i], em) })
+			} else {
+				s.refsOfWebhook(&o.OnMaintenanceStart[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -15868,7 +16072,11 @@ func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications, m *Webh
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfWebhook(&o.OnStart[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.OnStart[i], em) })
+			} else {
+				s.refsOfWebhook(&o.OnStart[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -15885,7 +16093,11 @@ func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications, m *Webh
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfWebhook(&o.OnStreamingBacklogExceeded[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.OnStreamingBacklogExceeded[i], em) })
+			} else {
+				s.refsOfWebhook(&o.OnStreamingBacklogExceeded[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -15902,7 +16114,11 @@ func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications, m *Webh
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfWebhook(&o.OnSuccess[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.OnSuccess[i], em) })
+			} else {
+				s.refsOfWebhook(&o.OnSuccess[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -16272,7 +16488,11 @@ func (s *state) refsOfCustomUdf(o *ml.CustomUdf, m *CustomUdfMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfInputBinding(&o.InputBindings[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.InputBindings[i], em) })
+			} else {
+				s.refsOfInputBinding(&o.InputBindings[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -16592,7 +16812,11 @@ func (s *state) refsOfFeatureFunction(o *ml.FeatureFunction, m *FeatureFunctionM
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfFeatureFunctionInputBinding(&o.InputBindings[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.InputBindings[i], em) })
+			} else {
+				s.refsOfFeatureFunctionInputBinding(&o.InputBindings[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -16653,7 +16877,11 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfDefaultValue(&o.DefaultValues[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.DefaultValues[i], em) })
+			} else {
+				s.refsOfDefaultValue(&o.DefaultValues[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -16708,7 +16936,11 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfRenameOutput(&o.RenameOutputs[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.RenameOutputs[i], em) })
+			} else {
+				s.refsOfRenameOutput(&o.RenameOutputs[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -16777,7 +17009,11 @@ func (s *state) refsOfFeatureViewSource(o *ml.FeatureViewSource, m *FeatureViewS
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfFeatureReference(&o.FeatureReferences[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.FeatureReferences[i], em) })
+			} else {
+				s.refsOfFeatureReference(&o.FeatureReferences[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -16963,7 +17199,11 @@ func (s *state) refsOfFlatSchema(o *ml.FlatSchema, m *FlatSchemaMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfFieldDefinition(&o.Fields[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Fields[i], em) })
+			} else {
+				s.refsOfFieldDefinition(&o.Fields[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -17036,7 +17276,11 @@ func (s *state) refsOfFunction(o *ml.Function, m *FunctionMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfFunctionExtraParameter(&o.ExtraParameters[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.ExtraParameters[i], em) })
+			} else {
+				s.refsOfFunctionExtraParameter(&o.ExtraParameters[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -17220,7 +17464,11 @@ func (s *state) refsOfKafkaSource(o *ml.KafkaSource, m *KafkaSourceMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfColumnIdentifier(&o.EntityColumnIdentifiers[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.EntityColumnIdentifiers[i], em) })
+			} else {
+				s.refsOfColumnIdentifier(&o.EntityColumnIdentifiers[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -17394,7 +17642,11 @@ func (s *state) refsOfLookup(o *ml.Lookup, m *LookupMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfEntityBinding(&o.Entities[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Entities[i], em) })
+			} else {
+				s.refsOfEntityBinding(&o.Entities[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -19155,7 +19407,11 @@ func (s *state) refsOfFileIngestionOptions(o *pipelines.FileIngestionOptions, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfFileFilter(&o.FileFilters[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.FileFilters[i], em) })
+			} else {
+				s.refsOfFileFilter(&o.FileFilters[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -19613,7 +19869,11 @@ func (s *state) refsOfIngestionPipelineDefinition(o *pipelines.IngestionPipeline
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfIngestionConfig(&o.Objects[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Objects[i], em) })
+			} else {
+				s.refsOfIngestionConfig(&o.Objects[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -19630,7 +19890,11 @@ func (s *state) refsOfIngestionPipelineDefinition(o *pipelines.IngestionPipeline
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfSourceConfig(&o.SourceConfigurations[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.SourceConfigurations[i], em) })
+			} else {
+				s.refsOfSourceConfig(&o.SourceConfigurations[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -19686,7 +19950,11 @@ func (s *state) refsOfIngestionPipelineDefinitionFanoutOptions(o *pipelines.Inge
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfTransformer(&o.Transforms[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Transforms[i], em) })
+			} else {
+				s.refsOfTransformer(&o.Transforms[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -19802,7 +20070,11 @@ func (s *state) refsOfIngestionPipelineDefinitionWorkdayReportParameters(o *pipe
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue(&o.ReportParameters[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.ReportParameters[i], em) })
+			} else {
+				s.refsOfIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue(&o.ReportParameters[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -20761,7 +21033,11 @@ func (s *state) refsOfPipelineCluster(o *pipelines.PipelineCluster, m *PipelineC
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfInitScriptInfo(&o.InitScripts[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.InitScripts[i], em) })
+			} else {
+				s.refsOfInitScriptInfo(&o.InitScripts[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -21083,7 +21359,11 @@ func (s *state) refsOfPipelineTesting(o *pipelines.PipelineTesting, m *PipelineT
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPipelineTestSource(&o.Sources[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Sources[i], em) })
+			} else {
+				s.refsOfPipelineTestSource(&o.Sources[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -22643,7 +22923,11 @@ func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfAlertStatementParameter(&o.AlertV2.Parameters[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.AlertV2.Parameters[i], em) })
+			} else {
+				s.refsOfAlertStatementParameter(&o.AlertV2.Parameters[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -22693,7 +22977,11 @@ func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -22815,7 +23103,11 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfAppResource(&o.App.EffectiveResources[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.App.EffectiveResources[i], em) })
+			} else {
+				s.refsOfAppResource(&o.App.EffectiveResources[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -22890,7 +23182,11 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfAppResource(&o.App.Resources[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.App.Resources[i], em) })
+			} else {
+				s.refsOfAppResource(&o.App.Resources[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -22919,7 +23215,11 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfTelemetryExportDestination(&o.App.TelemetryExportDestinations[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.App.TelemetryExportDestinations[i], em) })
+			} else {
+				s.refsOfTelemetryExportDestination(&o.App.TelemetryExportDestinations[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23000,7 +23300,11 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfAppPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfAppPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23061,7 +23365,11 @@ func (s *state) refsOfAppConfig(o *resources.AppConfig, m *AppConfigMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfAppEnvVar(&o.Env[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Env[i], em) })
+			} else {
+				s.refsOfAppEnvVar(&o.Env[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23231,7 +23539,11 @@ func (s *state) refsOfCatalog(o *resources.Catalog, m *CatalogMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23410,7 +23722,11 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfInitScriptInfo(&o.ClusterSpec.InitScripts[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.ClusterSpec.InitScripts[i], em) })
+			} else {
+				s.refsOfInitScriptInfo(&o.ClusterSpec.InitScripts[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23546,7 +23862,11 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfLibrary(&o.Libraries[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Libraries[i], em) })
+			} else {
+				s.refsOfLibrary(&o.Libraries[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23563,7 +23883,11 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfClusterPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfClusterPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23640,7 +23964,11 @@ func (s *state) refsOfClusterPolicy(o *resources.ClusterPolicy, m *ClusterPolicy
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfLibrary(&o.CreatePolicy.Libraries[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreatePolicy.Libraries[i], em) })
+			} else {
+				s.refsOfLibrary(&o.CreatePolicy.Libraries[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23669,7 +23997,11 @@ func (s *state) refsOfClusterPolicy(o *resources.ClusterPolicy, m *ClusterPolicy
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfClusterPolicyPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfClusterPolicyPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23778,7 +24110,11 @@ func (s *state) refsOfDashboard(o *resources.Dashboard, m *DashboardMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23972,7 +24308,11 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfDatabaseInstanceRef(&o.DatabaseInstance.ChildInstanceRefs[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.DatabaseInstance.ChildInstanceRefs[i], em) })
+			} else {
+				s.refsOfDatabaseInstanceRef(&o.DatabaseInstance.ChildInstanceRefs[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -23995,7 +24335,11 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfCustomTag(&o.DatabaseInstance.CustomTags[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.DatabaseInstance.CustomTags[i], em) })
+			} else {
+				s.refsOfCustomTag(&o.DatabaseInstance.CustomTags[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24015,7 +24359,11 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfCustomTag(&o.DatabaseInstance.EffectiveCustomTags[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.DatabaseInstance.EffectiveCustomTags[i], em) })
+			} else {
+				s.refsOfCustomTag(&o.DatabaseInstance.EffectiveCustomTags[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24065,7 +24413,11 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24172,7 +24524,11 @@ func (s *state) refsOfExternalLocation(o *resources.ExternalLocation, m *Externa
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24245,7 +24601,11 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfEntityColumn(&o.Feature.Entities[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Feature.Entities[i], em) })
+			} else {
+				s.refsOfEntityColumn(&o.Feature.Entities[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24406,7 +24766,11 @@ func (s *state) refsOfFeatureSpec(o *resources.FeatureSpec, m *FeatureSpecMeta) 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfFeatures(&o.FeatureSpec.Features[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.FeatureSpec.Features[i], em) })
+			} else {
+				s.refsOfFeatures(&o.FeatureSpec.Features[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24426,7 +24790,11 @@ func (s *state) refsOfFeatureSpec(o *resources.FeatureSpec, m *FeatureSpecMeta) 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24516,7 +24884,11 @@ func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24591,7 +24963,11 @@ func (s *state) refsOfGenieSpace(o *resources.GenieSpace, m *GenieSpaceMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24742,7 +25118,11 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfDockerImage(&o.CreateInstancePool.PreloadedDockerImages[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreateInstancePool.PreloadedDockerImages[i], em) })
+			} else {
+				s.refsOfDockerImage(&o.CreateInstancePool.PreloadedDockerImages[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24780,7 +25160,11 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfInstancePoolPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfInstancePoolPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24911,7 +25295,11 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfJobEnvironmentVariables(&o.JobSettings.EnvironmentVariables[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.JobSettings.EnvironmentVariables[i], em) })
+			} else {
+				s.refsOfJobEnvironmentVariables(&o.JobSettings.EnvironmentVariables[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24928,7 +25316,11 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfJobEnvironment(&o.JobSettings.Environments[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.JobSettings.Environments[i], em) })
+			} else {
+				s.refsOfJobEnvironment(&o.JobSettings.Environments[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24966,7 +25358,11 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfJobCluster(&o.JobSettings.JobClusters[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.JobSettings.JobClusters[i], em) })
+			} else {
+				s.refsOfJobCluster(&o.JobSettings.JobClusters[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -24995,7 +25391,11 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfJobParameterDefinition(&o.JobSettings.Parameters[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.JobSettings.Parameters[i], em) })
+			} else {
+				s.refsOfJobParameterDefinition(&o.JobSettings.Parameters[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25071,7 +25471,11 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfTask(&o.JobSettings.Tasks[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.JobSettings.Tasks[i], em) })
+			} else {
+				s.refsOfTask(&o.JobSettings.Tasks[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25097,7 +25501,11 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfTriggerConfiguration(&o.JobSettings.Triggers[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.JobSettings.Triggers[i], em) })
+			} else {
+				s.refsOfTriggerConfiguration(&o.JobSettings.Triggers[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25126,7 +25534,11 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfJobPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfJobPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25466,7 +25878,11 @@ func (s *state) refsOfJobRunLifecycle(o *resources.JobRunLifecycle, m *JobRunLif
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfDependsOn(&o.Lifecycle.DependsOn[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Lifecycle.DependsOn[i], em) })
+			} else {
+				s.refsOfDependsOn(&o.Lifecycle.DependsOn[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25483,7 +25899,11 @@ func (s *state) refsOfJobRunLifecycle(o *resources.JobRunLifecycle, m *JobRunLif
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfJobRunTrigger(&o.Triggers[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Triggers[i], em) })
+			} else {
+				s.refsOfJobRunTrigger(&o.Triggers[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25646,7 +26066,11 @@ func (s *state) refsOfLifecycle(o *resources.Lifecycle, m *LifecycleMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfDependsOn(&o.DependsOn[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.DependsOn[i], em) })
+			} else {
+				s.refsOfDependsOn(&o.DependsOn[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25689,7 +26113,11 @@ func (s *state) refsOfLifecycleWithStarted(o *resources.LifecycleWithStarted, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfDependsOn(&o.Lifecycle.DependsOn[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Lifecycle.DependsOn[i], em) })
+			} else {
+				s.refsOfDependsOn(&o.Lifecycle.DependsOn[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25749,7 +26177,11 @@ func (s *state) refsOfMaterializationSet(o *resources.MaterializationSet, m *Mat
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfMaterializedFeature(&o.MaterializationSet.MaterializedFeatures[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.MaterializationSet.MaterializedFeatures[i], em) })
+			} else {
+				s.refsOfMaterializedFeature(&o.MaterializationSet.MaterializedFeatures[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25825,7 +26257,11 @@ func (s *state) refsOfMcpService(o *resources.McpService, m *McpServiceMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25890,7 +26326,11 @@ func (s *state) refsOfMlflowExperiment(o *resources.MlflowExperiment, m *MlflowE
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfExperimentTag(&o.CreateExperiment.Tags[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreateExperiment.Tags[i], em) })
+			} else {
+				s.refsOfExperimentTag(&o.CreateExperiment.Tags[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25916,7 +26356,11 @@ func (s *state) refsOfMlflowExperiment(o *resources.MlflowExperiment, m *MlflowE
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfMlflowExperimentPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfMlflowExperimentPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -25995,7 +26439,11 @@ func (s *state) refsOfMlflowModel(o *resources.MlflowModel, m *MlflowModelMeta) 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfModelTag(&o.CreateModelRequest.Tags[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreateModelRequest.Tags[i], em) })
+			} else {
+				s.refsOfModelTag(&o.CreateModelRequest.Tags[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -26012,7 +26460,11 @@ func (s *state) refsOfMlflowModel(o *resources.MlflowModel, m *MlflowModelMeta) 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfMlflowModelPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfMlflowModelPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -26103,7 +26555,11 @@ func (s *state) refsOfModelProviderService(o *resources.ModelProviderService, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -26179,7 +26635,11 @@ func (s *state) refsOfModelService(o *resources.ModelService, m *ModelServiceMet
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -26279,7 +26739,11 @@ func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfserving_RateLimit(&o.CreateServingEndpoint.RateLimits[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreateServingEndpoint.RateLimits[i], em) })
+			} else {
+				s.refsOfserving_RateLimit(&o.CreateServingEndpoint.RateLimits[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -26296,7 +26760,11 @@ func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfEndpointTag(&o.CreateServingEndpoint.Tags[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreateServingEndpoint.Tags[i], em) })
+			} else {
+				s.refsOfEndpointTag(&o.CreateServingEndpoint.Tags[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -26322,7 +26790,11 @@ func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfModelServingEndpointPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfModelServingEndpointPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -26438,7 +26910,11 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPipelineCluster(&o.CreatePipeline.Clusters[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreatePipeline.Clusters[i], em) })
+			} else {
+				s.refsOfPipelineCluster(&o.CreatePipeline.Clusters[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -26538,7 +27014,11 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPipelineLibrary(&o.CreatePipeline.Libraries[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreatePipeline.Libraries[i], em) })
+			} else {
+				s.refsOfPipelineLibrary(&o.CreatePipeline.Libraries[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -26558,7 +27038,11 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfNotifications(&o.CreatePipeline.Notifications[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreatePipeline.Notifications[i], em) })
+			} else {
+				s.refsOfNotifications(&o.CreatePipeline.Notifications[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -26687,7 +27171,11 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPipelinePermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfPipelinePermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27122,7 +27610,11 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfProjectCustomTag(&o.PostgresProjectConfig.ProjectSpec.CustomTags[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.PostgresProjectConfig.ProjectSpec.CustomTags[i], em) })
+			} else {
+				s.refsOfProjectCustomTag(&o.PostgresProjectConfig.ProjectSpec.CustomTags[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27157,7 +27649,11 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27303,7 +27799,11 @@ func (s *state) refsOfPostgresSnapshotSchedule(o *resources.PostgresSnapshotSche
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfScheduleCadence(&o.PostgresSnapshotScheduleConfig.Schedule[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.PostgresSnapshotScheduleConfig.Schedule[i], em) })
+			} else {
+				s.refsOfScheduleCadence(&o.PostgresSnapshotScheduleConfig.Schedule[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27371,7 +27871,13 @@ func (s *state) refsOfPostgresSyncedTable(o *resources.PostgresSyncedTable, m *P
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfSyncedTableSyncedTableSpecExtraColumn(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) {
+					d.sreflInto(0, &o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns[i], em)
+				})
+			} else {
+				s.refsOfSyncedTableSyncedTableSpecExtraColumn(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27432,7 +27938,13 @@ func (s *state) refsOfPostgresSyncedTable(o *resources.PostgresSyncedTable, m *P
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfSyncedTableSyncedTableSpecTypeOverride(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) {
+					d.sreflInto(0, &o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides[i], em)
+				})
+			} else {
+				s.refsOfSyncedTableSyncedTableSpecTypeOverride(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27506,7 +28018,11 @@ func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor, m *QualityMoni
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfMonitorMetric(&o.CreateMonitor.CustomMetrics[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreateMonitor.CustomMetrics[i], em) })
+			} else {
+				s.refsOfMonitorMetric(&o.CreateMonitor.CustomMetrics[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27652,7 +28168,11 @@ func (s *state) refsOfRegisteredModel(o *resources.RegisteredModel, m *Registere
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfRegisteredModelAlias(&o.CreateRegisteredModelRequest.Aliases[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CreateRegisteredModelRequest.Aliases[i], em) })
+			} else {
+				s.refsOfRegisteredModelAlias(&o.CreateRegisteredModelRequest.Aliases[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27699,7 +28219,11 @@ func (s *state) refsOfRegisteredModel(o *resources.RegisteredModel, m *Registere
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27806,7 +28330,11 @@ func (s *state) refsOfSchema(o *resources.Schema, m *SchemaMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27902,7 +28430,11 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -27963,7 +28495,11 @@ func (s *state) refsOfSecretScope(o *resources.SecretScope, m *SecretScopeMeta) 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfSecretScopePermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfSecretScopePermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -28035,7 +28571,11 @@ func (s *state) refsOfSnapshot(o *resources.Snapshot, m *SnapshotMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfACLEntry(&o.ACL[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.ACL[i], em) })
+			} else {
+				s.refsOfACLEntry(&o.ACL[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -28052,7 +28592,11 @@ func (s *state) refsOfSnapshot(o *resources.Snapshot, m *SnapshotMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfManagePrincipal(&o.CanManage[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CanManage[i], em) })
+			} else {
+				s.refsOfManagePrincipal(&o.CanManage[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -28167,7 +28711,11 @@ func (s *state) refsOfSqlWarehouse(o *resources.SqlWarehouse, m *SqlWarehouseMet
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfSqlWarehousePermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfSqlWarehousePermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -28331,7 +28879,11 @@ func (s *state) refsOfVectorSearchEndpoint(o *resources.VectorSearchEndpoint, m 
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfVectorSearchEndpointPermission(&o.Permissions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Permissions[i], em) })
+			} else {
+				s.refsOfVectorSearchEndpointPermission(&o.Permissions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -28438,7 +28990,11 @@ func (s *state) refsOfVectorSearchIndex(o *resources.VectorSearchIndex, m *Vecto
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -28516,7 +29072,11 @@ func (s *state) refsOfVolume(o *resources.Volume, m *VolumeMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Grants[i], em) })
+			} else {
+				s.refsOfPrivilegeAssignment(&o.Grants[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -28597,7 +29157,11 @@ func (s *state) refsOfAiGatewayConfig(o *serving.AiGatewayConfig, m *AiGatewayCo
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfAiGatewayRateLimit(&o.RateLimits[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.RateLimits[i], em) })
+			} else {
+				s.refsOfAiGatewayRateLimit(&o.RateLimits[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -29096,7 +29660,11 @@ func (s *state) refsOfEndpointCoreConfigInput(o *serving.EndpointCoreConfigInput
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfServedEntityInput(&o.ServedEntities[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.ServedEntities[i], em) })
+			} else {
+				s.refsOfServedEntityInput(&o.ServedEntities[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -29113,7 +29681,11 @@ func (s *state) refsOfEndpointCoreConfigInput(o *serving.EndpointCoreConfigInput
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfServedModelInput(&o.ServedModels[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.ServedModels[i], em) })
+			} else {
+				s.refsOfServedModelInput(&o.ServedModels[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -29689,7 +30261,11 @@ func (s *state) refsOfTrafficConfig(o *serving.TrafficConfig, m *TrafficConfigMe
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfRoute(&o.Routes[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Routes[i], em) })
+			} else {
+				s.refsOfRoute(&o.Routes[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -29848,7 +30424,11 @@ func (s *state) refsOfAlertV2Notification(o *sql.AlertV2Notification, m *AlertV2
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfAlertV2Subscription(&o.Subscriptions[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.Subscriptions[i], em) })
+			} else {
+				s.refsOfAlertV2Subscription(&o.Subscriptions[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -30020,7 +30600,11 @@ func (s *state) refsOfEndpointTags(o *sql.EndpointTags, m *EndpointTagsMeta) {
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfEndpointTagPair(&o.CustomTags[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.CustomTags[i], em) })
+			} else {
+				s.refsOfEndpointTagPair(&o.CustomTags[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -30236,7 +30820,11 @@ func (s *state) refsOfDeltaSyncVectorIndexSpecRequest(o *vectorsearch.DeltaSyncV
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfEmbeddingSourceColumn(&o.EmbeddingSourceColumns[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.EmbeddingSourceColumns[i], em) })
+			} else {
+				s.refsOfEmbeddingSourceColumn(&o.EmbeddingSourceColumns[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -30253,7 +30841,11 @@ func (s *state) refsOfDeltaSyncVectorIndexSpecRequest(o *vectorsearch.DeltaSyncV
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfEmbeddingVectorColumn(&o.EmbeddingVectorColumns[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.EmbeddingVectorColumns[i], em) })
+			} else {
+				s.refsOfEmbeddingVectorColumn(&o.EmbeddingVectorColumns[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -30304,7 +30896,11 @@ func (s *state) refsOfDirectAccessVectorIndexSpec(o *vectorsearch.DirectAccessVe
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfEmbeddingSourceColumn(&o.EmbeddingSourceColumns[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.EmbeddingSourceColumns[i], em) })
+			} else {
+				s.refsOfEmbeddingSourceColumn(&o.EmbeddingSourceColumns[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()
@@ -30321,7 +30917,11 @@ func (s *state) refsOfDirectAccessVectorIndexSpec(o *vectorsearch.DirectAccessVe
 			if i < len(lm) {
 				em = &lm[i]
 			}
-			s.refsOfEmbeddingVectorColumn(&o.EmbeddingVectorColumns[i], em)
+			if em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &o.EmbeddingVectorColumns[i], em) })
+			} else {
+				s.refsOfEmbeddingVectorColumn(&o.EmbeddingVectorColumns[i], em)
+			}
 			s.refPop()
 		}
 		s.refPop()

@@ -135,8 +135,8 @@ type effects struct {
 	lookups map[string]*future[string]
 	// gitErr is the error of the git call, for Result.
 	gitErr error
-	// abortAt is set when the user was not awaited because of an error: the diagnostics up to it
-	// are those of the phase. 0 is not set.
+	// abortAt is set when the call of the user failed: the diagnostics up to it are those of the
+	// phase. 0 is not set.
 	abortAt int
 }
 
@@ -170,12 +170,12 @@ func (s *state) stopEffects() {
 	}
 }
 
-// configErrorBeforeEffects reports whether a rule reported an error before the result of an
-// effect is read: Go stops at its first error, so it would not have made the call, and its result
-// is not waited for.
+// configErrorBeforeEffects reports whether a rule that ends the phase at a stop point reported an
+// error before the result of an effect is read (spec G5): Go stops there, so it would not have made
+// the call, and its result is not waited for. Any other error leaves the phase going on.
 func (s *state) configErrorBeforeEffects() bool {
 	for _, d := range s.diags[s.eff.mark:] {
-		if d.Severity == diag.Error {
+		if d.Severity == diag.Error && d.Rule.Stop != StopNone && d.Rule.Stop != StopLast {
 			return true
 		}
 	}
@@ -199,11 +199,9 @@ func (s *state) ensureUser() {
 	e.userSet = true
 	if e.user != nil {
 		if s.configErrorBeforeEffects() {
-			// Go ends at the error, before it asks for the user: the phase ends here (Init cuts
-			// what the rules report after this point and goes back to the tree of the selection)
+			// Go ends at the error, before it asks for the user: Init ends at its stop point
 			e.cancel()
 			s.in.User = nil
-			e.abortAt = len(s.diags)
 		} else if u, err := e.user.await(); err != nil {
 			// Go's PopulateCurrentUser fails, and the phase ends with it (diag.FromErr)
 			s.diags = append(s.diags, Diagnostic{Severity: diag.Error, Summary: err.Error()})

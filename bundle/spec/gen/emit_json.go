@@ -168,10 +168,11 @@ func (j *jsonEmitter) container(f *Field, acc, meta string) string {
 		fmt.Fprintf(&w, "\t\t\tvar em *%sMeta\n\t\t\tif i < len(%s) {\n\t\t\t\tem = &%s[i]\n\t\t\t}\n", id, meta, meta)
 		if el.Ptr {
 			fmt.Fprintf(&w, "\t\t\tif %s[i] == nil {\n\t\t\t\te.raw(\"null\")\n\t\t\t\tcontinue\n\t\t\t}\n", acc)
-			fmt.Fprintf(&w, "\t\t\te.open('{')\n\t\t\te.json%s(%s[i], em)\n\t\t\te.shut('}')\n", id, acc)
+			fmt.Fprintf(&w, "\t\t\te.open('{')\n\t\t\te.json%s(%s[i], em)\n", id, acc)
 		} else {
-			fmt.Fprintf(&w, "\t\t\te.open('{')\n\t\t\te.json%s(&%s[i], em)\n\t\t\te.shut('}')\n", id, acc)
+			fmt.Fprintf(&w, "\t\t\te.open('{')\n\t\t\te.json%s(&%s[i], em)\n", id, acc)
 		}
+		w.WriteString("\t\t\tif em != nil {\n\t\t\t\te.shutEntry(em.Self)\n\t\t\t} else {\n\t\t\t\te.shut('}')\n\t\t\t}\n")
 		w.WriteString("\t\t}\n\t\te.shut(']')\n")
 	case f.Kind == KMap && el.Kind == KObj:
 		id := j.e.id(el.Unit)
@@ -179,10 +180,11 @@ func (j *jsonEmitter) container(f *Field, acc, meta string) string {
 		fmt.Fprintf(&w, "\t\t\tev := %s[%s]\n", acc, keyExpr(f, "k"))
 		if el.Ptr {
 			fmt.Fprintf(&w, "\t\t\tif ev == nil {\n\t\t\t\te.raw(\"null\")\n\t\t\t\tcontinue\n\t\t\t}\n")
-			fmt.Fprintf(&w, "\t\t\te.open('{')\n\t\t\te.json%s(ev, %s[%s])\n\t\t\te.shut('}')\n", id, meta, keyExpr(f, "k"))
+			fmt.Fprintf(&w, "\t\t\tem := %s[%s]\n\t\t\te.open('{')\n\t\t\te.json%s(ev, em)\n", meta, keyExpr(f, "k"), id)
 		} else {
-			fmt.Fprintf(&w, "\t\t\te.open('{')\n\t\t\te.json%s(&ev, %s[%s])\n\t\t\te.shut('}')\n", id, meta, keyExpr(f, "k"))
+			fmt.Fprintf(&w, "\t\t\tem := %s[%s]\n\t\t\te.open('{')\n\t\t\te.json%s(&ev, em)\n", meta, keyExpr(f, "k"), id)
 		}
+		w.WriteString("\t\t\tif em != nil {\n\t\t\t\te.shutEntry(em.Self)\n\t\t\t} else {\n\t\t\t\te.shut('}')\n\t\t\t}\n")
 		w.WriteString("\t\t}\n\t\te.shut('}')\n\t\te.keys = e.keys[:base]\n")
 	default:
 		fmt.Fprintf(&w, "\t\te.%s(%s)\n", j.plainFunc(f), acc)

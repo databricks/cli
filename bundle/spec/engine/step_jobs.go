@@ -234,7 +234,7 @@ func sendNumWorkers(c *compute.ClusterSpec, fm *FieldMeta) {
 //spec:claims jobs.*.triggers[*].pause_status#default#1
 //spec:claims jobs.*.triggers[*].pause_status#xform#1
 //spec:claims alerts.*.schedule.pause_status#default#1
-//spec:reads presets.trigger_pause_status
+//spec:reads presets.trigger_pause_status resources.alerts.*.schedule.quartz_cron_schedule
 //spec:writes resources.jobs.*.triggers[*].pause_status resources.alerts.*.schedule.pause_status
 func (s *state) stepTriggerPause() {
 	status := s.cfg.Presets.TriggerPauseStatus

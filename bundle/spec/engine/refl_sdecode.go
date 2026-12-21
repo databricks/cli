@@ -363,7 +363,17 @@ func (d *sdec) sreflObjectList(v int32, f *reflField, dst, dstMeta reflect.Value
 				d.sreflStruct(mv, st, dst.Index(kept), dstMeta.Index(kept))
 			}
 			kept++
+		} else if scratch.hasRef() {
+			// an element written as one reference, as an entry of a map of objects (sreflObjectMap)
+			if el.ptr {
+				dst.Index(kept).Set(reflect.New(el.typ))
+			} else {
+				dst.Index(kept).SetZero()
+			}
+			*reflMeta(dstMeta.Index(kept).Field(0)) = scratch
+			kept++
 		}
+		scratch = FieldMeta{}
 		d.pop()
 	}
 	dst.SetLen(kept)

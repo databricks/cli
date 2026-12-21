@@ -16,8 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The schema checks of the engine give what Go's validate.Required and validate.Enum give on the
-// config the engine leaves, on every test bundle and on the acceptance bundles of those checks.
+// The schema checks of the engine give what Go's validate.Required, validate.Enum and
+// validate.LibraryType give on the config the engine leaves, on every test bundle and on the
+// acceptance bundles of those checks.
 func TestSchemaChecksMatchGo(t *testing.T) {
 	var dirs []string
 	entries, err := os.ReadDir(filepath.Join("..", "testdata"))
@@ -27,7 +28,7 @@ func TestSchemaChecksMatchGo(t *testing.T) {
 			dirs = append(dirs, filepath.Join("..", "testdata", e.Name()))
 		}
 	}
-	for _, d := range []string{"validate/required", "validate/enum", "paths/nominal", "apps/env_empty_value", "validate/empty_resources/empty_dict"} {
+	for _, d := range []string{"validate/required", "validate/enum", "paths/nominal", "apps/env_empty_value", "validate/empty_resources/empty_dict", "validate/library_required_type"} {
 		dirs = append(dirs, filepath.Join("..", "..", "..", "acceptance", "bundle", filepath.FromSlash(d)))
 	}
 	user := &iam.User{UserName: "steve@example.com", DisplayName: "Steve", Id: "1"}
@@ -37,6 +38,9 @@ func TestSchemaChecksMatchGo(t *testing.T) {
 			continue
 		}
 		t.Run(filepath.Base(dir), func(t *testing.T) {
+			// the root of a command is absolute: the paths of the libraries are made relative to it
+			dir, err := filepath.Abs(dir)
+			require.NoError(t, err)
 			se, _ := engine.Open(t.Context(), dir, engine.OpenInputs{})
 			se.Select(engine.SelectInputs{})
 			se.Init(engine.InitInputs{Command: "validate", Host: "https://acme.test", User: user})
@@ -57,6 +61,7 @@ func TestSchemaChecksMatchGo(t *testing.T) {
 				}
 			}
 			want = append(want, bundle.Apply(t.Context(), b, validate.Enum())...)
+			want = append(want, bundle.Apply(t.Context(), b, validate.LibraryType())...)
 			var gotPlain diag.Diagnostics
 			for _, d := range got {
 				gotPlain = append(gotPlain, d.Diagnostic)

@@ -284,3 +284,8 @@ func (s *state) cliIsDev() rt.Opt[bool] {
 	pre, _, _ = strings.Cut(pre, "+")
 	return rt.Some(pre == "dev")
 }
+
+// command is command(): the command being run, absent when the caller names none.
+func (s *state) command() rt.Opt[string] {
+	return rt.Opt[string]{V: s.in.Command, Ok: s.in.Command != ""}
+}

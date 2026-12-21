@@ -192,7 +192,7 @@ func (c *compiler) refWalkElem(f *Field, ev, slot, metas string) string {
 			// an entry written as one reference has the reference in its own meta (refEntry)
 			return open + fmt.Sprintf("if em := %[3]s[%[4]s]; em != nil && em.Self.hasRef() {\n\ts.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, %[2]s, em) })\n} else {\n\ts.refsOf%[1]s(%[2]s, em)\n}\n", id, ptr, metas, slot) + end
 		}
-		return open + fmt.Sprintf("var em *%sMeta\nif %s < len(%s) {\n\tem = &%s[%s]\n}\ns.refsOf%s(%s, em)\n", id, slot, metas, metas, slot, id, ptr) + end
+		return open + fmt.Sprintf("var em *%[1]sMeta\nif %[2]s < len(%[3]s) {\n\tem = &%[3]s[%[2]s]\n}\nif em != nil && em.Self.hasRef() {\n\ts.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, %[4]s, em) })\n} else {\n\ts.refsOf%[1]s(%[4]s, em)\n}\n", id, slot, metas, ptr) + end
 	default:
 		// a list of lists or of numbers holds no reference the decoder keeps
 		return ""

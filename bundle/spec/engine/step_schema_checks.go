@@ -86,11 +86,15 @@ func patternTrie(table map[string][]string) *schemaPatterns {
 // stepSchemaChecks warns about a required field that is not set (Go required.go: a map of a type
 // with required fields, unless it is one reference or a null that is not a map entry or a list
 // element) and about a string of an enum field that is not one of its values and holds no
-// reference (Go enum.go). Go runs them on the config of the command, after every other step.
+// reference (Go enum.go). Go runs them on the config of the command, after every other step. The
+// same walk finds the library entries that set no library type (Go validate/library_type.go), which
+// Go checks after the two, on the same config.
 //
 //spec:phase final
 //spec:claims **#check#1
 //spec:claims **#check#2
+//spec:claims {jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]}#check#1
+//spec:claims {jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]}#check#2
 func (s *state) stepSchemaChecks() {
 	encoded, err := AppendJSON(nil, s.cfg, s.meta, false)
 	if err != nil {
@@ -105,13 +109,32 @@ func (s *state) stepSchemaChecks() {
 	// The order of the keys of an object is the order the encoder wrote them: decode it again to
 	// keep it, as Go's walk follows the order of its tree.
 	w := schemaWalk{s: s, order: keyOrder(encoded)}
-	w.value(nil, v, requiredPatterns(), enumPatterns())
+	w.value(nil, v, requiredPatterns(), enumPatterns(), libraryPatterns())
 	// Go sorts each list, since its walk of a map has no order (required.go sortDiagnostics, enum.go)
 	sortSchemaDiags(w.required, true)
 	sortSchemaDiags(w.enums, false)
+	sortSchemaDiags(w.libraries, true)
 	s.diags = append(s.diags, w.required...)
 	s.diags = append(s.diags, w.enums...)
+	s.diags = append(s.diags, w.libraries...)
 }
+
+// libraryTypeFields are the fields of a library entry that say what it is (library_type.go).
+var libraryTypeFields = []string{"whl", "jar", "pypi", "maven", "cran", "requirements", "egg"}
+
+// libraryPatterns is the trie of the library entries Go checks (libraries.LibraryListPatterns).
+var libraryPatterns = sync.OnceValue(func() *schemaPatterns {
+	t := &schemaPatterns{}
+	for _, p := range []string{
+		"resources.jobs.*.tasks[*].libraries[*]",
+		"resources.jobs.*.tasks[*].for_each_task.task.libraries[*]",
+		"resources.clusters.*.libraries[*]",
+		"resources.cluster_policies.*.libraries[*]",
+	} {
+		t.insert(p)
+	}
+	return t
+})
 
 // sortSchemaDiags orders the diagnostics as Go does: by summary, then by the text of the
 // locations, and for the required fields then by the text of the paths.
@@ -130,12 +153,12 @@ func sortSchemaDiags(ds Diagnostics, byPath bool) {
 // schemaWalk is one walk of the config for both checks. Go runs Required over the whole tree, then
 // Enum.
 type schemaWalk struct {
-	s               *state
-	order           map[string][]string
-	required, enums Diagnostics
+	s                          *state
+	order                      map[string][]string
+	required, enums, libraries Diagnostics
 }
 
-func (w *schemaWalk) value(path []pathPart, v any, req, enum *schemaPatterns) {
+func (w *schemaWalk) value(path []pathPart, v any, req, enum, lib *schemaPatterns) {
 	key := structPaths(path)
 	text := ""
 	if len(path) > 0 {
@@ -147,18 +170,50 @@ func (w *schemaWalk) value(path []pathPart, v any, req, enum *schemaPatterns) {
 	if enum != nil && enum.pattern != "" {
 		w.checkEnum(path, v, enum.pattern)
 	}
+	if lib != nil && lib.pattern != "" {
+		w.checkLibrary(path, text, v)
+	}
 	switch x := v.(type) {
 	case map[string]any:
 		for _, k := range w.order[text] {
 			p := append(slices.Clone(path), pathPart{key: k})
-			w.value(p, x[k], req.child(pathPart{key: k}), enum.child(pathPart{key: k}))
+			part := pathPart{key: k}
+			w.value(p, x[k], req.child(part), enum.child(part), lib.child(part))
 		}
 	case []any:
 		for i, e := range x {
 			p := append(slices.Clone(path), pathPart{index: i, isIndex: true})
-			w.value(p, e, req.child(pathPart{isIndex: true}), enum.child(pathPart{isIndex: true}))
+			part := pathPart{isIndex: true}
+			w.value(p, e, req.child(part), enum.child(part), lib.child(part))
 		}
 	}
+}
+
+// checkLibrary reports a library entry that sets none of the library types: an error, a warning for
+// the commands that send no libraries. An entry that is still one reference is checked where the
+// entry it names is defined.
+func (w *schemaWalk) checkLibrary(path []pathPart, text string, v any) {
+	if str, ok := v.(string); ok && rt.IsPure(str) {
+		return
+	}
+	m, _ := v.(map[string]any)
+	for _, f := range libraryTypeFields {
+		if x, ok := m[f]; ok && x != nil && x != "" {
+			return
+		}
+	}
+	rule, sev := "{jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]}#check#1", diag.Error
+	if slices.Contains([]string{"destroy", "summary", "unbind"}, w.s.in.Command) {
+		rule, sev = "{jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]}#check#2", diag.Warning
+	}
+	w.libraries = append(w.libraries, Diagnostic{
+		Severity:  sev,
+		Summary:   "library type is required",
+		Detail:    "Set one of whl, jar, pypi, maven, cran or requirements",
+		Locations: w.s.meta.LocateString(text),
+		Paths:     structPaths(path),
+		Rule:      stepRule(rule),
+	})
 }
 
 func (w *schemaWalk) checkRequired(path []pathPart, text string, v any, pattern string) {

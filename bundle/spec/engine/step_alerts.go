@@ -46,7 +46,7 @@ var alertInYAML = []int{fAlert_WarehouseId, fAlert_DisplayName, fAlert_FilePath,
 //spec:claims alerts.*.*#check#1
 //spec:reads resources.alerts.*.file_path
 //spec:writes resources.alerts.*
-//spec:before resources.alerts.*.parent_path
+//spec:before resources.alerts.*.parent_path resources.alerts.*.schedule.pause_status
 func (s *state) stepAlertFiles() {
 	rm := s.root.ResourcesMeta
 	if rm == nil {
@@ -112,6 +112,15 @@ func (s *state) stepAlertFiles() {
 			}
 		}
 		m.PermissionsMeta, m.LifecycleMeta = was.PermissionsMeta, was.LifecycleMeta
+		// The two fields the bundle may write take only their names from the file: a field the file
+		// has and the bundle does not is written empty (alert_from_file).
+		var keys map[string]json.RawMessage
+		_ = json.Unmarshal(content, &keys)
+		for name, f := range map[string]int{"display_name": fAlert_DisplayName, "warehouse_id": fAlert_WarehouseId} {
+			if v, ok := keys[name]; ok && string(v) != "null" && m.F[f].Pres() == Absent {
+				m.F[f].wrote(s.meta)
+			}
+		}
 		s.ver[fRoot_Resources]++
 	}
 }

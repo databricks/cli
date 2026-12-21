@@ -110,10 +110,11 @@ func TestEffectsCompleteInAnyOrder(t *testing.T) {
 	assert.Equal(t, want, runEffects(t, dir, given))
 }
 
-// A configuration error found before the user is read ends the phase without waiting for the
-// call, which is canceled; the tree is the one of the selection, as Go has it when it stops there.
-func TestEffectsConfigErrorDoesNotWait(t *testing.T) {
-	dir := writeBundle(t, map[string]string{"databricks.yml": "bundle:\n  name: stalled\nvariables:\n  a:\n    default: x\n"})
+// An error of a rule that stops the phase (spec G5), found before the user is read, ends the phase
+// without waiting for the call, which is canceled; the tree is the one of the selection, as Go has
+// it when it stops there.
+func TestEffectsStopErrorDoesNotWait(t *testing.T) {
+	dir := writeBundle(t, map[string]string{"databricks.yml": "bundle:\n  name: stalled\n  engine: other\n"})
 	var canceled atomic.Bool
 	stall := func(ctx context.Context) (*iam.User, error) {
 		<-ctx.Done()
@@ -124,11 +125,11 @@ func TestEffectsConfigErrorDoesNotWait(t *testing.T) {
 	se.Select(SelectInputs{})
 	done := make(chan Diagnostics)
 	go func() {
-		done <- se.Init(InitInputs{Command: "validate", Vars: []string{"a=one", "a=two"}, CurrentUser: stall})
+		done <- se.Init(InitInputs{Command: "validate", CurrentUser: stall})
 	}()
 	select {
 	case diags := <-done:
-		assert.Equal(t, []string{"failed to assign two to a: variable has already been assigned value: one"}, summaries(diags, diag.Error))
+		assert.Equal(t, []string{`invalid value "other" for bundle.engine (expected "direct")`}, summaries(diags, diag.Error))
 		assert.Len(t, diags, 1)
 	case <-time.After(10 * time.Second):
 		t.Fatal("Init waited for the stalled call")
@@ -136,6 +137,17 @@ func TestEffectsConfigErrorDoesNotWait(t *testing.T) {
 	assert.Nil(t, se.Result().Config.Workspace.CurrentUser)
 	assert.Empty(t, se.Result().Config.Workspace.RootPath)
 	assert.Eventually(t, canceled.Load, 10*time.Second, time.Millisecond, "the call is canceled")
+}
+
+// Any other error leaves the phase going on: the user is awaited, and the rules after the error run.
+func TestEffectsOtherErrorWaits(t *testing.T) {
+	dir := writeBundle(t, map[string]string{"databricks.yml": "bundle:\n  name: waits\nvariables:\n  a:\n    default: x\n"})
+	se, _ := Open(t.Context(), dir, OpenInputs{})
+	se.Select(SelectInputs{})
+	diags := se.Init(InitInputs{Command: "validate", Vars: []string{"a=one", "a=two"}, CurrentUser: func(context.Context) (*iam.User, error) { return testUser, nil }})
+	assert.Equal(t, []string{"failed to assign two to a: variable has already been assigned value: one"}, summaries(diags, diag.Error))
+	require.NotNil(t, se.Result().Config.Workspace.CurrentUser)
+	assert.Equal(t, testUser.UserName, se.Result().Config.Workspace.CurrentUser.UserName)
 }
 
 // The lookups whose names are final when Init starts run at the same time: each call waits until

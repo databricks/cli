@@ -134,6 +134,12 @@ type Facts struct {
 	// HasTfOnlyReferences: a reference names a field only the Terraform provider had
 	// (bundle.Telemetry.HasTfOnlyReferences).
 	HasTfOnlyReferences bool
+	// EmbeddedReferenceToNull: a reference inside a longer string resolved to null, which writes
+	// "<nil>" into the string (bundle.Telemetry.EmbeddedReferenceToNull).
+	EmbeddedReferenceToNull bool
+	// ArtifactsReferenceUsed: the resolution met a reference to artifacts
+	// (bundle.Telemetry.ArtifactsReferenceUsed).
+	ArtifactsReferenceUsed bool
 }
 
 // nameTargetSuffix is the end of a workspace.root_path that is scoped to the bundle and the target

@@ -160,6 +160,9 @@ func (s *state) refString(text string, seen []string) (any, refStatus) {
 		if !done[j] {
 			continue
 		}
+		if vals[j] == nil {
+			s.facts.EmbeddedReferenceToNull = true
+		}
 		t, ok := scalarRefText(vals[j])
 		if !ok {
 			return nil, s.fail(fmt.Sprintf("cannot interpolate non-primitive value of type %s into string", refKind(vals[j])), "")
@@ -198,6 +201,10 @@ func (s *state) refGet(key string) (any, refStatus) {
 	root := key
 	if i := strings.IndexAny(key, ".["); i >= 0 {
 		root = key[:i]
+	}
+	if root == "artifacts" {
+		// Go counts every reference to an artifact its resolution visits, though it leaves it as written
+		s.facts.ArtifactsReferenceUsed = true
 	}
 	switch root {
 	case "bundle", "workspace":

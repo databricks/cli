@@ -74,7 +74,11 @@ func (e *jsonEncoder) jsonAppDeployment(v *apps.AppDeployment, m *AppDeploymentM
 			}
 			e.open('{')
 			e.jsonEnvVar(&v.EnvVars[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fAppDeployment_EnvVars].Pres() != Absent {
@@ -977,7 +981,11 @@ func (e *jsonEncoder) jsonMcpServiceConfig(v *catalog.McpServiceConfig, m *McpSe
 			}
 			e.open('{')
 			e.jsonRateLimit(&v.RateLimits[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fMcpServiceConfig_RateLimits].Ref(e.meta) != 0 {
@@ -1144,7 +1152,11 @@ func (e *jsonEncoder) jsonModelProviderServiceConfig(v *catalog.ModelProviderSer
 			}
 			e.open('{')
 			e.jsonRateLimit(&v.RateLimits[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fModelProviderServiceConfig_RateLimits].Pres() != Absent {
@@ -1161,7 +1173,11 @@ func (e *jsonEncoder) jsonModelProviderServiceConfig(v *catalog.ModelProviderSer
 			}
 			e.open('{')
 			e.jsonModelProviderServiceConfigModelTargetConfig(&v.Targets[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fModelProviderServiceConfig_Targets].Pres() != Absent {
@@ -1672,7 +1688,11 @@ func (e *jsonEncoder) jsonModelServiceConfig(v *catalog.ModelServiceConfig, m *M
 			}
 			e.open('{')
 			e.jsonRateLimit(&v.RateLimits[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fModelServiceConfig_RateLimits].Ref(e.meta) != 0 {
@@ -1777,7 +1797,11 @@ func (e *jsonEncoder) jsonModelServiceConfigFallbackConfig(v *catalog.ModelServi
 			}
 			e.open('{')
 			e.jsonModelServiceConfigDestinationConfig(&v.Destinations[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fModelServiceConfigFallbackConfig_Destinations].Ref(e.meta) != 0 {
@@ -1833,7 +1857,11 @@ func (e *jsonEncoder) jsonModelServiceConfigRoutingConfig(v *catalog.ModelServic
 			}
 			e.open('{')
 			e.jsonModelServiceConfigDestinationConfig(&v.Destinations[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fModelServiceConfigRoutingConfig_Destinations].Ref(e.meta) != 0 {
@@ -2486,7 +2514,11 @@ func (e *jsonEncoder) jsonClusterSpec(v *compute.ClusterSpec, m *ClusterSpecMeta
 			}
 			e.open('{')
 			e.jsonInitScriptInfo(&v.InitScripts[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fClusterSpec_InitScripts].Pres() != Absent {
@@ -3254,7 +3286,11 @@ func (e *jsonEncoder) jsonArtifact(v *config.Artifact, m *ArtifactMeta) {
 			}
 			e.open('{')
 			e.jsonArtifactFile(&v.Files[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fArtifact_Files].Ref(e.meta) != 0 {
@@ -3623,9 +3659,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.AlertsMeta[k]
 			e.open('{')
-			e.jsonAlert(ev, m.AlertsMeta[k])
-			e.shut('}')
+			e.jsonAlert(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3643,9 +3684,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.AppsMeta[k]
 			e.open('{')
-			e.jsonApp(ev, m.AppsMeta[k])
-			e.shut('}')
+			e.jsonApp(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3663,9 +3709,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.CatalogsMeta[k]
 			e.open('{')
-			e.jsonCatalog(ev, m.CatalogsMeta[k])
-			e.shut('}')
+			e.jsonCatalog(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3683,9 +3734,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.ClusterPoliciesMeta[k]
 			e.open('{')
-			e.jsonClusterPolicy(ev, m.ClusterPoliciesMeta[k])
-			e.shut('}')
+			e.jsonClusterPolicy(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3703,9 +3759,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.ClustersMeta[k]
 			e.open('{')
-			e.jsonCluster(ev, m.ClustersMeta[k])
-			e.shut('}')
+			e.jsonCluster(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3723,9 +3784,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.DashboardsMeta[k]
 			e.open('{')
-			e.jsonDashboard(ev, m.DashboardsMeta[k])
-			e.shut('}')
+			e.jsonDashboard(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3743,9 +3809,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.DataQualityMonitorsMeta[k]
 			e.open('{')
-			e.jsonDataQualityMonitor(ev, m.DataQualityMonitorsMeta[k])
-			e.shut('}')
+			e.jsonDataQualityMonitor(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3763,9 +3834,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.DatabaseCatalogsMeta[k]
 			e.open('{')
-			e.jsonDatabaseCatalog(ev, m.DatabaseCatalogsMeta[k])
-			e.shut('}')
+			e.jsonDatabaseCatalog(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3783,9 +3859,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.DatabaseInstancesMeta[k]
 			e.open('{')
-			e.jsonDatabaseInstance(ev, m.DatabaseInstancesMeta[k])
-			e.shut('}')
+			e.jsonDatabaseInstance(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3803,9 +3884,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.ExperimentsMeta[k]
 			e.open('{')
-			e.jsonMlflowExperiment(ev, m.ExperimentsMeta[k])
-			e.shut('}')
+			e.jsonMlflowExperiment(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3823,9 +3909,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.ExternalLocationsMeta[k]
 			e.open('{')
-			e.jsonExternalLocation(ev, m.ExternalLocationsMeta[k])
-			e.shut('}')
+			e.jsonExternalLocation(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3843,9 +3934,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.FeatureSpecsMeta[k]
 			e.open('{')
-			e.jsonFeatureSpec(ev, m.FeatureSpecsMeta[k])
-			e.shut('}')
+			e.jsonFeatureSpec(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3863,9 +3959,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.FeaturesMeta[k]
 			e.open('{')
-			e.jsonFeature(ev, m.FeaturesMeta[k])
-			e.shut('}')
+			e.jsonFeature(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3883,9 +3984,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.GenieAgentsMeta[k]
 			e.open('{')
-			e.jsonGenieAgent(ev, m.GenieAgentsMeta[k])
-			e.shut('}')
+			e.jsonGenieAgent(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3903,9 +4009,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.GenieSpacesMeta[k]
 			e.open('{')
-			e.jsonGenieSpace(ev, m.GenieSpacesMeta[k])
-			e.shut('}')
+			e.jsonGenieSpace(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3923,9 +4034,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.InstancePoolsMeta[k]
 			e.open('{')
-			e.jsonInstancePool(ev, m.InstancePoolsMeta[k])
-			e.shut('}')
+			e.jsonInstancePool(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3943,9 +4059,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.SnapshotsMeta[k]
 			e.open('{')
-			e.jsonSnapshot(ev, m.SnapshotsMeta[k])
-			e.shut('}')
+			e.jsonSnapshot(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3963,9 +4084,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.JobRunsMeta[k]
 			e.open('{')
-			e.jsonJobRun(ev, m.JobRunsMeta[k])
-			e.shut('}')
+			e.jsonJobRun(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -3983,9 +4109,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.JobsMeta[k]
 			e.open('{')
-			e.jsonJob(ev, m.JobsMeta[k])
-			e.shut('}')
+			e.jsonJob(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4003,9 +4134,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.MaterializationSetsMeta[k]
 			e.open('{')
-			e.jsonMaterializationSet(ev, m.MaterializationSetsMeta[k])
-			e.shut('}')
+			e.jsonMaterializationSet(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4023,9 +4159,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.McpServicesMeta[k]
 			e.open('{')
-			e.jsonMcpService(ev, m.McpServicesMeta[k])
-			e.shut('}')
+			e.jsonMcpService(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4043,9 +4184,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.ModelProviderServicesMeta[k]
 			e.open('{')
-			e.jsonModelProviderService(ev, m.ModelProviderServicesMeta[k])
-			e.shut('}')
+			e.jsonModelProviderService(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4063,9 +4209,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.ModelServicesMeta[k]
 			e.open('{')
-			e.jsonModelService(ev, m.ModelServicesMeta[k])
-			e.shut('}')
+			e.jsonModelService(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4083,9 +4234,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.ModelServingEndpointsMeta[k]
 			e.open('{')
-			e.jsonModelServingEndpoint(ev, m.ModelServingEndpointsMeta[k])
-			e.shut('}')
+			e.jsonModelServingEndpoint(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4103,9 +4259,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.ModelsMeta[k]
 			e.open('{')
-			e.jsonMlflowModel(ev, m.ModelsMeta[k])
-			e.shut('}')
+			e.jsonMlflowModel(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4123,9 +4284,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.PipelinesMeta[k]
 			e.open('{')
-			e.jsonPipeline(ev, m.PipelinesMeta[k])
-			e.shut('}')
+			e.jsonPipeline(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4143,9 +4309,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.PostgresBranchesMeta[k]
 			e.open('{')
-			e.jsonPostgresBranch(ev, m.PostgresBranchesMeta[k])
-			e.shut('}')
+			e.jsonPostgresBranch(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4163,9 +4334,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.PostgresCatalogsMeta[k]
 			e.open('{')
-			e.jsonPostgresCatalog(ev, m.PostgresCatalogsMeta[k])
-			e.shut('}')
+			e.jsonPostgresCatalog(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4183,9 +4359,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.PostgresDataApisMeta[k]
 			e.open('{')
-			e.jsonPostgresDataApi(ev, m.PostgresDataApisMeta[k])
-			e.shut('}')
+			e.jsonPostgresDataApi(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4203,9 +4384,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.PostgresDatabasesMeta[k]
 			e.open('{')
-			e.jsonPostgresDatabase(ev, m.PostgresDatabasesMeta[k])
-			e.shut('}')
+			e.jsonPostgresDatabase(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4223,9 +4409,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.PostgresEndpointsMeta[k]
 			e.open('{')
-			e.jsonPostgresEndpoint(ev, m.PostgresEndpointsMeta[k])
-			e.shut('}')
+			e.jsonPostgresEndpoint(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4243,9 +4434,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.PostgresProjectsMeta[k]
 			e.open('{')
-			e.jsonPostgresProject(ev, m.PostgresProjectsMeta[k])
-			e.shut('}')
+			e.jsonPostgresProject(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4263,9 +4459,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.PostgresRolesMeta[k]
 			e.open('{')
-			e.jsonPostgresRole(ev, m.PostgresRolesMeta[k])
-			e.shut('}')
+			e.jsonPostgresRole(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4283,9 +4484,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.PostgresSnapshotSchedulesMeta[k]
 			e.open('{')
-			e.jsonPostgresSnapshotSchedule(ev, m.PostgresSnapshotSchedulesMeta[k])
-			e.shut('}')
+			e.jsonPostgresSnapshotSchedule(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4303,9 +4509,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.PostgresSyncedTablesMeta[k]
 			e.open('{')
-			e.jsonPostgresSyncedTable(ev, m.PostgresSyncedTablesMeta[k])
-			e.shut('}')
+			e.jsonPostgresSyncedTable(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4323,9 +4534,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.QualityMonitorsMeta[k]
 			e.open('{')
-			e.jsonQualityMonitor(ev, m.QualityMonitorsMeta[k])
-			e.shut('}')
+			e.jsonQualityMonitor(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4343,9 +4559,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.RegisteredModelsMeta[k]
 			e.open('{')
-			e.jsonRegisteredModel(ev, m.RegisteredModelsMeta[k])
-			e.shut('}')
+			e.jsonRegisteredModel(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4363,9 +4584,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.SchemasMeta[k]
 			e.open('{')
-			e.jsonSchema(ev, m.SchemasMeta[k])
-			e.shut('}')
+			e.jsonSchema(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4383,9 +4609,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.SecretScopesMeta[k]
 			e.open('{')
-			e.jsonSecretScope(ev, m.SecretScopesMeta[k])
-			e.shut('}')
+			e.jsonSecretScope(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4403,9 +4634,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.SecretsMeta[k]
 			e.open('{')
-			e.jsonSecret(ev, m.SecretsMeta[k])
-			e.shut('}')
+			e.jsonSecret(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4423,9 +4659,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.SqlWarehousesMeta[k]
 			e.open('{')
-			e.jsonSqlWarehouse(ev, m.SqlWarehousesMeta[k])
-			e.shut('}')
+			e.jsonSqlWarehouse(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4443,9 +4684,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.SyncedDatabaseTablesMeta[k]
 			e.open('{')
-			e.jsonSyncedDatabaseTable(ev, m.SyncedDatabaseTablesMeta[k])
-			e.shut('}')
+			e.jsonSyncedDatabaseTable(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4463,9 +4709,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.VectorSearchEndpointsMeta[k]
 			e.open('{')
-			e.jsonVectorSearchEndpoint(ev, m.VectorSearchEndpointsMeta[k])
-			e.shut('}')
+			e.jsonVectorSearchEndpoint(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4483,9 +4734,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.VectorSearchIndexesMeta[k]
 			e.open('{')
-			e.jsonVectorSearchIndex(ev, m.VectorSearchIndexesMeta[k])
-			e.shut('}')
+			e.jsonVectorSearchIndex(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4503,9 +4759,14 @@ func (e *jsonEncoder) jsonResources(v *config.Resources, m *ResourcesMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.VolumesMeta[k]
 			e.open('{')
-			e.jsonVolume(ev, m.VolumesMeta[k])
-			e.shut('}')
+			e.jsonVolume(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4530,9 +4791,14 @@ func (e *jsonEncoder) jsonRoot(v *config.Root, m *RootMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.ArtifactsMeta[k]
 			e.open('{')
-			e.jsonArtifact(ev, m.ArtifactsMeta[k])
-			e.shut('}')
+			e.jsonArtifact(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4561,9 +4827,14 @@ func (e *jsonEncoder) jsonRoot(v *config.Root, m *RootMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.EnvironmentsMeta[k]
 			e.open('{')
-			e.jsonTarget(ev, m.EnvironmentsMeta[k])
-			e.shut('}')
+			e.jsonTarget(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4595,7 +4866,11 @@ func (e *jsonEncoder) jsonRoot(v *config.Root, m *RootMeta) {
 			}
 			e.open('{')
 			e.jsonPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fRoot_Permissions].Ref(e.meta) != 0 {
@@ -4631,9 +4906,14 @@ func (e *jsonEncoder) jsonRoot(v *config.Root, m *RootMeta) {
 		for _, k := range sortedKeys(e, v.Scripts) {
 			e.mapKey(k)
 			ev := v.Scripts[k]
+			em := m.ScriptsMeta[k]
 			e.open('{')
-			e.jsonScript(&ev, m.ScriptsMeta[k])
-			e.shut('}')
+			e.jsonScript(&ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4656,9 +4936,14 @@ func (e *jsonEncoder) jsonRoot(v *config.Root, m *RootMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.TargetsMeta[k]
 			e.open('{')
-			e.jsonTarget(ev, m.TargetsMeta[k])
-			e.shut('}')
+			e.jsonTarget(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4676,9 +4961,14 @@ func (e *jsonEncoder) jsonRoot(v *config.Root, m *RootMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.VariablesMeta[k]
 			e.open('{')
-			e.jsonVariable(ev, m.VariablesMeta[k])
-			e.shut('}')
+			e.jsonVariable(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4752,9 +5042,14 @@ func (e *jsonEncoder) jsonTarget(v *config.Target, m *TargetMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.ArtifactsMeta[k]
 			e.open('{')
-			e.jsonArtifact(ev, m.ArtifactsMeta[k])
-			e.shut('}')
+			e.jsonArtifact(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4803,7 +5098,11 @@ func (e *jsonEncoder) jsonTarget(v *config.Target, m *TargetMeta) {
 			}
 			e.open('{')
 			e.jsonPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fTarget_Permissions].Ref(e.meta) != 0 {
@@ -4849,9 +5148,14 @@ func (e *jsonEncoder) jsonTarget(v *config.Target, m *TargetMeta) {
 				e.raw("null")
 				continue
 			}
+			em := m.VariablesMeta[k]
 			e.open('{')
-			e.jsonTargetVariable(ev, m.VariablesMeta[k])
-			e.shut('}')
+			e.jsonTargetVariable(ev, em)
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut('}')
 		e.keys = e.keys[:base]
@@ -4918,7 +5222,11 @@ func (e *jsonEncoder) jsonUser(v *config.User, m *UserMeta) {
 				}
 				e.open('{')
 				e.jsonComplexValue(&v.User.Emails[i], em)
-				e.shut('}')
+				if em != nil {
+					e.shutEntry(em.Self)
+				} else {
+					e.shut('}')
+				}
 			}
 			e.shut(']')
 		} else if m.F[fUser_Emails].Pres() != Absent {
@@ -4937,7 +5245,11 @@ func (e *jsonEncoder) jsonUser(v *config.User, m *UserMeta) {
 				}
 				e.open('{')
 				e.jsonComplexValue(&v.User.Entitlements[i], em)
-				e.shut('}')
+				if em != nil {
+					e.shutEntry(em.Self)
+				} else {
+					e.shut('}')
+				}
 			}
 			e.shut(']')
 		} else if m.F[fUser_Entitlements].Pres() != Absent {
@@ -4964,7 +5276,11 @@ func (e *jsonEncoder) jsonUser(v *config.User, m *UserMeta) {
 				}
 				e.open('{')
 				e.jsonComplexValue(&v.User.Groups[i], em)
-				e.shut('}')
+				if em != nil {
+					e.shutEntry(em.Self)
+				} else {
+					e.shut('}')
+				}
 			}
 			e.shut(']')
 		} else if m.F[fUser_Groups].Pres() != Absent {
@@ -5001,7 +5317,11 @@ func (e *jsonEncoder) jsonUser(v *config.User, m *UserMeta) {
 				}
 				e.open('{')
 				e.jsonComplexValue(&v.User.Roles[i], em)
-				e.shut('}')
+				if em != nil {
+					e.shutEntry(em.Self)
+				} else {
+					e.shut('}')
+				}
 			}
 			e.shut(']')
 		} else if m.F[fUser_Roles].Pres() != Absent {
@@ -5430,7 +5750,11 @@ func (e *jsonEncoder) jsonSyncedTableSpec(v *database.SyncedTableSpec, m *Synced
 			}
 			e.open('{')
 			e.jsonSyncedTableSpecTypeOverride(&v.TypeOverrides[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSyncedTableSpec_TypeOverrides].Pres() != Absent {
@@ -5627,7 +5951,11 @@ func (e *jsonEncoder) jsonDataProfilingConfig(v *dataquality.DataProfilingConfig
 			}
 			e.open('{')
 			e.jsonDataProfilingCustomMetric(&v.CustomMetrics[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fDataProfilingConfig_CustomMetrics].Pres() != Absent {
@@ -5932,7 +6260,11 @@ func (e *jsonEncoder) jsonGenieAgentBenchmarkQuestion(v *genieagents.GenieAgentB
 			}
 			e.open('{')
 			e.jsonGenieAgentBenchmarkAnswer(&v.Answer[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentBenchmarkQuestion_Answer].Pres() != Absent {
@@ -5974,7 +6306,11 @@ func (e *jsonEncoder) jsonGenieAgentBenchmarks(v *genieagents.GenieAgentBenchmar
 			}
 			e.open('{')
 			e.jsonGenieAgentBenchmarkQuestion(&v.Questions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentBenchmarks_Questions].Ref(e.meta) != 0 {
@@ -6047,7 +6383,11 @@ func (e *jsonEncoder) jsonGenieAgentConfig(v *genieagents.GenieAgentConfig, m *G
 			}
 			e.open('{')
 			e.jsonGenieAgentSampleQuestion(&v.SampleQuestions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentConfig_SampleQuestions].Ref(e.meta) != 0 {
@@ -6116,7 +6456,11 @@ func (e *jsonEncoder) jsonGenieAgentExampleQuestionSql(v *genieagents.GenieAgent
 			}
 			e.open('{')
 			e.jsonGenieAgentSqlParameter(&v.Parameters[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentExampleQuestionSql_Parameters].Pres() != Absent {
@@ -6158,7 +6502,11 @@ func (e *jsonEncoder) jsonGenieAgentInstructions(v *genieagents.GenieAgentInstru
 			}
 			e.open('{')
 			e.jsonGenieAgentExampleQuestionSql(&v.ExampleQuestionSqls[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentInstructions_ExampleQuestionSqls].Ref(e.meta) != 0 {
@@ -6175,7 +6523,11 @@ func (e *jsonEncoder) jsonGenieAgentInstructions(v *genieagents.GenieAgentInstru
 			}
 			e.open('{')
 			e.jsonGenieAgentJoinSpec(&v.JoinSpecs[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentInstructions_JoinSpecs].Ref(e.meta) != 0 {
@@ -6294,7 +6646,11 @@ func (e *jsonEncoder) jsonGenieAgentResources(v *genieagents.GenieAgentResources
 			}
 			e.open('{')
 			e.jsonGenieAgentMcpConnection(&v.McpConnections[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentResources_McpConnections].Ref(e.meta) != 0 {
@@ -6311,7 +6667,11 @@ func (e *jsonEncoder) jsonGenieAgentResources(v *genieagents.GenieAgentResources
 			}
 			e.open('{')
 			e.jsonGenieAgentSqlFunction(&v.SqlFunctions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentResources_SqlFunctions].Ref(e.meta) != 0 {
@@ -6328,7 +6688,11 @@ func (e *jsonEncoder) jsonGenieAgentResources(v *genieagents.GenieAgentResources
 			}
 			e.open('{')
 			e.jsonGenieAgentTable(&v.Tables[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentResources_Tables].Ref(e.meta) != 0 {
@@ -6345,7 +6709,11 @@ func (e *jsonEncoder) jsonGenieAgentResources(v *genieagents.GenieAgentResources
 			}
 			e.open('{')
 			e.jsonGenieAgentVolume(&v.Volumes[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentResources_Volumes].Ref(e.meta) != 0 {
@@ -6603,7 +6971,11 @@ func (e *jsonEncoder) jsonGenieAgentSqlSnippets(v *genieagents.GenieAgentSqlSnip
 			}
 			e.open('{')
 			e.jsonGenieAgentSqlExpression(&v.Expressions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentSqlSnippets_Expressions].Ref(e.meta) != 0 {
@@ -6620,7 +6992,11 @@ func (e *jsonEncoder) jsonGenieAgentSqlSnippets(v *genieagents.GenieAgentSqlSnip
 			}
 			e.open('{')
 			e.jsonGenieAgentSqlFilter(&v.Filters[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentSqlSnippets_Filters].Ref(e.meta) != 0 {
@@ -6637,7 +7013,11 @@ func (e *jsonEncoder) jsonGenieAgentSqlSnippets(v *genieagents.GenieAgentSqlSnip
 			}
 			e.open('{')
 			e.jsonGenieAgentSqlMeasure(&v.Measures[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentSqlSnippets_Measures].Ref(e.meta) != 0 {
@@ -6661,7 +7041,11 @@ func (e *jsonEncoder) jsonGenieAgentTable(v *genieagents.GenieAgentTable, m *Gen
 			}
 			e.open('{')
 			e.jsonGenieAgentColumnConfig(&v.ColumnConfigs[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgentTable_ColumnConfigs].Pres() != Absent {
@@ -6836,7 +7220,11 @@ func (e *jsonEncoder) jsonAiClassifyFunctionInlineLabels(v *jobs.AiClassifyFunct
 			}
 			e.open('{')
 			e.jsonAiClassifyFunctionLabel(&v.Labels[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fAiClassifyFunctionInlineLabels_Labels].Pres() != Absent {
@@ -7011,7 +7399,11 @@ func (e *jsonEncoder) jsonAiRuntimeTask(v *jobs.AiRuntimeTask, m *AiRuntimeTaskM
 			}
 			e.open('{')
 			e.jsonDeploymentSpec(&v.Deployments[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fAiRuntimeTask_Deployments].Pres() != Absent {
@@ -7089,7 +7481,11 @@ func (e *jsonEncoder) jsonAlertTask(v *jobs.AlertTask, m *AlertTaskMeta) {
 			}
 			e.open('{')
 			e.jsonAlertTaskSubscriber(&v.Subscribers[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fAlertTask_Subscribers].Pres() != Absent {
@@ -7760,7 +8156,11 @@ func (e *jsonEncoder) jsonJobCompletionTriggerConfiguration(v *jobs.JobCompletio
 			}
 			e.open('{')
 			e.jsonJobCompletionTriggerConfigurationMonitoredJob(&v.Jobs[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJobCompletionTriggerConfiguration_Jobs].Pres() != Absent {
@@ -8061,7 +8461,11 @@ func (e *jsonEncoder) jsonJobsHealthRules(v *jobs.JobsHealthRules, m *JobsHealth
 			}
 			e.open('{')
 			e.jsonJobsHealthRule(&v.Rules[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJobsHealthRules_Rules].Ref(e.meta) != 0 {
@@ -8371,7 +8775,11 @@ func (e *jsonEncoder) jsonPowerBiTask(v *jobs.PowerBiTask, m *PowerBiTaskMeta) {
 			}
 			e.open('{')
 			e.jsonPowerBiTable(&v.Tables[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPowerBiTask_Tables].Pres() != Absent {
@@ -8407,7 +8815,11 @@ func (e *jsonEncoder) jsonPythonOperatorTask(v *jobs.PythonOperatorTask, m *Pyth
 			}
 			e.open('{')
 			e.jsonPythonOperatorTaskParameter(&v.Parameters[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPythonOperatorTask_Parameters].Pres() != Absent {
@@ -8781,7 +9193,11 @@ func (e *jsonEncoder) jsonSqlTaskAlert(v *jobs.SqlTaskAlert, m *SqlTaskAlertMeta
 			}
 			e.open('{')
 			e.jsonSqlTaskSubscription(&v.Subscriptions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSqlTaskAlert_Subscriptions].Pres() != Absent {
@@ -8823,7 +9239,11 @@ func (e *jsonEncoder) jsonSqlTaskDashboard(v *jobs.SqlTaskDashboard, m *SqlTaskD
 			}
 			e.open('{')
 			e.jsonSqlTaskSubscription(&v.Subscriptions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSqlTaskDashboard_Subscriptions].Pres() != Absent {
@@ -8916,7 +9336,11 @@ func (e *jsonEncoder) jsonSubscription(v *jobs.Subscription, m *SubscriptionMeta
 			}
 			e.open('{')
 			e.jsonSubscriptionSubscriber(&v.Subscribers[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSubscription_Subscribers].Pres() != Absent {
@@ -8975,7 +9399,11 @@ func (e *jsonEncoder) jsonSubscriptionAttachmentDataAttachment(v *jobs.Subscript
 			}
 			e.open('{')
 			e.jsonSubscriptionAttachmentDataAttachmentWidget(&v.Widgets[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSubscriptionAttachmentDataAttachment_Widgets].Pres() != Absent {
@@ -9165,7 +9593,11 @@ func (e *jsonEncoder) jsonTask(v *jobs.Task, m *TaskMeta) {
 			}
 			e.open('{')
 			e.jsonTaskDependency(&v.DependsOn[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fTask_DependsOn].Pres() != Absent {
@@ -9256,7 +9688,11 @@ func (e *jsonEncoder) jsonTask(v *jobs.Task, m *TaskMeta) {
 			}
 			e.open('{')
 			e.jsonLibrary(&v.Libraries[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fTask_Libraries].Pres() != Absent {
@@ -9700,7 +10136,11 @@ func (e *jsonEncoder) jsonWebhookNotifications(v *jobs.WebhookNotifications, m *
 			}
 			e.open('{')
 			e.jsonWebhook(&v.OnDurationWarningThresholdExceeded[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fWebhookNotifications_OnDurationWarningThresholdExceeded].Ref(e.meta) != 0 {
@@ -9717,7 +10157,11 @@ func (e *jsonEncoder) jsonWebhookNotifications(v *jobs.WebhookNotifications, m *
 			}
 			e.open('{')
 			e.jsonWebhook(&v.OnFailure[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fWebhookNotifications_OnFailure].Ref(e.meta) != 0 {
@@ -9734,7 +10178,11 @@ func (e *jsonEncoder) jsonWebhookNotifications(v *jobs.WebhookNotifications, m *
 			}
 			e.open('{')
 			e.jsonWebhook(&v.OnMaintenanceComplete[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fWebhookNotifications_OnMaintenanceComplete].Ref(e.meta) != 0 {
@@ -9751,7 +10199,11 @@ func (e *jsonEncoder) jsonWebhookNotifications(v *jobs.WebhookNotifications, m *
 			}
 			e.open('{')
 			e.jsonWebhook(&v.OnMaintenanceStart[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fWebhookNotifications_OnMaintenanceStart].Ref(e.meta) != 0 {
@@ -9768,7 +10220,11 @@ func (e *jsonEncoder) jsonWebhookNotifications(v *jobs.WebhookNotifications, m *
 			}
 			e.open('{')
 			e.jsonWebhook(&v.OnStart[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fWebhookNotifications_OnStart].Ref(e.meta) != 0 {
@@ -9785,7 +10241,11 @@ func (e *jsonEncoder) jsonWebhookNotifications(v *jobs.WebhookNotifications, m *
 			}
 			e.open('{')
 			e.jsonWebhook(&v.OnStreamingBacklogExceeded[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fWebhookNotifications_OnStreamingBacklogExceeded].Ref(e.meta) != 0 {
@@ -9802,7 +10262,11 @@ func (e *jsonEncoder) jsonWebhookNotifications(v *jobs.WebhookNotifications, m *
 			}
 			e.open('{')
 			e.jsonWebhook(&v.OnSuccess[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fWebhookNotifications_OnSuccess].Ref(e.meta) != 0 {
@@ -10141,7 +10605,11 @@ func (e *jsonEncoder) jsonCustomUdf(v *ml.CustomUdf, m *CustomUdfMeta) {
 			}
 			e.open('{')
 			e.jsonInputBinding(&v.InputBindings[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fCustomUdf_InputBindings].Ref(e.meta) != 0 {
@@ -10406,7 +10874,11 @@ func (e *jsonEncoder) jsonFeatureFunction(v *ml.FeatureFunction, m *FeatureFunct
 			}
 			e.open('{')
 			e.jsonFeatureFunctionInputBinding(&v.InputBindings[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fFeatureFunction_InputBindings].Pres() != Absent {
@@ -10461,7 +10933,11 @@ func (e *jsonEncoder) jsonFeatureLookup(v *ml.FeatureLookup, m *FeatureLookupMet
 			}
 			e.open('{')
 			e.jsonDefaultValue(&v.DefaultValues[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fFeatureLookup_DefaultValues].Pres() != Absent {
@@ -10496,7 +10972,11 @@ func (e *jsonEncoder) jsonFeatureLookup(v *ml.FeatureLookup, m *FeatureLookupMet
 			}
 			e.open('{')
 			e.jsonRenameOutput(&v.RenameOutputs[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fFeatureLookup_RenameOutputs].Pres() != Absent {
@@ -10545,7 +11025,11 @@ func (e *jsonEncoder) jsonFeatureViewSource(v *ml.FeatureViewSource, m *FeatureV
 			}
 			e.open('{')
 			e.jsonFeatureReference(&v.FeatureReferences[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fFeatureViewSource_FeatureReferences].Ref(e.meta) != 0 {
@@ -10688,7 +11172,11 @@ func (e *jsonEncoder) jsonFlatSchema(v *ml.FlatSchema, m *FlatSchemaMeta) {
 			}
 			e.open('{')
 			e.jsonFieldDefinition(&v.Fields[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fFlatSchema_Fields].Pres() != Absent {
@@ -10736,7 +11224,11 @@ func (e *jsonEncoder) jsonFunction(v *ml.Function, m *FunctionMeta) {
 			}
 			e.open('{')
 			e.jsonFunctionExtraParameter(&v.ExtraParameters[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fFunction_ExtraParameters].Ref(e.meta) != 0 {
@@ -10891,7 +11383,11 @@ func (e *jsonEncoder) jsonKafkaSource(v *ml.KafkaSource, m *KafkaSourceMeta) {
 			}
 			e.open('{')
 			e.jsonColumnIdentifier(&v.EntityColumnIdentifiers[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fKafkaSource_EntityColumnIdentifiers].Pres() != Absent {
@@ -11025,7 +11521,11 @@ func (e *jsonEncoder) jsonLookup(v *ml.Lookup, m *LookupMeta) {
 			}
 			e.open('{')
 			e.jsonEntityBinding(&v.Entities[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fLookup_Entities].Pres() != Absent {
@@ -12392,7 +12892,11 @@ func (e *jsonEncoder) jsonFileIngestionOptions(v *pipelines.FileIngestionOptions
 			}
 			e.open('{')
 			e.jsonFileFilter(&v.FileFilters[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fFileIngestionOptions_FileFilters].Pres() != Absent {
@@ -12728,7 +13232,11 @@ func (e *jsonEncoder) jsonIngestionPipelineDefinition(v *pipelines.IngestionPipe
 			}
 			e.open('{')
 			e.jsonIngestionConfig(&v.Objects[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fIngestionPipelineDefinition_Objects].Pres() != Absent {
@@ -12745,7 +13253,11 @@ func (e *jsonEncoder) jsonIngestionPipelineDefinition(v *pipelines.IngestionPipe
 			}
 			e.open('{')
 			e.jsonSourceConfig(&v.SourceConfigurations[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fIngestionPipelineDefinition_SourceConfigurations].Pres() != Absent {
@@ -12789,7 +13301,11 @@ func (e *jsonEncoder) jsonIngestionPipelineDefinitionFanoutOptions(v *pipelines.
 			}
 			e.open('{')
 			e.jsonTransformer(&v.Transforms[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fIngestionPipelineDefinitionFanoutOptions_Transforms].Pres() != Absent {
@@ -12850,7 +13366,11 @@ func (e *jsonEncoder) jsonIngestionPipelineDefinitionWorkdayReportParameters(v *
 			}
 			e.open('{')
 			e.jsonIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue(&v.ReportParameters[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fIngestionPipelineDefinitionWorkdayReportParameters_ReportParameters].Pres() != Absent {
@@ -13408,7 +13928,11 @@ func (e *jsonEncoder) jsonPipelineCluster(v *pipelines.PipelineCluster, m *Pipel
 			}
 			e.open('{')
 			e.jsonInitScriptInfo(&v.InitScripts[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPipelineCluster_InitScripts].Pres() != Absent {
@@ -13621,7 +14145,11 @@ func (e *jsonEncoder) jsonPipelineTesting(v *pipelines.PipelineTesting, m *Pipel
 			}
 			e.open('{')
 			e.jsonPipelineTestSource(&v.Sources[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPipelineTesting_Sources].Ref(e.meta) != 0 {
@@ -14757,7 +15285,11 @@ func (e *jsonEncoder) jsonAlert(v *resources.Alert, m *AlertMeta) {
 			}
 			e.open('{')
 			e.jsonAlertStatementParameter(&v.AlertV2.Parameters[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fAlert_Parameters].Pres() != Absent {
@@ -14780,7 +15312,11 @@ func (e *jsonEncoder) jsonAlert(v *resources.Alert, m *AlertMeta) {
 			}
 			e.open('{')
 			e.jsonPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fAlert_Permissions].Ref(e.meta) != 0 {
@@ -14939,7 +15475,11 @@ func (e *jsonEncoder) jsonApp(v *resources.App, m *AppMeta) {
 			}
 			e.open('{')
 			e.jsonAppResource(&v.App.EffectiveResources[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fApp_EffectiveResources].Pres() != Absent {
@@ -15032,7 +15572,11 @@ func (e *jsonEncoder) jsonApp(v *resources.App, m *AppMeta) {
 			}
 			e.open('{')
 			e.jsonAppPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fApp_Permissions].Ref(e.meta) != 0 {
@@ -15049,7 +15593,11 @@ func (e *jsonEncoder) jsonApp(v *resources.App, m *AppMeta) {
 			}
 			e.open('{')
 			e.jsonAppResource(&v.App.Resources[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fApp_Resources].Pres() != Absent {
@@ -15100,7 +15648,11 @@ func (e *jsonEncoder) jsonApp(v *resources.App, m *AppMeta) {
 			}
 			e.open('{')
 			e.jsonTelemetryExportDestination(&v.App.TelemetryExportDestinations[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fApp_TelemetryExportDestinations].Pres() != Absent {
@@ -15172,7 +15724,11 @@ func (e *jsonEncoder) jsonAppConfig(v *resources.AppConfig, m *AppConfigMeta) {
 			}
 			e.open('{')
 			e.jsonAppEnvVar(&v.Env[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fAppConfig_Env].Ref(e.meta) != 0 {
@@ -15260,7 +15816,11 @@ func (e *jsonEncoder) jsonCatalog(v *resources.Catalog, m *CatalogMeta) {
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fCatalog_Grants].Ref(e.meta) != 0 {
@@ -15469,7 +16029,11 @@ func (e *jsonEncoder) jsonCluster(v *resources.Cluster, m *ClusterMeta) {
 			}
 			e.open('{')
 			e.jsonInitScriptInfo(&v.ClusterSpec.InitScripts[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fCluster_InitScripts].Pres() != Absent {
@@ -15504,7 +16068,11 @@ func (e *jsonEncoder) jsonCluster(v *resources.Cluster, m *ClusterMeta) {
 			}
 			e.open('{')
 			e.jsonLibrary(&v.Libraries[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fCluster_Libraries].Ref(e.meta) != 0 {
@@ -15545,7 +16113,11 @@ func (e *jsonEncoder) jsonCluster(v *resources.Cluster, m *ClusterMeta) {
 			}
 			e.open('{')
 			e.jsonClusterPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fCluster_Permissions].Ref(e.meta) != 0 {
@@ -15690,7 +16262,11 @@ func (e *jsonEncoder) jsonClusterPolicy(v *resources.ClusterPolicy, m *ClusterPo
 			}
 			e.open('{')
 			e.jsonLibrary(&v.CreatePolicy.Libraries[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fClusterPolicy_Libraries].Pres() != Absent {
@@ -15728,7 +16304,11 @@ func (e *jsonEncoder) jsonClusterPolicy(v *resources.ClusterPolicy, m *ClusterPo
 			}
 			e.open('{')
 			e.jsonClusterPolicyPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fClusterPolicy_Permissions].Ref(e.meta) != 0 {
@@ -15870,7 +16450,11 @@ func (e *jsonEncoder) jsonDashboard(v *resources.Dashboard, m *DashboardMeta) {
 			}
 			e.open('{')
 			e.jsonPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fDashboard_Permissions].Ref(e.meta) != 0 {
@@ -16028,7 +16612,11 @@ func (e *jsonEncoder) jsonDatabaseInstance(v *resources.DatabaseInstance, m *Dat
 			}
 			e.open('{')
 			e.jsonDatabaseInstanceRef(&v.DatabaseInstance.ChildInstanceRefs[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fDatabaseInstance_ChildInstanceRefs].Pres() != Absent {
@@ -16057,7 +16645,11 @@ func (e *jsonEncoder) jsonDatabaseInstance(v *resources.DatabaseInstance, m *Dat
 			}
 			e.open('{')
 			e.jsonCustomTag(&v.DatabaseInstance.CustomTags[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fDatabaseInstance_CustomTags].Pres() != Absent {
@@ -16080,7 +16672,11 @@ func (e *jsonEncoder) jsonDatabaseInstance(v *resources.DatabaseInstance, m *Dat
 			}
 			e.open('{')
 			e.jsonCustomTag(&v.DatabaseInstance.EffectiveCustomTags[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fDatabaseInstance_EffectiveCustomTags].Pres() != Absent {
@@ -16178,7 +16774,11 @@ func (e *jsonEncoder) jsonDatabaseInstance(v *resources.DatabaseInstance, m *Dat
 			}
 			e.open('{')
 			e.jsonPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fDatabaseInstance_Permissions].Ref(e.meta) != 0 {
@@ -16321,7 +16921,11 @@ func (e *jsonEncoder) jsonExternalLocation(v *resources.ExternalLocation, m *Ext
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fExternalLocation_Grants].Ref(e.meta) != 0 {
@@ -16406,7 +17010,11 @@ func (e *jsonEncoder) jsonFeature(v *resources.Feature, m *FeatureMeta) {
 			}
 			e.open('{')
 			e.jsonEntityColumn(&v.Feature.Entities[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fFeature_Entities].Pres() != Absent {
@@ -16531,7 +17139,11 @@ func (e *jsonEncoder) jsonFeatureSpec(v *resources.FeatureSpec, m *FeatureSpecMe
 			}
 			e.open('{')
 			e.jsonFeatures(&v.FeatureSpec.Features[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fFeatureSpec_Features].Ref(e.meta) != 0 {
@@ -16548,7 +17160,11 @@ func (e *jsonEncoder) jsonFeatureSpec(v *resources.FeatureSpec, m *FeatureSpecMe
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fFeatureSpec_Grants].Ref(e.meta) != 0 {
@@ -16659,7 +17275,11 @@ func (e *jsonEncoder) jsonGenieAgent(v *resources.GenieAgent, m *GenieAgentMeta)
 			}
 			e.open('{')
 			e.jsonPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieAgent_Permissions].Ref(e.meta) != 0 {
@@ -16734,7 +17354,11 @@ func (e *jsonEncoder) jsonGenieSpace(v *resources.GenieSpace, m *GenieSpaceMeta)
 			}
 			e.open('{')
 			e.jsonPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fGenieSpace_Permissions].Ref(e.meta) != 0 {
@@ -16875,7 +17499,11 @@ func (e *jsonEncoder) jsonInstancePool(v *resources.InstancePool, m *InstancePoo
 			}
 			e.open('{')
 			e.jsonInstancePoolPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fInstancePool_Permissions].Ref(e.meta) != 0 {
@@ -16892,7 +17520,11 @@ func (e *jsonEncoder) jsonInstancePool(v *resources.InstancePool, m *InstancePoo
 			}
 			e.open('{')
 			e.jsonDockerImage(&v.CreateInstancePool.PreloadedDockerImages[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fInstancePool_PreloadedDockerImages].Pres() != Absent {
@@ -17011,7 +17643,11 @@ func (e *jsonEncoder) jsonJob(v *resources.Job, m *JobMeta) {
 			}
 			e.open('{')
 			e.jsonJobEnvironmentVariables(&v.JobSettings.EnvironmentVariables[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJob_EnvironmentVariables].Pres() != Absent {
@@ -17028,7 +17664,11 @@ func (e *jsonEncoder) jsonJob(v *resources.Job, m *JobMeta) {
 			}
 			e.open('{')
 			e.jsonJobEnvironment(&v.JobSettings.Environments[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJob_Environments].Pres() != Absent {
@@ -17071,7 +17711,11 @@ func (e *jsonEncoder) jsonJob(v *resources.Job, m *JobMeta) {
 			}
 			e.open('{')
 			e.jsonJobCluster(&v.JobSettings.JobClusters[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJob_JobClusters].Pres() != Absent {
@@ -17117,7 +17761,11 @@ func (e *jsonEncoder) jsonJob(v *resources.Job, m *JobMeta) {
 			}
 			e.open('{')
 			e.jsonJobParameterDefinition(&v.JobSettings.Parameters[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJob_Parameters].Pres() != Absent {
@@ -17146,7 +17794,11 @@ func (e *jsonEncoder) jsonJob(v *resources.Job, m *JobMeta) {
 			}
 			e.open('{')
 			e.jsonJobPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJob_Permissions].Ref(e.meta) != 0 {
@@ -17193,7 +17845,11 @@ func (e *jsonEncoder) jsonJob(v *resources.Job, m *JobMeta) {
 			}
 			e.open('{')
 			e.jsonTask(&v.JobSettings.Tasks[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJob_Tasks].Pres() != Absent {
@@ -17224,7 +17880,11 @@ func (e *jsonEncoder) jsonJob(v *resources.Job, m *JobMeta) {
 			}
 			e.open('{')
 			e.jsonTriggerConfiguration(&v.JobSettings.Triggers[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJob_Triggers].Pres() != Absent {
@@ -17418,7 +18078,11 @@ func (e *jsonEncoder) jsonJobRunLifecycle(v *resources.JobRunLifecycle, m *JobRu
 			}
 			e.open('{')
 			e.jsonDependsOn(&v.Lifecycle.DependsOn[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJobRunLifecycle_DependsOn].Pres() != Absent {
@@ -17441,7 +18105,11 @@ func (e *jsonEncoder) jsonJobRunLifecycle(v *resources.JobRunLifecycle, m *JobRu
 			}
 			e.open('{')
 			e.jsonJobRunTrigger(&v.Triggers[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fJobRunLifecycle_Triggers].Ref(e.meta) != 0 {
@@ -17521,7 +18189,11 @@ func (e *jsonEncoder) jsonLifecycle(v *resources.Lifecycle, m *LifecycleMeta) {
 			}
 			e.open('{')
 			e.jsonDependsOn(&v.DependsOn[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fLifecycle_DependsOn].Pres() != Absent {
@@ -17551,7 +18223,11 @@ func (e *jsonEncoder) jsonLifecycleWithStarted(v *resources.LifecycleWithStarted
 			}
 			e.open('{')
 			e.jsonDependsOn(&v.Lifecycle.DependsOn[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fLifecycleWithStarted_DependsOn].Pres() != Absent {
@@ -17602,7 +18278,11 @@ func (e *jsonEncoder) jsonMaterializationSet(v *resources.MaterializationSet, m 
 			}
 			e.open('{')
 			e.jsonMaterializedFeature(&v.MaterializationSet.MaterializedFeatures[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fMaterializationSet_MaterializedFeatures].Pres() != Absent {
@@ -17648,7 +18328,11 @@ func (e *jsonEncoder) jsonMcpService(v *resources.McpService, m *McpServiceMeta)
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fMcpService_Grants].Ref(e.meta) != 0 {
@@ -17726,7 +18410,11 @@ func (e *jsonEncoder) jsonMlflowExperiment(v *resources.MlflowExperiment, m *Mlf
 			}
 			e.open('{')
 			e.jsonMlflowExperimentPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fMlflowExperiment_Permissions].Ref(e.meta) != 0 {
@@ -17743,7 +18431,11 @@ func (e *jsonEncoder) jsonMlflowExperiment(v *resources.MlflowExperiment, m *Mlf
 			}
 			e.open('{')
 			e.jsonExperimentTag(&v.CreateExperiment.Tags[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fMlflowExperiment_Tags].Pres() != Absent {
@@ -17829,7 +18521,11 @@ func (e *jsonEncoder) jsonMlflowModel(v *resources.MlflowModel, m *MlflowModelMe
 			}
 			e.open('{')
 			e.jsonMlflowModelPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fMlflowModel_Permissions].Ref(e.meta) != 0 {
@@ -17846,7 +18542,11 @@ func (e *jsonEncoder) jsonMlflowModel(v *resources.MlflowModel, m *MlflowModelMe
 			}
 			e.open('{')
 			e.jsonModelTag(&v.CreateModelRequest.Tags[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fMlflowModel_Tags].Pres() != Absent {
@@ -17913,7 +18613,11 @@ func (e *jsonEncoder) jsonModelProviderService(v *resources.ModelProviderService
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fModelProviderService_Grants].Ref(e.meta) != 0 {
@@ -17980,7 +18684,11 @@ func (e *jsonEncoder) jsonModelService(v *resources.ModelService, m *ModelServic
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fModelService_Grants].Ref(e.meta) != 0 {
@@ -18088,7 +18796,11 @@ func (e *jsonEncoder) jsonModelServingEndpoint(v *resources.ModelServingEndpoint
 			}
 			e.open('{')
 			e.jsonModelServingEndpointPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fModelServingEndpoint_Permissions].Ref(e.meta) != 0 {
@@ -18105,7 +18817,11 @@ func (e *jsonEncoder) jsonModelServingEndpoint(v *resources.ModelServingEndpoint
 			}
 			e.open('{')
 			e.jsonserving_RateLimit(&v.CreateServingEndpoint.RateLimits[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fModelServingEndpoint_RateLimits].Pres() != Absent {
@@ -18128,7 +18844,11 @@ func (e *jsonEncoder) jsonModelServingEndpoint(v *resources.ModelServingEndpoint
 			}
 			e.open('{')
 			e.jsonEndpointTag(&v.CreateServingEndpoint.Tags[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fModelServingEndpoint_Tags].Pres() != Absent {
@@ -18244,7 +18964,11 @@ func (e *jsonEncoder) jsonPipeline(v *resources.Pipeline, m *PipelineMeta) {
 			}
 			e.open('{')
 			e.jsonPipelineCluster(&v.CreatePipeline.Clusters[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPipeline_Clusters].Pres() != Absent {
@@ -18343,7 +19067,11 @@ func (e *jsonEncoder) jsonPipeline(v *resources.Pipeline, m *PipelineMeta) {
 			}
 			e.open('{')
 			e.jsonPipelineLibrary(&v.CreatePipeline.Libraries[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPipeline_Libraries].Pres() != Absent {
@@ -18375,7 +19103,11 @@ func (e *jsonEncoder) jsonPipeline(v *resources.Pipeline, m *PipelineMeta) {
 			}
 			e.open('{')
 			e.jsonNotifications(&v.CreatePipeline.Notifications[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPipeline_Notifications].Pres() != Absent {
@@ -18404,7 +19136,11 @@ func (e *jsonEncoder) jsonPipeline(v *resources.Pipeline, m *PipelineMeta) {
 			}
 			e.open('{')
 			e.jsonPipelinePermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPipeline_Permissions].Ref(e.meta) != 0 {
@@ -18925,7 +19661,11 @@ func (e *jsonEncoder) jsonPostgresProject(v *resources.PostgresProject, m *Postg
 			}
 			e.open('{')
 			e.jsonProjectCustomTag(&v.PostgresProjectConfig.ProjectSpec.CustomTags[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPostgresProject_CustomTags].Pres() != Absent {
@@ -18987,7 +19727,11 @@ func (e *jsonEncoder) jsonPostgresProject(v *resources.PostgresProject, m *Postg
 			}
 			e.open('{')
 			e.jsonPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPostgresProject_Permissions].Ref(e.meta) != 0 {
@@ -19130,7 +19874,11 @@ func (e *jsonEncoder) jsonPostgresSnapshotSchedule(v *resources.PostgresSnapshot
 			}
 			e.open('{')
 			e.jsonScheduleCadence(&v.PostgresSnapshotScheduleConfig.Schedule[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPostgresSnapshotSchedule_Schedule].Pres() != Absent {
@@ -19182,7 +19930,11 @@ func (e *jsonEncoder) jsonPostgresSyncedTable(v *resources.PostgresSyncedTable, 
 			}
 			e.open('{')
 			e.jsonSyncedTableSyncedTableSpecExtraColumn(&v.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPostgresSyncedTable_ExtraColumns].Pres() != Absent {
@@ -19256,7 +20008,11 @@ func (e *jsonEncoder) jsonPostgresSyncedTable(v *resources.PostgresSyncedTable, 
 			}
 			e.open('{')
 			e.jsonSyncedTableSyncedTableSpecTypeOverride(&v.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fPostgresSyncedTable_TypeOverrides].Pres() != Absent {
@@ -19296,7 +20052,11 @@ func (e *jsonEncoder) jsonQualityMonitor(v *resources.QualityMonitor, m *Quality
 			}
 			e.open('{')
 			e.jsonMonitorMetric(&v.CreateMonitor.CustomMetrics[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fQualityMonitor_CustomMetrics].Pres() != Absent {
@@ -19421,7 +20181,11 @@ func (e *jsonEncoder) jsonRegisteredModel(v *resources.RegisteredModel, m *Regis
 			}
 			e.open('{')
 			e.jsonRegisteredModelAlias(&v.CreateRegisteredModelRequest.Aliases[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fRegisteredModel_Aliases].Pres() != Absent {
@@ -19474,7 +20238,11 @@ func (e *jsonEncoder) jsonRegisteredModel(v *resources.RegisteredModel, m *Regis
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fRegisteredModel_Grants].Ref(e.meta) != 0 {
@@ -19575,7 +20343,11 @@ func (e *jsonEncoder) jsonSchema(v *resources.Schema, m *SchemaMeta) {
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSchema_Grants].Ref(e.meta) != 0 {
@@ -19690,7 +20462,11 @@ func (e *jsonEncoder) jsonSecret(v *resources.Secret, m *SecretMeta) {
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSecret_Grants].Ref(e.meta) != 0 {
@@ -19804,7 +20580,11 @@ func (e *jsonEncoder) jsonSecretScope(v *resources.SecretScope, m *SecretScopeMe
 			}
 			e.open('{')
 			e.jsonSecretScopePermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSecretScope_Permissions].Ref(e.meta) != 0 {
@@ -19857,7 +20637,11 @@ func (e *jsonEncoder) jsonSnapshot(v *resources.Snapshot, m *SnapshotMeta) {
 			}
 			e.open('{')
 			e.jsonACLEntry(&v.ACL[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSnapshot_Acl].Pres() != Absent {
@@ -19880,7 +20664,11 @@ func (e *jsonEncoder) jsonSnapshot(v *resources.Snapshot, m *SnapshotMeta) {
 			}
 			e.open('{')
 			e.jsonManagePrincipal(&v.CanManage[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSnapshot_CanManage].Ref(e.meta) != 0 {
@@ -20006,7 +20794,11 @@ func (e *jsonEncoder) jsonSqlWarehouse(v *resources.SqlWarehouse, m *SqlWarehous
 			}
 			e.open('{')
 			e.jsonSqlWarehousePermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fSqlWarehouse_Permissions].Ref(e.meta) != 0 {
@@ -20198,7 +20990,11 @@ func (e *jsonEncoder) jsonVectorSearchEndpoint(v *resources.VectorSearchEndpoint
 			}
 			e.open('{')
 			e.jsonVectorSearchEndpointPermission(&v.Permissions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fVectorSearchEndpoint_Permissions].Ref(e.meta) != 0 {
@@ -20285,7 +21081,11 @@ func (e *jsonEncoder) jsonVectorSearchIndex(v *resources.VectorSearchIndex, m *V
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fVectorSearchIndex_Grants].Ref(e.meta) != 0 {
@@ -20360,7 +21160,11 @@ func (e *jsonEncoder) jsonVolume(v *resources.Volume, m *VolumeMeta) {
 			}
 			e.open('{')
 			e.jsonPrivilegeAssignment(&v.Grants[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fVolume_Grants].Ref(e.meta) != 0 {
@@ -20472,7 +21276,11 @@ func (e *jsonEncoder) jsonAiGatewayConfig(v *serving.AiGatewayConfig, m *AiGatew
 			}
 			e.open('{')
 			e.jsonAiGatewayRateLimit(&v.RateLimits[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fAiGatewayConfig_RateLimits].Ref(e.meta) != 0 {
@@ -20907,7 +21715,11 @@ func (e *jsonEncoder) jsonEndpointCoreConfigInput(v *serving.EndpointCoreConfigI
 			}
 			e.open('{')
 			e.jsonServedEntityInput(&v.ServedEntities[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fEndpointCoreConfigInput_ServedEntities].Ref(e.meta) != 0 {
@@ -20924,7 +21736,11 @@ func (e *jsonEncoder) jsonEndpointCoreConfigInput(v *serving.EndpointCoreConfigI
 			}
 			e.open('{')
 			e.jsonServedModelInput(&v.ServedModels[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fEndpointCoreConfigInput_ServedModels].Ref(e.meta) != 0 {
@@ -21512,7 +22328,11 @@ func (e *jsonEncoder) jsonTrafficConfig(v *serving.TrafficConfig, m *TrafficConf
 			}
 			e.open('{')
 			e.jsonRoute(&v.Routes[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fTrafficConfig_Routes].Ref(e.meta) != 0 {
@@ -21700,7 +22520,11 @@ func (e *jsonEncoder) jsonAlertV2Notification(v *sql.AlertV2Notification, m *Ale
 			}
 			e.open('{')
 			e.jsonAlertV2Subscription(&v.Subscriptions[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fAlertV2Notification_Subscriptions].Pres() != Absent {
@@ -21896,7 +22720,11 @@ func (e *jsonEncoder) jsonEndpointTags(v *sql.EndpointTags, m *EndpointTagsMeta)
 			}
 			e.open('{')
 			e.jsonEndpointTagPair(&v.CustomTags[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fEndpointTags_CustomTags].Ref(e.meta) != 0 {
@@ -22073,7 +22901,11 @@ func (e *jsonEncoder) jsonDeltaSyncVectorIndexSpecRequest(v *vectorsearch.DeltaS
 			}
 			e.open('{')
 			e.jsonEmbeddingSourceColumn(&v.EmbeddingSourceColumns[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingSourceColumns].Pres() != Absent {
@@ -22090,7 +22922,11 @@ func (e *jsonEncoder) jsonDeltaSyncVectorIndexSpecRequest(v *vectorsearch.DeltaS
 			}
 			e.open('{')
 			e.jsonEmbeddingVectorColumn(&v.EmbeddingVectorColumns[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingVectorColumns].Pres() != Absent {
@@ -22132,7 +22968,11 @@ func (e *jsonEncoder) jsonDirectAccessVectorIndexSpec(v *vectorsearch.DirectAcce
 			}
 			e.open('{')
 			e.jsonEmbeddingSourceColumn(&v.EmbeddingSourceColumns[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fDirectAccessVectorIndexSpec_EmbeddingSourceColumns].Pres() != Absent {
@@ -22149,7 +22989,11 @@ func (e *jsonEncoder) jsonDirectAccessVectorIndexSpec(v *vectorsearch.DirectAcce
 			}
 			e.open('{')
 			e.jsonEmbeddingVectorColumn(&v.EmbeddingVectorColumns[i], em)
-			e.shut('}')
+			if em != nil {
+				e.shutEntry(em.Self)
+			} else {
+				e.shut('}')
+			}
 		}
 		e.shut(']')
 	} else if m.F[fDirectAccessVectorIndexSpec_EmbeddingVectorColumns].Pres() != Absent {

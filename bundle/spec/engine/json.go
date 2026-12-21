@@ -106,6 +106,19 @@ func (e *jsonEncoder) shut(c byte) {
 	e.first = false
 }
 
+// shutEntry ends the object of an element of a list or a map of objects. An element written as one
+// reference that is still pending has no member: it is written as the text of the reference.
+func (e *jsonEncoder) shutEntry(self FieldMeta) {
+	if e.first && self.Pres() == Set && self.Ref(e.meta) != 0 {
+		e.depth--
+		e.buf = e.buf[:len(e.buf)-1]
+		e.str(e.meta.Refs[self.Ref(e.meta)])
+		e.first = false
+		return
+	}
+	e.shut('}')
+}
+
 func (e *jsonEncoder) newline() {
 	if !e.indent {
 		return

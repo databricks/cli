@@ -199,3 +199,55 @@ func TestDiagnosticIDs(t *testing.T) {
 	assert.Equal(t, "prod: no such target. Available targets: dev", diags[0].Summary)
 	assert.Equal(t, diag.NoSuchTarget, diags[0].ID)
 }
+
+// The facts of the references are those of Go's resolution (resolve_variable_references.go): a null
+// embedded in a longer string, not a whole reference to one, and any reference to an artifact.
+func TestSessionReferenceFacts(t *testing.T) {
+	dir := writeBundle(t, map[string]string{
+		"databricks.yml": `
+bundle:
+  name: facts
+variables:
+  settings:
+    type: complex
+    default:
+      owner: null
+resources:
+  jobs:
+    my_job:
+      name: my_job
+targets:
+  whole:
+    resources:
+      jobs:
+        my_job:
+          tags:
+            owner: ${var.settings.owner}
+  embedded:
+    resources:
+      jobs:
+        my_job:
+          description: "owner=${var.settings.owner}"
+  artifact:
+    resources:
+      jobs:
+        my_job:
+          description: "${artifacts.whl.path}"
+`,
+	})
+	for _, tc := range []struct {
+		target string
+		want   Facts
+	}{
+		{"whole", Facts{}},
+		{"embedded", Facts{EmbeddedReferenceToNull: true}},
+		{"artifact", Facts{ArtifactsReferenceUsed: true}},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			se, _ := Open(t.Context(), dir, OpenInputs{})
+			se.Select(SelectInputs{Target: tc.target})
+			se.Init(InitInputs{Command: "validate", Host: "https://acme.test", User: testUser})
+			assert.Equal(t, tc.want, se.Result().Facts)
+		})
+	}
+}

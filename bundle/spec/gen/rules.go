@@ -221,6 +221,7 @@ var handBuiltins = map[string]handBuiltin{
 	"satisfies":      {"s.satisfies", "bool"},
 	"cli_version":    {"s.cliVersion", "string"},
 	"cli_is_dev":     {"s.cliIsDev", "bool"},
+	"command":        {"s.command", "string"},
 }
 
 // compiler turns the rules of the slice into Go. It inlines lets and functions at the AST level, so
