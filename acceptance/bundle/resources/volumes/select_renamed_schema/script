@@ -1,5 +1,5 @@
-OLD_SCHEMA="main.test-schema-${UNIQUE_NAME}"
-NEW_SCHEMA="main.test-schema-renamed-${UNIQUE_NAME}"
+OLD_SCHEMA="main.test-schema"
+NEW_SCHEMA="main.test-schema-renamed"
 
 cleanup() {
     $CLI schemas delete "$NEW_SCHEMA" --force > LOG.cleanup 2>&1 || true
@@ -10,14 +10,13 @@ cleanup() {
 trap cleanup EXIT
 
 title "Deploy a schema, then a volume that names it in lower case: the volume has no dependency on the schema"
-envsubst < databricks.yml.tmpl > databricks.yml
 trace $CLI bundle deploy
 update_file.py databricks.yml '#ADD_VOLUME#' ''
 trace $CLI bundle deploy
 print_requests.py //unity-catalog &> LOG.deploy_requests
 
 title "Rename the schema and the volume out of band, and remove both from the config"
-trace $CLI schemas update "$OLD_SCHEMA" --new-name "test-schema-renamed-${UNIQUE_NAME}" | schema_fields
+trace $CLI schemas update "$OLD_SCHEMA" --new-name "test-schema-renamed" | schema_fields
 trace $CLI volumes update "$NEW_SCHEMA.myvolume" --new-name myvolume2 | volume_fields
 grep -v REMOVE_RESOURCES databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 print_requests.py //unity-catalog &> LOG.rename_requests
