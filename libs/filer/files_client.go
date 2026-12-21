@@ -248,6 +248,11 @@ type FilesClient struct {
 
 	// retryBackoff is copied into a fresh retrier for every call.
 	retryBackoff ops.BackoffPolicy
+
+	// downloadPool returns the HTTP client for the presigned GETs of
+	// DownloadTo, shared by all the client's downloads and created on first
+	// use (see connectionPool).
+	downloadPool func() *http.Client
 }
 
 func (w *FilesClient) newCappedRetrier() *cappedRetrier {
@@ -328,6 +333,7 @@ func NewFilesClient(ctx context.Context, w *databricks.WorkspaceClient, root str
 		limiter:        files.NewLimiter(uploadConcurrency),
 		transferClient: newTransferClient(uploadConcurrency),
 		retryBackoff:   filesRetryBackoff,
+		downloadPool:   sync.OnceValue(func() *http.Client { return newDownloadPool(downloadConnections) }),
 	}, nil
 }
 
@@ -377,15 +383,15 @@ func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, 
 
 	overwrite := slices.Contains(mode, OverwriteIfExists)
 
-	// When the multipart flag is enabled, seekable uploads go through the files/v2
-	// upload engine, which sends small files in a single PUT and splits large ones
-	// into parts. Non-seekable streams and the flag-off case use the single-shot
-	// UploadFile endpoint below: the former to avoid buffering the whole stream in
-	// memory (uploadFile buffers only small ones, to retry them), the latter to
-	// keep the default behavior a plain PUT. The engine
-	// recovers an io.ReaderAt for concurrent positioned reads when the source
-	// provides one (a local file).
-	if MultipartUploadEnabled(ctx) && isSeekable(reader) {
+	// When the multipart flag is enabled, a seekable reader at its start goes
+	// through the files/v2 upload engine, which sends small files in a single PUT
+	// and splits large ones into parts. Other readers and the flag-off case use
+	// the single-shot UploadFile endpoint below: a non-seekable stream to avoid
+	// buffering it whole in memory (uploadFile buffers only small ones, to retry
+	// them), and the flag-off case to keep the default behavior a plain PUT. The
+	// engine recovers an io.ReaderAt for concurrent positioned reads when the
+	// source provides one (a local file).
+	if useUploadEngine(ctx, reader) {
 		opts := []files.UploadOption{
 			files.WithOverwrite(overwrite),
 			files.WithLimiter(w.limiter),
@@ -507,20 +513,25 @@ func (b *attemptBody) Close() error {
 	return nil
 }
 
-// isSeekable reports whether r can be seeked, without moving it: a no-op
-// Seek(0, io.SeekCurrent) returns the current offset for a working seeker and
-// errors for a broken one. Probing this way (rather than seeking to the end and
-// back) guarantees the reader keeps its position, so a false result never leaves
-// it parked at EOF for the single-shot fallback, which reads from the current
-// offset and would otherwise upload a truncated object. The engine sizes the
-// stream itself once it takes over.
-func isSeekable(r io.Reader) bool {
-	s, ok := r.(io.Seeker)
+// useUploadEngine reports whether Write sends reader through the upload engine:
+// multipart upload is on, and reader is a seeker at its start. The engine sends
+// a seekable reader from its start, while Write sends from the reader's current
+// offset, so a reader past its start takes the single-shot path, as a stream
+// that can't seek does. No caller passes a reader past its start today.
+//
+// The probe is a no-op Seek(0, io.SeekCurrent), not a seek to the end and back,
+// so a reader that takes the single-shot path keeps its position: that path
+// reads from the current offset and would otherwise upload a truncated object.
+func useUploadEngine(ctx context.Context, reader io.Reader) bool {
+	if !MultipartUploadEnabled(ctx) {
+		return false
+	}
+	s, ok := reader.(io.Seeker)
 	if !ok {
 		return false
 	}
-	_, err := s.Seek(0, io.SeekCurrent)
-	return err == nil
+	offset, err := s.Seek(0, io.SeekCurrent)
+	return err == nil && offset == 0
 }
 
 // mapUploadError translates the upload engine's already-exists sentinel into the
@@ -545,19 +556,23 @@ func (w *FilesClient) Read(ctx context.Context, name string) (io.ReadCloser, err
 	if err == nil {
 		return resp.Contents, nil
 	}
+	return nil, w.readError(ctx, name, absPath, err)
+}
 
+// readError describes the failure to read the file at name.
+func (w *FilesClient) readError(ctx context.Context, name, absPath string, err error) error {
 	// This API returns a 404 if the specified path does not exist.
 	if httpStatus(err) == http.StatusNotFound {
 		// Check if the path is a directory. If so, return not a file error.
 		if _, err := w.statDir(ctx, name); err == nil {
-			return nil, notAFile{absPath}
+			return notAFile{absPath}
 		}
 
 		// No file or directory exists at the specified path. Return no such file error.
-		return nil, fileDoesNotExistError{absPath}
+		return fileDoesNotExistError{absPath}
 	}
 
-	return nil, describeFilesError(err, "read", absPath)
+	return describeFilesError(err, "read", absPath)
 }
 
 func (w *FilesClient) deleteFile(ctx context.Context, name string) error {
