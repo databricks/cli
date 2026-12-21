@@ -1,0 +1,26 @@
+# set_variables.go:111-138 (readVariablesFromFile), set_variables.go:71-80 (assignVariable): the variables file of the target is read when a
+# target inlines a complex variable. A file that is not a JSON object is an error of the file; a value of the wrong kind is an error
+# of the variable. One target per case.
+bundle:
+  name: inline-target-overrides-file
+workspace:
+  host: https://acme.test
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+resources:
+  clusters:
+    c: ${var.cluster}
+targets:
+  scalar_file:
+    resources:
+      clusters:
+        c:
+          num_workers: 4
+  invalid_file:
+    resources:
+      clusters:
+        c:
+          num_workers: 4

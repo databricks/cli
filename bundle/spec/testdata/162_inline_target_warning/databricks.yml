@@ -1,0 +1,21 @@
+# normalize.go (convert.Normalize with OmitValues), select_target.go:54-60: the value of a complex variable that a target inlines is
+# normalized to the type of its field. A value the type does not take is dropped with a warning that gives no value.
+bundle:
+  name: inline-target-warning
+workspace:
+  host: https://acme.test
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      num_workers: would-be-secret-number
+resources:
+  clusters:
+    c: ${var.cluster}
+targets:
+  warning:
+    resources:
+      clusters:
+        c:
+          autotermination_minutes: 30

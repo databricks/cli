@@ -16,13 +16,22 @@ var schemaRoot = reflect.TypeFor[config.Root]()
 // of the config. A list index step does not change the type of its list's element path; the element
 // type is returned for a path that ends in an index.
 func schemaType(p path) string {
+	t, ok := schemaReflectType(p)
+	if !ok {
+		return ""
+	}
+	return typeName(deref(t))
+}
+
+// schemaReflectType is the Go type of a path of the config, or false when the path is not a field of it.
+func schemaReflectType(p path) (reflect.Type, bool) {
 	t := schemaRoot
 	for _, s := range p {
 		t = deref(t)
 		switch {
 		case s.IsIdx:
 			if t.Kind() != reflect.Slice {
-				return ""
+				return nil, false
 			}
 			t = t.Elem()
 		case t.Kind() == reflect.Map:
@@ -30,14 +39,14 @@ func schemaType(p path) string {
 		case t.Kind() == reflect.Struct:
 			f, ok := jsonField(t, s.Key)
 			if !ok {
-				return ""
+				return nil, false
 			}
 			t = f.Type
 		default:
-			return ""
+			return nil, false
 		}
 	}
-	return typeName(deref(t))
+	return t, true
 }
 
 // typeName names a Go type in the spec's vocabulary.
