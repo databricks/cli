@@ -42,6 +42,7 @@ require (
 	github.com/databricks/sdk-go/statementexecution v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/artifactallowlists v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/credentials v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/metastores v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/resourcequotas v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/usagedashboards v0.11.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.3 // MIT
