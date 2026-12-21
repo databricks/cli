@@ -214,10 +214,11 @@ printed as text. Retry lines and warnings go to stderr.
 and `batches`.
 
 `records` lists the 1-based inclusive record ranges `[first, last]` that were
-`written`, that `failed` and that were `not_sent`, for one batch or many. Ranges
-of one kind that follow each other are merged, and an empty list is omitted.
-Records are numbered from 1 in input order; this is not the line number. A
-failure before writing has no `records`. For a multi-batch write failure,
+`written`, that `failed` and that were `not_sent`, for one batch or many. In
+these three lists, ranges of one kind that follow each other are merged, and an
+empty list is omitted. Records are numbered from 1 in input order; this is not
+the line number. A failure before the records are read (an argument, profile
+or parse error) has no `records`. For a multi-batch write failure,
 `batches` lists each failed batch with its 1-based batch number, inclusive
 record range, exit code, outcome and the same message printed to stderr.
 
@@ -227,11 +228,12 @@ record range, exit code, outcome and the same message printed to stderr.
 - `rejected`: the batch was not written.
 - `unknown`: the batch may or may not have been written.
 
-`failed_outcome` is omitted when failed batches have different outcomes. Each batch's `outcome` is `not_sent`, `rejected` or
-`unknown`.
-`records.maybe_duplicated` lists the ranges of batches that may have been
-written more than once, including failed batches. As on success, it is omitted
-when empty.
+`failed_outcome` is omitted when failed batches have different outcomes. Each
+batch's `outcome` is `not_sent`, `rejected` or `unknown`.
+
+`records.maybe_duplicated` lists the range of each batch that may have been
+written more than once, including failed batches; these ranges are not merged.
+As on success, it is omitted when empty.
 
 Example for exit 16, with the same failure as the Delivery section:
 
