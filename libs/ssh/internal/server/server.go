@@ -16,6 +16,7 @@ import (
 	"os/user"
 	"path"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/databricks/cli/libs/env"
@@ -57,6 +58,9 @@ type ServerOptions struct {
 	Accelerator        string
 	// AcceleratorPoolID is the GPU pool the serverless job was submitted with.
 	AcceleratorPoolID string
+	// JobRunID is the ID of the run that started this server. With a pool requested, the server
+	// records the pool that run reports rather than AcceleratorPoolID.
+	JobRunID string
 	// The directory to store sshd configuration
 	ConfigDir string
 	// The name of the secrets scope to use for client and server keys
@@ -100,6 +104,11 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		return fmt.Errorf("failed to resolve the workspace home directory: %w", err)
 	}
 
+	acceleratorPoolID, acceleratorPoolRecorded := opts.AcceleratorPoolID, opts.Serverless
+	if opts.AcceleratorPoolID != "" {
+		acceleratorPoolID, acceleratorPoolRecorded = reportedAcceleratorPool(ctx, client, opts.JobRunID)
+	}
+
 	// Save metadata including ClusterID (required for Driver Proxy connections in serverless mode)
 	metadata := &workspace.WorkspaceMetadata{
 		Port:                    port,
@@ -110,8 +119,8 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		EnvironmentVersion:      opts.EnvironmentVersion,
 		Accelerator:             opts.Accelerator,
 		EnvironmentRecorded:     opts.Serverless,
-		AcceleratorPoolID:       opts.AcceleratorPoolID,
-		AcceleratorPoolRecorded: opts.Serverless,
+		AcceleratorPoolID:       acceleratorPoolID,
+		AcceleratorPoolRecorded: acceleratorPoolRecorded,
 	}
 	err = workspace.SaveWorkspaceMetadata(ctx, client, wsHome, opts.Version, opts.SessionID, metadata)
 	if err != nil {
@@ -187,6 +196,24 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		reportDetachedDescendants(ctx, opts, procRoot, os.Getpid())
 		return nil
 	}
+}
+
+// reportedAcceleratorPool returns the pool the run jobRunID reports on its SSH server task, and
+// whether that could be read. An unread pool is recorded as unverified, so a later connect with a
+// pool does not reuse this server.
+func reportedAcceleratorPool(ctx context.Context, client *databricks.WorkspaceClient, jobRunID string) (string, bool) {
+	runID, err := strconv.ParseInt(jobRunID, 10, 64)
+	if err != nil {
+		log.Warnf(ctx, "Cannot verify the accelerator pool, invalid job run ID %q: %v", jobRunID, err)
+		return "", false
+	}
+	// The backend may not keep the requested pool, so the pool the run reports is what is recorded.
+	pool, err := workspace.ReadRunAcceleratorPool(ctx, client, runID)
+	if err != nil {
+		log.Warnf(ctx, "Cannot verify the accelerator pool of run %d: %v", runID, err)
+		return "", false
+	}
+	return pool, true
 }
 
 // reportDetachedDescendants records what the session leaves behind when the server shuts

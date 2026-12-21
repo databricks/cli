@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
+
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -99,11 +101,13 @@ func TestBuildSSHServerSubmitRunAcceleratorPool(t *testing.T) {
 
 	unset := buildSSHServerSubmitRun("v", "scope", "/nb", "", base)
 	assert.NotContains(t, unset.Tasks[0].NotebookTask.BaseParameters, "acceleratorPoolId")
+	assert.NotContains(t, unset.Tasks[0].NotebookTask.BaseParameters, "jobRunId")
 
 	withPool := base
 	withPool.AcceleratorPoolID = "pool-1"
 	set := buildSSHServerSubmitRun("v", "scope", "/nb", "", withPool)
 	assert.Equal(t, "pool-1", set.Tasks[0].NotebookTask.BaseParameters["acceleratorPoolId"])
+	assert.Equal(t, "{{job.run_id}}", set.Tasks[0].NotebookTask.BaseParameters["jobRunId"])
 	// The SDK has no pool field, so the compute is unchanged.
 	assert.Equal(t, unset.Tasks[0].Compute, set.Tasks[0].Compute)
 }
@@ -170,10 +174,10 @@ func TestValidateAcceleratorPoolID(t *testing.T) {
 // unrecorded server; these are the reuse cases it does not reach.
 func TestCheckServerAcceleratorPool(t *testing.T) {
 	tests := []struct {
-		name      string
-		meta      serverMetadata
-		requested string
-		wantErr   bool
+		name        string
+		meta        serverMetadata
+		requested   string
+		wantProblem string
 	}{
 		{
 			name: "no pool requested accepts any server",
@@ -195,71 +199,43 @@ func TestCheckServerAcceleratorPool(t *testing.T) {
 			meta: serverMetadata{
 				AcceleratorPoolRecorded: true,
 			},
-			requested: "pool-b",
-			wantErr:   true,
+			requested:   "pool-b",
+			wantProblem: `was started without --accelerator-pool-id, but accelerator pool "pool-b" was requested`,
+		},
+		{
+			name: "unrecorded server is refused even on the same pool",
+			meta: serverMetadata{
+				AcceleratorPoolID: "pool-b",
+			},
+			requested:   "pool-b",
+			wantProblem: `did not record its accelerator pool, so it cannot be verified as accelerator pool "pool-b"`,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := checkServerAcceleratorPool(tt.meta, "conn", tt.requested)
-			if !tt.wantErr {
+			if tt.wantProblem == "" {
 				assert.NoError(t, err)
 				return
 			}
 			require.ErrorIs(t, err, errServerEnvironmentMismatch)
 			assert.Contains(t, err.Error(), `connection "conn"`)
-			assert.Contains(t, err.Error(), `was started without --accelerator-pool-id, but accelerator pool "pool-b" was requested`)
+			assert.Contains(t, err.Error(), tt.wantProblem)
 			assert.Contains(t, err.Error(), "Connect with a different --name")
 			assert.Contains(t, err.Error(), "or connect without --accelerator-pool-id to use the running server")
 		})
 	}
 }
 
-func TestAcceleratorPoolFromRun(t *testing.T) {
-	tests := []struct {
-		name    string
-		body    string
-		want    string
-		wantErr bool
-	}{
-		{
-			name: "pool reported",
-			body: `{"tasks":[{"task_key":"start_ssh_server","compute":{"accelerator_pool_id":"pool-1"}}]}`,
-			want: "pool-1",
-		},
-		{
-			name: "pool absent",
-			body: `{"tasks":[{"task_key":"start_ssh_server","compute":{"hardware_accelerator":"GPU_1xA10"}}]}`,
-		},
-		{
-			name: "different pool",
-			body: `{"tasks":[{"task_key":"start_ssh_server","compute":{"accelerator_pool_id":"pool-2"}}]}`,
-			want: "pool-2",
-		},
-		{
-			name: "pool on another task is not read",
-			body: `{"tasks":[{"task_key":"other","compute":{"accelerator_pool_id":"pool-1"}},{"task_key":"start_ssh_server"}]}`,
-		},
-		{
-			name:    "no tasks",
-			body:    `{"run_id":42,"tasks":[]}`,
-			wantErr: true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := acceleratorPoolFromRun([]byte(tt.body), sshServerTaskKey)
-			if tt.wantErr {
-				require.Error(t, err)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, got)
-		})
-	}
+// zeroAcceleratorPoolReadDelay keeps the verify retries from sleeping in tests.
+func zeroAcceleratorPoolReadDelay(t *testing.T) {
+	delay := sshWorkspace.AcceleratorPoolReadDelay
+	sshWorkspace.AcceleratorPoolReadDelay = 0
+	t.Cleanup(func() { sshWorkspace.AcceleratorPoolReadDelay = delay })
 }
 
 func TestVerifyRunAcceleratorPool(t *testing.T) {
+	zeroAcceleratorPoolReadDelay(t)
 	tests := []struct {
 		name         string
 		getStatus    int
@@ -327,6 +303,103 @@ func TestVerifyRunAcceleratorPool(t *testing.T) {
 			} else {
 				require.ErrorContains(t, err, tt.wantErr)
 			}
+			assert.Equal(t, tt.wantCancel, cancels.Load() == 1)
+		})
+	}
+}
+
+func TestVerifyRunAcceleratorPoolRetries(t *testing.T) {
+	zeroAcceleratorPoolReadDelay(t)
+	const (
+		missing = `{"tasks":[{"task_key":"start_ssh_server","compute":{}}]}`
+		pool1   = `{"tasks":[{"task_key":"start_ssh_server","compute":{"accelerator_pool_id":"pool-1"}}]}`
+		pool2   = `{"tasks":[{"task_key":"start_ssh_server","compute":{"accelerator_pool_id":"pool-2"}}]}`
+	)
+	type response struct {
+		status int
+		body   string
+	}
+	tests := []struct {
+		name      string
+		responses []response
+		wantGets  int32
+		wantErr   string
+		// Whether the run is canceled. Set when the read never confirms the pool.
+		wantCancel bool
+	}{
+		{
+			name: "missing then present is not canceled",
+			responses: []response{
+				{status: http.StatusOK, body: missing},
+				{status: http.StatusOK, body: pool1},
+			},
+			wantGets: 2,
+		},
+		{
+			name: "failed then present is not canceled",
+			responses: []response{
+				{status: http.StatusInternalServerError, body: `{"error_code":"INTERNAL_ERROR","message":"try again"}`},
+				{status: http.StatusOK, body: pool1},
+			},
+			wantGets: 2,
+		},
+		{
+			name: "missing every time is canceled after the last attempt",
+			responses: []response{
+				{status: http.StatusOK, body: missing},
+			},
+			wantGets:   3,
+			wantErr:    `the Jobs API did not keep --accelerator-pool-id "pool-1" on run 42`,
+			wantCancel: true,
+		},
+		{
+			name: "failed every time is canceled after the last attempt",
+			responses: []response{
+				{status: http.StatusForbidden, body: `{"error_code":"PERMISSION_DENIED","message":"denied"}`},
+			},
+			wantGets:   3,
+			wantErr:    `could not confirm that the Jobs API kept --accelerator-pool-id "pool-1" on run 42`,
+			wantCancel: true,
+		},
+		{
+			name: "different pool is canceled without a re-read",
+			responses: []response{
+				{status: http.StatusOK, body: pool2},
+			},
+			wantGets:   1,
+			wantErr:    `the Jobs API did not keep --accelerator-pool-id "pool-1" on run 42`,
+			wantCancel: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gets, cancels atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/2.2/jobs/runs/get":
+					// The last response repeats once the list is used up.
+					n := int(gets.Add(1)) - 1
+					resp := tt.responses[min(n, len(tt.responses)-1)]
+					w.WriteHeader(resp.status)
+					_, _ = w.Write([]byte(resp.body))
+				case "/api/2.2/jobs/runs/cancel":
+					cancels.Add(1)
+					_, _ = w.Write([]byte(`{}`))
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(srv.Close)
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, Token: "token"})
+			require.NoError(t, err)
+
+			err = verifyRunAcceleratorPool(t.Context(), w, 42, "pool-1")
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.wantErr)
+			}
+			assert.Equal(t, tt.wantGets, gets.Load())
 			assert.Equal(t, tt.wantCancel, cancels.Load() == 1)
 		})
 	}

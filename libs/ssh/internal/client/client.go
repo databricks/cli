@@ -84,7 +84,7 @@ const (
 )
 
 const (
-	sshServerTaskKey         = "start_ssh_server"
+	sshServerTaskKey         = sshWorkspace.SSHServerTaskKey
 	serverlessEnvironmentKey = "ssh_tunnel_serverless"
 	minEnvironmentVersion    = 4
 )
@@ -1083,9 +1083,11 @@ func buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvi
 	if v := opts.submittedEnvironmentVersion(); v > 0 {
 		baseParams["environmentVersion"] = strconv.Itoa(v)
 	}
-	// Only set with a pool, so requests without one are unchanged.
+	// Only set with a pool, so requests without one are unchanged. The Jobs API substitutes this
+	// run's ID, so the server can read back the pool its run reports.
 	if opts.AcceleratorPoolID != "" {
 		baseParams["acceleratorPoolId"] = opts.AcceleratorPoolID
+		baseParams["jobRunId"] = "{{job.run_id}}"
 	}
 
 	task := jobs.SubmitTask{

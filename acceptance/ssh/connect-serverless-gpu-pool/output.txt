@@ -31,6 +31,7 @@
             "authorizedKeySecretName": "client-public-key",
             "baseEnvironment": "",
             "environmentVersion": "4",
+            "jobRunId": "{{job.run_id}}",
             "keepDetachedProcesses": "false",
             "maxClients": "10",
             "secretScopeName": "[USERNAME]-pool-test-ssh-tunnel-keys",

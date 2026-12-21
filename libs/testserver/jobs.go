@@ -858,7 +858,7 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	// No tunnel server runs locally, so synthesize the metadata.json it would
 	// publish; `ssh connect` polls for it before connecting.
 	if strings.HasPrefix(runName, sshTunnelBootstrapRunPrefix) {
-		s.writeSSHTunnelMetadata(request)
+		s.writeSSHTunnelMetadata(request, tasks)
 	}
 
 	return Response{Body: jobs.SubmitRunResponse{RunId: runId}}
@@ -878,9 +878,10 @@ const (
 
 // writeSSHTunnelMetadata publishes the metadata.json a real tunnel server would
 // write next to the bootstrap notebook, and the host key it would publish to the
-// session's secret scope. Callers must hold the workspace lock.
-func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
-	for _, t := range request.Tasks {
+// session's secret scope. tasks are the run's tasks, in the order of request.Tasks.
+// Callers must hold the workspace lock.
+func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun, tasks []jobs.RunTask) {
+	for i, t := range request.Tasks {
 		if t.NotebookTask == nil {
 			continue
 		}
@@ -901,7 +902,8 @@ func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
 		if v := params["accelerator"]; v != "" {
 			fields["accelerator"] = v
 		}
-		if v := params["acceleratorPoolId"]; v != "" {
+		// The real server records the pool its run reports, which is what runs/get returns for the task.
+		if v := s.taskPools[tasks[i].RunId]; v != "" {
 			fields["accelerator_pool_id"] = v
 		}
 		if params["serverless"] == "true" {
