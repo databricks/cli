@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/databricks-sdk-go"
@@ -85,6 +86,24 @@ func ExistingSSHKeyPairFromSecrets(ctx context.Context, client *databricks.Works
 
 func missingKeyPairError(secretScopeName string) error {
 	return fmt.Errorf("secret scope %s holds no SSH key pair: %w", secretScopeName, errStoredKeyPairGone)
+}
+
+// WaitForSSHKeyPairFromSecrets returns a key pair another process creates in the scope, checking
+// every pollInterval until both halves are there or ctx ends. Only the key's absence is waited
+// out; any other read failure is returned.
+func WaitForSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string, pollInterval time.Duration) ([]byte, []byte, error) {
+	for {
+		// The private key is written first, so the public one may not be there yet.
+		privateKeyBytes, publicKeyBytes, err := ExistingSSHKeyPairFromSecrets(ctx, client, secretScopeName, privateKeyName, publicKeyName)
+		if !errors.Is(err, errStoredKeyPairGone) {
+			return privateKeyBytes, publicKeyBytes, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, nil, fmt.Errorf("waiting for the key pair in secrets scope %s: %w", secretScopeName, ctx.Err())
+		case <-time.After(pollInterval):
+		}
+	}
 }
 
 func CheckAndGenerateSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string) ([]byte, []byte, error) {

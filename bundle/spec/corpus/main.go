@@ -129,7 +129,7 @@ func main() {
 	flag.BoolVar(&encoderMode, "encoder", false, "compare the JSON \"bundle validate -o json\" prints, not json.Marshal of the typed trees (old: the typed tree converted through its dynamic value; side typed: the generated encoder; side interp: the interpreter's tree converted the way the old side's is)")
 	flag.StringVar(&recordDir, "record", "", "write the old side of every pair to this folder (one file per pair, stage and -encoder), for -replay")
 	flag.StringVar(&replayDir, "replay", "", "read the old side of every pair from this folder (written by -record), or from a .tar.gz of it, instead of running the old pipeline")
-	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
+	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter; old: the old pipeline only (with -record)")
 	flag.Parse()
 	if err := run(*root, *stage, *out, *jobs, *filter, *side, *bundles, *verbose); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -142,14 +142,17 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	if err != nil {
 		return err
 	}
-	if side != sideTyped && side != sideInterp && side != sideVsTyped {
-		return fmt.Errorf("unknown side %q: want typed, interp or vs-typed", side)
+	if side != sideTyped && side != sideInterp && side != sideVsTyped && side != sideOld {
+		return fmt.Errorf("unknown side %q: want typed, interp, vs-typed or old", side)
+	}
+	if side == sideOld && recordDir == "" {
+		return errors.New("-side old only writes recordings: use it with -record")
 	}
 	if encoderMode && side == sideVsTyped {
 		return errors.New("-encoder compares a side with the old pipeline: use it with -side typed or -side interp")
 	}
 	var specSrc string
-	if side != sideTyped {
+	if side == sideInterp || side == sideVsTyped {
 		b, err := os.ReadFile(filepath.Join(root, "bundle", "spec", "initialize.dspec"))
 		if err != nil {
 			return err
@@ -158,6 +161,9 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	}
 	if !filepath.IsAbs(bundles) {
 		bundles = filepath.Join(root, bundles)
+	}
+	if repoRoot, err = filepath.Abs(root); err != nil {
+		return err
 	}
 	pythonRoot = root
 	pairs, err := discover(bundles, filter)
@@ -526,7 +532,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	}
 	python := usesPython(p.dir)
 	if python && st == engine.StageInit {
-		if side != sideInterp {
+		if side != sideInterp && side != sideOld {
 			res.Status, res.Skip = "skipped", "python section: the Python phases are compared with -side interp"
 			return res
 		}
@@ -641,6 +647,10 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 			o = runOldSide(dir, start, top, st, inputs, python)
 		}
 		oldCfg, oldDiags, oldErr, pyLoad, pyMutate = o.cfg, o.diags, o.err, o.pyLoad, o.pyMutate
+		if side == sideOld {
+			res.Status, res.Skip = "skipped", "recorded"
+			return res
+		}
 	}
 	if oldErr == nil && st == engine.StageInit && side != sideVsTyped {
 		if skip := needsWorkspace(oldDiags); skip != "" {

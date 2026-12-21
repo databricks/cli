@@ -32,6 +32,7 @@ import (
 //	mutator.MarkSelectUsed                        the Telemetry.SelectUsed fact
 //	validate.Required                             **#check#3
 //	validate.Enum                                 **#check#4
+//	validate.LibraryType                          a library entry that sets no library type
 //	mutator.ValidateJobRunTriggers                job_runs.*.lifecycle.triggers[*]#check#1-9
 //	resourcemutator.ConfigureAppThumbnail         apps.*.thumbnail#check#1-3
 //	trampoline.WrapperWarning                     jobs.*.tasks[*].python_wheel_task#check#1
@@ -59,6 +60,7 @@ func standInsAfterInit() []bundle.Mutator {
 		mutator.MarkSelectUsed(),
 		validate.Required(),
 		validate.Enum(),
+		validate.LibraryType(),
 		mutator.ValidateJobRunTriggers(),
 		resourcemutator.ConfigureAppThumbnail(),
 		trampoline.WrapperWarning(),

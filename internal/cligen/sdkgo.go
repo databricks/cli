@@ -371,6 +371,15 @@ func classicOnlyf(format string, args ...any) classicOnly {
 	return classicOnly(fmt.Sprintf(format, args...))
 }
 
+// classicPagedReads gives, by join key, why a command stays classic-only when the
+// classic SDK's method reads every page of the response and merges them, where sdk-go's
+// method returns one page, so the modular command would print only part of it.
+var classicPagedReads = map[string]classicOnly{
+	// The API returns 100 elements of each of a job's arrays a page.
+	"GET /api/2.2/jobs/get": "the classic SDK's Jobs.Get merges every page of the job's " +
+		"tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one",
+}
+
 // modularPlanner plans the commands of one batch.
 type modularPlanner struct {
 	climod  *climodDoc
@@ -489,6 +498,9 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 	if file, ok := hooks[m.CamelName()]; ok && hooks[m.CamelName()+"Modular"] == "" {
 		return nil, classicOnlyf(
 			"the override hook in %s has no modular counterpart", file)
+	}
+	if reason, ok := classicPagedReads[joinKey(m.Verb, m.Path)]; ok {
+		return nil, reason
 	}
 	plan, reason := p.planCall(s, m)
 	if reason != "" {
@@ -852,6 +864,18 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		return p.planEnum(fp)
 	}
 	classic := classicGoType(e)
+	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeBytes {
+		// The server takes text that sdk-go can't send as given, such as an etag that isn't
+		// standard base64, so planning the field needs a decode that takes what the server
+		// takes (DECO-30661). sdk-go leaves out only a nil value, so the decode also decides
+		// whether an empty value goes out: the classic command sends "script": "" and leaves
+		// out an empty etag. Only a flag or a positional argument stays classic-only: walk
+		// compares only messages, enums and float32s, so a bytes field that only --json sets
+		// doesn't keep its command classic-only, and --json decodes it with encoding/json.
+		return classicOnlyf("request field %s is a string in the classic SDK, "+
+			"which sends the text as given, and bytes in sdk-go, "+
+			"which sends them as canonical base64", fp.Field.Name)
+	}
 	sdkGo := goType(fp.Climod)
 	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeTimestamp {
 		return classicOnlyf("request field %s is a string in the classic SDK, "+

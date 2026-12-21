@@ -222,6 +222,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 	b.Plan = plan
 
+	if err := checkReferenceTargets(configRoot, plan); err != nil {
+		return nil, err
+	}
+
 	g, err := makeGraph(plan)
 	if err != nil {
 		return nil, err
@@ -300,6 +304,21 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				// DELETING) that a GET still returns but a second delete would reject.
 				// Treat it as gone: apply cleans up state without re-issuing the delete.
 				entry.Gone = true
+			} else {
+				// Someone else's resource under the name ours had is never deleted: no delete is
+				// sent for it, and only the state entry is dropped.
+				message, err := b.otherObjectAtRecordedID(resourceKey, adapter, id, remoteState)
+				if err != nil {
+					logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+					return false
+				}
+				if message != "" {
+					logdiag.LogDiag(ctx, diag.Warningf("%s: %s, so no delete is sent for it, and its entry is dropped from the deployment state. %s",
+						resourceKey, message, otherObjectDeleteAdvice)[0])
+					entry.Gone = true
+					entry.OtherObject = true
+					remoteState = nil
+				}
 			}
 
 			entry.RemoteState = remoteState
@@ -418,12 +437,26 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return false
 			}
 		}
+		// Someone else's resource under the name ours had is not ours: plan as if ours were not
+		// there, so the plan neither updates nor later deletes it.
+		otherID, err := otherInternalID(adapter, savedState, remoteState)
+		if err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+			return false
+		}
+		if otherID != "" {
+			remoteState = nil
+		}
 		if remoteState == nil && !entry.Import {
 			entry.ID, remoteState, err = findMoved(ctx, adapter, sv, dbentry.ID, savedState)
 			if err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
+		}
+		if otherID != "" && remoteState == nil {
+			logdiag.LogDiag(ctx, diag.Warningf("%s: %s, so this bundle does not take it for its own. %s",
+				resourceKey, otherObjectMessage(adapter, dbentry.ID, savedState, otherID), otherObjectDeployAdvice)[0])
 		}
 
 		// We have a choice whether to include remoteState or remoteStateComparable from below.
@@ -657,6 +690,18 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		if err != nil {
 			return err
 		}
+		recreateReason, recreate := findMatchingRuleBidirectional(path, cfg.RecreateOnChanges)
+		if !recreate {
+			recreateReason, recreate = findMatchingRuleBidirectional(
+				path, generatedCfg.RecreateOnChanges)
+		}
+		// An empty immutable object can select a trigger. Empty slices and maps are omitted
+		// from saved state, so their apparent presence changes are skipped.
+		recreateEmptyStructChange := recreate &&
+			(isEmptyStruct(reflect.ValueOf(ch.Old)) || isEmptyStruct(reflect.ValueOf(ch.New))) &&
+			!structdiff.IsEqual(ch.Old, ch.New) &&
+			!cfg.IsBackendDefault(path, ch.New) &&
+			!generatedCfg.IsBackendDefault(path, ch.New)
 
 		// Config never sets the internal ID; the framework records it from the remote state.
 		if adapter.IsInternalIDField(path) {
@@ -674,7 +719,7 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		if structdiff.IsEqual(ch.Remote, ch.New) && !ignoreRemoteChanges(cfg, generatedCfg, path) && !isFieldMissingInRemote(adapter, path) {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonRemoteAlreadySet
-		} else if allEmptyChange(ch) {
+		} else if allEmptyChange(ch) && !recreateEmptyStructChange {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonEmpty
 		} else if reason, ok := shouldSkip(cfg, path, ch); ok {
@@ -720,10 +765,8 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		} else if reason, ok := shouldSkipRemoteAddition(cfg, path, ch, newState); ok {
 			ch.Action = deployplan.Skip
 			ch.Reason = reason
-		} else if reason, ok := findMatchingRuleBidirectional(path, cfg.RecreateOnChanges); ok {
-			ch.Action, ch.Reason = recreateOrBackendDefault(ch, reason)
-		} else if reason, ok := findMatchingRuleBidirectional(path, generatedCfg.RecreateOnChanges); ok {
-			ch.Action, ch.Reason = recreateOrBackendDefault(ch, reason)
+		} else if recreate {
+			ch.Action, ch.Reason = recreateOrBackendDefault(ch, recreateReason)
 		} else {
 			ch.Action = deployplan.Update
 		}
@@ -1001,6 +1044,74 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 func isParentIDField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
 	_, ok := findMatchingRule(path, adapter.ResourceConfig().ParentIDFields)
 	return ok
+}
+
+// otherInternalID returns the internal ID of remote, read at the recorded ID, if it is another
+// object than the one savedState records: someone else's, created under the name ours had after
+// ours was renamed away, or ours deleted and created again outside the bundle. It is "" when the
+// resource is ours, or when either side has no internal ID to compare. Only a resource a rename can
+// move (see findsMoved) is told apart this way; for one that stays at its ID, such as a postgres
+// project, another internal ID there is the bundle's, recreated, and recorded as stale instead (see
+// staleInternalID).
+func otherInternalID(adapter *dresources.Adapter, savedState, remote any) (string, error) {
+	if !findsMoved(adapter) || remote == nil {
+		return "", nil
+	}
+	saved, err := adapter.InternalID(savedState)
+	if err != nil || saved == "" {
+		return "", err
+	}
+	remapped, err := adapter.RemapState(remote)
+	if err != nil {
+		return "", err
+	}
+	found, err := adapter.InternalID(remapped)
+	if err != nil || found == saved {
+		return "", err
+	}
+	return found, nil
+}
+
+// otherObjectMessage describes the object at the recorded ID id, whose internal ID is otherID and
+// not the one savedState records. Callers add the advice, because a resource deleted and created
+// again out of band looks the same.
+func otherObjectMessage(adapter *dresources.Adapter, id string, savedState any, otherID string) string {
+	saved, _ := adapter.InternalID(savedState)
+	return fmt.Sprintf("id=%q holds another object: its %s is %q, not %q as recorded",
+		id, adapter.ResourceConfig().InternalIDField, otherID, saved)
+}
+
+// otherObjectDeployAdvice follows otherObjectMessage for a resource in the config. The bundle's own
+// may still exist under another name (renamed out of band), which findMoved takes once the config
+// names it. Bind needs a free state entry, hence unbind first.
+const otherObjectDeployAdvice = "If the bundle's was renamed outside the bundle, set its name in the config to the new one. If this object is the bundle's (deleted and created again outside the bundle), run 'bundle deployment unbind' and then 'bundle deployment bind' to manage it again."
+
+// otherObjectDeleteAdvice follows otherObjectMessage for a resource being deleted: its state entry
+// is dropped, and it may no longer be in the config, so binding it is not an option. The bundle's
+// own, if renamed outside the bundle, is not looked for, so the user has to delete it.
+const otherObjectDeleteAdvice = "If the bundle's was renamed outside the bundle, it is left in place under its new name: delete it outside the bundle. If this object is the bundle's (deleted and created again outside the bundle), delete it outside the bundle."
+
+// otherObjectAtRecordedID returns, for a resource to be deleted, what otherObjectMessage says when
+// remote, read at its recorded ID id, is another object than the one the state records; "" when it
+// is ours, or when there is no internal ID to tell (a state entry with only the ID). The bundle's
+// own is not looked for: a renamed one is left behind, as before.
+func (b *DeploymentBundle) otherObjectAtRecordedID(resourceKey string, adapter *dresources.Adapter, id string, remote any) (string, error) {
+	if !adapter.HasInternalID() {
+		return "", nil
+	}
+	dbentry, _ := b.StateDB.GetResourceEntry(resourceKey)
+	if len(dbentry.State) == 0 {
+		return "", nil
+	}
+	savedState, err := parseState(adapter.StateType(), dbentry.State)
+	if err != nil {
+		return "", fmt.Errorf("interpreting state: %w", err)
+	}
+	otherID, err := otherInternalID(adapter, savedState, remote)
+	if err != nil || otherID == "" {
+		return "", err
+	}
+	return otherObjectMessage(adapter, id, savedState, otherID), nil
 }
 
 // recordRefTypes records, for each pure-reference field of resourceKey, the type of the resource it
@@ -1325,9 +1436,9 @@ func shouldSkipRemoteAddition(cfg *dresources.ResourceLifecycleConfig, path *str
 // nil) but the backend populated (remote set) is treated as a backend default and
 // left in place: the user does not manage it, and recreating to drop it would be
 // destructive (e.g. dropping an out-of-band UC trace location on an MLflow
-// experiment). This makes the backend default implicit for every optional immutable
-// field, so an explicit backend_defaults entry is only needed for a non-recreate
-// field. Any other change to an immutable field still recreates.
+// experiment). An explicitly configured empty object, such as table_trigger: {},
+// needs a backend_defaults entry to tell the planner it is equivalent to omission.
+// Other changes that reach this classifier recreate the resource.
 func recreateOrBackendDefault(ch *deployplan.ChangeDesc, reason string) (deployplan.ActionType, string) {
 	if ch.Old == nil && ch.New == nil && ch.Remote != nil {
 		return deployplan.Skip, deployplan.ReasonImmutableBackendValue
@@ -1436,8 +1547,7 @@ func isZeroScalar(v any) bool {
 }
 
 func isEmpty(rv reflect.Value) bool {
-	// certain fields can change between "" and null when processed by backend.
-	// in some cases, e.g. model_serving_endpoints.descriptions those fields are also marked as recreate, so we ignore such cases
+	// Certain fields can change between "" and null when processed by the backend.
 	if rv.IsZero() {
 		return true
 	}
