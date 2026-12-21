@@ -1,0 +1,11 @@
+# KD-39: the modular command prints each timestamp of the response in UTC, with 0, 3, 6
+# or 9 fractional digits, and fails on one that isn't RFC 3339. The legacy command prints
+# the text that the server sent. The times are in 1999, which the [TIMESTAMP] replacement
+# leaves as they are.
+trace $CLI account federation-policy get policy-2 &> out.get.$DATABRICKS_CLI_GO_SDK.txt
+# The legacy command prints this policy and the modular command fails on it, so the exit
+# code differs by SDK and each SDK's output shows its result.
+trace $CLI account federation-policy get policy-3 &> out.get-not-rfc3339.$DATABRICKS_CLI_GO_SDK.txt || true
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/
