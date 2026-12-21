@@ -6,8 +6,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/databricks/cli/libs/dyn"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -115,26 +113,4 @@ func TestWalkTypePathsBadBitmapTag(t *testing.T) {
 	}
 	_, _, err := walkTypePaths(reflect.TypeFor[root](), "", nil)
 	assert.ErrorContains(t, err, `image: unsupported bitmap tag "4267", want renamed_from=<old json name>`)
-}
-
-// BenchmarkNewEmbeddedBuilder measures what every bundle load pays to create
-// its Builder.
-func BenchmarkNewEmbeddedBuilder(b *testing.B) {
-	b.ReportAllocs()
-	for b.Loop() {
-		NewEmbeddedBuilder()
-	}
-}
-
-// Builders share the embedded index, but each has its own bits.
-func TestNewEmbeddedBuilderIsIndependent(t *testing.T) {
-	marked := NewEmbeddedBuilder()
-	marked.Mark(dyn.V(map[string]dyn.Value{"bundle": dyn.V(map[string]dyn.Value{"name": dyn.V("x")})}))
-	got, err := NewEmbeddedBuilder().Bits(struct{}{})
-	require.NoError(t, err)
-	assert.Equal(t, make([]bool, len(EmbeddedSchema())), got)
-
-	bits, err := marked.Bits(struct{}{})
-	require.NoError(t, err)
-	assert.Equal(t, []string{"bundle", "bundle.name"}, setPaths(EmbeddedSchema(), bits))
 }

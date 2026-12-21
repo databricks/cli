@@ -40,19 +40,19 @@ var (
 
 // NewBuilder returns a Builder for schema with no bits set.
 func NewBuilder(schema []string) *Builder {
-	return &Builder{
-		index: indexSchema(schema),
-		bits:  make([]bool, len(schema)),
-		refs:  map[varRef]struct{}{},
-	}
+	return newBuilder(indexSchema(schema), len(schema))
 }
 
 // NewEmbeddedBuilder returns a Builder for the embedded schema with no bits set.
 func NewEmbeddedBuilder() *Builder {
 	schema, index := embeddedSchema()
+	return newBuilder(index, len(schema))
+}
+
+func newBuilder(index map[string]int, size int) *Builder {
 	return &Builder{
 		index: index,
-		bits:  make([]bool, len(schema)),
+		bits:  make([]bool, size),
 		refs:  map[varRef]struct{}{},
 	}
 }

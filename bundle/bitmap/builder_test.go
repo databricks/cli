@@ -329,3 +329,25 @@ func TestNilBuilder(t *testing.T) {
 		b.ResolveVariables(cfg)
 	})
 }
+
+// BenchmarkNewEmbeddedBuilder measures what every bundle load pays to create
+// its Builder.
+func BenchmarkNewEmbeddedBuilder(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		NewEmbeddedBuilder()
+	}
+}
+
+// Builders share the embedded index, but each has its own bits.
+func TestNewEmbeddedBuilderIsIndependent(t *testing.T) {
+	marked := NewEmbeddedBuilder()
+	marked.Mark(dyn.V(map[string]dyn.Value{"bundle": dyn.V(map[string]dyn.Value{"name": dyn.V("x")})}))
+	got, err := NewEmbeddedBuilder().Bits(struct{}{})
+	require.NoError(t, err)
+	assert.Equal(t, make([]bool, len(EmbeddedSchema())), got)
+
+	bits, err := marked.Bits(struct{}{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bundle", "bundle.name"}, setPaths(EmbeddedSchema(), bits))
+}
