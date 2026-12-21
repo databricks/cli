@@ -1,5 +1,8 @@
-title "a network whose validation found errors"
+title "a network whose validation found errors and warnings"
 trace $CLI account networks get network-1
+
+title "a Google Cloud network"
+trace $CLI account networks get network-gcp
 
 title "a network that doesn't exist"
 trace musterr $CLI account networks get missing
