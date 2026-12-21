@@ -2,12 +2,17 @@ package resourcemutator
 
 import (
 	"context"
+	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/patchwheel"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
 
@@ -75,25 +80,53 @@ func (m *expandPipelineGlobPaths) expandLibrary(ctx context.Context, dir string,
 	return expanded, nil
 }
 
+// doubleStarWarning warns about a "**" in a local library path: filepath.Glob reads it as
+// "*", so it matches one directory level and deeper files are silently left out.
+func doubleStarWarning(b *bundle.Bundle, key string, i int, lib pipelines.PipelineLibrary) diag.Diagnostics {
+	var field, path string
+	switch {
+	case lib.Notebook != nil:
+		field, path = "notebook", lib.Notebook.Path
+	case lib.File != nil:
+		field, path = "file", lib.File.Path
+	}
+	if !strings.Contains(path, "**") || !libraries.IsLocalPath(path) {
+		return nil
+	}
+	p := structpath.NewPath(nil, "resources", "pipelines", key, "libraries", i, field, "path")
+	return diag.Diagnostics{{
+		Severity:  diag.Warning,
+		Summary:   fmt.Sprintf("** in %q matches a single directory level, like *; files in deeper directories are not included", path),
+		Detail:    "To include the files under a directory at any depth, use a glob library instead, for example glob: {include: src/**}.",
+		Locations: b.Config.GetLocationsOf(p),
+		Paths:     []*structpath.PathNode{p},
+	}}
+}
+
 func (m *expandPipelineGlobPaths) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+
 	// Visit each pipeline's "libraries" field and expand any glob patterns.
-	for _, pipeline := range b.Config.Resources.Pipelines {
+	// Sorted so that warnings come in a stable order.
+	for _, key := range slices.Sorted(maps.Keys(b.Config.Resources.Pipelines)) {
+		pipeline := b.Config.Resources.Pipelines[key]
 		if len(pipeline.Libraries) == 0 {
 			continue
 		}
 
 		var expanded []pipelines.PipelineLibrary
-		for _, lib := range pipeline.Libraries {
+		for i, lib := range pipeline.Libraries {
+			diags = diags.Extend(doubleStarWarning(b, key, i, lib))
 			libs, err := m.expandLibrary(ctx, b.BundleRootPath, lib)
 			if err != nil {
-				return diag.FromErr(err)
+				return diags.Extend(diag.FromErr(err))
 			}
 			expanded = append(expanded, libs...)
 		}
 		pipeline.Libraries = expanded
 	}
 
-	return nil
+	return diags
 }
 
 func (*expandPipelineGlobPaths) Name() string {

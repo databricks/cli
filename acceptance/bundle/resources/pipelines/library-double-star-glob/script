@@ -1,0 +1,3 @@
+# ** in a pipeline library path matches one directory level only, so src/a/b/y.py is not included; validate warns about it.
+trace $CLI bundle validate
+trace $CLI bundle validate -o json | jq '[.resources.pipelines.my_pipeline.libraries[].file.path | sub(".*/files/"; "")]'
