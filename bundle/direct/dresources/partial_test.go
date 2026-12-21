@@ -11,19 +11,19 @@ import (
 func TestAsPartialState(t *testing.T) {
 	adapter, err := NewAdapter(SupportedResources["catalogs"], "catalogs", nil)
 	require.NoError(t, err)
-	cause := errors.New("setting isolation_mode failed")
+	cause := errors.New("permission denied")
 
 	partial, err := adapter.AsPartialState(cause)
 	require.NoError(t, err)
 	assert.Nil(t, partial)
 
 	state := &CatalogState{}
-	partial, err = adapter.AsPartialState(createdPartially("mycatalog", state, cause))
+	partial, err = adapter.AsPartialState(createdPartially("mycatalog", state, "setting isolation_mode", cause))
 	require.NoError(t, err)
 	assert.Equal(t, "mycatalog", partial.ID)
 	assert.Same(t, state, partial.State)
 
-	_, err = adapter.AsPartialState(createdPartially("mycatalog", CatalogState{}, cause))
+	_, err = adapter.AsPartialState(createdPartially("mycatalog", CatalogState{}, "setting isolation_mode", cause))
 	assert.EqualError(t, err, "internal error: partial state has type dresources.CatalogState, expected *dresources.CatalogState")
 }
 
