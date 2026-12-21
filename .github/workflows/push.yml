@@ -145,6 +145,13 @@ jobs:
           # plain objects every other Linux run needs; the nightly run saves it instead.
           save-cache: ${{ !(matrix.os.name == 'linux' && github.event_name == 'push') }}
 
+      # Git for Windows stopped bundling unzip (git-for-windows/git#6585), which
+      # acceptance scripts such as cmd/patchwhl call. Remove once the runner image
+      # ships a Git with the fix (git-for-windows/MINGW-packages#241).
+      - name: Install unzip
+        if: runner.os == 'Windows'
+        run: choco install unzip -y --no-progress
+
       # Make origin/main available with enough history for `git diff --merge-base
       # origin/main`, which the acceptance subset selector uses to always run the
       # tests this PR adds/changes on the windows/macOS cells. actions/checkout does
