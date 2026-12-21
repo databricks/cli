@@ -59,18 +59,21 @@ const invariantRootDir = "bundle/invariant"
 // matching the discovery order of TestAccept.
 func discoverInvariantDirs(t *testing.T) []string {
 	t.Helper()
-	rels, err := selection.FindTestDirs(invariantRootDir)
+	// A suite is a subdir with its own test.toml; configs/, data/ and fixtures/ have none.
+	entries, err := os.ReadDir(invariantRootDir)
 	require.NoError(t, err)
-	dirs := make([]string, len(rels))
-	for i, r := range rels {
-		dirs[i] = invariantRootDir + "/" + r
+	var dirs []string
+	for _, e := range entries {
+		if _, err := os.Stat(filepath.Join(invariantRootDir, e.Name(), "test.toml")); e.IsDir() && err == nil {
+			dirs = append(dirs, invariantRootDir+"/"+e.Name())
+		}
 	}
 	require.NotEmpty(t, dirs, "no invariant test directories found under %s", invariantRootDir)
 	return dirs
 }
 
 // expandInvariantVariants returns the exact list of "<dir>/<variant>" names that
-// TestAccept/bundle/invariant runs for the given cloud setting.
+// TestInvariant runs for the given cloud setting.
 func expandInvariantVariants(t *testing.T, onCloud, liteboxConfigured bool) []string {
 	t.Helper()
 	var extraVars []string
@@ -116,52 +119,9 @@ func runsSubtestsOnly() bool {
 	return f != nil && strings.Contains(f.Value.String(), "/")
 }
 
-// invariantBashStepsHash pins the bash suite's steps that TestInvariant ports to Go. See
-// TestInvariantBashStepsPorted.
-const invariantBashStepsHash = "cc9467cefaa95b3d1bd3db7f4a4ddfae2f74d97c627ca1247736efd6d570289c"
-
-// TestInvariantBashStepsPorted fails when a bash step of the invariant suite changes (a suite's
-// script, script.prepare, a config's hook script or a helper in bin/ that this file ports), so
-// the change is ported to this file too:
-// both suites run until the bash one is retired, and TestInvariant would keep passing on the
-// old steps.
-func TestInvariantBashStepsPorted(t *testing.T) {
-	var paths []string
-	for _, pattern := range []string{"*/script", "script.prepare", "configs/*.sh"} {
-		matches, err := filepath.Glob(filepath.Join(invariantRootDir, pattern))
-		require.NoError(t, err)
-		paths = append(paths, matches...)
-	}
-	// The helpers ported here: verifyNoDriftJSON, verifyUpdateJSON, replayTFState, envsubstString
-	// and the feature_spec init hook.
-	for _, name := range []string{"verify_no_drift.py", "verify_update.py", "replay_tfstate.py", "envsubst.py", "create_feature_spec_fixtures.py"} {
-		path := filepath.Join("bin", name)
-		require.FileExists(t, path)
-		paths = append(paths, path)
-	}
-	// Sort slash paths: Windows' \ sorts after characters that / sorts before.
-	for i, path := range paths {
-		paths[i] = filepath.ToSlash(path)
-	}
-	slices.Sort(paths)
-	h := sha256.New()
-	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		require.NoError(t, err)
-		// Line endings differ between checkouts, not between steps.
-		data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
-		fmt.Fprintf(h, "%s\x00%d\x00", path, len(data))
-		h.Write(data)
-	}
-	got := hex.EncodeToString(h.Sum(nil))
-	assert.Equalf(t, invariantBashStepsHash, got, "The invariant suite's bash steps changed. Port the change to acceptance/invariant_go_test.go, then set invariantBashStepsHash to %q.", got)
-}
-
-// TestInvariantVariantsMatchOldSuite checks that the Go suite finds the same invariant dirs as
-// TestAccept/bundle/invariant and that their matrices expand to variants, with the cloud ones a
-// subset of the local ones. It doesn't compare counts with TestAccept: both expand the matrices
-// with internal.ExpandEnvMatrix, and the variant names both suites run were compared by hand.
-func TestInvariantVariantsMatchOldSuite(t *testing.T) {
+// TestInvariantVariants checks that the invariant suites are the expected dirs and that their
+// matrices expand to variants, with the cloud ones a subset of the local ones.
+func TestInvariantVariants(t *testing.T) {
 	dirs := discoverInvariantDirs(t)
 	wantDirs := []string{
 		"bundle/invariant/auto-migrate",
@@ -916,7 +876,7 @@ func (vr *variantRun) mustCLIWithStdin(stdin string, args ...string) string {
 	return stdout
 }
 
-// renderConfig copies all of data/, as script.prepare does, runs any per-config init hook, and
+// renderConfig copies all of data/, runs any per-config init hook, and
 // renders databricks.yml.
 func (vr *variantRun) renderConfig() {
 	vr.t.Helper()
@@ -964,9 +924,8 @@ func (vr *variantRun) runConfigInitHook() {
 		vr.runSQLStatements([]string{
 			fmt.Sprintf("CREATE TABLE main.%s.source_table (id INT, value STRING, timestamp TIMESTAMP) USING DELTA", schemaName),
 		}, "45s")
-	// Ports feature_spec_fixtures in acceptance/bundle/script.prepare (which also creates the
-	// schema) and bin/create_feature_spec_fixtures.py with its bin/util.py run_statements. Only the
-	// second is in TestInvariantBashStepsPorted's hash, so a change to the others needs a port here.
+	// Does what feature_spec_fixtures in acceptance/bundle/script.prepare does for other tests:
+	// creates the schema and runs bin/create_feature_spec_fixtures.py's statements.
 	case "feature_spec.yml.tmpl":
 		schemaName := "fspec_inv_" + vr.uniqueName
 		vr.mustCLI("schemas", "create", schemaName, "main", "-o", "json")
@@ -1000,17 +959,6 @@ func (vr *variantRun) runConfigInitHook() {
 		vr.setEnv("BUNDLE_VAR_secret_value", "secret-value")
 	case "vector_search_index.yml.tmpl":
 		vr.setEnv("DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT", "30")
-	default:
-		vr.requireNoHookScript("-init.sh")
-	}
-}
-
-// requireNoHookScript fails for a config that has a bash hook script with no Go port above:
-// script.prepare runs configs/<config><suffix> by name, so the suites would deploy differently.
-func (vr *variantRun) requireNoHookScript(suffix string) {
-	script := filepath.Join(invariantRootDir, "configs", vr.inputConfig+suffix)
-	if _, err := os.Stat(script); err == nil {
-		vr.t.Fatalf("%s has no Go port in invariant_go_test.go", script)
 	}
 }
 
@@ -1030,8 +978,6 @@ func (vr *variantRun) runConfigCleanupHook() {
 		schemaName := "test_synced_" + vr.uniqueName
 		_, _, _ = vr.runCLI(nil, "tables", "delete", fmt.Sprintf("main.%s.trips_source", schemaName))
 		_, _, _ = vr.runCLI(nil, "schemas", "delete", "main."+schemaName)
-	default:
-		vr.requireNoHookScript("-cleanup.sh")
 	}
 }
 
@@ -1664,7 +1610,7 @@ func startBitmapPythonWorker(wheelPath string, baseEnv map[string]string) (*bitm
 		envMap["PYTHONPATH"] = wheelPath
 	}
 
-	// exec.Command searches the test process's PATH; the variant's PATH picks the Python the old suite runs.
+	// exec.Command searches the test process's PATH; the variant's PATH picks the uv-managed Python.
 	// Windows installs usually provide only python.exe.
 	python, err := lookPathIn("python3", envMap["PATH"])
 	if err != nil {
