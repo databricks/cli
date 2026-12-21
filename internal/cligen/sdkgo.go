@@ -204,8 +204,9 @@ type ModularPlan struct {
 	JSONSchema string
 
 	// Flags, Args and Required are the request fields that the flags and the positional
-	// arguments set, and the required scalar fields that the request sends as their zero
-	// value when nothing sets them, as the classic SDK sends them.
+	// arguments set, and the required scalar and message fields that the request sends as
+	// their zero value or an empty message when nothing sets them, as the classic SDK
+	// sends them.
 	Flags    []FlagPlan
 	Args     []FieldPlan
 	Required []FieldPlan
@@ -248,7 +249,8 @@ type WaitBinding struct {
 	Request *sdkgo.Field
 }
 
-// FieldPlan is a scalar field of an sdk-go request that an input sets.
+// FieldPlan is a scalar field of an sdk-go request that an input sets, or a required
+// field that the request sends when nothing sets it.
 type FieldPlan struct {
 	// Field is cli_v1's field.
 	Field *FieldJSON
@@ -265,7 +267,8 @@ type FieldPlan struct {
 	Climod *sdkgo.Field
 
 	// GoType is the field's Go type, a scalar type or the climod key of an enum, or
-	// sdkGoTime for a timestamp.
+	// sdkGoTime for a timestamp, or the climod key of the message for a required
+	// message field.
 	GoType string
 }
 
@@ -369,6 +372,15 @@ type classicOnly string
 
 func classicOnlyf(format string, args ...any) classicOnly {
 	return classicOnly(fmt.Sprintf(format, args...))
+}
+
+// classicPagedReads gives, by join key, why a command stays classic-only when the
+// classic SDK's method reads every page of the response and merges them, where sdk-go's
+// method returns one page, so the modular command would print only part of it.
+var classicPagedReads = map[string]classicOnly{
+	// The API returns 100 elements of each of a job's arrays a page.
+	"GET /api/2.2/jobs/get": "the classic SDK's Jobs.Get merges every page of the job's " +
+		"tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one",
 }
 
 // modularPlanner plans the commands of one batch.
@@ -489,6 +501,9 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 	if file, ok := hooks[m.CamelName()]; ok && hooks[m.CamelName()+"Modular"] == "" {
 		return nil, classicOnlyf(
 			"the override hook in %s has no modular counterpart", file)
+	}
+	if reason, ok := classicPagedReads[joinKey(m.Verb, m.Path)]; ok {
+		return nil, reason
 	}
 	plan, reason := p.planCall(s, m)
 	if reason != "" {
@@ -624,8 +639,15 @@ func (p *modularPlanner) planCall(
 		if reason != "" {
 			return nil, reason
 		}
-		if fp.Climod.Pointer && fp.Climod.OneofVariant == "" && isScalar(fp.Climod) {
+		if !fp.Climod.Pointer || fp.Climod.OneofVariant != "" {
+			continue
+		}
+		switch {
+		case isScalar(fp.Climod):
 			fp.GoType = goType(fp.Climod)
+			plan.Required = append(plan.Required, fp)
+		case isMessage(fp.Climod):
+			fp.GoType = fp.Climod.Ref
 			plan.Required = append(plan.Required, fp)
 		}
 	}
@@ -1333,4 +1355,9 @@ func describe(f *sdkgo.Field) string {
 
 func isScalar(f *sdkgo.Field) bool {
 	return goType(f) != ""
+}
+
+// isMessage reports whether f holds a message, and not a Struct, which has no Ref.
+func isMessage(f *sdkgo.Field) bool {
+	return f.Type == sdkgo.JSONTypeObject && f.Ref != ""
 }

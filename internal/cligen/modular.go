@@ -52,11 +52,14 @@ var modularGroups = map[string]bool{
 	"credentials-manager":                     true,
 	"current-user":                            true,
 	"groups-v2":                               true,
+	"jobs":                                    true,
 	"lakeview-embedded":                       true,
 	"notification-destinations":               true,
 	"permission-migration":                    true,
 	"permissions":                             true,
+	"pipelines":                               true,
 	"policy-compliance-for-clusters":          true,
+	"policy-compliance-for-jobs":              true,
 	"policy-families":                         true,
 	"provider-exchange-filters":               true,
 	"provider-exchanges":                      true,
@@ -152,9 +155,13 @@ type ModularFieldJSON struct {
 	Target string
 
 	// Pointer reports that the Go field is a pointer, and GoType is its Go type, a scalar
-	// type, a qualified enum type or sdk-go's qualified timestamp type.
+	// type, a qualified enum or message type or sdk-go's qualified timestamp type.
 	Pointer bool
 	GoType  string
+
+	// Message reports that the field holds a message, which a required field that nothing
+	// sets gets empty.
+	Message bool
 
 	// Parents are the messages that hold the field of a nested path parameter through a
 	// pointer, outermost first, which the command allocates when they are nil.
@@ -318,6 +325,9 @@ func newModularJSON(
 		}
 		if e := p.climod.Enums[fp.Climod.Enum]; e != nil {
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
+		} else if isMessage(fp.Climod) {
+			f.GoType = imports.qualify(fp.Climod.Ref)
+			f.Message = true
 		}
 		return f
 	}

@@ -1,6 +1,8 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
+  # Destroy validates the config too, so restore the deployed one first.
+  envsubst < databricks.yml.tmpl > databricks.yml
   trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
@@ -9,9 +11,7 @@ title "Deploy a cluster policy with a permission"
 trace $CLI bundle deploy
 replace_ids.py
 
-# The new entry names no principal. The plan diffs it against the deployed permissions before
-# anything is sent to the workspace, and its path renders as [=''], which does not parse.
 title "Add a permission that names no principal"
 update_file.py databricks.yml '#ADD_PERMISSION#' ''
-trace $CLI bundle validate
+trace musterr $CLI bundle validate
 trace musterr $CLI bundle plan
