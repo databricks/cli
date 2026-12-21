@@ -1,0 +1,1 @@
+* Build the implicit Python wheel (no `artifacts` section, `setup.py` in the bundle root) when a local wheel is used only by the task inside `for_each_task`; deploy used to fail with `no files match pattern`.

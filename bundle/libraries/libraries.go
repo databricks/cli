@@ -11,7 +11,13 @@ func findAllTasks(b *bundle.Bundle) map[string]([]jobs.Task) {
 	r := b.Config.Resources
 	result := make(map[string]([]jobs.Task), 0)
 	for k := range b.Config.Resources.Jobs {
-		result[k] = append(result[k], r.Jobs[k].Tasks...)
+		for _, task := range r.Jobs[k].Tasks {
+			result[k] = append(result[k], task)
+			// The task inside for_each_task has its own libraries.
+			if task.ForEachTask != nil {
+				result[k] = append(result[k], task.ForEachTask.Task)
+			}
+		}
 	}
 
 	return result

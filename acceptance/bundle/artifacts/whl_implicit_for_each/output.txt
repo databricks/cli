@@ -1,12 +1,37 @@
 
 >>> [CLI] bundle deploy
-Error: no files match pattern: dist/*.whl
-  at resources.jobs.test_job.tasks[0].for_each_task.task.libraries[0].whl
-  in databricks.yml:19:19
-
+Building python_artifact...
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.test_job
+Files: 6 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Built wheels and the tasks sent to jobs/create
 
->>> find.py --expect 0 whl
+>>> find.py --expect 1 whl
+dist/my_test_code-0.0.1-py3-none-any.whl
 
 >>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.tasks [OUTPUT_DIR]/out.requests.txt
+[
+  {
+    "for_each_task": {
+      "inputs": "[1, 2]",
+      "task": {
+        "existing_cluster_id": "0717-aaaaa-bbbbbb",
+        "libraries": [
+          {
+            "whl": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl"
+          }
+        ],
+        "python_wheel_task": {
+          "entry_point": "run",
+          "package_name": "my_test_code"
+        },
+        "task_key": "TestTask_iteration"
+      }
+    },
+    "task_key": "TestTask"
+  }
+]
