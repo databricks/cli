@@ -54,7 +54,7 @@ type bundleInputs struct {
 	// UserName is the name of the current user the workspace reports; not given, it is testUser's.
 	UserName *string `json:"user_name"`
 	// Lets gives lets of the spec their value for the interpreter (a bool or a string each), where the
-	// rule under test reads a state of the machine the test cannot make: in_ws, a run inside a
+	// rule under test reads a state of the machine the test cannot make: in_workspace, a run inside a
 	// Databricks workspace. The old pipeline cannot be driven there, so such a pair is of the
 	// interpreter only: its output is compared with expected.<target>.json next to the root file.
 	Lets map[string]any `json:"lets"`

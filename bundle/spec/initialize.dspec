@@ -394,7 +394,7 @@ bundle.databricks_cli_version : Str
 # The walk of that check over resources.*.* stops at a resources section written as null (libs/dyn/pattern.go:108).
 # A null group (resources.jobs) and a null section of a target are passed over (old pipeline, acceptance
 # validate/nulls/resources_container).
-res_user : map
+resources_as_written : map
   check     !(defs("resources") > 0 && !is_present(.))                                      E  expected a map at "resources", found nil   path: none   location: none
 # validate/no_variable_reference_in_resource_key.go:42 (mutator.DefaultMutators: the keys of the root and of every target)
 resources.*.* : map
@@ -489,15 +489,15 @@ workspace.current_user.domain_friendly_name : Str
 # preset) outside the Databricks workspace becomes overwrite, and a development deployment in the workspace with no
 # other mode becomes in-place. The deprecated settings are read through sync_mode (§11); they are not copied into the field.
 workspace.sync_mode : enum(in-place, overwrite, immutable)
-  default   is_nonempty(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (sync_dep == "in-place" && !in_ws) ? "overwrite" : ((!is_present(sync_dep) || sync_dep == "in-place") && in_ws && dev) ? "in-place" : absent
-  xform     is_nonempty(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (. == "in-place" && !in_ws) ? "overwrite" : .   (§10 E6)
+  default   is_nonempty(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (deprecated_sync_mode == "in-place" && !in_workspace) ? "overwrite" : ((!is_present(deprecated_sync_mode) || deprecated_sync_mode == "in-place") && in_workspace && dev) ? "in-place" : absent
+  xform     is_nonempty(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (. == "in-place" && !in_workspace) ? "overwrite" : .   (§10 E6)
   check     !is_nonempty(.@userconfig) || .@userconfig in ["overwrite", "in-place", "immutable"]   E  invalid value {to_json(.@userconfig)} for workspace.sync_mode (expected one of [overwrite in-place immutable])   stop: user
-  check     !(.@userconfig == "in-place" && !in_ws)                                     W  source-linked deployment is available only in the Databricks Workspace   stop: user
-  check     !(.@userconfig == "in-place" && in_ws && !dev)                              W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release   stop: user
+  check     !(.@userconfig == "in-place" && !in_workspace)                                     W  source-linked deployment is available only in the Databricks Workspace   stop: user
+  check     !(.@userconfig == "in-place" && in_workspace && !dev)                              W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release   stop: user
 # Go runs these steps before any reference is resolved (initialize.go:93-106): the default root, "~/" written out
 # (expand_workspace_root.go:34-37), the default paths under the root (default_workspace_paths.go:29-50), then the
 # /Workspace prefix on each of the five paths whose text starts with "/" (prepend_workspace_prefix.go:42-54). So these
-# rules decide on the text as written (root_raw, .@userconfig) and write the resolved value: a path that starts with
+# rules decide on the text as written (root_as_written, .@userconfig) and write the resolved value: a path that starts with
 # a reference gets no prefix, whatever it resolves to, and neither do the default paths under such a root.
 # A path written as "" is no value (N7: Go compares the typed field with "", default_workspace_root.go:28,
 # default_workspace_paths.go:29-50): the default applies, and the text the prefix is decided on is the default's.
@@ -507,7 +507,7 @@ workspace.sync_mode : enum(in-place, overwrite, immutable)
 # only that one, so each check holds while an earlier path fails. An artifact path under /Volumes has its own text.
 workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
-  xform     starts_with(root_raw, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", .) : ws_path(root_raw, .)
+  xform     starts_with(root_as_written, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", .) : with_workspace_prefix(root_as_written, .)
   check     is_abs(.)                                                                   E  workspace.root_path {.} is not an absolute path   Δ9
   check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
@@ -517,32 +517,32 @@ workspace.root_path : Str
   check     !starts_with(., "/Volumes/")                                                E  workspace.root_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
   check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W  the bundle root path {.} is writable by all workspace users   path: none   location: none   detail: The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared
-  check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed   path: none   location: none   detail: A common practice is to use a username or principal name in this path, i.e. use\n\n  root_path: /Workspace/Users/{me.userName}/.bundle/${bundle.name}/${bundle.target}
-  check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed   path: none   location: none   detail: A common practice is to use a username or principal name in this path, i.e. use\n\n  root_path: /Workspace/Users/{me.userName}/.bundle/${bundle.name}/${bundle.target}
+  check     bundle.mode != "production" || target_root_set || prod_root_optional            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed   path: none   location: none   detail: A common practice is to use a username or principal name in this path, i.e. use\n\n  root_path: /Workspace/Users/{me.userName}/.bundle/${bundle.name}/${bundle.target}
+  check     bundle.mode != "production" || target_root_set || !prod_root_optional           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed   path: none   location: none   detail: A common practice is to use a username or principal name in this path, i.e. use\n\n  root_path: /Workspace/Users/{me.userName}/.bundle/${bundle.name}/${bundle.target}
 # expand_workspace_root.go:29-32
   check     is_nonempty(me.userName)                                                      E  unable to expand workspace root: current user not set   path: none   location: none   stop: root
 # default_workspace_root.go:28-35: the default root needs the name of the bundle
   check     is_nonempty(.@userconfig) || is_nonempty(bundle.name@userconfig)                E  unable to define default workspace root: bundle name not defined   path: none   location: none   stop: user
 workspace.file_path : Str
   default   sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")
-  xform     ws_path(first_nonempty(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), .)
+  xform     with_workspace_prefix(first_nonempty(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), .)
   check     !(is_present(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode   stop: user   detail: In source-linked deployment files are not copied to the destination and resources use source files instead
   check     !(is_present(.@userconfig) && sync_mode == "immutable")                               E  workspace.file_path cannot be configured when workspace.sync_mode is immutable   path: none
   check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path)   E  file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 workspace.artifact_path : Str
   default   sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")
-  xform     ws_path(first_nonempty(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "artifacts")), .)
+  xform     with_workspace_prefix(first_nonempty(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "artifacts")), .)
   check     !dev || user_path(.) || starts_with(., "/Volumes")                          when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
   check     !dev || user_path(.) || !starts_with(., "/Volumes")                         when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'   path: none   location: none
 workspace.resource_path : Str
   default   path_join(root_base, "resources")
-  xform     ws_path(first_nonempty(.@userconfig, path_join(root_shape, "resources")), .)
+  xform     with_workspace_prefix(first_nonempty(.@userconfig, path_join(root_shape, "resources")), .)
   check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.resource_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path)   E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 workspace.state_path : Str
   default   path_join(root_base, "state")
-  xform     ws_path(first_nonempty(.@userconfig, path_join(root_shape, "state")), .)
+  xform     with_workspace_prefix(first_nonempty(.@userconfig, path_join(root_shape, "state")), .)
   check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.state_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path) && user_path(workspace.artifact_path)   E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 
@@ -722,7 +722,7 @@ resources.sql_warehouses.*.tags.custom_tags : list
 # 53-59); only dashboards and genie spaces get the /Workspace prefix (dashboard_fixups.go:37, genie_space_fixups.go:26)
 {dashboards,genie_spaces}.*.parent_path : Tmpl
   default   workspace.resource_path   mutated: skip
-  xform     ensure_ws(.)                                      deferred: keep   mutated: skip
+  xform     under_workspace(.)                                      deferred: keep   mutated: skip
 genie_agents.*.parent_path : Tmpl
   default   workspace.resource_path   mutated: skip
 alerts.*.parent_path : Tmpl
@@ -807,8 +807,8 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path} : Tmpl
   check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
   check     stat(local_abs(.@resolved)) != "absent" || !contains(base(.@resolved), ".") when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E notebook {root_rel(.@resolved)} not found   path: none   location: none
-  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || !is_present(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Did you mean {to_json(root_rel(.@resolved) + nb_ext(local_abs(.@resolved)))}?\nLocal notebook references are expected to contain one of the following\nfile extensions: [{join(nb_exts, ", ")}]   path: none   location: none
-  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || is_present(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Local notebook references are expected\nto contain one of the following file extensions: [{join(nb_exts, ", ")}]   path: none   location: none
+  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || !is_present(notebook_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Did you mean {to_json(root_rel(.@resolved) + notebook_ext(local_abs(.@resolved)))}?\nLocal notebook references are expected to contain one of the following\nfile extensions: [{join(notebook_exts, ", ")}]   path: none   location: none
+  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || is_present(notebook_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Local notebook references are expected\nto contain one of the following file extensions: [{join(notebook_exts, ", ")}]   path: none   location: none
   check     stat(local_abs(.@resolved)) in ["absent", "notebook"]   when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E expected a notebook for "{field}" but got a file: file at {local_abs(.@resolved)} is not a notebook   path: none   location: none
   xform     remote_of(strip_ext(rel(sync.root, local_abs(.))))            when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path} : Tmpl
@@ -877,9 +877,9 @@ jobs.*.run_as : map
 # Go override_compute.go:25-39: the compute of a task is replaced; for a task with a for_each_task that is the inner
 # task only, the outer one keeps what it has
 jobs.*.tasks[*]†.existing_cluster_id : Tmpl
-  xform     cluster_over            when is_present(cluster_over) && has_compute(task) && !is_present(task.for_each_task@userconfig)       (§10 E7)   mutated: skip
+  xform     cluster_override            when is_present(cluster_override) && has_compute(task) && !is_present(task.for_each_task@userconfig)       (§10 E7)   mutated: skip
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}
-  drop      when is_present(cluster_over) && has_compute(task) && !is_present(task.for_each_task@userconfig)   (§10 E16)   mutated: skip
+  drop      when is_present(cluster_override) && has_compute(task) && !is_present(task.for_each_task@userconfig)   (§10 E16)   mutated: skip
 # apply_default_task_source.go:44-93: in a job with a git_source, the first of the five blocks that is written
 # without a source gets GIT (git_task, §12)
 jobs.*.tasks[*]†.dbt_task.source : enum?
@@ -903,7 +903,7 @@ jobs.*.format : enum
   xform     MULTI_TASK   (§10 E15)   stop: last
 # Go annotate_jobs.go: EDITABLE only on a Databricks runtime, in /Workspace, in development, with the experimental YAML sync env var set
 jobs.*.edit_mode : enum
-  xform     (in_ws && dev && is_present(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED   (§10 E15)   stop: last
+  xform     (in_workspace && dev && is_present(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED   (§10 E15)   stop: last
 # Go trampoline/python_dbr_warning.go:25-121 (WrapperWarning, initialize.go:268, after the cluster override): without
 # the wheel wrapper, a task with a local library must run on a runtime of 13.1 or later: its new cluster, the job
 # cluster it names, or its existing cluster (funcs dbr_below, existing_dbr). Each offender is reported, a task whose
@@ -946,7 +946,7 @@ pipelines.*.libraries : list
   check     !.@userconfig.exists(l, is_present(lib_field(l)) && contains(l[lib_field(l)].path, "**") && lib_is_local(l[lib_field(l)].path))   W  ** matches one directory level only (Go filepath.Glob)   Δ44
 # capture_pipeline_dependencies.go (ProcessStaticResources, after CaptureUCDependencies). depends_on is an append-class
 # list (no merge class), so fill does not apply; the user entries are kept and the waits are appended (§10 E10).
-# Reads: references and depends_on entries as written (res_user, §11), except the UC name fields and the grants or
+# Reads: references and depends_on entries as written (resources_as_written, §11), except the UC name fields and the grants or
 # permissions lists, which are final (uc_refs, has_privileges): Go reads the tree after those mutators ran.
 # Δ31: Go processes pipelines in key order and a later pipeline sees the waits added to an earlier one (reaches); here
 # the other pipelines are read as written, so only a graph of several pipelines can differ.
@@ -1164,8 +1164,8 @@ presets.source_linked_deployment
   check     !is_present(.) || is_nonempty(workspace.sync_mode@userconfig) || experimental.immutable_folder == true   W  presets.source_linked_deployment is deprecated, please set workspace.sync_mode to "{. == true ? "in-place" : "overwrite"}" instead   stop: user
   check     !(is_present(.) && is_nonempty(workspace.sync_mode@userconfig))                   W  presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it   stop: user
   check     !(is_present(.) && !is_nonempty(workspace.sync_mode@userconfig) && experimental.immutable_folder == true)   W  presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it   stop: user
-  check     !(sync_dep == "in-place" && !is_nonempty(workspace.sync_mode@userconfig) && !in_ws)   W  source-linked deployment is available only in the Databricks Workspace   stop: user
-  check     !(sync_dep == "in-place" && !is_nonempty(workspace.sync_mode@userconfig) && in_ws && !dev)   W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release   stop: user
+  check     !(deprecated_sync_mode == "in-place" && !is_nonempty(workspace.sync_mode@userconfig) && !in_workspace)   W  source-linked deployment is available only in the Databricks Workspace   stop: user
+  check     !(deprecated_sync_mode == "in-place" && !is_nonempty(workspace.sync_mode@userconfig) && in_workspace && !dev)   W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release   stop: user
 # run_as.go:232-240, in SetRunAs: a step of the resources, not run for a bundle without any (testdata/133)
 run_as : map
   check     !(legacy_run_as && is_present(.group_name))                                     when has_resources   E  run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity   path: none   location: none
@@ -1290,26 +1290,26 @@ let merge_class     = [
   ["^sync[.](paths|include|exclude)$", "set"]
   ]
 # Go libs/dbr/detect.go: DATABRICKS_RUNTIME_VERSION non-empty and a /databricks directory (Linux only, implied)
-let in_ws        = is_nonempty(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
+let in_workspace        = is_nonempty(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
 let dev          = bundle.mode == "development"
 let has_resources = resource_types.exists(t, len(resources[t]) > 0)
 let auth_env     = {host: "DATABRICKS_HOST", profile: "DATABRICKS_CONFIG_PROFILE", auth_type: "DATABRICKS_AUTH_TYPE", metadata_service_url: "DATABRICKS_METADATA_SERVICE_URL", client_id: "DATABRICKS_CLIENT_ID", google_service_account: "DATABRICKS_GOOGLE_SERVICE_ACCOUNT", azure_use_msi: "ARM_USE_MSI", azure_client_id: "ARM_CLIENT_ID", azure_tenant_id: "ARM_TENANT_ID", azure_environment: "ARM_ENVIRONMENT", azure_login_app_id: "DATABRICKS_AZURE_LOGIN_APP_ID", account_id: "DATABRICKS_ACCOUNT_ID", workspace_id: "DATABRICKS_WORKSPACE_ID"}
 let me           = workspace.current_user
 # the workspace root as written (the default text when none is written); root_shape is that text with a home folder
 # written out, read only for its prefix; root_base is the resolved root without the /Workspace prefix the rule added
-let root_raw     = first_nonempty(workspace.root_path@userconfig, "~/.bundle/${bundle.name}/${bundle.target}")
-let root_shape   = starts_with(root_raw, "~/") ? "/Workspace/Users/" + rel("~", root_raw) : root_raw
-let root_base    = needs_ws(root_raw) ? replace(workspace.root_path, "^/Workspace", "") : workspace.root_path
+let root_as_written     = first_nonempty(workspace.root_path@userconfig, "~/.bundle/${bundle.name}/${bundle.target}")
+let root_shape   = starts_with(root_as_written, "~/") ? "/Workspace/Users/" + rel("~", root_as_written) : root_as_written
+let root_base    = needs_workspace_prefix(root_as_written) ? replace(workspace.root_path, "^/Workspace", "") : workspace.root_path
 let snapshot     = "${resources.internal_immutable_snapshots.immutable.full_path}"
 # Go bundle.go:514-528 SyncMode(): the mode in effect is the field, else the deprecated settings (the first that is set)
-let sync_dep     = experimental.immutable_folder == true ? "immutable" : presets.source_linked_deployment == true ? "in-place" : presets.source_linked_deployment == false ? "overwrite" : absent
-let sync_mode    = first_nonempty(workspace.sync_mode, sync_dep)
+let deprecated_sync_mode     = experimental.immutable_folder == true ? "immutable" : presets.source_linked_deployment == true ? "in-place" : presets.source_linked_deployment == false ? "overwrite" : absent
+let sync_mode    = first_nonempty(workspace.sync_mode, deprecated_sync_mode)
 let remote_root  = sync_mode == "in-place" ? sync.root : workspace.file_path
 # Go override_compute.go: in development DATABRICKS_CLUSTER_ID wins over the flag and yaml; elsewhere it disables the override.
 # --compute-id is the deprecated alias of --cluster-id (cmd/bundle/deploy.go sets the same variable).
 # A flag given as "" (Changed) sets ClusterId to "": no override, and the yaml value is not used.
 let cluster_flag = is_present(flag("cluster-id")) || is_present(flag("compute-id")) ? first_present(flag("cluster-id"), flag("compute-id")) : bundle.cluster_id@resolved
-let cluster_over = (dev && is_nonempty(env("DATABRICKS_CLUSTER_ID"))) ? env("DATABRICKS_CLUSTER_ID") : is_nonempty(env("DATABRICKS_CLUSTER_ID")) ? absent : is_nonempty(cluster_flag) ? cluster_flag : absent
+let cluster_override = (dev && is_nonempty(env("DATABRICKS_CLUSTER_ID"))) ? env("DATABRICKS_CLUSTER_ID") : is_nonempty(env("DATABRICKS_CLUSTER_ID")) ? absent : is_nonempty(cluster_flag) ? cluster_flag : absent
 # SDK config IsAzure, IsGcp, IsAws without host metadata: an azure resource id wins; else the host suffix of
 # the SDK environment table (common/environment/environments.go), default aws (libs/tags/cloud.go ForCloud).
 # The suffix is matched on the canonical host (config.go CanonicalHostName: scheme and authority, no path,
@@ -1318,7 +1318,7 @@ let host_name    = replace(replace(host, "^[A-Za-z][A-Za-z0-9+.-]*://", ""), "[/
 # Δ34: the SDK may read the cloud from the host's metadata (a network call) before this table; here the host name decides.
 let cloud        = is_nonempty(workspace.azure_workspace_resource_id) ? "azure" : !is_nonempty(host) ? absent : [".dev.azuredatabricks.net", ".staging.azuredatabricks.net", ".azuredatabricks.net", ".databricks.azure.us", ".databricks.azure.cn"].exists(z, ends_with(host_name, z)) ? "azure" : [".dev.gcp.databricks.com", ".staging.gcp.databricks.com", ".gcp.databricks.com"].exists(z, ends_with(host_name, z)) ? "gcp" : "aws"
 # the as-written resources, for reads that must not see this run's own writes (lifecycle.depends_on, §8)
-let res_user     = resources@userconfig
+let resources_as_written     = resources@userconfig
 # resource groups with a grants or permissions node: ResourcesTypes has "<group>.grants" for a Grants field and
 # "<group>.permissions" for a Permissions field (bundle/config/resources_types.go); from the resource structs
 let grant_types      = ["catalogs", "schemas", "volumes", "registered_models", "external_locations", "secrets", "feature_specs", "mcp_services", "model_services", "model_provider_services", "vector_search_indexes"]
@@ -1364,7 +1364,7 @@ let python_section = experimental.python
 let python_on      = is_nonempty(python_section.venv_path) || is_present(python_section.resources) || is_present(python_section.mutators)
 let venv_python    = (is_os_abs(python_section.venv_path) ? python_section.venv_path : bundle_root + "/" + python_section.venv_path) + (os() == "windows" ? "/Scripts/python.exe" : "/bin/python3")
 # libs/notebook/ext.go Extensions
-let nb_exts    = [".py", ".r", ".scala", ".sql", ".ipynb"]
+let notebook_exts    = [".py", ".r", ".scala", ".sql", ".ipynb"]
 # bundle/libraries/local_path.go pep440Regex and packageRegex
 let pep440_re  = "(\d+!)?\d+(\.\d+)*([-_.]?(a|b|rc)\d+)?([-_.]?post\d+)?([-_.]?dev\d+)?(\+[a-zA-Z0-9]+([-_.][a-zA-Z0-9]+)*)?"
 let package_re = "^[a-zA-Z0-9\-_]+\s?(\[.*\])?\s?((==|!=|<=|>=|~=|>|<)\s?" + pep440_re + "(\.\*)?,?)*$"
@@ -1401,7 +1401,7 @@ let uc_fields = {
   }
 ### the root path of the selected target
 let target_root_set = is_nonempty(tgt.workspace.root_path)
-let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_present(j.run_as))
+let prod_root_optional  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_present(j.run_as))
 ### tables of the resource classes
 # Data behind the class rules. Lookups are [group] (the group of the enclosing resource); a group missing from a map is outside the class.
 # level_score: permission order; the highest score wins when a principal has several entries (best_entry, funcs).
@@ -1431,18 +1431,18 @@ mentions_user(p)           = contains(p, me.userName) || contains(p, me.short_na
 # validate_target_mode.go:103-112 isNonUserPath: an empty path and a snapshot path (unique per deployment) pass
 user_path(p)               = !is_nonempty(p) || starts_with(p, snapshot) || mentions_user(p)
 # prepend_workspace_prefix.go:42-54: the text of a path gets the prefix when it starts with "/" and not with one of
-# the two prefixes; ws_path(raw, v) is the value v with the prefix its as-written text raw asks for
-needs_ws(p)                = starts_with(p, "/") && !starts_with(p, "/Workspace/") && !starts_with(p, "/Volumes/")
-ws_path(raw, v)            = needs_ws(raw) ? "/Workspace" + v : v
-#   needs_ws("/Users/a") = true    needs_ws("/Workspace") = true (Go: an exact root is prefixed)    needs_ws("/Volumes/v") = false
-#   needs_ws("${var.root}/x") = false    needs_ws("~/x") = false
+# the two prefixes; with_workspace_prefix(raw, v) is the value v with the prefix its as-written text raw asks for
+needs_workspace_prefix(p)                = starts_with(p, "/") && !starts_with(p, "/Workspace/") && !starts_with(p, "/Volumes/")
+with_workspace_prefix(raw, v)            = needs_workspace_prefix(raw) ? "/Workspace" + v : v
+#   needs_workspace_prefix("/Users/a") = true    needs_workspace_prefix("/Workspace") = true (Go: an exact root is prefixed)    needs_workspace_prefix("/Volumes/v") = false
+#   needs_workspace_prefix("${var.root}/x") = false    needs_workspace_prefix("~/x") = false
 # translate_paths.go:203-288 path.Join(remoteRoot, rel): the sync root itself is the remote root
 remote_of(r)               = r == "." ? remote_root : remote_root + "/" + r
 # initialize_volume_paths.go:62-79: a part that is one whole reference to a resource field is that field's string;
 # a part that is not written is "" (the typed field)
 res_ref(s)                 = !is_present(s) ? "" : (is_pure_ref(s) && segments(s)[0] == "resources" && is_kind(at(s), "string")) ? at(s) : s
-ensure_ws(p)               = (p == "/Workspace" || starts_with(p, "/Workspace/") || starts_with(p, "${")) ? p : path_join("/Workspace", p)
-#   ensure_ws("Users/a") = "/Workspace/Users/a"    ensure_ws("/Volumes/v") = "/Workspace/Volumes/v"    ensure_ws("/Workspace") = "/Workspace"
+under_workspace(p)               = (p == "/Workspace" || starts_with(p, "/Workspace/") || starts_with(p, "${")) ? p : path_join("/Workspace", p)
+#   under_workspace("Users/a") = "/Workspace/Users/a"    under_workspace("/Volumes/v") = "/Workspace/Volumes/v"    under_workspace("/Workspace") = "/Workspace"
 short_name(u)              = snake(split(is_sp_name(u.user_name) && is_nonempty(u.display_name) ? u.display_name : u.user_name, "@")[0])
 #   short_name({user_name: "a.b@x.com"}) = "a_b"    (libs/iamutil GetShortUserName)
 # the deploying user is matched by entry_user (user name, else service principal, as Go readUser); the added entry names
@@ -1664,8 +1664,8 @@ has_compute(t) = is_present(t.new_cluster@userconfig) || is_present(t.existing_c
 root_rel(p) = base(file_of(p)) == "__generated_by_python__.yml" ? p : rel(bundle_root, local_abs(p))
 #   with p written in resources/jobs.yml as "./a.py":   root_rel(p)   "resources/a.py"
 #   a path Python returned is named as written (§9 Y4):   root_rel("./a.py")   "./a.py"
-# the notebook extension a file next to path p has, the first of nb_exts (translate_paths.go:214-222)
-nb_ext(p)   = nb_exts.filter(e, stat(p + e) != "absent")[0]
+# the notebook extension a file next to path p has, the first of notebook_exts (translate_paths.go:214-222)
+notebook_ext(p)   = notebook_exts.filter(e, stat(p + e) != "absent")[0]
 
 # A path that is absolute or has a URL scheme is left as written (translate_paths.go rewritePath: path.IsAbs, then
 # url.Parse with a scheme); any other path is local. A scheme is letters, digits, + - . then ":" (url.getScheme).
@@ -1690,12 +1690,12 @@ single_node(conf, tags) = conf["spark.databricks.cluster.profile"] == "singleNod
 
 # resolve a lifecycle.depends_on ref: "key" (one type has it), "type.key" or "type.key.grants|permissions".
 # The result is the resource path "type.key[.sub]", or absent when it names no exact existing resource.
-# existence is read as written (res_user), so a pipeline's own depends_on writes do not feed back into it.
+# existence is read as written (resources_as_written), so a pipeline's own depends_on writes do not feed back into it.
 # A three-part ref is a grants or permissions node, and only for a type that has that field (resource_mutator
 # ResolveDependsOn checks ResourcesTypes: "<group>.grants" and "<group>.permissions"); other three-part refs are absent.
-dep_target(r) = len(split(r, ".")) == 1 ? (len(keys(res_user).filter(t, is_present(res_user[t][r]))) == 1 ? keys(res_user).filter(t, is_present(res_user[t][r]))[0] + "." + r : absent)
-              : len(split(r, ".")) == 2 ? (is_present(res_user[split(r, ".")[0]][split(r, ".")[1]]) ? r : absent)
-              : (len(split(r, ".")) == 3 && ((split(r, ".")[2] == "grants" && grant_types.exists(t, t == split(r, ".")[0])) || (split(r, ".")[2] == "permissions" && permission_types.exists(t, t == split(r, ".")[0]))) && is_present(res_user[split(r, ".")[0]][split(r, ".")[1]])) ? r : absent
+dep_target(r) = len(split(r, ".")) == 1 ? (len(keys(resources_as_written).filter(t, is_present(resources_as_written[t][r]))) == 1 ? keys(resources_as_written).filter(t, is_present(resources_as_written[t][r]))[0] + "." + r : absent)
+              : len(split(r, ".")) == 2 ? (is_present(resources_as_written[split(r, ".")[0]][split(r, ".")[1]]) ? r : absent)
+              : (len(split(r, ".")) == 3 && ((split(r, ".")[2] == "grants" && grant_types.exists(t, t == split(r, ".")[0])) || (split(r, ".")[2] == "permissions" && permission_types.exists(t, t == split(r, ".")[0]))) && is_present(resources_as_written[split(r, ".")[0]][split(r, ".")[1]])) ? r : absent
 #   dep_target("foo")          "jobs.foo"        (only jobs has foo)
 #   dep_target("jobs.foo")     "jobs.foo"
 #   dep_target("jobs.nope")    absent
@@ -1764,7 +1764,7 @@ existing_dbr(x) = !is_nonempty(x) ? absent : is_pure_ref(x) ? ((len(segments(x))
 #   existing_dbr(absent)                                                                          absent
 
 # Lookups, sensitivity, file kinds, and the pipeline and app helpers. Reads of resources in these
-# functions use res_user (as written) unless they are the final value a rule writes.
+# functions use resources_as_written (as written) unless they are the final value a rule writes.
 
 # lookup(l): the id of the one object the lookup names (§6). Per kind the Go resolver differs; list_by_name(kind, name)
 # returns the ids of the objects of that kind with that name, as the resolver of that kind matches them:
@@ -1806,7 +1806,7 @@ res_path(p)        = path_of(path_of("resources", segments(p)[1]), segments(p)[2
 #   res_path("resources.jobs.j.grants") = "resources.jobs.j"    res_path("resources.jobs.j.tasks[0].task_key") = "resources.jobs.j"
 node_of(r)         = segments(r)[0] != "resources" || len(segments(r)) < 3 ? absent : (segments(r)[3] == "grants" || segments(r)[3] == "permissions") ? path_of(res_path(r), segments(r)[3]) : res_path(r)
 #   node_of("resources.jobs.j.grants[0].principal") = "resources.jobs.j.grants"   node_of("resources.jobs.j.name") = "resources.jobs.j"   node_of("var.x") = absent
-node_user(n)       = len(segments(n)) == 3 ? res_user[segments(n)[1]][segments(n)[2]] : res_user[segments(n)[1]][segments(n)[2]][segments(n)[3]]
+node_user(n)       = len(segments(n)) == 3 ? resources_as_written[segments(n)[1]][segments(n)[2]] : resources_as_written[segments(n)[1]][segments(n)[2]][segments(n)[3]]
 #   node_user("resources.jobs.j.permissions") = the list as written, or absent
 own_fields(m)      = to_map(keys(m).filter(k, k != "grants" && k != "permissions").map(k, [k, m[k]]))
 #   own_fields({a: 1, grants: [], name: "x"}) = {a: 1, name: "x"}

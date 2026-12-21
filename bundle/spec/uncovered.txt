@@ -46,7 +46,7 @@ variables.*.lookup#check#3
 pipelines.*.libraries#check#1
 experimental.scripts.preinit#check#2
 experimental.scripts.postinit#check#2
-res_user#check#1
+resources_as_written#check#1
 include[*]#check#4
 include#check#2
 include#check#3
