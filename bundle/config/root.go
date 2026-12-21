@@ -49,6 +49,10 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 	variableProvenance map[string]variable.Provenance
 	targetOverrides    map[string]variable.Provenance
 
+	// inlinedReferences are the references to complex variables that the last
+	// MergeTargetOverrides replaced with their values (see RestoreInlinedReferences).
+	inlinedReferences []inlinedReference
+
 	// Contains user defined variables
 	Variables map[string]*variable.Variable `json:"variables,omitempty"`
 
@@ -279,21 +283,23 @@ func (r *Root) VariableProvenance() map[string]variable.Provenance {
 	return r.variableProvenance
 }
 
-func (r *Root) MergeTargetOverrides(name string) error {
+// MergeTargetOverrides merges the named target into the root configuration.
+// variableValue gives a complex variable's value; it is called only when the target
+// overrides a value set to a complex variable.
+func (r *Root) MergeTargetOverrides(name string, variableValue VariableValueFunc) (diag.Diagnostics, error) {
 	targetPath := structpath.NewPath(nil, "targets", name)
 	target := r.View().Lookup(targetPath)
 	if !target.IsValid() {
-		return fmt.Errorf("target %s not found", name)
+		return nil, fmt.Errorf("target %s not found", name)
 	}
 
 	// Confirm validity of variable overrides.
 	err := validateVariableOverrides(r.Variables, r.Targets[name])
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	// Merge fields that can be merged 1:1. Check all of them first so that a failed
-	// merge leaves the configuration unchanged.
+	// Fields that can be merged 1:1.
 	fields := []string{
 		"bundle",
 		"workspace",
@@ -303,21 +309,122 @@ func (r *Root) MergeTargetOverrides(name string) error {
 		"permissions",
 		"presets",
 	}
+
+	inlined, diags, err := r.inlinedComplexVariables(target, fields, variableValue)
+	if err != nil {
+		return diags, err
+	}
+
+	// Check all merges first so that a failed merge leaves the configuration unchanged.
+	bases, err := r.withInlined(fields, inlined)
+	if err != nil {
+		return diags, err
+	}
 	for _, f := range fields {
-		if err := structvar.CheckMerge(r.View().Get(f), target.Get(f)); err != nil {
-			return fmt.Errorf("failed to merge target=%s field=%s: %w", name, f, err)
+		if err := structvar.CheckMerge(bases[f], target.Get(f)); err != nil {
+			return diags, fmt.Errorf("failed to merge target=%s field=%s: %w", name, f, err)
 		}
 	}
 	if err := structvar.CheckMerge(r.View().Lookup(bundleGitPath), target.Get("git")); err != nil {
-		return err
+		return diags, err
+	}
+	r.inlinedReferences = nil
+	for _, in := range inlined {
+		if _, err := r.assignWithoutValues(in.path, in.value); err != nil {
+			return diags, err
+		}
+		r.inlinedReferences = append(r.inlinedReferences, inlinedReference{path: in.path, ref: in.ref, inRefs: in.inRefs, locs: in.locs})
 	}
 	for _, f := range fields {
 		if err := r.MergeAt(structpath.NewStringKey(nil, f), target.Get(f)); err != nil {
-			return fmt.Errorf("failed to merge target=%s field=%s: %w", name, f, err)
+			return diags, fmt.Errorf("failed to merge target=%s field=%s: %w", name, f, err)
 		}
 	}
 
 	// Merge `variables`. This field must be overwritten if set, not merged.
+	if err := r.mergeTargetVariables(target, true); err != nil {
+		return diags, err
+	}
+
+	// Merge `run_as`. This field must be overwritten if set, not merged.
+	if v := target.Get("run_as"); v.IsValid() {
+		if err := r.Assign(structpath.NewStringKey(nil, "run_as"), v); err != nil {
+			return diags, err
+		}
+	}
+
+	// Merge `mode`. This field must be overwritten if set, not merged.
+	if v := target.Get("mode"); v.IsValid() {
+		if err := r.Assign(structpath.NewPath(nil, "bundle", "mode"), v); err != nil {
+			return diags, err
+		}
+	}
+
+	// Merge `cluster_id`. This field must be overwritten if set, not merged.
+	if v := target.Get("cluster_id"); v.IsValid() {
+		if err := r.Assign(structpath.NewPath(nil, "bundle", "cluster_id"), v); err != nil {
+			return diags, err
+		}
+	}
+
+	// Merge `git`.
+	return diags, r.MergeAt(bundleGitPath, target.Get("git"))
+}
+
+// inlinedComplexVariables returns the references to complex variables in fields that
+// target overrides with a map or a sequence, with the variables' values (see
+// [complexVariableInliner]). The values are those of the variables with the target's
+// variable overrides. It doesn't change the configuration.
+func (r *Root) inlinedComplexVariables(target structvar.View, fields []string, variableValue VariableValueFunc) ([]inlinedVariable, diag.Diagnostics, error) {
+	if variableValue == nil {
+		return nil, nil, nil
+	}
+	var variables Root
+	variablesPath := structpath.NewStringKey(nil, "variables")
+	if err := variables.Assign(variablesPath, r.View().Get("variables")); err != nil {
+		return nil, nil, err
+	}
+	if err := variables.mergeTargetVariables(target, false); err != nil {
+		return nil, nil, err
+	}
+	c := complexVariableInliner{root: r, variables: variables.View().Get("variables"), variableValue: variableValue}
+	inlined, err := c.inline(target, fields)
+	return inlined, c.diags, err
+}
+
+// withInlined returns the views of fields, with the inlined values in place of the
+// references they replace. It doesn't change the configuration.
+func (r *Root) withInlined(fields []string, inlined []inlinedVariable) (map[string]structvar.View, error) {
+	bases := map[string]structvar.View{}
+	var scratch Root
+	for _, f := range fields {
+		bases[f] = r.View().Get(f)
+		path := structpath.NewStringKey(nil, f)
+		copied := false
+		for _, in := range inlined {
+			if !in.path.HasPrefix(path) {
+				continue
+			}
+			if !copied {
+				if err := scratch.Assign(path, bases[f]); err != nil {
+					return nil, err
+				}
+				copied = true
+			}
+			if _, err := scratch.assignWithoutValues(in.path, in.value); err != nil {
+				return nil, err
+			}
+		}
+		if copied {
+			bases[f] = scratch.View().Get(f)
+		}
+	}
+	return bases, nil
+}
+
+// mergeTargetVariables overwrites the variable defaults and lookups that target sets.
+// With record, it records the overrides for the variables' origins.
+func (r *Root) mergeTargetVariables(target structvar.View, record bool) error {
 	for varName, targetVar := range target.Get("variables").MapItems() {
 		varPath := structpath.NewPath(nil, "variables", varName)
 		// Read the base default before it is replaced: its location is the only
@@ -325,7 +432,9 @@ func (r *Root) MergeTargetOverrides(name string) error {
 		replaced := r.View().Lookup(structpath.NewStringKey(varPath, "default"))
 
 		if vDefault := targetVar.Get("default"); vDefault.IsValid() {
-			r.recordTargetOverride(varName, variable.OriginTargetOverride, replaced, vDefault)
+			if record {
+				r.recordTargetOverride(varName, variable.OriginTargetOverride, replaced, vDefault)
+			}
 			if err := r.Assign(structpath.NewStringKey(varPath, "default"), vDefault); err != nil {
 				return err
 			}
@@ -338,7 +447,9 @@ func (r *Root) MergeTargetOverrides(name string) error {
 		}
 
 		if vLookup := targetVar.Get("lookup"); vLookup.IsValid() {
-			r.recordTargetOverride(varName, variable.OriginLookup, replaced, vLookup)
+			if record {
+				r.recordTargetOverride(varName, variable.OriginLookup, replaced, vLookup)
+			}
 			if err := r.Assign(structpath.NewStringKey(varPath, "lookup"), vLookup); err != nil {
 				return err
 			}
@@ -350,30 +461,7 @@ func (r *Root) MergeTargetOverrides(name string) error {
 			}
 		}
 	}
-
-	// Merge `run_as`. This field must be overwritten if set, not merged.
-	if v := target.Get("run_as"); v.IsValid() {
-		if err := r.Assign(structpath.NewStringKey(nil, "run_as"), v); err != nil {
-			return err
-		}
-	}
-
-	// Merge `mode`. This field must be overwritten if set, not merged.
-	if v := target.Get("mode"); v.IsValid() {
-		if err := r.Assign(structpath.NewPath(nil, "bundle", "mode"), v); err != nil {
-			return err
-		}
-	}
-
-	// Merge `cluster_id`. This field must be overwritten if set, not merged.
-	if v := target.Get("cluster_id"); v.IsValid() {
-		if err := r.Assign(structpath.NewPath(nil, "bundle", "cluster_id"), v); err != nil {
-			return err
-		}
-	}
-
-	// Merge `git`.
-	return r.MergeAt(bundleGitPath, target.Get("git"))
+	return nil
 }
 
 var allowedVariableDefinitions = []([]string){
