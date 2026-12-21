@@ -58,7 +58,7 @@ func (p processStaticResources) Apply(ctx context.Context, b *bundle.Bundle) dia
 		mutator.NormalizePaths(),
 
 		// Translate dashboard paths into paths in the workspace file system
-		// This must occur after NormalizePaths but before NormalizeAndInitializeResources,
+		// This must occur after NormalizePaths but before normalizeAndInitialize below,
 		// since the latter reads dashboard files and requires fully resolved paths.
 		mutator.TranslatePathsDashboards(),
 	)
@@ -67,7 +67,11 @@ func (p processStaticResources) Apply(ctx context.Context, b *bundle.Bundle) dia
 		return nil
 	}
 
-	NormalizeAndInitializeResources(ctx, b, addedResources)
+	// Runs even when the bundle has no resources: these mutators also check
+	// bundle-level settings such as the top-level permissions and run_as.
+	applyToResources(ctx, b, addedResources, func() {
+		normalizeAndInitialize(ctx, b)
+	})
 	return nil
 }
 

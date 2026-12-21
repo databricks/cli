@@ -1,4 +1,4 @@
-# Validate does not resolve resource references; deploy does. An unset typed field renders its zero value, an unset map renders as empty, a set map and an unknown field are errors at plan.
+# Validate does not resolve resource references; deploy does. An unset typed field renders its zero value, an unset map renders as empty, a set map is an error at plan. An unknown field is rejected by validate and deploy.
 title "typed field that is not set"
 trace $CLI bundle deploy -t typed_unset
 trace print_requests.py //jobs | jq -r 'select(.body.name == "my_job") | .body.description'
@@ -12,5 +12,5 @@ trace $CLI bundle validate -t set_map
 musterr trace $CLI bundle deploy -t set_map
 
 title "unknown field"
-trace $CLI bundle validate -t unknown_field
+musterr trace $CLI bundle validate -t unknown_field
 musterr trace $CLI bundle deploy -t unknown_field

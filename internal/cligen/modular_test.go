@@ -241,6 +241,8 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 		assert.Contains(t, create, "\t"+line+"\n")
 	}
 	assert.NotContains(t, create, "compute.")
+	// The only required field is a scalar, so nothing points to a required message.
+	assert.NotContains(t, create, "A required message")
 
 	list := funcSource(t, src, "func newListModular() *cobra.Command")
 	for _, line := range []string{
@@ -350,6 +352,20 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	} {
 		assert.Contains(t, modular, "\t"+line+"\n")
 	}
+}
+
+// TestServiceTemplateSendsAnEmptyRequiredMessage checks that the modular constructor
+// gives a required message that nothing sets an empty message of its sdk-go type.
+func TestServiceTemplateSendsAnEmptyRequiredMessage(t *testing.T) {
+	p := testPlanner()
+	create := createWidgetWithoutTimestamp()
+	requireSpec(p, create, specMessage())
+	src := renderService(t, testService(create), p, map[string]bool{"widgets": true})
+	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	assert.Contains(t, modular, "\t\t// A required message gets an empty one, "+
+		"whose own fields stay unset.\n"+
+		"\t\tif createReq.Spec == nil {\n"+
+		"\t\t\tcreateReq.Spec = new(widgets.Part)\n\t\t}\n")
 }
 
 // TestServiceTemplateStartsAnOffsetListAtTheFirstPage checks that the modular list
@@ -503,7 +519,8 @@ func TestServiceTemplateFailsOnAnUnscannableArgument(t *testing.T) {
 }
 
 // TestPlanModularGroupsLeavesAnUnscannableEnumUnimported checks that a list of enums
-// argument doesn't import its enum's package, which the constructor never names.
+// argument doesn't import its enum's package, which the constructor never names, and
+// that a message argument gets no type either.
 func TestPlanModularGroupsLeavesAnUnscannableEnumUnimported(t *testing.T) {
 	p := testPlanner()
 	create := createWidgetWithoutTimestamp()
@@ -520,8 +537,11 @@ func TestPlanModularGroupsLeavesAnUnscannableEnumUnimported(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, create.Modular)
 	require.Len(t, create.Modular.Args, 3)
-	assert.True(t, create.Modular.Args[2].Unscannable)
-	assert.Empty(t, create.Modular.Args[2].GoType)
+	for _, a := range create.Modular.Args[1:] {
+		assert.True(t, a.Unscannable)
+		assert.Empty(t, a.GoType)
+		assert.False(t, a.Message)
+	}
 	assert.Equal(t, []ModularImport{
 		{Alias: "widgets", Path: "github.com/databricks/sdk-go/widgets/v1"},
 	}, s.ModularImports)
