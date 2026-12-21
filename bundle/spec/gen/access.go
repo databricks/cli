@@ -635,6 +635,26 @@ func (c *compiler) genWritten(p *ppath) (string, error) {
 	return name, nil
 }
 
+// genPending is the accessor of whether the leaf a path ends at holds a reference that is not
+// resolved yet.
+func (c *compiler) genPending(p *ppath) (string, error) {
+	name := c.methodName("pending", p)
+	if c.emitted[name] {
+		return name, nil
+	}
+	ir := c.lower(p, false)
+	w := &walker{c: c, fail: "return false"}
+	leaf := w.walkTo(ir)
+	if leaf == nil || w.elem != nil {
+		return "", errors.New("@resolved of a number needs a field of a struct")
+	}
+	c.emitted[name] = true
+	cn := c.emitterConst(lastOwner(ir), leaf)
+	w.line("_ = %s\n\treturn %s.F[%s].hasRef() && %s.F[%s].In() == inWorking", w.ci, w.mi, cn, w.mi, cn)
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s}\n\n", name, keyParams(p), w.sb.String()))
+	return name, nil
+}
+
 func (c *compiler) genRef(p *ppath) string {
 	name := c.methodName("ref", p)
 	if c.emitted[name] {
