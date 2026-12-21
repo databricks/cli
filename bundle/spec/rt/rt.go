@@ -291,6 +291,8 @@ func ReplaceAll(s Opt[string], re *regexp.Regexp, with string) Opt[string] {
 }
 
 // Lit is lit(raw): the text of an as-written string, absent when it holds a reference.
+//
+//deadcode:allow a builtin of the rule language (LANG.md): the generator emits a call for a rule that uses it
 func Lit(raw Opt[string]) Opt[string] {
 	if !raw.Ok || strings.Contains(raw.V, "${") {
 		return Opt[string]{}
