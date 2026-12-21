@@ -314,6 +314,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 					logdiag.LogDiag(ctx, diag.Warningf("%s: %s, so no delete is sent for it, and its entry is dropped from the deployment state. %s",
 						resourceKey, message, otherObjectDeleteAdvice)[0])
 					entry.Gone = true
+					entry.OtherObject = true
 					remoteState = nil
 				}
 			}

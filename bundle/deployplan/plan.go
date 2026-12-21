@@ -237,6 +237,10 @@ type PlanEntry struct {
 	// removes it from the state, without calling the delete API, and approval prompts do
 	// not list it as a deletion.
 	Gone bool `json:"gone,omitempty"`
+	// OtherObject is set on a Gone Delete entry when another object holds its recorded ID. The
+	// bundle's own may still exist under another name, so lifecycle.prevent_destroy still blocks
+	// it. Destroy plans afresh, so this is not saved in a plan.
+	OtherObject bool `json:"-"`
 	// StateOnly marks an entry whose apply has no backend effect and only changes the state:
 	//   - a Delete of a resource that implements no DoDelete. Like Gone, applying it only
 	//     removes it from the state and it is excluded from destructive-action prompts,
@@ -446,6 +450,7 @@ func (p *Plan) GetActions() []Action {
 			ResourceKey: key,
 			ActionType:  entry.Action,
 			Gone:        entry.Gone,
+			OtherObject: entry.OtherObject,
 			StateOnly:   entry.StateOnly,
 			ChangesID:   entry.ChangesID,
 		})

@@ -24,7 +24,13 @@ add_repl "$($CLI schemas create "test-schema-${UNIQUE_NAME}" main | jq -r .schem
 print_requests.py //unity-catalog &> LOG.oob_requests
 
 # The config still names the schema at its old name.
-title "Destroy sends no delete for the other schema: it warns and only drops the bundle's entry from the state"
+title "prevent_destroy still blocks destroy: the bundle's schema may still exist under another name"
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+
+grep -v PROTECTED databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+
+title "Without it, destroy sends no delete for the other schema: it warns and only drops the bundle's entry from the state"
 trace $CLI bundle destroy --auto-approve
 trace print_requests.py //unity-catalog
 trace $CLI bundle summary --output json | jq '.resources.schemas.schema1 | {id, modified_status}'

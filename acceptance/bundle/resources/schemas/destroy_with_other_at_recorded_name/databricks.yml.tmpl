@@ -7,3 +7,5 @@ resources:
       catalog_name: main
       name: test-schema-$UNIQUE_NAME
       comment: c1
+      lifecycle: # PROTECTED
+        prevent_destroy: true # PROTECTED

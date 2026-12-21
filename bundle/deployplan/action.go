@@ -13,6 +13,8 @@ type Action struct {
 	// resource is no longer at its recorded ID (confirmed by a read, another object at
 	// that ID, or an empty-ID state entry).
 	Gone bool
+	// OtherObject mirrors PlanEntry.OtherObject: another object holds the recorded ID.
+	OtherObject bool
 	// StateOnly mirrors PlanEntry.StateOnly: applying the action only changes the state
 	// (a delete of a resource without DoDelete, or a re-key).
 	StateOnly bool
