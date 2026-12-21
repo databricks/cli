@@ -1,5 +1,5 @@
-# bar refers to its own name, a cycle, and foo refers to a field schemas do not have; validate reports both and the
-# resolved config is printed anyway.
+# foo refers to a field schemas do not have, and bar refers to its own name, a cycle. Validate reports the missing field
+# and stops before the cycle check; the resolved config is printed anyway.
 musterr $CLI bundle validate -o json > validate.json
 jq '.variables, .resources' validate.json
 rm validate.json
