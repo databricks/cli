@@ -1179,7 +1179,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 		{
 			name:        "empty response",
 			response:    `{}`,
-			wantOptions: "    No accelerator types are supported for AI Runtime.",
+			wantOptions: "    No accelerator types are supported for AI Runtime in this workspace.",
 		},
 		{
 			name:        "endpoint unavailable warns and omits the list",
