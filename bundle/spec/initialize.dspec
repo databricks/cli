@@ -71,7 +71,7 @@
 #   it belongs to the field, and is outside load, target selection and initialize: the engines of this spec do not run it.
 
 ## 2  LAWS   (what the rules are written to keep; the exceptions are §10)
-K1  deterministic: the same files and inputs give the same tree and diagnostics (a list in a fixed order, Δ53)
+K1  deterministic: the same files and inputs give the same tree and diagnostics
 K2  null = absent (N7 lists what a written null still does)
 K3  explicit wins: an xform changes a value a file wrote only where §10 lists it
 K8  a rule on a class covers the whole class
@@ -408,14 +408,13 @@ targets.*.resources.*.* : map
 bundle.name : Str
   check     !has_ref(.@userconfig)                                                            W  Please do not use variable interpolation in the name of your bundle. The name of your bundle\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\nruntime can have unexpected consequences like duplicate deployments or resources not being\ncleaned up during bundle destroy.   stop: entry
 # Go select_target.go:25-37: the name is set only when the target exists; a failed selection leaves it unset
-# Δ53: Go names the default targets in the order of a Go map, which differs from run to run
-# (select_default_target.go:37-47 ranges over the targets); here they are sorted (K1). Several default targets are
-# an error only when the default is asked for: with a target named by the flag or the environment Go does not look at
-# the marks (phases LoadNamedTarget), and neither does the rule.
+# select_default_target.go:36-53: with no target named, several targets marked default are an error that names them
+# in sorted order, and none marked is "please specify target". With a target named by the flag or the environment
+# Go does not look at the marks (phases LoadNamedTarget), and neither does the rule.
 bundle.target : Str
   managed   target_name   when target_name in keys(targets)
-  check     is_present(target_name)                                                         E  please specify target   path: none   location: none
-  check     len(targets) == 1 || len(default_targets) <= 1      when !is_nonempty(first_nonempty(flag("target"), target_env))   E  multiple targets are marked as default ({join(sort(default_targets), ", ")})   Δ53
+  check     is_present(target_name) || len(default_targets) > 1                             E  please specify target   path: none   location: none
+  check     len(targets) == 1 || len(default_targets) <= 1      when !is_nonempty(first_nonempty(flag("target"), target_env))   E  multiple targets are marked as default ({join(sort(default_targets), ", ")})   path: none   location: none
   check     !is_present(target_name) || target_name in keys(targets)                        E  {target_name}: no such target. Available targets: {join(sort(keys(targets)), ", ")}   path: none   location: none
 bundle.environment : Str
   managed   bundle.target
@@ -1028,11 +1027,11 @@ apps.*
   check     .resources.filter(r, app_permission_gap(r, key))    at field   W  app "{key}" references {segments(app_target(each))[1]} "{segments(app_target(each))[2]}" which has permissions set. To prevent permission override after deploying the app, please add the app service principal to the {segments(app_target(each))[1]} permissions   Δ60   detail: Add the following section to the {segments(app_target(each))[1]} permissions:\n\n  resources:\n    {segments(app_target(each))[1]}:\n      {segments(app_target(each))[2]}:\n        permissions:\n          - level: {each[app_kinds(each)[0]].permission ?? ""}\n            service_principal_name: $\{resources.apps.{key}.service_principal_client_id\}\n
 apps.*.config.env[*]                         check is_present(.value) || is_present(.value_from)   E  app environment variable {to_json(.name)} must set value or value_from   detail: Set a non-empty value, or set value_from to reference an app resource. A value that resolves to an empty string is not supported
 # configure_app_thumbnail.go:30-80 (initialize.go:263, after TranslatePaths): the image at thumbnail_path, read under
-# the sync root, base64-encoded; it must be a PNG or a JPEG of at most 250000 bytes. A thumbnail a file wrote is
-# rejected (:96-112, initialize.go:32). The three checks are about the content the field would hold; Go reports them
-# at the location of thumbnail_path.
+# the sync root, base64-encoded; it must be a PNG or a JPEG of at most 250000 bytes. A thumbnail the configuration
+# wrote is an internal field: ignored, with the warning below and its hint. The three checks are about the content
+# the field would hold; Go reports them at the location of thumbnail_path.
 apps.*.thumbnail : Str
-  managed   thumb_ok(..thumbnail_path) ? base64(read(sync.root + "/" + ..thumbnail_path)) : absent   E  thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead   path: none   stop: entry
+  managed   thumb_ok(..thumbnail_path) ? base64(read(sync.root + "/" + ..thumbnail_path)) : absent   W  internal field: thumbnail   detail: The CLI sets this field. The value in the configuration is ignored. Set thumbnail_path to a PNG or JPEG file instead.
   check     stat(sync.root + "/" + ..thumbnail_path) != "absent"                        when thumb_set(..thumbnail_path)   at path_of(res_path(field), "thumbnail_path")   E  failed to read app thumbnail {..thumbnail_path}: open {..thumbnail_path}: no such file or directory   path: none
   check     thumb_image(sync.root + "/" + ..thumbnail_path)                             when thumb_set(..thumbnail_path) && stat(sync.root + "/" + ..thumbnail_path) != "absent"   at path_of(res_path(field), "thumbnail_path")   E  app thumbnail {..thumbnail_path} must be a PNG or JPEG image, got {thumb_type(sync.root + "/" + ..thumbnail_path)}   path: none
   check     thumb_size(sync.root + "/" + ..thumbnail_path) <= 250000                    when thumb_set(..thumbnail_path) && stat(sync.root + "/" + ..thumbnail_path) != "absent" && thumb_image(sync.root + "/" + ..thumbnail_path)   at path_of(res_path(field), "thumbnail_path")   E  app thumbnail {..thumbnail_path} is {thumb_size(sync.root + "/" + ..thumbnail_path)} bytes, larger than the limit of 250000 bytes   path: none
@@ -1061,12 +1060,17 @@ secret_scopes.*.permissions[*]
 postgres_data_apis.*                         check keys(.@userconfig).exists(k, !(k in ["parent", "lifecycle"]))    E  postgres_data_apis.{key}: at least one Data API setting besides parent is required, for example db_schemas
 # set at run, outside config processing (§0)
 job_runs.*.idempotency_token                       managed absent   E  idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request
-job_runs.*.resolved_job_id                         managed absent
+# warn_internal_fields.go:21-170 (ProcessStaticResources, after the references of the resources are resolved): a field
+# the CLI sets itself (tagged bundle:"internal") is ignored where the configuration writes it, a value that comes
+# through a variable too, with a warning at its key. The fields: url and modified_status of every resource, and the
+# ones below; apps.*.thumbnail and job_runs.*.lifecycle.triggers_state have the same warning on their own rules.
+{resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id} : any
+  managed   absent                                                                      W  internal field: {segments(field)[3]}   detail: The CLI sets this field. The value in the configuration is ignored.
 # resolve_job_run_value_triggers.go: key is the as-written expression of a string trigger, else the value text;
 # value is text(resolved). The rule is on triggers_state, which the CLI creates (a managed rule never creates its parent).
 # Duplicate expressions in one job get an extra self key in Go (not modeled).
 job_runs.*.lifecycle.triggers_state : map
-  managed   len(value_triggers(res)) == 0 ? absent : {on_value_change: to_map(value_triggers(res).map(t, [is_kind(t.on_value_change@userconfig, "string") ? t.on_value_change@userconfig : text(t.on_value_change), text(t.on_value_change)]))}
+  managed   len(value_triggers(res)) == 0 ? absent : {on_value_change: to_map(value_triggers(res).map(t, [is_kind(t.on_value_change@userconfig, "string") ? t.on_value_change@userconfig : text(t.on_value_change), text(t.on_value_change)]))}   W  internal field: triggers_state   detail: The CLI sets this field. The value in the configuration is ignored.
 # normalize_paths.go:86-131 (paths/job_run_paths_visitor.go): the pattern is named from the bundle root before it is
 # checked, as every local path is; the checks below and their messages read that text
 job_runs.*.lifecycle.triggers[*].on_file_change : Str

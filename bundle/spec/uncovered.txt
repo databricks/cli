@@ -63,3 +63,4 @@ cluster_policies.*.policy_family_definition_overrides#xform#1
 cluster_policies.*.{definition, policy_family_definition_overrides}#check#1
 bundle.engine#check#2
 bundle.engine#check#3
+{resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id}#managed#1
