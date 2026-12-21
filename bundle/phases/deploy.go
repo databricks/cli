@@ -180,12 +180,14 @@ func logDeploySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Pl
 
 // uploadLibraries uploads libraries to the workspace.
 // It also cleans up the artifacts directory and transforms wheel tasks. Before the
-// cleanup it checks again that no two different files share a name: a predeploy
-// script can change the files after the build checked them.
+// cleanup, which deletes the files the deployed resources still run, it checks that
+// every file exists and that no two different files share a name: a predeploy script
+// can change the files after the build checked them.
 // It is called by only "bundle deploy".
 func uploadLibraries(ctx context.Context, b *bundle.Bundle, libs map[string][]libraries.LocationToUpdate) {
 	bundle.ApplySeqContext(
 		ctx, b,
+		libraries.CheckSources(libs),
 		libraries.CheckSameNameUploads(libs),
 		artifacts.CleanUp(),
 		libraries.Upload(libs),
@@ -194,13 +196,13 @@ func uploadLibraries(ctx context.Context, b *bundle.Bundle, libs map[string][]li
 
 // uploadPlanLibraries is uploadLibraries for a saved plan. When --select left resources
 // out of the plan, it keeps the files already uploaded, which those resources still run.
-// The files can have changed since "bundle plan" checked them, so they are checked again.
+// The files can have changed or gone since "bundle plan" checked them, so they are checked again.
 func uploadPlanLibraries(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, libs map[string][]libraries.LocationToUpdate) {
 	cleanUp := artifacts.CleanUp()
 	if plan.NotSelected > 0 {
 		cleanUp = artifacts.CleanUpKeepingFiles()
 	}
-	bundle.ApplySeqContext(ctx, b, libraries.CheckSameNameUploads(libs), cleanUp, libraries.Upload(libs))
+	bundle.ApplySeqContext(ctx, b, libraries.CheckSources(libs), libraries.CheckSameNameUploads(libs), cleanUp, libraries.Upload(libs))
 }
 
 // The deploy phase deploys artifacts and resources.

@@ -1,0 +1,1 @@
+* Fixed `bundle deploy` deleting the uploaded libraries that deployed jobs still run before it failed on a missing `code_source_path`, a path that is a directory, or a library file removed after `bundle plan`; it now fails before deleting anything.
