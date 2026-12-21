@@ -423,9 +423,11 @@ bundle.mode : enum(development, production)
 bundle.engine : Str
 # Go validate/validate_engine.go:25-50
   check     !is_present(.) || . == "direct" || . == "terraform"                             E  invalid value "{.}" for bundle.engine (expected "direct")   path: none   stop: entry
-# :52-64: the removed engine is an error. Not modeled: for the commands that read a deployment made with it (summary,
-# run: b.AllowTerraformEngineConfig, cmd/bundle/summary.go:45, run.go:130, 150) Go gives it as a warning and goes on.
-  check     . != "terraform"                                                            E  the Terraform deployment engine has been removed in Databricks CLI v1.20.0   path: none   stop: entry   detail: Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.\nSee https://docs.databricks.com/dev-tools/bundles/direct for details
+# :52-64: the removed engine is an error; under the commands that read a deployment made with it (summary, run:
+# b.AllowTerraformEngineConfig, cmd/bundle/summary.go:45, run.go:130, 150) it is a warning with the same text, and the
+# bundle is processed (testdata/147)
+  check     . != "terraform"                   when !(command() in ["summary", "run"])   E  the Terraform deployment engine has been removed in Databricks CLI v1.20.0   path: none   stop: entry   detail: Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.\nSee https://docs.databricks.com/dev-tools/bundles/direct for details
+  check     . != "terraform"                   when command() in ["summary", "run"]      W  the Terraform deployment engine has been removed in Databricks CLI v1.20.0   path: none   stop: entry   detail: Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.\nSee https://docs.databricks.com/dev-tools/bundles/direct for details
 bundle.terraform
   check     !is_present(.)                                                                  W  bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0   stop: entry
 bundle.cluster_id : Str
