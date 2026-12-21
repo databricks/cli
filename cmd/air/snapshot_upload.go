@@ -1,7 +1,6 @@
 package aircmd
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -18,17 +17,11 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 )
 
-// uploadProvenanceSidecars controls collection and upload of git_state.json
-// and git_diff.patch during submission. Keep the implementation available, but
-// turn it off for now because the additional local queries and WSFS writes add
-// latency to AIR submissions.
-const uploadProvenanceSidecars = false
-
 // uploadSnapshot packages the code_source into a tarball and uploads it to the
 // artifact store's .internal directory, returning the remote path to attach to the
 // ai_runtime_task. Uploading reuses libs/filer for the workspace/volume write without
 // depending on the bundle package (see uploadSnapshotTarball / snapshotUploadFiler).
-func uploadSnapshot(ctx context.Context, w *databricks.WorkspaceClient, snap *snapshotSourceConfig, configPath, snapshotArtifactPath string, sidecarStore filer.Filer, sidecarBase string) (snapshotResult, error) {
+func uploadSnapshot(ctx context.Context, w *databricks.WorkspaceClient, snap *snapshotSourceConfig, configPath, snapshotArtifactPath string) (snapshotResult, error) {
 	repoPath, err := resolveRootPath(ctx, snap.RootPath, filepath.Dir(configPath))
 	if err != nil {
 		return snapshotResult{}, err
@@ -47,74 +40,7 @@ func uploadSnapshot(ctx context.Context, w *databricks.WorkspaceClient, snap *sn
 	if snap.RemoteVolume != nil {
 		snapshotArtifactPath = *snap.RemoteVolume
 	}
-	result, err := uploadSnapshotTarball(ctx, w, repoPath, plan, snapshotArtifactPath)
-	if err != nil {
-		return result, err
-	}
-
-	// Upload git provenance sidecars (git_state.json / git_diff.patch) next to the
-	// run's launch dir so the submitted commit + working-tree diff are inspectable.
-	// Best-effort and git-only: any failure logs and leaves the paths empty rather
-	// than failing an otherwise-valid submission.
-	//
-	// The sidecars are deliberately NOT bundled into the code tarball. The git_archive
-	// tarball is content-addressed and cached by (commit, include_paths, root_path
-	// subtree), so a second identical snapshot reuses it; but the sidecars vary per
-	// run (git_state's timestamp, and git_diff captures the working tree at submit
-	// time). Folding them in would force a distinct tarball per run (defeating the
-	// cache) or serve a prior run's stale provenance on a cache hit. They also live in
-	// the per-run launch dir,
-	// not the shared artifact dir, so they don't accumulate. Keep them out of the tar.
-	if uploadProvenanceSidecars && plan.isGitRepo {
-		result.GitStatePath, result.GitDiffPath = uploadSnapshotSidecars(ctx, sidecarStore, sidecarBase, newGitRepo(repoPath), plan)
-	}
-	return result, nil
-}
-
-// uploadSnapshotSidecars writes the git_state.json provenance record — and, when the
-// working tree is dirty, a captured git_diff.patch — into the run's launch dir via
-// sidecarStore (rooted at sidecarBase, used only to report absolute paths). It is
-// best-effort: every failure logs a warning and yields an empty path, never an error,
-// so provenance capture cannot fail a submission.
-func uploadSnapshotSidecars(ctx context.Context, sidecarStore filer.Filer, sidecarBase string, git gitRepo, plan snapshotPlan) (statePath, diffPath string) {
-	mode := packagingModePlainTar
-	pinnedTip := ""
-	if plan.mode == modeGitArchive {
-		mode = packagingModeGitArchive
-		pinnedTip = plan.commitSHA
-	}
-
-	sidecar, err := buildGitStateSidecar(ctx, git, mode, pinnedTip, plan.hasUncommit, time.Now())
-	if err != nil {
-		log.Warnf(ctx, "skipping git provenance sidecar: %v", err)
-		return "", ""
-	}
-
-	// Capture the dirty diff first so its status/path land in git_state.json.
-	if sidecar.Dirty {
-		status, diff := captureDirtyDiff(ctx, git, plan.includePaths, dirtyDiffSizeCapBytes, dirtyDiffTimeout)
-		sidecar.DiffStatus = status
-		if status == diffStatusCaptured {
-			if err := sidecarStore.Write(ctx, gitDiffName, bytes.NewReader(diff), filer.OverwriteIfExists, filer.CreateParentDirectories); err != nil {
-				log.Warnf(ctx, "failed to upload git diff sidecar: %v", err)
-				sidecar.DiffStatus = diffStatusClean
-			} else {
-				diffPath = path.Join(sidecarBase, gitDiffName)
-				sidecar.DiffPath = &diffPath
-			}
-		}
-	}
-
-	data, err := sidecar.marshal()
-	if err != nil {
-		log.Warnf(ctx, "failed to encode git state sidecar: %v", err)
-		return "", diffPath
-	}
-	if err := sidecarStore.Write(ctx, gitStateName, bytes.NewReader(data), filer.OverwriteIfExists, filer.CreateParentDirectories); err != nil {
-		log.Warnf(ctx, "failed to upload git state sidecar: %v", err)
-		return "", diffPath
-	}
-	return path.Join(sidecarBase, gitStateName), diffPath
+	return uploadSnapshotTarball(ctx, w, repoPath, plan, snapshotArtifactPath)
 }
 
 // countSnapshotFiles runs the snapshot file selection without packaging or

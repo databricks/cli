@@ -1,5 +1,5 @@
 # A real (non-dry-run) submit that packages a git code_source, uploads the
-# tarball + provenance sidecars, and POSTs runs/submit.
+# tarball, and POSTs runs/submit.
 RecordRequests = true
 
 # run.yaml is generated from run.yaml.tmpl at test time (commit SHA templated in);

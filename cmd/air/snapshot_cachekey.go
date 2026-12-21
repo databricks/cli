@@ -1,8 +1,7 @@
 package aircmd
 
-// This file packages a local code directory into a tarball, uploads it to the
-// workspace (or a Volume), and records git provenance sidecars for cache
-// invalidation — the Go port of the Python CLI's code_source snapshot path.
+// This file packages a local code directory into a tarball and uploads it to the
+// workspace (or a Volume): the Go port of the Python CLI's code_source snapshot path.
 
 import (
 	"crypto/sha256"

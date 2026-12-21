@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"io/fs"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -945,16 +944,6 @@ code_source:
 	assert.True(t, strings.HasSuffix(at.CodeSourcePath, ".tar.gz"), at.CodeSourcePath)
 }
 
-// testSidecarStore builds a workspace filer + base path standing in for the run's
-// launch dir, where uploadSnapshot writes git provenance sidecars.
-func testSidecarStore(t *testing.T, w *databricks.WorkspaceClient) (filer.Filer, string) {
-	t.Helper()
-	base := "/Workspace/Users/tester@databricks.com/.air/cli_launch/test"
-	f, err := filer.NewWorkspaceFilesClient(w, base)
-	require.NoError(t, err)
-	return f, base
-}
-
 const testSnapshotArtifactPath = "/Workspace/Users/tester@databricks.com/.air/repo_snapshots"
 
 // A plain-tar (working-tree) snapshot is content-addressed by its file fingerprint
@@ -1001,12 +990,11 @@ code_source:
 	require.NoError(t, err)
 
 	ctx := cmdio.MockDiscard(t.Context())
-	sidecarStore, sidecarBase := testSidecarStore(t, w)
-	first, err := uploadSnapshot(ctx, w, loaded.CodeSource.Snapshot, cfgPath, testSnapshotArtifactPath, sidecarStore, sidecarBase)
+	first, err := uploadSnapshot(ctx, w, loaded.CodeSource.Snapshot, cfgPath, testSnapshotArtifactPath)
 	require.NoError(t, err)
 	require.NotZero(t, snapshotUploads, "first submit should upload the tarball")
 	afterFirst := snapshotUploads
-	second, err := uploadSnapshot(ctx, w, loaded.CodeSource.Snapshot, cfgPath, testSnapshotArtifactPath, sidecarStore, sidecarBase)
+	second, err := uploadSnapshot(ctx, w, loaded.CodeSource.Snapshot, cfgPath, testSnapshotArtifactPath)
 	require.NoError(t, err)
 
 	// Content-addressed name: not the bare dir, but a 16-hex-char fingerprint.
@@ -1074,10 +1062,9 @@ code_source:
 	require.NoError(t, err)
 
 	ctx := cmdio.MockDiscard(t.Context())
-	sidecarStore, sidecarBase := testSidecarStore(t, w)
-	first, err := uploadSnapshot(ctx, w, loaded.CodeSource.Snapshot, cfgPath, testSnapshotArtifactPath, sidecarStore, sidecarBase)
+	first, err := uploadSnapshot(ctx, w, loaded.CodeSource.Snapshot, cfgPath, testSnapshotArtifactPath)
 	require.NoError(t, err)
-	second, err := uploadSnapshot(ctx, w, loaded.CodeSource.Snapshot, cfgPath, testSnapshotArtifactPath, sidecarStore, sidecarBase)
+	second, err := uploadSnapshot(ctx, w, loaded.CodeSource.Snapshot, cfgPath, testSnapshotArtifactPath)
 	require.NoError(t, err)
 
 	// Same pinned commit → identical content-addressed remote path, uploaded once
@@ -1094,53 +1081,6 @@ code_source:
 	assert.NotNil(t, first.UploadDurationMs)
 	assert.Equal(t, new(int64(0)), second.PackagingDurationMs)
 	assert.Equal(t, new(int64(0)), second.UploadDurationMs)
-}
-
-// When enabled, a code source uploads provenance sidecars (git_state.json and
-// git_diff.patch when the tree is dirty) next to the run's launch directory.
-// This path is paused to avoid dirty-state query and WSFS write latency.
-func TestSubmitWorkloadSkipsProvenanceSidecars(t *testing.T) {
-	server := testserver.New(t)
-	t.Cleanup(server.Close)
-
-	server.Handle("POST", "/api/2.2/jobs/runs/submit", func(req testserver.Request) any {
-		return jobs.SubmitRunResponse{RunId: 555}
-	})
-	stubValidateConfig(server)
-	testserver.AddDefaultHandlers(server)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
-	require.NoError(t, err)
-
-	// Commit, then dirty the tree to cover the previously active sidecar path.
-	repo := newTestRepo(t)
-	writeRepoFile(t, repo, "train.py", "print()")
-	commitAll(t, repo, "init")
-	writeRepoFile(t, repo, "train.py", "print('dirty')")
-
-	cfg := minimalConfig + `
-code_source:
-  type: snapshot
-  snapshot:
-    root_path: ` + repo + `
-`
-	cfgPath := writeConfigFile(t, "run.yaml", cfg)
-	loaded, err := loadRunConfig(cfgPath)
-	require.NoError(t, err)
-
-	ctx := cmdio.MockDiscard(t.Context())
-	sidecarStore, sidecarBase := testSidecarStore(t, w)
-	snap, err := uploadSnapshot(ctx, w, loaded.CodeSource.Snapshot, cfgPath, testSnapshotArtifactPath, sidecarStore, sidecarBase)
-	require.NoError(t, err)
-
-	assert.Empty(t, snap.GitStatePath)
-	assert.Empty(t, snap.GitDiffPath)
-	assert.Equal(t, new(true), snap.UsesGit)
-	assert.Equal(t, new(modePlainTar), snap.PackagingMode)
-
-	_, err = sidecarStore.Read(ctx, gitStateName)
-	assert.ErrorIs(t, err, fs.ErrNotExist)
-	_, err = sidecarStore.Read(ctx, gitDiffName)
-	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
 // remote_volume uploads the snapshot to a UC Volume: snapshotUploadFiler routes

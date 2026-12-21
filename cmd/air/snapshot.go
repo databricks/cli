@@ -14,8 +14,6 @@ import (
 // survive staging failures; CodeSourcePath is set only after upload or a cache hit.
 type snapshotResult struct {
 	CodeSourcePath      string
-	GitStatePath        string
-	GitDiffPath         string
 	SizeBytes           *int64
 	UsesGit             *bool
 	PackagingMode       *snapshotMode

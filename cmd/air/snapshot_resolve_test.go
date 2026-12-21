@@ -21,7 +21,7 @@ func TestResolveSnapshotPlan_Commit(t *testing.T) {
 	assert.True(t, plan.isGitRepo)
 
 	// A commit pin is valid even with a dirty tree: local changes are irrelevant, so
-	// resolving the plan does not inspect them while provenance sidecars are disabled.
+	// resolving the plan does not inspect them.
 	writeRepoFile(t, repo, "a.txt", "2")
 	plan, err = resolveSnapshotPlan(ctx, newGitRepo(repo), &gitRef{Commit: new(sha)}, nil)
 	require.NoError(t, err)

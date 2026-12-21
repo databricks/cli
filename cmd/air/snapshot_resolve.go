@@ -28,7 +28,7 @@ const (
 // snapshotPlan is the outcome of resolving how to package a snapshot: the mode,
 // the commit SHA to archive (git_archive only; empty for plain_tar), and whether
 // the working tree under the snapshot root has uncommitted changes when the dirty
-// state is needed for branch safety or provenance.
+// state is needed for branch safety.
 type snapshotPlan struct {
 	mode          snapshotMode
 	commitSHA     string
@@ -44,20 +44,19 @@ type snapshotPlan struct {
 //   - no ref / non-git dir → the working tree → plain_tar (no caching).
 //
 // The dirty check runs only when git.branch needs to guard against omitted local
-// changes, or when provenance sidecars need to record the state. It runs at most
-// once (git status is O(working tree)) and is threaded into the plan. Dirty +
-// git.branch is an error: the committed HEAD wouldn't include the uncommitted changes.
+// changes. It runs at most once (git status is O(working tree)) and is threaded into
+// the plan. Dirty + git.branch is an error: the committed HEAD wouldn't include the
+// uncommitted changes.
 func resolveSnapshotPlan(ctx context.Context, git gitRepo, ref *gitRef, includePaths []string) (snapshotPlan, error) {
 	plan := snapshotPlan{includePaths: includePaths}
 	plan.isGitRepo = git.isRepository(ctx)
 
 	// Plain-tar snapshots include working-tree changes, and commit-pinned snapshots
-	// intentionally exclude them, so neither needs a git status unless provenance
-	// sidecars are enabled. Branch snapshots always need it to avoid silently omitting
-	// local changes. When include_paths is set, only changes
-	// under those paths can land in the snapshot, so scope the check to them —
-	// both more correct and cheaper than scanning the whole repo.
-	needsDirtyState := uploadProvenanceSidecars || (ref != nil && ref.Branch != nil)
+	// intentionally exclude them, so neither needs a git status. Branch snapshots
+	// always need it to avoid silently omitting local changes. When include_paths is
+	// set, only changes under those paths can land in the snapshot, so scope the check
+	// to them — both more correct and cheaper than scanning the whole repo.
+	needsDirtyState := ref != nil && ref.Branch != nil
 	if plan.isGitRepo && needsDirtyState {
 		var err error
 		if len(includePaths) > 0 {
@@ -82,7 +81,7 @@ func resolveSnapshotPlan(ctx context.Context, git gitRepo, ref *gitRef, includeP
 	}
 
 	// git repo, no ref: package the working tree as plain tar (uncommitted changes
-	// included). Provenance is captured separately via the git_state sidecar.
+	// included).
 	if ref == nil {
 		plan.mode = modePlainTar
 		return plan, nil
