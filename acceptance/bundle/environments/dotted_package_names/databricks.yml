@@ -1,0 +1,24 @@
+bundle:
+  name: dotted-package-names
+
+resources:
+  jobs:
+    test_job:
+      name: "Test Job"
+      tasks:
+        - task_key: "main"
+          spark_python_task:
+            python_file: "./main.py"
+          environment_key: "test_env"
+      environments:
+        - environment_key: "test_env"
+          spec:
+            client: "1"
+            dependencies:
+              # Valid pip requirements: dotted names, an environment marker and a space after a comma.
+              - "ruamel.yaml"
+              - "zope.interface==6.0"
+              - "requests>=2.0; python_version >= '3.8'"
+              - "requests>=2.0, <3.0"
+              # A local wheel whose name has dots stays a file to upload.
+              - "dist/my.lib-0.1-py3-none-any.whl"
