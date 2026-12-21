@@ -107,7 +107,21 @@ Error: page_size must be 0 or at least 150
 }
 {
   "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-privilege-assignments/schema/mycatalog.myschema",
+  "q": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
   "path": "/api/2.1/unity-catalog/effective-privilege-assignments/schema/mycatalog.myschema"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-privilege-assignments/schema/mycatalog.myschema",
+  "q": {
+    "page_token": "1"
+  }
 }
 {
   "method": "GET",

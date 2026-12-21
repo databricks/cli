@@ -1,7 +1,6 @@
 package testserver
 
 import (
-	"fmt"
 	"net/url"
 	"testing"
 
@@ -42,7 +41,8 @@ func grantsTestListEffective(t *testing.T, workspace *FakeWorkspace, securableTy
 func TestGrantsListEffectiveInheritsFromSchemaAndCatalog(t *testing.T) {
 	workspace := grantsTestWorkspace(t)
 
-	response := grantsTestListEffective(t, workspace, "table", "main.default.trips", "")
+	trips := "main.default.trips"
+	response := grantsTestListEffective(t, workspace, "table", trips, "principal=alice")
 	require.Equal(t, 0, response.StatusCode)
 	assert.Equal(t, catalog.ListEffectivePrivilegeAssignmentsResponse{
 		EffectivePrivilegeAssignments: []catalog.EffectivePrivilegeAssignment{
@@ -53,10 +53,6 @@ func TestGrantsListEffectiveInheritsFromSchemaAndCatalog(t *testing.T) {
 					{Privilege: catalog.PrivilegeUseSchema, InheritedFromType: catalog.SecurableTypeSchema, InheritedFromName: "main.default"},
 					{Privilege: catalog.PrivilegeUseCatalog, InheritedFromType: catalog.SecurableTypeCatalog, InheritedFromName: "main"},
 				},
-			},
-			{
-				Principal:  "bob",
-				Privileges: []catalog.EffectivePrivilege{{Privilege: catalog.PrivilegeModify}},
 			},
 		},
 	}, response.Body)
@@ -86,27 +82,25 @@ func TestGrantsListEffectiveFiltersByPrincipalAndPages(t *testing.T) {
 	require.Len(t, body.EffectivePrivilegeAssignments, 1)
 	assert.Equal(t, "bob", body.EffectivePrivilegeAssignments[0].Principal)
 
-	// UC pages by at least 150 assignments, so 149 more principals make a second page.
-	for i := range 149 {
-		change := fmt.Sprintf(`{"changes": [{"principal": "user%03d", "add": ["SELECT"]}]}`, i)
-		require.Equal(t, 0, workspace.GrantsUpdate(Request{Body: []byte(change)}, "table", "main.default.trips").StatusCode)
-	}
-
-	response = grantsTestListEffective(t, workspace, "table", "main.default.trips", "page_size=150")
-	require.Equal(t, 0, response.StatusCode)
-	body, ok = response.Body.(catalog.ListEffectivePrivilegeAssignmentsResponse)
-	require.True(t, ok)
-	require.Len(t, body.EffectivePrivilegeAssignments, 150)
-	assert.Equal(t, "alice", body.EffectivePrivilegeAssignments[0].Principal)
-	assert.Equal(t, "150", body.NextPageToken)
-
-	response = grantsTestListEffective(t, workspace, "table", "main.default.trips", "page_size=150&page_token=150")
+	// The server's page length of one assignment caps the page size a request asks for.
+	trips := "main.default.trips"
+	response = grantsTestListEffective(t, workspace, "table", trips, "page_size=150")
 	require.Equal(t, 0, response.StatusCode)
 	body, ok = response.Body.(catalog.ListEffectivePrivilegeAssignmentsResponse)
 	require.True(t, ok)
 	require.Len(t, body.EffectivePrivilegeAssignments, 1)
-	assert.Equal(t, "user148", body.EffectivePrivilegeAssignments[0].Principal)
-	assert.Empty(t, body.NextPageToken)
+	assert.Equal(t, "alice", body.EffectivePrivilegeAssignments[0].Principal)
+	assert.Equal(t, "1", body.NextPageToken)
+
+	nextPage := "page_size=150&page_token=1"
+	response = grantsTestListEffective(t, workspace, "table", trips, nextPage)
+	require.Equal(t, 0, response.StatusCode)
+	bobModifies := []catalog.EffectivePrivilege{{Privilege: catalog.PrivilegeModify}}
+	assert.Equal(t, catalog.ListEffectivePrivilegeAssignmentsResponse{
+		EffectivePrivilegeAssignments: []catalog.EffectivePrivilegeAssignment{
+			{Principal: "bob", Privileges: bobModifies},
+		},
+	}, response.Body)
 }
 
 func TestGrantsListEffectiveRejectsAShortPage(t *testing.T) {
