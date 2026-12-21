@@ -636,6 +636,7 @@ var OwnedRules = map[int]bool{
 	1125: true, // artifacts.*.files#check#2
 	1133: true, // artifacts.*#check#1
 	1134: true, // artifacts.*#check#2
+	1135: true, // artifacts.*#check#3
 	1150: true, // targets.*.cluster_id#alias#1
 	1152: true, // bundle.cluster_id#alias#1
 	1157: true, // experimental.immutable_folder#check#1
@@ -757,6 +758,7 @@ var stepRules = map[string]Rule{
 	"artifacts.*.files#check#2":              {Line: 1125, Marker: ""},
 	"artifacts.*#check#1":                    {Line: 1133, Marker: "", NoPath: true, NoLocation: true},
 	"artifacts.*#check#2":                    {Line: 1134, Marker: "", NoPath: true, NoLocation: true},
+	"artifacts.*#check#3":                    {Line: 1135, Marker: "", NoPath: true, Detail: "please specify artifact properties"},
 	"targets.*.cluster_id#alias#1":           {Line: 1150, Marker: ""},
 	"bundle.cluster_id#alias#1":              {Line: 1152, Marker: ""},
 	"run_as#check#11":                        {Line: 1167, Marker: "", NoPath: true, NoLocation: true},
