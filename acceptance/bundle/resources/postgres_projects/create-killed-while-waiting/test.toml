@@ -1,6 +1,6 @@
 # Local only: the kill is staged by the test server.
 Cloud = false
-Badness = "A deploy killed while it waits for a create's operation records nothing, so the next deploy creates the project again and fails with ALREADY_EXISTS."
+Badness = "A deploy killed while it waits for a create's operation records nothing, so the next deploy creates the project again and fails because a project with that name already exists."
 
 # KillCaller needs the CLI pid; output normalized as in bundle/deploy/wal.
 Env.DATABRICKS_CLI_TEST_PID = "1"
@@ -22,7 +22,7 @@ New = 'Exit code: [KILLED]'
 
 # On Linux, a KillCaller kill may surface as exit code 1 rather than 137.
 # Only normalize exit code 1 when it directly follows [PROCESS_KILLED] to
-# avoid masking genuine error exits (lineage-mismatch, future-serial-wal).
+# avoid masking a genuine error exit of the deploy that follows the kill.
 [[Repls]]
 Old = '(\[PROCESS_KILLED\]\n\nExit code: )1'
 New = '${1}[KILLED]'

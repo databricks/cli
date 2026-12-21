@@ -44,12 +44,16 @@ func (kr *killRules) check(t testing.TB, method, path, token string, headers htt
 	requestPattern := method + " " + path
 
 	kr.mu.Lock()
-	var key killRuleKey
-	var rule *killRule
-	for k, r := range kr.rules {
-		if k.token == token && r.pattern.MatchString(requestPattern) {
-			key, rule = k, r
-			break
+	// A rule for the exact request wins, so it behaves as it did before wildcards; among
+	// wildcard rules that overlap, which one fires is unspecified.
+	key := killRuleKey{token: token, pattern: requestPattern}
+	rule := kr.rules[key]
+	if rule == nil {
+		for k, r := range kr.rules {
+			if k.token == token && r.pattern.MatchString(requestPattern) {
+				key, rule = k, r
+				break
+			}
 		}
 	}
 	if rule == nil {

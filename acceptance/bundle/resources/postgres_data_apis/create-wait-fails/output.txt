@@ -34,8 +34,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === Badness: nothing records the Data API, so the next deploy creates it again
 
->>> print_state.py
-null
+>>> read_state.py postgres_data_apis my_data_api id
+State not found for postgres_data_apis.my_data_api in .databricks/bundle/default/resources.json
 
 >>> [CLI] bundle plan
 create postgres_data_apis.my_data_api
