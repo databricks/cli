@@ -151,10 +151,6 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 			if len(batches) == 1 {
 				return 0, failureError(f, err, 0, len(batch), totalRecords, 1, 1)
 			}
-			if f.code == ExitInterrupted {
-				// A stop can race with the batch in flight.
-				f.outcome = BatchUnknown
-			}
 			failure := BatchFailure{
 				Batch: i + 1, First: firstRecord, Last: lastRecord, Code: f.code,
 				Outcome: f.outcome,

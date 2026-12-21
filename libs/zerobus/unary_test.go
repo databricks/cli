@@ -294,7 +294,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantCalls:    5,
 			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Outcome: BatchNotSent}},
 			wantLineParts: [][]string{
-				{"batch 2 of 5 (records 3-4) failed (exit 15): batch exceeds the Zerobus payload size limit of 10420224 bytes; not sent, so those records were not written. Report this CLI error, then send only records 3-4 again."},
+				{"batch 2 of 5 (records 3-4) failed (exit 15): the batch exceeds the Zerobus payload size limit of 10420224 bytes; not sent, so those records were not written. Report this CLI error, then send only records 3-4 again."},
 			},
 			wantErrorContains: []string{"4 of 5 batches written", "failed: batch 2 (15)"},
 		},
@@ -417,23 +417,23 @@ func TestWriteBatchesInterrupted(t *testing.T) {
 			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written.",
 		},
 		{
-			name:         "an interrupt before a connection reports an unknown outcome",
+			name:         "an interrupt before a connection sent nothing",
 			notConnected: true,
-			outcome:      BatchUnknown,
-			want:         "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 1-2, then send only records 1-5, or records 3-5 if records 1-2 were written.",
+			outcome:      BatchNotSent,
+			want:         "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; not sent, so those records were not written. Send only records 1-5 again.",
 		},
 		{
-			name:    "an interrupt after an auth rejection reports an unknown outcome",
+			name:    "an interrupt after an auth rejection sent nothing",
 			err:     status.Error(codes.Unauthenticated, "token expired"),
-			outcome: BatchUnknown,
-			want:    "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 1-2, then send only records 1-5, or records 3-5 if records 1-2 were written.",
+			outcome: BatchNotSent,
+			want:    "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; not sent, so those records were not written. Send only records 1-5 again.",
 		},
 		{
-			name:    "an interrupt while the second batch waits for its token",
+			name:    "an interrupt while the second batch waits for its token sent nothing",
 			failAt:  1,
 			err:     &TokenError{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Err: context.Canceled},
-			outcome: BatchUnknown,
-			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written.",
+			outcome: BatchNotSent,
+			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; not sent, so those records were not written. Send only records 3-5 again.",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
