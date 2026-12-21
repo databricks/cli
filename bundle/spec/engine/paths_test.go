@@ -95,6 +95,18 @@ func TestSyncPatternOutsideTheRootGivesNoWarning(t *testing.T) {
 	assert.Equal(t, []string{"../sibling/skip.txt"}, cfg.Sync.Exclude)
 }
 
+// A sync pattern of an included file is joined to the folder of that file, whatever its form, without
+// a diagnostic (rewrite_sync_paths.go:34-44).
+func TestSyncPatternOfAnIncludedFileGivesNoWarning(t *testing.T) {
+	dir := writeBundle(t, map[string]string{
+		"databricks.yml":     "bundle:\n  name: b\nworkspace:\n  host: https://acme.test\ninclude:\n  - resources/sync.yml\n",
+		"resources/sync.yml": "sync:\n  include:\n    - \"*.py\"\n    - sub/\n    - \"!skip.py\"\n",
+	})
+	cfg, _, ds := LoadAt(t.Context(), dir, StageInit, Inputs{Target: "default", User: testUser})
+	assert.Empty(t, ds)
+	assert.Equal(t, []string{"resources/*.py", "resources/sub", "resources/!skip.py"}, cfg.Sync.Include)
+}
+
 // A root written as exactly /Workspace has none of the prefixes Go skips ("/Workspace/",
 // "/Volumes/"), so it gets the prefix again, without a diagnostic (prepend_workspace_prefix.go:42-54).
 func TestExactWorkspaceRootGivesNoWarning(t *testing.T) {

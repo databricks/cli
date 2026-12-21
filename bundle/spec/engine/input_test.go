@@ -50,9 +50,7 @@ resources:
 	assert.NotEmpty(t, cfg.Workspace.StatePath)
 	assert.False(t, s.getUserWorkspaceStatePath().Ok)
 
-	// a list keeps the list and the metas of its elements
 	assert.Equal(t, []string{"*.py", "in/**"}, cfg.Sync.Include)
-	assert.Equal(t, []string{"*.py", "${bundle.name}/**"}, inputTexts(s, s.listUserSyncInclude().V, s.metasUserSyncInclude()))
 
 	// a bool: the input is the written false after a second write
 	k := rt.Some("p")
@@ -62,18 +60,6 @@ resources:
 	assert.Equal(t, rt.Some(false), s.getUserResourcesPipelinesContinuousIn3(ck, mk))
 	s.setResourcesPipelinesContinuousIn3(ck, mk, rt.Opt[bool]{})
 	assert.Equal(t, rt.Some(false), s.getUserResourcesPipelinesContinuousIn3(ck, mk), "a drop leaves the input")
-}
-
-// inputTexts are the elements of a list as the files wrote them.
-func inputTexts(s *state, v []string, m []FieldMeta) []string {
-	out := make([]string, len(v))
-	for i := range v {
-		out[i] = v[i]
-		if i < len(m) && m[i].Ref(s.meta) != 0 {
-			out[i] = s.meta.Refs[m[i].Ref(s.meta)]
-		}
-	}
-	return out
 }
 
 // An input rule gives the value of the files after the target merge: a value it leaves alone

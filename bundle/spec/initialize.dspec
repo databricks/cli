@@ -456,7 +456,6 @@ sync.paths : list(Str)
   xform     .map(p, rel(sync.root, abs(dir(file_of(p)) + "/" + p)))
 sync.{include, exclude} : list(Str)
   xform     .map(p, slash(rel(sync.root, abs(dir(file_of(p)) + "/" + p))))
-  check     !is_present(.@userconfig) || .@userconfig.all(p, rel(sync.root, dir(file_of(p))) == "." || !(starts_with(p, "!") || ends_with(p, "/") || !contains(p, "/")))   W  pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)   Δ42   stop: entry
 
 ### workspace
 # validate/interpolation_in_auth_config.go:24-48 lists the fields; its entry for the Azure resource id is azure_resource_id,
