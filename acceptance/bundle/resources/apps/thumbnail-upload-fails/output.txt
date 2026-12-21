@@ -4,7 +4,7 @@
 >>> musterr [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: cannot create resources.apps.mykey: app myappname was created but uploading its thumbnail failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+Error: created resources.apps.mykey, but uploading its thumbnail failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: PATCH [DATABRICKS_URL]/api/2.0/apps/myappname/thumbnail
 HTTP Status: 400 Bad Request
