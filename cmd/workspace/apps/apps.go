@@ -2075,6 +2075,7 @@ func newUpdateAppDeploymentScanFinding() *cobra.Command {
 
 	cmd.Flags().Var(&updateAppDeploymentScanFindingJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	// TODO: array: aliases
 	cmd.Flags().Var(&updateAppDeploymentScanFindingReq.AppDeploymentScanFinding.Status, "status", `The triage status of the finding. Supported values: [SCAN_FINDING_STATUS_IGNORED, SCAN_FINDING_STATUS_IN_PROGRESS, SCAN_FINDING_STATUS_RESOLVED]`)
 
 	cmd.Use = "update-app-deployment-scan-finding NAME UPDATE_MASK"

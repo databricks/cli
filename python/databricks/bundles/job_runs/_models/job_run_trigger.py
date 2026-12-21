@@ -27,7 +27,7 @@ class JobRunTrigger:
 
     on_value_change: VariableOrOptional[Any] = None
     """
-    Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies. A field that only the backend sets is unknown while its resource is updated, so the run re-fires even when that field keeps its value.
+    Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies.
     """
 
     @classmethod
@@ -53,7 +53,7 @@ class JobRunTriggerDict(TypedDict, total=False):
 
     on_value_change: VariableOrOptional[Any]
     """
-    Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies. A field that only the backend sets is unknown while its resource is updated, so the run re-fires even when that field keeps its value.
+    Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies.
     """
 
 
