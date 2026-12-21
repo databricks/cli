@@ -154,8 +154,6 @@ func SensitiveLocationFunc(b *bundle.Bundle) func(dyn.Path) bool {
 }
 
 func isSensitiveVariable(b *bundle.Bundle, name string) bool {
-	// A variable declared without a body is nil until the mutator.InitializeVariables
-	// mutator runs.
-	v := b.Config.Variables[name]
-	return v != nil && config.IsExplicitlyEnabled(v.Sensitive)
+	v, ok := b.Config.Variables[name]
+	return ok && config.IsExplicitlyEnabled(v.Sensitive)
 }
