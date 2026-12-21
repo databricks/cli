@@ -241,6 +241,8 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 		assert.Contains(t, create, "\t"+line+"\n")
 	}
 	assert.NotContains(t, create, "compute.")
+	// The only required field is a scalar, so nothing points to a required message.
+	assert.NotContains(t, create, "A required message")
 
 	list := funcSource(t, src, "func newListModular() *cobra.Command")
 	for _, line := range []string{
@@ -385,6 +387,20 @@ func TestRenderMappingLeavesOutTheOmittedFields(t *testing.T) {
 	// The message of the omitted field is left out too.
 	assert.NotContains(t, string(src), "part")
 	assert.NotContains(t, string(src), "Part")
+}
+
+// TestServiceTemplateSendsAnEmptyRequiredMessage checks that the modular constructor
+// gives a required message that nothing sets an empty message of its sdk-go type.
+func TestServiceTemplateSendsAnEmptyRequiredMessage(t *testing.T) {
+	p := testPlanner()
+	create := createWidgetWithoutTimestamp()
+	requireSpec(p, create, specMessage())
+	src := renderService(t, testService(create), p, map[string]bool{"widgets": true})
+	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	assert.Contains(t, modular, "\t\t// A required message gets an empty one, "+
+		"whose own fields stay unset.\n"+
+		"\t\tif createReq.Spec == nil {\n"+
+		"\t\t\tcreateReq.Spec = new(widgets.Part)\n\t\t}\n")
 }
 
 // TestServiceTemplateStartsAnOffsetListAtTheFirstPage checks that the modular list
