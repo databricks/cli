@@ -27,10 +27,8 @@ import (
 // written as names: the folder of the copy as $ROOT, the fake workspace as $HOST, the commit of the
 // copy's repository as $COMMIT and the repository as $REPO.
 
-var (
-	// replayDir is the folder of the recordings, or a .tar.gz of one (-old).
-	replayDir string
-)
+// replayDir is the folder of the recordings, or a .tar.gz of one (-old).
+var replayDir string
 
 type recording struct {
 	// Source is the hash of the bundle's files the recording was made from (sourceHash).
@@ -242,47 +240,6 @@ func sourceHash(dir string) (string, error) {
 
 func (f pyFile) run() *interp.PythonRun {
 	return &interp.PythonRun{Input: []byte(f.Input), Output: []byte(f.Output), Locations: []byte(f.Locations), Diagnostics: []byte(f.Diagnostics)}
-}
-
-// recordPath is a path as a recording holds it: nil, its text, or its segments.
-func recordPath(p *structpath.PathNode) any {
-	if p == nil {
-		return nil
-	}
-	text := p.String()
-	if back, err := structpath.ParsePath(text); err == nil && back.String() == text && sameSegments(back, p) {
-		return text
-	}
-	var segs []any
-	for _, n := range p.AsSlice() {
-		if i, ok := n.Index(); ok {
-			segs = append(segs, map[string]any{"index": i})
-		} else if k, v, ok := n.KeyValue(); ok {
-			segs = append(segs, map[string]any{"key": k, "value": v})
-		} else if s, ok := n.DotString(); ok {
-			segs = append(segs, map[string]any{"dot": s})
-		} else if s, ok := n.BracketString(); ok {
-			segs = append(segs, map[string]any{"bracket": s})
-		}
-	}
-	return segs
-}
-
-func sameSegments(a, b *structpath.PathNode) bool {
-	x, y := a.AsSlice(), b.AsSlice()
-	if len(x) != len(y) {
-		return false
-	}
-	for i := range x {
-		xi, xok := x[i].Index()
-		yi, yok := y[i].Index()
-		xs, _ := x[i].StringKey()
-		ys, _ := y[i].StringKey()
-		if xok != yok || xi != yi || xs != ys || x[i].IsDotString() != y[i].IsDotString() {
-			return false
-		}
-	}
-	return true
 }
 
 // readPath is the path recordPath wrote.

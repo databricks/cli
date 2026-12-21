@@ -9,8 +9,6 @@ import (
 	"github.com/databricks/cli/libs/set"
 )
 
-type permissionDiagnostics struct{}
-
 const (
 	CAN_MANAGE = "CAN_MANAGE"
 	CAN_VIEW   = "CAN_VIEW"

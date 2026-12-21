@@ -10,11 +10,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-// adminsGroup is the workspace admins group. Its members can write to any
-// workspace folder regardless of the folder ACL, so writability checks must not
-// conclude "cannot write" for an admin.
-const adminsGroup = "admins"
-
 // FolderACL is the resolved access-control state of a workspace folder: the
 // permissions that actually apply to it, resolved by walking up to the closest
 // existing ancestor when the folder itself does not exist yet.

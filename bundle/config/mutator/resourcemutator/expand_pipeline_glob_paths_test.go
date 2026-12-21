@@ -25,50 +25,6 @@ func touchEmptyFile(t *testing.T, path string) {
 	f.Close()
 }
 
-func collectNotebooks(libraries []pipelines.PipelineLibrary) []string {
-	var paths []string
-	for _, l := range libraries {
-		if l.Notebook != nil {
-			paths = append(paths, l.Notebook.Path)
-		}
-	}
-
-	return paths
-}
-
-func collectJars(libraries []pipelines.PipelineLibrary) []string {
-	var paths []string
-	for _, l := range libraries {
-		if l.Jar != "" {
-			paths = append(paths, l.Jar)
-		}
-	}
-
-	return paths
-}
-
-func collectMaven(libraries []pipelines.PipelineLibrary) []string {
-	var coordinates []string
-	for _, l := range libraries {
-		if l.Maven != nil {
-			coordinates = append(coordinates, l.Maven.Coordinates)
-		}
-	}
-
-	return coordinates
-}
-
-func collectFiles(libraries []pipelines.PipelineLibrary) []string {
-	var paths []string
-	for _, l := range libraries {
-		if l.File != nil {
-			paths = append(paths, l.File.Path)
-		}
-	}
-
-	return paths
-}
-
 func TestExpandGlobPathsInPipelinesKeepsOrder(t *testing.T) {
 	dir := t.TempDir()
 	touchEmptyFile(t, filepath.Join(dir, "a/1.py"))
