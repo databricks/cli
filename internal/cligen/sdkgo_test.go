@@ -1489,6 +1489,15 @@ func TestPlanNeedsAModularOverrideHook(t *testing.T) {
 	assert.Empty(t, reason)
 }
 
+// The classic SDK's Jobs.Get reads every page of a job, which sdk-go's GetJob doesn't.
+func TestPlanKeepsAReadThatTheClassicSDKPagesClassic(t *testing.T) {
+	m := getWidget()
+	m.Path = "/api/2.2/jobs/get"
+	_, reason := testPlanner().plan(testService(), m)
+	assert.Equal(t, classicPagedReads["GET /api/2.2/jobs/get"], reason)
+	assert.Contains(t, string(reason), "Jobs.Get merges every page")
+}
+
 // createWidgetWithoutTimestamp is createWidget without its timestamp field.
 func createWidgetWithoutTimestamp() *MethodJSON {
 	m := createWidget()

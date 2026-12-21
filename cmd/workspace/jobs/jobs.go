@@ -6,13 +6,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	accessmanagement "github.com/databricks/sdk-go/accessmanagement/v1"
+	jobsv2 "github.com/databricks/sdk-go/jobs/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -55,26 +59,26 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCancelAllRuns())
+	cmd.AddCommand(newCancelAllRuns(ctx))
 	cmd.AddCommand(newCancelRun())
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newDeleteRun())
-	cmd.AddCommand(newExportRun())
+	cmd.AddCommand(newCreate(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newDeleteRun(ctx))
+	cmd.AddCommand(newExportRun(ctx))
 	cmd.AddCommand(newGet())
-	cmd.AddCommand(newGetPermissionLevels())
-	cmd.AddCommand(newGetPermissions())
+	cmd.AddCommand(newGetPermissionLevels(ctx))
+	cmd.AddCommand(newGetPermissions(ctx))
 	cmd.AddCommand(newGetRun())
 	cmd.AddCommand(newGetRunOutput())
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newListRuns())
 	cmd.AddCommand(newRepairRun())
-	cmd.AddCommand(newReset())
+	cmd.AddCommand(newReset(ctx))
 	cmd.AddCommand(newRunNow())
-	cmd.AddCommand(newSetPermissions())
+	cmd.AddCommand(newSetPermissions(ctx))
 	cmd.AddCommand(newSubmit())
-	cmd.AddCommand(newUpdate())
-	cmd.AddCommand(newUpdatePermissions())
+	cmd.AddCommand(newUpdate(ctx))
+	cmd.AddCommand(newUpdatePermissions(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -91,7 +95,19 @@ var cancelAllRunsOverrides []func(
 	*jobs.CancelAllRuns,
 )
 
-func newCancelAllRuns() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var cancelAllRunsModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.CancelAllRunsRequest,
+)
+
+func newCancelAllRuns(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newCancelAllRunsLegacy, newCancelAllRunsModular)
+}
+
+func newCancelAllRunsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var cancelAllRunsReq jobs.CancelAllRuns
@@ -155,6 +171,72 @@ func newCancelAllRuns() *cobra.Command {
 	return cmd
 }
 
+func newCancelAllRunsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var cancelAllRunsReq jobsv2.CancelAllRunsRequest
+	var cancelAllRunsJson flags.JsonFlag
+
+	cmd.Flags().Var(&cancelAllRunsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &cancelAllRunsReq.AllQueuedRuns, "all-queued-runs", `Optional boolean parameter to cancel all queued runs.`)
+	flags.PtrVar(cmd.Flags(), &cancelAllRunsReq.JobId, "job-id", `The canonical identifier of the job to cancel all runs of.`)
+
+	cmd.Use = "cancel-all-runs"
+	cmd.Short = `Cancel all runs of a job.`
+	cmd.Long = `Cancel all runs of a job.
+
+  Cancels all active runs of a job. The runs are canceled asynchronously, so it
+  doesn't prevent new runs from being started.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&cancelAllRunsJson, &cancelAllRunsReq, &climodMapping, "jobs/v2.CancelAllRunsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		_, err = c.CancelAllRuns(ctx, cancelAllRunsReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range cancelAllRunsModularOverrides {
+		fn(cmd, &cancelAllRunsReq)
+	}
+
+	return cmd
+}
+
 // start cancel-run command
 
 // Slice with functions to override default command behavior.
@@ -162,6 +244,14 @@ func newCancelAllRuns() *cobra.Command {
 var cancelRunOverrides []func(
 	*cobra.Command,
 	*jobs.CancelRun,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var cancelRunModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.CancelRunRequest,
 )
 
 func newCancelRun() *cobra.Command {
@@ -291,7 +381,19 @@ var createOverrides []func(
 	*jobs.CreateJob,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.CreateJobRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq jobs.CreateJob
@@ -347,6 +449,64 @@ func newCreate() *cobra.Command {
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq jobsv2.CreateJobRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "create"
+	cmd.Short = `Create a new job.`
+	cmd.Long = `Create a new job.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "jobs/v2.CreateJobRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		response, err := c.CreateJob(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -356,7 +516,19 @@ var deleteOverrides []func(
 	*jobs.DeleteJob,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.DeleteJobRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq jobs.DeleteJob
@@ -448,6 +620,118 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq jobsv2.DeleteJobRequest
+	var deleteJson flags.JsonFlag
+
+	cmd.Flags().Var(&deleteJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "delete JOB_ID"
+	cmd.Short = `Delete a job.`
+	cmd.Long = `Delete a job.
+
+  Deletes a job.
+
+  Arguments:
+    JOB_ID: The canonical identifier of the job to delete. This field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'job_id' in your JSON input")
+			}
+			return nil
+		}
+		return nil
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&deleteJson, &deleteReq, &climodMapping, "jobs/v2.DeleteJobRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			if len(args) == 0 {
+				sp := cmdio.NewSpinner(ctx)
+				sp.Update("No JOB_ID argument specified. Loading names for Jobs drop-down.")
+				list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+					ctx = sdkgo.WithPaginationUserAgent(ctx)
+					return c.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+				}
+				name := func(item *jobsv2.BaseJob) *string {
+					if item.Settings == nil {
+						return nil
+					}
+					return item.Settings.Name
+				}
+				id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+				sp.Close()
+				if err != nil {
+					return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+				}
+				selected, err := cmdio.Select(ctx, names, "The canonical identifier of the job to delete")
+				if err != nil {
+					return err
+				}
+				args = append(args, selected)
+			}
+			if len(args) != 1 {
+				return errors.New("expected to have the canonical identifier of the job to delete")
+			}
+			var jobIdArg int64
+			_, err = fmt.Sscan(args[0], &jobIdArg)
+			if err != nil {
+				return fmt.Errorf("invalid JOB_ID: %s", args[0])
+			}
+			deleteReq.JobId = &jobIdArg
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if deleteReq.JobId == nil {
+			deleteReq.JobId = new(int64)
+		}
+
+		_, err = c.DeleteJob(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start delete-run command
 
 // Slice with functions to override default command behavior.
@@ -457,7 +741,19 @@ var deleteRunOverrides []func(
 	*jobs.DeleteRun,
 )
 
-func newDeleteRun() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteRunModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.DeleteRunRequest,
+)
+
+func newDeleteRun(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newDeleteRunLegacy, newDeleteRunModular)
+}
+
+func newDeleteRunLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteRunReq jobs.DeleteRun
@@ -549,6 +845,118 @@ func newDeleteRun() *cobra.Command {
 	return cmd
 }
 
+func newDeleteRunModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteRunReq jobsv2.DeleteRunRequest
+	var deleteRunJson flags.JsonFlag
+
+	cmd.Flags().Var(&deleteRunJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "delete-run RUN_ID"
+	cmd.Short = `Delete a job run.`
+	cmd.Long = `Delete a job run.
+
+  Deletes a non-active run. Returns an error if the run is active.
+
+  Arguments:
+    RUN_ID: ID of the run to delete.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'run_id' in your JSON input")
+			}
+			return nil
+		}
+		return nil
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&deleteRunJson, &deleteRunReq, &climodMapping, "jobs/v2.DeleteRunRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			if len(args) == 0 {
+				sp := cmdio.NewSpinner(ctx)
+				sp.Update("No RUN_ID argument specified. Loading names for Jobs drop-down.")
+				list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+					ctx = sdkgo.WithPaginationUserAgent(ctx)
+					return c.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+				}
+				name := func(item *jobsv2.BaseJob) *string {
+					if item.Settings == nil {
+						return nil
+					}
+					return item.Settings.Name
+				}
+				id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+				sp.Close()
+				if err != nil {
+					return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+				}
+				selected, err := cmdio.Select(ctx, names, "ID of the run to delete")
+				if err != nil {
+					return err
+				}
+				args = append(args, selected)
+			}
+			if len(args) != 1 {
+				return errors.New("expected to have id of the run to delete")
+			}
+			var runIdArg int64
+			_, err = fmt.Sscan(args[0], &runIdArg)
+			if err != nil {
+				return fmt.Errorf("invalid RUN_ID: %s", args[0])
+			}
+			deleteRunReq.RunId = &runIdArg
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if deleteRunReq.RunId == nil {
+			deleteRunReq.RunId = new(int64)
+		}
+
+		_, err = c.DeleteRun(ctx, deleteRunReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteRunModularOverrides {
+		fn(cmd, &deleteRunReq)
+	}
+
+	return cmd
+}
+
 // start export-run command
 
 // Slice with functions to override default command behavior.
@@ -558,7 +966,19 @@ var exportRunOverrides []func(
 	*jobs.ExportRunRequest,
 )
 
-func newExportRun() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var exportRunModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.ExportRunRequest,
+)
+
+func newExportRun(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newExportRunLegacy, newExportRunModular)
+}
+
+func newExportRunLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var exportRunReq jobs.ExportRunRequest
@@ -627,6 +1047,89 @@ func newExportRun() *cobra.Command {
 	return cmd
 }
 
+func newExportRunModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var exportRunReq jobsv2.ExportRunRequest
+	flags.EnumVar(cmd.Flags(), &exportRunReq.ViewsToExport, "views-to-export", "ViewsToExport", `Which views to export (CODE, DASHBOARDS, or ALL). Supported values: [ALL, CODE, DASHBOARDS]`, "ALL", "CODE", "DASHBOARDS")
+
+	cmd.Use = "export-run RUN_ID"
+	cmd.Short = `Export and retrieve a job run.`
+	cmd.Long = `Export and retrieve a job run.
+
+  Export and retrieve the job run task. Only notebook task runs can be exported.
+  For a multi-task job run, pass the run_id of the individual notebook task
+  run rather than the ID of the job run.
+
+  Arguments:
+    RUN_ID: The canonical identifier for the run. This field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No RUN_ID argument specified. Loading names for Jobs drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+			}
+			name := func(item *jobsv2.BaseJob) *string {
+				if item.Settings == nil {
+					return nil
+				}
+				return item.Settings.Name
+			}
+			id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The canonical identifier for the run")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the canonical identifier for the run")
+		}
+		var runIdArg int64
+		_, err = fmt.Sscan(args[0], &runIdArg)
+		if err != nil {
+			return fmt.Errorf("invalid RUN_ID: %s", args[0])
+		}
+		exportRunReq.RunId = &runIdArg
+
+		response, err := c.ExportRun(ctx, exportRunReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range exportRunModularOverrides {
+		fn(cmd, &exportRunReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -634,6 +1137,14 @@ func newExportRun() *cobra.Command {
 var getOverrides []func(
 	*cobra.Command,
 	*jobs.GetJobRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.GetJobRequest,
 )
 
 func newGet() *cobra.Command {
@@ -723,7 +1234,19 @@ var getPermissionLevelsOverrides []func(
 	*jobs.GetJobPermissionLevelsRequest,
 )
 
-func newGetPermissionLevels() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getPermissionLevelsModularOverrides []func(
+	*cobra.Command,
+	*accessmanagement.ListPermissionLevelsRequest,
+)
+
+func newGetPermissionLevels(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newGetPermissionLevelsLegacy, newGetPermissionLevelsModular)
+}
+
+func newGetPermissionLevelsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getPermissionLevelsReq jobs.GetJobPermissionLevelsRequest
@@ -785,6 +1308,88 @@ func newGetPermissionLevels() *cobra.Command {
 	return cmd
 }
 
+func newGetPermissionLevelsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getPermissionLevelsReq accessmanagement.ListPermissionLevelsRequest
+
+	cmd.Use = "get-permission-levels JOB_ID"
+	cmd.Short = `Get job permission levels.`
+	cmd.Long = `Get job permission levels.
+
+  Gets the permission levels that a user can have on an object.
+
+  Arguments:
+    JOB_ID: The job for which to get or manage permissions.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, accessmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			promptClient, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+			if err != nil {
+				return err
+			}
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No JOB_ID argument specified. Loading names for Jobs drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return promptClient.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+			}
+			name := func(item *jobsv2.BaseJob) *string {
+				if item.Settings == nil {
+					return nil
+				}
+				return item.Settings.Name
+			}
+			id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The job for which to get or manage permissions")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the job for which to get or manage permissions")
+		}
+		getPermissionLevelsReq.RequestObjectId = &args[0]
+
+		// sdk-go's generic permissions method takes the object type that this path fixes.
+		getPermissionLevelsReq.RequestObjectType = new("jobs")
+
+		response, err := c.ListPermissionLevels(ctx, getPermissionLevelsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getPermissionLevelsModularOverrides {
+		fn(cmd, &getPermissionLevelsReq)
+	}
+
+	return cmd
+}
+
 // start get-permissions command
 
 // Slice with functions to override default command behavior.
@@ -794,7 +1399,19 @@ var getPermissionsOverrides []func(
 	*jobs.GetJobPermissionsRequest,
 )
 
-func newGetPermissions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getPermissionsModularOverrides []func(
+	*cobra.Command,
+	*accessmanagement.GetObjectPermissionsRequest,
+)
+
+func newGetPermissions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newGetPermissionsLegacy, newGetPermissionsModular)
+}
+
+func newGetPermissionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getPermissionsReq jobs.GetJobPermissionsRequest
@@ -857,6 +1474,89 @@ func newGetPermissions() *cobra.Command {
 	return cmd
 }
 
+func newGetPermissionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getPermissionsReq accessmanagement.GetObjectPermissionsRequest
+
+	cmd.Use = "get-permissions JOB_ID"
+	cmd.Short = `Get job permissions.`
+	cmd.Long = `Get job permissions.
+
+  Gets the permissions of a job. Jobs can inherit permissions from their root
+  object.
+
+  Arguments:
+    JOB_ID: The job for which to get or manage permissions.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, accessmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			promptClient, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+			if err != nil {
+				return err
+			}
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No JOB_ID argument specified. Loading names for Jobs drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return promptClient.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+			}
+			name := func(item *jobsv2.BaseJob) *string {
+				if item.Settings == nil {
+					return nil
+				}
+				return item.Settings.Name
+			}
+			id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The job for which to get or manage permissions")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the job for which to get or manage permissions")
+		}
+		getPermissionsReq.RequestObjectId = &args[0]
+
+		// sdk-go's generic permissions method takes the object type that this path fixes.
+		getPermissionsReq.RequestObjectType = new("jobs")
+
+		response, err := c.GetObjectPermissions(ctx, getPermissionsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getPermissionsModularOverrides {
+		fn(cmd, &getPermissionsReq)
+	}
+
+	return cmd
+}
+
 // start get-run command
 
 // Slice with functions to override default command behavior.
@@ -864,6 +1564,14 @@ func newGetPermissions() *cobra.Command {
 var getRunOverrides []func(
 	*cobra.Command,
 	*jobs.GetRunRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getRunModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.GetRunRequest,
 )
 
 func newGetRun() *cobra.Command {
@@ -954,6 +1662,14 @@ var getRunOutputOverrides []func(
 	*jobs.GetRunOutputRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getRunOutputModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.GetRunOutputRequest,
+)
+
 func newGetRunOutput() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1037,6 +1753,14 @@ var listOverrides []func(
 	*jobs.ListJobsRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.ListJobsRequest,
+)
+
 func newList() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1109,6 +1833,14 @@ func newList() *cobra.Command {
 var listRunsOverrides []func(
 	*cobra.Command,
 	*jobs.ListRunsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listRunsModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.ListRunsRequest,
 )
 
 func newListRuns() *cobra.Command {
@@ -1188,6 +1920,14 @@ func newListRuns() *cobra.Command {
 var repairRunOverrides []func(
 	*cobra.Command,
 	*jobs.RepairRun,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var repairRunModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.RepairRunRequest,
 )
 
 func newRepairRun() *cobra.Command {
@@ -1335,7 +2075,19 @@ var resetOverrides []func(
 	*jobs.ResetJob,
 )
 
-func newReset() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var resetModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.ResetJobRequest,
+)
+
+func newReset(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newResetLegacy, newResetModular)
+}
+
+func newResetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var resetReq jobs.ResetJob
@@ -1393,6 +2145,72 @@ func newReset() *cobra.Command {
 	return cmd
 }
 
+func newResetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var resetReq jobsv2.ResetJobRequest
+	var resetJson flags.JsonFlag
+
+	cmd.Flags().Var(&resetJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "reset"
+	cmd.Short = `Update all job settings (reset).`
+	cmd.Long = `Update all job settings (reset).
+
+  Overwrite all settings for the given job. Use the [_Update_
+  endpoint](:method:jobs/update) to update job settings partially.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&resetJson, &resetReq, &climodMapping, "jobs/v2.ResetJobRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if resetReq.JobId == nil {
+			resetReq.JobId = new(int64)
+		}
+
+		_, err = c.ResetJob(ctx, resetReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range resetModularOverrides {
+		fn(cmd, &resetReq)
+	}
+
+	return cmd
+}
+
 // start run-now command
 
 // Slice with functions to override default command behavior.
@@ -1400,6 +2218,14 @@ func newReset() *cobra.Command {
 var runNowOverrides []func(
 	*cobra.Command,
 	*jobs.RunNow,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var runNowModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.RunNowRequest,
 )
 
 func newRunNow() *cobra.Command {
@@ -1543,7 +2369,19 @@ var setPermissionsOverrides []func(
 	*jobs.JobPermissionsRequest,
 )
 
-func newSetPermissions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var setPermissionsModularOverrides []func(
+	*cobra.Command,
+	*accessmanagement.SetObjectPermissionsRequest,
+)
+
+func newSetPermissions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newSetPermissionsLegacy, newSetPermissionsModular)
+}
+
+func newSetPermissionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var setPermissionsReq jobs.JobPermissionsRequest
@@ -1624,6 +2462,105 @@ func newSetPermissions() *cobra.Command {
 	return cmd
 }
 
+func newSetPermissionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var setPermissionsReq accessmanagement.SetObjectPermissionsRequest
+	var setPermissionsJson flags.JsonFlag
+
+	cmd.Flags().Var(&setPermissionsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "set-permissions JOB_ID"
+	cmd.Short = `Set job permissions.`
+	cmd.Long = `Set job permissions.
+
+  Sets permissions on an object, replacing existing permissions if they exist.
+  Deletes all direct permissions if none are specified. Objects can inherit
+  permissions from their root object.
+
+  Arguments:
+    JOB_ID: The job for which to get or manage permissions.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, accessmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&setPermissionsJson, &setPermissionsReq, &climodMapping, "accessmanagement/v1.SetObjectPermissionsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if len(args) == 0 {
+			promptClient, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+			if err != nil {
+				return err
+			}
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No JOB_ID argument specified. Loading names for Jobs drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return promptClient.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+			}
+			name := func(item *jobsv2.BaseJob) *string {
+				if item.Settings == nil {
+					return nil
+				}
+				return item.Settings.Name
+			}
+			id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The job for which to get or manage permissions")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the job for which to get or manage permissions")
+		}
+		setPermissionsReq.RequestObjectId = &args[0]
+
+		// sdk-go's generic permissions method takes the object type that this path fixes.
+		setPermissionsReq.RequestObjectType = new("jobs")
+
+		response, err := c.SetObjectPermissions(ctx, setPermissionsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range setPermissionsModularOverrides {
+		fn(cmd, &setPermissionsReq)
+	}
+
+	return cmd
+}
+
 // start submit command
 
 // Slice with functions to override default command behavior.
@@ -1631,6 +2568,14 @@ func newSetPermissions() *cobra.Command {
 var submitOverrides []func(
 	*cobra.Command,
 	*jobs.SubmitRun,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var submitModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.SubmitRunRequest,
 )
 
 func newSubmit() *cobra.Command {
@@ -1756,7 +2701,19 @@ var updateOverrides []func(
 	*jobs.UpdateJob,
 )
 
-func newUpdate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.UpdateJobRequest,
+)
+
+func newUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newUpdateLegacy, newUpdateModular)
+}
+
+func newUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateReq jobs.UpdateJob
@@ -1852,6 +2809,119 @@ func newUpdate() *cobra.Command {
 	return cmd
 }
 
+func newUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateReq jobsv2.UpdateJobRequest
+	var updateJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "update JOB_ID"
+	cmd.Short = `Update job settings partially.`
+	cmd.Long = `Update job settings partially.
+
+  Add, update, or remove specific settings of an existing job. Use the [_Reset_
+  endpoint](:method:jobs/reset) to overwrite all job settings.
+
+  Arguments:
+    JOB_ID: The canonical identifier of the job to update. This field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'job_id' in your JSON input")
+			}
+			return nil
+		}
+		return nil
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "jobs/v2.UpdateJobRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			if len(args) == 0 {
+				sp := cmdio.NewSpinner(ctx)
+				sp.Update("No JOB_ID argument specified. Loading names for Jobs drop-down.")
+				list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+					ctx = sdkgo.WithPaginationUserAgent(ctx)
+					return c.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+				}
+				name := func(item *jobsv2.BaseJob) *string {
+					if item.Settings == nil {
+						return nil
+					}
+					return item.Settings.Name
+				}
+				id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+				sp.Close()
+				if err != nil {
+					return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+				}
+				selected, err := cmdio.Select(ctx, names, "The canonical identifier of the job to update")
+				if err != nil {
+					return err
+				}
+				args = append(args, selected)
+			}
+			if len(args) != 1 {
+				return errors.New("expected to have the canonical identifier of the job to update")
+			}
+			var jobIdArg int64
+			_, err = fmt.Sscan(args[0], &jobIdArg)
+			if err != nil {
+				return fmt.Errorf("invalid JOB_ID: %s", args[0])
+			}
+			updateReq.JobId = &jobIdArg
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if updateReq.JobId == nil {
+			updateReq.JobId = new(int64)
+		}
+
+		_, err = c.UpdateJob(ctx, updateReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateModularOverrides {
+		fn(cmd, &updateReq)
+	}
+
+	return cmd
+}
+
 // start update-permissions command
 
 // Slice with functions to override default command behavior.
@@ -1861,7 +2931,19 @@ var updatePermissionsOverrides []func(
 	*jobs.JobPermissionsRequest,
 )
 
-func newUpdatePermissions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updatePermissionsModularOverrides []func(
+	*cobra.Command,
+	*accessmanagement.UpdateObjectPermissionsRequest,
+)
+
+func newUpdatePermissions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newUpdatePermissionsLegacy, newUpdatePermissionsModular)
+}
+
+func newUpdatePermissionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updatePermissionsReq jobs.JobPermissionsRequest
@@ -1935,6 +3017,104 @@ func newUpdatePermissions() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updatePermissionsOverrides {
+		fn(cmd, &updatePermissionsReq)
+	}
+
+	return cmd
+}
+
+func newUpdatePermissionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updatePermissionsReq accessmanagement.UpdateObjectPermissionsRequest
+	var updatePermissionsJson flags.JsonFlag
+
+	cmd.Flags().Var(&updatePermissionsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "update-permissions JOB_ID"
+	cmd.Short = `Update job permissions.`
+	cmd.Long = `Update job permissions.
+
+  Updates the permissions on a job. Jobs can inherit permissions from their root
+  object.
+
+  Arguments:
+    JOB_ID: The job for which to get or manage permissions.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, accessmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updatePermissionsJson, &updatePermissionsReq, &climodMapping, "accessmanagement/v1.UpdateObjectPermissionsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if len(args) == 0 {
+			promptClient, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+			if err != nil {
+				return err
+			}
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No JOB_ID argument specified. Loading names for Jobs drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return promptClient.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+			}
+			name := func(item *jobsv2.BaseJob) *string {
+				if item.Settings == nil {
+					return nil
+				}
+				return item.Settings.Name
+			}
+			id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The job for which to get or manage permissions")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the job for which to get or manage permissions")
+		}
+		updatePermissionsReq.RequestObjectId = &args[0]
+
+		// sdk-go's generic permissions method takes the object type that this path fixes.
+		updatePermissionsReq.RequestObjectType = new("jobs")
+
+		response, err := c.UpdateObjectPermissions(ctx, updatePermissionsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updatePermissionsModularOverrides {
 		fn(cmd, &updatePermissionsReq)
 	}
 
