@@ -22,9 +22,10 @@ trace_fails_on_modular $CLI agent-bricks update-custom-llm $ID --json '{"custom_
 title "update_mask with a field that doesn't exist"
 trace musterr $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,nope"}' &> out.unknown-mask-field.$DATABRICKS_CLI_GO_SDK.txt
 
-# KD-28: an update_mask of --json with an empty path.
+# KD-28: an update_mask of --json with an empty path, which the modular command skips
+# and the test server refuses.
 title "update_mask with an empty path"
-trace musterr $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}' &> out.empty-mask-path.$DATABRICKS_CLI_GO_SDK.txt
+trace_fails_on_legacy $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}' &> out.empty-mask-path.$DATABRICKS_CLI_GO_SDK.txt
 
 title "update-custom-llm takes its input only from --json"
 trace musterr $CLI agent-bricks update-custom-llm $ID
@@ -33,7 +34,7 @@ trace musterr $CLI agent-bricks update-custom-llm $ID
 # "update_mask": "" for an update without update_mask, which the modular command leaves
 # out.
 # KD-20: the request body also holds the path parameter id.
-# KD-28: the modular command sorts and deduplicates update_mask, and rejects mixed
-# wildcard, empty, and unknown paths before sending a request.
+# KD-28: the modular command sorts and deduplicates update_mask, skips empty paths, and
+# rejects mixed wildcard and unknown paths before sending a request.
 title "Recorded requests"
 trace print_requests.py --get //custom-llms &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
