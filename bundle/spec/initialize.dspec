@@ -484,10 +484,11 @@ let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_pres
 # Data behind the class rules. Lookups are [group] (the group of the enclosing resource); a group missing from a map is outside the class.
 # level_score: permission order; the highest score wins when a principal has several entries (best_entry, funcs).
 let level_score = {READ: 1, WRITE: 2, MANAGE: 3, CAN_VIEW: 2, CAN_READ: 3, CAN_VIEW_METADATA: 4, CAN_RUN: 5, CAN_QUERY: 6, CAN_USE: 7, CAN_EDIT: 8, CAN_EDIT_METADATA: 9, CAN_CREATE: 10, CAN_ATTACH_TO: 11, CAN_RESTART: 12, CAN_MONITOR: 13, CAN_MANAGE_RUN: 14, CAN_MANAGE_STAGING_VERSIONS: 15, CAN_MANAGE_PRODUCTION_VERSIONS: 16, CAN_MANAGE: 17, IS_OWNER: 18}
-# named_field / named_kind: class named. The name field of each type, and its prefix kind
-# (raw: plain, id: normalized identifier, path: before the last path segment).
-let named_field = {jobs: "name", pipelines: "name", models: "name", clusters: "cluster_name", instance_pools: "instance_pool_name", dashboards: "display_name", genie_spaces: "title", genie_agents: "display_name", alerts: "display_name", sql_warehouses: "name", cluster_policies: "name", model_serving_endpoints: "name", registered_models: "name", schemas: "name", experiments: "name"}
-let named_kind = {jobs: "raw", pipelines: "raw", models: "raw", clusters: "raw", instance_pools: "raw", dashboards: "raw", genie_spaces: "raw", genie_agents: "raw", alerts: "raw", sql_warehouses: "raw", cluster_policies: "raw", model_serving_endpoints: "id", registered_models: "id", schemas: "id", experiments: "path"}
+# The preset name prefix (apply_presets.go). presets_prefix_target: the field of a group that gets the prefix; a group
+# that is not listed gets none. presets_prefix_mode: how it is applied where it is not put in front of the name as it
+# is: id, as an identifier (normalizePrefix); path, in front of the last segment of a path (experiments).
+let presets_prefix_target = {jobs: "name", pipelines: "name", models: "name", clusters: "cluster_name", instance_pools: "instance_pool_name", dashboards: "display_name", genie_spaces: "title", genie_agents: "display_name", alerts: "display_name", sql_warehouses: "name", cluster_policies: "name", model_serving_endpoints: "name", registered_models: "name", schemas: "name", experiments: "name"}
+let presets_prefix_mode = {model_serving_endpoints: "id", registered_models: "id", schemas: "id", experiments: "path"}
 
 ## 8  FIELDS
 
@@ -801,18 +802,20 @@ resources.** : Raw
   check     refs(.).filter(r, schema(r).tf_only == true)                                         E  "{each}": Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine   path: none
 # schema(r).tf_only: field exists only in the Terraform provider (generated table terraform_dabs_map.TerraformOnlyFields)
 
-# class named: name field and prefix kind per type from the lets above. Go apply_presets.go writes prefix + name for
-# every resource of the class, so with a prefix a resource without a name gets the prefix alone (:61, 303)
+# The preset name prefix (apply_presets.go:42-340): each group in presets_prefix_target has one field that gets it. Go
+# writes prefix + name for every resource of such a group, so with a prefix a resource without a name is named by the
+# prefix alone (:61, 303). experimental.skip_name_prefix_for_schema leaves the schemas (:216-222). One rule per
+# candidate field: each tests that it is the target of its group.
 resources.*.*.name : Tmpl
-  xform     prefix(named_kind[group], presets.name_prefix ?? "", . ?? "")     when named_field[group] == "name" && (is_present(.) || is_nonempty(presets.name_prefix)) && !(group == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)   mutated: skip
+  xform     apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "name" && (is_present(.) || is_nonempty(presets.name_prefix)) && !(group == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)   mutated: skip
 resources.*.*.display_name : Tmpl
-  xform     prefix(named_kind[group], presets.name_prefix ?? "", . ?? "")     when named_field[group] == "display_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
+  xform     apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "display_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
 resources.*.*.title : Tmpl
-  xform     prefix(named_kind[group], presets.name_prefix ?? "", . ?? "")     when named_field[group] == "title" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
+  xform     apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "title" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
 resources.*.*.cluster_name : Tmpl
-  xform     prefix(named_kind[group], presets.name_prefix ?? "", . ?? "")     when named_field[group] == "cluster_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
+  xform     apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "cluster_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
 resources.*.*.instance_pool_name : Tmpl
-  xform     prefix(named_kind[group], presets.name_prefix ?? "", . ?? "")     when named_field[group] == "instance_pool_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
+  xform     apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "instance_pool_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
 
 # class tagged: a map (jobs, pipelines) or a list of {key, value} (models, experiments)
 # jobs and pipelines replace an empty tag value with the preset (Go apply_presets.go:69, 121); the others add absent keys only.
@@ -963,7 +966,7 @@ artifacts.*.path : Str
 
 ### resources.jobs
 # Go resource_mutator.go:65 defaults the name after ApplyPresets wrote prefix + name: with a prefix a job without a
-# name is named by the prefix alone (class named, above), without one it is Untitled
+# name is named by the prefix alone (the preset name prefix, above), without one it is Untitled
 jobs.*.name : Tmpl
   default   "Untitled"       when !is_nonempty(presets.name_prefix)   mutated: skip
 # Go apply_presets.go:72-74 copies the preset over a 0, and resource_mutator.go:66 then defaults a field that is
@@ -1339,7 +1342,7 @@ python : map
   check     !is_nonempty(python_section.venv_path) || stat(venv_python) != "absent"       when python_on && !is_present(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))   E  failed to get Python interpreter path: can't find "{venv_python}", check if virtualenv is created   path: none   location: none
 
 ## 10  EXCEPTIONS TO LAWS   (each is named by the rule it is on)
-E1  K8  class named skips apps, volumes, catalogs, external_locations, secret_scopes, vector_search_*,
+E1  K8  the preset name prefix skips apps, volumes, catalogs, external_locations, secret_scopes, vector_search_*,
         database_instances, postgres_*, quality_monitors: names are shared identifiers or API-constrained
 E2  K3  pipelines.*.continuous and .development are overridden by presets: no pause field exists;
         development is deprecated in favor of bundle.mode
@@ -1375,7 +1378,10 @@ id_prefix(p)               = snake(trim(replace(p, "\x5b", ""), " ")) + (ends_wi
 #   id_prefix("[dev steve]") = "dev_steve_"    (apply_presets.go normalizePrefix, kind "id")
 nearest_root(d)            = flatten([root_candidates.flat_map(n, ancestors(abs(d) + "/x").filter(a, exists(a + "/" + n))), [abs(d)]])[0]
 #   "x" is a child, so ancestors starts with folder d itself. Names are tried in root_candidates order; abs(d) when none.
-prefix(kind, p, n)         = kind == "raw" ? p + n : kind == "id" ? id_prefix(p) + n : (dir(n) == "." || dir(n) == "" ? "" : dir(n) + "/") + p + base(n)
+# the name n with the preset prefix, by the mode of its group (presets_prefix_mode; none: the prefix as it is)
+apply_prefix(mode, n)      = mode == "id" ? id_prefix(presets.name_prefix ?? "") + n
+                           : mode == "path" ? (dir(n) == "." || dir(n) == "" ? "" : dir(n) + "/") + (presets.name_prefix ?? "") + base(n)
+                           : (presets.name_prefix ?? "") + n
 mentions_user(p)           = contains(p, me.userName) || contains(p, me.short_name)
 # validate_target_mode.go:103-112 isNonUserPath: an empty path and a snapshot path (unique per deployment) pass
 user_path(p)               = !is_nonempty(p) || starts_with(p, snapshot) || mentions_user(p)
