@@ -5,6 +5,11 @@
   "comment": "setup",
   "created_at": [UNIX_TIME_MILLIS],
   "created_by": "[USERNAME]",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "[METASTORE_NAME]",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
   "full_name": "mycatalog",
   "isolation_mode": "OPEN",
   "metastore_id": "[UUID]",

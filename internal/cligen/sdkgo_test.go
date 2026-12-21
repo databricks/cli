@@ -887,6 +887,80 @@ func TestPlanSkipsTheRequestBodyField(t *testing.T) {
 	assert.Equal(t, "Name", plan.Required[0].Climod.Go)
 }
 
+// requireSpec gives createWidget's request a required field spec, which climod
+// describes as f.
+func requireSpec(p *modularPlanner, m *MethodJSON, f *sdkgo.Field) {
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["spec"] = f
+	m.AllFields = append(m.AllFields, &FieldJSON{
+		Name:               "spec",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{PascalName: "Part", IsObject: true},
+	})
+}
+
+func specMessage() *sdkgo.Field {
+	return &sdkgo.Field{
+		Go:      "Spec",
+		Pointer: true,
+		Type:    sdkgo.JSONTypeObject,
+		Ref:     "widgets/v1.Part",
+	}
+}
+
+// The classic SDK sends a required message that nothing sets as its zero value, so the
+// plan has the modular command send an empty message. A Struct, a message held by value
+// and a member of a oneof get none.
+func TestPlanRequiredMessages(t *testing.T) {
+	structField := specMessage()
+	structField.Ref = ""
+	valueField := specMessage()
+	valueField.Pointer = false
+	oneofMember := specMessage()
+	oneofMember.Go = "Shape.Spec"
+	oneofMember.OneofVariant = "CreateWidgetRequest_Shape_Spec"
+	testCases := []struct {
+		name  string
+		field *sdkgo.Field
+		want  []string
+	}{
+		{
+			name:  "message",
+			field: specMessage(),
+			want:  []string{"Owner string", "Spec widgets/v1.Part"},
+		},
+		{
+			name:  "struct",
+			field: structField,
+			want:  []string{"Owner string"},
+		},
+		{
+			name:  "message held by value",
+			field: valueField,
+			want:  []string{"Owner string"},
+		},
+		{
+			name:  "oneof member",
+			field: oneofMember,
+			want:  []string{"Owner string"},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			m := createWidgetWithoutTimestamp()
+			requireSpec(p, m, tc.field)
+			plan, reason := p.plan(testService(), m)
+			require.Empty(t, reason)
+			var required []string
+			for _, r := range plan.Required {
+				required = append(required, r.Climod.Go+" "+r.GoType)
+			}
+			assert.Equal(t, tc.want, required)
+		})
+	}
+}
+
 // sdk-go's request also has a field named id, which the path doesn't set and which only
 // a --json flag could set.
 func TestPlanBindsAPathParameterByPosition(t *testing.T) {
@@ -1239,6 +1313,33 @@ func TestPlanReasons(t *testing.T) {
 				"such as 1e39",
 		},
 		{
+			name: "a flag that sdk-go holds as bytes",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["name"] = &sdkgo.Field{Go: "Name", Type: sdkgo.JSONTypeBytes}
+			},
+			classic: "request field name is a string in the classic SDK, which sends " +
+				"the text as given, and bytes in sdk-go, which sends them as canonical base64",
+		},
+		{
+			name: "a positional argument that sdk-go holds as bytes",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["id"] = &sdkgo.Field{Go: "Id", Type: sdkgo.JSONTypeBytes}
+			},
+			classic: "positional argument id: request field id is a string in the " +
+				"classic SDK, which sends the text as given, and bytes in sdk-go, " +
+				"which sends them as canonical base64",
+		},
+		{
+			name: "an int that sdk-go holds as bytes",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["size"] = &sdkgo.Field{Go: "Size", Type: sdkgo.JSONTypeBytes}
+			},
+			classic: "request field size has type int in the classic SDK and bytes in sdk-go",
+		},
+		{
 			name: "a flag on a member of a oneof",
 			change: func(p *modularPlanner, _ *MethodJSON) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
@@ -1460,6 +1561,15 @@ func TestPlanNeedsAModularOverrideHook(t *testing.T) {
 		"the override hook in overrides.go has no modular counterpart"), reason)
 	_, reason = p.plan(s, createWidgetWithoutTimestamp())
 	assert.Empty(t, reason)
+}
+
+// The classic SDK's Jobs.Get reads every page of a job, which sdk-go's GetJob doesn't.
+func TestPlanKeepsAReadThatTheClassicSDKPagesClassic(t *testing.T) {
+	m := getWidget()
+	m.Path = "/api/2.2/jobs/get"
+	_, reason := testPlanner().plan(testService(), m)
+	assert.Equal(t, classicPagedReads["GET /api/2.2/jobs/get"], reason)
+	assert.Contains(t, string(reason), "Jobs.Get merges every page")
 }
 
 // createWidgetWithoutTimestamp is createWidget without its timestamp field.

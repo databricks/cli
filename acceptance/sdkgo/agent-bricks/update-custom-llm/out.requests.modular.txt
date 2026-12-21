@@ -11,7 +11,6 @@
       "instructions": "Answer in one sentence.",
       "name": "ignored"
     },
-    "id": "[UUID]",
     "update_mask": "guidelines,instructions"
   }
 }
@@ -21,8 +20,7 @@
   "body": {
     "custom_llm": {
       "instructions": "Answer in one word."
-    },
-    "id": "[UUID]"
+    }
   }
 }
 {
@@ -32,7 +30,6 @@
     "custom_llm": {
       "instructions": "Answer in two sentences."
     },
-    "id": "[UUID]",
     "update_mask": "instructions"
   }
 }
@@ -47,7 +44,6 @@
       "instructions": "Answer briefly.",
       "name": "setup"
     },
-    "id": "[UUID]",
     "update_mask": "*"
   }
 }
@@ -55,14 +51,7 @@
   "method": "PATCH",
   "path": "/api/2.0/custom-llms/[UUID]",
   "body": {
-    "custom_llm": {
-      "guidelines": [
-        "Cite the docs."
-      ],
-      "instructions": "Answer briefly.",
-      "name": "setup"
-    },
-    "id": "[UUID]",
-    "update_mask": "*"
+    "custom_llm": {},
+    "update_mask": "guidelines"
   }
 }
