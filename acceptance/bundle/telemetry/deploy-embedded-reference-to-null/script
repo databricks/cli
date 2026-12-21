@@ -11,8 +11,10 @@ for target in no_null whole_null; do
     bitmap '!telemetry.embedded_reference_to_null'
 done
 
-title "embedded_null: bit set"
-trace $CLI bundle deploy -t embedded_null
-bitmap telemetry.embedded_reference_to_null
+for target in embedded_null indirect_null; do
+    title "$target: bit set"
+    trace $CLI bundle deploy -t $target
+    bitmap telemetry.embedded_reference_to_null
+done
 
 rm -f "$OUT_REQUESTS"
