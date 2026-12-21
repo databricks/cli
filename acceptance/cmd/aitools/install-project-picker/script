@@ -1,0 +1,17 @@
+sethome home
+# without_agents can drop /usr/bin (and /bin on a merged-/usr system), so resolve mkdir first.
+mkdir_bin=$(command -v mkdir)
+without_agents
+# Cursor (no project skills) and Codex (user-only plugin) are detected by their config dirs.
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.cursor" "${USERPROFILE:-$HOME}/.codex"
+"$mkdir_bin" proj
+cd proj
+
+title "project scope: the picker is preceded by the command for each detected agent it cannot offer"
+trace ptytest --timeout 20s -- $CLI aitools install --scope=project <<'TAPE'
+wait "Select agents to set up (project scope)"
+snapshot project-agent-picker
+signal KILL
+expect-signal KILL
+TAPE
+cd ..

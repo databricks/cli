@@ -1,0 +1,27 @@
+
+=== project scope: the picker is preceded by the command for each detected agent it cannot offer
+
+>>> ptytest --timeout 20s -- [CLI] aitools install --scope=project
+--- snapshot: project-agent-picker (120x40) ---
+Detecting coding agents...
+  Claude Code      not found
+  Cursor           skills · does not support project-scoped skills
+  Codex CLI        plugin · CLI not found · the plugin is user-only; project-scoped plugins are not supported
+  OpenCode         not found · does not support project-scoped skills
+  GitHub Copilot   not found · the plugin is user-only; project-scoped plugins are not supported
+  Antigravity      not found · does not support project-scoped skills
+  Pi               not found
+  Gemini CLI       not found
+  Goose            not found
+  Kiro             not found
+
+To set up Cursor in the global scope, run: databricks aitools install --scope=global --agents=cursor
+To install skill files for Codex CLI in the project scope instead, run: databricks aitools install --scope=project --age
+nts=codex --skills-only
+┃ Select agents to set up (project scope)
+┃ space to toggle, enter to install, esc to cancel
+┃ > • Claude Code  not found
+┃   • Pi  not found
+┃   • Gemini CLI  not found
+--- end snapshot ---
+exit signal: SIGKILL
