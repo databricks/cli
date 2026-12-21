@@ -3,6 +3,7 @@
 package ptyterm_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -19,9 +20,10 @@ import (
 
 // A command started in the background from a non-interactive shell begins with
 // INT and QUIT ignored, and an ignored disposition survives exec. The helper
-// below is started with the same signals ignored, so Start must give its child
-// the defaults anyway. The list is wider than what a shell sets, so a change
-// that resets only some of them is caught.
+// below is started with the same signals ignored, and on Linux also blocked (a
+// blocked signal survives exec too), so Start must give its child the defaults
+// anyway. The list is wider than what a shell sets, so a change that resets
+// only some of them is caught.
 var inheritedIgnored = []os.Signal{syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGPIPE}
 
 // signalHelperEnv selects the scenario that TestSignalHelper runs in the child
@@ -33,8 +35,11 @@ func TestChildStartsWithDefaultSignals(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSignalHelper$")
 			cmd.Env = append(os.Environ(), signalHelperEnv+"="+scenario)
-			out, err := cmd.CombinedOutput()
-			require.NoError(t, err, "helper output:\n%s", out)
+			var out bytes.Buffer
+			cmd.Stdout = &out
+			cmd.Stderr = &out
+			require.NoError(t, startBlocked(cmd, inheritedIgnored))
+			require.NoError(t, cmd.Wait(), "helper output:\n%s", out.String())
 		})
 	}
 }
