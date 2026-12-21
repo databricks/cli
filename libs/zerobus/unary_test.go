@@ -521,7 +521,7 @@ func TestWriteBatchesRetryWithoutConnectionIsNotDuplicated(t *testing.T) {
 	attempts.token = "tok"
 	writer := &retryingWriter{attempts: attempts, retryAt: []int{0}, failAt: -1}
 
-	_, maybeDuplicated, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{{[]byte("1")}})
+	_, maybeDuplicated, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{{[]byte("1")}}, func(string) {})
 	require.NoError(t, err)
 	assert.Empty(t, maybeDuplicated)
 }
@@ -533,15 +533,12 @@ func TestWriteBatchesIncludesDuplicateRangesInFailure(t *testing.T) {
 	batches := [][][]byte{{[]byte("1")}, {[]byte("2")}, {[]byte("3")}}
 
 	_, _, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches, func(string) {})
-	writeErr, ok := errors.AsType[*WriteError](err)
+	batchErr, ok := errors.AsType[*BatchesError](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, WriteProgress{
-		Written:         2,
-		Failed:          1,
-		Total:           3,
-		Outcome:         BatchUnknown,
-		MaybeDuplicated: []DuplicateRange{{First: 2, Last: 2, Batch: 2}},
-	}, writeErr.Progress)
+	assert.Equal(t, 2, batchErr.Written)
+	assert.Equal(t, 3, batchErr.TotalRecords)
+	assert.Equal(t, BatchUnknown, batchErr.Failures[0].Outcome)
+	assert.Equal(t, []DuplicateRange{{First: 2, Last: 2, Batch: 2}}, batchErr.MaybeDuplicated)
 }
 
 func TestWriteBatchesKeepsDuplicateRangesOfAllRetriedBatches(t *testing.T) {
@@ -570,17 +567,42 @@ func TestWriteBatchesKeepsDuplicateRangesOfAllRetriedBatches(t *testing.T) {
 			attempts.token = "tok"
 			writer := &retryingWriter{attempts: attempts, retryAt: []int{0, 1}, failAt: tc.failAt}
 
-			_, maybeDuplicated, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches)
+			_, maybeDuplicated, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches, func(string) {})
 			if tc.failAt < 0 {
 				require.NoError(t, err)
 				assert.Equal(t, wantRanges, maybeDuplicated)
 				return
 			}
-			writeErr, ok := errors.AsType[*WriteError](err)
+			batchErr, ok := errors.AsType[*BatchesError](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, wantRanges, writeErr.Progress.MaybeDuplicated)
+			assert.Equal(t, wantRanges, batchErr.MaybeDuplicated)
 		})
 	}
+}
+
+func TestWriteBatchesReportsRetriesForFailedAndLaterBatches(t *testing.T) {
+	batches := [][][]byte{{[]byte("1")}, {[]byte("2"), []byte("3")}, {[]byte("4")}}
+	attempts := newTestTracker(true)
+	attempts.token = "tok"
+	var lines []string
+	attempts.logRetry = func(line string) { lines = append(lines, line) }
+	writer := &retryingWriter{attempts: attempts, retryAt: []int{0, 1, 2}, failAt: 1}
+	var failureLines []string
+
+	written, ranges, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches, func(line string) {
+		failureLines = append(failureLines, line)
+	})
+
+	assert.Equal(t, 2, written)
+	assert.Equal(t, []string{"batch 1 of 3: attempt 2 of 5", "batch 2 of 3: attempt 2 of 5", "batch 3 of 3: attempt 2 of 5"}, lines)
+	wantRanges := []DuplicateRange{{First: 1, Last: 1, Batch: 1}, {First: 2, Last: 3, Batch: 2}, {First: 4, Last: 4, Batch: 3}}
+	assert.Equal(t, wantRanges, ranges)
+	batchErr, ok := errors.AsType[*BatchesError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, wantRanges, batchErr.MaybeDuplicated)
+	require.Len(t, batchErr.Failures, 1)
+	assert.Equal(t, BatchUnknown, batchErr.Failures[0].Outcome)
+	assert.Equal(t, []string{batchErr.Failures[0].Message}, failureLines)
 }
 
 func TestWriteBatchesInterrupted(t *testing.T) {

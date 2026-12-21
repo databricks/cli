@@ -396,6 +396,17 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			batches:       `[{"batch":2,"records":[2,2],"exit_code":17,"outcome":"unknown","message":"batch 2 unknown"}]`,
 			stderrWarning: "record 1 (batch 1) may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.",
 		},
+		"a failed retry reports its duplicate range": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 3, Code: 17, Outcome: zb.BatchUnknown, Message: "batch 2 unknown"}},
+				Written:  1, Total: 2, TotalRecords: 3,
+				MaybeDuplicated: []zb.DuplicateRange{{First: 2, Last: 3, Batch: 2}},
+			}),
+			exitCode:      16,
+			records:       map[string]any{"written": 1, "failed": 2, "not_sent": 0, "total": 3, "failed_outcome": "unknown", "maybe_duplicated": []any{[]any{2.0, 3.0}}},
+			batches:       `[{"batch":2,"records":[2,3],"exit_code":17,"outcome":"unknown","message":"batch 2 unknown"}]`,
+			stderrWarning: "records 2-3 (batch 2) may be in the table more than once",
+		},
 		"a partial write of unknown outcome continues": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
 				Failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 17, Outcome: zb.BatchUnknown, Message: "batch 2 unknown"}},
@@ -477,7 +488,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			if tc.storage != "" {
 				t.Setenv("DATABRICKS_AUTH_STORAGE", tc.storage)
 			}
-			ingestUnary = func(context.Context, string, string, *zb.TokenSource, []json.RawMessage, bool, func(string)) (int, []zb.DuplicateRange, error) {
+			ingestUnary = func(context.Context, string, string, *zb.TokenSource, []json.RawMessage, bool, func(string), func(string)) (int, []zb.DuplicateRange, error) {
 				return 0, nil, tc.writeErr
 			}
 			out, stderr, err := runIngestWithRecords(t, `{"id":1}`)
@@ -993,7 +1004,7 @@ func TestRunIngestCachesToken(t *testing.T) {
 	calls := 0
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
-	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, []zb.DuplicateRange, error) {
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _, _ func(string)) (int, []zb.DuplicateRange, error) {
 		calls++
 		tok, err := tokens.Token(ctx)
 		if reject {
@@ -1069,7 +1080,7 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
 	first := true
-	ingestUnary = func(ctx context.Context, endpoint, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, []zb.DuplicateRange, error) {
+	ingestUnary = func(ctx context.Context, endpoint, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _, _ func(string)) (int, []zb.DuplicateRange, error) {
 		_, err := tokens.Token(ctx)
 		if err != nil {
 			return 0, nil, err
@@ -1079,7 +1090,7 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 			tokens.Invalidate(ctx, "main.default.events")
 			// An oversized record stops the real unary path before any network write.
 			rows := []json.RawMessage{[]byte(strings.Repeat("a", 10*1024*1024))}
-			return zb.IngestUnary(ctx, endpoint, host, tokens, rows, false, func(string) {})
+			return zb.IngestUnary(ctx, endpoint, host, tokens, rows, false, func(string) {}, func(string) {})
 		}
 		return 1, nil, nil
 	}
@@ -1136,7 +1147,7 @@ func TestCacheWarningNamesKeyring(t *testing.T) {
 func TestRunIngestStorageErrors(t *testing.T) {
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
-	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _ func(string)) (int, []zb.DuplicateRange, error) {
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, _, _ func(string)) (int, []zb.DuplicateRange, error) {
 		_, err := tokens.Token(ctx)
 		return 1, nil, err
 	}
