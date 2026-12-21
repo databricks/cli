@@ -30,6 +30,7 @@ if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = true ]; then
 fi
 trace print_requests.py //unity-catalog/permissions
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+trace print_state.py --no-dms | jq '(.features // {}) | has("adoption_provenance")'
 trace $CLI bundle plan
 
 title "Empty the adopted grants and verify revocation"
@@ -55,7 +56,7 @@ title "Import differing grants, including an extra principal"
 envsubst < update_differ.json > update.rendered.json
 trace $CLI grants update schema "$SCHEMA_FULL_NAME" --json @update.rendered.json > LOG.seed_differ
 envsubst < with_grants_differ.yml.tmpl > databricks.yml
-trace $CLI bundle plan | contains.py "update schemas.grants_schema.grants"
+trace $CLI bundle plan -q | contains.py "update schemas.grants_schema.grants"
 trace $CLI bundle plan -o json > plan.json
 plan_filter.py resources.schemas.grants_schema.grants < plan.json | order_grants_changes > out.plan.differ.json
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'

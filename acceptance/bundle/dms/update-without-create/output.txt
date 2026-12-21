@@ -40,6 +40,7 @@ API error_code: INVALID_PARAMETER_VALUE
 API message: Fault injected by test.
 
 Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py --dms --fold-pending //api/2.0/bundle
 {
@@ -144,6 +145,7 @@ true
 
 >>> [CLI] bundle plan
 update jobs.job.permissions
+  + [{level: "CAN_VIEW", user_name: "viewer@example.test"}, {level: "IS_OWNER", user_name: "[USERNAME]"}]
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
@@ -210,6 +212,7 @@ API error_code: PERMISSION_DENIED
 API message: Fault injected by test.
 
 Files: 4 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py //permissions //complete //versions/1/operations/jobs.job.permissions --get --dms
 {
@@ -262,6 +265,7 @@ true
 
 >>> [CLI] bundle plan
 update jobs.job.permissions
+  + [{level: "CAN_VIEW", user_name: "viewer@example.test"}, {level: "IS_OWNER", user_name: "[USERNAME]"}]
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
@@ -301,6 +305,7 @@ API message: Fault injected by test.
 
 Warn: Failed to record deployment history: recording operation for resources.jobs.job.permissions: Fault injected by test.
 Files: 4 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py //permissions //complete //versions/1/operations/jobs.job.permissions --get --dms
 {

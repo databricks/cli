@@ -26,9 +26,10 @@ import (
 // needs no tag, and must not be renamed once released, since that renames its bits.
 //
 // Not here: the has_<task_type> keys, which the bitmap already records as config
-// fields (resources.jobs.*.tasks[*].<type>_task), and the local.cache.* keys,
-// which describe the local user cache rather than the bundle. Both are written
-// to Metrics.BoolValues directly.
+// fields (resources.jobs.*.tasks[*].<type>_task), the local.cache.* keys,
+// which describe the local user cache rather than the bundle, and the
+// identity_me.* keys, which measure the identity API alongside the
+// current-user read. All are written to Metrics.BoolValues directly.
 type Telemetry struct {
 	PythonWheelWrapperIsSet     *bool   `metric:"python_wheel_wrapper_is_set"`
 	ArtifactDynamicVersionIsSet BoolSet `metric:"artifact_dynamic_version_is_set"`
@@ -41,8 +42,7 @@ type Telemetry struct {
 	DeploymentHistoryEnabled     *bool   `metric:"deployment_history_enabled"`
 	SqlWarehouseLifecycleStarted BoolSet `metric:"sql_warehouse_lifecycle_started"`
 	SelectUsed                   bool    `metric:"select_used"`
-	// Whether a resource key contains "*". A --select pattern matching that key may also
-	// match others, so the key can't always be selected alone.
+	// Whether a resource key contains "*", which validation rejects.
 	ResourceKeyHasStar bool
 
 	// Whether the deploy registered an immutable snapshot. Derived from the snapshot

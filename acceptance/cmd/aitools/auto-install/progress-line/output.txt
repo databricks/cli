@@ -21,3 +21,15 @@ Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-inst
 
 >>> cat LOG.stderr-fast
 Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+=== a slow check that finds nothing new: the line ends with the outcome
+
+>>> cat LOG.stderr-check
+Updating Databricks AI tools for your coding agents...
+Databricks AI tools are up to date.
+
+=== a slow check that fails: the line ends with the outcome
+
+>>> cat LOG.stderr-broken
+Updating Databricks AI tools for your coding agents...
+Databricks AI tools were not updated; a later command tries again.

@@ -1,0 +1,17 @@
+$CLI service-principals-v2 create --display-name alpha --application-id 11111111-2222-4333-8444-555555555555 --active > LOG.alpha
+$CLI service-principals-v2 create --display-name beta --application-id 66666666-7777-4888-9999-000000000000 > LOG.beta
+add_repl "$(jq -r .id LOG.alpha)" ALPHA_ID
+add_repl "$(jq -r .id LOG.beta)" BETA_ID
+rm -f "$OUT_REQUESTS"
+
+# The SDK asks for the next page until a page has no service principals.
+trace $CLI service-principals-v2 list
+trace $CLI service-principals-v2 list --count 1 --attributes displayName
+trace $CLI service-principals-v2 list --filter 'applicationId eq "66666666-7777-4888-9999-000000000000"'
+# A bundle's service principal lookup quotes the name in single quotes.
+trace $CLI service-principals-v2 list --filter "displayName eq 'alpha'"
+trace $CLI service-principals-v2 list --sort-by displayName --sort-order descending --excluded-attributes schemas --limit 1
+
+# The SDK sends count=10000 unless --count sets it, and startIndex=1 on the first page.
+title "Recorded requests"
+trace print_requests.py --get //scim/v2/ServicePrincipals

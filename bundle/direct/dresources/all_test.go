@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
@@ -43,6 +44,26 @@ import (
 )
 
 var testConfig map[string]any = map[string]any{
+	// Deployment history stamps every job and pipeline with its deployment and version, which
+	// create recovery looks for.
+	"jobs": &resources.Job{
+		Name: "myjob",
+		Deployment: &jobs.JobDeployment{
+			Kind:         jobs.JobDeploymentKindBundle,
+			DeploymentId: "1001",
+			VersionId:    "7",
+		},
+	},
+
+	"pipelines": &resources.Pipeline{
+		Name: "mypipeline",
+		Deployment: &pipelines.PipelineDeployment{
+			Kind:         pipelines.DeploymentKindBundle,
+			DeploymentId: "1001",
+			VersionId:    "7",
+		},
+	},
+
 	"apps": &resources.App{
 		Name: "myapp",
 	},
@@ -75,6 +96,10 @@ var testConfig map[string]any = map[string]any{
 		SchemaName:  "myschema",
 		Name:        "myvolume",
 		Comment:     "Test volume",
+	},
+
+	"cluster_policies": &resources.ClusterPolicy{
+		Name: "my-cluster-policy",
 	},
 
 	"database_instances": &resources.DatabaseInstance{
@@ -542,8 +567,16 @@ var testDeps = map[string]prepareWorkspace{
 	},
 
 	"instance_pools.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		pool, err := client.InstancePools.Create(ctx, compute.CreateInstancePool{
+			InstancePoolName: "pool-permissions",
+			NodeTypeId:       "i3.xlarge",
+		})
+		if err != nil {
+			return nil, err
+		}
+
 		return &PermissionsState{
-			ObjectID: "/instance-pools/pool-permissions",
+			ObjectID: "/instance-pools/" + pool.InstancePoolId,
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -571,8 +604,15 @@ var testDeps = map[string]prepareWorkspace{
 	},
 
 	"sql_warehouses.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		waiter, err := client.Warehouses.Create(ctx, sql.CreateWarehouseRequest{
+			Name: "warehouse-permissions",
+		})
+		if err != nil {
+			return nil, err
+		}
+
 		return &PermissionsState{
-			ObjectID: "/sql/warehouses/warehouse-permissions",
+			ObjectID: "/sql/warehouses/" + waiter.Id,
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -1334,7 +1374,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			remappedState = remappedStateFromUpdate
 		}
 
-		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState)
+		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
 		require.NoError(t, err)
 		if remoteStateFromWaitUpdate != nil {
 			remappedStateFromWaitUpdate, err := adapter.RemapState(remoteStateFromWaitUpdate)
@@ -1387,13 +1427,12 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 		require.NoError(t, err)
 	}
 
-	// A resource that implements no DoDelete (permissions, grants, job_runs)
+	// A resource that implements no DoDelete (permissions, grants, job_runs, snapshots)
 	// leaves the resource in place, so DoRead still succeeds afterwards.
 	// postgres_snapshot_schedules does implement DoDelete but has no delete
 	// endpoint: it disables the schedule by setting an empty cadence set, and the
 	// schedule remains readable (it is intrinsic to the branch).
 	deleteIsNoop := !adapter.HasDoDelete() || group == "postgres_snapshot_schedules"
-	isImmutable := strings.HasSuffix(group, "internal_immutable_snapshots")
 	// Apps DoDelete is fire-and-forget: the API returns success while the app
 	// sits in DELETING state for up to ~20 minutes before the record is removed.
 	// A GET on the DELETING app returns the app, not 404 -- the testserver
@@ -1404,9 +1443,6 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 
 	remoteAfterDelete, err := adapter.DoRead(ctx, createdID)
 	switch {
-	case isImmutable:
-		require.NoError(t, err)
-		assert.True(t, adapter.IsGone(remoteAfterDelete))
 	case deleteIsNoop:
 		require.NoError(t, err)
 		// The resource genuinely still exists, so it must not report as gone.

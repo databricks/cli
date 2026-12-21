@@ -41,12 +41,19 @@ If a resource has fields that must not be sent in updates (deploy-only, lifecycl
 
 ## Failed create requests: recoverCreate and retrySafe
 
-A create request can fail with a timeout or a 5xx after the backend applied it. Repeating it then fails with "already exists", or creates a second resource when the backend assigns the ID. Each DoCreate handles this in one of two ways:
+A create request can fail with a timeout or a 5xx after the backend applied it. Repeating it then fails with "already exists", or creates a second resource when the backend assigns the ID. Each DoCreate handles this in one of these ways:
 
  - If the create is idempotent (a PUT, or setting the desired value), return the error wrapped with `retrySafe(err)`; the framework repeats the request on transient errors.
  - If the bundle chooses the name and the API keeps it unique, call `recoverCreate` (create_recovery.go) on the error. It looks the resource up by name, uses it if it was created after the first request (the read response must carry a create time), and repeats the request while the resource is missing.
+ - If the create request marks the resource as this deploy's, call `recoverStampedCreate`, which replaces the create-time window. Jobs and pipelines carry the deployment history deployment and version (deployment_recovery.go); they recover only with deployment history on, and when no other job (for a pipeline, no other pipeline) that the plan creates or updates has the same name. A name the plan cannot resolve yet turns recovery off for its whole type.
 
-`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do neither, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
+`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do none of these, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
+
+## Partial failures: createdPartially and updatedPartially
+
+When DoCreate or DoUpdate makes more than one call and a later one fails, or a DoCreate's inline wait fails, the resource is already changed. Return the error wrapped with `createdPartially(id, state, err)` from DoCreate, or `updatedPartially(state, err)` from DoUpdate, where `state` is the desired state without what failed to apply. The framework records it and returns the error, so the next plan applies only what is missing instead of creating the resource again or comparing it against the state from before the update. Examples: a dashboard whose publish fails is recorded with `published: false`; an app whose thumbnail upload fails is recorded without the thumbnail; a Postgres resource whose create operation cannot be waited for is recorded as requested. `DoUpdateWithID` does not support it.
+
+A partial create is recorded without the remote state, so the next plan's state-only update records any `internal_id_field`. It skips `WaitAfterCreate`, and the framework applies `StateBeforeWait` to it, so what only `WaitAfterCreate` makes true is left out. Prefer `WaitAfterCreate` with `StateBeforeWait` for a follow-up call that may be skipped under `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0`; use `createdPartially` for a call that is part of the create. A follow-up call after an update could also go in `WaitAfterUpdate`, which runs after the framework saved the state, but that hook must return the same remote state as DoUpdate (TestAll), so a call that changes what the read reports, such as a dashboard publish, uses `updatedPartially`. The framework does not retry an update that returns a partial state, since a repeated attempt that fails earlier would lose it, so retry transient failures of the later call inside DoUpdate.
 
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
@@ -54,13 +61,17 @@ For resources whose create or update is asynchronous (the resource is not immedi
 
 If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
 
+## State recorded without a deploy: StateWithoutApply
+
+Bind and migrate record a resource without deploying it: they build its state from the config. For a field the API never returns (absent from `RemoteType`), the plan only compares that state with the config, so the field counts as applied even if the CLI never sent it. If such a field has an effect on the remote that a deploy must make, implement `StateWithoutApply` to leave it out of that state; the next deploy then applies it. Client-side fields with no remote effect (`cascade_on_destroy`) stay in. Example: `ResourceApp.StateWithoutApply` leaves out `thumbnail`, so the deploy after bind or migrate uploads the image.
+
 ## Slice ordering: KeyedSlices
 
 If the API may return a slice's elements in a different order between calls (e.g., `depends_on` in job tasks, `privileges` in grants), implement `KeyedSlices` to compare elements by a natural key rather than by index. Without this, every deploy after any reordering shows phantom diffs.
 
 ## Renamed parents and moved resources: IDFromState / internal_id_field
 
-If the ID is built from the resource's own fields (a UC full name), implement `IDFromState`. Then an `update_id` that only follows a parent's rename is applied by the framework without calling `DoUpdateWithID` (the plan marks it `state_only`), so `DoUpdateWithID` only handles real updates.
+If the ID is built from the resource's own fields (a UC full name), implement `IDFromState`. Then an update that changes the ID only to follow a parent's rename is applied by the framework without calling `DoUpdateWithID` (the plan marks it `state_only`), so `DoUpdateWithID` only handles real updates.
 
 If the backend also has its own ID that a rename keeps (a volume's `volume_id`), add it to the state type, copy it in `RemapState`, and name it in the config as `internal_id_field`. The framework records it on every save and skips its changes in the plan. When nothing is at the recorded ID, the plan reads at the ID the config gives the resource and takes what it finds only if the internal ID matches. This covers a rename done out of band, or by a deploy that stopped before re-keying the resource.
 
@@ -132,8 +143,8 @@ actual pre-update snapshot in deployment history, not the unapplied desired
 grants. The CLI state envelope marks that observation `adoption_pending`: reading
 it from DMS, including through recovery, does not take ownership. Nonempty retries
 read fresh grants and renew any required revocation consent; repeated failures
-retain the freshest observation. Empty pending grants leave assignments alone,
-and removing the block detaches state only. A successful authoritative write or
+retain the freshest observation. Empty pending grants and removing the block both
+leave assignments alone and detach the pending state only. A successful authoritative write or
 matching state-only adoption clears the marker, after which emptying managed
 grants revokes the recorded assignments. A successful add-only write retains it.
 
@@ -141,13 +152,17 @@ Targets persist and upload the `adoption_provenance` feature after approval and
 before writable staging when an add-only grants update can leave pending state.
 Deployment history also records it for other first updates, including those
 under newly created parents: they are not plan-time imports, but a failed update
-can still record an `adoption_pending` snapshot. Matching state-only adoption in
-history also enables this feature. A failure to save or upload the fence stops
-staging and resource writes. Fencing before staging protects recovery from
-older writers even if the update fails. The feature remains enabled after adoption
-succeeds, so older CLIs without support refuse the target even when no pending
-entries remain. Existing unmarked snapshots retain their previous managed-state
-semantics; they are not inferred to be pending adoptions.
+can still record an `adoption_pending` snapshot. Matching state-only adoption only
+records state, so it needs no fence up front. A failure to save or upload the fence
+stops staging and resource writes. Fencing before staging protects recovery from
+older writers even if the update fails. A deploy that applies drops the feature
+again once no pending entry is left and, with service-backed state, the service
+accepted its operations; it adds the feature if a matching adoption left one. A
+deploy that stops after the upload but before applying, for example because
+creating the history version fails, keeps it until a later deploy applies. Older
+CLIs without support refuse the target while the feature is set. Existing unmarked
+snapshots retain their previous managed-state semantics; they are not inferred to
+be pending adoptions.
 
 The registered grants, permissions, and secret-scope ACL adapters currently omit
 `DoCreate`, enforced across all supported resources by `TestResourcesWithoutCreate`.

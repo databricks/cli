@@ -199,6 +199,11 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 update schemas.grants_schema.grants
+  - [principal='deco-test-user@databricks.com']:
+      - {principal: "deco-test-user@databricks.com", privileges: ["MANAGE", "USE_SCHEMA"]}
+  ~ [principal='[USERNAME]'].privileges:
+      - ["CREATE_TABLE", "MANAGE", "USE_SCHEMA"]
+      + ["USE_SCHEMA"]
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

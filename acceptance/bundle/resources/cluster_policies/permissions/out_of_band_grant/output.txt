@@ -45,6 +45,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan
 update cluster_policies.test_cluster_policy.permissions
+  - [user_name='intruder@example.com']:
+      @ {level: "CAN_USE", user_name: "intruder@example.com"}
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

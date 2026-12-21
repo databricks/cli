@@ -159,7 +159,7 @@ func TestDeployGrantsSnapshotRetryBoundary(t *testing.T) {
 				require.NoError(t, db.SaveState(ctx, unit.ResourceKey, "schema/main.resolved", desired, nil, false))
 			}
 			if test.withID {
-				entry.Action = deployplan.UpdateWithID
+				entry.ChangesID = true
 			}
 			if test.plannedRemote {
 				entry.RemoteState = remote

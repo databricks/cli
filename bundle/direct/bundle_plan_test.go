@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
@@ -15,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -46,22 +48,26 @@ func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
 		name         string
 		recorded     dstate.ResourceEntry
 		parentAction deployplan.ActionType
-		imported     bool
-		snapshot     bool
-		addOnly      bool
-		stateOnly    bool
-		wantError    string
+		// parentChangesID marks a parent update that changes its ID, such as a rename.
+		parentChangesID bool
+		imported        bool
+		snapshot        bool
+		addOnly         bool
+		stateOnly       bool
+		wantError       string
 	}{
 		{
-			name:         "untracked grants cannot follow a rename without consent",
-			parentAction: deployplan.UpdateWithID,
-			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
+			name:            "untracked grants cannot follow a rename without consent",
+			parentAction:    deployplan.Update,
+			parentChangesID: true,
+			wantError:       "requires either an adoption ID and grants snapshot or an explicit add_only update",
 		},
 		{
-			name:         "pending grants cannot follow a rename without consent",
-			recorded:     dstate.ResourceEntry{ID: "schema/main.old", AdoptionPending: true},
-			parentAction: deployplan.UpdateWithID,
-			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
+			name:            "pending grants cannot follow a rename without consent",
+			recorded:        dstate.ResourceEntry{ID: "schema/main.old", AdoptionPending: true},
+			parentAction:    deployplan.Update,
+			parentChangesID: true,
+			wantError:       "requires either an adoption ID and grants snapshot or an explicit add_only update",
 		},
 		{
 			name:         "a snapshot without the adoption marker cannot bypass consent",
@@ -93,9 +99,10 @@ func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
 			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
 		},
 		{
-			name:         "untracked grants follow a rename additively",
-			parentAction: deployplan.UpdateWithID,
-			addOnly:      true,
+			name:            "untracked grants follow a rename additively",
+			parentAction:    deployplan.Update,
+			parentChangesID: true,
+			addOnly:         true,
 		},
 		{
 			name:         "plan-time not found defers additively",
@@ -127,9 +134,10 @@ func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
 			wantError: "already has managed grants but requests add_only",
 		},
 		{
-			name:         "managed grants retain ownership through a rename",
-			recorded:     dstate.ResourceEntry{ID: "schema/main.old"},
-			parentAction: deployplan.UpdateWithID,
+			name:            "managed grants retain ownership through a rename",
+			recorded:        dstate.ResourceEntry{ID: "schema/main.old"},
+			parentAction:    deployplan.Update,
+			parentChangesID: true,
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -141,7 +149,7 @@ func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
 			deployment.StateDB.OpenWithData(filepath.Join(test.TempDir(), "state.json"), data)
 			plan := deployplan.NewPlanDirect()
 			plan.Lineage = "test"
-			plan.Plan[parentKey] = &deployplan.PlanEntry{Action: testCase.parentAction}
+			plan.Plan[parentKey] = &deployplan.PlanEntry{Action: testCase.parentAction, ChangesID: testCase.parentChangesID}
 			plan.Plan[grantsKey] = &deployplan.PlanEntry{
 				Action:    deployplan.Update,
 				Import:    testCase.imported,
@@ -168,6 +176,7 @@ func TestSavedAddOnlyRejectsOtherResourcesAndActions(test *testing.T) {
 		name        string
 		resourceKey string
 		action      deployplan.ActionType
+		changesID   bool
 	}{
 		{
 			name:        "permissions",
@@ -197,7 +206,8 @@ func TestSavedAddOnlyRejectsOtherResourcesAndActions(test *testing.T) {
 		{
 			name:        "update with ID",
 			resourceKey: "resources.schemas.foo.grants",
-			action:      deployplan.UpdateWithID,
+			action:      deployplan.Update,
+			changesID:   true,
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -205,7 +215,7 @@ func TestSavedAddOnlyRejectsOtherResourcesAndActions(test *testing.T) {
 			deployment.StateDB.OpenWithData(filepath.Join(test.TempDir(), "state.json"), dstate.NewDatabase("test", 0))
 			plan := deployplan.NewPlanDirect()
 			plan.Lineage = "test"
-			plan.Plan[testCase.resourceKey] = &deployplan.PlanEntry{Action: testCase.action, AddOnly: true}
+			plan.Plan[testCase.resourceKey] = &deployplan.PlanEntry{Action: testCase.action, ChangesID: testCase.changesID, AddOnly: true}
 			assert.ErrorContains(test, deployment.ValidatePlanAgainstState(nil, plan), "incompatible add_only grants update")
 		})
 	}
@@ -538,7 +548,7 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 }
 
 // TestFollowsParentRename pins when an ID field that references a renamed parent is
-// re-keyed (update_id) instead of recreated: only a provided_id_field that is also one of the
+// re-keyed (an update that changes the ID) instead of recreated: only a provided_id_field that is also one of the
 // resource's parent_id_fields, of a resource with DoUpdateWithID, and only if it was under that
 // parent before the rename.
 func TestFollowsParentRename(t *testing.T) {
@@ -551,13 +561,15 @@ func TestFollowsParentRename(t *testing.T) {
 		field          string
 		old            string
 		expectedAction deployplan.ActionType
+		changesID      bool
 	}{
 		{
 			name:           "child of the renamed parent follows it",
 			resource:       "volumes",
 			field:          "schema_name",
 			old:            "s_old",
-			expectedAction: deployplan.UpdateWithID,
+			expectedAction: deployplan.Update,
+			changesID:      true,
 		},
 		{
 			name:           "child moved from another parent is recreated",
@@ -588,10 +600,11 @@ func TestFollowsParentRename(t *testing.T) {
 			require.True(t, ok)
 			ch := &deployplan.ChangeDesc{Old: tt.old, New: "s_new", Remote: tt.old}
 			parentRenames := map[string]*deployplan.ChangeDesc{
-				tt.field: {Action: deployplan.UpdateWithID, Reason: "id_changes", Old: "s_old", New: "s_new", Remote: "s_old"},
+				tt.field: {Action: deployplan.Update, ChangesID: true, Reason: "id_changes", Old: "s_old", New: "s_new", Remote: "s_old"},
 			}
 			require.NoError(t, addPerFieldActions(t.Context(), adapter, deployplan.Changes{tt.field: ch}, nil, nil, parentRenames))
 			assert.Equal(t, tt.expectedAction, ch.Action)
+			assert.Equal(t, tt.changesID, ch.ChangesID)
 		})
 	}
 }
@@ -1245,6 +1258,69 @@ func TestInternalIDChangesAreSkipped(t *testing.T) {
 	}
 }
 
+// TestRecordMissingInternalIDs pins which plan entries a migration takes the internal ID from:
+// only a state-only update that keeps the ID. One that changes it only re-keys the state, and its
+// remote state predates the parent's rename, so it is left to the deploy.
+func TestRecordMissingInternalIDs(t *testing.T) {
+	const key = "resources.volumes.v"
+	const saved = `{"catalog_name":"main","schema_name":"s","name":"v","volume_type":"MANAGED"}`
+	const recorded = `{"catalog_name":"main","schema_name":"s","name":"v","volume_type":"MANAGED","volume_id":"remote-volume-id"}`
+	remote := &catalog.VolumeInfo{CatalogName: "main", SchemaName: "s", Name: "v", VolumeType: catalog.VolumeTypeManaged, VolumeId: "remote-volume-id"}
+
+	tests := []struct {
+		name  string
+		entry deployplan.PlanEntry
+		want  string
+	}{
+		{
+			name:  "state-only update records the internal ID",
+			entry: deployplan.PlanEntry{Action: deployplan.Update, StateOnly: true, RemoteState: remote},
+			want:  recorded,
+		},
+		{
+			name:  "state-only update that changes the ID is left to the deploy",
+			entry: deployplan.PlanEntry{Action: deployplan.Update, StateOnly: true, ChangesID: true, RemoteState: remote},
+			want:  saved,
+		},
+		{
+			name:  "update that calls the backend is left to the deploy",
+			entry: deployplan.PlanEntry{Action: deployplan.Update, RemoteState: remote},
+			want:  saved,
+		},
+		{
+			// The plan makes this for a resource without DoDelete.
+			name:  "state-only delete",
+			entry: deployplan.PlanEntry{Action: deployplan.Delete, StateOnly: true, RemoteState: remote},
+			want:  saved,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &dstate.Database{State: map[string]dstate.ResourceEntry{
+				key: {ID: "main.s.v", State: []byte(saved)},
+			}}
+			plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{key: &tt.entry}}
+
+			require.NoError(t, RecordMissingInternalIDs(plan, data))
+			assert.JSONEq(t, tt.want, string(data.State[key].State))
+		})
+	}
+}
+
+func TestRecordMissingInternalIDsSkipsEntriesMissingFromState(t *testing.T) {
+	data := &dstate.Database{State: map[string]dstate.ResourceEntry{}}
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.volumes.v": {
+			Action:      deployplan.Update,
+			StateOnly:   true,
+			RemoteState: &catalog.VolumeInfo{VolumeId: "remote-volume-id"},
+		},
+	}}
+
+	require.NoError(t, RecordMissingInternalIDs(plan, data))
+	assert.Empty(t, data.State)
+}
+
 func TestAddParentMoves(t *testing.T) {
 	const (
 		schemaKey = "resources.schemas.schema1"
@@ -1273,7 +1349,7 @@ func TestAddParentMoves(t *testing.T) {
 			name:          "recreated in the renamed schema",
 			schemaRenamed: true,
 			volumeChanges: deployplan.Changes{
-				"schema_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
+				"schema_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
 				"volume_type": {Action: deployplan.Recreate, Old: "MANAGED", New: "EXTERNAL"},
 			},
 			wantID:        "main.s1-renamed.vol",
@@ -1286,7 +1362,7 @@ func TestAddParentMoves(t *testing.T) {
 			volumeName:    "s1",
 			volumeChanges: deployplan.Changes{
 				"schema_name": {Action: deployplan.Recreate, Old: "s1", New: "s2"},
-				"name":        {Action: deployplan.UpdateWithID, Old: "s1", New: "vol2"},
+				"name":        {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "vol2"},
 			},
 			wantID:        "main.s1-renamed.s1",
 			wantDependsOn: []deployplan.DependsOnEntry{schema2Dep, schema1Dep},
@@ -1298,8 +1374,8 @@ func TestAddParentMoves(t *testing.T) {
 			volumeName:     "s1",
 			nameRefsSchema: true,
 			volumeChanges: deployplan.Changes{
-				"schema_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
-				"name":        {Action: deployplan.UpdateWithID, Old: "s1", New: "s1-renamed"},
+				"schema_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
+				"name":        {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "s1-renamed"},
 				"volume_type": {Action: deployplan.Recreate, Old: "MANAGED", New: "EXTERNAL"},
 			},
 			wantID:        "main.s1-renamed.s1",
@@ -1321,8 +1397,9 @@ func TestAddParentMoves(t *testing.T) {
 			schemaEntry := &deployplan.PlanEntry{Action: deployplan.Skip}
 			if tt.schemaRenamed {
 				schemaEntry = &deployplan.PlanEntry{
-					Action:  deployplan.UpdateWithID,
-					Changes: deployplan.Changes{"name": {Action: deployplan.UpdateWithID, Old: "s1", New: "s1-renamed"}},
+					Action:    deployplan.Update,
+					ChangesID: true,
+					Changes:   deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "s1-renamed"}},
 				}
 			}
 			plan := deployplan.NewPlanDirect()
@@ -1354,6 +1431,65 @@ func TestAddParentMoves(t *testing.T) {
 			require.NoError(t, b.addParentMoves(plan))
 			assert.Equal(t, tt.wantID, plan.Plan[volumeKey].ID)
 			assert.Equal(t, tt.wantDependsOn, plan.Plan[volumeKey].DependsOn)
+		})
+	}
+}
+
+func TestStampDeploymentIdForFirstVersion(t *testing.T) {
+	tests := []struct {
+		name     string
+		saved    string
+		expected string
+	}{
+		{
+			name:     "fills a missing id",
+			expected: "created",
+		},
+		{
+			name:     "replaces a fallback id from saved state",
+			saved:    "recorded",
+			expected: "created",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			const key = "resources.jobs.foo"
+			plan := deployplan.NewPlanDirect()
+			plan.Plan[key] = &deployplan.PlanEntry{
+				Action:   deployplan.Update,
+				NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"foo"}`)},
+			}
+			b := &DeploymentBundle{Plan: plan}
+			job := &jobs.JobSettings{Name: "foo", Deployment: &jobs.JobDeployment{Kind: jobs.JobDeploymentKindBundle, DeploymentId: tc.saved}}
+			b.StateCache.Store(key, structvar.NewStructVar(job, nil))
+
+			require.NoError(t, b.StampDeploymentIdForFirstVersion("created"))
+
+			assert.Equal(t, tc.expected, job.Deployment.DeploymentId)
+			assert.Contains(t, string(plan.Plan[key].NewState.Value), `"deployment_id":"`+tc.expected+`"`)
+		})
+	}
+}
+
+func TestMakePlanRejectsPathSyntaxInResourceKey(t *testing.T) {
+	for _, key := range []string{"a.b", "a[0]"} {
+		t.Run(key, func(t *testing.T) {
+			configRoot, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  jobs:
+    "`+key+`":
+      name: job
+`))
+			require.Empty(t, diags)
+
+			adapters, err := dresources.InitAll(nil)
+			require.NoError(t, err)
+
+			// Validation rejects these keys first; without it, makePlan must
+			// return an error rather than dereference a nil config.
+			b := &DeploymentBundle{Adapters: adapters}
+			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{})
+			assert.ErrorContains(t, err, "cannot plan resources.jobs."+key+": resource configuration not found")
 		})
 	}
 }

@@ -116,6 +116,10 @@ type DeploymentState struct {
 	// completion after an explicit one does nothing.
 	versionCompleted bool
 
+	// adoptionPendingRecorded is set when this run sent a pending adoption observation to the
+	// service, which Data.State does not show, so Finalize keeps the adoption_provenance fence.
+	adoptionPendingRecorded bool
+
 	// DeploymentID is the recorded deployment's id. Set at Open, or by the first deploy that creates
 	// the deployment, which Open cannot know about.
 	DeploymentID string
@@ -217,7 +221,8 @@ func (db *DeploymentState) OperationBufferStats() *dms.OperationBufferStats {
 }
 
 // RecordingError reports whether recording state writes to the service has failed, so the apply
-// stops touching resources once the service is no longer keeping up. File-backed history modes
+// stops touching resources once the service is no longer keeping up. While a failed write is
+// being retried it waits for the outcome, so no resource changes while its record may be lost. File-backed history modes
 // always return nil so history recording errors do not block the deployment; resource state
 // remains recoverable from the WAL.
 func (db *DeploymentState) RecordingError() error {
@@ -229,7 +234,7 @@ func (db *DeploymentState) RecordingError() error {
 	if buf == nil {
 		return nil
 	}
-	return buf.Err()
+	return buf.WaitErr()
 }
 
 // CompleteVersion marks the recorded version done, reporting whether it completed here. A no-op
@@ -268,9 +273,13 @@ func (db *DeploymentState) CompleteVersion(ctx context.Context, success bool) (b
 		reason = bundledeployments.VersionCompleteVersionCompleteFailure
 	}
 	w := cmdctx.WorkspaceClient(ctx)
-	_, err := w.BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
-		Name:             dms.VersionName(deploymentID, versionID),
-		CompletionReason: reason,
+	// The service accepts completing a version again with the same reason, so a completion whose
+	// response was lost can be retried.
+	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
+		return w.BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
+			Name:             dms.VersionName(deploymentID, versionID),
+			CompletionReason: reason,
+		})
 	})
 	if err != nil {
 		return false, err
@@ -310,7 +319,11 @@ func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, adopted
 	// A failure is normally recorded only while a version is open, so the buffer is set; nil means
 	// no version was created, and there is nothing to record against.
 	if buf := db.getOperationBuffer(); buf != nil {
-		buf.RecordFailure(resourceKey, resourceID, recorded, cause)
+		if buf.RecordFailure(resourceKey, resourceID, recorded, cause) && recorded != nil && entry.AdoptionPending {
+			db.mu.Lock()
+			db.adoptionPendingRecorded = true
+			db.mu.Unlock()
+		}
 	}
 }
 
@@ -482,6 +495,36 @@ func (db *DeploymentState) EnableAdoptionProvenance() {
 	db.Data.Features[FeatureAdoptionProvenance] = struct{}{}
 }
 
+// settleAdoptionProvenance sets the adoption_provenance fence while a pending adoption observation
+// remains, and drops it otherwise when canDrop is set, so adoptions that matched or succeeded do not
+// keep older CLIs out of the target. It reports whether it changed the features. Callers must hold
+// db.mu.
+//
+// Service-backed state, like file state, lists every pending entry. With file state, readers take
+// state from the file, so observations left in the service by earlier runs do not keep the fence.
+func (db *DeploymentState) settleAdoptionProvenance(canDrop bool) bool {
+	pending := db.adoptionPendingRecorded
+	for _, entry := range db.Data.State {
+		pending = pending || entry.AdoptionPending
+	}
+	_, fenced := db.Data.Features[FeatureAdoptionProvenance]
+	switch {
+	case pending && !fenced:
+		// The fence is pushed before apply only for adoptions that write; a matching adoption
+		// whose state write failed reaches here without one.
+		if db.Data.Features == nil {
+			db.Data.Features = make(map[string]struct{})
+		}
+		db.Data.Features[FeatureAdoptionProvenance] = struct{}{}
+		return true
+	case !pending && fenced && canDrop:
+		delete(db.Data.Features, FeatureAdoptionProvenance)
+		return true
+	default:
+		return false
+	}
+}
+
 // GetSerial reports the counter used to validate saved plans.
 // WritingDeploymentHistoryOnly uses the service version; plain file modes use the file serial.
 // File modes with history use the larger counter because either can advance independently.
@@ -525,6 +568,21 @@ func (db *DeploymentState) RecordsHistory() bool {
 	default:
 		return false
 	}
+}
+
+// SetHistoryMarker makes the state carry the shadow history marker, or not, so UpgradeToWrite
+// picks the matching mode.
+func (db *DeploymentState) SetHistoryMarker(on bool) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if !on {
+		delete(db.Data.Features, FeatureDeploymentHistoryShadow)
+		return
+	}
+	if db.Data.Features == nil {
+		db.Data.Features = make(map[string]struct{})
+	}
+	db.Data.Features[FeatureDeploymentHistoryShadow] = struct{}{}
 }
 
 // GetOrInitLineage returns the deployment lineage, generating and storing a new
@@ -596,6 +654,7 @@ func (db *DeploymentState) reset() {
 	db.Data = Database{}
 	db.stateIDs = nil
 	db.persistedFeatures = nil
+	db.adoptionPendingRecorded = false
 	// Telemetry and destroy still need the mode and IDs after version completion.
 	// Clear the recording buffer once CompleteVersion has copied it.
 	if db.versionCompleted {
@@ -912,16 +971,25 @@ func (db *DeploymentState) Finalize(ctx context.Context) (resourcestate.Exported
 	}
 
 	// Wait until all operations are recorded in the service.
+	recorded := false
 	switch db.mode {
-	case ReadingFile, WritingFile:
-		// File-only modes have no history to drain.
+	case ReadingFile:
+		// Nothing was written.
+	case WritingFile:
+		// No history to drain; the file state lists every pending entry.
+		recorded = true
 	case WritingDeploymentHistoryOnly:
+		recorded = true
 		if db.operationBuffer != nil {
 			if drainErr := db.operationBuffer.Drain(ctx); drainErr != nil {
 				err = errors.Join(err, drainErr)
+				recorded = false
 			}
 		}
 	case WritingDeploymentHistoryShadow:
+		// Shadow readers take state from the file, so a rejected history write leaves nothing they
+		// read; a pending observation from this run keeps the fence through adoptionPendingRecorded.
+		recorded = true
 		if db.operationBuffer != nil {
 			// File state is already persisted, so history errors only warn.
 			// The buffer bounds the wait using the staged operation count.
@@ -929,6 +997,13 @@ func (db *DeploymentState) Finalize(ctx context.Context) (resourcestate.Exported
 				log.Warnf(ctx, "Failed to record deployment history: %s", drainErr)
 			}
 		}
+	}
+
+	// Drop the adoption fence only after the service accepted every operation of this run: with
+	// service-backed state, a rejected write can leave an earlier pending observation in place. Only
+	// this run knows what it recorded, so a WAL recovered by a later Open keeps the fence.
+	if err == nil && db.mode != ReadingFile && db.settleAdoptionProvenance(recorded) {
+		err = db.unlockedSave()
 	}
 
 	state := ExportStateFromData(db.Data)
@@ -1096,10 +1171,22 @@ func ExportStateFromData(data Database) resourcestate.ExportedResourcesMap {
 			}
 		}
 
+		// Persist a postgres project's uid so read-only commands can build its URL.
+		var uid string
+		if resourceType == "postgres_projects" && len(entry.State) > 0 {
+			var holder struct {
+				Uid string `json:"uid"`
+			}
+			if err := json.Unmarshal(entry.State, &holder); err == nil {
+				uid = holder.Uid
+			}
+		}
+
 		result[key] = resourcestate.ResourceState{
 			ID:             entry.ID,
 			ETag:           etag,
 			JobID:          jobID,
+			Uid:            uid,
 			StateSizeBytes: len(entry.State),
 		}
 	}

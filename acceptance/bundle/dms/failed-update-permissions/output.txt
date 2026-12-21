@@ -18,7 +18,6 @@ Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
   "lineage": "[UUID]",
   "serial": 1,
   "features": {
-    "adoption_provenance": {},
     "deployment_history_shadow": {}
   }
 }
@@ -51,7 +50,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
  "lineage": "[UUID]",
  "serial": 1,
  "features": {
-  "adoption_provenance": {},
   "deployment_history_shadow": {}
  },
  "state": {
@@ -114,6 +112,7 @@ API error_code: PERMISSION_DENIED
 API message: Fault injected by test.
 
 Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === The service lists the job with the failure
 
@@ -152,7 +151,6 @@ Files: 1 uploaded, 0 deleted
  "lineage": "[UUID]",
  "serial": 1,
  "features": {
-  "adoption_provenance": {},
   "deployment_history_shadow": {}
  },
  "state": {

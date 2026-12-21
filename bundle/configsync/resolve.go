@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -240,11 +241,13 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	targetName := b.Config.Bundle.Target
 	blocks := newBlockResolver(ctx, b)
 	docs := sourceDocs{}
+	configFiles := loadedConfigFiles(b)
 
 	resourceKeys := slices.Sorted(maps.Keys(configChanges))
 
 	for _, resourceKey := range resourceKeys {
 		resourceChanges := configChanges[resourceKey]
+		resourceStart := len(result)
 		// Plan keys are unquoted; only the first two dots separate resource components.
 		var resourcePath *structpath.PathNode
 		for _, key := range strings.SplitN(resourceKey, ".", 3) {
@@ -290,6 +293,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		var removedPaths []*structpath.PathNode
 		var removedInheritedRunAs []string
 		wroteRunAs := false
+		// Removals from the target's override that cannot be written: the resource's other
+		// changes can depend on one, such as a switch from schedule to continuous, so
+		// unless a written removal of an ancestor covers it, none of them is written.
+		var unwrittenRemovals []string
 
 		var pending []pendingChange
 		for _, fieldPath := range fieldPaths {
@@ -377,6 +384,16 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				continue
 			}
 
+			// A value Python code defines or changes is located in a .py file or the virtual
+			// __generated_by_python__.yml, and Python sets it again on the next load. Editing
+			// that file as YAML would fail the whole sync, and writing the value into a YAML
+			// block would not take effect, so the change is left unapplied.
+			if definedOutsideConfig(b.Config.Value(), mergedIndexPath, configChange.Operation, configFiles) {
+				leaveUnapplied(ctx, configChange, fullPath, outsideConfigReason)
+				skipped++
+				continue
+			}
+
 			// A mutator can clear or rebuild a field the file declares (OverrideCompute
 			// drops job_cluster_key), leaving no source location. The pre-resolved config
 			// still has it, so the change replaces it in the block it is declared in.
@@ -411,12 +428,17 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 			destinations, err := routeChange(blocks, resolved, isRename)
 			if err != nil {
-				if !errors.Is(err, errAmbiguousBlock) {
+				if !errors.Is(err, errAmbiguousBlock) && !errors.Is(err, errTopLevelStillApplies) {
 					return nil, nil, 0, err
 				}
-				// Applying this change would mean guessing a location. Leave it
-				// unapplied; a later run can pick it up.
+				// Applying this change would mean guessing a location, or, for a field the
+				// top level and the target's override both set, changing other targets. Leave
+				// it unapplied; a later run can pick up the first, while the second stays
+				// skipped until the configuration changes.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
+				if errors.Is(err, errTopLevelStillApplies) {
+					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
+				}
 				skipped++
 				continue
 			}
@@ -431,11 +453,19 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
 			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)
+			if skipReason == "" && configChange.Operation == OperationRemove && len(resolved.steps) == 0 && removesThroughAlias(docs, blocks, destinations) {
+				// Removing the key from a mapping an alias shares would remove it for
+				// whoever else uses the mapping, such as another target.
+				skipReason = "the mapping it would be removed from is shared through a YAML anchor"
+			}
 			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations) {
 				// Editing it element by element would edit every resource that uses it.
 				skipReason = "the list or its element is shared through a YAML anchor"
 			}
 			if skipReason != "" {
+				if configChange.Operation == OperationRemove && len(resolved.steps) == 0 && routesToOverride(destinations) {
+					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
+				}
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)
 				skipped++
 				if isRename {
@@ -568,11 +598,22 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		}
 
 		// The add half of a rename is written through its remove half, so it is left
-		// unapplied with it.
+		// unapplied with it. Done first, so the rollback below does not count it again.
 		for removePath, rename := range renames.byRemovePath {
 			if remove := resourceChanges[removePath]; remove.Operation == OperationSkip {
 				add := resourceChanges[rename.addPath]
 				add.Operation, add.Reason = OperationSkip, remove.Reason
+			}
+		}
+
+		if slices.ContainsFunc(unwrittenRemovals, func(fieldPath string) bool { return !hasAncestor(fieldPath, removedPaths) }) {
+			result = result[:resourceStart]
+			removedPaths = nil
+			for _, fieldPath := range slices.Sorted(maps.Keys(resourceChanges)) {
+				if change := resourceChanges[fieldPath]; change.Operation != OperationSkip {
+					leaveUnapplied(ctx, change, resourcePath.String()+"."+fieldPath, "another change to the resource is left unapplied")
+					skipped++
+				}
 			}
 		}
 
@@ -582,6 +623,22 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	}
 
 	return result, skippedResources, skipped, nil
+}
+
+// routesToOverride reports whether a destination is in the target's override.
+func routesToOverride(destinations []routeDestination) bool {
+	return slices.ContainsFunc(destinations, func(d routeDestination) bool { return d.block != nil && d.block.override })
+}
+
+// removesThroughAlias reports whether a removal routed to a block goes through a node an
+// alias in its file refers to.
+func removesThroughAlias(docs sourceDocs, blocks *blockResolver, destinations []routeDestination) bool {
+	for _, destination := range destinations {
+		if destination.block != nil && docs.aliased(destination.block.file, blocks.candidatePath(*destination.block, destination.path.Parent())) {
+			return true
+		}
+	}
+	return false
 }
 
 // isInheritedRunAsPath reports whether fieldPath is run_as or one of its keys on a resource type
@@ -645,6 +702,8 @@ func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved
 	}
 	return false
 }
+
+const outsideConfigReason = "defined outside the YAML configuration, such as by Python code"
 
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
 
@@ -824,4 +883,71 @@ func isContainer(value any) bool {
 		return true
 	}
 	return false
+}
+
+// loadedConfigFiles returns the files the configuration was loaded from, named the way
+// their locations name them: the root file and the included files. After
+// ProcessRootIncludes, Include starts with the expanded root includes, followed by the
+// include entries of included files, which are not loaded. Those can name no location
+// unless they also name a loaded file, and only YAML or JSON ones are kept, so a .py
+// entry there cannot make a Python file count as configuration.
+func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
+	files := map[string]bool{}
+	if root, err := config.FileNames.FindInPath(b.BundleRootPath); err == nil {
+		files[root] = true
+	}
+	for _, include := range b.Config.Include {
+		switch filepath.Ext(include) {
+		case ".yml", ".yaml", ".json":
+			files[filepath.Join(b.BundleRootPath, include)] = true
+		}
+	}
+	return files
+}
+
+// definedOutsideConfig reports whether the value at path, or anything under it, comes from
+// a file the configuration was not loaded from. A map or list a Python mutator changes
+// inside keeps its YAML location, so its own location alone would send a replace to YAML,
+// where the mutator overrides it again. A removal is still written: removing the YAML
+// definition, such as a task whose fields a mutator changes, removes what the mutator
+// would have changed. Locations cannot tell that from a value the mutator sets again
+// whatever YAML holds, such as a list it always replaces; removing that one is written
+// too, and the next deploy brings the value back.
+func definedOutsideConfig(root dyn.Value, path *structpath.PatternNode, operation OperationType, configFiles map[string]bool) bool {
+	if file := sourceFile(root, path, operation); file != "" && !configFiles[file] {
+		return true
+	}
+	if operation != OperationReplace {
+		return false
+	}
+	value, ok := preResolvedValueAt(root, path.String())
+	if !ok {
+		return false
+	}
+	outside := false
+	_ = dyn.WalkReadOnly(value, func(_ dyn.Path, v dyn.Value) error {
+		if file := v.Location().File; file != "" && !configFiles[file] {
+			outside = true
+		}
+		return nil
+	})
+	return outside
+}
+
+// sourceFile returns the file the value at path was written in: its own location, or for
+// a value no file writes, such as a field or element the change adds, that of the nearest
+// ancestor that has one. A removal of a value no file writes, such as a CLI default,
+// writes nothing, so it has no source file.
+func sourceFile(root dyn.Value, path *structpath.PatternNode, operation OperationType) string {
+	for node := path; node != nil; node = node.Parent() {
+		if value, ok := preResolvedValueAt(root, node.String()); ok {
+			if file := value.Location().File; file != "" {
+				return file
+			}
+		}
+		if operation == OperationRemove {
+			return ""
+		}
+	}
+	return ""
 }

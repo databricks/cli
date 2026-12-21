@@ -1,0 +1,34 @@
+
+>>> [CLI] bundle deploy
+Bundle "stop-app-error" path: /Workspace/Users/[USERNAME]/.bundle/stop-app-error/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/stop-app-error/default/files...
+Created apps.my_app
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== waiting for the app to stop fails
+
+>>> musterr [CLI] pipelines stop my_app
+Stopping my_app...
+✓ Stopping app my-app
+Error: Fault injected by test.
+
+>>> print_requests.py --get //apps
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/my-app/stop",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/my-app"
+}
+
+=== after starting the app again, stopping it succeeds
+
+>>> [CLI] pipelines stop my_app
+Stopping my_app...
+✓ Stopping app my-app
+✓ App status is unavailable.
+✓ App is stopped!
+my_app has been stopped.

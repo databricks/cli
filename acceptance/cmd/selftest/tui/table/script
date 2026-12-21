@@ -1,0 +1,20 @@
+# tableview draws the rows in a scrollable view that shows 17 rows. Down and Up move the highlighted row, and each move
+# here goes past the edge of the view, so the view scrolls and the tape can wait for the row it brings in. G jumps to
+# the last row, which the footer's percentage shows. q quits.
+trace ptytest --svg -- $CLI selftest tui table <<'TAPE'
+wait "r0001-c01"
+snapshot initial
+key Down 20
+wait "r0021-c01"
+snapshot down-20
+key Up 17
+wait "r0004-c01"
+snapshot up-17
+type "G"
+wait "100%"
+snapshot bottom
+type "q"
+wait "tableview.Run returned without error"
+snapshot quit
+expect-exit 0
+TAPE

@@ -11,5 +11,13 @@ trace $CLI auth profiles
 # Verify the introspection endpoint was called (workspace_id in profile confirms this too).
 trace print_requests.py --get //tokens/introspect
 
+# Routing env vars must not replace the account_id and workspace_id resolved
+# from host metadata and introspection: discovery-env gets the same values as
+# discovery-test.
+export DATABRICKS_ACCOUNT_ID="env-account"
+export DATABRICKS_WORKSPACE_ID="999"
+trace $CLI auth login --profile discovery-env --client-id discovery-client-id
+unset DATABRICKS_ACCOUNT_ID DATABRICKS_WORKSPACE_ID
+
 # Track the .databrickscfg file that was created to surface changes.
 mv "./home/.databrickscfg" "./out.databrickscfg"

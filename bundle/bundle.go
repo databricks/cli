@@ -77,7 +77,8 @@ type Metrics struct {
 	TargetCount            int64
 	DeploymentId           uuid.UUID
 	// BoolValues holds bool keys that are not fields of Telemetry: the dynamic
-	// has_<task_type> keys and the local.cache.* keys written by libs/cache.
+	// has_<task_type> keys, the local.cache.* keys written by libs/cache, and
+	// the identity_me.* keys written by the current-user shadow call.
 	BoolValues               []protos.BoolMapEntry
 	ExecutionTimes           []protos.IntMapEntry
 	LocalCacheMeasurementsMs []protos.IntMapEntry // Local cache measurements stored as milliseconds
@@ -239,6 +240,11 @@ type Bundle struct {
 	// (bundle summary) so users can still inspect a bundle that pins the removed engine.
 	AllowTerraformEngineConfig bool
 
+	// AllowStarInResourceKey reports a resource key containing "*", "." or "[" as a warning
+	// instead of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
+	// a bundle that already has such a resource can still be removed, unbound or inspected.
+	AllowStarInResourceKey bool
+
 	// Quiet is the output verbosity reduction requested via -q/--quiet, which is
 	// repeatable: QuietSummary drops the per-resource lines, QuietAll additionally
 	// drops the summary and progress lines, leaving warnings and errors.
@@ -260,6 +266,11 @@ type Bundle struct {
 	// Cache is used for caching API responses (e.g., current user).
 	// By default, caching is enabled. Set DATABRICKS_CACHE_ENABLED=false to disable caching.
 	Cache *cache.Cache
+
+	// CurrentUserReadFromSCIM records that the current-user read went to the
+	// service rather than the cache. Deploy measures the identity/me shadow
+	// call against it: a cache hit is nothing to measure.
+	CurrentUserReadFromSCIM bool
 
 	Metrics Metrics
 
@@ -470,7 +481,8 @@ func (b *Bundle) GetSyncIncludePatterns(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	internalDirRel, err := filepath.Rel(b.BundleRootPath, internalDir)
+	// File sync matches include patterns against paths relative to the sync root.
+	internalDirRel, err := filepath.Rel(b.SyncRootPath, internalDir)
 	if err != nil {
 		return nil, err
 	}

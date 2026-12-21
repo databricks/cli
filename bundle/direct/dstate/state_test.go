@@ -94,20 +94,37 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 		name    string
 		mode    Mode
 		history bool
+		pending bool
+		// noFence skips EnableAdoptionProvenance, as for a matching adoption that needs no fence
+		// up front.
+		noFence bool
 	}{
 		{
-			name: "file-only pending adoption persists the fence",
+			name: "file-only pending adoption keeps the fence until it is adopted",
 			mode: ReadingFile,
 		},
 		{
-			name:    "shadow WAL persists the fence without resource writes",
+			name:    "shadow WAL drops the fence when nothing is pending",
 			mode:    ReadingFile,
 			history: true,
 		},
 		{
-			name:    "service-only tombstone preserves the fence",
+			name:    "service-only tombstone drops the fence when nothing is pending",
 			mode:    WritingDeploymentHistoryOnly,
 			history: true,
+		},
+		{
+			name:    "service-only tombstone keeps the fence for a pending observation",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+			pending: true,
+		},
+		{
+			name:    "service-only tombstone adds a missing fence for a pending observation",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+			pending: true,
+			noFence: true,
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -117,9 +134,14 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 			if testCase.history && testCase.mode == ReadingFile {
 				db.Data.Features = map[string]struct{}{FeatureDeploymentHistoryShadow: {}}
 			}
-			db.EnableAdoptionProvenance()
+			if testCase.pending {
+				db.Data.State["resources.schemas.foo.grants"] = ResourceEntry{ID: "schema/main.foo", State: json.RawMessage(`{}`), AdoptionPending: true}
+			}
+			if !testCase.noFence {
+				db.EnableAdoptionProvenance()
+			}
 			_, hasFeature := db.StateFeatures()[FeatureAdoptionProvenance]
-			assert.True(test, hasFeature)
+			assert.Equal(test, !testCase.noFence, hasFeature)
 			require.NoError(test, assertNoUnsupportedFeatures(db.StateFeatures()))
 			require.NoError(test, db.UpgradeToWrite())
 			if !testCase.history {
@@ -131,7 +153,8 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 			var persisted Database
 			require.NoError(test, json.Unmarshal(raw, &persisted))
 			_, hasFeature = persisted.Features[FeatureAdoptionProvenance]
-			assert.True(test, hasFeature)
+			// The file-only case saves its pending entry through SaveState below.
+			assert.Equal(test, testCase.pending || !testCase.history, hasFeature)
 			if testCase.mode == WritingDeploymentHistoryOnly {
 				assert.Empty(test, persisted.State)
 			}
@@ -142,7 +165,7 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 				require.NoError(test, db.SaveState(test.Context(), "resources.schemas.foo", "main.foo", map[string]string{"name": "foo"}, nil, false))
 				mustFinalize(test, &db)
 				require.NoError(test, db.Open(test.Context(), path, ReadingFile, WithRecovery(true), OpenDmsArgs{}))
-				assert.Contains(test, db.StateFeatures(), FeatureAdoptionProvenance)
+				assert.NotContains(test, db.StateFeatures(), FeatureAdoptionProvenance)
 				entry, found := db.GetResourceEntry("resources.schemas.foo")
 				require.True(test, found)
 				assert.False(test, entry.AdoptionPending)
@@ -323,6 +346,15 @@ func TestExportStateFromDataJobRunJobID(t *testing.T) {
 
 	assert.Equal(t, int64(123), result["resources.job_runs.my_run"].JobID)
 	assert.Equal(t, int64(0), result["resources.job_runs.my_run.permissions"].JobID)
+}
+
+func TestExportStateFromDataPostgresProjectUid(t *testing.T) {
+	data := NewDatabase("lineage", 1)
+	data.State["resources.postgres_projects.my_project"] = ResourceEntry{ID: "projects/my-project", State: json.RawMessage(`{"project_id": "my-project", "uid": "uid-1"}`)}
+	data.State["resources.postgres_projects.my_project.permissions"] = ResourceEntry{ID: "projects/my-project", State: json.RawMessage(`{"uid": "uid-2"}`)}
+	result := ExportStateFromData(data)
+	assert.Equal(t, "uid-1", result["resources.postgres_projects.my_project"].Uid)
+	assert.Empty(t, result["resources.postgres_projects.my_project.permissions"].Uid)
 }
 
 func TestExportStateFromDataDashboardEtag(t *testing.T) {

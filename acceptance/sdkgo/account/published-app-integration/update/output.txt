@@ -1,0 +1,16 @@
+
+>>> [CLI] account published-app-integration update integration-1 --json {"token_access_policy": {"access_token_ttl_in_minutes": 120, "refresh_token_ttl_in_minutes": 1440}}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PATCH",
+  "path": "/api/2.0/accounts/abc-123/oauth2/published-app-integrations/integration-1",
+  "body": {
+    "token_access_policy": {
+      "access_token_ttl_in_minutes": 120,
+      "refresh_token_ttl_in_minutes": 1440
+    }
+  }
+}

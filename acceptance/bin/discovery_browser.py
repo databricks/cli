@@ -4,8 +4,7 @@ Simulates the login.databricks.com discovery flow for acceptance tests.
 
 When the CLI opens this "browser" with the login.databricks.com URL,
 the script extracts the OAuth parameters from the destination_url,
-constructs a callback to localhost with an iss parameter pointing
-at the testserver, and fetches it.
+opens the nested authorization URL on the testserver, and follows its callback.
 
 Usage: discovery_browser.py <url>
 """
@@ -36,6 +35,10 @@ if expected_client_id and dest_params.get("client_id") != [expected_client_id]:
     sys.stderr.write(f"Expected client_id {expected_client_id!r}, got {dest_params.get('client_id')!r}\n")
     sys.exit(1)
 
+if dest_params.get("accept_account_token") != ["true"]:
+    sys.stderr.write(f"Expected accept_account_token=true in destination_url: {destination_url}\n")
+    sys.exit(1)
+
 redirect_uri = dest_params.get("redirect_uri", [None])[0]
 state = dest_params.get("state", [None])[0]
 
@@ -49,17 +52,9 @@ if not testserver_host:
     sys.stderr.write("DATABRICKS_HOST not set\n")
     sys.exit(1)
 
-issuer = testserver_host.rstrip("/") + "/oidc"
-
-# Build the callback URL with code, state, and iss (the workspace issuer).
-callback_params = urllib.parse.urlencode(
-    {
-        "code": "oauth-code",
-        "state": state,
-        "iss": issuer,
-    }
-)
-callback_url = f"{redirect_uri}?{callback_params}"
+# The provider records the nested parameters and issues the corresponding
+# principal's token, just as it does for direct browser login.
+callback_url = testserver_host.rstrip("/") + destination_url
 
 try:
     response = urllib.request.urlopen(callback_url)

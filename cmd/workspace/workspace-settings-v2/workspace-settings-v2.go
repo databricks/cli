@@ -10,7 +10,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
+	settings "github.com/databricks/sdk-go/settings/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -36,9 +38,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newGetPublicWorkspaceSetting())
-	cmd.AddCommand(newListWorkspaceSettingsMetadata())
-	cmd.AddCommand(newPatchPublicWorkspaceSetting())
+	cmd.AddCommand(newGetPublicWorkspaceSetting(ctx))
+	cmd.AddCommand(newListWorkspaceSettingsMetadata(ctx))
+	cmd.AddCommand(newPatchPublicWorkspaceSetting(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -55,7 +57,19 @@ var getPublicWorkspaceSettingOverrides []func(
 	*settingsv2.GetPublicWorkspaceSettingRequest,
 )
 
-func newGetPublicWorkspaceSetting() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getPublicWorkspaceSettingModularOverrides []func(
+	*cobra.Command,
+	*settings.GetPublicWorkspaceSettingRequest,
+)
+
+func newGetPublicWorkspaceSetting(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "workspace-settings-v2", newGetPublicWorkspaceSettingLegacy, newGetPublicWorkspaceSettingModular)
+}
+
+func newGetPublicWorkspaceSettingLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getPublicWorkspaceSettingReq settingsv2.GetPublicWorkspaceSettingRequest
@@ -107,6 +121,60 @@ func newGetPublicWorkspaceSetting() *cobra.Command {
 	return cmd
 }
 
+func newGetPublicWorkspaceSettingModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getPublicWorkspaceSettingReq settings.GetPublicWorkspaceSettingRequest
+
+	cmd.Use = "get-public-workspace-setting NAME"
+	cmd.Short = `Get a workspace setting.`
+	cmd.Long = `Get a workspace setting.
+
+  Get a setting value at workspace level. See
+  :method:settingsv2/listworkspacesettingsmetadata for the list of settings
+  available via public APIs.
+
+  Arguments:
+    NAME: Name of the setting to retrieve.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, settings.NewClient)
+		if err != nil {
+			return err
+		}
+		getPublicWorkspaceSettingReq.Name = &args[0]
+
+		response, err := c.GetPublicWorkspaceSetting(ctx, getPublicWorkspaceSettingReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getPublicWorkspaceSettingModularOverrides {
+		fn(cmd, &getPublicWorkspaceSettingReq)
+	}
+
+	return cmd
+}
+
 // start list-workspace-settings-metadata command
 
 // Slice with functions to override default command behavior.
@@ -116,7 +184,19 @@ var listWorkspaceSettingsMetadataOverrides []func(
 	*settingsv2.ListWorkspaceSettingsMetadataRequest,
 )
 
-func newListWorkspaceSettingsMetadata() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listWorkspaceSettingsMetadataModularOverrides []func(
+	*cobra.Command,
+	*settings.ListWorkspaceSettingsMetadataRequest,
+)
+
+func newListWorkspaceSettingsMetadata(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "workspace-settings-v2", newListWorkspaceSettingsMetadataLegacy, newListWorkspaceSettingsMetadataModular)
+}
+
+func newListWorkspaceSettingsMetadataLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listWorkspaceSettingsMetadataReq settingsv2.ListWorkspaceSettingsMetadataRequest
@@ -179,6 +259,66 @@ func newListWorkspaceSettingsMetadata() *cobra.Command {
 	return cmd
 }
 
+func newListWorkspaceSettingsMetadataModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listWorkspaceSettingsMetadataReq settings.ListWorkspaceSettingsMetadataRequest
+	var listWorkspaceSettingsMetadataLimit int
+	flags.PtrVar(cmd.Flags(), &listWorkspaceSettingsMetadataReq.PageSize, "page-size", `The maximum number of settings to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listWorkspaceSettingsMetadataLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listWorkspaceSettingsMetadataReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-workspace-settings-metadata"
+	cmd.Short = `List valid setting keys and their metadata.`
+	cmd.Long = `List valid setting keys and their metadata.
+
+  List valid setting keys and metadata. These settings are available to be
+  referenced via GET :method:settingsv2/getpublicworkspacesetting and PATCH
+  :method:settingsv2/patchpublicworkspacesetting APIs`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, settings.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listWorkspaceSettingsMetadataLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listWorkspaceSettingsMetadataLimit)
+		}
+		if listWorkspaceSettingsMetadataLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listWorkspaceSettingsMetadataLimit)
+		}
+		items := c.ListWorkspaceSettingsMetadataIter(sdkgo.WithPaginationUserAgent(ctx), listWorkspaceSettingsMetadataReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listWorkspaceSettingsMetadataModularOverrides {
+		fn(cmd, &listWorkspaceSettingsMetadataReq)
+	}
+
+	return cmd
+}
+
 // start patch-public-workspace-setting command
 
 // Slice with functions to override default command behavior.
@@ -188,7 +328,19 @@ var patchPublicWorkspaceSettingOverrides []func(
 	*settingsv2.PatchPublicWorkspaceSettingRequest,
 )
 
-func newPatchPublicWorkspaceSetting() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var patchPublicWorkspaceSettingModularOverrides []func(
+	*cobra.Command,
+	*settings.PatchPublicWorkspaceSettingRequest,
+)
+
+func newPatchPublicWorkspaceSetting(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "workspace-settings-v2", newPatchPublicWorkspaceSettingLegacy, newPatchPublicWorkspaceSettingModular)
+}
+
+func newPatchPublicWorkspaceSettingLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var patchPublicWorkspaceSettingReq settingsv2.PatchPublicWorkspaceSettingRequest
@@ -284,6 +436,81 @@ func newPatchPublicWorkspaceSetting() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range patchPublicWorkspaceSettingOverrides {
+		fn(cmd, &patchPublicWorkspaceSettingReq)
+	}
+
+	return cmd
+}
+
+func newPatchPublicWorkspaceSettingModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var patchPublicWorkspaceSettingReq settings.PatchPublicWorkspaceSettingRequest
+	patchPublicWorkspaceSettingReq.Setting = &settings.Setting{}
+	var patchPublicWorkspaceSettingJson flags.JsonFlag
+
+	cmd.Flags().Var(&patchPublicWorkspaceSettingJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &patchPublicWorkspaceSettingReq.Setting.Name, "name", `Name of the setting.`)
+
+	cmd.Use = "patch-public-workspace-setting NAME"
+	cmd.Short = `Update a workspace setting.`
+	cmd.Long = `Update a workspace setting.
+
+  Patch a setting value at workspace level. See
+  :method:settingsv2/listworkspacesettingsmetadata for the list of settings
+  available via public APIs at workspace level. To determine the correct field
+  to include in a patch request, refer to the type field of the setting returned
+  in the :method:settingsv2/listworkspacesettingsmetadata response.
+
+  Note: Page refresh is required for changes to take effect in UI.
+
+  Arguments:
+    NAME: Name of the setting to update.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, settings.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&patchPublicWorkspaceSettingJson, patchPublicWorkspaceSettingReq.Setting, &climodMapping, "settings/v2.Setting")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		patchPublicWorkspaceSettingReq.Name = &args[0]
+
+		response, err := c.PatchPublicWorkspaceSetting(ctx, patchPublicWorkspaceSettingReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range patchPublicWorkspaceSettingModularOverrides {
 		fn(cmd, &patchPublicWorkspaceSettingReq)
 	}
 

@@ -3,7 +3,6 @@ package direct
 import (
 	"context"
 	"errors"
-	"io"
 	"net/url"
 	"testing"
 
@@ -23,7 +22,8 @@ import (
 func TestUpdateOnlyACLWriteRetries(t *testing.T) {
 	canceled := &apierr.APIError{StatusCode: 499, ErrorCode: "CANCELLED"}
 	streamReset := errors.New("response body: stream error: stream ID 1; INTERNAL_ERROR; received from peer")
-	transportEOF := &url.Error{Op: "Put", URL: "https://workspace.test", Err: io.ErrUnexpectedEOF}
+	// A cut-off body (io.ErrUnexpectedEOF) is retried for these idempotent writes, so use another error.
+	transportFailure := &url.Error{Op: "Put", URL: "https://workspace.test", Err: errors.New("tls: handshake failure")}
 	for _, resourceType := range []string{"jobs.permissions", "secret_scopes.permissions"} {
 		for _, withID := range []bool{false, true} {
 			for _, test := range []struct {
@@ -52,8 +52,8 @@ func TestUpdateOnlyACLWriteRetries(t *testing.T) {
 				},
 				{
 					name:      "unclassified transport errors are not retried",
-					failures:  []error{transportEOF},
-					wantError: transportEOF,
+					failures:  []error{transportFailure},
+					wantError: transportFailure,
 				},
 				{
 					name:      "caller cancellation stops retries",
@@ -63,10 +63,11 @@ func TestUpdateOnlyACLWriteRetries(t *testing.T) {
 				},
 			} {
 				action := deployplan.Update
+				label := string(action)
 				if withID {
-					action = deployplan.UpdateWithID
+					label = "update_id"
 				}
-				t.Run(resourceType+"/"+string(action)+"/"+test.name, func(t *testing.T) {
+				t.Run(resourceType+"/"+label+"/"+test.name, func(t *testing.T) {
 					ctx, cancel := context.WithCancel(env.Set(t.Context(), retry.IntervalMsVariable, "1"))
 					defer cancel()
 					client := mocks.NewMockWorkspaceClient(t)
@@ -117,7 +118,7 @@ func TestUpdateOnlyACLWriteRetries(t *testing.T) {
 					db := newEmptyIDDeploymentState(t)
 					defer finalizeEmptyIDState(t, db)
 					unit := &DeploymentUnit{ResourceKey: "resources." + resourceType, Adapter: adapter}
-					entry := &deployplan.PlanEntry{Action: action}
+					entry := &deployplan.PlanEntry{Action: action, ChangesID: withID}
 					if withID {
 						err = unit.UpdateWithID(ctx, db, "old-id", desired, entry)
 					} else {
