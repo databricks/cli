@@ -24,7 +24,7 @@ resources:
 
     schema_creator_ref:
       name: schema-creator-ref
-      description: schema created by ${resources.schemas.referent.created_by}
+      description: schema ${resources.schemas.referent.schema_id} created by ${resources.schemas.referent.created_by}
 
     my_job:
       name: my-job
@@ -46,6 +46,13 @@ resources:
       job_id: ${resources.jobs.my_job.id}
       job_parameters:
         p: ${resources.jobs.other.run_as_user_name}
+
+    # Watches run_as_ref's id: the deploy lowers run_as_ref, so this run keeps its id too.
+    chained:
+      job_id: ${resources.jobs.my_job.id}
+      lifecycle:
+        triggers:
+          - on_value_change: ${resources.job_runs.run_as_ref.id}
 
   schemas:
     referent:

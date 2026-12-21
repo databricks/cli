@@ -1823,11 +1823,26 @@ var creationFieldNames = []string{
 	"creator",
 	"creator_name",
 	"creator_user_name",
+	"uid",
+}
+
+// ownIDFields are remote-only fields holding the resource's own ID. Other
+// fields with these names (a pipeline's cluster_id) can change on update.
+var ownIDFields = map[string]string{
+	"cluster_policies": "policy_id",
+	"clusters":         "cluster_id",
+	"experiments":      "experiment_id",
+	"instance_pools":   "instance_pool_id",
+	"jobs":             "job_id",
+	"pipelines":        "pipeline_id",
 }
 
 // A reference to a backend-set creation field of a resource updated in place
 // must resolve at plan time; delayed, it plans a no-op update or a recreate of
-// every dependent that the deploy only lowers once the value is known.
+// every dependent that the deploy only lowers once the value is known. Only
+// top-level fields are checked: a nested object can be a sub-entity the update
+// replaces (an app's active_deployment), so nested fields of the resource's own
+// details (model_serving_endpoints.endpoint_details) are declared by hand.
 func TestCreationFieldsStable(t *testing.T) {
 	for resourceType, resource := range SupportedResources {
 		adapter, err := NewAdapter(resource, resourceType, nil)
@@ -1836,7 +1851,11 @@ func TestCreationFieldsStable(t *testing.T) {
 			continue
 		}
 
-		for _, name := range creationFieldNames {
+		names := creationFieldNames
+		if idField, ok := ownIDFields[resourceType]; ok {
+			names = append(slices.Clone(names), idField)
+		}
+		for _, name := range names {
 			path := structpath.MustParsePath(name)
 			if structaccess.ValidatePath(adapter.RemoteType(), path) != nil {
 				continue

@@ -8,6 +8,5 @@ stable_output_fields:
   - field: name
   # Assigned by the backend at creation and kept on update.
   - field: create_time
-  - field: uid
 # Assigned by the backend; the project's page in the workspace UI takes it (see InternalIDField).
 internal_id_field: uid

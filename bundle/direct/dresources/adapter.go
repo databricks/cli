@@ -733,8 +733,12 @@ func (a *Adapter) FieldTriggersRecreate(path *structpath.PathNode) bool {
 // backend fixes at creation and never changes on update (declared under
 // stable_output_fields). Like FieldTriggersRecreate, a caller that knows the ID
 // is preserved can conclude the field is unchanged, so its remote value is safe
-// to read.
+// to read. The internal ID field (InternalIDField) is one too: the backend
+// assigns it and keeps it across updates.
 func (a *Adapter) FieldIsStableOutput(path *structpath.PathNode) bool {
+	if a.IsInternalIDField(path) {
+		return true
+	}
 	for _, p := range a.resourceConfig.StableOutputFields {
 		if path.HasPatternPrefix(p.Field) {
 			return true

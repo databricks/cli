@@ -5,3 +5,4 @@ stable_output_fields:
   # Assigned by the backend at creation and kept on update.
   - field: creation_time
   - field: creator
+  - field: uid
