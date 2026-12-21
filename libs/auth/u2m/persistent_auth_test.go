@@ -1931,7 +1931,7 @@ func TestToken_RefreshUpdatesEveryKeyOfTheLogin(t *testing.T) {
 	store := storage.OAuthTokenStore(ctx, fileStore, storage.StorageModePlaintext)
 	expired := &oauth2.Token{AccessToken: "expired", RefreshToken: "login", Expiry: time.Now().Add(-time.Minute)}
 	require.NoError(t, store.Put("profile", storage.Entry{Token: expired}))
-	require.NoError(t, store.Put("https://myworkspace.cloud.databricks.com", storage.Entry{Token: expired}))
+	require.NoError(t, store.Put("https://myworkspace.cloud.databricks.test", storage.Entry{Token: expired}))
 
 	refreshAs := func(arg OAuthArgument, sent, issued string) string {
 		p, err := NewPersistentAuth(ctx,
@@ -1953,9 +1953,9 @@ func TestToken_RefreshUpdatesEveryKeyOfTheLogin(t *testing.T) {
 		return tok.AccessToken
 	}
 
-	profileArg, err := NewProfileWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.com", "profile")
+	profileArg, err := NewProfileWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.test", "profile")
 	require.NoError(t, err)
-	hostArg, err := NewBasicWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.com")
+	hostArg, err := NewBasicWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.test")
 	require.NoError(t, err)
 
 	assert.Equal(t, "access-first", refreshAs(profileArg, "login", "first"))

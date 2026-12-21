@@ -58,6 +58,12 @@ func (s *DualWritingStore) Put(key string, e Entry) error {
 	return nil
 }
 
+// putRotated forwards to the inner store. The rotation also updates the host
+// key, which holds the same old refresh token.
+func (s *DualWritingStore) putRotated(key string, e Entry, oldRefreshToken string) error {
+	return PutRotated(s.inner, key, e, oldRefreshToken)
+}
+
 // Lookup implements [Store]; delegates to the inner store.
 func (s *DualWritingStore) Lookup(key string) (Entry, error) {
 	return s.inner.Lookup(key)

@@ -2,7 +2,8 @@ package storage
 
 // rotatingStore is implemented by stores that can hold one login under more
 // than one key. The plaintext file does: login also writes the token under the
-// host key for older Go SDKs.
+// host key for older Go SDKs. A Store that wraps another must forward
+// putRotated, or PutRotated falls back to a plain Put.
 type rotatingStore interface {
 	putRotated(key string, e Entry, oldRefreshToken string) error
 }
