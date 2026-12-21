@@ -2,16 +2,6 @@ Fixtures.wheel = true
 Cloud = true
 Timeout = '10m'
 
-Ignore = [
-    ".databricks",
-    ".venv",
-    "databricks.yml",
-    "plan.json",
-    "*.py",
-    "*.json",
-    "app",
-    "*.png",
-]
 
 Env.DATABRICKS_BUNDLE_ENGINE = "direct"
 
