@@ -1,0 +1,15 @@
+
+=== --wait fails when the response names no update
+
+>>> musterr [CLI] pipelines start-update [UUID] --wait
+{}
+Error: cannot wait for the update: the response to start-update has no update_id
+
+=== --wait sends no GET for the update
+
+>>> print_requests.py --get //pipelines/
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID]/updates",
+  "body": {}
+}
