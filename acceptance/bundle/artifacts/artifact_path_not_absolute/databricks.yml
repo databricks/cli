@@ -1,0 +1,18 @@
+bundle:
+  name: test-bundle
+
+workspace:
+  artifact_path: dbfs:/my/artifacts
+
+resources:
+  jobs:
+    job:
+      name: job
+      tasks:
+        - task_key: task
+          existing_cluster_id: "0717-132531-5opeqon1"
+          python_wheel_task:
+            package_name: "whl"
+            entry_point: "run"
+          libraries:
+            - whl: ./whl/source.whl
