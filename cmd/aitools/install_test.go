@@ -2681,9 +2681,9 @@ func TestTopLevelFailureKeepsErrorsOutsideAgents(t *testing.T) {
 }
 
 // A global install that set an agent up is the user's consent to keeping the
-// tools up to date, unless the user answered before or the run failed. The run
-// that stores the consent says so, except in JSON mode or where auto-install
-// never runs.
+// tools up to date, unless the user answered before or the run set no agent
+// up. A run that failed other agents stores it too. The run that stores the
+// consent says so, except in JSON mode or where auto-install never runs.
 func TestInstallStoresTheConsent(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -2693,6 +2693,9 @@ func TestInstallStoresTheConsent(t *testing.T) {
 		env map[string]string
 		// failSkills makes the skills install fail, so no agent is set up.
 		failSkills bool
+		// failAgent names an agent that gets no skills while the others
+		// get them, so the run fails after setting an agent up.
+		failAgent string
 		// brokenState makes the auto-install state unreadable, so the
 		// consent cannot be stored.
 		brokenState bool
@@ -2716,6 +2719,7 @@ func TestInstallStoresTheConsent(t *testing.T) {
 		{name: "a consent stays", consent: autoinstall.ConsentGiven, args: []string{"--scope=global"}, want: autoinstall.ConsentGiven},
 		{name: "project install", args: []string{"--scope=project"}, want: autoinstall.ConsentUnknown},
 		{name: "a global install that set no agent up", args: []string{"--scope=global"}, failSkills: true, want: autoinstall.ConsentUnknown},
+		{name: "a global install that set one named agent up and failed another", args: []string{"--scope=global", "--agents=cursor,opencode"}, failAgent: agents.NameCursor, want: autoinstall.ConsentGiven, wantEvent: true, wantNotice: true},
 		{name: "a global install that cannot store the consent", args: []string{"--scope=global"}, brokenState: true},
 	}
 	for _, tc := range tests {
@@ -2733,6 +2737,9 @@ func TestInstallStoresTheConsent(t *testing.T) {
 					return errors.New("download failed")
 				}
 			}
+			if tc.failAgent != "" {
+				_ = stubSkillsAgentFailures(t, 0, tc.failAgent)
+			}
 			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 			ctx = dbr.MockRuntime(ctx, dbr.Environment{IsDbr: tc.onRuntime})
 			if tc.consent != autoinstall.ConsentUnknown {
@@ -2746,7 +2753,7 @@ func TestInstallStoresTheConsent(t *testing.T) {
 			}
 
 			ctx, err := runInstall(t, ctx, append(tc.args, "--skills-only")...)
-			assert.Equal(t, tc.failSkills, err != nil, "install fails: %v", err)
+			assert.Equal(t, tc.failSkills || tc.failAgent != "", err != nil, "install fails: %v", err)
 			if tc.brokenState {
 				data, err := os.ReadFile(stateFile)
 				require.NoError(t, err)

@@ -411,9 +411,9 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 
 			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)
 			// Auto-install keeps only the global scope up to date. A run that
-			// fails stores no consent, so the run that retries it is the one
-			// that says what it turned on.
-			if scope == installer.ScopeGlobal && runErr == nil && anyInstalled(outcomes) {
+			// set some agents up and failed others stores the consent too, and
+			// says so before its error: the next command would store it anyway.
+			if scope == installer.ScopeGlobal && anyInstalled(outcomes) {
 				if storeInstallConsent(ctx) && !jsonMode {
 					for _, line := range installConsentNotice(ctx, outcomes) {
 						cmdio.LogString(ctx, line)
