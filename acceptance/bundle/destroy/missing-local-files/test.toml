@@ -1,0 +1,9 @@
+Cloud = true
+RecordRequests = false
+
+Ignore = [".databricks"]
+
+# The artifact warning prints the path with the OS separator.
+[[Repls]]
+Old = '\\'
+New = '/'
