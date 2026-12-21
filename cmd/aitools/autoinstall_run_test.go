@@ -332,6 +332,31 @@ func TestAutoInstallLooksTheGateUpOncePerDay(t *testing.T) {
 	assert.Equal(t, 3, lookups, "a new version looks the gate up again")
 }
 
+// coldGateLookup is how long the gate lookup takes right after an upgrade on a
+// link with a 300 ms round trip: no manifest is cached, so it is fetched over a
+// new connection (DNS, TCP, TLS, then the request).
+const coldGateLookup = 1250 * time.Millisecond
+
+// Right after an upgrade on a slow link, no manifest is cached and its fetch
+// takes longer than a cached lookup. The run waits for it and installs,
+// instead of recording a failed lookup that holds the update off for a day.
+func TestAutoInstallWaitsForAColdGateLookupOnASlowLink(t *testing.T) {
+	home := setupAutoInstallHome(t, "")
+	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	// A manifest server that answers after coldGateLookup.
+	gateOn = func(ctx context.Context, _ string) (bool, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) < coldGateLookup {
+			return false, context.DeadlineExceeded
+		}
+		return true, nil
+	}
+	outcomes, state := runAutoInstallAt(t, 0)
+	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
+	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
+}
+
 // An interrupted lookup can still answer from a stale cached manifest that has
 // the gate on. The run stops instead of installing: it records the version as
 // a failed lookup does, and returns the signal for the CLI to end by.
