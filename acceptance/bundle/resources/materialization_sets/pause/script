@@ -1,0 +1,51 @@
+title "Create accepts paused cron and table-triggered sets"
+trace $CLI bundle deploy --select materialization_sets.cron_set
+replace_ids.py
+trace print_requests.py //materialization-sets
+trace $CLI bundle deploy --select materialization_sets.table_set
+replace_ids.py
+trace print_requests.py //materialization-sets
+
+title "An unchanged paused declaration does not update either set"
+trace $CLI bundle deploy
+trace print_requests.py //materialization-sets
+
+title "Omitting paused resumes both sets and converges"
+update_file.py databricks.yml 'paused: true # TOGGLE_CRON_PAUSED' '# cron paused defaults to false'
+update_file.py databricks.yml 'paused: true # TOGGLE_TABLE_PAUSED' '# table paused defaults to false'
+update_file.py databricks.yml 'paused: true # REMOVE_MEMBER' '# removed cron paused defaults to false # REMOVE_MEMBER'
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.cron_set
+trace $CLI bundle deploy --select materialization_sets.cron_set
+trace print_requests.py //materialization-sets
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.table_set
+trace $CLI bundle deploy --select materialization_sets.table_set
+trace print_requests.py //materialization-sets
+trace $CLI bundle plan
+
+title "A remote pause is corrected while paused remains omitted"
+cron_set_id="$(read_id.py cron_set)"
+table_set_id="$(read_id.py table_set)"
+edit_resource.py materialization_sets "$cron_set_id" <<'PY'
+for member in r["materialized_features"]:
+    member["cron_schedule_trigger"]["paused"] = True
+PY
+edit_resource.py materialization_sets "$table_set_id" <<'PY'
+for member in r["materialized_features"]:
+    member["table_trigger"]["paused"] = True
+PY
+print_requests.py //materialization-sets > LOG.out-of-band
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.cron_set
+trace $CLI bundle deploy --select materialization_sets.cron_set
+trace print_requests.py //materialization-sets
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.table_set
+trace $CLI bundle deploy --select materialization_sets.table_set
+trace print_requests.py //materialization-sets
+trace $CLI bundle plan
+
+title "Pausing while removing a feature uses one full update and converges"
+update_file.py databricks.yml '# cron paused defaults to false' 'paused: true # TOGGLE_CRON_PAUSED'
+grep -v REMOVE_MEMBER databricks.yml > databricks.updated.yml && mv databricks.updated.yml databricks.yml
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.cron_set
+trace $CLI bundle deploy --select materialization_sets.cron_set
+trace print_requests.py //materialization-sets
+trace $CLI bundle plan

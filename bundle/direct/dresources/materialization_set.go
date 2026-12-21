@@ -40,6 +40,14 @@ var (
 	materializedFeatureMember   = structpath.NewPatternBracketStar(materializedFeaturesPattern)
 
 	materializedFeatureMemberFeatureName = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
+	materializedFeatureMemberCronPaused  = structpath.NewPatternDotString(
+		structpath.NewPatternDotString(materializedFeatureMember, "cron_schedule_trigger"),
+		"paused",
+	)
+	materializedFeatureMemberTablePaused = structpath.NewPatternDotString(
+		structpath.NewPatternDotString(materializedFeatureMember, "table_trigger"),
+		"paused",
+	)
 
 	// The destination fields the server accepts on write and never returns on read. The whole
 	// offline block is input-only; online_store_name is returned, so it is deliberately absent.
@@ -58,6 +66,11 @@ var (
 			"table_name_prefix",
 		),
 	}
+)
+
+const (
+	reasonMaterializationSetPause   = "pause"
+	reasonSawtoothPauseServiceOwned = "sawtooth_pause_service_owned"
 )
 
 // isRedactedDestinationField reports whether path names a destination field the read never returns.
@@ -83,9 +96,37 @@ const reasonMemberAdded = "member_added"
 const reasonFeatureNameCaseOnly = "feature_name_case_only"
 
 // OverrideChangeDesc plans a member removed from the set as an update and a member the deployed
-// set lacks as a recreate, skips a member's feature name that differs only in case, and suppresses
-// the drift left behind by an ignore_remote_changes rule that cannot fire.
-func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.MaterializationSet) error {
+// set lacks as a recreate, updates pause on eligible members, skips a member's feature name
+// that differs only in case, and suppresses drift on input-only destinations.
+func (r *ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.MaterializationSet) error {
+	// The trigger is immutable except for paused. Resolve the effective default here because the
+	// keyed-slice diff cannot attach the member's remote leaf value to change.Remote.
+	if isMaterializationSetPausePath(path, materializedFeatureMemberCronPaused) ||
+		isMaterializationSetPausePath(path, materializedFeatureMemberTablePaused) {
+		remotePaused, member := materializationSetRemotePaused(path, remote)
+		if member == nil {
+			return nil
+		}
+		configuredPaused, _ := change.New.(bool) // An omitted value has the API default false.
+		if configuredPaused == remotePaused {
+			change.Action = deployplan.Skip
+			change.Reason = deployplan.ReasonRemoteAlreadySet
+			return nil
+		}
+		sawtooth, err := r.isSawtoothMaterialization(ctx, member.FeatureName, remote)
+		if err != nil {
+			return err
+		}
+		if sawtooth {
+			change.Action = deployplan.Skip
+			change.Reason = reasonSawtoothPauseServiceOwned
+			return nil
+		}
+		change.Action = deployplan.Update
+		change.Reason = reasonMaterializationSetPause
+		return nil
+	}
+
 	// The immutable field rules also match a whole member, materialized_features[member=...], and
 	// the whole list, materialized_features, because the matcher truncates a longer pattern. The
 	// update endpoint removes members but cannot add one, so only a configured member the deployed
@@ -127,6 +168,63 @@ func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path 
 		change.Reason = "input_only_not_returned"
 	}
 	return nil
+}
+
+func isMaterializationSetPausePath(path *structpath.PathNode, pattern *structpath.PatternNode) bool {
+	return path.Len() == pattern.Len() && path.HasPatternPrefix(pattern)
+}
+
+// materializationSetRemotePaused reads the matched member because keyed-slice paths do not carry
+// a usable remote leaf value in ChangeDesc.
+func materializationSetRemotePaused(
+	path *structpath.PathNode,
+	remote *ml.MaterializationSet,
+) (bool, *ml.MaterializedFeature) {
+	if remote == nil {
+		return false, nil
+	}
+	segments := path.AsSlice()
+	if len(segments) < 2 {
+		return false, nil
+	}
+	_, pathMemberKey, ok := segments[1].KeyValue()
+	if !ok {
+		return false, nil
+	}
+	for i := range remote.MaterializedFeatures {
+		member := &remote.MaterializedFeatures[i]
+		_, memberKey := resources.MaterializedFeatureMemberKey(*member)
+		if memberKey != pathMemberKey {
+			continue
+		}
+		switch {
+		case isMaterializationSetPausePath(path, materializedFeatureMemberCronPaused) &&
+			member.CronScheduleTrigger != nil:
+			return member.CronScheduleTrigger.Paused, member
+		case isMaterializationSetPausePath(path, materializedFeatureMemberTablePaused) &&
+			member.TableTrigger != nil:
+			return member.TableTrigger.Paused, member
+		default:
+			return false, nil
+		}
+	}
+	return false, nil
+}
+
+// Like the backend, check the window only for a feature with both a scheduled and a streaming
+// member. An ordinary batch feature can also have a DERIVED cron schedule.
+func (r *ResourceMaterializationSet) isSawtoothMaterialization(ctx context.Context, featureName string, remote *ml.MaterializationSet) (bool, error) {
+	if !slices.ContainsFunc(remote.MaterializedFeatures, func(member ml.MaterializedFeature) bool {
+		return member.FeatureName == featureName && member.StreamingMode != nil
+	}) {
+		return false, nil
+	}
+	feature, err := r.client.FeatureEngineering.GetFeature(ctx, ml.GetFeatureRequest{FullName: featureName})
+	if err != nil {
+		return false, fmt.Errorf("reading Feature %q to determine whether its pause setting can be changed: %w", featureName, err)
+	}
+	aggregation := feature.Function.AggregationFunction
+	return aggregation != nil && aggregation.TimeWindow != nil && aggregation.TimeWindow.Sawtooth != nil, nil
 }
 
 // membersAbsentRemotely returns the configured members, given one member or the whole list, whose
@@ -255,8 +353,8 @@ func materializationSetOperationTarget(operation materializationSetOperation) st
 	return "operation " + operation.Name()
 }
 
-// DoUpdate reconciles the set's membership and waits for the long-running operation the update
-// returns. The reconciled set arrives as that operation's response.
+// DoUpdate submits the full set so one update can change pause settings and remove members.
+// It returns the updated set once the long-running operation completes.
 func (r *ResourceMaterializationSet) DoUpdate(ctx context.Context, id string, config *ml.MaterializationSet, _ *PlanEntry) (*ml.MaterializationSet, error) {
 	update := withLowercaseFeatureNames(*config)
 	update.MaterializationSetId = id

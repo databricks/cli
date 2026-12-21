@@ -32,9 +32,8 @@ func quotedMaterializedFeatureIDs(ids []string) string {
 	return strings.Join(quoted, ", ")
 }
 
-// materializedFeatureFieldCannotBeChanged refuses a field the set update cannot write. No
-// acceptance case reaches it: the planner classifies every member field as a recreate, so a
-// declared change never becomes an update request.
+// materializedFeatureFieldCannotBeChanged refuses a member field the update mask cannot write.
+// The broad mask can update paused; other trigger changes still recreate the set.
 func materializedFeatureFieldCannotBeChanged(
 	featureName, materializedFeatureID, fieldPath string,
 ) Response {
@@ -632,6 +631,46 @@ func materializationSetDeletionTargets(members []ml.MaterializedFeature) [][]ml.
 	return targets
 }
 
+func materializationSetTriggerMismatch(
+	requested ml.MaterializedFeature,
+	stored ml.MaterializedFeature,
+) *Response {
+	if (requested.CronScheduleTrigger != nil) == (stored.CronScheduleTrigger != nil) &&
+		(requested.TableTrigger != nil) == (stored.TableTrigger != nil) &&
+		(requested.ExternalTrigger != nil) == (stored.ExternalTrigger != nil) &&
+		(requested.StreamingMode != nil) == (stored.StreamingMode != nil) {
+		return nil
+	}
+	response := materializedFeatureFieldCannotBeChanged(
+		requested.FeatureName, stored.MaterializedFeatureId, "trigger")
+	return &response
+}
+
+func (s *FakeWorkspace) materializationSetPauseIsUniform(members []ml.MaterializedFeature) bool {
+	var paused bool
+	found := false
+	for _, member := range members {
+		if member.StreamingMode != nil || s.isSawtoothFeature(member.FeatureName) {
+			continue
+		}
+		var value bool
+		switch {
+		case member.CronScheduleTrigger != nil:
+			value = member.CronScheduleTrigger.Paused
+		case member.TableTrigger != nil:
+			value = member.TableTrigger.Paused
+		default:
+			continue
+		}
+		if found && value != paused {
+			return false
+		}
+		paused = value
+		found = true
+	}
+	return true
+}
+
 // MaterializationSetsUpdate fakes PATCH
 // /api/2.0/feature-engineering/materialization-sets/{materialization_set_id}. Field updates are
 // validated before any deletion, so the destructive half is never attempted on a set that could
@@ -676,8 +715,28 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 			return materializedFeatureFieldCannotBeChanged(member.FeatureName,
 				stored.MaterializedFeatureId, "trigger")
 		}
+		if response := materializationSetTriggerMismatch(member, stored); response != nil {
+			return *response
+		}
+		// Sawtooth schedules belong to the service; pause updates leave them unchanged.
+		if !s.isSawtoothFeature(member.FeatureName) {
+			if stored.CronScheduleTrigger != nil {
+				trigger := *stored.CronScheduleTrigger
+				trigger.Paused = member.CronScheduleTrigger.Paused
+				stored.CronScheduleTrigger = &trigger
+			}
+			if stored.TableTrigger != nil {
+				trigger := *stored.TableTrigger
+				trigger.Paused = member.TableTrigger.Paused
+				stored.TableTrigger = &trigger
+			}
+		}
 		requestedKeys[materializationSetMemberKey(member)] = true
 		matched = append(matched, stored)
+	}
+	if !s.materializationSetPauseIsUniform(matched) {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"All eligible materialized features in a set must have the same paused value.")
 	}
 
 	// Delete the members the request omits. Because a delete cascades from a feature's offline

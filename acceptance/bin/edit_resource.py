@@ -38,6 +38,24 @@ class pipelines:
         return run([CLI, "pipelines", "update", pipeline_id, "--json", json.dumps(value)])
 
 
+class materialization_sets:
+    def get(self, set_id):
+        return run_json([CLI, "api", "get", f"/api/2.0/feature-engineering/materialization-sets/{set_id}"])
+
+    def set(self, set_id, value):
+        value["materialization_set_id"] = set_id
+        return run(
+            [
+                CLI,
+                "api",
+                "patch",
+                f"/api/2.0/feature-engineering/materialization-sets/{set_id}?update_mask=*",
+                "--json",
+                json.dumps(value),
+            ]
+        )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("type")
