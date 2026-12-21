@@ -17,8 +17,9 @@ type rowSink interface {
 	// slice so the sink can lock in its rows-vs-command shape, and Row is
 	// never called.
 	Begin(fields []pgconn.FieldDescription) error
-	// Row delivers one decoded row. Values aligns with the fields passed to
-	// Begin and uses pgx's Go type mapping (int64, float64, time.Time, ...).
+	// Row delivers one row. Values aligns with the fields passed to Begin; see
+	// rowValues for which columns hold pgx's Go value and which the text
+	// Postgres sent.
 	Row(values []any) error
 	// End is called once on successful completion.
 	End(ctx context.Context, commandTag string) error
@@ -39,8 +40,8 @@ type rowSink interface {
 //     closed at the end of the command, so the cached prepared statement
 //     never gets reused.
 //  2. Exec mode uses Postgres' extended-protocol "exec" path with text-format
-//     result columns. rowValues hands the sinks pgx's Go values for the types
-//     they render and the text Postgres sent for everything else;
+//     result columns. rowValues decodes the types the renderers handle and
+//     hands the sinks the text Postgres sent for everything else;
 //     jsonValue/textValue then map them to canonical strings for text/CSV
 //     and to JSON-typed values for JSON.
 //
@@ -48,7 +49,6 @@ type rowSink interface {
 // no implicit transaction wrap, so transaction-disallowed DDL like
 // CREATE DATABASE works.
 func executeOne(ctx context.Context, conn *pgx.Conn, sql string, sink rowSink) error {
-	decodeJSONAsText(conn)
 	rows, err := conn.Query(ctx, sql, pgx.QueryExecModeExec)
 	if err != nil {
 		return fmt.Errorf("query failed: %w", err)

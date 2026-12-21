@@ -264,6 +264,42 @@ func TestExecuteOne_ValueRendering(t *testing.T) {
 			wantText: `r`,
 		},
 		{
+			name:     "bool",
+			oid:      pgtype.BoolOID,
+			value:    `t`,
+			wantJSON: `true`,
+			wantText: `t`,
+		},
+		{
+			name:     "timestamptz",
+			oid:      pgtype.TimestamptzOID,
+			value:    `2024-01-02 03:04:05+00`,
+			wantJSON: `"2024-01-02T03:04:05Z"`,
+			wantText: `2024-01-02T03:04:05Z`,
+		},
+		{
+			name:     "timestamptz infinity",
+			oid:      pgtype.TimestamptzOID,
+			value:    `infinity`,
+			wantJSON: `"infinity"`,
+			wantText: `infinity`,
+		},
+		{
+			name:     "text array",
+			oid:      pgtype.TextArrayOID,
+			value:    `{a,b}`,
+			wantJSON: `"{a,b}"`,
+			wantText: `{a,b}`,
+		},
+		{
+			// What Postgres sends under SET IntervalStyle = postgres_verbose.
+			name:     "interval in postgres_verbose style",
+			oid:      pgtype.IntervalOID,
+			value:    `@ 1 day`,
+			wantJSON: `"@ 1 day"`,
+			wantText: `@ 1 day`,
+		},
+		{
 			name:     "numeric",
 			oid:      pgtype.NumericOID,
 			value:    `1.23`,

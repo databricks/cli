@@ -20,53 +20,64 @@ import (
 // consumers. We render those as JSON strings to preserve the original digits.
 const safeIntegerBound = 1<<53 - 1
 
-// decodeJSONAsText makes pgx return json and jsonb values as the text Postgres
-// sent. Its default codecs unmarshal them, which loses the JSON type of a
-// string, the precision of numbers above 2^53, and fails on numbers outside
-// the float64 range; jsonValueWithOID passes the text through as raw JSON.
-func decodeJSONAsText(conn *pgx.Conn) {
-	conn.TypeMap().RegisterType(&pgtype.Type{Name: "json", OID: pgtype.JSONOID, Codec: pgtype.TextCodec{}})
-	conn.TypeMap().RegisterType(&pgtype.Type{Name: "jsonb", OID: pgtype.JSONBOID, Codec: pgtype.TextCodec{}})
-}
-
-// rowValues returns the current row's values for the sinks. pgx decodes the
-// types it has codecs for into Go values that textValue and jsonValue can't
-// print (pgtype.Numeric, [16]byte for uuid, []any for arrays, a rune for
-// "char"), so such a value is replaced by the text Postgres sent for it. The
-// raw bytes are that text because executeOne's QueryExecModeExec gets every
+// rowValues returns the current row's values for the sinks. Only the column
+// types textValue and jsonValue have a case for are decoded by pgx (see
+// decodesNatively); every other column is the text Postgres sent. pgx would
+// decode those into values the renderers print with %v (pgtype.Numeric,
+// [16]byte for uuid, maps for json, a rune for "char"), unmarshal json and
+// jsonb (losing string types and large numbers), and fail the row on text it
+// can't parse (an interval under IntervalStyle = postgres_verbose). The raw
+// bytes are that text because executeOne's QueryExecModeExec gets every
 // column in the text format.
 func rowValues(rows pgx.Rows) ([]any, error) {
-	values, err := rows.Values()
-	if err != nil {
-		return nil, err
-	}
 	raw := rows.RawValues()
+	typeMap := rows.Conn().TypeMap()
+	values := make([]any, len(raw))
 	for i, f := range rows.FieldDescriptions() {
+		if raw[i] == nil {
+			// SQL NULL; a jsonb 'null' has raw bytes.
+			continue
+		}
 		switch {
-		case values[i] == nil:
-		case f.DataTypeOID == pgtype.QCharOID || !isRenderedNatively(values[i]):
-			values[i] = string(raw[i])
 		case f.DataTypeOID == pgtype.Float4OID:
 			// A float32 widened to float64 prints digits Postgres didn't send
 			// (1.1 becomes 1.100000023841858); its text parses to the float64
 			// that prints the same. ParseFloat accepts NaN and Infinity.
-			values[i], err = strconv.ParseFloat(string(raw[i]), 64)
+			v, err := strconv.ParseFloat(string(raw[i]), 64)
 			if err != nil {
 				return nil, err
 			}
+			values[i] = v
+		case decodesNatively(f.DataTypeOID):
+			t, _ := typeMap.TypeForOID(f.DataTypeOID)
+			v, err := t.Codec.DecodeValue(typeMap, f.DataTypeOID, f.Format, raw[i])
+			if err != nil {
+				return nil, err
+			}
+			values[i] = v
+			// 'infinity' timestamps decode to an InfinityModifier.
+			if _, ok := v.(time.Time); !ok && isTimeOID(f.DataTypeOID) {
+				values[i] = string(raw[i])
+			}
+		default:
+			values[i] = string(raw[i])
 		}
 	}
 	return values, nil
 }
 
-// isRenderedNatively reports whether textValue and jsonValue have a case for
-// v's type, so pgx's decoded value is used as is.
-func isRenderedNatively(v any) bool {
-	switch v.(type) {
-	case bool, int16, int32, int64, float32, float64, string, []byte, time.Time:
+// decodesNatively reports whether textValue and jsonValue have a case for
+// pgx's Go value of the column type oid, so rowValues decodes it.
+func decodesNatively(oid uint32) bool {
+	switch oid {
+	case pgtype.BoolOID, pgtype.Int2OID, pgtype.Int4OID, pgtype.Int8OID, pgtype.Float8OID, pgtype.ByteaOID:
 		return true
 	}
-	return false
+	return isTimeOID(oid)
+}
+
+func isTimeOID(oid uint32) bool {
+	return oid == pgtype.DateOID || oid == pgtype.TimestampOID || oid == pgtype.TimestamptzOID
 }
 
 // textValue renders a Go value (as decoded by pgx) to its canonical Postgres
@@ -163,11 +174,7 @@ func jsonValue(v any) any {
 	case float64:
 		return jsonFloat(x)
 	case []byte:
-		// Postgres jsonb / json arrive as []byte holding raw JSON. Anything
-		// else we'd like to base64-encode. We can't tell them apart from the
-		// Go type alone; the sink calls jsonValueWithOID for oid-aware
-		// disambiguation. This bare path is the conservative fallback and
-		// treats unknown bytes as base64 (lossless and correct for bytea).
+		// bytea; base64 is lossless.
 		return base64.StdEncoding.EncodeToString(x)
 	case time.Time:
 		return x.UTC().Format(time.RFC3339Nano)
@@ -195,9 +202,9 @@ func jsonFloat(f float64) any {
 	return f
 }
 
-// jsonValueWithOID applies oid-aware overrides on top of jsonValue. The two
-// places this matters today are JSON/JSONB and bytea: both arrive from pgx as
-// []byte but want different JSON shapes (raw JSON passthrough vs base64).
+// jsonValueWithOID applies oid-aware overrides on top of jsonValue: json and
+// jsonb, which rowValues hands over as the text Postgres sent, pass through
+// as raw JSON instead of a JSON string.
 func jsonValueWithOID(v any, oid uint32) any {
 	if v == nil {
 		return nil
@@ -205,12 +212,10 @@ func jsonValueWithOID(v any, oid uint32) any {
 
 	switch oid {
 	case pgtype.JSONOID, pgtype.JSONBOID:
-		// decodeJSONAsText makes pgx return json/jsonb as the text Postgres
-		// sent, which is raw JSON.
 		switch x := v.(type) {
-		case []byte:
-			return json.RawMessage(x)
 		case string:
+			return json.RawMessage(x)
+		case []byte:
 			return json.RawMessage(x)
 		}
 	case pgtype.ByteaOID:
