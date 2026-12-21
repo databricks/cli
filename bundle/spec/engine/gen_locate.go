@@ -40,12 +40,18 @@ func (m *AppDeploymentMeta) locate(p []pathPart) (FieldMeta, bool) {
 		return m.HealthCheckMeta.locate(p[1:])
 	case "mode":
 		return m.F[fAppDeployment_Mode], true
+	case "scan_integrity_protected":
+		return m.F[fAppDeployment_ScanIntegrityProtected], true
 	case "scan_omitted_count_is_lower_bound":
 		return m.F[fAppDeployment_ScanOmittedCountIsLowerBound], true
 	case "scan_omitted_findings_count":
 		return m.F[fAppDeployment_ScanOmittedFindingsCount], true
 	case "scan_status":
 		return m.F[fAppDeployment_ScanStatus], true
+	case "scan_suppressed_findings_count":
+		return m.F[fAppDeployment_ScanSuppressedFindingsCount], true
+	case "scan_vulnerability_db_update_time":
+		return m.F[fAppDeployment_ScanVulnerabilityDbUpdateTime], true
 	case "source_code_path":
 		return m.F[fAppDeployment_SourceCodePath], true
 	case "status":

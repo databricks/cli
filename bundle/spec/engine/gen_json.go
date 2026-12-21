@@ -102,6 +102,12 @@ func (e *jsonEncoder) jsonAppDeployment(v *apps.AppDeployment, m *AppDeploymentM
 	} else if forced := slices.Contains(v.ForceSendFields, "Mode"); forced || m.F[fAppDeployment_Mode].Pres() != Absent {
 		e.zeroString("\"mode\":", m.F[fAppDeployment_Mode].Pres(), `""`, forced, false, true)
 	}
+	if v.ScanIntegrityProtected != false {
+		e.key("\"scan_integrity_protected\":")
+		e.boolean(bool(v.ScanIntegrityProtected))
+	} else if forced := slices.Contains(v.ForceSendFields, "ScanIntegrityProtected"); forced || m.F[fAppDeployment_ScanIntegrityProtected].Pres() != Absent {
+		e.zero("\"scan_integrity_protected\":", m.F[fAppDeployment_ScanIntegrityProtected], "false", forced, false, true)
+	}
 	if v.ScanOmittedCountIsLowerBound != false {
 		e.key("\"scan_omitted_count_is_lower_bound\":")
 		e.boolean(bool(v.ScanOmittedCountIsLowerBound))
@@ -119,6 +125,18 @@ func (e *jsonEncoder) jsonAppDeployment(v *apps.AppDeployment, m *AppDeploymentM
 		e.str(string(v.ScanStatus))
 	} else if forced := slices.Contains(v.ForceSendFields, "ScanStatus"); forced || m.F[fAppDeployment_ScanStatus].Pres() != Absent {
 		e.zeroString("\"scan_status\":", m.F[fAppDeployment_ScanStatus].Pres(), `""`, forced, false, true)
+	}
+	if v.ScanSuppressedFindingsCount != 0 {
+		e.key("\"scan_suppressed_findings_count\":")
+		e.integer(int64(v.ScanSuppressedFindingsCount))
+	} else if forced := slices.Contains(v.ForceSendFields, "ScanSuppressedFindingsCount"); forced || m.F[fAppDeployment_ScanSuppressedFindingsCount].Pres() != Absent {
+		e.zero("\"scan_suppressed_findings_count\":", m.F[fAppDeployment_ScanSuppressedFindingsCount], "0", forced, false, true)
+	}
+	if v.ScanVulnerabilityDbUpdateTime != nil {
+		e.key("\"scan_vulnerability_db_update_time\":")
+		e.native(*v.ScanVulnerabilityDbUpdateTime)
+	} else if m.F[fAppDeployment_ScanVulnerabilityDbUpdateTime].Pres() != Absent {
+		e.absent("\"scan_vulnerability_db_update_time\":", m.F[fAppDeployment_ScanVulnerabilityDbUpdateTime], false, true)
 	}
 	if v.SourceCodePath != "" {
 		e.key("\"source_code_path\":")

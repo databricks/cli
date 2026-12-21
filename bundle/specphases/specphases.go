@@ -76,7 +76,7 @@ func specLoad(ctx context.Context, b *bundle.Bundle, sel specSelection) {
 	log.Info(ctx, "Phase: load")
 	in := engine.OpenInputs{Env: envlib.All(ctx)}
 	se, diags := engine.Open(ctx, b.BundleRootPath, in)
-	if specUsesPython(se.Result().Config) {
+	if specUsesPython(se.Config()) {
 		specLog(ctx, diags)
 		logdiag.LogDiag(ctx, diag.Diagnostic{Severity: diag.Error, Summary: pythonUnavailable})
 		return
@@ -84,7 +84,7 @@ func specLoad(ctx context.Context, b *bundle.Bundle, sel specSelection) {
 
 	// The preinit script may write the files the includes name, so it runs between the root file and
 	// the includes. The engine reads both in one call: after the script, they are read again.
-	if specHasScript(se.Result().Config, config.ScriptPreInit) {
+	if specHasScript(se.Config(), config.ScriptPreInit) {
 		specBridge(ctx, b, se)
 		bundle.ApplyContext(ctx, b, scripts.Execute(config.ScriptPreInit))
 		if logdiag.HasError(ctx) {
@@ -95,28 +95,37 @@ func specLoad(ctx context.Context, b *bundle.Bundle, sel specSelection) {
 
 	b.SpecEngine = &bundle.SpecEngineState{Session: se}
 	specLog(ctx, diags)
-	res := se.Result()
-	b.SetIncludePatterns(res.IncludePatterns)
-	b.Metrics.ConfigurationFileCount = int64(res.ConfigurationFileCount)
-	b.ComputeIdWrittenIn, b.ClusterIdWrittenIn = res.ComputeIdWrittenIn, res.ClusterIdWrittenIn
 	b.Telemetry.MarkYAMLDuplicateKeys(specPlain(diags))
-	// Also after an error: a command that only needs the workspace of the bundle reads it.
-	specBridge(ctx, b, se)
-	if logdiag.HasError(ctx) {
+	if logdiag.HasError(ctx) || !sel.selects {
+		// The whole tree, every target with it: a command that only needs the workspace of a
+		// broken bundle reads it, and a load without a selection keeps the targets.
+		specLoadFacts(b, se.Result())
+		specBridge(ctx, b, se)
+		if !logdiag.HasError(ctx) {
+			bundle.ApplySeqContext(ctx, b, standInsAfterOpen()...)
+		}
 		return
 	}
 
+	// No Result() before Select: it would decode the resources of every target.
+	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
+		b.Config.Bundle.DatabricksCliVersion = se.Config().Bundle.DatabricksCliVersion
+	})
 	bundle.ApplySeqContext(ctx, b, standInsAfterOpen()...)
-	if logdiag.HasError(ctx) || !sel.selects {
+	if logdiag.HasError(ctx) {
+		specLoadFacts(b, se.Result())
+		specBridge(ctx, b, se)
 		return
 	}
 
 	specLog(ctx, se.Select(engine.SelectInputs{Target: sel.name}))
+	res := se.Result()
+	specLoadFacts(b, res)
 	if logdiag.HasError(ctx) {
 		// As after a failed SelectTarget: the configuration is the one of the load.
+		specBridge(ctx, b, se)
 		return
 	}
-	res = se.Result()
 	b.Target = res.Target
 	b.Metrics.TargetCount = int64(res.TargetCount)
 	specBridge(ctx, b, se)
@@ -124,6 +133,13 @@ func specLoad(ctx context.Context, b *bundle.Bundle, sel specSelection) {
 		return
 	}
 	phases.RecordConfig(ctx, b)
+}
+
+// specLoadFacts records what Open found.
+func specLoadFacts(b *bundle.Bundle, res engine.Result) {
+	b.SetIncludePatterns(res.IncludePatterns)
+	b.Metrics.ConfigurationFileCount = int64(res.ConfigurationFileCount)
+	b.ComputeIdWrittenIn, b.ClusterIdWrittenIn = res.ComputeIdWrittenIn, res.ClusterIdWrittenIn
 }
 
 // specInitialize is Initialize for a bundle that specLoad loaded.
@@ -206,6 +222,8 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 	specResourceFacts(b)
+	b.Telemetry.HasTfOnlyReferences = res.Facts.HasTfOnlyReferences
+	b.Telemetry.ResourceKeyHasStar = res.Facts.ResourceKeyHasStar
 
 	// In the order of Initialize.
 	after := append([]bundle.Mutator{mutator.ConfigureWSFS()}, standInsAfterInit()...)

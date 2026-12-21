@@ -3623,15 +3623,18 @@ const (
 )
 
 var refPendingAppDeployment = [...]string{
-	fAppDeployment_Command:                      "command",
-	fAppDeployment_DeploymentArtifacts:          "deployment_artifacts",
-	fAppDeployment_EnvVars:                      "env_vars",
-	fAppDeployment_GitSource:                    "git_source",
-	fAppDeployment_HealthCheck:                  "health_check",
-	fAppDeployment_ScanOmittedCountIsLowerBound: "scan_omitted_count_is_lower_bound",
-	fAppDeployment_ScanOmittedFindingsCount:     "scan_omitted_findings_count",
-	fAppDeployment_Status:                       "status",
-	15:                                          "",
+	fAppDeployment_Command:                       "command",
+	fAppDeployment_DeploymentArtifacts:           "deployment_artifacts",
+	fAppDeployment_EnvVars:                       "env_vars",
+	fAppDeployment_GitSource:                     "git_source",
+	fAppDeployment_HealthCheck:                   "health_check",
+	fAppDeployment_ScanIntegrityProtected:        "scan_integrity_protected",
+	fAppDeployment_ScanOmittedCountIsLowerBound:  "scan_omitted_count_is_lower_bound",
+	fAppDeployment_ScanOmittedFindingsCount:      "scan_omitted_findings_count",
+	fAppDeployment_ScanSuppressedFindingsCount:   "scan_suppressed_findings_count",
+	fAppDeployment_ScanVulnerabilityDbUpdateTime: "scan_vulnerability_db_update_time",
+	fAppDeployment_Status:                        "status",
+	18:                                           "",
 }
 
 func (s *state) refsOfAppDeployment(o *apps.AppDeployment, m *AppDeploymentMeta) {
