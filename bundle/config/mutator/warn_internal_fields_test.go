@@ -99,8 +99,8 @@ resources:
 		got[d.Paths[0].String()] = d.Detail
 	}
 	assert.Equal(t, map[string]string{
-		"resources.jobs.my_job.id":           "The CLI sets this field. The value in the configuration is ignored. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev my_job 123",
-		"resources.pipelines.my_pipeline.id": "The CLI sets this field. The value in the configuration is ignored. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev my_pipeline abc",
+		"resources.jobs.my_job.id":           "The CLI sets this field. The value in the configuration is ignored. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev jobs.my_job 123",
+		"resources.pipelines.my_pipeline.id": "The CLI sets this field. The value in the configuration is ignored. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev pipelines.my_pipeline abc",
 	}, got)
 
 	assert.Empty(t, b.Config.Resources.Jobs["my_job"].ID)

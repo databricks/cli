@@ -173,7 +173,7 @@ func (m *warnInternalFields) Apply(_ context.Context, b *bundle.Bundle) diag.Dia
 				if f.readOnly {
 					summary = "read-only field: " + f.key
 					if f.key == "id" {
-						detail += bindHint(target, p[len(p)-1].Key(), pair.Value)
+						detail += bindHint(target, p[1].Key()+"."+p[2].Key(), pair.Value)
 					}
 				}
 				diags = diags.Append(diag.Diagnostic{
