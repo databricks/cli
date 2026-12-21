@@ -448,7 +448,7 @@ def main():
         # a part file is checked against the definitions of all parts
         ctx = (
             src
-            if "## 11" in src and "## 7" in src
+            if "## 11" in src and "## 12" in src
             else "\n".join(p.read_text(encoding="utf-8") for p in sorted(here.glob("parts/*.dspec")))
         )
         ok, known = statuses(ctx)

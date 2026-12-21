@@ -12,7 +12,7 @@ Checks, each reported as `FILE:LINE: text`:
   unused       a let or a function that no rule, let, function or clause of the kernel refers to
   duplicate    a let or a function defined twice
   one-rule     two input, xform, expand or managed rules under one header; a managed rule next to
-               a default, fill or xform under one header (spec §12)
+               a default, fill or xform under one header (spec §13)
   marker       a Δ marker of the expected-differences table (corpus/expected.go) that the spec does
                not have
 

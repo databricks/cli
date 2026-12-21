@@ -10,7 +10,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 )
 
-// refMode is the mode of a reference: the spec's own function ref_mode (§7 ref_policy and ref_init).
+// refMode is the mode of a reference: the spec's own function ref_mode (§11 ref_policy and ref_init).
 // resolve: the value is substituted now; defer and keep: the reference stays as written.
 func (in *Interp) refMode(name string) string {
 	if m, ok := in.modes[name]; ok {

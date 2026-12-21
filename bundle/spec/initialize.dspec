@@ -4,6 +4,10 @@
 # a test can see are listed in corpus/expected.go. LANG.md defines the language of the rules.
 
 ## 0  MODEL
+#   Scope: what the CLI does to the configuration from the files to the end of the initialize phase. Not specified:
+#   auth and profile resolution, state, plan, deploy, telemetry, the bundle bitmap, output formatting. Telemetry and
+#   the bitmap are observers and cannot change the result.
+#
 #   Rules are grouped by the field they define. A field has ONE final value, computed once:
 #
 #       final(F) = xform( resolve( default( input(F) ) ) )
@@ -50,7 +54,7 @@
 #     cycle between rules → a failure of the run that meets it.   cycle through user data (its references) → X4.
 #   A field whose computation fails is poisoned: dependents are skipped and not reported again.
 #   Explicit sequencing exists in three places only: preinit script, the two runs of Python (§9), postinit script.
-#   What the output is after an error is G5 (§13): three stop points, marked `stop:` on the rules of the first steps.
+#   What the output is after an error is G5 (§7): three stop points, marked `stop:` on the rules of the first steps.
 
 ## 1  TYPES   (how the type of a header reads; no tool checks them)
 #   Raw     as-written string. Ops: has_ref, is_pure_ref, refs, segments, lit (literal text, absent if
@@ -82,7 +86,7 @@ K11 YAML and Python resources get the same rules
 # that holds exactly one root file; Go's error names DATABRICKS_BUNDLE_ROOT for either variable. Otherwise the root is
 # the nearest folder at or above the working directory that holds a root file, the names tried in order: a
 # databricks.yml further up wins over a bundle.yml nearer. bundle_root is a literal folder: glob characters in it are
-# escaped by glob_in, not refused (Δ40). root_file is the let (§7): the root file of that folder.
+# escaped by glob_in, not refused (Δ40). root_file is the let (§11): the root file of that folder.
 root_file : Str
   check     !is_present(root_env) || (root_env != "" && stat(abs(root_env)) != "absent")             E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": stat {root_env}: no such file or directory   path: none   location: none   detail: The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
   check     !is_nonempty(root_env) || stat(abs(root_env)) in ["absent", "dir"]                     E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": not a directory   path: none   location: none   detail: The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
@@ -101,7 +105,7 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
       the block (Go config/root.go:601-616, 646-655). Under the old name environments these shapes are left to the
       normalization below: a warning, the value is dropped, and the bundle runs without it (root.go:627-634;
       acceptance validate/targets/scalar_rewrite_diagnostic). An environments section written as one whole
-      reference is no targets section: a reference fits any group, so the normalization lets it through, and the
+      reference is no targets section: a reference fits any type, so the normalization lets it through, and the
       rewrite to targets reads the typed map, which is empty for a reference (environments_compat.go:22-27). No
       target is read from it, the default target is selected (§8 targets), and the reference stays in the tree at
       environments, where it is resolved like any other: a variable that does not exist → X7, a scalar → the
@@ -130,7 +134,7 @@ experimental.scripts.preinit : Str
   check     !script_ok("preinit") || is_present(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("preinit") == 0      E  failed to execute script: exit status {script_exit("preinit")}   path: none   location: none
   check     !script_ok("preinit") || !is_present(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                    E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set   path: none   location: none
 L4  include: root file only; entries of included files are not expanded (formal below). Matches are
-      sorted per entry, entries in order, each file once (include_files, §7). An entry that fails a check below
+      sorted per entry, entries in order, each file once (include_files, §11). An entry that fails a check below
       (E) ends the load of the includes: no included file is read, the root file is the tree (Go
       process_root_includes.go:80-121 returns its errors before any file is loaded). The non-YAML error is given
       once per file.
@@ -197,7 +201,7 @@ L11 a string that holds the literal "/Workspace/" or "/Workspace" directly befor
 
 ## 4  MERGE   merge(a, b), b later   (the builtin; N1-N6 are its definition, kernel)
 N1  absent ⊕ x = x.   map ⊕ map per key, a's order then b's new keys.   scalar ⊕ scalar = b
-N2  list ⊕ list by class merge_class_of(path) (§7):  keyed(k) | set | append.   Kind mismatch (a map, a list or a
+N2  list ⊕ list by class merge_class_of(path) (§11):  keyed(k) | set | append.   Kind mismatch (a map, a list or a
     scalar of one kind with a value of another; a null is no kind, N7) → E "cannot merge <kind> with <kind>", the
     kinds as Go names them (map, sequence, string, bool, int, float). In the merge of the files (L5) the error ends
     the load: no later file is read (Go libs/dyn/merge/merge.go:52-70, config/root.go:323-328). In the merge of
@@ -212,7 +216,7 @@ apps.*.resources[*]
   check     is_nonempty(.name@userconfig)                                 W  app resource has no name; all such resources are merged into one, as Go does silently   Δ2
 jobs.*.tasks : list
   xform     sorted_by_task_key(.)       when is_present(.)
-N4  classes: merge_class (§7). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
+N4  classes: merge_class (§11). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
     The fold writes the key into each element: an element without a key has the key "" (a cluster the label "default")
     in the result (Go libs/dyn/merge/elements_by_key.go:54-58), so it is not a missing required field.
 N5  the same classes fold duplicates inside a single list
@@ -265,7 +269,7 @@ N7  presence: what a written value is once the files are loaded. Decided here, o
 
 ## 5  REFERENCES   (contract of the kernel resolver)
 X1  "$${" is an escaped "${": not a ref; unescaped when sent to the API. Other "${" text is literal.
-      Reference grammar: ref_re (§7), Go libs/dyn/dynvar/ref.go.
+      Reference grammar: ref_re (§11), Go libs/dyn/dynvar/ref.go.
 # X2: ${var.X} is ${variables.X.value}
 var.*
   alias     variables.*.value
@@ -273,7 +277,7 @@ X3  whole string is one ref → target value with its type. An embedded ref take
       a list → E "cannot interpolate non-primitive value of type <kind> into string" (libs/dyn/dynvar/resolve.go:
       186-194); an explicit null (a key written with no value) → the text "<nil>", as Go formats it (:196, fmt.Sprint;
       testdata/146).   (kernel)
-X4  resolution per ref_mode(path) (§11; its table is ref_policy and ref_init, §7): resolve | defer | keep.
+X4  resolution per ref_mode(path) (§12; its table is ref_policy and ref_init, §11): resolve | defer | keep.
       resolve: in rounds, at most 11 (Go resolve_variable_references.go:37, 183-207). A round replaces every reference
       by the value its target had when the round began; a target that is itself a string with references is followed
       in the same round. Without a cycle the result is the order-free value of §0. A cycle shows the rounds:
@@ -322,175 +326,53 @@ X9  a block of a resource written as one whole reference to another resource (no
 net  current_user          needs workspace auth fields        gives user.{user_name, display_name, groups, ...}
        cached 30 min per (host, credential).  Failure → E (default). A workspace.current_user section that a
        file wrote, in the root or in a target, is not read: the field is the effect value (§8 workspace, Δ57)
-net  lookup(l)             needs variables.*.lookup           gives the id, via lookup(l) (§11). 0 or >1 match → failure
+net  lookup(l)             needs variables.*.lookup           gives the id, via lookup(l) (§12). 0 or >1 match → failure
                            except service_principal: the first match (resolve_service_principal.go reads one item)
 net  cluster_get(id)       needs id                           gives spark_version.   Failure is tested by failed(...)
                            where it must be skipped (existing_dbr, §8); not caught by ??
 fs   git                   needs the bundle root              gives git.{branch, commit, origin_url, worktree}
 in   host                  no effect: the caller gives the resolved host (Inputs.Host, as it gives the user)   gives host (absent when none)
 fs   stat, read, glob      needs local path                   gives kind | bytes | matches
-proc python(phase)         needs python_on (§7)               gives the files of the run (§9)
+proc python(phase)         needs python_on (§11)               gives the files of the run (§9)
 proc script(hook)          needs script_ok(hook)  (funcs);  exit status script_exit(hook); non-zero → E (§3, §9)
                            a run while DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set fails (scripts.go executeHook)
 #    Everything not downstream of a `net` effect can be evaluated offline.
 
-## 7  LETS
-let default_targets = keys(targets).filter(k, targets[k].default == true)
-let implied_target  = len(targets) == 1 ? keys(targets)[0] : (len(default_targets) == 1 ? default_targets[0] : absent)
-# cmd/root/bundle.go:24-58, bundle/env/target.go: the flag, else the first of the two variables that is set (to any
-# value: an empty DATABRICKS_BUNDLE_TARGET hides the older variable), else the implied target. The flag is the root
-# command's --target, else its deprecated --environment; a --target that the command defines for itself is not it
-# (LANG "Builtins"; testdata/143, 144).
-let target_env      = first_present(env("DATABRICKS_BUNDLE_TARGET"), legacy_target_env)
-let target_name     = first_nonempty(first_nonempty(flag("target"), target_env), implied_target)
-let tgt             = is_present(bundle.target) ? targets[bundle.target] : absent
-let tgt_vars        = tgt.variables
-let var_def_shapes  = [["default"], ["lookup"], ["default", "description"], ["default", "type"], ["default", "description", "type"], ["description", "lookup"]]
-let root_candidates = ["databricks.yml", "databricks.yaml", "bundle.yml", "bundle.yaml"]
-let root_found      = root_candidates.filter(f, stat(bundle_root + "/" + f) != "absent")
-let root_include    = include.filter(e, file_of(e) == root_file)
-let root_file       = len(root_found) > 0 ? bundle_root + "/" + root_found[0] : absent
-let include_files   = unique(root_include.flat_map(e, match_entry(bundle_root, e))).filter(f, !root_candidates.exists(c, bundle_root + "/" + c == f))
-let ref_policy      = {bundle: "resolve", workspace: "resolve", variables: "resolve", var: "resolve", resources: "defer"}
-let ref_init        = ["^resources[.]volumes[.][^.]+[.]volume_path$"]
-let ref_root        = "_*\p{L}+([-_]*[\p{L}\p{N}]+)*"
-let ref_seg         = "_*[\p{L}\p{N}]+([-_]*[\p{L}\p{N}]+)*"
-let ref_re          = "\$\{" + ref_root + "([.]" + ref_seg + "(\[[0-9]+\])*)*(\[[0-9]+\])*\}"
-# grants are folded by principal, and their privileges deduplicated, for the seven types of Go's
-# grantResourceTypes (resourcemutator/merge_grants.go:13-21); the grants of any other type are an append list
-let merge_class     = [
-  ["^jobs[.][^.]+[.]tasks$", "keyed(task_key)"],
-  ["^jobs[.][^.]+[.]job_clusters$", "keyed(job_cluster_key)"],
-  ["^jobs[.][^.]+[.]parameters$", "keyed(name)"],
-  ["^apps[.][^.]+[.]resources$", "keyed(name)"],
-  ["^pipelines[.][^.]+[.]clusters$", "keyed(label)"],
-  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants$", "keyed(principal)"],
-  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants\[[0-9]+\][.]privileges$", "set"],
-  ["^(.*[.])?permissions$", "set"],
-  ["^sync[.](paths|include|exclude)$", "set"]
-  ]
-# Go libs/dbr/detect.go: DATABRICKS_RUNTIME_VERSION non-empty and a /databricks directory (Linux only, implied)
-let in_ws        = is_nonempty(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
-let dev          = bundle.mode == "development"
-let has_resources = resource_types.exists(t, len(resources[t]) > 0)
-let auth_env     = {host: "DATABRICKS_HOST", profile: "DATABRICKS_CONFIG_PROFILE", auth_type: "DATABRICKS_AUTH_TYPE", metadata_service_url: "DATABRICKS_METADATA_SERVICE_URL", client_id: "DATABRICKS_CLIENT_ID", google_service_account: "DATABRICKS_GOOGLE_SERVICE_ACCOUNT", azure_use_msi: "ARM_USE_MSI", azure_client_id: "ARM_CLIENT_ID", azure_tenant_id: "ARM_TENANT_ID", azure_environment: "ARM_ENVIRONMENT", azure_login_app_id: "DATABRICKS_AZURE_LOGIN_APP_ID", account_id: "DATABRICKS_ACCOUNT_ID", workspace_id: "DATABRICKS_WORKSPACE_ID"}
-let me           = workspace.current_user
-# the workspace root as written (the default text when none is written); root_shape is that text with a home folder
-# written out, read only for its prefix; root_base is the resolved root without the /Workspace prefix the rule added
-let root_raw     = first_nonempty(workspace.root_path@userconfig, "~/.bundle/${bundle.name}/${bundle.target}")
-let root_shape   = starts_with(root_raw, "~/") ? "/Workspace/Users/" + rel("~", root_raw) : root_raw
-let root_base    = needs_ws(root_raw) ? replace(workspace.root_path, "^/Workspace", "") : workspace.root_path
-let snapshot     = "${resources.internal_immutable_snapshots.immutable.full_path}"
-# Go bundle.go:514-528 SyncMode(): the mode in effect is the field, else the deprecated settings (the first that is set)
-let sync_dep     = experimental.immutable_folder == true ? "immutable" : presets.source_linked_deployment == true ? "in-place" : presets.source_linked_deployment == false ? "overwrite" : absent
-let sync_mode    = first_nonempty(workspace.sync_mode, sync_dep)
-let remote_root  = sync_mode == "in-place" ? sync.root : workspace.file_path
-# Go override_compute.go: in development DATABRICKS_CLUSTER_ID wins over the flag and yaml; elsewhere it disables the override.
-# --compute-id is the deprecated alias of --cluster-id (cmd/bundle/deploy.go sets the same variable).
-# A flag given as "" (Changed) sets ClusterId to "": no override, and the yaml value is not used.
-let cluster_flag = is_present(flag("cluster-id")) || is_present(flag("compute-id")) ? first_present(flag("cluster-id"), flag("compute-id")) : bundle.cluster_id@resolved
-let cluster_over = (dev && is_nonempty(env("DATABRICKS_CLUSTER_ID"))) ? env("DATABRICKS_CLUSTER_ID") : is_nonempty(env("DATABRICKS_CLUSTER_ID")) ? absent : is_nonempty(cluster_flag) ? cluster_flag : absent
-# SDK config IsAzure, IsGcp, IsAws without host metadata: an azure resource id wins; else the host suffix of
-# the SDK environment table (common/environment/environments.go), default aws (libs/tags/cloud.go ForCloud).
-# The suffix is matched on the canonical host (config.go CanonicalHostName: scheme and authority, no path,
-# query or trailing slash), as host_name; the raw host is not what the SDK matches.
-let host_name    = replace(replace(host, "^[A-Za-z][A-Za-z0-9+.-]*://", ""), "[/?#].*$", "")
-# Δ34: the SDK may read the cloud from host metadata (a network call) before this table; not modeled (offline).
-let cloud        = is_nonempty(workspace.azure_workspace_resource_id) ? "azure" : !is_nonempty(host) ? absent : [".dev.azuredatabricks.net", ".staging.azuredatabricks.net", ".azuredatabricks.net", ".databricks.azure.us", ".databricks.azure.cn"].exists(z, ends_with(host_name, z)) ? "azure" : [".dev.gcp.databricks.com", ".staging.gcp.databricks.com", ".gcp.databricks.com"].exists(z, ends_with(host_name, z)) ? "gcp" : "aws"
-# the as-written resources, for reads that must not see this run's own writes (lifecycle.depends_on, §8)
-let res_user     = resources@userconfig
-# resource groups with a grants or permissions node: ResourcesTypes has "<group>.grants" for a Grants field and
-# "<group>.permissions" for a Permissions field (bundle/config/resources_types.go); from the resource structs
-let grant_types      = ["catalogs", "schemas", "volumes", "registered_models", "external_locations", "secrets", "feature_specs", "mcp_services", "model_services", "model_provider_services", "vector_search_indexes"]
-let permission_types = ["clusters", "apps", "jobs", "experiments", "alerts", "cluster_policies", "dashboards", "genie_agents", "database_instances", "genie_spaces", "instance_pools", "model_serving_endpoints", "models", "pipelines", "postgres_projects", "secret_scopes", "sql_warehouses", "vector_search_endpoints"]
-# bundle/config/mutator/verify_cli_version.go generateConstraintSyntaxRegexp, with its group names removed
-let cli_constraint_re = "^(>=|<=|>|<|!=)? ?(\d+\.\d+\.\d+(\-\w+)?|\d+\.\d+.\*|\d+\.\*)(, (>=|<=|>|<|!=)? (\d+\.\d+\.\d+(\-\w+)?|\d+\.\d+.\*|\d+\.\*))?$"
-# resource types (config.SupportedResources keys); a file *.<singular>.yml belongs to the type (process_include.go)
-let resource_types = ["jobs", "job_runs", "pipelines", "models", "experiments", "features", "materialization_sets", "feature_specs", "instance_pools", "model_serving_endpoints", "model_services", "mcp_services", "model_provider_services", "registered_models", "quality_monitors", "data_quality_monitors", "catalogs", "schemas", "external_locations", "clusters", "dashboards", "genie_spaces", "genie_agents", "volumes", "apps", "secret_scopes", "alerts", "sql_warehouses", "database_instances", "database_catalogs", "synced_database_tables", "postgres_projects", "postgres_branches", "postgres_endpoints", "postgres_catalogs", "postgres_databases", "postgres_roles", "postgres_synced_tables", "postgres_snapshot_schedules", "postgres_data_apis", "vector_search_endpoints", "vector_search_indexes", "internal_immutable_snapshots", "secrets", "cluster_policies"]
-# apps.*.resources entry kinds in the order of apps/validate.go appResourceRef, with the ref field of each kind
-let app_ref_kinds  = ["job", "sql_warehouse", "serving_endpoint", "experiment", "postgres", "uc_securable"]
-let app_ref_fields = {job: "id", sql_warehouse: "id", serving_endpoint: "name", experiment: "experiment_id", postgres: "branch", uc_securable: "securable_full_name"}
-# validate.go resourceReferencePattern (an unanchored match; the first ref of the value is used)
-let app_ref_re    = "\$\{resources\.(\w+)\.([^.]+)\.\w+\}"
-# the kinds of object a lookup variable names (config/variable/lookup.go: the fields of Lookup)
-let lookup_kinds   = ["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"]
-# variable-overrides.json of the selected target (set_variables.go readVariablesFromFile); absent when the file is missing
-# A file whose text is JSON null is not absent for Go: readVariablesFromFile rejects any top-level value that is not an object.
-let overrides_path = bundle_root + "/.databricks/bundle/" + bundle.target + "/variable-overrides.json"
-let overrides_text = stat(overrides_path) == "absent" ? absent : read(overrides_path)
-let overrides_json = is_present(overrides_text) ? from_json(overrides_text, overrides_path) : absent
-# a file that is not JSON gives no values: it is reported once, at variables
-let overrides_file = failed(overrides_json) ? absent : overrides_json
-let sync.abs     = sync.paths@resolved.map(p, abs(dir(file_of(p)) + "/" + p))
-# the nearest ancestor-or-self of the bundle root that contains every sync path: Go takes, per path, the innermost
-# folder that holds it (sync_infer_root.go computeRoot), and the shallowest of those (the bundle root when all are inside)
-let sync_roots   = ancestors(bundle_root + "/x").filter(a, sync.abs.all(s, under(s, a)))
-# no sync paths is the default ["."], the bundle root. It is decided here, not by the default: the include and
-# exclude xforms need the root before sync.paths is defaulted and rewritten (the sync.paths node runs after them)
-let sync.root    = !is_present(sync.paths@resolved) ? bundle_root : len(sync_roots) > 0 ? sync_roots[0] : absent
-#   none → E: not reachable while ancestors reach "/"; Go errors per sync path ("invalid sync path")
-### the bundle root, names and patterns, tables of the resource types
-# the bundle root (L1): the folder the environment names, else the nearest folder of the working directory that holds
-# a root file (root_candidates, §7)
-# bundle/env/root.go: the first of the two variables that is set, to any value (an empty one too)
-let root_env     = first_present(env("DATABRICKS_BUNDLE_ROOT"), legacy_root_env)
-let bundle_root  = is_present(root_env) ? abs(root_env) : nearest_root(".")
-# libs/python/detect.go:15-25 GetExecutable: "python" on Windows (runtime.GOOS), else "python3"
-let python_exe = os() == "windows" ? "python" : "python3"
-# §9: the python section in effect is the one at its old place (a python section is copied there); Python runs when
-# the section says anything (python_mutator.go getOpts compares it with the empty section). The interpreter of a
-# virtual environment: libs/python/detect.go:49-53 DetectVEnvExecutable
-let python_section = experimental.python
-let python_on      = is_nonempty(python_section.venv_path) || is_present(python_section.resources) || is_present(python_section.mutators)
-let venv_python    = (is_os_abs(python_section.venv_path) ? python_section.venv_path : bundle_root + "/" + python_section.venv_path) + (os() == "windows" ? "/Scripts/python.exe" : "/bin/python3")
-# libs/notebook/ext.go Extensions
-let nb_exts    = [".py", ".r", ".scala", ".sql", ".ipynb"]
-# bundle/libraries/local_path.go pep440Regex and packageRegex
-let pep440_re  = "(\d+!)?\d+(\.\d+)*([-_.]?(a|b|rc)\d+)?([-_.]?post\d+)?([-_.]?dev\d+)?(\+[a-zA-Z0-9]+([-_.][a-zA-Z0-9]+)*)?"
-let package_re = "^[a-zA-Z0-9\-_]+\s?(\[.*\])?\s?((==|!=|<=|>=|~=|>|<)\s?" + pep440_re + "(\.\*)?,?)*$"
-# perm_levels[type][CAN_MANAGE | CAN_VIEW | CAN_RUN] = level of that type; "–" = type has no such level
-let perm_levels = {
-  jobs: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_MANAGE_RUN"},
-  pipelines: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_RUN"},
-  experiments: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
-  models: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
-  model_serving_endpoints: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_QUERY"},
-  dashboards: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
-  genie_spaces: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
-  genie_agents: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
-  apps: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
-  secret_scopes: {CAN_MANAGE: "MANAGE", CAN_VIEW: "READ", CAN_RUN: "–"},
-  alerts: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "CAN_RUN"},
-  sql_warehouses: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_MONITOR"},
-  database_instances: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
-  postgres_projects: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
-  vector_search_endpoints: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
-  clusters: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_ATTACH_TO", CAN_RUN: "CAN_RESTART"},
-  instance_pools: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_ATTACH_TO", CAN_RUN: "–"}
-  }
-# UC name fields per type (read by uc_refs, §11); inference tables are keyed by their path
-let uc_fields = {
-  volumes: ["catalog_name", "schema_name"],
-  secrets: ["catalog_name", "schema_name"],
-  registered_models: ["catalog_name", "schema_name"],
-  pipelines: ["catalog", "schema", "target"],
-  schemas: ["catalog_name"],
-  quality_monitors: ["output_schema_name"],
-  "model_serving_endpoints.ai_gateway.inference_table_config": ["catalog_name", "schema_name"],
-  "model_serving_endpoints.config.auto_capture_config": ["catalog_name", "schema_name"]
-  }
-### the root path of the selected target
-let target_root_set = is_nonempty(tgt.workspace.root_path)
-let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_present(j.run_as))
-### tables of the resource classes
-# Data behind the class rules. Lookups are [group] (the group of the enclosing resource); a group missing from a map is outside the class.
-# level_score: permission order; the highest score wins when a principal has several entries (best_entry, funcs).
-let level_score = {READ: 1, WRITE: 2, MANAGE: 3, CAN_VIEW: 2, CAN_READ: 3, CAN_VIEW_METADATA: 4, CAN_RUN: 5, CAN_QUERY: 6, CAN_USE: 7, CAN_EDIT: 8, CAN_EDIT_METADATA: 9, CAN_CREATE: 10, CAN_ATTACH_TO: 11, CAN_RESTART: 12, CAN_MONITOR: 13, CAN_MANAGE_RUN: 14, CAN_MANAGE_STAGING_VERSIONS: 15, CAN_MANAGE_PRODUCTION_VERSIONS: 16, CAN_MANAGE: 17, IS_OWNER: 18}
-# The preset name prefix (apply_presets.go). presets_prefix_target: the field of a group that gets the prefix; a group
-# that is not listed gets none. presets_prefix_mode: how it is applied where it is not put in front of the name as it
-# is: id, as an identifier (normalizePrefix); path, in front of the last segment of a path (experiments).
-let presets_prefix_target = {jobs: "name", pipelines: "name", models: "name", clusters: "cluster_name", instance_pools: "instance_pool_name", dashboards: "display_name", genie_spaces: "title", genie_agents: "display_name", alerts: "display_name", sql_warehouses: "name", cluster_policies: "name", model_serving_endpoints: "name", registered_models: "name", schemas: "name", experiments: "name"}
-let presets_prefix_mode = {model_serving_endpoints: "id", registered_models: "id", schemas: "id", experiments: "path"}
+## 7  DIAGNOSTICS
+G1  a diagnostic is {severity, rule id, summary, detail, paths, location}: E error, W warning, R recommendation. A
+    rule with `path: none` gives it no path, one with `location: none` no location, and its `detail:` clause is the
+    detail (LANG).
+G2  W and R never change the tree.   E poisons the field: a rule that reads it is skipped and not reported again (§0)
+G4  message text, detail text, diagnostic paths and whether a diagnostic has a location are Go's, unless a Δ says
+    otherwise.   A rule id is the header, the kind and the
+    position of the rule among the rules of that kind under the header (jobs.*.name#default#1)
+
+G5  the output after an error. Go applies the steps of Initialize in order and ends at the first step that reports
+    an error (bundle.ApplySeqContext, phases/initialize.go:28-310): what it prints then (`bundle validate`, the
+    summary or `-o json`) is the tree as that step found it, and no later step reports. The rules have no order, so
+    the spec names the points where the end shows in the output, by the annotation `stop:` of a rule:
+      stop: entry   the steps Go runs before it writes anything (initialize.go:31-58: internal resources, a
+                    written thumbnail, a resource without a value, the auth fields, the bundle name, the engine,
+                    the scripts, the secret values, the sync patterns). After an error of one, the tree is the
+                    tree of the target selection.
+      stop: user    the steps from the current user to the default of the workspace root (:62-90: the sync mode
+                    and its deprecated settings, the default root). The tree is that of the target selection
+                    with workspace.current_user, bundle.git and sync as Initialize gives them.
+      stop: root    the step that writes "~" out (:95, expand_workspace_root.go). The tree is that of `user` with
+                    workspace.root_path as its default gives it (`workspace.root_path@resolved`).
+    The diagnostics after such an error are those of the load and of the target selection and those of the rules
+    marked for that point or an earlier one: a rule past the point does not report. An error of the load or of
+    the target selection ends the run the same way (LANG "Phases").
+      stop: last    the steps after Go's last check (:300-305, AnnotateJobs and AnnotatePipelines: jobs.*.deployment,
+                    format and edit_mode, pipelines.*.deployment). After any error they have not run: the field is
+                    as the files wrote it, and the rule reports nothing. (An error of the postinit hook comes
+                    after them.)
+    After any other error the tree and the diagnostics are those of every rule but the last ones. Go's tree then
+    lacks what the steps after the failing one write, and Go does not report what they check: the old pipeline is
+    compared on its errors only there (a pair whose errors the rules also report is clean). Measured: the entry,
+    user and root trees and diagnostics are equal to Go's on every such pair of the two corpora; the trees after
+    another error are compared with `-error-trees` (README).
+    Not modeled: two rules of one stop point that both fail are both reported; Go reports the first step's.
 
 ## 8  FIELDS
 
@@ -605,7 +487,7 @@ workspace.current_user.domain_friendly_name : Str
   managed   domain_name(short_name(user))
 # Go apply_sync_mode.go:47-90 writes the field in two cases only: in-place asked for (by the field or by the deprecated
 # preset) outside the Databricks workspace becomes overwrite, and a development deployment in the workspace with no
-# other mode becomes in-place. The deprecated settings are read through sync_mode (§7); they are not copied into the field.
+# other mode becomes in-place. The deprecated settings are read through sync_mode (§11); they are not copied into the field.
 workspace.sync_mode : enum(in-place, overwrite, immutable)
   default   is_nonempty(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (sync_dep == "in-place" && !in_ws) ? "overwrite" : ((!is_present(sync_dep) || sync_dep == "in-place") && in_ws && dev) ? "in-place" : absent
   xform     is_nonempty(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (. == "in-place" && !in_ws) ? "overwrite" : .   (§10 E6)
@@ -779,7 +661,7 @@ resources.*.* : map
 # schema or a volume every resource that holds the reference to its name (the UC capture writes it, §8 class uc_name).
   check     matches("${resources." + group + "." + key + "}", "^" + ref_re + "$") ? [] : flatten([(is_list(.permissions) || group == "secret_scopes") ? ["its permissions"] : [], len(.grants) > 0 ? ["its grants"] : [], group in ["catalogs", "schemas", "volumes"] ? holders("${resources." + group + "." + key + ".name}") : []])   at field   E  resource key {to_json(key)} cannot be referenced, so {each} cannot be deployed   phase: validate   detail: Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
 # Go reject_internal_resources.go (the first step of Initialize): the snapshot resources are the CLI's own; a file may
-# not write one (config/resources.go:222-224). The CLI adds them at deploy, outside this spec (§14).
+# not write one (config/resources.go:222-224). The CLI adds them at deploy, outside this spec (§0).
 resources : map
   check     len(.internal_immutable_snapshots@userconfig) == 0                          E  Internal resources cannot be set in bundle configuration   stop: entry
 # drop_empty_strings.go:38-60: a string field that is optional and holds "" is dropped; lifecycle (any depth) and
@@ -789,7 +671,7 @@ resources : map
 resources.*.*.** : Str
   drop      when . == "" && schema(.).optional == true && segments(field)[3] != "lifecycle" && !(group == "apps" && len(segments(field)) == 4 && segments(field)[3] == "description")   (§10 E11)
 # bundle entries are added unless the resource already has that user, group or principal (Go isPermissionOverlap)
-resources.*.*.permissions : list                (group in perm_levels §11)
+resources.*.*.permissions : list
   xform     permission_result(., group, permissions, me)                                       (§10 E4)   (§10 E14)
   check     .@userconfig.all(p, is_nonempty(p.level) && is_present(principal_key(p)))            when !(group in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
   check     .@userconfig.all(p, count_nonempty(p.user_name, p.service_principal_name, p.group_name) <= 1)   when !(group in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
@@ -949,7 +831,7 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 # local outside (no "./"): wheels and jars
 jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
   xform     rel(sync.root, local_abs(.))                            when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
-# local outside, dependencies: "./" ensured; a package name or pip-flag entry is not a local path (is_local_dependency, §11)
+# local outside, dependencies: "./" ensured; a package name or pip-flag entry is not a local path (is_local_dependency, §12)
 # A dependency that is a pip flag with a local path (-r file, -e folder or file; paths/job_libraries_paths_visitor.go:
 # 55-72, translate_paths.go:121-126, 160-190) names the uploaded file or folder: after
 # -e or --editable a folder (with extras such as [test] kept) is taken first; else it must be a file that is no notebook.
@@ -999,7 +881,7 @@ jobs.*.tasks[*]†.existing_cluster_id : Tmpl
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}
   drop      when is_present(cluster_over) && has_compute(task) && !is_present(task.for_each_task@userconfig)   (§10 E16)   mutated: skip
 # apply_default_task_source.go:44-93: in a job with a git_source, the first of the five blocks that is written
-# without a source gets GIT (git_task, §11)
+# without a source gets GIT (git_task, §12)
 jobs.*.tasks[*]†.dbt_task.source : enum?
   default   "GIT"        when is_present(res.git_source) && git_task(task) == "dbt_task"
 jobs.*.tasks[*]†.gen_ai_compute_task.source : enum?
@@ -1064,7 +946,7 @@ pipelines.*.libraries : list
   check     !.@userconfig.exists(l, is_present(lib_field(l)) && contains(l[lib_field(l)].path, "**") && lib_is_local(l[lib_field(l)].path))   W  ** matches one directory level only (Go filepath.Glob)   Δ44
 # capture_pipeline_dependencies.go (ProcessStaticResources, after CaptureUCDependencies). depends_on is an append-class
 # list (no merge class), so fill does not apply; the user entries are kept and the waits are appended (§10 E10).
-# Reads: references and depends_on entries as written (res_user, §7), except the UC name fields and the grants or
+# Reads: references and depends_on entries as written (res_user, §11), except the UC name fields and the grants or
 # permissions lists, which are final (uc_refs, has_privileges): Go reads the tree after those mutators ran.
 # Δ31 Known gap: Go processes pipelines in key order and later pipelines see the waits added to earlier ones (reaches);
 # the spec reads the earlier pipelines as written, so only a multi-pipeline graph can differ.
@@ -1141,8 +1023,8 @@ apps.*
   check     is_nonempty(.source_code_path) || is_present(.git_source)                         E  Missing app source code path or git source   path: none   detail: app resource '{key}' should have either source_code_path or git_source field
   check     !(is_nonempty(.source_code_path) && is_present(.git_source))                      E  Both source_code_path and git_source fields are set   path: none   detail: app resource '{key}' should have either source_code_path or git_source field, not both
   check     !is_present(.source_code_path) || len(resources.apps.*.source_code_path.filter(v, v == .source_code_path)) == 1    E  Duplicate app source code path   Δ21   path: none   detail: app resource '{key}' has the same source code path as app resource '{keys(resources.apps).filter(k, k != key && resources.apps[k].source_code_path == .source_code_path)[0]}', this will lead to the app configuration being overridden by each other
-# bundle/apps/validate.go:137-185 warnForAppResourcePermissions: the app_ref_* tables are its switch and regexp (§7,
-# §11). One warning per entry, at the app.  Δ60: the warning does not depend on the two source checks (Go returns
+# bundle/apps/validate.go:137-185 warnForAppResourcePermissions: the app_ref_* tables are its switch and regexp (§11,
+# §12). One warning per entry, at the app.  Δ60: the warning does not depend on the two source checks (Go returns
 # at the first of them that fails, :27-45, so an app that fails one is not looked at)
   check     .resources.filter(r, app_permission_gap(r, key))    at field   W  app "{key}" references {segments(app_target(each))[1]} "{segments(app_target(each))[2]}" which has permissions set. To prevent permission override after deploying the app, please add the app service principal to the {segments(app_target(each))[1]} permissions   Δ60   detail: Add the following section to the {segments(app_target(each))[1]} permissions:\n\n  resources:\n    {segments(app_target(each))[1]}:\n      {segments(app_target(each))[2]}:\n        permissions:\n          - level: {each[app_kinds(each)[0]].permission ?? ""}\n            service_principal_name: $\{resources.apps.{key}.service_principal_client_id\}\n
 apps.*.config.env[*]                         check is_present(.value) || is_present(.value_from)   E  app environment variable {to_json(.name)} must set value or value_from   detail: Set a non-empty value, or set value_from to reference an app resource. A value that resolves to an empty string is not supported
@@ -1178,7 +1060,7 @@ secret_scopes.*.permissions[*]
   check     is_nonempty(.user_name) || is_nonempty(.group_name) || is_nonempty(.service_principal_name)    E  secret scope permission principal is required   detail: Set one of user_name, group_name or service_principal_name
   check     ["READ", "WRITE", "MANAGE"].exists(l, l == .level)                          E  unknown secret scope permission level (Go secret_scope_fixups.go)   phase: plan
 postgres_data_apis.*                         check keys(.@userconfig).exists(k, !(k in ["parent", "lifecycle"]))    E  postgres_data_apis.{key}: at least one Data API setting besides parent is required, for example db_schemas
-# set at run, outside config processing (§14)
+# set at run, outside config processing (§0)
 job_runs.*.idempotency_token                       managed absent   E  idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request
 job_runs.*.resolved_job_id                         managed absent
 # resolve_job_run_value_triggers.go: key is the as-written expression of a string trigger, else the value text;
@@ -1319,7 +1201,7 @@ Y4  Locations. A diagnostic about a value Python returned names the place locati
     path at or above it, else the generated file. A relative path in such a value is taken from the bundle root,
     whatever folder the Python file is in, and a message names it as written: Go makes the paths of the files
     relative to the root before the first run (normalize_paths.go) and reads a path of Python as it is (root_rel,
-    §11). A value that comes back unchanged keeps the location it had (apply_python_output.go:23-28).
+    §12). A value that comes back unchanged keeps the location it had (apply_python_output.go:23-28).
 Y5  Diagnostics. The diagnostics of a run are reported as they are; an error ends Initialize. A run that fails
     without one → E "python mutator process failed: ...". Output the loader cannot read → E "failed to parse output
     file: <text>". A key Python wrote twice in one mapping → W "duplicate key "k"; the last value is used", at the
@@ -1350,7 +1232,7 @@ E2  K3  pipelines.*.continuous and .development are overridden by presets: no pa
         development is deprecated in favor of bundle.mode
 E3  K8  experimental.use_legacy_run_as: pipelines get an IS_OWNER permission (legacy_owner) instead of run_as; W
 E4  K8  the permission rules leave cluster_policies as written: no bundle level maps to a policy, and Go lists the
-        group in ignoredResources (fix_permissions.go:27-32)
+        type in ignoredResources (fix_permissions.go:27-32)
 E6  K3  workspace.sync_mode "in-place" outside the workspace becomes "overwrite"
 E7  K3  cluster override replaces user-set task compute: that is its purpose
 E8  K11 a value a Python mutator wrote does not get the rules marked `mutated: skip` (§9 Y2)
@@ -1367,9 +1249,167 @@ E13 K3  artifact files: each source is replaced by its glob matches, and wheels 
 E14 K3  permission owner fix: the deploying user's CAN_MANAGE becomes IS_OWNER on jobs, pipelines and sql_warehouses
         (and an owner entry is added when there is none); on other types a missing CAN_MANAGE entry is added (owner_fix)
 E15 K3  jobs.*.format and jobs.*.edit_mode: the CLI's value replaces a written one, silently (Go annotate_jobs.go)
-E16 K8  a drop applies to a whole reference in a field of a pointer group, an xform does not (§0)
+E16 K8  a drop applies to a whole reference in a field of a pointer type, an xform does not (§0)
 
-## 11  FUNCTIONS   (a body is an expression of LANG.md; the example lines below a function are its tests)
+## 11  LETS
+let default_targets = keys(targets).filter(k, targets[k].default == true)
+let implied_target  = len(targets) == 1 ? keys(targets)[0] : (len(default_targets) == 1 ? default_targets[0] : absent)
+# cmd/root/bundle.go:24-58, bundle/env/target.go: the flag, else the first of the two variables that is set (to any
+# value: an empty DATABRICKS_BUNDLE_TARGET hides the older variable), else the implied target. The flag is the root
+# command's --target, else its deprecated --environment; a --target that the command defines for itself is not it
+# (LANG "Builtins"; testdata/143, 144).
+let target_env      = first_present(env("DATABRICKS_BUNDLE_TARGET"), legacy_target_env)
+let target_name     = first_nonempty(first_nonempty(flag("target"), target_env), implied_target)
+let tgt             = is_present(bundle.target) ? targets[bundle.target] : absent
+let tgt_vars        = tgt.variables
+let var_def_shapes  = [["default"], ["lookup"], ["default", "description"], ["default", "type"], ["default", "description", "type"], ["description", "lookup"]]
+let root_candidates = ["databricks.yml", "databricks.yaml", "bundle.yml", "bundle.yaml"]
+let root_found      = root_candidates.filter(f, stat(bundle_root + "/" + f) != "absent")
+let root_include    = include.filter(e, file_of(e) == root_file)
+let root_file       = len(root_found) > 0 ? bundle_root + "/" + root_found[0] : absent
+let include_files   = unique(root_include.flat_map(e, match_entry(bundle_root, e))).filter(f, !root_candidates.exists(c, bundle_root + "/" + c == f))
+let ref_policy      = {bundle: "resolve", workspace: "resolve", variables: "resolve", var: "resolve", resources: "defer"}
+let ref_init        = ["^resources[.]volumes[.][^.]+[.]volume_path$"]
+let ref_root        = "_*\p{L}+([-_]*[\p{L}\p{N}]+)*"
+let ref_seg         = "_*[\p{L}\p{N}]+([-_]*[\p{L}\p{N}]+)*"
+let ref_re          = "\$\{" + ref_root + "([.]" + ref_seg + "(\[[0-9]+\])*)*(\[[0-9]+\])*\}"
+# grants are folded by principal, and their privileges deduplicated, for the seven types of Go's
+# grantResourceTypes (resourcemutator/merge_grants.go:13-21); the grants of any other type are an append list
+let merge_class     = [
+  ["^jobs[.][^.]+[.]tasks$", "keyed(task_key)"],
+  ["^jobs[.][^.]+[.]job_clusters$", "keyed(job_cluster_key)"],
+  ["^jobs[.][^.]+[.]parameters$", "keyed(name)"],
+  ["^apps[.][^.]+[.]resources$", "keyed(name)"],
+  ["^pipelines[.][^.]+[.]clusters$", "keyed(label)"],
+  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants$", "keyed(principal)"],
+  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants\[[0-9]+\][.]privileges$", "set"],
+  ["^(.*[.])?permissions$", "set"],
+  ["^sync[.](paths|include|exclude)$", "set"]
+  ]
+# Go libs/dbr/detect.go: DATABRICKS_RUNTIME_VERSION non-empty and a /databricks directory (Linux only, implied)
+let in_ws        = is_nonempty(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
+let dev          = bundle.mode == "development"
+let has_resources = resource_types.exists(t, len(resources[t]) > 0)
+let auth_env     = {host: "DATABRICKS_HOST", profile: "DATABRICKS_CONFIG_PROFILE", auth_type: "DATABRICKS_AUTH_TYPE", metadata_service_url: "DATABRICKS_METADATA_SERVICE_URL", client_id: "DATABRICKS_CLIENT_ID", google_service_account: "DATABRICKS_GOOGLE_SERVICE_ACCOUNT", azure_use_msi: "ARM_USE_MSI", azure_client_id: "ARM_CLIENT_ID", azure_tenant_id: "ARM_TENANT_ID", azure_environment: "ARM_ENVIRONMENT", azure_login_app_id: "DATABRICKS_AZURE_LOGIN_APP_ID", account_id: "DATABRICKS_ACCOUNT_ID", workspace_id: "DATABRICKS_WORKSPACE_ID"}
+let me           = workspace.current_user
+# the workspace root as written (the default text when none is written); root_shape is that text with a home folder
+# written out, read only for its prefix; root_base is the resolved root without the /Workspace prefix the rule added
+let root_raw     = first_nonempty(workspace.root_path@userconfig, "~/.bundle/${bundle.name}/${bundle.target}")
+let root_shape   = starts_with(root_raw, "~/") ? "/Workspace/Users/" + rel("~", root_raw) : root_raw
+let root_base    = needs_ws(root_raw) ? replace(workspace.root_path, "^/Workspace", "") : workspace.root_path
+let snapshot     = "${resources.internal_immutable_snapshots.immutable.full_path}"
+# Go bundle.go:514-528 SyncMode(): the mode in effect is the field, else the deprecated settings (the first that is set)
+let sync_dep     = experimental.immutable_folder == true ? "immutable" : presets.source_linked_deployment == true ? "in-place" : presets.source_linked_deployment == false ? "overwrite" : absent
+let sync_mode    = first_nonempty(workspace.sync_mode, sync_dep)
+let remote_root  = sync_mode == "in-place" ? sync.root : workspace.file_path
+# Go override_compute.go: in development DATABRICKS_CLUSTER_ID wins over the flag and yaml; elsewhere it disables the override.
+# --compute-id is the deprecated alias of --cluster-id (cmd/bundle/deploy.go sets the same variable).
+# A flag given as "" (Changed) sets ClusterId to "": no override, and the yaml value is not used.
+let cluster_flag = is_present(flag("cluster-id")) || is_present(flag("compute-id")) ? first_present(flag("cluster-id"), flag("compute-id")) : bundle.cluster_id@resolved
+let cluster_over = (dev && is_nonempty(env("DATABRICKS_CLUSTER_ID"))) ? env("DATABRICKS_CLUSTER_ID") : is_nonempty(env("DATABRICKS_CLUSTER_ID")) ? absent : is_nonempty(cluster_flag) ? cluster_flag : absent
+# SDK config IsAzure, IsGcp, IsAws without host metadata: an azure resource id wins; else the host suffix of
+# the SDK environment table (common/environment/environments.go), default aws (libs/tags/cloud.go ForCloud).
+# The suffix is matched on the canonical host (config.go CanonicalHostName: scheme and authority, no path,
+# query or trailing slash), as host_name; the raw host is not what the SDK matches.
+let host_name    = replace(replace(host, "^[A-Za-z][A-Za-z0-9+.-]*://", ""), "[/?#].*$", "")
+# Δ34: the SDK may read the cloud from host metadata (a network call) before this table; not modeled (offline).
+let cloud        = is_nonempty(workspace.azure_workspace_resource_id) ? "azure" : !is_nonempty(host) ? absent : [".dev.azuredatabricks.net", ".staging.azuredatabricks.net", ".azuredatabricks.net", ".databricks.azure.us", ".databricks.azure.cn"].exists(z, ends_with(host_name, z)) ? "azure" : [".dev.gcp.databricks.com", ".staging.gcp.databricks.com", ".gcp.databricks.com"].exists(z, ends_with(host_name, z)) ? "gcp" : "aws"
+# the as-written resources, for reads that must not see this run's own writes (lifecycle.depends_on, §8)
+let res_user     = resources@userconfig
+# resource groups with a grants or permissions node: ResourcesTypes has "<group>.grants" for a Grants field and
+# "<group>.permissions" for a Permissions field (bundle/config/resources_types.go); from the resource structs
+let grant_types      = ["catalogs", "schemas", "volumes", "registered_models", "external_locations", "secrets", "feature_specs", "mcp_services", "model_services", "model_provider_services", "vector_search_indexes"]
+let permission_types = ["clusters", "apps", "jobs", "experiments", "alerts", "cluster_policies", "dashboards", "genie_agents", "database_instances", "genie_spaces", "instance_pools", "model_serving_endpoints", "models", "pipelines", "postgres_projects", "secret_scopes", "sql_warehouses", "vector_search_endpoints"]
+# bundle/config/mutator/verify_cli_version.go generateConstraintSyntaxRegexp, with its group names removed
+let cli_constraint_re = "^(>=|<=|>|<|!=)? ?(\d+\.\d+\.\d+(\-\w+)?|\d+\.\d+.\*|\d+\.\*)(, (>=|<=|>|<|!=)? (\d+\.\d+\.\d+(\-\w+)?|\d+\.\d+.\*|\d+\.\*))?$"
+# resource types (config.SupportedResources keys); a file *.<singular>.yml belongs to the type (process_include.go)
+let resource_types = ["jobs", "job_runs", "pipelines", "models", "experiments", "features", "materialization_sets", "feature_specs", "instance_pools", "model_serving_endpoints", "model_services", "mcp_services", "model_provider_services", "registered_models", "quality_monitors", "data_quality_monitors", "catalogs", "schemas", "external_locations", "clusters", "dashboards", "genie_spaces", "genie_agents", "volumes", "apps", "secret_scopes", "alerts", "sql_warehouses", "database_instances", "database_catalogs", "synced_database_tables", "postgres_projects", "postgres_branches", "postgres_endpoints", "postgres_catalogs", "postgres_databases", "postgres_roles", "postgres_synced_tables", "postgres_snapshot_schedules", "postgres_data_apis", "vector_search_endpoints", "vector_search_indexes", "internal_immutable_snapshots", "secrets", "cluster_policies"]
+# apps.*.resources entry kinds in the order of apps/validate.go appResourceRef, with the ref field of each kind
+let app_ref_kinds  = ["job", "sql_warehouse", "serving_endpoint", "experiment", "postgres", "uc_securable"]
+let app_ref_fields = {job: "id", sql_warehouse: "id", serving_endpoint: "name", experiment: "experiment_id", postgres: "branch", uc_securable: "securable_full_name"}
+# validate.go resourceReferencePattern (an unanchored match; the first ref of the value is used)
+let app_ref_re    = "\$\{resources\.(\w+)\.([^.]+)\.\w+\}"
+# the kinds of object a lookup variable names (config/variable/lookup.go: the fields of Lookup)
+let lookup_kinds   = ["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"]
+# variable-overrides.json of the selected target (set_variables.go readVariablesFromFile); absent when the file is missing
+# A file whose text is JSON null is not absent for Go: readVariablesFromFile rejects any top-level value that is not an object.
+let overrides_path = bundle_root + "/.databricks/bundle/" + bundle.target + "/variable-overrides.json"
+let overrides_text = stat(overrides_path) == "absent" ? absent : read(overrides_path)
+let overrides_json = is_present(overrides_text) ? from_json(overrides_text, overrides_path) : absent
+# a file that is not JSON gives no values: it is reported once, at variables
+let overrides_file = failed(overrides_json) ? absent : overrides_json
+let sync.abs     = sync.paths@resolved.map(p, abs(dir(file_of(p)) + "/" + p))
+# the nearest ancestor-or-self of the bundle root that contains every sync path: Go takes, per path, the innermost
+# folder that holds it (sync_infer_root.go computeRoot), and the shallowest of those (the bundle root when all are inside)
+let sync_roots   = ancestors(bundle_root + "/x").filter(a, sync.abs.all(s, under(s, a)))
+# no sync paths is the default ["."], the bundle root. It is decided here, not by the default: the include and
+# exclude xforms need the root before sync.paths is defaulted and rewritten (the sync.paths node runs after them)
+let sync.root    = !is_present(sync.paths@resolved) ? bundle_root : len(sync_roots) > 0 ? sync_roots[0] : absent
+#   none → E: not reachable while ancestors reach "/"; Go errors per sync path ("invalid sync path")
+### the bundle root, names and patterns, tables of the resource types
+# the bundle root (L1): the folder the environment names, else the nearest folder of the working directory that holds
+# a root file (root_candidates, §11)
+# bundle/env/root.go: the first of the two variables that is set, to any value (an empty one too)
+let root_env     = first_present(env("DATABRICKS_BUNDLE_ROOT"), legacy_root_env)
+let bundle_root  = is_present(root_env) ? abs(root_env) : nearest_root(".")
+# libs/python/detect.go:15-25 GetExecutable: "python" on Windows (runtime.GOOS), else "python3"
+let python_exe = os() == "windows" ? "python" : "python3"
+# §9: the python section in effect is the one at its old place (a python section is copied there); Python runs when
+# the section says anything (python_mutator.go getOpts compares it with the empty section). The interpreter of a
+# virtual environment: libs/python/detect.go:49-53 DetectVEnvExecutable
+let python_section = experimental.python
+let python_on      = is_nonempty(python_section.venv_path) || is_present(python_section.resources) || is_present(python_section.mutators)
+let venv_python    = (is_os_abs(python_section.venv_path) ? python_section.venv_path : bundle_root + "/" + python_section.venv_path) + (os() == "windows" ? "/Scripts/python.exe" : "/bin/python3")
+# libs/notebook/ext.go Extensions
+let nb_exts    = [".py", ".r", ".scala", ".sql", ".ipynb"]
+# bundle/libraries/local_path.go pep440Regex and packageRegex
+let pep440_re  = "(\d+!)?\d+(\.\d+)*([-_.]?(a|b|rc)\d+)?([-_.]?post\d+)?([-_.]?dev\d+)?(\+[a-zA-Z0-9]+([-_.][a-zA-Z0-9]+)*)?"
+let package_re = "^[a-zA-Z0-9\-_]+\s?(\[.*\])?\s?((==|!=|<=|>=|~=|>|<)\s?" + pep440_re + "(\.\*)?,?)*$"
+# perm_levels[type][CAN_MANAGE | CAN_VIEW | CAN_RUN] = level of that type; "–" = type has no such level
+let perm_levels = {
+  jobs: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_MANAGE_RUN"},
+  pipelines: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_RUN"},
+  experiments: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
+  models: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
+  model_serving_endpoints: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_QUERY"},
+  dashboards: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
+  genie_spaces: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
+  genie_agents: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
+  apps: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
+  secret_scopes: {CAN_MANAGE: "MANAGE", CAN_VIEW: "READ", CAN_RUN: "–"},
+  alerts: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "CAN_RUN"},
+  sql_warehouses: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_MONITOR"},
+  database_instances: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
+  postgres_projects: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
+  vector_search_endpoints: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
+  clusters: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_ATTACH_TO", CAN_RUN: "CAN_RESTART"},
+  instance_pools: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_ATTACH_TO", CAN_RUN: "–"}
+  }
+# UC name fields per type (read by uc_refs, §12); inference tables are keyed by their path
+let uc_fields = {
+  volumes: ["catalog_name", "schema_name"],
+  secrets: ["catalog_name", "schema_name"],
+  registered_models: ["catalog_name", "schema_name"],
+  pipelines: ["catalog", "schema", "target"],
+  schemas: ["catalog_name"],
+  quality_monitors: ["output_schema_name"],
+  "model_serving_endpoints.ai_gateway.inference_table_config": ["catalog_name", "schema_name"],
+  "model_serving_endpoints.config.auto_capture_config": ["catalog_name", "schema_name"]
+  }
+### the root path of the selected target
+let target_root_set = is_nonempty(tgt.workspace.root_path)
+let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_present(j.run_as))
+### tables of the resource classes
+# Data behind the class rules. Lookups are [group] (the group of the enclosing resource); a group missing from a map is outside the class.
+# level_score: permission order; the highest score wins when a principal has several entries (best_entry, funcs).
+let level_score = {READ: 1, WRITE: 2, MANAGE: 3, CAN_VIEW: 2, CAN_READ: 3, CAN_VIEW_METADATA: 4, CAN_RUN: 5, CAN_QUERY: 6, CAN_USE: 7, CAN_EDIT: 8, CAN_EDIT_METADATA: 9, CAN_CREATE: 10, CAN_ATTACH_TO: 11, CAN_RESTART: 12, CAN_MONITOR: 13, CAN_MANAGE_RUN: 14, CAN_MANAGE_STAGING_VERSIONS: 15, CAN_MANAGE_PRODUCTION_VERSIONS: 16, CAN_MANAGE: 17, IS_OWNER: 18}
+# The preset name prefix (apply_presets.go). presets_prefix_target: the field of a group that gets the prefix; a group
+# that is not listed gets none. presets_prefix_mode: how it is applied where it is not put in front of the name as it
+# is: id, as an identifier (normalizePrefix); path, in front of the last segment of a path (experiments).
+let presets_prefix_target = {jobs: "name", pipelines: "name", models: "name", clusters: "cluster_name", instance_pools: "instance_pool_name", dashboards: "display_name", genie_spaces: "title", genie_agents: "display_name", alerts: "display_name", sql_warehouses: "name", cluster_policies: "name", model_serving_endpoints: "name", registered_models: "name", schemas: "name", experiments: "name"}
+let presets_prefix_mode = {model_serving_endpoints: "id", registered_models: "id", schemas: "id", experiments: "path"}
+
+## 12  FUNCTIONS   (a body is an expression of LANG.md; the example lines below a function are its tests)
 is_blank(s)                = matches(s, "^[\t\n\x0b\f\r\x{85}\p{Z}]*$")
 snake(s)                   = trim(replace(lower(s), "[^\p{L}\p{Nd}]+", "_"), "_")
 #   snake("New Notebook 12:17") = "new_notebook_12_17"
@@ -1855,7 +1895,7 @@ app_target(r)      = is_present(app_ref(r)) ? (matches(app_ref(r), app_ref_re) ?
 app_permission_gap(r, a) = is_present(app_target(r)) ? (len(at(path_of(res_path(app_target(r)), "permissions"))) > 0 && !at(path_of(res_path(app_target(r)), "permissions")).exists(e, e.service_principal_name == "${resources.apps." + a + ".service_principal_client_id}")) : false
 #   true when the referenced resource has permissions and none names the app's service principal
 
-## 12  SPEC LINTER   (lint.py, part of ./task checks; user configs are checked by the `check` rules)
+## 13  SPEC LINTER   (lint.py, part of ./task checks; user configs are checked by the `check` rules)
 #   a rule that does not parse, or that rests on a let or a function that does not
 #   a name that is no let, parameter, macro variable, context name or root of the config
 #   a let or a function that nothing refers to, or that is defined twice
@@ -1863,43 +1903,3 @@ app_permission_gap(r, a) = is_present(app_target(r)) ? (len(at(path_of(res_path(
 #   a Δ marker of corpus/expected.go that the spec does not have
 #   `path: none`, `location: none` or a `detail:` clause on a rule that reports nothing
 #   Not checked: the types of §1, the guards of several defaults on one field, cycles between rules (a run fails on one)
-
-## 13  DIAGNOSTICS
-G1  a diagnostic is {severity, rule id, summary, detail, paths, location}: E error, W warning, R recommendation. A
-    rule with `path: none` gives it no path, one with `location: none` no location, and its `detail:` clause is the
-    detail (LANG).
-G2  W and R never change the tree.   E poisons the field: a rule that reads it is skipped and not reported again (§0)
-G4  message text, detail text, diagnostic paths and whether a diagnostic has a location are Go's, unless a Δ says
-    otherwise.   A rule id is the header, the kind and the
-    position of the rule among the rules of that kind under the header (jobs.*.name#default#1)
-
-G5  the output after an error. Go applies the steps of Initialize in order and ends at the first step that reports
-    an error (bundle.ApplySeqContext, phases/initialize.go:28-310): what it prints then (`bundle validate`, the
-    summary or `-o json`) is the tree as that step found it, and no later step reports. The rules have no order, so
-    the spec names the points where the end shows in the output, by the annotation `stop:` of a rule:
-      stop: entry   the steps Go runs before it writes anything (initialize.go:31-58: internal resources, a
-                    written thumbnail, a resource without a value, the auth fields, the bundle name, the engine,
-                    the scripts, the secret values, the sync patterns). After an error of one, the tree is the
-                    tree of the target selection.
-      stop: user    the steps from the current user to the default of the workspace root (:62-90: the sync mode
-                    and its deprecated settings, the default root). The tree is that of the target selection
-                    with workspace.current_user, bundle.git and sync as Initialize gives them.
-      stop: root    the step that writes "~" out (:95, expand_workspace_root.go). The tree is that of `user` with
-                    workspace.root_path as its default gives it (`workspace.root_path@resolved`).
-    The diagnostics after such an error are those of the load and of the target selection and those of the rules
-    marked for that point or an earlier one: a rule past the point does not report. An error of the load or of
-    the target selection ends the run the same way (LANG "Phases").
-      stop: last    the steps after Go's last check (:300-305, AnnotateJobs and AnnotatePipelines: jobs.*.deployment,
-                    format and edit_mode, pipelines.*.deployment). After any error they have not run: the field is
-                    as the files wrote it, and the rule reports nothing. (An error of the postinit hook comes
-                    after them.)
-    After any other error the tree and the diagnostics are those of every rule but the last ones. Go's tree then
-    lacks what the steps after the failing one write, and Go does not report what they check: the old pipeline is
-    compared on its errors only there (a pair whose errors the rules also report is clean). Measured: the entry,
-    user and root trees and diagnostics are equal to Go's on every such pair of the two corpora; the trees after
-    another error are compared with `-error-trees` (README).
-    Not modeled: two rules of one stop point that both fail are both reported; Go reports the first step's.
-
-## 14  NOT SPECIFIED
-#   auth/profile resolution, state, plan, deploy, telemetry, the bundle bitmap, output formatting.
-#   Telemetry and the bitmap are observers and can not change the result.
