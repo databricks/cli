@@ -75,3 +75,11 @@
     }
   }
 }
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/reset",
+  "body": {
+    "job_id": [JOB_ID],
+    "new_settings": {}
+  }
+}
