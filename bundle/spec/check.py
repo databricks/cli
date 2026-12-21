@@ -251,7 +251,9 @@ def message_holes(text):
     """The {expr} holes of a rule's message: the text after its severity letter, on any line."""
     holes = []
     for ln in text.split("\n"):
-        m = SEV_RE.search(MUTATED_RE.sub("", NOPATH_RE.sub("", BOTH_RE.sub("", PHASE_RE.sub("", DELTA_RE.sub("", ln))))))
+        m = SEV_RE.search(
+            MUTATED_RE.sub("", NOPATH_RE.sub("", BOTH_RE.sub("", PHASE_RE.sub("", DELTA_RE.sub("", ln)))))
+        )
         if m:
             holes += [h for h in HOLE_RE.findall(m.group(2)) if h]
     return holes
