@@ -1,0 +1,1 @@
+Badness = 'An included resource file whose resources or targets section is empty (null) fails the bundle with "expected a map at ..., found nil" and no location; it should contribute nothing, like an absent section.'

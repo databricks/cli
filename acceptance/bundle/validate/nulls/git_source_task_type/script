@@ -1,0 +1,2 @@
+# An empty (null) task-type block in a job with git_source fails the bundle.
+musterr trace $CLI bundle validate

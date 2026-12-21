@@ -1,0 +1,8 @@
+
+>>> [CLI] bundle validate
+Error: expected a map to index "workspace.host", found nil
+
+Name: test-bundle
+Target: default
+
+Found 1 error

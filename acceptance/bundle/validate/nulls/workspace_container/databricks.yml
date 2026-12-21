@@ -1,0 +1,6 @@
+bundle:
+  name: test-bundle
+
+# Everything under workspace is commented out.
+workspace:
+  # host: https://example.com

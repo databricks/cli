@@ -1,0 +1,2 @@
+# workspace: null is rejected.
+musterr trace $CLI bundle validate

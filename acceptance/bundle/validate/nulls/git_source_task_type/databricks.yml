@@ -1,0 +1,19 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    foo:
+      name: foo
+      git_source:
+        git_url: https://github.com/databricks/cli
+        git_provider: gitHub
+        git_branch: main
+      tasks:
+        - task_key: t
+          existing_cluster_id: 0123-456789-abcdefgh
+          # Switched to a Python file; the notebook task is commented out.
+          notebook_task:
+            # notebook_path: ./notebook
+          spark_python_task:
+            python_file: ./main.py
