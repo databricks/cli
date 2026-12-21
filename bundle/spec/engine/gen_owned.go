@@ -379,6 +379,14 @@ var OwnedRules = map[int]bool{
 	741:  true, // run_as#check#8
 	742:  true, // run_as#check#9
 	743:  true, // run_as#check#10
+	751:  true, // scripts.*.content#check#1
+	752:  true, // scripts.*.content#check#2
+	754:  true, // scripts.*.env.*#check#1
+	761:  true, // resources.*.*#check#3
+	762:  true, // resources.*.*#check#4
+	763:  true, // resources.*.*#check#5
+	764:  true, // resources.*.*#check#6
+	765:  true, // resources.*.*#check#7
 	774:  true, // resources#check#1
 	780:  true, // resources.*.*.**#drop#1
 	783:  true, // resources.*.*.permissions#xform#1
@@ -520,7 +528,12 @@ var OwnedRules = map[int]bool{
 	1153: true, // model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1
 	1155: true, // model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1
 	1157: true, // quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule#drop#1
+	1161: true, // secrets.*.value#check#1
+	1162: true, // secrets.*.value#check#2
+	1163: true, // secrets.*.value#check#3
+	1164: true, // secrets.*.value#check#4
 	1167: true, // secret_scopes.*.permissions[*]#check#1
+	1169: true, // postgres_data_apis.*#check#1
 	1171: true, // job_runs.*.idempotency_token#managed#1
 	1172: true, // job_runs.*.resolved_job_id#managed#1
 	1207: true, // artifacts#default#1
@@ -549,7 +562,7 @@ var OwnedRules = map[int]bool{
 // stepRules are the rules the steps claim, by rule id: a step reports its diagnostics with them.
 var stepRules = map[string]Rule{
 	"scripts.*#check#1":          {Line: 158, Marker: ""},
-	"variables#check#1":          {Line: 168, Marker: "", NoPath: true},
+	"variables#check#1":          {Line: 168, Marker: "", NoPath: true, NoLocation: true},
 	"variables.*.lookup#input#1": {Line: 173, Marker: ""},
 	"bundle, workspace, artifacts, resources, sync, permissions, presets#input#1": {Line: 177, Marker: ""},
 	"bundle.git#input#1":                                 {Line: 179, Marker: ""},
@@ -559,31 +572,39 @@ var stepRules = map[string]Rule{
 	"resources.*.*#check#1":                              {Line: 515, Marker: ""},
 	"resources.*.*#check#2":                              {Line: 518, Marker: ""},
 	"targets.*.resources.*.*#check#1":                    {Line: 520, Marker: ""},
-	"workspace.root_path#check#7":                        {Line: 627, Marker: "", NoPath: true},
-	"variables.*.lookup#check#1":                         {Line: 673, Marker: "", NoPath: true},
-	"variables.*.lookup#check#2":                         {Line: 674, Marker: "", NoPath: true},
+	"workspace.root_path#check#7":                        {Line: 627, Marker: "", NoPath: true, NoLocation: true, Detail: "The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared"},
+	"variables.*.lookup#check#1":                         {Line: 673, Marker: "", NoPath: true, NoLocation: true},
+	"variables.*.lookup#check#2":                         {Line: 674, Marker: "", NoPath: true, NoLocation: true},
 	"variables.*.sensitive#xform#1":                      {Line: 680, Marker: ""},
-	"variables#check#2":                                  {Line: 686, Marker: "", NoPath: true},
-	"variables#check#3":                                  {Line: 687, Marker: "", NoPath: true},
+	"variables#check#2":                                  {Line: 686, Marker: "", NoPath: true, NoLocation: true},
+	"variables#check#3":                                  {Line: 687, Marker: "", NoPath: true, NoLocation: true, Detail: "Variables file must be a JSON object with the following format:\n{\"var1\": \"value1\", \"var2\": \"value2\"}"},
 	"variables#check#4":                                  {Line: 688, Marker: "Δ11"},
-	"variables#check#5":                                  {Line: 692, Marker: "", NoPath: true},
-	"variables#check#6":                                  {Line: 693, Marker: "", NoPath: true},
-	"variables#check#7":                                  {Line: 694, Marker: "", NoPath: true},
-	"variables#check#8":                                  {Line: 695, Marker: "", NoPath: true},
-	"permissions[*].level#check#1":                       {Line: 719, Marker: "", NoPath: true},
+	"variables#check#5":                                  {Line: 692, Marker: "", NoPath: true, NoLocation: true},
+	"variables#check#6":                                  {Line: 693, Marker: "", NoPath: true, NoLocation: true},
+	"variables#check#7":                                  {Line: 694, Marker: "", NoPath: true, NoLocation: true},
+	"variables#check#8":                                  {Line: 695, Marker: "", NoPath: true, NoLocation: true},
+	"permissions[*].level#check#1":                       {Line: 719, Marker: "", NoPath: true, NoLocation: true},
 	"permissions#check#1":                                {Line: 721, Marker: "", NoPath: true},
 	"permissions#check#2":                                {Line: 722, Marker: "Δ51"},
 	"permissions#check#3":                                {Line: 723, Marker: "Δ51"},
 	"run_as#check#1":                                     {Line: 732, Marker: "", NoPath: true},
-	"run_as#check#2":                                     {Line: 733, Marker: "", NoPath: true},
+	"run_as#check#2":                                     {Line: 733, Marker: "", NoPath: true, NoLocation: true},
 	"run_as#check#3":                                     {Line: 734, Marker: "", NoPath: true},
 	"run_as#check#4":                                     {Line: 735, Marker: "", NoPath: true},
 	"run_as#check#5":                                     {Line: 736, Marker: "", NoPath: true},
 	"run_as#check#6":                                     {Line: 737, Marker: "", NoPath: true},
 	"run_as#check#7":                                     {Line: 738, Marker: "", NoPath: true},
-	"run_as#check#8":                                     {Line: 741, Marker: ""},
-	"run_as#check#9":                                     {Line: 742, Marker: "", NoPath: true},
-	"run_as#check#10":                                    {Line: 743, Marker: "", NoPath: true},
+	"run_as#check#8":                                     {Line: 741, Marker: "", Detail: "Source-linked deployments read files from the source workspace folder. Grant the run_as identity CAN_READ access to that folder; top-level bundle permissions do not manage source-linked files."},
+	"run_as#check#9":                                     {Line: 742, Marker: "", NoPath: true, Detail: "Check that the run_as identity has CAN_READ access to \x00workspace.file_path\x00. Top-level bundle permissions do not manage files in /Workspace/Shared."},
+	"run_as#check#10":                                    {Line: 743, Marker: "", NoPath: true, Detail: "Add a top-level permission so this identity can access deployed files and resources:\n  permissions:\n    - \x00is_filled(.service_principal_name) ? \"service_principal_name\" : is_filled(.group_name) ? \"group_name\" : \"user_name\"\x00: \x00run_as_id(.)\x00\n      level: CAN_VIEW"},
+	"scripts.*.content#check#1":                          {Line: 751, Marker: "", Stop: StopEntry},
+	"scripts.*.content#check#2":                          {Line: 752, Marker: "", Stop: StopEntry, Detail: "The ${...} syntax is not allowed in script content. To use a bundle value,\ndeclare an environment variable in the script's \"env:\" section and reference it\nfrom \"content\" with $NAME:\n\n  scripts:\n    \x00key\x00:\n      env:\n        MY_VAR: ${var.foo}\n      content: echo \"$MY_VAR\""},
+	"scripts.*.env.*#check#1":                            {Line: 754, Marker: "", Stop: StopEntry},
+	"resources.*.*#check#3":                              {Line: 761, Marker: "", Stop: StopEntry},
+	"resources.*.*#check#4":                              {Line: 762, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
+	"resources.*.*#check#5":                              {Line: 763, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
+	"resources.*.*#check#6":                              {Line: 764, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
+	"resources.*.*#check#7":                              {Line: 765, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
 	"resources.*.*.**#drop#1":                            {Line: 780, Marker: ""},
 	"resources.*.*.permissions#xform#1":                  {Line: 783, Marker: ""},
 	"resources.*.*.permissions#check#1":                  {Line: 784, Marker: "Δ20"},
@@ -624,21 +645,26 @@ var stepRules = map[string]Rule{
 	"alerts.*.run_as#default#1":                                {Line: 1070, Marker: ""},
 	"alerts.*.schedule.pause_status#default#1":                 {Line: 1071, Marker: ""},
 	"alerts.*#fill#1":                                          {Line: 1076, Marker: ""},
-	"alerts.*.*#check#1":                                       {Line: 1078, Marker: ""},
-	"model_serving_endpoints.*.config.served_entities#alias#1": {Line: 1148, Marker: "", NoPath: true},
+	"alerts.*.*#check#1":                                       {Line: 1078, Marker: "", Detail: "When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: warehouse_id, display_name, file_path, permissions, lifecycle"},
+	"model_serving_endpoints.*.config.served_entities#alias#1": {Line: 1148, Marker: "", NoPath: true, Detail: "The served_models field is deprecated. Please use served_entities instead."},
 	"model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1":    {Line: 1153, Marker: ""},
 	"model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1": {Line: 1155, Marker: ""},
+	"secrets.*.value#check#1":                {Line: 1161, Marker: "", Stop: StopEntry, Detail: "The secret value for \"\x00key\x00\" must be a string."},
+	"secrets.*.value#check#2":                {Line: 1162, Marker: "", Stop: StopEntry, Detail: "The secret value for \"\x00key\x00\" must be a variable reference (e.g., ${var.my_secret}).\nPlain text secret values are not allowed to prevent leaking secrets in configuration files.\nUse bundle variables to pass secret values at deployment time."},
+	"secrets.*.value#check#3":                {Line: 1163, Marker: "", Stop: StopEntry, Detail: "The variable \"\x00segments(.@userconfig)[1]\x00\" used for the secret \"\x00key\x00\" must not have a default value.\nA default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.\nRemove the default value and pass the secret value at deployment time using \"--var\", the BUNDLE_VAR_\x00segments(.@userconfig)[1]\x00 environment variable, or a variable overrides file."},
+	"secrets.*.value#check#4":                {Line: 1164, Marker: "Δ7", Stop: StopEntry},
+	"postgres_data_apis.*#check#1":           {Line: 1169, Marker: ""},
 	"artifacts#default#1":                    {Line: 1207, Marker: ""},
 	"artifacts.*.dynamic_version#xform#1":    {Line: 1218, Marker: ""},
 	"artifacts.*.build#default#1":            {Line: 1222, Marker: ""},
 	"artifacts.*.files#default#1":            {Line: 1230, Marker: "Δ47"},
 	"artifacts.*.files#xform#1":              {Line: 1231, Marker: ""},
-	"artifacts.*.files#check#1":              {Line: 1232, Marker: "", NoPath: true},
+	"artifacts.*.files#check#1":              {Line: 1232, Marker: "", NoPath: true, NoLocation: true},
 	"artifacts.*.files#check#2":              {Line: 1233, Marker: ""},
-	"artifacts.*#check#1":                    {Line: 1241, Marker: "", NoPath: true},
-	"artifacts.*#check#2":                    {Line: 1242, Marker: "", NoPath: true},
+	"artifacts.*#check#1":                    {Line: 1241, Marker: "", NoPath: true, NoLocation: true},
+	"artifacts.*#check#2":                    {Line: 1242, Marker: "", NoPath: true, NoLocation: true},
 	"targets.*.cluster_id#alias#1":           {Line: 1258, Marker: ""},
 	"bundle.cluster_id#alias#1":              {Line: 1260, Marker: ""},
-	"run_as#check#11":                        {Line: 1275, Marker: "", NoPath: true},
+	"run_as#check#11":                        {Line: 1275, Marker: "", NoPath: true, NoLocation: true},
 	"experimental.use_legacy_run_as#check#1": {Line: 1278, Marker: ""},
 }

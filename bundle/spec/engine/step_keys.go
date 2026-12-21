@@ -17,6 +17,8 @@ import (
 type resourceKey struct {
 	group, key string
 	path       *structpath.PathNode
+	// null is set for an entry written without a value.
+	null bool
 }
 
 // resourceKeys lists the resources of the root, the groups in the order of config.Resources and the
@@ -30,14 +32,13 @@ func (s *state) resourceKeys() []resourceKey {
 			continue
 		}
 		group, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
-		var keys []string
+		at := len(out)
 		for it := v.Field(i).MapRange(); it.Next(); {
-			keys = append(keys, it.Key().String())
+			k := it.Key().String()
+			null := it.Value().Kind() == reflect.Pointer && it.Value().IsNil()
+			out = append(out, resourceKey{group: group, key: k, path: pathOf([]any{"resources", group, k}), null: null})
 		}
-		slices.Sort(keys)
-		for _, k := range keys {
-			out = append(out, resourceKey{group: group, key: k, path: pathOf([]any{"resources", group, k})})
-		}
+		slices.SortFunc(out[at:], func(a, b resourceKey) int { return strings.Compare(a.key, b.key) })
 	}
 	return out
 }

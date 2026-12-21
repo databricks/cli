@@ -18,11 +18,6 @@ bundle.databricks_cli_version#check#1
 bundle.databricks_cli_version#check#2
 bundle.databricks_cli_version#check#3
 variables.*.sensitive#check#1
-scripts.*.content#check#1
-scripts.*.env.*#check#1
-resources.*.*#check#3
-resources.*.*#check#4
-resources.*.*#check#5
 resources.*.*.grants[*]#check#1
 resources.*.*.grants[*]#check#2
 resources.*.*.lifecycle.depends_on[*].resource#check#1
@@ -37,11 +32,6 @@ apps.*#check#2
 apps.*.thumbnail#managed#1
 apps.*.thumbnail#check#1
 apps.*.thumbnail#check#2
-secrets.*.value#check#1
-secrets.*.value#check#2
-secrets.*.value#check#3
-secrets.*.value#check#4
-postgres_data_apis.*#check#1
 job_runs.*.lifecycle.triggers_state#managed#1
 job_runs.*.lifecycle.triggers[*]#check#1
 job_runs.*.lifecycle.triggers[*]#check#2
@@ -52,7 +42,6 @@ job_runs.*.lifecycle.triggers[*]#check#6
 job_runs.*.lifecycle.triggers[*]#check#7
 job_runs.*.lifecycle.triggers[*]#check#8
 **#check#3
-resources.*.*#check#6
 resources.*.*.lifecycle.depends_on[*].resource#check#2
 apps.*#check#3
 artifacts.*#check#3
@@ -60,13 +49,11 @@ apps.*.thumbnail#check#3
 root_file#check#4
 root_file#check#5
 root_file#check#6
-resources.*.*#check#7
 job_runs.*.lifecycle.triggers[*]#check#9
 variables.*.lookup#check#3
 pipelines.*.libraries#check#1
 experimental.scripts.preinit#check#2
 experimental.scripts.postinit#check#2
-scripts.*.content#check#2
 res_user#check#1
 include[*]#check#4
 include#check#2

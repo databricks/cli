@@ -100,6 +100,9 @@ type Result struct {
 	// TargetCount is the number of targets the bundle defines (Select; bundle.Metrics.TargetCount).
 	TargetCount int
 
+	// Facts are what the rules of Init found that the telemetry of a command reports.
+	Facts Facts
+
 	// SyncRootPath is the folder the sync paths are relative to, with the separators of this
 	// machine; "" when the sync paths have no common root (Init; bundle.Bundle.SyncRootPath).
 	SyncRootPath string
@@ -107,6 +110,13 @@ type Result struct {
 	// ending in the references to the bundle name and target (Init; the field of the same name on
 	// bundle.Bundle).
 	RootPathIsNameTargetScoped bool
+}
+
+// Facts are observations of the rules that change nothing in the tree: the old phases keep them on
+// bundle.Bundle for the telemetry of the command.
+type Facts struct {
+	// ResourceKeyHasStar: a resource key holds "*" (bundle.Telemetry.ResourceKeyHasStar).
+	ResourceKeyHasStar bool
 }
 
 // nameTargetSuffix is the end of a workspace.root_path that is scoped to the bundle and the target
@@ -261,6 +271,11 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 	if se.dropped {
 		se.dropTargets()
 	}
+	se.res.Facts = s.facts
+	if point := stopPoint(s.diags[mark:]); point != StopNone {
+		se.stopAt(point, mark)
+		return se.since(mark)
+	}
 	s.nativePaths()
 	if !s.failed() {
 		if root := s.let_sync_root(); root.Ok {
@@ -268,6 +283,71 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 		}
 	}
 	return se.since(mark)
+}
+
+// stopPoint is the first stop point at which a rule reported an error, or StopNone (spec G5).
+func stopPoint(diags Diagnostics) Stop {
+	point := StopNone
+	for _, d := range diags {
+		if d.Severity == diag.Error && d.Rule.Stop != StopNone && (point == StopNone || d.Rule.Stop < point) {
+			point = d.Rule.Stop
+		}
+	}
+	return point
+}
+
+// stopAt ends the initialize phase at a stop point, where a rule of the first steps of Go's
+// Initialize reported an error (spec G5). The diagnostics of the phase are those of the rules marked
+// for the point or an earlier one. The tree is the tree of the target selection, which is loaded
+// again since the rules wrote into this one, with what Go has written by then: from StopUser on the
+// current user, bundle.git and sync as the rules made them, at StopRoot the workspace root too.
+func (se *Session) stopAt(point Stop, mark int) {
+	s := se.s
+	kept := s.diags[:mark:mark]
+	for _, d := range s.diags[mark:] {
+		if d.Rule.Stop != StopNone && d.Rule.Stop <= point {
+			kept = append(kept, d)
+		}
+	}
+	s.diags = kept
+	fresh, _ := Open(s.ctx, s.dir, OpenInputs{Env: s.in.Env})
+	if fresh.loadErr || fresh.s.failed() {
+		return
+	}
+	fresh.Select(SelectInputs{Target: s.in.Target})
+	if fresh.s.failed() {
+		return
+	}
+	// The meta of the new tree goes into the tables of this load, which hold the same entries in the
+	// same order and after them those of the rules, so the metas taken over below stay valid.
+	was, wasRoot := *s.cfg, *s.root
+	*s.cfg = *fresh.s.cfg
+	s.meta.Root = fresh.s.meta.Root
+	s.root = s.meta.Root
+	se.targets, se.environments = fresh.targets, fresh.environments
+	se.res.Target, se.res.TargetMeta = fresh.res.Target, fresh.res.TargetMeta
+	if point < StopUser {
+		return
+	}
+	cfg, root := s.cfg, s.root
+	cfg.Bundle.Git, cfg.Sync, cfg.Workspace.CurrentUser = was.Bundle.Git, was.Sync, was.Workspace.CurrentUser
+	root.F[fRoot_Sync], root.SyncMeta = wasRoot.F[fRoot_Sync], wasRoot.SyncMeta
+	if wb := wasRoot.BundleMeta; wb != nil {
+		if root.BundleMeta == nil {
+			root.BundleMeta = &BundleMeta{}
+		}
+		root.BundleMeta.F[fBundle_Git], root.BundleMeta.GitMeta = wb.F[fBundle_Git], wb.GitMeta
+	}
+	if ww := wasRoot.WorkspaceMeta; ww != nil {
+		if root.WorkspaceMeta == nil {
+			root.WorkspaceMeta = &WorkspaceMeta{}
+		}
+		wm := root.WorkspaceMeta
+		wm.F[fWorkspace_CurrentUser], wm.CurrentUserMeta = ww.F[fWorkspace_CurrentUser], ww.CurrentUserMeta
+		if point >= StopRoot {
+			cfg.Workspace.RootPath, wm.F[fWorkspace_RootPath] = was.Workspace.RootPath, ww.F[fWorkspace_RootPath]
+		}
+	}
 }
 
 // DecodeTargets decodes the resources of every target. Open leaves them to Select, which decodes

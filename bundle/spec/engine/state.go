@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/rt"
@@ -87,6 +88,8 @@ type state struct {
 	keys [keyCaches]keyCache
 	// targetComputeID is where each target wrote the old name compute_id (step_compute_id.go).
 	targetComputeID map[string]Pos
+	// facts are what the rules found for the telemetry of the command (Result.Facts).
+	facts Facts
 	// targetRefKeys are the resources of the targets whose key holds a reference (step_keys.go).
 	targetRefKeys []refKey
 	// ovr is the variable overrides file of the selected target (step_variables.go).
@@ -166,7 +169,19 @@ func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, pa
 	if rule.NoPath {
 		d.Paths = nil
 	}
+	if rule.NoLocation {
+		d.Locations = nil
+	}
+	if rule.Detail != "" && !strings.Contains(rule.Detail, "\x00") {
+		d.Detail = rule.Detail
+	}
 	s.diags = append(s.diags, d)
+}
+
+// detail gives the diagnostic reported last its detail: the paragraph Go prints below the summary
+// and the location.
+func (s *state) detail(text string) {
+	s.diags[len(s.diags)-1].Detail = text
 }
 
 // reportAt is report for a diagnostic whose location is the first place of the value at another

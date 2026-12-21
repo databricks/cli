@@ -155,7 +155,7 @@ targets:
               timeout_seconds: 2
 `,
 	})
-	_, meta, diags := LoadAt(t.Context(), dir, StageInit, Inputs{Target: "dev"})
+	_, meta, diags := LoadAt(t.Context(), dir, StageInit, Inputs{Target: "dev", User: testUser})
 	require.NotNil(t, meta, "%v", diags)
 	for path, want := range map[string][]string{
 		"resources.jobs.j.tasks[0]":                 {"databricks.yml:7:11", "databricks.yml:15:15"},
