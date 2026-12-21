@@ -16,31 +16,33 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // MIT
 	github.com/charmbracelet/x/ansi v0.12.0 // MIT
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
-	github.com/databricks/databricks-sdk-go v0.212.0 // Apache-2.0
-	github.com/databricks/sdk-go/accessmanagement v0.13.0 // Apache-2.0
-	github.com/databricks/sdk-go/aifunctions v0.14.0 // Apache-2.0
-	github.com/databricks/sdk-go/auth v0.5.0 // Apache-2.0
-	github.com/databricks/sdk-go/cleanrooms v0.10.0 // Apache-2.0
-	github.com/databricks/sdk-go/clusterpolicies v0.15.0 // Apache-2.0
-	github.com/databricks/sdk-go/clusters v0.14.0 // Apache-2.0
-	github.com/databricks/sdk-go/computemigrations v0.5.0 // Apache-2.0
-	github.com/databricks/sdk-go/core v0.4.0 // Apache-2.0
-	github.com/databricks/sdk-go/customllms v0.7.0 // Apache-2.0
-	github.com/databricks/sdk-go/files v0.15.0 // Apache-2.0
-	github.com/databricks/sdk-go/jobs v0.25.0 // Apache-2.0
-	github.com/databricks/sdk-go/lakeview v0.12.0 // Apache-2.0
-	github.com/databricks/sdk-go/marketplaces v0.11.0 // Apache-2.0
-	github.com/databricks/sdk-go/notificationdestinations v0.11.0 // Apache-2.0
-	github.com/databricks/sdk-go/oauth v0.13.0 // Apache-2.0
-	github.com/databricks/sdk-go/options v0.6.0 // Apache-2.0
-	github.com/databricks/sdk-go/pipelines v0.22.0 // Apache-2.0
-	github.com/databricks/sdk-go/policyfamilies v0.9.0 // Apache-2.0
-	github.com/databricks/sdk-go/postgres v0.21.0 // Apache-2.0
-	github.com/databricks/sdk-go/scim v0.10.0 // Apache-2.0
-	github.com/databricks/sdk-go/settings v0.11.0 // Apache-2.0
-	github.com/databricks/sdk-go/sharing v0.15.0 // Apache-2.0
-	github.com/databricks/sdk-go/statementexecution v0.13.0 // Apache-2.0
-	github.com/databricks/sdk-go/uc/resourcequotas v0.10.0 // Apache-2.0
+	github.com/databricks/databricks-sdk-go v0.214.0 // Apache-2.0
+	github.com/databricks/sdk-go/accessmanagement v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/aifunctions v0.17.0 // Apache-2.0
+	github.com/databricks/sdk-go/auth v0.6.0 // Apache-2.0
+	github.com/databricks/sdk-go/cleanrooms v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/clusterpolicies v0.16.0 // Apache-2.0
+	github.com/databricks/sdk-go/clusters v0.15.0 // Apache-2.0
+	github.com/databricks/sdk-go/computemigrations v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/core v0.5.0 // Apache-2.0
+	github.com/databricks/sdk-go/customllms v0.10.0 // Apache-2.0
+	github.com/databricks/sdk-go/files v0.16.0 // Apache-2.0
+	github.com/databricks/sdk-go/jobs v0.26.0 // Apache-2.0
+	github.com/databricks/sdk-go/lakeview v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/marketplaces v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/notificationdestinations v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/oauth v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/options v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/pipelines v0.23.0 // Apache-2.0
+	github.com/databricks/sdk-go/policyfamilies v0.10.0 // Apache-2.0
+	github.com/databricks/sdk-go/postgres v0.22.0 // Apache-2.0
+	github.com/databricks/sdk-go/scim v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/settings v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/sharing v0.16.0 // Apache-2.0
+	github.com/databricks/sdk-go/statementexecution v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/artifactallowlists v0.10.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/credentials v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/resourcequotas v0.11.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.3 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
 	github.com/hexops/gotextdiff v1.0.3 // BSD-3-Clause
@@ -63,7 +65,7 @@ require (
 	golang.org/x/net v0.64.0 // BSD-3-Clause
 	golang.org/x/oauth2 v0.38.0 // BSD-3-Clause
 	golang.org/x/sync v0.25.0 // BSD-3-Clause
-	golang.org/x/sys v0.50.0 // BSD-3-Clause
+	golang.org/x/sys v0.51.0 // BSD-3-Clause
 	golang.org/x/term v0.48.0 // BSD-3-Clause
 	golang.org/x/text v0.44.0 // BSD-3-Clause
 	google.golang.org/grpc v1.84.1 // Apache-2.0

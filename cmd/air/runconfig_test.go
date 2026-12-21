@@ -1328,6 +1328,10 @@ token = token
 bundle:
   name: compute-help-test
 targets:
+  other:
+    default: true
+    workspace:
+      profile: DEFAULT
   selected:
     workspace:
       profile: TARGET
@@ -1335,7 +1339,7 @@ targets:
 
 	var out strings.Builder
 	cmd := newRunCommand(true)
-	cmd.Flags().String("target", "", "bundle target")
+	cmd.PersistentFlags().String("target", "", "bundle target")
 	cmd.SetContext(t.Context())
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"--target", "selected", "-h", "config.compute"})
