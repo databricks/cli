@@ -1,7 +1,8 @@
 package engine
 
 // The flat schema (gen_schema.go) is the shape of the config tree as arrays of fixed-size records:
-// a walker of YAML nodes follows indices, with no reflection, no map and nothing built at start.
+// the check of a file and the merge of the files (stream_check.go, stream_merge.go) follow indices,
+// with no reflection, no map and nothing built at start.
 
 // schemaKind is the kind of a type record.
 type schemaKind uint8

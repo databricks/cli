@@ -219,11 +219,12 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		}
 	}()
 	text := r.Rule.Text
+	c.severalNodes = strings.Contains(r.Rule.Field, "{")
 	if strings.Contains(text, "merge(.,") && r.Rule.Kind == "input" {
 		// the target merge is an input; an xform that merges pairs into a map is compiled below
 		return c.mergeRule(sc, r)
 	}
-	body, guard, sev, msg, err := splitRule(r.Rule.Kind, text)
+	body, guard, at, sev, msg, err := splitRuleAt(r.Rule.Kind, text)
 	if err != nil {
 		return "", err
 	}
@@ -434,7 +435,13 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		if isDeferredSkip(r.Rule.Text) && sc.this != nil && sc.this.path != nil && sc.this.path.leaf != nil && sc.this.path.leaf.Kind == KString {
 			cond = fmt.Sprintf("!rt.HasRefText(%s.V) && %s", c.getterCall(sc.this.path), cond)
 		}
-		fail := fmt.Sprintf("\tif %s {\n\t\ts.report(%s, %s, %s, Pos{}, %s)\n\t}\n", cond, ruleLit(r.Rule), sevName, m, c.pathParts(sc))
+		parts := c.pathParts(sc)
+		if at != "" {
+			if parts, err = atParts(at); err != nil {
+				return "", err
+			}
+		}
+		fail := fmt.Sprintf("\tif %s {\n\t\ts.report(%s, %s, %s, Pos{}, %s)\n\t}\n", cond, ruleLit(r.Rule), sevName, m, parts)
 		return head + wrap(fail), nil
 	}
 	return "", fmt.Errorf("kind %s is not in the slice", r.Rule.Kind)
@@ -501,6 +508,30 @@ func indent(s string) string {
 // splitRule separates a rule into its expression, guard, severity and message. Annotations are
 // removed the way the classifier removes them, so both read the same expression.
 func splitRule(kind, text string) (body, guard string, sev byte, msg string, err error) {
+	body, guard, _, sev, msg, err = splitRuleAt(kind, text)
+	return body, guard, sev, msg, err
+}
+
+// atParts is the path a check with an at clause is reported at, as the arguments of report: the
+// clause is the empty list (the check has no path, as Go reports some errors) or one path as text.
+// A clause that computes its paths is not in the slice.
+func atParts(at string) (string, error) {
+	if strings.ReplaceAll(at, " ", "") == "[]" {
+		return "", nil
+	}
+	path, err := strconv.Unquote(at)
+	if err != nil || path == "" || strings.ContainsAny(path, "[]*") {
+		return "", fmt.Errorf("the at clause %s is not in the slice", at)
+	}
+	var parts []string
+	for name := range strings.SplitSeq(path, ".") {
+		parts = append(parts, strconv.Quote(name))
+	}
+	return strings.Join(parts, ", "), nil
+}
+
+// splitRuleAt is splitRule with the at clause of a check (LANG.md "Rule forms"), "" when it has none.
+func splitRuleAt(kind, text string) (body, guard, at string, sev byte, msg string, err error) {
 	var clean []string
 	for l := range strings.SplitSeq(text, "\n") {
 		if s, m := dspec.Severity(l); s != 0 {
@@ -509,15 +540,16 @@ func splitRule(kind, text string) (body, guard string, sev byte, msg string, err
 		clean = append(clean, dspec.SplitTail(l))
 	}
 	joined := strings.TrimSpace(strings.Join(clean, " "))
+	joined, at = dspec.SplitAt(kind, joined)
 	// a rule without an expression (drop) starts with its guard
 	if rest, ok := strings.CutPrefix(joined, "when "); ok {
-		return "", strings.TrimSpace(rest), sev, msg, nil
+		return "", strings.TrimSpace(rest), at, sev, msg, nil
 	}
 	if i := strings.Index(joined, " when "); i >= 0 {
 		guard = strings.TrimSpace(joined[i+len(" when "):])
 		joined = strings.TrimSpace(joined[:i])
 	}
-	return joined, guard, sev, msg, nil
+	return joined, guard, at, sev, msg, nil
 }
 
 func (c *compiler) parseAndEval(src string, sc *scope) (val, error) {
@@ -697,7 +729,7 @@ func (c *compiler) mergeRule(sc *scope, r dspec.Result) (string, error) {
 	c.reads[src.shape()] = true
 	fmt.Fprintf(&sb, "\tif st, sm := %s(%s); st != nil && sm != nil {\n", c.refFunc(src), strings.Join(src.keyArgs(), ", "))
 	fmt.Fprintf(&sb, "\t\tdt, dm := %s(%s)\n", c.refFunc(dst), strings.Join(dst.keyArgs(), ", "))
-	fmt.Fprintf(&sb, "\t\tmerge%s(s.meta, dt, dm, st, sm)\n\t\t%s\n\t}\n", c.ident(dst.unit), c.touch(dst))
+	fmt.Fprintf(&sb, "\t\tmergeTyped(s.meta, dt, dm, st, sm)\n\t\t%s\n\t}\n", c.touch(dst))
 	return sb.String(), nil
 }
 
