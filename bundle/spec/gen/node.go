@@ -485,7 +485,17 @@ func msgText(text string) string {
 
 // ruleLit is the engine.Rule of a spec rule: its line and its Δ marker, the id of its diagnostics.
 func ruleLit(r dspec.Rule) string {
-	return fmt.Sprintf("Rule{Line: %d, Marker: %q}", r.Line, dspec.Marker(r.Text))
+	return "Rule" + ruleFields(r)
+}
+
+// ruleFields are the fields of the engine's Rule for a spec rule, as a composite literal without its
+// type.
+func ruleFields(r dspec.Rule) string {
+	noPath := ""
+	if dspec.NoPath(r.Text) {
+		noPath = ", NoPath: true"
+	}
+	return fmt.Sprintf("{Line: %d, Marker: %q%s}", r.Line, dspec.Marker(r.Text), noPath)
 }
 
 // severityGo is the diagnostic severity of a spec severity letter. R is a recommendation: Go's production

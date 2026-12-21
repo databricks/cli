@@ -151,6 +151,9 @@ func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, pa
 	} else if locs := s.meta.Locate(node); len(locs) > 0 {
 		d.Locations = locs[:1]
 	}
+	if rule.NoPath {
+		d.Paths = nil
+	}
 	s.diags = append(s.diags, d)
 }
 
