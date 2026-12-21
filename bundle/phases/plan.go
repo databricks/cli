@@ -61,7 +61,10 @@ func checkForPreventDestroy(b *bundle.Bundle, actions []deployplan.Action) error
 		}
 
 		// Only a resource has a lifecycle, its permissions and grants have none.
-		group, name, ok := config.ResourceKeyParts(action.ResourceKey)
+		group, name, ok, err := config.ResourceKeyParts(action.ResourceKey)
+		if err != nil {
+			return err
+		}
 		if !ok {
 			continue
 		}

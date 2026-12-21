@@ -13,18 +13,20 @@ type aliasRule struct {
 	Rule
 	pats []pattern
 	// old is the old name: a path, or "..x" for the field x in the same map.
-	old   string
-	sev   byte
-	msg   string
-	phase phase
+	old string
+	sev byte
+	msg string
+	// detail is the detail clause of the report; it has no holes.
+	detail string
+	phase  phase
 	// guard is the when clause: the old name is reported only where it holds. selectGuard is set when
 	// it reads the selected target, so the report waits for the selection.
 	guard       dspec.Expr
 	selectGuard bool
 	// bothOld is the annotation `both: old`: the old name's value replaces a value of the field.
 	bothOld bool
-	// noPath is the annotation `path: none`: the report of the old name has no path.
-	noPath bool
+	// noPath and noLoc are the annotations `path: none` and `location: none` of the report.
+	noPath, noLoc bool
 }
 
 // compileAlias reads an alias rule. An alias whose field is not a field of the config (var.*, the short
@@ -36,7 +38,7 @@ func (in *Interp) compileAlias(r dspec.Rule) {
 		in.skipped["alias of a reference root: the resolver reads it"]++
 		return
 	}
-	a := &aliasRule{Line: r.Line, Marker: dspec.Marker(r.Text), old: words[0], phase: phaseLoad, bothOld: dspec.BothOld(r.Text), noPath: dspec.NoPath(r.Text)}
+	a := &aliasRule{Line: r.Line, Marker: dspec.Marker(r.Text), old: words[0], phase: phaseLoad, bothOld: dspec.BothOld(r.Text), noPath: dspec.NoPath(r.Text), noLoc: dspec.NoLocation(r.Text)}
 	if guard = strings.TrimSpace(guard); guard != "" {
 		// The when clause is of the report: the old name is folded in any case.
 		g, err := in.parse(guard)
@@ -56,6 +58,7 @@ func (in *Interp) compileAlias(r dspec.Rule) {
 		a.pats = append(a.pats, compilePattern(h))
 	}
 	a.sev, a.msg = dspec.Severity(r.Text)
+	a.detail = strings.ReplaceAll(dspec.Detail(r.Text), `\n`, "\n")
 	in.aliases = append(in.aliases, a)
 }
 
@@ -83,9 +86,12 @@ func (in *Interp) foldAliases() {
 					if a.sev == 'E' {
 						sev = diag.Error
 					}
-					d := Diag{Severity: sev, Summary: a.msg, Path: old, Loc: v.Loc, Rule: a.Rule}
+					d := Diag{Severity: sev, Summary: a.msg, Detail: a.detail, Path: old, Loc: v.Loc, Rule: a.Rule}
 					if a.noPath {
 						d.Path = nil
+					}
+					if a.noLoc {
+						d.Loc = Loc{}
 					}
 					if a.guard == nil {
 						in.Diags = append(in.Diags, d)

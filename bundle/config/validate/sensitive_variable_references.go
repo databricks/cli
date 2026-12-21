@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type sensitiveVariableReferences struct{}
@@ -130,4 +131,10 @@ func IsSensitiveLocation(b *bundle.Bundle, p dyn.Path) bool {
 		return isSensitiveVariable(b, p[1].Key())
 	}
 	return dresources.IsSensitiveResourceField(p)
+}
+
+// IsSensitivePath is [IsSensitiveLocation] for a path node.
+func IsSensitivePath(b *bundle.Bundle, path *structpath.PathNode) bool {
+	p, ok := dyn.FromStructPath(path)
+	return ok && IsSensitiveLocation(b, p)
 }

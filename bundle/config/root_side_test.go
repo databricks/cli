@@ -3,6 +3,7 @@ package config_test
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
@@ -119,15 +120,20 @@ func TestResourceNodeOf(t *testing.T) {
 }
 
 func TestResourceKeyParts(t *testing.T) {
-	group, name, ok := config.ResourceKeyParts("resources.jobs.a")
+	group, name, ok, err := config.ResourceKeyParts("resources.jobs.a")
+	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, "jobs", group)
 	assert.Equal(t, "a", name)
 
 	for _, key := range []string{"resources.jobs.a.permissions", "resources.jobs", "bundle.name.x", "resources.jobs[0]", ""} {
-		_, _, ok = config.ResourceKeyParts(key)
+		_, _, ok, err = config.ResourceKeyParts(key)
+		require.NoError(t, err, key)
 		assert.False(t, ok, key)
 	}
+
+	_, _, _, err = config.ResourceKeyParts("resources.jobs.a[")
+	assert.EqualError(t, err, `failed to parse "resources.jobs.a["`)
 }
 
 func TestWalkNodeReferences(t *testing.T) {
@@ -230,4 +236,90 @@ func TestMoveListElements(t *testing.T) {
 
 	// A list the configuration does not have is not an error.
 	require.NoError(t, root.MoveListElements(structpath.MustParsePath("artifacts.other.files"), []int{0}))
+}
+
+func TestSetLocations(t *testing.T) {
+	root := loadSide(t)
+	files := structpath.MustParsePath("artifacts.wheels.files")
+	first := root.GetLocationsOf(structpath.NewPath(files, 0, "source"))
+	require.Len(t, first, 1)
+
+	// A value that is new in the typed configuration.
+	artifact := root.Artifacts["wheels"]
+	artifact.Files = append(artifact.Files, config.ArtifactFile{Source: "first/a.whl"})
+	added := structpath.NewPath(files, 2, "source")
+	require.NoError(t, root.SetLocations(added, first))
+
+	assert.Equal(t, first, root.GetLocationsOf(added))
+	assert.Zero(t, root.GetLocationOf(structpath.NewPath(files, 2)))
+	assert.Equal(t, "first/a.whl", root.Artifacts["wheels"].Files[2].Source)
+
+	assert.Error(t, root.SetLocations(structpath.NewPath(files, 5, "source"), first))
+}
+
+func TestPopulateLocationsAndReferences(t *testing.T) {
+	root := loadSide(t)
+	snapshot := root.SnapshotReferences()
+
+	require.NoError(t, root.PopulateLocations(""))
+	assert.Equal(t, []string{"side.yml"}, root.Locations.Files)
+	assert.Contains(t, root.Locations.Locations, "resources.jobs.a")
+	assert.Contains(t, root.Locations.Locations, "resources.jobs.a.tasks[1]")
+
+	root.PopulateReferences(snapshot, func(path *structpath.PathNode) bool {
+		return path.String() == "resources.jobs.a.name"
+	})
+	expressions := root.References.Expressions
+	assert.Equal(t, "${resources.jobs.b.max_concurrent_runs}", expressions["resources.jobs.a.max_concurrent_runs"])
+	// The expression of a sensitive field is left out, what it references is not.
+	assert.NotContains(t, expressions, "resources.jobs.a.name")
+	assert.Contains(t, root.References.Resources["resources.schemas.s"], "resources.jobs.a.name")
+}
+
+func TestMarkWritten(t *testing.T) {
+	root, diags := config.LoadFromBytes("empty.yml", []byte("bundle:\n  name: x\n"))
+	require.NoError(t, diags.Error())
+
+	output := func() string {
+		tree, err := root.OutputTree(root)
+		require.NoError(t, err)
+		out, err := json.Marshal(tree)
+		require.NoError(t, err)
+		return string(out)
+	}
+	assert.JSONEq(t, `{"bundle": {"name": "x"}}`, output())
+
+	require.NoError(t, root.MarkWritten(structpath.NewPath(nil, "resources")))
+	assert.JSONEq(t, `{"bundle": {"name": "x"}, "resources": {}}`, output())
+
+	// A block that has content is left as it is.
+	require.NoError(t, root.MarkWritten(structpath.NewPath(nil, "bundle")))
+	assert.JSONEq(t, `{"bundle": {"name": "x"}, "resources": {}}`, output())
+}
+
+func TestWithReferencesRewritten(t *testing.T) {
+	root := loadSide(t)
+	rewritten, err := root.WithReferencesRewritten(func(path string) (string, bool) {
+		if after, ok := strings.CutPrefix(path, "resources.jobs.b."); ok {
+			return "${resources.jobs.c." + after + "}", true
+		}
+		return "", false
+	})
+	require.NoError(t, err)
+
+	a := rewritten.Resources.Jobs["a"]
+	assert.Equal(t, "job ${resources.schemas.s.name}", a.Name)
+	assert.Equal(t, "${resources.jobs.c.name}", a.Tags["with.dot"])
+	assert.Equal(t, "${resources.jobs.c.name}", a.Tasks[1].NotebookTask.NotebookPath)
+	// An escaped reference is not one.
+	assert.Equal(t, "escaped $${resources.jobs.a.name}", rewritten.Resources.Jobs["b"].Name)
+	// A reference in a field that is not a string.
+	text, ok := rewritten.ReferenceAt(structpath.MustParsePath("resources.jobs.a.max_concurrent_runs"))
+	assert.True(t, ok)
+	assert.Equal(t, "${resources.jobs.c.max_concurrent_runs}", text)
+
+	// The configuration it was made from is unchanged.
+	assert.Equal(t, "${resources.jobs.b.name}", root.Resources.Jobs["a"].Tags["with.dot"])
+	text, _ = root.ReferenceAt(structpath.MustParsePath("resources.jobs.a.max_concurrent_runs"))
+	assert.Equal(t, "${resources.jobs.b.max_concurrent_runs}", text)
 }

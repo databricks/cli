@@ -162,3 +162,31 @@ func TestClassifyAgreesWithCheckPy(t *testing.T) {
 	assert.Empty(t, mismatches)
 	t.Logf("executable X=%d rests-on-English R=%d English E=%d", counts[X], counts[R], counts[E])
 }
+
+func TestMessageAndDetail(t *testing.T) {
+	line := `check !is_set(.)   at res_path(field)   E  Cannot use both   path: none   location: none   Δ21   detail: The key "{key}" is:\n\{"a": 1\}`
+	sev, msg := Severity(line)
+	assert.Equal(t, byte('E'), sev)
+	assert.Equal(t, "Cannot use both", msg)
+	assert.Equal(t, `The key "{key}" is:\n\{"a": 1\}`, Detail(line))
+	assert.True(t, NoPath(line))
+	assert.True(t, NoLocation(line))
+	assert.Equal(t, "check !is_set(.)   at res_path(field)", SplitTail(line))
+
+	parts, exprs, err := Template(Detail(line))
+	require.NoError(t, err)
+	assert.Equal(t, []string{`The key "`, "\" is:\n{\"a\": 1}"}, parts)
+	assert.Equal(t, []string{"key"}, exprs)
+
+	assert.Empty(t, Detail(`check is_set(.)   E  no detail here`))
+	assert.Equal(t, "entry", Stop(`check is_set(.)   E  a message   stop: entry`))
+	assert.Equal(t, "a message", messageOf(t, `check is_set(.)   E  a message   stop: user`))
+	assert.Empty(t, Stop(`check is_set(.)   E  a message`))
+	assert.False(t, NoLocation(`check is_set(.)   E  a message   path: none`))
+}
+
+func messageOf(t *testing.T, line string) string {
+	t.Helper()
+	_, msg := Severity(line)
+	return msg
+}
