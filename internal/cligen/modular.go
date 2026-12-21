@@ -31,6 +31,7 @@ var modularGroups = map[string]bool{
 	"account o-auth-published-apps":          true,
 	"agent-bricks":                           true,
 	"ai-functions":                           true,
+	"artifact-allowlists":                    true,
 	"assume-group":                           true,
 	"clean-room-asset-revisions":             true,
 	"clean-room-task-runs":                   true,
@@ -62,6 +63,9 @@ var modularGroups = map[string]bool{
 	"resource-quotas":                        true,
 	"service-principals-v2":                  true,
 	"statement-execution-v2":                 true,
+	"temporary-path-credentials":             true,
+	"temporary-table-credentials":            true,
+	"temporary-volume-credentials":           true,
 	"users-v2":                               true,
 	"workspace-settings-v2":                  true,
 }

@@ -1,0 +1,1 @@
+* Support the modular Go SDK (`github.com/databricks/sdk-go`) in `artifact-allowlists get` and `update` and the `generate-temporary-*-credentials` commands with `DATABRICKS_CLI_GO_SDK=modular` (experimental). Unset or `legacy`, they keep the classic SDK and their output. ([#8837](https://github.com/databricks/cli/pull/8837))
