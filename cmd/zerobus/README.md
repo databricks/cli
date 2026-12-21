@@ -112,7 +112,7 @@ databricks zerobus ingest main.default.events --path events.jsonl -p SERVICE_PRI
 code=$?
 case $code in
   0)  echo "all records written" ;;
-  16) echo "partially written: follow the next step in the message" ;;
+  16) echo "check each batch error before sending records again" ;;
   17) echo "service unavailable: check the table before you run again" ;;
   12) echo "fix the client ID or secret of the service principal" ;;
   13) echo "check the table name and the grants of the service principal" ;;
@@ -139,47 +139,45 @@ rejection stops the retries.
 batch 2 of 3: attempt 2 of 5
 ```
 
-If a batch succeeds after a retry, and an earlier attempt of it may have been
-written, the batch may be in the table more than once. The command then warns
-on stderr:
+If a retry follows an attempt that may have written the batch, the batch may
+be in the table more than once. This can happen even if the retried batch
+fails. The command warns on stderr and reports the batch's record range:
 
 ```
 Warning: records 1001-2000 (batch 2) may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.
 ```
 
-If a batch fails, the command stops. It reports which records were written,
-which batch failed, and which records were not sent. Records are numbered from
-1 in input order; this is not the line number.
+After a batch fails with code 15 or 17, the command tries the next batch. It
+stops after any other failure, including 12, 13, 14 and a stop signal. Later
+batches are not sent. Records are numbered from 1 in input order; this is not
+the line number.
 
-On exit 16, earlier batches were written. The message names the written
-records, the failed batch, the records that were not sent, and the next step.
-The next step depends on what happened to the failed batch.
-
-If the service did not confirm the failed batch (for example no answer after
-retries, throttling, an internal or unexpected error, or a canceled call), the
-batch may or may not have been written. Check the table first:
+For multi-batch input, the command prints a line for each failed batch, then a
+summary. For example, batch 2 can fail while batches 1 and 3 are written. This
+example omits retry lines and the duplicate warning:
 
 ```
-records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: the Zerobus service stayed unavailable. Wait a few minutes. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written
+Error: batch 2 of 3 (records 3-4) failed (exit 17): the Zerobus service stayed unavailable; outcome unknown, so those records may or may not have been written. Wait a few minutes. Check the table for records 3-4, then send only those again if missing.
+
+Error: 2 of 3 batches written; failed: batch 2 (17)
 ```
 
-If the server refused the batch, or the CLI did not send it (for example a
-token error before any attempt of the batch was sent), it was not written. The
-message says what to fix before you send the rest:
+A rejected batch was not written. If the outcome is unknown, check the table
+before sending its records again. Send not-sent records separately. Do not
+send the whole input again: this can duplicate written records. For single-batch
+input, the command prints one error instead of per-batch lines and a summary.
+Run the command with `--debug` to see the underlying error.
 
-```
-records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: Zerobus reports that the table main.default.events doesn't exist (server message: "no table"). Check the table name, then send only records 3-5 again
-```
-
-Do not re-run the whole input: records 1-2 would be written twice. Run the
-command with `--debug` to see the underlying error.
+The command exits 16 if at least one batch was written and another failed or
+was not sent. If no batch was written, it exits with the shared failure code,
+or 16 if the failed batches have different codes. A stop signal is an
+exception: the error's exit code stays 130 even after a written batch.
 
 Ctrl-C, SIGTERM (a canceled CI job, `timeout`) or the terminal closing stops
-the write. The message names the records that were written, as for exit 16, and
-says if the batch in flight may have been written. The command then ends by the
-signal, so a shell loop stops too: the shell shows 130 for Ctrl-C and 143 for
-SIGTERM (on Windows, 130). A second signal stops the command at once, without
-the message.
+the write. For multi-batch input, the in-flight batch has an unknown outcome;
+later batches were not sent. The command then ends by the signal, so a shell
+loop stops too: the shell shows 130 for Ctrl-C and 143 for SIGTERM (on Windows,
+130). A second signal stops the command at once, without the message.
 
 ## Output
 
@@ -199,7 +197,8 @@ written more than once, the result also has `maybe_duplicated`, a list of
   "records": 500,
   "bytes": 42310,
   "batches": 1,
-  "ingest_ms": 120
+  "ingest_ms": 120,
+  "maybe_duplicated": [[1, 500]]
 }
 ```
 
@@ -210,46 +209,54 @@ errors such as a missing table name or both `--records` and `--path`, are
 printed to stdout as a JSON object with the exit code. Unknown flags are
 printed as text. Retry lines and warnings go to stderr.
 
-`message` is for people and can change. Scripts use `exit_code` and `records`.
+`message` is for people and can change. Scripts can use `exit_code`, `records`
+and `batches`.
 
-`records` is there when the write failed: the size and UTF-8 check before the
-first batch, the client setup, or a batch. Each range is `[first, last]`.
-Records are numbered from 1 in input order; this is not the line number. A
-range is left out when it is empty. `failed_outcome` says what happened to the
-failed batch:
+For a multi-batch write failure, `records` has integer counts for `written`,
+`failed`, `not_sent` and `total`. The first three counts add up to `total`.
+`batches` lists each failed batch with its 1-based batch number, inclusive
+record range, exit code, outcome and the same message printed to stderr.
 
-- `not_sent`: the batch never left the CLI, for example the token was refused.
-- `rejected`: the server refused the batch.
-- `unknown`: the service did not confirm the batch (for example no answer
-  after retries, throttling, an internal or unexpected error, or a canceled
-  call), so it may have been written.
+For a single-batch failure, or a failure before writing, `records` keeps the
+existing inclusive ranges `[first, last]`. Empty ranges are omitted. Records
+are numbered from 1 in input order; this is not the line number.
 
-`records.maybe_duplicated` lists the batches written before the failure that
-may be written more than once, as for a success.
+`failed_outcome` says what happened to a failed batch:
 
-Example for exit 16, a batch with an unknown outcome after an earlier batch was
-written (the message is the first one in the Delivery section):
+- `not_sent`: a single batch never left the CLI, for example the token was refused.
+- `rejected`: the batch was not written.
+- `unknown`: the batch may or may not have been written.
+
+For multi-batch errors, `failed_outcome` is omitted when failed batches have
+different outcomes. Each batch's `outcome` is `rejected` or `unknown`.
+`records.maybe_duplicated` lists the ranges of batches that may have been
+written more than once, including failed batches. As on success, it is omitted
+when empty.
+
+Example for exit 16, with the same failure as the Delivery section:
 
 ```json
 {
   "error": {
     "exit_code": 16,
-    "message": "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: the Zerobus service stayed unavailable. Wait a few minutes. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written",
+    "message": "2 of 3 batches written; failed: batch 2 (17)",
     "records": {
-      "written": [
-        1,
-        2
-      ],
-      "failed": [
-        3,
-        4
-      ],
+      "written": 3,
+      "failed": 2,
+      "not_sent": 0,
+      "total": 5,
       "failed_outcome": "unknown",
-      "not_sent": [
-        5,
-        5
-      ]
-    }
+      "maybe_duplicated": [[3, 4]]
+    },
+    "batches": [
+      {
+        "batch": 2,
+        "records": [3, 4],
+        "exit_code": 17,
+        "outcome": "unknown",
+        "message": "batch 2 of 3 (records 3-4) failed (exit 17): the Zerobus service stayed unavailable; outcome unknown, so those records may or may not have been written. Wait a few minutes. Check the table for records 3-4, then send only those again if missing."
+      }
+    ]
   }
 }
 ```
@@ -276,19 +283,18 @@ The command help is the source; this table copies it.
 | 1 | unexpected error, a flag or argument error, or a failure that has no code below |
 | 10 | configuration error: the profile has no zerobus_endpoint, or it is not valid (not https, not a host that starts with a numeric workspace ID, or for another workspace than the profile's workspace_id); the config file or the profile can't be loaded, or the profile is an account profile, has no valid host, or (with DATABRICKS_HOST unset) no host; the workspace host is not found or its TLS certificate is not valid; --target or --environment is set; the command runs in a bundle directory without --profile; or the token storage setting (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid |
 | 11 | the profile is not an OAuth M2M (service principal) profile, sets another auth_type, or a credential comes from an environment variable |
-| 12 | the service principal's client ID or secret was rejected |
-| 13 | the token request was denied (no grant on the table, or no such table), or Zerobus denied the service principal access to the table |
-| 14 | Zerobus reports that the table does not exist (rare: after a token was issued) |
-| 15 | input not valid (including an unknown file extension or --format), or the server rejected a record; no records were written |
-| 16 | a failure after one or more batches were written; the failed batch was not written or may or may not have been written, and the rest were not sent |
-| 17 | the Zerobus service or the workspace token endpoint is unavailable, throttled or unreachable (for the workspace host: a host that is found but doesn't answer; any Zerobus endpoint that can't be reached gives 17); if the service failed after the connection was made, the first batch may or may not have been written |
-| 130 | stopped by Ctrl-C, SIGTERM or the terminal closing (SIGHUP); earlier batches stay written, the batch in flight was not written or may or may not have been written (the message says which), and the rest were not sent. After the report, the command ends by the signal, so a shell shows 128 plus the signal number (130 for Ctrl-C; always 130 on Windows) |
+| 12 | the service principal's client ID or secret was rejected; the command stops |
+| 13 | the token request was denied, or Zerobus denied the service principal access to the table; the command stops |
+| 14 | Zerobus reports that the table does not exist after a token was issued; the command stops |
+| 15 | input is invalid, or the server rejected a batch; the command tries later batches |
+| 16 | at least one batch was written and at least one failed or was not sent, or no batch was written and failed batches had different exit codes |
+| 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; the command tries later batches |
+| 130 | a stop signal stopped the command; later batches were not sent. The shell shows 128 plus the signal number (130 for Ctrl-C; always 130 on Windows) |
 
-Codes 12, 13, 14, 15 and 17 come only before any batch is confirmed written; a
-failure after one or more written batches is 16 (a stop signal stays 130 in
-the error's exit code). Each write error message says which records were
-written, which failed, and what to do before you send them again. Run the
-command with --debug to see the underlying error.
+Codes 12, 13, 14, 15 and 17 are final exit codes only if no batch was
+confirmed written and all failed batches share the same code. A stop signal
+stays 130 in the error's exit code. Each batch error says what to do before
+you send its records again.
 
 ## Other formats
 
