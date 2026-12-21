@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
+	"golang.org/x/mod/semver"
 )
 
 // This test ensures that the OpenAPI SHA the CLI is being generated from matches
@@ -87,19 +89,19 @@ func TestConsistentSdkGoVersions(t *testing.T) {
 	// hand-written module, so go.mod may match any of them, as long as all its sdk-go
 	// modules match the same release.
 	for _, release := range releases {
-		if matchesSdkGoRelease(t, repo, release, modules) {
+		if matchesSdkGoRelease(sdkGoReleaseVersions(t, repo, release), modules) {
 			return
 		}
 	}
-	newest := releases[0]
+	newest := sdkGoReleaseVersions(t, repo, releases[0])
 	for _, m := range modules {
-		assert.Equal(t, sdkGoReleaseVersion(t, repo, newest, m.Path), m.Version, "%s must match sdk-go release %s, the newest cut from the Universe commit in .codegen/climod/.codegen/_last_sha; please update them together", m.Path, newest[:7])
+		assert.Equal(t, newest[m.Path], m.Version, "%s must match sdk-go release %s, the newest cut from the Universe commit in .codegen/climod/.codegen/_last_sha; please update them together", m.Path, releases[0][:7])
 	}
 }
 
 // findSdkGoReleases returns the tagged commits on sdk-go's main branch whose
-// .codegen/_last_sha is universeSHA, newest first. A release merges before it's tagged, so
-// only a tagged commit is published.
+// .codegen/_last_sha is universeSHA, newest first. A release merges before it's tagged,
+// so only a tagged commit is published.
 func findSdkGoReleases(t *testing.T, repo, universeSHA string) []string {
 	// sdk-go writes the marker as the SHA alone, with no newline. Comparing blob IDs reads
 	// each release's marker from the trees that the blobless clone has, without fetching its
@@ -122,28 +124,31 @@ func findSdkGoReleases(t *testing.T, repo, universeSHA string) []string {
 	return releases
 }
 
-// matchesSdkGoRelease reports whether every module in modules is at its version in the
-// sdk-go release at commit.
-func matchesSdkGoRelease(t *testing.T, repo, commit string, modules []module.Version) bool {
+// matchesSdkGoRelease reports whether every module in modules is at its version in
+// versions.
+func matchesSdkGoRelease(versions map[string]string, modules []module.Version) bool {
 	for _, m := range modules {
-		if sdkGoReleaseVersion(t, repo, commit, m.Path) != m.Version {
+		if versions[m.Path] != m.Version {
 			return false
 		}
 	}
 	return true
 }
 
-// sdkGoReleaseVersion returns the version of the sdk-go module modulePath in the release at
-// commit, or "" when the release has no such module. A release records each module's
-// version, changed or not, as the first release heading of the module's CHANGELOG.md.
-func sdkGoReleaseVersion(t *testing.T, repo, commit, modulePath string) string {
-	changelog := strings.TrimPrefix(modulePath, sdkGoModulePrefix) + "/CHANGELOG.md"
-	if strings.TrimSpace(runGit(t, repo, "ls-tree", "--object-only", commit, changelog)) == "" {
-		return ""
+// sdkGoReleaseVersions returns the version of each sdk-go module in the release at
+// commit, keyed by module path. Go resolves a module's versions by its <dir>/vX.Y.Z tags,
+// so the version is the highest semver tag of the module that commit reaches. The tags
+// are refs in the clone, so this fetches no blobs.
+func sdkGoReleaseVersions(t *testing.T, repo, commit string) map[string]string {
+	versions := map[string]string{}
+	for tag := range strings.FieldsSeq(runGit(t, repo, "tag", "--merged", commit)) {
+		dir, version := path.Split(tag)
+		modulePath := sdkGoModulePrefix + strings.TrimSuffix(dir, "/")
+		if semver.IsValid(version) && semver.Compare(version, versions[modulePath]) > 0 {
+			versions[modulePath] = version
+		}
 	}
-	_, heading, found := strings.Cut(runGit(t, repo, "show", commit+":"+changelog), "## Release ")
-	require.True(t, found, "%s has no release at %s", changelog, commit)
-	return strings.Fields(heading)[0]
+	return versions
 }
 
 // runGit runs git in dir and returns its standard output. When git fails, the test fails
