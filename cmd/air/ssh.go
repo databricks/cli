@@ -446,6 +446,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	}
 	sub.submitted(ctx, runID, dashboardURL)
 
+	recordPickedNode(&server)
 	err = tunnel.Connect(ctx, w, server)
 	if err != nil && tunnel.NotConnected(err) {
 		// Nobody reached the session, so don't leave its GPUs up until the time limit, or its
@@ -466,6 +467,22 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	// --time-limit, when its server has had no client for the idle delay.
 	reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet, server.Node)
 	return err
+}
+
+// recordPickedNode makes the node server.ChooseNode picks also server.Node, so the reconnect hint
+// printed after the session names the node the user picked, not node 0.
+func recordPickedNode(server *SSHServer) {
+	choose := server.ChooseNode
+	if choose == nil {
+		return
+	}
+	server.ChooseNode = func(ctx context.Context, nodeCount int) (int, error) {
+		node, err := choose(ctx, nodeCount)
+		if err == nil {
+			server.Node = node
+		}
+		return node, err
+	}
 }
 
 // reportRunStillUp says how to stop a run that is still up, and how to reconnect to it, and
@@ -551,6 +568,7 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	}
 	// Unlike a first session, a reconnect never cancels its run, whether it connected or not:
 	// another session, an IDE window or a terminal elsewhere, may still be using it.
+	recordPickedNode(&server)
 	err = tunnel.Connect(ctx, w, server)
 	// As in runSSHSession, an interrupt before anything connected is reported as such.
 	if err != nil && tunnel.NotConnected(err) && interrupted(ctx, err) {
