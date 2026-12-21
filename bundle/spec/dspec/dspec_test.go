@@ -14,7 +14,7 @@ import (
 )
 
 func TestParseExprAcceptsAndRejects(t *testing.T) {
-	funcs := map[string]bool{"is_filled": true, "ws_prefix": true}
+	funcs := map[string]bool{"is_nonempty": true, "ws_prefix": true}
 	cases := []struct {
 		name string
 		src  string
@@ -24,7 +24,7 @@ func TestParseExprAcceptsAndRejects(t *testing.T) {
 		{"ternary", `a ? "x" : "y"`, true},
 		{"nested ternary", `a ? b : c ? d : e`, true},
 		{"coalesce", "presets.jobs_max_concurrent_runs ?? 1", true},
-		{"wildcard", "resources.jobs.*.all(j, is_set(j.run_as))", true},
+		{"wildcard", "resources.jobs.*.all(j, is_present(j.run_as))", true},
 		{"index wildcard", "tasks[*].task_key", true},
 		{"index", `targets[bundle.target].default == true`, true},
 		{"accessor", "bundle.compute_id@userconfig", true},
@@ -36,7 +36,7 @@ func TestParseExprAcceptsAndRejects(t *testing.T) {
 		{"empty map", `{}`, true},
 		{"list literal", `["a", "b"]`, true},
 		{"in operator", `x in ["a"]`, true},
-		{"function", `is_filled(env("X"))`, true},
+		{"function", `is_nonempty(env("X"))`, true},
 		{"unknown function", "nosuch(x)", false},
 		{"bare words", "a dog", false},
 		{"prose after number", "1 2", false},
@@ -107,11 +107,11 @@ func TestFuncHeader(t *testing.T) {
 // A field header may run over several lines while a {a, b} group is open: the rule below it belongs to
 // the whole header, and the continuation lines are not rule text.
 func TestMultiLineHeader(t *testing.T) {
-	src := "a.x : Str\n  check     is_set(.)   E\n" +
+	src := "a.x : Str\n  check     is_present(.)   E\n" +
 		"workspace.{host, profile,\n           auth_type,\n           client_id}\n  check     !has_ref(.@userconfig)   W\n"
 	rs := rules(src)
 	require.Len(t, rs, 2)
-	assert.Equal(t, "is_set(.)   E", rs[0].Text, "the continuation of the next header is not text of this rule")
+	assert.Equal(t, "is_present(.)   E", rs[0].Text, "the continuation of the next header is not text of this rule")
 	assert.Equal(t, "workspace.{host, profile, auth_type, client_id}", rs[1].Field)
 	assert.Equal(t, 6, rs[1].Line)
 }
@@ -164,25 +164,25 @@ func TestClassifyAgreesWithCheckPy(t *testing.T) {
 }
 
 func TestMessageAndDetail(t *testing.T) {
-	line := `check !is_set(.)   at res_path(field)   E  Cannot use both   path: none   location: none   Δ21   detail: The key "{key}" is:\n\{"a": 1\}`
+	line := `check !is_present(.)   at res_path(field)   E  Cannot use both   path: none   location: none   Δ21   detail: The key "{key}" is:\n\{"a": 1\}`
 	sev, msg := Severity(line)
 	assert.Equal(t, byte('E'), sev)
 	assert.Equal(t, "Cannot use both", msg)
 	assert.Equal(t, `The key "{key}" is:\n\{"a": 1\}`, Detail(line))
 	assert.True(t, NoPath(line))
 	assert.True(t, NoLocation(line))
-	assert.Equal(t, "check !is_set(.)   at res_path(field)", SplitTail(line))
+	assert.Equal(t, "check !is_present(.)   at res_path(field)", SplitTail(line))
 
 	parts, exprs, err := Template(Detail(line))
 	require.NoError(t, err)
 	assert.Equal(t, []string{`The key "`, "\" is:\n{\"a\": 1}"}, parts)
 	assert.Equal(t, []string{"key"}, exprs)
 
-	assert.Empty(t, Detail(`check is_set(.)   E  no detail here`))
-	assert.Equal(t, "entry", Stop(`check is_set(.)   E  a message   stop: entry`))
-	assert.Equal(t, "a message", messageOf(t, `check is_set(.)   E  a message   stop: user`))
-	assert.Empty(t, Stop(`check is_set(.)   E  a message`))
-	assert.False(t, NoLocation(`check is_set(.)   E  a message   path: none`))
+	assert.Empty(t, Detail(`check is_present(.)   E  no detail here`))
+	assert.Equal(t, "entry", Stop(`check is_present(.)   E  a message   stop: entry`))
+	assert.Equal(t, "a message", messageOf(t, `check is_present(.)   E  a message   stop: user`))
+	assert.Empty(t, Stop(`check is_present(.)   E  a message`))
+	assert.False(t, NoLocation(`check is_present(.)   E  a message   path: none`))
 }
 
 func messageOf(t *testing.T, line string) string {

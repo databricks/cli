@@ -44,7 +44,7 @@ func Or[T any](a, b Opt[T]) Opt[T] {
 // Truthy is the condition of ?: and of the boolean operators. Absent is false.
 func Truthy(b Opt[bool]) bool { return b.Ok && b.V }
 
-// IsSet is is_set(x).
+// IsSet is is_present(x).
 func IsSet[T any](x Opt[T]) Opt[bool] { return Bool(x.Ok) }
 
 // Eq is x == y; an absent side equals nothing.

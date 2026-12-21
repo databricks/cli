@@ -140,7 +140,7 @@ func (y *yamlInput) boolean(e dspec.Expr, env map[string]string) (string, error)
 			return y.node(x.Args[0], env)
 		}
 		switch x.Name {
-		case "is_set", "is_scalar", "is_list", "is_map":
+		case "is_present", "is_scalar", "is_list", "is_map":
 			a, err := arg()
 			if err != nil {
 				return "", err

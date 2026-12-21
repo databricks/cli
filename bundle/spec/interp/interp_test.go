@@ -86,7 +86,7 @@ func TestExpressionOperators(t *testing.T) {
 		`satisfies("12.0.0", ">= 13.0.0")`: Bool(false),
 		`flatten([[1], [2, 3]])`:           List(Int(1), Int(2), Int(3)),
 		`to_map([["k", "v"]])`:             mapOf("k", Str("v")),
-		`first_set(absent, "x")`:           Str("x"),
+		`first_present(absent, "x")`:       Str("x"),
 		`is_kind("a", "string")`:           Bool(true),
 		`is_kind(1, "string")`:             Bool(false),
 		`is_kind(1, "int")`:                Bool(true),
@@ -99,8 +99,8 @@ func TestExpressionOperators(t *testing.T) {
 		`ancestors("/a/b/x")`:              List(Str("/a/b"), Str("/a"), Str("/")),
 		`failed(fail("boom"))`:             Bool(true),
 		`reason(fail("boom"))`:             Str("boom"),
-		`is_set(absent)`:                   Bool(false),
-		`first_set(absent, absent)`:        Abs,
+		`is_present(absent)`:               Bool(false),
+		`first_present(absent, absent)`:    Abs,
 	}
 	for src, want := range cases {
 		got := eval(t, it, src)
@@ -129,7 +129,7 @@ func mapOf(k string, v *Value) *Value {
 func TestFailureAndAbsentPropagation(t *testing.T) {
 	it := emptyInterp(t, "")
 	// An operation on a failure is that failure (LANG "Effects and failure").
-	for _, src := range []string{`fail("x") + 1`, `fail("x") == "a"`, `!fail("x")`, `len(fail("x"))`, `"a" in fail("x")`, `is_set(fail("x"))`} {
+	for _, src := range []string{`fail("x") + 1`, `fail("x") == "a"`, `!fail("x")`, `len(fail("x"))`, `"a" in fail("x")`, `is_present(fail("x"))`} {
 		got := eval(t, it, src)
 		assert.True(t, got.IsFail(), "%s should be a failure, got %s", src, got)
 		assert.Equal(t, "x", got.Msg, src)
@@ -250,9 +250,9 @@ d : Str
 e : Str
   drop      when . == "gone"
 f : Str
-  check     is_set(.)   E  f must be set
+  check     is_present(.)   E  f must be set
 g : Str
-  default   "g" when is_set(.) == false
+  default   "g" when is_present(.) == false
   check     . != "bad"   W  g is bad: {.}
 `
 	out, diags := specRules(t, spec, `
@@ -320,7 +320,7 @@ resources.sql_warehouses.*.tags.custom_tags : list
 resources.sql_warehouses.*.tags.custom_tags : list
   fill      []
 resources.clusters.*.workload_type.clients : map
-  fill      {jobs: true}   when is_set(.)
+  fill      {jobs: true}   when is_present(.)
 resources.clusters.*.autoscale.min_workers : int
   default   1
 `, bundle)

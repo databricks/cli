@@ -109,10 +109,10 @@ parent of their field. A `fill` does, when it has an entry to add (below).
   (Go: `if w.Tags == nil { w.Tags = &sql.EndpointTags{} }`, apply_presets.go:322-325). A map key or a list
   element that a `*` or `[*]` of the header stands for is never made: a resource written with no value stays
   absent (Go skips a nil resource, apply_presets.go:55-61). A `fill` with nothing to add, or whose guard does
-  not hold, makes nothing: `when is_set(.)` is how a rule says "only where the field is written"
+  not hold, makes nothing: `when is_present(.)` is how a rule says "only where the field is written"
   (`workload_type.clients`).
-- A `check` runs on an absent field too (`bundle.name  check is_set(.)` must). A check that is about a
-  written value says so: `check ... when is_set(.)`.
+- A `check` runs on an absent field too (`bundle.name  check is_present(.)` must). A check that is about a
+  written value says so: `check ... when is_present(.)`.
 - The fields of a target (`targets.**`) are input only: they are merged into the tree (L9) and dropped
   (L10). They get no default, their references are not resolved there and they have no xform; the
   fields they are merged into do. Go selects and merges the target before any reference is resolved.
@@ -191,15 +191,15 @@ macros      xs.all(v, e)  xs.exists(v, e)  xs.exists_one(v, e)  xs.filter(v, e) 
 - `a ?? b` is `a` if set, else `b`. `absent` is the missing value (null and missing are the same).
   What a written zero, null or empty block is once the files are loaded is decided in one place, the presence
   table of the spec (§4, N7): a zero in a field that does not record it is absent, a zero in a field that does is a
-  value (`is_set`), a null block is absent, an empty block is present. A rule reads the tree that table gives.
+  value (`is_present`), a null block is absent, an empty block is present. A rule reads the tree that table gives.
 - Two bare words in a row never parse. That is what makes prose fail.
 
 ## Builtins
 
-`is_set has_ref is_pure_ref refs segments lit len keys values flag env under is_abs rel abs dir base
+`is_present has_ref is_pure_ref refs segments lit len keys values flag env under is_abs rel abs dir base
 slash read exists stat glob to_json is_map is_list is_string contains starts_with ends_with
 matches lower upper split join base64 satisfies min max sort unique cluster_get type_of
-first_set count sum is_kind path_of`
+first_present count sum is_kind path_of`
 
 Meaning where not obvious:
 
@@ -214,7 +214,8 @@ Meaning where not obvious:
   (`segments("resources.jobs['a.b'].tasks[0]")` is `["resources", "jobs", "a.b", "tasks", 0]`). A literal prefix
   whose keys are plain may be written as text (`"resources." + group`).
 
-- `is_set(x)` x is not absent. `lit(raw)` literal text of an as-written string, absent if it has a ref.
+- `is_present(x)` x is not absent. `is_nonempty(x)` (a function of the spec) x is present and not `""`. It is
+  asked of strings only: every use reads a string field, a flag or an environment variable. `lit(raw)` literal text of an as-written string, absent if it has a ref.
 - `under(p, dir)` path p equals dir or is below it. `rel(base, p)`, `abs(p)`, `dir(p)`, `base(p)`.
 - Paths. A path in an expression is a slash path on every OS. The builtins that read a path from the
   machine (`bundle_root`, `file_of`, `glob`, `glob_in`, `match_entry`, `abs`, `ancestors`, `git.worktree`)
@@ -243,7 +244,7 @@ Meaning where not obvious:
   `.ipynb` file, or a `.py`, `.r`, `.scala` or `.sql` file whose first line holds `Databricks notebook source`
   (the header, in the comment syntax of the language). `read(p)` file content. `glob(p)` sorted matches.
 - `is_kind(x, k)` k one of `string bool int float map list`.
-- `first_set(a, b, ...)` first argument that is set.
+- `first_present(a, b, ...)` first argument that is set.
 
 Lists, maps and text:
 
@@ -356,12 +357,12 @@ What a builtin does where the Go code it stands for leaves no choice.
 3. `list_by_name(kind, name)` (effect): ids of objects of kind with exactly that name, as the resolver of that kind matches (bundle/config/variable/resolve_*.go): cluster: ClusterSources api and ui, cluster_name equal, cluster_id; job: settings name equal, job_id; service_principal: displayName eq filter, application_id; metastore: name equal, metastore_id; notification_destination: display name equal, id; dashboard: ListAll, name equal, id; alert, query, warehouse, pipeline, cluster_policy, instance_pool: SDK GetBy helpers (exact name, the id field); usage_policy: usagepolicy.ResolveIDByName (server partial match, then policy_name equal ignoring case after trimming both sides, policy_id). Note: `list_by_name` returns all matches; lookup decides the failure (service_principal takes the first).
 4. `strip_marks(s)`: NFC(remove(Mn, NFD(s))). libs/textutil/transform.go NormalizeMarks is transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC). The NFC step changes the count of "_" for non-Latin1 output (for example Hangul), so it is not optional.
 5. `version(s)`: split s on "."; take the longest prefix of components that are all decimal digits; the result is a list of their integers. version("13.3.x-scala2.12") = [13, 3]; version("12.2-scala2.12") = [12]. Lists compare element-wise with the longer list greater on a tie (Go semver of "vX.Y" uses only two parts; the spec uses this list form).
-6. `first_set(a, b, ...)` is the first argument that is set (not absent).
+6. `first_present(a, b, ...)` is the first argument that is set (not absent).
 7. `ref_sites(prefix)`: segment-boundary match (`variables.X` does not match `variables.XY`); `var.X` counts as `variables.X.value` (dynvar.VariableName, libs/dyn/dynvar/ref.go:198-209).
 8. `valid_glob(s)`: true when pathlib.Match(s, "") returns no error (path.Match syntax; Go checks the joined, cleaned, relative pattern: resolve_job_run_file_triggers.go validateFileTriggerPattern).
-9. `from_json(s)`: parsed JSON; the JSON literal null is absent (not a failure); a failure when s is not JSON. `from_json(absent)` is a failure, so callers test is_set first. The keys of an object keep their order; a number that is an int64 is an int, any other a float (`1.0` is a float), as libs/dyn/jsonloader reads it. The reason of a failure is `error decoding JSON at <file>:<line>:<column>: <text of the decoder>`; text after the value is `unexpected additional content`.
+9. `from_json(s)`: parsed JSON; the JSON literal null is absent (not a failure); a failure when s is not JSON. `from_json(absent)` is a failure, so callers test is_present first. The keys of an object keep their order; a number that is an int64 is an int, any other a float (`1.0` is a float), as libs/dyn/jsonloader reads it. The reason of a failure is `error decoding JSON at <file>:<line>:<column>: <text of the decoder>`; text after the value is `unexpected additional content`.
 10. `text(v)`: string as is; bool "true" or "false"; int in decimal; float as strconv 'f' with -1 digits; time as its String(); map and list as JSON with sorted keys (resolve_job_run_value_triggers.go encodeTriggerValue).
-11. `defs(path)`: count of file locations that define the value at path (see `defs` above for the selected target); 0 when nowhere. A key written with an explicit null (`key:` with no value) is a definition: its value is absent (K2) but the location counts, so `defs(p) > 0 && !is_set(at(p))` is an explicit null. `sum([])` is 0 (used by key_defs).
+11. `defs(path)`: count of file locations that define the value at path (see `defs` above for the selected target); 0 when nowhere. A key written with an explicit null (`key:` with no value) is a definition: its value is absent (K2) but the location counts, so `defs(p) > 0 && !is_present(at(p))` is an explicit null. `sum([])` is 0 (used by key_defs).
 12. `schema(p).sensitive`: IsSensitiveResourceField (dresources/redact_config.go:79-93): p is under resources.<type>.<key> and has a sensitive_fields pattern prefix from the type's config (configs/*.yml). `schema(p).type`: string, bool, int, float, map, list, struct-as-"object" or "map" (choose one; the job_runs rule needs struct to be distinguishable from map).
 13. `script_exit(hook)`: exit status of the hook; a failure when the hook is not run because DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set (scripts.go:92-94).
 14. `unique(xs)`: keeps first occurrences in order. `closure(v, e)`: breadth-first: the start elements in order, then the results of each element in the order the elements were added. The order is part of the contract (K1). The spec uses it twice: `reaches` tests membership, and `uc_parents` lists the catalogs and schemas above an object. Go walks those with a LIFO stack and records a parent when it is found (capture_pipeline_dependencies.go:201-226); the list is the same, because only a schema has a parent that has a parent.
@@ -380,7 +381,7 @@ A new function goes into the FUNCTIONS section with a definition. It is acceptab
 
 ## Globs and paths
 
-- `escape_glob`, `glob_in`, `match_entry`, `path_join`, `first_filled`, `strip_ext` and `lookup` are functions of
+- `escape_glob`, `glob_in`, `match_entry`, `path_join`, `first_nonempty`, `strip_ext` and `lookup` are functions of
   the spec (FUNCTIONS section), not builtins: each has a body in this language. The builtin under them is `glob`.
   `escape_glob` escapes the four characters `filepath.Match` treats as special (`[`, `\`, `*`, `?`); `]`, `^`, `{`,
   `}`, `-` and `!` are literal outside a class. Checked with `filepath.Glob` on folders named `a[1]`, `b*c`, `d?e`,

@@ -1180,7 +1180,7 @@ func (s *state) rule_select_bundle_target() {
 	if !rt.Truthy(rt.IsSet(s.let_target_name())) {
 		s.report(Rule{Line: 535, Marker: "", NoPath: true, NoLocation: true}, diag.Error, "please specify target", Pos{}, "bundle", "target")
 	}
-	if !rt.Truthy(s.fnIsFilled9(rt.Cond((rt.Truthy(rt.IsSet(s.flag(`target`))) && rt.Truthy(rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.let_target_env()))) {
+	if !rt.Truthy(s.fnIsNonempty9(rt.Cond((rt.Truthy(rt.IsSet(s.flag(`target`))) && rt.Truthy(rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.let_target_env()))) {
 		if !(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))) || rt.Truthy(rt.Le(rt.Len(s.let_default_targets()), rt.Some(int64(1))))) {
 			s.report(Rule{Line: 536, Marker: "Δ53"}, diag.Error, "multiple targets are marked as default ("+rt.Text(rt.Join(rt.Sort(s.let_default_targets()), rt.Some(`, `))).V+")", Pos{}, "bundle", "target")
 		}
@@ -36706,7 +36706,7 @@ func (s *state) let_implied_target() rt.Opt[string] {
 	return v
 }
 
-func (s *state) fnFirstFilled8(arg0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) fnFirstNonempty8(arg0 rt.Opt[string]) rt.Opt[string] {
 	return rt.Cond((rt.Truthy(rt.IsSet(arg0)) && rt.Truthy(rt.Ne(arg0, rt.Some(``)))), arg0, s.let_implied_target())
 }
 
@@ -36716,7 +36716,7 @@ func (s *state) let_target_name() rt.Opt[string] {
 	if m.ok && m.stamp == stamp {
 		return m.v
 	}
-	v := s.fnFirstFilled8(rt.Cond((rt.Truthy(rt.IsSet(s.flag(`target`))) && rt.Truthy(rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.let_target_env()))
+	v := s.fnFirstNonempty8(rt.Cond((rt.Truthy(rt.IsSet(s.flag(`target`))) && rt.Truthy(rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.let_target_env()))
 	*m = letMemo[string]{ok: true, stamp: stamp, v: v}
 	return v
 }
@@ -36758,7 +36758,7 @@ func (s *state) resolveBundleTarget() {
 	}
 }
 
-func (s *state) fnIsFilled9(arg0 rt.Opt[string]) rt.Opt[bool] {
+func (s *state) fnIsNonempty9(arg0 rt.Opt[string]) rt.Opt[bool] {
 	return rt.Bool((rt.Truthy(rt.IsSet(arg0)) && rt.Truthy(rt.Ne(arg0, rt.Some(``)))))
 }
 

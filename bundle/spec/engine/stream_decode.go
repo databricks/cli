@@ -503,8 +503,8 @@ func evMapOf(k string, v evNode) evNode {
 	return v
 }
 
-// evIsSet is a value that is present and not null (a null is absent).
-func evIsSet(n evNode) bool {
+// evIsPresent is a value that is present and not null (a null is absent).
+func evIsPresent(n evNode) bool {
 	return n.v >= 0 && (n.wrap != "" || !n.d.sisNull(n.v))
 }
 
@@ -516,15 +516,15 @@ func (n evNode) kind() yamlevent.Kind {
 }
 
 func evIsScalar(n evNode) bool {
-	return evIsSet(n) && n.kind() == yamlevent.KindScalar
+	return evIsPresent(n) && n.kind() == yamlevent.KindScalar
 }
 
 func evIsList(n evNode) bool {
-	return evIsSet(n) && n.kind() == yamlevent.KindSeqStart
+	return evIsPresent(n) && n.kind() == yamlevent.KindSeqStart
 }
 
 func evIsMap(n evNode) bool {
-	return evIsSet(n) && n.kind() == yamlevent.KindMapStart
+	return evIsPresent(n) && n.kind() == yamlevent.KindMapStart
 }
 
 // evKeysAmong is whether a mapping's keys, sorted, are one of the shapes.

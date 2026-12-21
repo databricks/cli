@@ -284,7 +284,7 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 			if msg == "" {
 				msg = fmt.Sprintf("spec line %d", r.Rule.Line)
 			}
-			userSet, err := c.parseAndEval("is_set(.@userconfig)", sc)
+			userSet, err := c.parseAndEval("is_present(.@userconfig)", sc)
 			if err != nil {
 				return "", err
 			}

@@ -123,7 +123,7 @@ func (v *Value) Get(k string) *Value {
 	return Abs
 }
 
-// IsSet reports whether v is neither absent nor a failure (LANG is_set: x is not absent).
+// IsSet reports whether v is neither absent nor a failure (LANG is_present: x is not absent).
 func (v *Value) IsSet() bool { return v != nil && v.K != absent && v.K != failure }
 
 // IsFail reports whether v is a failure.

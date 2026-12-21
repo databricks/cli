@@ -742,7 +742,7 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 			return val{}, err
 		}
 		return val{opt: "rt.Opt[string]{}", ty: "string"}, nil
-	case "is_set":
+	case "is_present":
 		if err := need(1); err != nil {
 			return val{}, err
 		}
@@ -838,10 +838,10 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 			return val{opt: fmt.Sprintf("rt.Len(%s)", k.opt), ty: "int64"}, nil
 		}
 		return val{opt: fmt.Sprintf("rt.Len(%s)", opt(0)), ty: "int64"}, nil
-	case "first_set":
-		// first_set(a, b, ...) is a ?? b ?? ...
+	case "first_present":
+		// first_present(a, b, ...) is a ?? b ?? ...
 		if len(args) == 0 {
-			return val{}, errors.New("first_set needs arguments")
+			return val{}, errors.New("first_present needs arguments")
 		}
 		ty := args[0].ty
 		e := c.convTo(args[0], ty)

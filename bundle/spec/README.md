@@ -30,7 +30,7 @@ step is. They are listed under the field's path (the header), one rule per line:
 ```
 jobs.*.max_concurrent_runs : int?
   default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1
-  xform     presets.jobs_max_concurrent_runs    when . == 0 && is_set(presets.jobs_max_concurrent_runs)
+  xform     presets.jobs_max_concurrent_runs    when . == 0 && is_present(presets.jobs_max_concurrent_runs)
 ```
 
 - `input`, `default`, `fill`, `expand`, `xform`, `drop`, `managed` give the value; `check` reports an

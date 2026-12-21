@@ -59,19 +59,19 @@ func TestMacroInsideAMacroNamesBothElements(t *testing.T) {
 }
 
 func TestOperatorsAndBranchesStopEarly(t *testing.T) {
-	v, c := compileExpr(t, `is_set("a") && !(is_set("b") || is_set("c"))`)
+	v, c := compileExpr(t, `is_present("a") && !(is_present("b") || is_present("c"))`)
 	assert.Equal(t, "(rt.Truthy(rt.IsSet(rt.Some(`a`))) && !(rt.Truthy(rt.IsSet(rt.Some(`b`))) || rt.Truthy(rt.IsSet(rt.Some(`c`)))))", c.truthy(v))
 
 	// a cheap ?: is a selection; one with a costly branch is a helper that computes the branch taken
-	v, c = compileExpr(t, `is_set("a") ? "x" : "y"`)
+	v, c = compileExpr(t, `is_present("a") ? "x" : "y"`)
 	assert.Contains(t, v.opt, "rt.Cond(")
 	assert.Empty(t, c.methods)
-	v, c = compileExpr(t, `is_set("a") ? stat("x") : "y"`)
+	v, c = compileExpr(t, `is_present("a") ? stat("x") : "y"`)
 	assert.Regexp(t, `^s\.cond\d+\(\)$`, v.opt)
 	require.Len(t, c.methods, 1)
 	assert.Contains(t, c.methods[0], "{\n\t\treturn s.stat(rt.Some(`x`))\n\t}\n\treturn rt.Some(`y`)\n")
 	// the same expression again is the same helper
-	e, err := dspec.ParseExpr(`is_set("a") ? stat("x") : "y"`, c.known)
+	e, err := dspec.ParseExpr(`is_present("a") ? stat("x") : "y"`, c.known)
 	require.NoError(t, err)
 	again, err := c.eval(e, &scope{})
 	require.NoError(t, err)
@@ -80,14 +80,14 @@ func TestOperatorsAndBranchesStopEarly(t *testing.T) {
 }
 
 func TestNamedTimesCountsWordsOnly(t *testing.T) {
-	assert.Equal(t, 2, namedTimes(`is_filled(a) ? a : b`, "a"))
-	assert.Equal(t, 1, namedTimes(`is_filled(a) ? a : b`, "b"))
+	assert.Equal(t, 2, namedTimes(`is_nonempty(a) ? a : b`, "a"))
+	assert.Equal(t, 1, namedTimes(`is_nonempty(a) ? a : b`, "b"))
 	// a field after a dot and text in a string are not the variable
 	assert.Equal(t, 1, namedTimes(`p.a == "a" ? a : ab`, "a"))
 }
 
 func TestCallBindsARepeatedCostlyArgument(t *testing.T) {
-	spec := dspec.Parse("## 12 FUNCTIONS\ntwice(a, b) = is_set(a) ? a : b\n")
+	spec := dspec.Parse("## 12 FUNCTIONS\ntwice(a, b) = is_present(a) ? a : b\n")
 	c := newCompiler(spec, nil, nil)
 	require.Contains(t, c.funcs, "twice")
 	e, err := dspec.ParseExpr(`twice(stat("x"), stat("y"))`, c.known)

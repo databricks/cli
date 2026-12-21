@@ -478,7 +478,7 @@ func expandBraces(h string) []string {
 // keeps the table valid when the spec's line numbers move.
 var skipTexts = []struct{ text, reason string }{
 	{"permissions.exists(p, p.group_name", "permissions.exists: a macro over the root permissions list (a list of objects) is not compiled"},
-	{"is_set(environments@userconfig)", "both environments and targets set: checked by runAliases, with the alias fold of environments"},
+	{"is_present(environments@userconfig)", "both environments and targets set: checked by runAliases, with the alias fold of environments"},
 	{"glob_in(bundle_root, .) == match_entry", "Δ41 W: list equality of the two match lists is not compiled; a literal name with glob characters is not reported"},
 	{"!has_ref(read(", "has_ref of a file's content (an alert file with a reference) is not compiled"},
 	{"file_resources(f)", "R: the resources an included file defines (file_resources) need the files decoded per kind; not compiled"},
@@ -846,7 +846,7 @@ func aliasStep(spec *dspec.File, s *Schema) (string, error) {
 		// The fold is this alias rule, and its error is the check that both names are not written.
 		compiledPatterns[r.Rule.Line] = append(compiledPatterns[r.Rule.Line], field)
 		for _, o := range dspec.Classify(spec) {
-			if o.Rule.Kind == "check" && headerPath(o.Rule.Field) == field && strings.Contains(o.Rule.Text, "is_set("+alias+"@userconfig)") {
+			if o.Rule.Kind == "check" && headerPath(o.Rule.Field) == field && strings.Contains(o.Rule.Text, "is_present("+alias+"@userconfig)") {
 				compiledPatterns[o.Rule.Line] = append(compiledPatterns[o.Rule.Line], field)
 			}
 		}
