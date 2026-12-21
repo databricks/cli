@@ -1,0 +1,34 @@
+
+=== get
+
+>>> [CLI] account storage-credentials get metastore-1 cred
+{
+  "credential_info": {
+    "aws_iam_role": {
+      "external_id": "abc-123",
+      "role_arn": "arn:aws:iam::123456789012:role/uc"
+    },
+    "created_at": 1600000000000,
+    "id": "cred-1",
+    "metastore_id": "metastore-1",
+    "name": "cred",
+    "owner": "admins"
+  }
+}
+
+=== a missing credential
+
+>>> musterr [CLI] account storage-credentials get metastore-1 missing
+Error: Storage Credential missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/cred"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/missing"
+}

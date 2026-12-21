@@ -50,6 +50,16 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 	}
 }
 
+func (s *FakeWorkspace) ExternalLocationsList(req Request) Response {
+	defer s.LockUnlock()()
+
+	page, nextPageToken, invalid := pageUC(req, s.ExternalLocations, nil)
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListExternalLocationsResponse{ExternalLocations: page, NextPageToken: nextPageToken}}
+}
+
 func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Response {
 	defer s.LockUnlock()()
 
