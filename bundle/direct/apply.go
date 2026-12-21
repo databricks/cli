@@ -205,7 +205,12 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return d.Adapter.DoUpdate(ctx, id, newState, planEntry)
 	})
 	if err != nil {
-		return fmt.Errorf("updating id=%s: %w", id, d.savePartialState(ctx, db, id, err, planEntry.RemoteState))
+		err = d.savePartialState(ctx, db, id, err, planEntry.RemoteState)
+		if _, partial := errors.AsType[*dresources.PartialStateError](err); partial {
+			// Reported as "updated <resource>, but ..." (see applyError), so not as a failed update.
+			return err
+		}
+		return fmt.Errorf("updating id=%s: %w", id, err)
 	}
 
 	err = d.SetRemoteState(remoteState)
