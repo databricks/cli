@@ -124,7 +124,6 @@ linters:
             - "!${config-path}/libs/dyn/**"
             - "!${config-path}/acceptance/*_test.go"
             - "!${config-path}/bundle/*.go"
-            - "!${config-path}/bundle/apps/*.go"
             - "!${config-path}/bundle/artifacts/*.go"
             - "!${config-path}/bundle/bitmap/*.go"
             - "!${config-path}/bundle/config/*.go"
