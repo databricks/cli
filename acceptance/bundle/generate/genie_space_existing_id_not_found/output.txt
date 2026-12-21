@@ -2,3 +2,7 @@
 >>> [CLI] bundle generate genie-space --existing-id f00dcafe
 Error: genie space with ID f00dcafe not found
 
+
+>>> [CLI] bundle generate genie-space --existing-id f00dcafe --resource my_genie_space
+Error: genie space resource "my_genie_space" is not defined
+
