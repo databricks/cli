@@ -718,14 +718,6 @@ func binaryOp(op string, l, r *Value) *Value {
 	if l.K == absent || r.K == absent {
 		return Abs
 	}
-	// "/" on two strings joins paths (the spec's abs(root) / name).
-	if op == "/" && l.K == scalar && r.K == scalar {
-		ls, lstr := l.V.(string)
-		rs, rstr := r.V.(string)
-		if lstr && rstr {
-			return Str(pathJoin(ls, rs))
-		}
-	}
 	if op == "+" && l.K == list && r.K == list {
 		return &Value{K: list, Elems: append(append([]*Value{}, l.Elems...), r.Elems...)}
 	}

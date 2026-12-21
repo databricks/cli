@@ -166,10 +166,21 @@ macros      xs.all(v, e)  xs.exists(v, e)  xs.exists_one(v, e)  xs.filter(v, e) 
 
 `is_set has_ref is_pure_ref refs segments lit len keys values flag env under is_abs rel abs dir base
 slash read exists stat glob to_json is_map is_list is_string contains starts_with ends_with
-matches lower upper split join base64 satisfies min max sort unique lookup cluster_get type_of
-first_set count sum is_kind`
+matches lower upper split join base64 satisfies min max sort unique cluster_get type_of
+first_set count sum is_kind path_of`
 
 Meaning where not obvious:
+
+- A config path as text (`field`, an argument of `at`, `defs`, `schema` and `segments`, a path of an `at` clause,
+  an element of `ref_sites`) has the syntax of `libs/structs/structpath`, which is what Go prints in a diagnostic:
+  keys joined by dots, a list index as `[n]`, and a key that holds a character of the syntax (`.`, `[`, `]`, `'`, a
+  space, `,`, `"`, a backquote, `{`, `}`) or is empty as `['key']`, a quote in it doubled:
+  `resources.jobs['a.b'].tasks[0]`. A reference (`${a.b[0].c}`) is in the same syntax without quoted keys. A path
+  is never built by joining text and never taken apart by `split`: `path_of(base, key)` is the path `base` with
+  one more key, whatever the key holds (`path_of("resources.jobs", "a.b")` is `resources.jobs['a.b']`), and
+  `segments(p)` is the list of the steps of a path or of a reference, a key as a string and an index as an int
+  (`segments("resources.jobs['a.b'].tasks[0]")` is `["resources", "jobs", "a.b", "tasks", 0]`). A literal prefix
+  whose keys are plain may be written as text (`"resources." + type`).
 
 - `is_set(x)` x is not absent. `lit(raw)` literal text of an as-written string, absent if it has a ref.
 - `under(p, dir)` path p equals dir or is below it. `rel(base, p)`, `abs(p)`, `dir(p)`, `base(p)`.
@@ -207,7 +218,6 @@ Added after round 1 (general operations the first conversion round kept asking f
   `dir(file_of(x))` is "the directory of the file where written".
 - `version(s)` list of leading numeric components: `"13.3.x-scala2.12"` gives `[13, 3]`. Lists compare
   element-wise with `<`, `>=` and so on.
-- `strip_ext(p)` path without its last extension.
 - `command()` the CLI command being run: `validate deploy destroy summary unbind ...`.
 - `schema(path)` schema facts for a field path as a map: `{type, enum, required, required_fields, optional, sensitive, zero, tf_only}`.
   `optional` is true for a struct field whose JSON tag has `omitempty` or `omitzero` (Go does not send it when empty).
@@ -308,7 +318,7 @@ Adopted from the round 3 review, which had to pin these down to verify rules aga
 3. `list_by_name(kind, name)` (effect): ids of objects of kind with exactly that name, as the resolver of that kind matches (bundle/config/variable/resolve_*.go): cluster: ClusterSources api and ui, cluster_name equal, cluster_id; job: settings name equal, job_id; service_principal: displayName eq filter, application_id; metastore: name equal, metastore_id; notification_destination: display name equal, id; dashboard: ListAll, name equal, id; alert, query, warehouse, pipeline, cluster_policy, instance_pool: SDK GetBy helpers (exact name, the id field); usage_policy: usagepolicy.ResolveIDByName (server partial match, then policy_name equal ignoring case after trimming both sides, policy_id). Note: `list_by_name` returns all matches; lookup decides the failure (service_principal takes the first).
 4. `strip_marks(s)`: NFC(remove(Mn, NFD(s))). libs/textutil/transform.go NormalizeMarks is transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC). The NFC step changes the count of "_" for non-Latin1 output (for example Hangul), so it is not optional.
 5. `version(s)`: split s on "."; take the longest prefix of components that are all decimal digits; the result is a list of their integers. version("13.3.x-scala2.12") = [13, 3]; version("12.2-scala2.12") = [12]. Lists compare element-wise with the longer list greater on a tie (Go semver of "vX.Y" uses only two parts; the spec uses this list form).
-6. `first_set(a, b, ...)` is the first argument that is set (not absent). `first_filled(a, b)` is the first argument that is filled (not absent and not ""); libraries/helpers.go:9-25 and the bundle root use it.
+6. `first_set(a, b, ...)` is the first argument that is set (not absent).
 7. `ref_sites(prefix)`: segment-boundary match (`variables.X` does not match `variables.XY`); `var.X` counts as `variables.X.value` (dynvar.VariableName, libs/dyn/dynvar/ref.go:198-209).
 8. `valid_glob(s)`: true when pathlib.Match(s, "") returns no error (path.Match syntax; Go checks the joined, cleaned, relative pattern: resolve_job_run_file_triggers.go validateFileTriggerPattern).
 9. `from_json(s)`: parsed JSON; the JSON literal null is absent (not a failure); a failure when s is not JSON. `from_json(absent)` is a failure, so callers test is_set first. The keys of an object keep their order; a number that is an int64 is an int, any other a float (`1.0` is a float), as libs/dyn/jsonloader reads it. The reason of a failure is `error decoding JSON at <file>:<line>:<column>: <text of the decoder>`; text after the value is `unexpected additional content`.
@@ -332,10 +342,11 @@ A new function goes into the FUNCTIONS section with a definition. It is acceptab
 
 ## Added in round 4 (owner decisions on glob handling and paths)
 
-- `escape_glob(s)`: `s` as literal text in a path.Match / filepath.Glob pattern. Escaped: `[` becomes `[[]`, `\` becomes `[\\]`, `*` becomes `[*]`, `?` becomes `[?]`. These four are the characters filepath.Match treats as special (`\` is its escape). `]`, `^`, `{`, `}`, `-` and `!` are literal outside a class and are not escaped. Checked with filepath.Glob on folders named `a[1]`, `b*c`, `d?e`, `f\g`, `h]i`, `j^k`, `l{m}`, `n-o`: each literal folder matches its file, and its pattern file part keeps its meaning.
-- `glob_in(dir, p)`: the files matching `p` under the literal folder `dir`, as sorted absolute paths (`sort` is string order; filepath.Glob sorts the names of each folder the same way). Every glob metacharacter in `dir` is escaped, so `dir` is never a pattern; `p` is relative to `dir`. `glob_in(d, p)` is `sort(glob(escape_glob(d) + "/" + p))`. No match gives the empty list; the caller decides (include: E for a non-glob entry; pipeline library: kept as written; artifact file: E "no matching files").
-- `match_entry(dir, e)`: `[abs(dir/e)]` when `stat(dir/e) == "file"` (the name exists as a regular file; symlinks are followed; a directory or a dangling link is not a file), otherwise `glob_in(dir, e)`. The literal name is never a pattern, so `nb[1].yml` names that file. The path is cleaned, as the Go Rel of its match is.
-- `path_join(a, b)`: `a + "/" + b` with repeated and trailing slashes removed, as Go `path.Join`. `"." and ".."` segments are not cleaned.
-- `first_filled(a, b)`: `a` if filled, else `b`.
+- `escape_glob`, `glob_in`, `match_entry`, `path_join`, `first_filled`, `strip_ext` and `lookup` are functions of
+  the spec (FUNCTIONS section), not builtins: each has a body in this language. The builtin under them is `glob`.
+  `escape_glob` escapes the four characters `filepath.Match` treats as special (`[`, `\`, `*`, `?`); `]`, `^`, `{`,
+  `}`, `-` and `!` are literal outside a class. Checked with `filepath.Glob` on folders named `a[1]`, `b*c`, `d?e`,
+  `f\g`, `h]i`, `j^k`, `l{m}`, `n-o`: each literal folder matches its file, and its pattern file part keeps its
+  meaning.
 - `replace(s, regex, with)`: RE2 syntax; `$1` in `with` is the first group. String literals are raw: `"\["` is the regex `\[`, and `"\\"` is the regex `\\` (one backslash).
 - `null_ref(p)`: an explicit null reached by an untyped resolve-mode reference (Precise definitions 11).
