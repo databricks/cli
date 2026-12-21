@@ -277,7 +277,7 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 			return rt.Opt[string]{}, false
 		}
 		if kind == refMissing {
-			in.missingRef(p, v, name)
+			in.missingRef(name)
 			return rt.Opt[string]{}, false
 		}
 		if kind == refBadStep {
@@ -301,7 +301,7 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 		case target.IsFail():
 			return target
 		case kind == refMissing:
-			in.missingRef(p, v, name)
+			in.missingRef(name)
 			return v
 		case kind == refKept:
 			in.Marks["Δ52"]++
@@ -341,9 +341,109 @@ func (in *Interp) cycleResult(v *Value) *Value {
 }
 
 // missingRef reports a reference to a path that does not exist, with Go's text (dynvar.ReferenceError).
-func (in *Interp) missingRef(p path, v *Value, name string) {
-	// X7: Go reports the error of a reference without a path (resolve_variable_references.go resolveErrorDiags)
-	in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: "reference does not exist: ${" + name + "}", Loc: v.Loc})
+func (in *Interp) missingRef(name string) {
+	// X7: Go reports the error of a reference without a path and without a location; the names it
+	// suggests are the detail (resolve_variable_references.go resolveErrorDiags)
+	d := Diag{Severity: diag.Error, Summary: "reference does not exist: ${" + name + "}"}
+	if refs := in.suggestedRefs(name); len(refs) > 0 {
+		d.Detail = "did you mean:"
+		if len(refs) > 1 {
+			d.Detail = "did you mean one of:"
+		}
+		for _, r := range refs {
+			d.Detail += "\n  ${" + r + "}"
+		}
+	}
+	in.Diags = append(in.Diags, d)
+}
+
+// suggestedRefs are the references Go suggests for a reference to a key that no map has: the reference
+// with the key that failed replaced by each key of that map within an edit distance of 2, the nearest
+// first (libs/dyn/suggest.go suggestKeys, replaceKey). The map is that of the tree with the fields of
+// the schema filled in, so a struct field without a value is a candidate too.
+func (in *Interp) suggestedRefs(name string) []string {
+	p := refPath(name)
+	// the first step that is a key no map has; a struct field of the schema is there with or without a value
+	var keys []string
+	n := 0
+	for ; n < len(p); n++ {
+		t, _ := typeAt(p[:n])
+		t = deref(t)
+		if p[n].IsIdx {
+			return nil
+		}
+		if t.Kind() == reflect.Struct {
+			if _, ok := jsonField(t, p[n].Key); ok {
+				continue
+			}
+			keys = structKeys(t)
+			break
+		}
+		// A map of the schema is read as the files wrote it, since a reference in it is being resolved;
+		// a value below a field of any type (the value of a variable) is the value the lookup stepped into.
+		have := in.written(p[:n])
+		if t.Kind() != reflect.Map {
+			have = in.final(p[:n])
+		}
+		if have.K != mapv {
+			return nil
+		}
+		if slices.Contains(have.Keys, p[n].Key) {
+			continue
+		}
+		keys = have.Keys
+		break
+	}
+	if n == len(p) {
+		return nil
+	}
+	failed := p[n].Key
+	type candidate struct {
+		key  string
+		dist int
+	}
+	var cs []candidate
+	for _, k := range keys {
+		if d := editDistance(failed, k); d <= 2 {
+			cs = append(cs, candidate{k, d})
+		}
+	}
+	slices.SortStableFunc(cs, func(a, b candidate) int { return a.dist - b.dist })
+	// the key is replaced where the reference as written has it (var.x is variables.x.value)
+	written := parsePath(name)
+	at := slices.IndexFunc(written, func(s seg) bool { return !s.IsIdx && s.Key == failed })
+	var out []string
+	for _, c := range cs {
+		if at < 0 {
+			out = append(out, c.key)
+			continue
+		}
+		r := slices.Clone(written)
+		r[at] = seg{Key: c.key}
+		out = append(out, r.String())
+	}
+	return out
+}
+
+// editDistance is the Levenshtein distance of two strings, by bytes (libs/dyn/suggest.go).
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := range len(a) {
+		cur := make([]int, len(b)+1)
+		cur[0] = i + 1
+		for j := range len(b) {
+			cost := 1
+			if a[i] == b[j] {
+				cost = 0
+			}
+			cur[j+1] = min(cur[j]+1, prev[j+1]+1, prev[j]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
 }
 
 // resolveText replaces the references of text that lookup gives a text for, pass after pass, until
@@ -411,7 +511,7 @@ func (in *Interp) rewriteWorkspacePrefix(p path, v *Value) *Value {
 				continue
 			}
 			out = strings.ReplaceAll(out, pat, ref)
-			in.Diags = append(in.Diags, Diag{Severity: diag.Warning, Summary: fmt.Sprintf("substring %q found in %q. Please update this to %q.", pat, text, out), Path: p, Loc: v.Loc})
+			in.Diags = append(in.Diags, Diag{Severity: diag.Warning, Summary: fmt.Sprintf("substring %q found in %q. Please update this to %q.", pat, text, out), Detail: "For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths", Path: p, Loc: v.Loc})
 		}
 	}
 	if out == text {

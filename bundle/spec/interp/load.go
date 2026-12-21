@@ -222,6 +222,7 @@ func (in *Interp) duplicateKeys(n *yaml.Node, file string, p path, known bool) {
 				d := Diag{
 					Severity: diag.Warning,
 					Summary:  fmt.Sprintf("duplicate key %q (first defined at line %d, column %d); the last value is used", key.Value, f.Line, f.Column),
+					Detail:   "YAML requires keys to be unique. A future release will reject duplicate keys.",
 					Loc:      Loc{File: file, Line: key.Line, Col: key.Column},
 				}
 				if vknown {

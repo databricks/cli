@@ -94,7 +94,7 @@ func fromInterp(ds []interp.Diag) engine.Diagnostics {
 	for _, d := range ds {
 		node := pathNode(d.Parts())
 		nd := engine.Diagnostic{
-			Severity: d.Severity, Summary: d.Summary,
+			Severity: d.Severity, Summary: d.Summary, Detail: d.Detail,
 			Rule: engine.Rule{Line: d.Rule.Line, Marker: d.Rule.Marker},
 		}
 		if node != nil || d.AtRoot {

@@ -97,6 +97,7 @@ func (in *Interp) pythonTrees(run *PythonRun) (before, after *Value, err error) 
 		// a key Python wrote twice: Go's text for it, at the place Python names for the value
 		d := &in.Diags[i]
 		d.Summary = fmt.Sprintf("duplicate key %q; the last value is used", d.Path.key())
+		d.Detail = "Python code wrote the key twice to one mapping, for example as the keys 1 and \"1\" of a dict. A future release will reject duplicate keys."
 		d.Loc = pythonLoc(d.Path, locs, d.Loc)
 	}
 	return before, after, nil

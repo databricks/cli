@@ -34,8 +34,8 @@ jobs.*.max_concurrent_runs : int?
 ```
 
 - `input`, `default`, `fill`, `expand`, `xform`, `drop`, `managed` give the value; `check` reports an
-  error (`E`), a warning (`W`) or advice (`R`) with the message after the letter; `alias` names an old
-  name of the field.
+  error (`E`), a warning (`W`) or advice (`R`) with the message after the letter, and the text after
+  `detail:` as the paragraph below it; `alias` names an old name of the field.
 - `.` is the field's own value, `..x` a field next to it, `key` the map key above it. A path such as
   `presets.tags` reads the final value of that field. There is no rule order: a rule runs when its
   inputs are known.
@@ -111,7 +111,8 @@ says so in `inputs.json` next to its root file; `corpus/inputs.go` lists the key
 2. Add a test bundle under `testdata/` (the next number, a short name) whose root file starts with a
    comment that says what it shows. Use one target per case. The rule must fire on it.
 3. Run the bundle through the corpus tool. The old pipeline and the interpreter must agree, or the
-   difference is a Δ: give the rule its marker and add the entry to `corpus/expected.go`.
+   difference is a Δ: give the rule its marker and add the entry to `corpus/expected.go`. A diagnostic
+   is compared by its severity, message, detail and path, and by whether it has a location.
 4. If the rule needs something the language does not have, add it to `LANG.md`, `check.py`, `dspec/`
    and `interp/` together.
 5. Run `./task generate-spec`. The generator compiles the rule for the typed engine or skips it; a

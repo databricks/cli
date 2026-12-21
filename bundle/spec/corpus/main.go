@@ -1178,23 +1178,13 @@ func sortedKeys(m map[string]bool) []string {
 }
 
 // diagDiffs matches the diagnostics of the two sides as a multiset. A diagnostic matches when its
-// severity, its message and its path pattern are equal; a diagnostic the old pipeline reports without
-// a path matches only one without a path (the rule says so with `at []`).
+// severity, its message, its detail and its path pattern are equal, and both sides have a location or
+// neither has: a diagnostic the old pipeline reports without a path matches only one without a path
+// (the rule says so with `path: none`), and one it reports without a location only one without a
+// location (`location: none`). A pair of diagnostics that differ only in the location or in the detail
+// is one difference of a class of its own.
 func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any, marks map[string]int) ([]diff, []string) {
-	used := make([]bool, len(nw))
-	var out []diff
-	var expected []string
-	for _, o := range old {
-		if j := matchDiag(o, nw, used); j >= 0 {
-			used[j] = true
-			continue
-		}
-		if e := expectedOld(o, nw, newCfg, marks); e != nil {
-			expected = append(expected, e.marker)
-			continue
-		}
-		out = append(out, diff{Class: "diagnostic missing in new: " + diagLabel(o), Message: o.Summary})
-	}
+	out, expected, used := matchOld(old, nw, newCfg, marks)
 	for j, n := range nw {
 		if used[j] {
 			continue
@@ -1211,15 +1201,43 @@ func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any, marks ma
 // errorDiffs is the comparison of an error pair (P1): every error the old side reports must be
 // reported by the new side. The new side may report more errors, and warnings are not compared.
 func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any, marks map[string]int) ([]diff, []string) {
-	used := make([]bool, len(nw))
-	var out []diff
-	var expected []string
+	var errs diag.Diagnostics
 	for _, o := range old {
-		if o.Severity != diag.Error {
+		if o.Severity == diag.Error {
+			errs = append(errs, o)
+		}
+	}
+	out, expected, _ := matchOld(errs, nw, newCfg, marks)
+	return out, expected
+}
+
+// matchOld finds the diagnostic of nw for each one of old: an equal one first, then one that differs
+// only in the presence of a location or in the detail, which is reported as that difference.
+func matchOld(old diag.Diagnostics, nw engine.Diagnostics, newCfg any, marks map[string]int) (out []diff, expected []string, used []bool) {
+	used = make([]bool, len(nw))
+	matched := make([]bool, len(old))
+	for i, o := range old {
+		if j := matchDiag(o, nw, used, true); j >= 0 {
+			used[j], matched[i] = true, true
+		}
+	}
+	for i, o := range old {
+		if matched[i] {
 			continue
 		}
-		if j := matchDiag(o, nw, used); j >= 0 {
+		if j := matchDiag(o, nw, used, false); j >= 0 {
 			used[j] = true
+			n := nw[j]
+			if hasLocation(o) != hasLocation(n.Diagnostic) {
+				side := "the old side has none"
+				if hasLocation(o) {
+					side = "the new side has none"
+				}
+				out = append(out, diff{Class: "diagnostic location, " + side + ": " + diagLabel(o), Message: fmt.Sprintf("%s (spec line %d)", o.Summary, n.Rule.Line)})
+			}
+			if o.Detail != n.Detail {
+				out = append(out, diff{Class: "diagnostic detail differs: " + diagLabel(o), Old: o.Detail, New: n.Detail, Message: fmt.Sprintf("%s (spec line %d)", o.Summary, n.Rule.Line)})
+			}
 			continue
 		}
 		if e := expectedOld(o, nw, newCfg, marks); e != nil {
@@ -1228,7 +1246,17 @@ func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any, marks m
 		}
 		out = append(out, diff{Class: "diagnostic missing in new: " + diagLabel(o), Message: o.Summary})
 	}
-	return out, expected
+	return out, expected, used
+}
+
+// hasLocation reports whether a diagnostic names a place in a file.
+func hasLocation(d diag.Diagnostic) bool {
+	for _, l := range d.Locations {
+		if l.File != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // plainTree is the config of the new side as a JSON tree, for the tests of the expected differences.
@@ -1243,15 +1271,20 @@ func plainTree(cfg any) any {
 	return tree
 }
 
-// matchDiag is the first unused diagnostic of nw that matches o, or -1.
-func matchDiag(o diag.Diagnostic, nw engine.Diagnostics, used []bool) int {
+// matchDiag is the first unused diagnostic of nw that matches o, or -1. With exact, the presence of a
+// location and the detail are compared too.
+func matchDiag(o diag.Diagnostic, nw engine.Diagnostics, used []bool, exact bool) int {
 	for j, n := range nw {
 		if used[j] || n.Severity != o.Severity || n.Summary != o.Summary {
 			continue
 		}
-		if diagPath(o) == diagPath(n.Diagnostic) {
-			return j
+		if diagPath(o) != diagPath(n.Diagnostic) {
+			continue
 		}
+		if exact && (hasLocation(o) != hasLocation(n.Diagnostic) || o.Detail != n.Detail) {
+			continue
+		}
+		return j
 	}
 	return -1
 }

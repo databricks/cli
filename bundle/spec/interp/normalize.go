@@ -45,7 +45,7 @@ func (in *Interp) normalize(t reflect.Type, p path, v *Value) (out *Value, ok bo
 		return in.normalizeStruct(t, p, v)
 	case reflect.Map:
 		if v.K == mapv {
-			res := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, Anchor: v.Anchor}
+			res := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, Anchor: v.Anchor, KeyLoc: v.KeyLoc}
 			for _, k := range v.Keys {
 				if c, ok := in.normalize(t.Elem(), p.with(seg{Key: k}), v.Fields[k]); ok {
 					res.Set(k, c)
@@ -103,6 +103,7 @@ func (in *Interp) normalizeStruct(t reflect.Type, p path, v *Value) (*Value, boo
 			case isAnchorContainer(c):
 			case k == "valueFrom" && hasValueFrom:
 				in.warnAt(p, v.KeyLoc[k], "Use 'value_from' instead of 'valueFrom'")
+				in.Diags[len(in.Diags)-1].Detail = "The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored."
 			default:
 				in.warnAt(p, v.KeyLoc[k], "unknown field: "+k)
 			}

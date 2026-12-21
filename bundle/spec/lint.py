@@ -179,6 +179,15 @@ def lint(path, expected_go=None):
         if st != "X":
             report(line, f"english: {kind} rule does not run: {why}")
             continue
+        # the annotations of a diagnostic stand on a rule that reports one
+        reports = any(check.SEV_RE.search(check.NOLOC_RE.sub("", check.NOPATH_RE.sub("", ln))) for ln in text.split("\n"))
+        for name, found in (
+            ("path: none", check.NOPATH_RE.search(text)),
+            ("location: none", check.NOLOC_RE.search(text)),
+            ("detail:", re.search(r"\s{2,}detail:(\s|$)", text)),
+        ):
+            if found and not reports:
+                report(line, f"annotation: {name} on a {kind} rule that has no message")
         for expr in expressions(kind, text):
             roots, calls = names(expr)
             used |= roots | calls

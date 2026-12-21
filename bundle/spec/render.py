@@ -22,6 +22,8 @@ DEFER_RE = re.compile(r"\s*deferred:\s*(skip|keep|error)")
 PHASE_RE = re.compile(r"\s*phase:\s*(plan|validate|deploy)\b")
 BOTH_RE = re.compile(r"\s*both:\s*old\b")
 NOPATH_RE = re.compile(r"\s*path:\s*none\b")
+NOLOC_RE = re.compile(r"\s*location:\s*none\b")
+DETAIL_RE = re.compile(r"\s{2,}detail:(?=\s|$)")
 MUTATED_RE = re.compile(r"\s*mutated:\s*skip\b")
 AT_RE = re.compile(r"\sat\s")
 EXC_RE = re.compile(r"\s*\(§10 (E\d+)\)")
@@ -66,6 +68,9 @@ def split_tail(text):
     if NOPATH_RE.search(text):
         meta["nopath"] = True
         text = NOPATH_RE.sub("", text)
+    if NOLOC_RE.search(text):
+        meta["noloc"] = True
+        text = NOLOC_RE.sub("", text)
     if MUTATED_RE.search(text):
         meta["mutated"] = True
         text = MUTATED_RE.sub("", text)
@@ -75,6 +80,9 @@ def split_tail(text):
     if m:
         meta["sev"] = m.group(1)
         meta["note"] = m.group(2).strip()
+        d = DETAIL_RE.search(meta["note"])
+        if d:
+            meta["note"], meta["detail"] = meta["note"][: d.start()].strip(), meta["note"][d.end() :].strip()
         text = text[: m.start()]
     return re.sub(r"\s+", " ", text).strip(), meta
 
@@ -215,6 +223,10 @@ def badges(meta):
         out.append(
             '<span class="b" title="the diagnostic is reported without a path, as Go reports it">path: none</span>'
         )
+    if meta.get("noloc"):
+        out.append(
+            '<span class="b" title="the diagnostic names no place in a file, as Go reports it">location: none</span>'
+        )
     if meta.get("mutated"):
         out.append(
             '<span class="b" title="not applied to a value a Python mutator wrote (section 9)">mutated: skip</span>'
@@ -272,6 +284,8 @@ def render(sections, ok, known):
         counts[cls] += 1
         ex = cls != "e"
         note = f'<span class="rnote">{esc(meta["note"])}</span>' if meta["note"] else ""
+        if meta.get("detail"):
+            note += f'<span class="rnote" title="the detail paragraph of the diagnostic">detail: {esc(meta["detail"])}</span>'
         if cls == "r":
             note += f'<span class="rnote">{esc(why)}</span>'
         subh = f'<span class="subf">{esc(sub)}</span>' if sub else ""
