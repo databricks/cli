@@ -141,11 +141,11 @@ func TestEffectsStopErrorDoesNotWait(t *testing.T) {
 
 // Any other error leaves the phase going on: the user is awaited, and the rules after the error run.
 func TestEffectsOtherErrorWaits(t *testing.T) {
-	dir := writeBundle(t, map[string]string{"databricks.yml": "bundle:\n  name: waits\nvariables:\n  a:\n    default: x\n"})
+	dir := writeBundle(t, map[string]string{"databricks.yml": "bundle:\n  name: waits\npresets:\n  trigger_pause_status: SOMETIMES\n"})
 	se, _ := Open(t.Context(), dir, OpenInputs{})
 	se.Select(SelectInputs{})
-	diags := se.Init(InitInputs{Command: "validate", Vars: []string{"a=one", "a=two"}, CurrentUser: func(context.Context) (*iam.User, error) { return testUser, nil }})
-	assert.Equal(t, []string{"failed to assign two to a: variable has already been assigned value: one"}, summaries(diags, diag.Error))
+	diags := se.Init(InitInputs{Command: "validate", CurrentUser: func(context.Context) (*iam.User, error) { return testUser, nil }})
+	assert.Equal(t, []string{"Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED"}, summaries(diags, diag.Error))
 	require.NotNil(t, se.Result().Config.Workspace.CurrentUser)
 	assert.Equal(t, testUser.UserName, se.Result().Config.Workspace.CurrentUser.UserName)
 }

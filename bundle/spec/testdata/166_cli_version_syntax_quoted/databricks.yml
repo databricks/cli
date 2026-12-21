@@ -1,0 +1,6 @@
+# verify_cli_version.go:63-67: the error names the constraint with %q, so "<", ">" and "&" are printed as they are.
+bundle:
+  name: cli-version-syntax-quoted
+  databricks_cli_version: "~> 1 & <2"
+workspace:
+  host: https://acme.test

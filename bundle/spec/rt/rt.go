@@ -293,16 +293,6 @@ func ReplaceAll(s Opt[string], re *regexp.Regexp, with string) Opt[string] {
 	return Some(re.ReplaceAllString(s.V, with))
 }
 
-// Lit is lit(raw): the text of an as-written string, absent when it holds a reference.
-//
-//deadcode:allow a builtin of the rule language (LANG.md): the generator emits a call for a rule that uses it
-func Lit(raw Opt[string]) Opt[string] {
-	if !raw.Ok || strings.Contains(raw.V, "${") {
-		return Opt[string]{}
-	}
-	return raw
-}
-
 // IndexAny is x[k] for a value of type any that holds a JSON object: absent when x is not an
 // object or has no such key.
 func IndexAny(x Opt[any], k Opt[string]) Opt[any] {

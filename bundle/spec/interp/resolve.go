@@ -73,6 +73,13 @@ func (in *Interp) badStep(at path, found string) (*Value, refKind) {
 // refTarget is the value a resolved reference takes, and what the reference is when there is none.
 func (in *Interp) refTarget(name string) (*Value, refKind) {
 	p := refPath(name)
+	// X3: a variable whose value is one whole reference to an explicit null has no value in Go's second
+	// pass, the one over the resources: a reference to it from a resource names a key that no map has.
+	if len(p) >= 3 && p[0].Key == "variables" && p[2].Key == "value" && len(in.refSite) > 0 && in.refSite[0].Key == "resources" {
+		if v := in.final(p[:3]); v.Null && v.Raw != "" {
+			return Abs, refMissing
+		}
+	}
 	// A reference that steps into a value written as one whole reference reads what that reference
 	// resolves to (X7 Δ56); Go fails there, so the pair records the marker.
 	for n := 1; n < len(p); n++ {
@@ -256,6 +263,8 @@ func zeroFilled(t reflect.Type, v *Value, seen []reflect.Type) *Value {
 // past the end of a list stays as written. A failure of a referenced value is the failure of the
 // string. The as-written text is kept in Raw.
 func (in *Interp) resolveRefs(p path, v *Value) *Value {
+	defer func(site path) { in.refSite = site }(in.refSite)
+	in.refSite = p
 	// A string a default or an xform wrote has no as-written text, but its references still resolve.
 	if v.Raw == "" {
 		text, ok := v.V.(string)
@@ -323,6 +332,9 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 		out := *target
 		out.Loc = v.Loc
 		out.Raw = v.Raw
+		// X3: the value of a whole reference to an explicit null is that null, so a reference to this
+		// field reads a null too
+		out.Null = kind == refNull
 		return &out
 	}
 	text := rt.Some(resolveText(v.Raw, lookup))

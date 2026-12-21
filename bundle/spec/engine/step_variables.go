@@ -282,6 +282,7 @@ func (s *state) lookup(key rt.Opt[string]) rt.Opt[any] {
 //spec:claims variables.*.lookup#check#1
 //spec:claims variables.*.lookup#check#2
 //spec:claims variables.*.lookup#check#3
+//spec:claims variables.*.lookup#check#4
 //spec:reads variables.*.value
 //spec:writes variables.*.value
 func (s *state) stepLookupVariables() {
@@ -335,7 +336,7 @@ func (s *state) stepLookupVariables() {
 		v := s.cfg.Variables[k]
 		id, err := f.await()
 		if err != nil {
-			s.lookupFailed(k, v.Lookup, "variables.*.lookup#check#1", err.Error())
+			s.lookupFailed(k, v.Lookup, "variables.*.lookup#check#4", err.Error())
 			continue
 		}
 		v.Value = id

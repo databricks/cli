@@ -1,6 +1,9 @@
 package rt
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // IsKind is is_kind(x, kind) for a value of any type: the kinds a decoded value takes (string, bool,
 // int, float, map, list). An absent value has no kind.
@@ -31,9 +34,21 @@ func ToJSON[T any](x Opt[T]) Opt[string] {
 	if !x.Ok {
 		return Opt[string]{}
 	}
-	b, err := json.Marshal(x.V)
+	s, err := MarshalJSON(x.V)
 	if err != nil {
 		return Opt[string]{}
 	}
-	return Some(string(b))
+	return Some(s)
+}
+
+// MarshalJSON is the JSON of to_json: "<", ">" and "&" are written as they are, so that a text is
+// what Go's %q prints, which is what the messages use it for.
+func MarshalJSON(v any) (string, error) {
+	var sb strings.Builder
+	enc := json.NewEncoder(&sb)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(sb.String(), "\n"), nil
 }

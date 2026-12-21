@@ -772,7 +772,7 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		}
 		// The engine answers absent for a flag it does not model (only target and var are inputs).
 		return val{opt: fmt.Sprintf("s.flag(%s)", goLiteral(lit.Text[1:len(lit.Text)-1])), ty: "string"}, nil
-	case "under", "starts_with", "ends_with", "contains", "rel", "trim", "split", "join", "stat", "glob", "read", "lit":
+	case "under", "starts_with", "ends_with", "contains", "rel", "trim", "split", "join", "stat", "glob", "read":
 		return c.stringBuiltin(x.Name, args)
 	case "abs", "dir", "base", "lower", "is_abs", "has_ref", "strip_marks", "slash", "ancestors":
 		return c.stringBuiltin(x.Name, args)
@@ -895,8 +895,6 @@ func (c *compiler) stringBuiltin(name string, args []val) (val, error) {
 		return boolVal(fmt.Sprintf("rt.IsAbs(%s)", s[0])), nil
 	case "has_ref":
 		return rawBool(fmt.Sprintf("rt.HasRefText(%s.V)", s[0])), nil
-	case "lit":
-		return val{opt: fmt.Sprintf("rt.Lit(%s)", s[0]), ty: "string"}, nil
 	case "rel":
 		return val{opt: fmt.Sprintf("rt.Rel(%s, %s)", s[0], s[1]), ty: "string"}, nil
 	case "abs":
