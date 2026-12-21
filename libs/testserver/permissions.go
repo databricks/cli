@@ -260,10 +260,9 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 
 	if !exists {
 		// A job or a pipeline whose permissions were never set lists the ACL that a PATCH
-		// starts from. Dogfood lists the same (read 2026-12-17), and also a pipeline's
-		// admins entry inherited from /pipelines/, which PUT and PATCH don't model either.
-		// Other objects, which have no creator, list an empty ACL, while a PATCH of them
-		// starts from the type's default entries.
+		// starts from. Dogfood lists the same (read 2026-12-17). Other objects, which
+		// have no creator, list an empty ACL, while a PATCH of them starts from the type's
+		// default entries.
 		permissions = iam.ObjectPermissions{
 			ObjectId:          responseObjectID,
 			ObjectType:        objectType,
@@ -502,7 +501,7 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	for _, acl := range update.request.AccessControlList {
 		upsertACL(&existingPermissions, aclResponse(acl))
 	}
-	existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, defaultPermissions(requestObjectType)...)
+	addDefaultPermissions(&existingPermissions, requestObjectType)
 
 	if errResponse := s.checkOwners(update, existingPermissions, req.Token, 1); errResponse != nil {
 		return *errResponse
@@ -516,17 +515,19 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 }
 
 // defaultPermissions returns the entries that an object of the request type has besides
-// the ones that a PUT sets, which PUT appends and which a PATCH of an object whose
+// the ones that a PUT sets, which a PUT adds and which a PATCH of an object whose
 // permissions were never set starts from.
 func defaultPermissions(requestObjectType string) []iam.AccessControlResponse {
 	switch requestObjectType {
 	// Apply cloud environment fixups - better match cloud env
-	case "jobs":
+	// Dogfood lists a pipeline's admins entry after a GET of permissions that were never
+	// set and after a PUT or a PATCH (read 2026-12-17), as it does a job's.
+	case "jobs", "pipelines":
 		return []iam.AccessControlResponse{{
 			AllPermissions: []iam.Permission{
 				{
 					Inherited:           true,
-					InheritedFromObject: []string{"/jobs/"},
+					InheritedFromObject: []string{"/" + requestObjectType + "/"},
 					PermissionLevel:     "CAN_MANAGE",
 				},
 			},
@@ -557,6 +558,26 @@ func defaultPermissions(requestObjectType string) []iam.AccessControlResponse {
 		}}
 	}
 	return nil
+}
+
+// addDefaultPermissions adds the request type's default entries to the ACL that a PUT
+// sets. A principal that the PUT names keeps one entry, its direct permission followed by
+// the inherited ones, as dogfood lists a job's and a pipeline's admins (read 2026-12-17).
+// Dogfood listed that merged admins entry before the owner, while this keeps the PUT's
+// order. An alert's default entries are assumed to merge the same way, which wasn't read.
+func addDefaultPermissions(perms *iam.ObjectPermissions, requestObjectType string) {
+	acl := perms.AccessControlList
+	for _, entry := range defaultPermissions(requestObjectType) {
+		i := slices.IndexFunc(acl, func(existing iam.AccessControlResponse) bool {
+			return aclPrincipalKey(existing) == aclPrincipalKey(entry)
+		})
+		if i < 0 {
+			acl = append(acl, entry)
+			continue
+		}
+		acl[i].AllPermissions = append(acl[i].AllPermissions, entry.AllPermissions...)
+	}
+	perms.AccessControlList = acl
 }
 
 // permissionsResponse is the response of a PUT or a PATCH that stored the given
@@ -644,6 +665,10 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 	for _, acl := range update.request.AccessControlList {
 		upsertACL(&permissions, withInheritedPermissions(permissions, aclResponse(acl)))
 	}
+	// Dogfood lists a principal that a PATCH adds before the entries that are only
+	// inherited, such as a job's or a pipeline's admins (read 2026-12-17). An alert's
+	// inherited default entries are assumed to go last too, which wasn't read.
+	permissions.AccessControlList = inheritedLast(permissions.AccessControlList)
 	if errResponse := s.checkOwners(update, permissions, req.Token, minOwners); errResponse != nil {
 		return *errResponse
 	}
@@ -690,6 +715,32 @@ func withInheritedPermissions(permissions iam.ObjectPermissions, entry iam.Acces
 		}
 	}
 	return entry
+}
+
+// inheritedLast returns an ACL's entries with the ones whose permissions are all
+// inherited after the others, keeping the order within each.
+func inheritedLast(acl []iam.AccessControlResponse) []iam.AccessControlResponse {
+	direct := make([]iam.AccessControlResponse, 0, len(acl))
+	var inherited []iam.AccessControlResponse
+	for _, entry := range acl {
+		if onlyInherited(entry) {
+			inherited = append(inherited, entry)
+		} else {
+			direct = append(direct, entry)
+		}
+	}
+	return append(direct, inherited...)
+}
+
+// onlyInherited reports whether an ACL entry has permissions and all of them are
+// inherited.
+func onlyInherited(entry iam.AccessControlResponse) bool {
+	for _, permission := range entry.AllPermissions {
+		if !permission.Inherited {
+			return false
+		}
+	}
+	return len(entry.AllPermissions) > 0
 }
 
 // GetPermissionLevels returns the permission levels of an object whose type

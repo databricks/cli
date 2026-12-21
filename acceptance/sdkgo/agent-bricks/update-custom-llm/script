@@ -26,12 +26,18 @@ trace musterr $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"i
 title "update_mask with an empty path"
 trace musterr $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}' &> out.empty-mask-path.$DATABRICKS_CLI_GO_SDK.txt
 
+# KD-14: an update without its required custom_llm.
+title "An update without custom_llm"
+trace $CLI agent-bricks update-custom-llm $ID --json '{"update_mask": "guidelines"}'
+
 title "update-custom-llm takes its input only from --json"
 trace musterr $CLI agent-bricks update-custom-llm $ID
 
 # KD-14: the legacy command sends "name": "" for a custom_llm without name and
 # "update_mask": "" for an update without update_mask, which the modular command leaves
 # out.
+# KD-14: for an update without custom_llm, the legacy command sends "instructions": ""
+# and "name": "" in custom_llm, and the modular command sends an empty custom_llm.
 # KD-20: the request body also holds the path parameter id.
 # KD-28: the modular command sorts and deduplicates update_mask, and rejects mixed
 # wildcard, empty, and unknown paths before sending a request.
