@@ -1570,6 +1570,7 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	// require presence in RemoteType.
 	for _, p := range cfg.StableOutputFields {
 		assert.NoError(t, structaccess.ValidatePattern(remoteType, p.Field), "StableOutputFields %s: must be a valid RemoteType path", p.Field)
+		assert.NotEqual(t, cfg.InternalIDField, p.Field.String(), "StableOutputFields %s: the internal_id_field is stable already", p.Field)
 	}
 }
 
