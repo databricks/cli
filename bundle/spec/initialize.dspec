@@ -207,7 +207,10 @@ N2  list ⊕ list by class merge_class_of(path) (§11):  keyed(k) | set | append
     select_target.go:50)
 N3  keyed(k): equal k merged in place at first position, the key compared after its references are resolved (Go folds
     in Initialize, after the references of the resources: resource_mutator.go:149, 163; the load and the target merge append); jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
-    set:      elements not deep-equal to an existing one are appended                             Δ3
+    set:      elements not deep-equal to an existing one are appended: the privileges of a grant, which Go
+    deduplicates when it folds the grants of one principal (merge_grants.go:57-59)
+    append:   every other list. An element written in the root and in the target is there twice (Go
+    libs/dyn/merge/merge.go:103-114; testdata/149): the sync lists and the top-level permissions keep both
 jobs.*.tasks : list
   xform     sorted_by_task_key(.)       when is_present(.)
 N4  classes: merge_class (§11). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
@@ -1276,9 +1279,7 @@ let merge_class     = [
   ["^apps[.][^.]+[.]resources$", "keyed(name)"],
   ["^pipelines[.][^.]+[.]clusters$", "keyed(label)"],
   ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants$", "keyed(principal)"],
-  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants\[[0-9]+\][.]privileges$", "set"],
-  ["^(.*[.])?permissions$", "set"],
-  ["^sync[.](paths|include|exclude)$", "set"]
+  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants\[[0-9]+\][.]privileges$", "set"]
   ]
 # Go libs/dbr/detect.go: DATABRICKS_RUNTIME_VERSION non-empty and a /databricks directory (Linux only, implied)
 let in_workspace        = is_nonempty(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
@@ -1510,7 +1511,7 @@ ref_mode(p)        = ref_init.exists(r, matches(p, r)) ? "resolve" : (ref_policy
   ref_mode("resources.volumes.v.volume_path") "resolve"   ref_mode("artifacts.a.path") "keep"
 merge_class_of(p)  = len(merge_class.filter(c, matches(p, c[0]))) > 0 ? merge_class.filter(c, matches(p, c[0]))[0][1] : "append"
   merge_class_of("jobs.j.tasks") "keyed(task_key)"   merge_class_of("schemas.s.grants") "keyed(principal)"   merge_class_of("model_services.m.grants") "append"
-  merge_class_of("sync.paths") "set"   merge_class_of("jobs.j.environments") "append"
+  merge_class_of("sync.paths") "append"   merge_class_of("jobs.j.environments") "append"   merge_class_of("schemas.s.grants[0].privileges") "set"
 is_nonempty(v)        = is_present(v) && v != ""
 #   is_nonempty(absent) = false    is_nonempty("") = false    is_nonempty("a") = true
 
