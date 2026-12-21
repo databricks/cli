@@ -24,8 +24,8 @@ import (
 // A recording is what the old pipeline gave for one pair at one stage: its config as the comparison
 // reads it and its diagnostics, written by -record and read back by -replay as the old side, so the
 // comparison runs without the old pipeline. The values of the run that differ from run to run are
-// written as names: the folder of the copy as $ROOT, the fake workspace as $HOST and the commit of the
-// copy's repository as $COMMIT.
+// written as names: the folder of the copy as $ROOT, the fake workspace as $HOST, the commit of the
+// copy's repository as $COMMIT and the repository as $REPO.
 
 var (
 	// recordDir is the folder -record writes the recordings of the run to, "" for none.
@@ -77,8 +77,12 @@ type runNames struct {
 	root, host, commit string
 }
 
+// repoRoot is the absolute folder of the repository (-root): the files of the Python package that
+// the Python phases name are under it, and a recording names it $REPO.
+var repoRoot string
+
 func (n runNames) replacer(toNames bool) *strings.Replacer {
-	pairs := [][2]string{{filepath.ToSlash(n.root), "$ROOT"}, {n.host, "$HOST"}}
+	pairs := [][2]string{{filepath.ToSlash(n.root), "$ROOT"}, {n.host, "$HOST"}, {filepath.ToSlash(repoRoot), "$REPO"}}
 	if n.commit != "" {
 		pairs = append(pairs, [2]string{n.commit, "$COMMIT"})
 	}
