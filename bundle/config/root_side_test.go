@@ -15,6 +15,13 @@ const sideYAML = `
 bundle:
   name: side
 
+artifacts:
+  wheels:
+    files:
+      - source: first/*.whl
+      - source: second.whl
+        patched: second-patched.whl
+
 resources:
   jobs:
     a:
@@ -185,4 +192,42 @@ func TestResolveResourceReferencesAt(t *testing.T) {
 	// Only the target is resolved.
 	_, ok := root.ReferenceAt(structpath.MustParsePath("resources.jobs.b.lifecycle.prevent_destroy"))
 	assert.True(t, ok)
+}
+
+func TestMoveListElements(t *testing.T) {
+	root := loadSide(t)
+	files := structpath.MustParsePath("artifacts.wheels.files")
+	source := func(i int) *structpath.PathNode { return structpath.NewPath(files, i, "source") }
+
+	first := root.GetLocationOf(source(0))
+	second := root.GetLocationOf(source(1))
+	require.NotZero(t, first.Line)
+	require.NotZero(t, second.Line)
+	require.NotEqual(t, first, second)
+
+	artifact := root.Artifacts["wheels"]
+	artifact.Files = []config.ArtifactFile{
+		artifact.Files[1],
+		{Source: "first/a.whl"},
+		{Source: "first/b.whl"},
+		{Source: "new.whl"},
+	}
+	require.NoError(t, root.MoveListElements(files, []int{1, 0, 0, -1}))
+
+	// The values are those of the typed configuration, the locations moved with the
+	// elements they were made from.
+	got := root.Artifacts["wheels"].Files
+	require.Len(t, got, 4)
+	assert.Equal(t, config.ArtifactFile{Source: "second.whl", Patched: "second-patched.whl"}, got[0])
+	assert.Equal(t, "first/a.whl", got[1].Source)
+	assert.Equal(t, "first/b.whl", got[2].Source)
+	assert.Equal(t, "new.whl", got[3].Source)
+
+	assert.Equal(t, second, root.GetLocationOf(source(0)))
+	assert.Equal(t, first, root.GetLocationOf(source(1)))
+	assert.Equal(t, first, root.GetLocationOf(source(2)))
+	assert.Zero(t, root.GetLocationOf(source(3)))
+
+	// A list the configuration does not have is not an error.
+	require.NoError(t, root.MoveListElements(structpath.MustParsePath("artifacts.other.files"), []int{0}))
 }

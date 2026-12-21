@@ -181,3 +181,53 @@ func (r *Root) ResolveResourceReferencesAt(target *structpath.PathNode, lookup f
 		})
 	})
 }
+
+// MoveListElements tells the configuration that the list at path was replaced in the
+// typed configuration: element i of the new list was made from element from[i] of the
+// old one, or from none of them when from[i] is -1. What the configuration keeps about
+// an element besides its typed value, such as where it was written, moves with it;
+// without this call it would stay with the position in the list.
+func (r *Root) MoveListElements(path *structpath.PathNode, from []int) error {
+	p, ok := dyn.FromStructPath(path)
+	if !ok {
+		return fmt.Errorf("not a path of keys and indices: %s", path)
+	}
+	list, err := dyn.GetByPath(r.value, p)
+	if err != nil {
+		// Nothing is kept about a list that was not there.
+		return nil
+	}
+	old, ok := list.AsSequence()
+	if !ok {
+		return nil
+	}
+	moved := make([]dyn.Value, len(from))
+	for i, f := range from {
+		if f >= 0 && f < len(old) {
+			moved[i] = old[f]
+		} else {
+			moved[i] = dyn.NilValue
+		}
+	}
+	nv, err := dyn.SetByPath(r.value, p, dyn.NewValue(moved, list.Locations()))
+	if err != nil {
+		return err
+	}
+	return r.setReference(nv)
+}
+
+// setReference replaces the dynamic value by one that differs from it in what it keeps
+// besides the typed values. The typed configuration stays the source of the values.
+func (r *Root) setReference(nv dyn.Value) error {
+	if r.depth > 0 {
+		// Inside a mutator: the dynamic value is rebuilt from the typed configuration
+		// when the mutator returns, with this one as the reference.
+		r.value = nv
+		return nil
+	}
+	nv, err := convert.FromTyped(r, nv)
+	if err != nil {
+		return err
+	}
+	return r.updateWithDynamicValue(nv)
+}
