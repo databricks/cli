@@ -62,6 +62,7 @@ type resolveVariableReferences struct {
 	includeResources bool
 
 	artifactsReferenceUsed   bool
+	embeddedReferenceToNull  bool
 	validateVolumeSchemaRefs bool
 
 	// excludePaths lists variable reference paths (e.g. "workspace.file_path") whose
@@ -219,6 +220,9 @@ func (m *resolveVariableReferences) Apply(ctx context.Context, b *bundle.Bundle)
 	if m.artifactsReferenceUsed {
 		b.Telemetry.ArtifactsReferenceUsed = true
 	}
+	if m.embeddedReferenceToNull {
+		b.Telemetry.EmbeddedReferenceToNull = true
+	}
 
 	return diags
 }
@@ -274,7 +278,7 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 		// If the pattern is nil, we resolve references in the entire configuration.
 		root, err := dyn.MapByPattern(root, m.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 			// Resolve variable references in all values.
-			return dynvar.Resolve(v, func(path dyn.Path) (dyn.Value, error) {
+			return dynvar.ResolveWithNilHook(v, func(path dyn.Path) (dyn.Value, error) {
 				// Rewrite the shorthand path ${var.foo} into ${variables.foo.value}.
 				if path.HasPrefix(varPath) {
 					newPath := dyn.NewPath(
@@ -309,7 +313,7 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 				}
 
 				return dyn.InvalidValue, dynvar.ErrSkipResolution
-			})
+			}, func() { m.embeddedReferenceToNull = true })
 		})
 		if err != nil {
 			return dyn.InvalidValue, err

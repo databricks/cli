@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -388,13 +389,9 @@ func newAPIClient(cfg *config.Config, running *atomic.Int32, retries bool) (*cli
 		return authenticate(r, cfg, running)
 	}
 	if !retries {
-		// The SDK retries some connection errors regardless of ErrorRetriable,
-		// so a minimal retry window is needed to stop after the first attempt.
 		// The attempt itself runs on the caller's context, so the window only
 		// ends the retrying; TestSendMakesOneAttempt fails if that changes.
-		clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
-		clientCfg.TransientErrors = nil
-		clientCfg.RetryTimeout = time.Nanosecond
+		httptransport.DisableRetries(&clientCfg)
 	}
 	return client.NewWithClient(cfg, httpclient.NewApiClient(clientCfg))
 }

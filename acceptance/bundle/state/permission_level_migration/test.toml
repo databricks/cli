@@ -2,5 +2,6 @@
 # so recording refuses it. TODO(DMS): drop this once existing state can be
 # handed over to the service (see the TODO in dstate.Open).
 EnvMatrix.DMS = [""]
+EnvMatrix.READPLAN = ["", "1"]
 
 Ignore = [".databricks"]
