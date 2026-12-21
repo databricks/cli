@@ -104,6 +104,10 @@ func specLoad(ctx context.Context, b *bundle.Bundle, sel specSelection) bool {
 		se, diags = engine.Open(ctx, b.BundleRootPath, in)
 	}
 
+	// The rules of the load below read the resources of every target, as does a command
+	// that keeps every target.
+	se.DecodeTargets()
+
 	b.SpecEngine = &bundle.SpecEngineState{Session: se}
 	specLog(ctx, diags)
 	res := se.Result()

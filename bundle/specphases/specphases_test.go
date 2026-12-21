@@ -123,6 +123,34 @@ func TestSpecLoadKeepsTargets(t *testing.T) {
 	assert.Nil(t, b.Target)
 }
 
+// The rules of the load see the resources of every target, selected or not.
+func TestSpecLoadChecksResourcesOfEveryTarget(t *testing.T) {
+	const text = `
+bundle:
+  name: keys
+variables:
+  x:
+    default: v
+targets:
+  dev:
+    default: true
+  prod:
+    resources:
+      jobs:
+        "b_${var.x}":
+          name: b
+`
+	for _, load := range []func(context.Context, *bundle.Bundle){Load, LoadDefaultTarget} {
+		ctx := specTestContext(t)
+		b := specTestBundle(t, map[string]string{"databricks.yml": text})
+		load(ctx, b)
+		require.True(t, logdiag.HasError(ctx))
+		diags := logdiag.FlushCollected(ctx)
+		require.Len(t, diags, 1)
+		assert.Equal(t, `resource key "b_${var.x}" must not contain variable references`, diags[0].Summary)
+	}
+}
+
 func TestSpecLoadIsOffByDefault(t *testing.T) {
 	ctx := logdiag.InitContext(cmdio.MockDiscard(t.Context()))
 	b := specTestBundle(t, map[string]string{"databricks.yml": specSideStateBundle, "resources/a.yml": specSideStateJob})
