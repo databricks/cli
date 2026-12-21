@@ -151,35 +151,34 @@ func (m *warnIgnoredBundlePermissions) Name() string {
 func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	for i, p := range b.Config.Permissions {
+		// validatePermissions rejects entries without a level.
+		if p.Level == "" {
+			continue
+		}
 		values := map[string]string{
 			"user_name":              p.UserName,
 			"service_principal_name": p.ServicePrincipalName,
 			"group_name":             p.GroupName,
 		}
-		count := 0
-		for _, field := range principalFields {
-			if values[field] != "" {
-				count++
-			}
-		}
+		field, ignored := choosePrincipal(func(f string) string { return values[f] })
+		// The workspace folder permissions get the entry as written; only the resource
+		// permissions drop it or keep one principal.
 		var summary, detail string
 		switch {
-		case count == 0:
-			summary, detail = noPrincipalSummary, noPrincipalDetail
-		case count > 1:
+		case field == "":
+			summary, detail = noPrincipalSummary+" for resources", noPrincipalDetail
+		case len(ignored) > 0:
 			// Secret scopes prefer another principal than the other resources, so don't name one.
-			summary, detail = severalPrincipalsSummary, "Only one of them is used. "+onePrincipalPerEntry
+			summary, detail = severalPrincipalsSummary, "Resource permissions use only one of them. "+onePrincipalPerEntry
 		default:
 			continue
 		}
 		path := structpath.NewPath(nil, "permissions", i)
-		diags = diags.Append(diag.Diagnostic{
-			Severity:  diag.Warning,
-			Summary:   summary,
-			Detail:    detail,
-			Locations: b.Config.GetLocationsOf(path),
-			Paths:     []*structpath.PathNode{path},
-		})
+		d := diag.Warningf("%s", summary)
+		d[0].Detail = detail
+		d[0].Locations = b.Config.GetLocationsOf(path)
+		d[0].Paths = []*structpath.PathNode{path}
+		diags = diags.Extend(d)
 	}
 	return diags
 }

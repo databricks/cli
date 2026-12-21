@@ -90,27 +90,42 @@ func readUser(v dyn.Value) string {
 var principalFields = []string{"user_name", "service_principal_name", "group_name"}
 
 const (
+	noLevelSummary           = "permission without a level is ignored"
+	noLevelDetail            = "Set level"
 	noPrincipalSummary       = "permission without a principal is ignored"
 	noPrincipalDetail        = "Set one of user_name, group_name or service_principal_name"
 	severalPrincipalsSummary = "permission names more than one principal"
 	onePrincipalPerEntry     = "Use one entry per principal."
 )
 
-// readPrincipal returns the principal of a permission entry as "<field>:<value>", the field
-// it is taken from, and the other principal fields that are set (the permission ignores them).
-func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
+// choosePrincipal returns the first of principalFields that is set (empty if none) and the
+// other principal fields that are set, which the permission ignores.
+func choosePrincipal(value func(field string) string) (field string, ignored []string) {
 	for _, f := range principalFields {
-		value, _ := dyn.GetValue(v, f).AsString()
-		if value == "" {
+		if value(f) == "" {
 			continue
 		}
-		if principal == "" {
-			principal, field = f+":"+value, f
+		if field == "" {
+			field = f
 		} else {
 			ignored = append(ignored, f)
 		}
 	}
-	return principal, field, ignored
+	return field, ignored
+}
+
+// readPrincipal returns the principal of a permission entry as "<field>:<value>", the field
+// it is taken from, and the other principal fields that are set (the permission ignores them).
+func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
+	value := func(f string) string {
+		s, _ := dyn.GetValue(v, f).AsString()
+		return s
+	}
+	field, ignored = choosePrincipal(value)
+	if field == "" {
+		return "", "", nil
+	}
+	return field + ":" + value(field), field, ignored
 }
 
 func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resourceType string) (dyn.Value, error) {
@@ -180,7 +195,7 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diag
 	for i, permission := range permissionArray {
 		level, _ := dyn.GetValue(permission, "level").AsString()
 		if level == "" {
-			diags = diags.Extend(ignoredEntryWarning(path, i, permission, "permission without a level is ignored", "Set level"))
+			diags = diags.Extend(ignoredEntryWarning(path, i, permission, noLevelSummary, noLevelDetail))
 			continue
 		}
 
@@ -225,13 +240,11 @@ func ignoredEntryWarning(path dyn.Path, i int, permission dyn.Value, summary, de
 	if len(permission.Locations()) == 0 {
 		return nil
 	}
-	return diag.Diagnostics{{
-		Severity:  diag.Warning,
-		Summary:   summary,
-		Detail:    detail,
-		Locations: permission.Locations(),
-		Paths:     dyn.ToStructPaths(path.Append(dyn.Index(i))),
-	}}
+	diags := diag.Warningf("%s", summary)
+	diags[0].Detail = detail
+	diags[0].Locations = permission.Locations()
+	diags[0].Paths = dyn.ToStructPaths(path.Append(dyn.Index(i)))
+	return diags
 }
 
 func createPermission(user, level string) dyn.Value {

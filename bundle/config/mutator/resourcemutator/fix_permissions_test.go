@@ -48,31 +48,3 @@ func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
 	assert.Equal(t, managerLoc, permissions[1].Locations())
 	assert.Equal(t, "CAN_MANAGE", permissions[1].Get("level").MustString())
 }
-
-func TestUseMaximumLevelWarnsAboutIgnoredEntries(t *testing.T) {
-	loc := []diag.Location{{File: "databricks.yml", Line: 10}}
-	noLevel := dyn.NewValue(map[string]dyn.Value{"group_name": dyn.V("users")}, loc)
-	noPrincipal := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW")}, loc)
-	several := dyn.NewValue(map[string]dyn.Value{
-		"level":      dyn.V("CAN_VIEW"),
-		"user_name":  dyn.V("viewer@example.com"),
-		"group_name": dyn.V("users"),
-	}, loc)
-	// Copied from top-level permissions: no location, reported by WarnIgnoredBundlePermissions.
-	copied := dyn.V(map[string]dyn.Value{"level": dyn.V("CAN_VIEW")})
-
-	path := dyn.MustPathFromString("resources.jobs.my_job.permissions")
-	result, diags := useMaximumLevel(path, dyn.V([]dyn.Value{noLevel, noPrincipal, several, copied}))
-
-	permissions := result.MustSequence()
-	require.Len(t, permissions, 1)
-	assert.Equal(t, map[string]any{"level": "CAN_VIEW", "user_name": "viewer@example.com"}, permissions[0].AsAny())
-
-	require.Len(t, diags, 3)
-	assert.Equal(t, "permission without a level is ignored", diags[0].Summary)
-	assert.Equal(t, "resources.jobs.my_job.permissions[0]", diags[0].Paths[0].String())
-	assert.Equal(t, "permission without a principal is ignored", diags[1].Summary)
-	assert.Equal(t, "permission names more than one principal", diags[2].Summary)
-	assert.Equal(t, "Only user_name is used; group_name ignored. Use one entry per principal.", diags[2].Detail)
-	assert.Equal(t, loc, diags[2].Locations)
-}

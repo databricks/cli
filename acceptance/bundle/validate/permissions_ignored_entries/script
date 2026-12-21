@@ -1,9 +1,9 @@
 # Permission entries without a level or a principal are dropped with a warning; a secret scope entry without a principal is an error.
 title "job entries"
-trace $CLI bundle validate -o json -t entries | jq .resources.jobs.my_job.permissions
+trace $CLI bundle validate -o json -t entries | gron.py | grep permissions
 
 title "top-level entry without principal"
-trace $CLI bundle validate -o json -t top_level | jq .resources.jobs.my_job.permissions
+trace $CLI bundle validate -o json -t top_level | gron.py | grep permissions
 
 title "secret scope entry without principal"
 musterr trace $CLI bundle validate -t secret_scope_no_principal

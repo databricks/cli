@@ -14,21 +14,15 @@ Warning: permission without a level is ignored
 
 Set level
 
-[
-  {
-    "group_name": "admins",
-    "level": "CAN_MANAGE"
-  },
-  {
-    "level": "IS_OWNER",
-    "user_name": "[USERNAME]"
-  }
-]
+json.resources.jobs.my_job.permissions[0].group_name = "admins";
+json.resources.jobs.my_job.permissions[0].level = "CAN_MANAGE";
+json.resources.jobs.my_job.permissions[1].level = "IS_OWNER";
+json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
 
 === top-level entry without principal
 
 >>> [CLI] bundle validate -o json -t top_level
-Warning: permission without a principal is ignored
+Warning: permission without a principal is ignored for resources
   at permissions[0]
   in databricks.yml:19:9
 
@@ -58,16 +52,11 @@ Consider using a adding a top-level permissions section such as the following:
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
   in databricks.yml:19:7
 
-[
-  {
-    "group_name": "admins",
-    "level": "CAN_MANAGE"
-  },
-  {
-    "level": "IS_OWNER",
-    "user_name": "[USERNAME]"
-  }
-]
+json.permissions[0].level = "CAN_VIEW";
+json.resources.jobs.my_job.permissions[0].group_name = "admins";
+json.resources.jobs.my_job.permissions[0].level = "CAN_MANAGE";
+json.resources.jobs.my_job.permissions[1].level = "IS_OWNER";
+json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
 
 === secret scope entry without principal
 
