@@ -420,7 +420,7 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []*st
 	var updates []resolvedValue
 	var err error
 	for _, refs := range m.referenceStrings(&b.Config) {
-		if updates, err = resolveReferenceStrings(updates, refs, lookupFn); err != nil {
+		if updates, err = resolveReferenceStrings(updates, refs, lookupFn, func() { m.embeddedReferenceToNull = true }); err != nil {
 			break
 		}
 	}
@@ -472,7 +472,7 @@ type resolvedValue struct {
 
 // resolveReferenceStrings resolves the reference strings of one base together and
 // appends the results to out, in path order. Template keys are relative to the base.
-func resolveReferenceStrings(out []resolvedValue, refs []referenceString, lookup structvar.Lookup) ([]resolvedValue, error) {
+func resolveReferenceStrings(out []resolvedValue, refs []referenceString, lookup structvar.Lookup, onNilInterpolated func()) ([]resolvedValue, error) {
 	templates := map[string]structvar.Template{}
 	paths := map[string]*structpath.PathNode{}
 	for _, ref := range refs {
@@ -480,7 +480,7 @@ func resolveReferenceStrings(out []resolvedValue, refs []referenceString, lookup
 		templates[key] = structvar.Template{Value: ref.value, Locations: ref.locs}
 		paths[key] = ref.path
 	}
-	resolved, err := structvar.Resolve(templates, lookup)
+	resolved, err := structvar.ResolveWithNilHook(templates, lookup, onNilInterpolated)
 	if err != nil {
 		return out, err
 	}
