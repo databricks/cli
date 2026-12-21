@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 )
 
@@ -100,6 +101,18 @@ func WithParameters(params []sql.StatementParameterListItem) RequestOption {
 	return func(req *sql.ExecuteStatementRequest) { req.Parameters = params }
 }
 
+// WithCatalog sets the default catalog that unqualified object names in the
+// statement resolve against, instead of the warehouse's default namespace.
+func WithCatalog(catalog string) RequestOption {
+	return func(req *sql.ExecuteStatementRequest) { req.Catalog = catalog }
+}
+
+// WithSchema sets the default schema that unqualified object names in the
+// statement resolve against, instead of the warehouse's default namespace.
+func WithSchema(schema string) RequestOption {
+	return func(req *sql.ExecuteStatementRequest) { req.Schema = schema }
+}
+
 // Statement is a handle to a submitted statement and its latest known state.
 type Statement struct {
 	ID    string
@@ -146,17 +159,22 @@ func (s *Statement) Columns() []string {
 }
 
 // StatementError describes a statement that reached a terminal non-success
-// state. FAILED statuses carry a backend error code and message; CANCELED and
-// CLOSED carry no error object, so the message is synthesized from the state.
+// state. FAILED statuses carry a backend error code, optional SQLSTATE, and
+// message; CANCELED and CLOSED carry no error object, so the message is
+// synthesized from the state.
 type StatementError struct {
-	State   sql.StatementState
-	Code    sql.ServiceErrorCode
-	Message string
+	State    sql.StatementState
+	Code     sql.ServiceErrorCode
+	SQLState string
+	Message  string
 }
 
 // newStatementError builds a StatementError from a terminal non-success status.
 func newStatementError(status *sql.StatementStatus) *StatementError {
-	e := &StatementError{State: status.State}
+	e := &StatementError{
+		State:    status.State,
+		SQLState: status.SqlState,
+	}
 	if status.Error != nil {
 		e.Code = status.Error.ErrorCode
 		e.Message = status.Error.Message
@@ -209,6 +227,13 @@ func (c *Client) submit(ctx context.Context, statement, waitTimeout string, opts
 
 	resp, err := c.api.ExecuteStatement(ctx, req)
 	if err != nil {
+		// A 404 here means the warehouse does not exist; a missing table or view
+		// fails the statement instead. The error is flattened so that callers
+		// checking apierr.IsMissing cannot mistake it for a missing resource.
+		if apierr.IsMissing(err) {
+			//nolint:errorlint // intentionally hide *apierr.APIError so apierr.IsMissing cannot mistake a missing warehouse for a missing resource
+			return nil, fmt.Errorf("SQL warehouse %q not found: %v", c.warehouseID, err)
+		}
 		return nil, fmt.Errorf("execute statement: %w", err)
 	}
 	return newStatement(resp), nil
@@ -235,6 +260,9 @@ func (c *Client) Poll(ctx context.Context, s *Statement) (*Statement, error) {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
+			if apierr.IsMissing(err) {
+				return nil, statementNotFound(s.ID, err)
+			}
 			return nil, fmt.Errorf("poll statement %s: %w", s.ID, err)
 		}
 		s = newStatement(resp)
@@ -247,9 +275,20 @@ func (c *Client) Poll(ctx context.Context, s *Statement) (*Statement, error) {
 func (c *Client) Get(ctx context.Context, statementID string) (*Statement, error) {
 	resp, err := c.api.GetStatementByStatementId(ctx, statementID)
 	if err != nil {
+		if apierr.IsMissing(err) {
+			return nil, statementNotFound(statementID, err)
+		}
 		return nil, fmt.Errorf("get statement %s: %w", statementID, err)
 	}
 	return newStatement(resp), nil
+}
+
+// statementNotFound flattens a 404 for a statement ID, which the backend returns
+// once a statement has expired, so that callers checking apierr.IsMissing cannot
+// mistake it for a missing resource that the statement operates on.
+func statementNotFound(statementID string, err error) error {
+	//nolint:errorlint // intentionally hide *apierr.APIError so apierr.IsMissing cannot mistake an expired statement for a missing resource
+	return fmt.Errorf("SQL statement %q expired or not found: %v", statementID, err)
 }
 
 // Cancel requests server-side cancellation of a statement. A successful return
@@ -257,6 +296,9 @@ func (c *Client) Get(ctx context.Context, statementID string) (*Statement, error
 // Poll or Get to observe the resulting state.
 func (c *Client) Cancel(ctx context.Context, statementID string) error {
 	if err := c.api.CancelExecution(ctx, sql.CancelExecutionRequest{StatementId: statementID}); err != nil {
+		if apierr.IsMissing(err) {
+			return statementNotFound(statementID, err)
+		}
 		return fmt.Errorf("cancel statement %s: %w", statementID, err)
 	}
 	return nil
@@ -280,6 +322,9 @@ func (c *Client) Results(ctx context.Context, s *Statement) (*Result, error) {
 	for chunk := 1; chunk < total; chunk++ {
 		data, err := c.api.GetStatementResultChunkNByStatementIdAndChunkIndex(ctx, s.ID, chunk)
 		if err != nil {
+			if apierr.IsMissing(err) {
+				return nil, statementNotFound(s.ID, err)
+			}
 			return nil, fmt.Errorf("fetch result chunk %d of statement %s: %w", chunk, s.ID, err)
 		}
 		r.Rows = append(r.Rows, data.DataArray...)

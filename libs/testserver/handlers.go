@@ -805,11 +805,17 @@ func AddDefaultHandlers(server *Server) {
 
 	// Quality monitors:
 
-	// Simple handler for table existence check - returns a basic table info
+	// Simple handler for table existence check - returns a basic table info,
+	// or the view's table info when the SQL fake holds the view.
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{full_name}", func(req Request) any {
 		parts := strings.Split(req.Vars["full_name"], ".")
 		if len(parts) != 3 {
 			return Response{StatusCode: 400, Body: "Invalid table name"}
+		}
+		if req.Workspace != nil {
+			if info, ok := req.Workspace.views.getTableInfo(req.Vars["full_name"]); ok {
+				return Response{Body: *info}
+			}
 		}
 		return Response{
 			Body: catalog.TableInfo{
@@ -1595,6 +1601,7 @@ func AddDefaultHandlers(server *Server) {
 	server.sqlHandler.HandleFallbackPattern(fixtureStatement, func(testsql.Request) testsql.Result {
 		return testsql.Result{}
 	})
+	registerViewSQL(server.sqlHandler, sqlCallerViews)
 
 	server.Handle("GET", "/api/2.0/preview/sql/data_sources", func(req Request) any {
 		return req.Workspace.SqlDataSourcesList(req)
