@@ -9,7 +9,8 @@ import (
 // An entry is a glob pattern, but a file name can contain glob characters too
 // (for example res[1].yml). When the pattern matches nothing and a file with
 // exactly that name exists, the entry names that file, so it is returned
-// instead. A pattern that matches something keeps its glob result.
+// instead. A pattern that matches something keeps its glob result. Only a
+// regular file is used, so an entry naming a directory still matches nothing.
 func GlobInclude(root, entry string) ([]string, error) {
 	path := filepath.Join(root, entry)
 	matches, err := filepath.Glob(path)
@@ -17,7 +18,7 @@ func GlobInclude(root, entry string) ([]string, error) {
 		return nil, err
 	}
 	if len(matches) == 0 {
-		if _, err := os.Stat(path); err == nil {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 			return []string{path}, nil
 		}
 	}

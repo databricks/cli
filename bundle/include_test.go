@@ -23,6 +23,8 @@ func TestIsFileIncluded(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(f), 0o755))
 		require.NoError(t, os.WriteFile(f, []byte("{}"), 0o644))
 	}
+	bracketsDir := filepath.Join(root, "dir[1]")
+	require.NoError(t, os.MkdirAll(bracketsDir, 0o755))
 
 	tests := []struct {
 		name     string
@@ -70,6 +72,12 @@ func TestIsFileIncluded(t *testing.T) {
 			name:     "literal file is not used when the pattern matches another file",
 			patterns: []string{"resources/job[2].yml"},
 			filename: shadowed,
+			want:     false,
+		},
+		{
+			name:     "directory with the literal name is not used",
+			patterns: []string{"dir[1]"},
+			filename: bracketsDir,
 			want:     false,
 		},
 		{
