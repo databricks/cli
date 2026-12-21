@@ -346,9 +346,7 @@ Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
-Error: cannot plan resources.secrets.sec_e: cannot resolve "${resources.schemas.s.name}": internal error: resources.schemas.s: action is "delete" missing new_state
-
-Error: planning failed
+Error: cannot plan resources.secrets.sec_e: ${resources.schemas.s.name} refers to resources.schemas.s, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.secrets.sec_e too, or add resources.schemas.s back to the configuration
 
 
 >>> [CLI] bundle deploy --plan .databricks/plan-ref-schema.json
