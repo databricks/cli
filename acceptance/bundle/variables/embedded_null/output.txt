@@ -1,0 +1,10 @@
+
+>>> [CLI] bundle validate -o json
+Warning: expected a string value, found null
+  at resources.jobs.my_job.tags.whole
+  in databricks.yml:16:16
+
+{
+  "description": "owner=<nil>",
+  "tags": {}
+}
