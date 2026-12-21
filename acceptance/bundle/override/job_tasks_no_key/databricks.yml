@@ -1,0 +1,32 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    foo:
+      name: job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Shared/main
+        - notebook_task:
+            notebook_path: /Shared/a
+        - notebook_task:
+            notebook_path: /Shared/b
+      job_clusters:
+        -
+        - new_cluster:
+            spark_version: 13.3.x-scala2.12
+      parameters:
+        - default: first
+        - default: second
+      environments:
+        -
+
+targets:
+  dev:
+    resources:
+      jobs:
+        foo:
+          tasks:
+            -

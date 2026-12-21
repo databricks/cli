@@ -1,0 +1,50 @@
+
+>>> [CLI] bundle validate
+Warning: required field "environment_key" is not set
+  at resources.jobs.foo.environments[0]
+  in databricks.yml:24:10
+
+Name: test-bundle
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
+
+Found 1 warning
+
+>>> [CLI] bundle validate -o json
+Warning: required field "environment_key" is not set
+  at resources.jobs.foo.environments[0]
+  in databricks.yml:24:10
+
+{
+  "tasks": [
+    {
+      "notebook_task": {
+        "notebook_path": "/Shared/b"
+      },
+      "task_key": ""
+    },
+    {
+      "notebook_task": {
+        "notebook_path": "/Shared/main"
+      },
+      "task_key": "main"
+    }
+  ],
+  "job_clusters": [
+    {
+      "job_cluster_key": "",
+      "new_cluster": {
+        "num_workers": 0,
+        "spark_version": "13.3.x-scala2.12"
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "default": "second",
+      "name": ""
+    }
+  ]
+}
