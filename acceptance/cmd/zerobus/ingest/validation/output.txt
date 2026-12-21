@@ -19,7 +19,7 @@ tries the next batch. After two batches in a row fail with code 17, it stops and
 does not send later batches. It stops after any failure other than 15 or 17. For
 multi-batch input, it prints one error line per failed batch, then a summary. A
 rejected batch was not written.
-A service failure may or may not have been written; a token failure was not sent.
+A failed batch may or may not have been written; the error says which.
 Records are numbered from 1 in input order; this is not the line number.
 
 This command supports only OAuth machine-to-machine (M2M) profiles for now:
@@ -80,8 +80,7 @@ Exit codes:
       no batch was written and failed batches had different exit codes
   17  the service or token endpoint stayed unavailable, throttled or unreachable
       after retries; after two batches in a row fail with 17, the command stops
-      and does not send later batches. A service failure may or may not have
-      written that batch, while a token failure was not sent
+      and does not send later batches. The error reports the failed batch's outcome
 
   130 stopped by Ctrl-C, SIGTERM or the terminal closing (SIGHUP); earlier
       batches stay written, the batch in flight may or may not have been

@@ -93,7 +93,7 @@ func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches []
 	t.Cleanup(func() { client.Close() })
 	unary, err := client.NewUnaryClientWithProvider(tokens.Table, attempts, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes), sdk.WithUnaryRecoveryBackoff(time.Millisecond))
 	require.NoError(t, err)
-	return writeBatches(ctx, unary, attempts, endpoint, batches)
+	return writeBatches(ctx, unary, attempts, endpoint, batches, func(string) {})
 }
 
 // TestWriteBatchesWithSDK checks the outcome of a failed batch against the SDK's
@@ -114,14 +114,16 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 		},
 		{
 			name:     "a rejection after a retried attempt was not written",
+			written:  1,
 			answers:  []func(context.Context) error{fail(codes.Unavailable), fail(codes.InvalidArgument)},
-			exitCode: ExitInvalidInput,
+			exitCode: ExitPartiallyWritten,
 			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
 		},
 		{
 			name:     "a first rejection was not written",
+			written:  1,
 			answers:  []func(context.Context) error{fail(codes.InvalidArgument)},
-			exitCode: ExitInvalidInput,
+			exitCode: ExitPartiallyWritten,
 			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
 		},
 		{
@@ -177,9 +179,14 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 			exitErr, ok := errors.AsType[*ExitError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, tc.exitCode, exitErr.Code, "%v", err)
-			writeErr, ok := errors.AsType[*WriteError](err)
+			batchErr, ok := errors.AsType[*BatchesError](err)
 			require.True(t, ok)
-			assert.Equal(t, tc.progress, writeErr.Progress, "%v", err)
+			require.Len(t, batchErr.Failures, 1)
+			failure := batchErr.Failures[0]
+			assert.Equal(t, tc.progress.Written+1, failure.First)
+			assert.Equal(t, tc.progress.Written+tc.progress.Failed, failure.Last)
+			assert.Equal(t, tc.progress.Total, batchErr.TotalRecords)
+			assert.Equal(t, tc.progress.Outcome, failure.Outcome)
 			// The message has the server's text, but not the SDK's.
 			assert.NotContains(t, err.Error(), "rpc error")
 			assert.NotContains(t, err.Error(), "IngestRecords")
@@ -228,7 +235,7 @@ func TestWriteBatchesWithSDKInterrupted(t *testing.T) {
 func TestIngestUnaryReportsServerRejection(t *testing.T) {
 	endpoint := startZerobusServer(t, fail(codes.InvalidArgument))
 	tokens := startTokenServer(t, false)
-	_, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true)
+	_, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, func(string) {})
 	exitErr, ok := errors.AsType[*ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, ExitInvalidInput, exitErr.Code)
