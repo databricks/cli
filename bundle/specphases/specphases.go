@@ -122,8 +122,10 @@ func specLoad(ctx context.Context, b *bundle.Bundle, sel specSelection) {
 	res := se.Result()
 	specLoadFacts(b, res)
 	if logdiag.HasError(ctx) {
-		// As after a failed SelectTarget: the configuration is the one of the load.
-		specBridge(ctx, b, se)
+		// As after a failed SelectTarget: the configuration is the one of the load, which the
+		// session no longer has. The files are read again; their diagnostics are already logged.
+		loaded, _ := engine.Open(ctx, b.BundleRootPath, in)
+		specBridge(ctx, b, loaded)
 		return
 	}
 	b.Target = res.Target
@@ -213,6 +215,10 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 	} else {
 		b.WorktreeRoot = vfs.MustNew(info.WorktreeRoot)
 	}
+	// Also after an error: the old mutators that record these ran before the checks that fail.
+	specResourceFacts(b)
+	b.Telemetry.HasTfOnlyReferences = res.Facts.HasTfOnlyReferences
+	b.Telemetry.ResourceKeyHasStar = res.Facts.ResourceKeyHasStar
 	if logdiag.HasError(ctx) {
 		return
 	}
@@ -221,9 +227,6 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 		logdiag.LogError(ctx, errors.New("spec engine: no sync root"))
 		return
 	}
-	specResourceFacts(b)
-	b.Telemetry.HasTfOnlyReferences = res.Facts.HasTfOnlyReferences
-	b.Telemetry.ResourceKeyHasStar = res.Facts.ResourceKeyHasStar
 
 	// In the order of Initialize.
 	after := append([]bundle.Mutator{mutator.ConfigureWSFS()}, standInsAfterInit()...)
