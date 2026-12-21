@@ -1,3 +1,3 @@
 # On Windows, "*" is not valid in a file name, so the missing-file error is about opening the path
-# instead of "not found". The ** warning itself is covered on Windows by library-double-star-glob.
+# instead of "not found". The malformed-pattern case runs on Windows in library-double-star-glob.
 GOOS.windows = false
