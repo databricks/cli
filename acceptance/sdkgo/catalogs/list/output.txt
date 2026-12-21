@@ -15,6 +15,11 @@ main  MANAGED_CATALOG  Main catalog
     "catalog_type": "MANAGED_CATALOG",
     "created_at": [UNIX_TIME_MILLIS][0],
     "created_by": "[USERNAME]",
+    "effective_predictive_optimization_flag": {
+      "inherited_from_name": "[METASTORE_NAME]",
+      "inherited_from_type": "METASTORE",
+      "value": "ENABLE"
+    },
     "full_name": "bare",
     "isolation_mode": "OPEN",
     "metastore_id": "[UUID]",
@@ -28,6 +33,11 @@ main  MANAGED_CATALOG  Main catalog
     "comment": "Main catalog",
     "created_at": [UNIX_TIME_MILLIS][1],
     "created_by": "[USERNAME]",
+    "effective_predictive_optimization_flag": {
+      "inherited_from_name": "[METASTORE_NAME]",
+      "inherited_from_type": "METASTORE",
+      "value": "ENABLE"
+    },
     "full_name": "main",
     "isolation_mode": "OPEN",
     "metastore_id": "[UUID]",
