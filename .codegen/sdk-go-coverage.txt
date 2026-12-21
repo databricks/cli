@@ -143,9 +143,9 @@ account private-access delete: modular
 account private-access get: modular
 account private-access list: classic-only: cli.json has no schema provisioning.PrivateAccessSettingsList for the response
 account private-access replace: modular
-account private-network-gateways create-private-network-gateway: classic-only: the operation's get method: sdk-go's method getPrivateNetworkGatewayOperation is unexported
+account private-network-gateways create-private-network-gateway: modular
 account private-network-gateways delete-private-network-gateway: modular
-account private-network-gateways get-private-network-gateway-operation: classic-only: sdk-go's method getPrivateNetworkGatewayOperation is unexported
+account private-network-gateways get-private-network-gateway-operation: modular
 account private-network-gateways get-private-network-gateway: modular
 account private-network-gateways list-private-network-gateways: modular
 account private-network-gateways update-private-network-gateway: classic-only: path parameter name is private_network_gateway.name in sdk-go, which flag --name also sets
@@ -326,18 +326,18 @@ alerts-v2 get-alert: modular
 alerts-v2 list-alerts: modular
 alerts-v2 trash-alert: modular
 alerts-v2 update-alert: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
-apps create-space: classic-only: the operation's get method: sdk-go's method getSpaceOperation is unexported
+apps create-space: modular
 apps create-update: classic-only: the override hook in overrides.go has no modular counterpart
 apps create: classic-only: the override hook in overrides.go has no modular counterpart
 apps delete-app-thumbnail: modular
-apps delete-space: classic-only: the operation's get method: sdk-go's method getSpaceOperation is unexported
+apps delete-space: modular
 apps delete: classic-only: the override hook in overrides.go has no modular counterpart
 apps deploy: classic-only: the override hook in overrides.go has no modular counterpart
 apps get-app-deployment-scan-finding: modular
 apps get-deployment: modular
 apps get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/apps/{}/permissionLevels
 apps get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/apps/{}
-apps get-space-operation: classic-only: sdk-go's method getSpaceOperation is unexported
+apps get-space-operation: modular
 apps get-space: modular
 apps get-update: modular
 apps get: modular
@@ -536,15 +536,15 @@ entity-tag-assignments delete: modular
 entity-tag-assignments get: modular
 entity-tag-assignments list: modular
 entity-tag-assignments update: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
-environments create-workspace-base-environment: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+environments create-workspace-base-environment: modular
 environments delete-workspace-base-environment: modular
 environments get-default-workspace-base-environment: modular
-environments get-operation: classic-only: sdk-go's method getOperation is unexported
+environments get-operation: modular
 environments get-workspace-base-environment: modular
 environments list-workspace-base-environments: modular
-environments refresh-workspace-base-environment: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+environments refresh-workspace-base-environment: modular
 environments update-default-workspace-base-environment: classic-only: path parameter name is default_workspace_base_environment.name in sdk-go, which flag --name also sets
-environments update-workspace-base-environment: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+environments update-workspace-base-environment: modular
 experiments cancel-issue-detection-run: modular
 experiments create-experiment: modular
 experiments create-issue: modular
@@ -606,18 +606,18 @@ external-metadata delete-external-metadata: modular
 external-metadata get-external-metadata: modular
 external-metadata list-external-metadata: modular
 external-metadata update-external-metadata: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
-feature-engineering backfill-features: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+feature-engineering backfill-features: modular
 feature-engineering cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
 feature-engineering create-feature-spec: modular
 feature-engineering create-feature: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
 feature-engineering create-kafka-config: classic-only: positional argument subscription_mode: request field subscription_mode has type non-scalar in the classic SDK and object in sdk-go
-feature-engineering create-materialization-set: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+feature-engineering create-materialization-set: modular
 feature-engineering create-materialized-feature: modular
 feature-engineering create-stream: classic-only: positional argument source_config: request field source_config has type non-scalar in the classic SDK and object in sdk-go
 feature-engineering delete-feature-spec: modular
 feature-engineering delete-feature: modular
 feature-engineering delete-kafka-config: modular
-feature-engineering delete-materialization-set: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+feature-engineering delete-materialization-set: modular
 feature-engineering delete-materialized-feature: modular
 feature-engineering delete-stream: modular
 feature-engineering get-feature-spec: modular
@@ -625,14 +625,14 @@ feature-engineering get-feature: modular
 feature-engineering get-kafka-config: modular
 feature-engineering get-materialization-set: modular
 feature-engineering get-materialized-feature: modular
-feature-engineering get-operation: classic-only: sdk-go's method getOperation is unexported
+feature-engineering get-operation: modular
 feature-engineering get-stream: modular
 feature-engineering list-features: modular
 feature-engineering list-kafka-configs: modular
 feature-engineering list-materialized-features: modular
 feature-engineering list-streams: modular
-feature-engineering purge-feature-entities: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-feature-engineering trigger-materialization-set: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+feature-engineering purge-feature-entities: modular
+feature-engineering trigger-materialization-set: modular
 feature-engineering update-feature: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
 feature-engineering update-kafka-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 feature-engineering update-materialization-set: classic-only: path parameter materialization_set_id is materialization_set.materialization_set_id in sdk-go, which flag --materialization-set-id also sets
@@ -689,11 +689,11 @@ genie-agents list-genie-agents: modular
 genie-agents update-genie-agent: classic-only: path parameter name is genie_agent.name in sdk-go, which flag --name also sets
 genie-migrate add-files: modular
 genie-migrate cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
-genie-migrate convert-project-files: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+genie-migrate convert-project-files: modular
 genie-migrate create: classic-only: positional argument project_config: request field project_config has type non-scalar in the classic SDK and object in sdk-go
 genie-migrate delete: modular
 genie-migrate get-file: modular
-genie-migrate get-operation: classic-only: sdk-go's method getOperation is unexported
+genie-migrate get-operation: modular
 genie-migrate get: modular
 genie-migrate list-files: modular
 genie-migrate list: modular
@@ -939,30 +939,30 @@ policy-compliance-for-jobs get-compliance: modular
 policy-compliance-for-jobs list-compliance: modular
 policy-families get: modular
 policy-families list: modular
-postgres acknowledge-assessment-warnings: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres assess-migration: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+postgres acknowledge-assessment-warnings: modular
+postgres assess-migration: modular
 postgres create-branch: classic-only: the override hook in overrides.go has no modular counterpart
-postgres create-catalog: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres create-cdf-config: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres create-data-api: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres create-database: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres create-endpoint: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+postgres create-catalog: modular
+postgres create-cdf-config: modular
+postgres create-data-api: modular
+postgres create-database: modular
+postgres create-endpoint: modular
 postgres create-migration: classic-only: positional argument database_mappings: request field database_mappings has type non-scalar in the classic SDK and array in sdk-go
-postgres create-project: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+postgres create-project: modular
 postgres create-role: classic-only: the override hook in overrides.go has no modular counterpart
-postgres create-snapshot: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres create-synced-table: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-branch: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-catalog: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-cdf-config: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-data-api: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-database: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-endpoint: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-migration: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-project: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-role: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-snapshot: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres delete-synced-table: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+postgres create-snapshot: modular
+postgres create-synced-table: modular
+postgres delete-branch: modular
+postgres delete-catalog: modular
+postgres delete-cdf-config: modular
+postgres delete-data-api: modular
+postgres delete-database: modular
+postgres delete-endpoint: modular
+postgres delete-migration: modular
+postgres delete-project: modular
+postgres delete-role: modular
+postgres delete-snapshot: modular
+postgres delete-synced-table: modular
 postgres generate-database-credential: classic-only: flag --expire-time sets a member of a oneof
 postgres get-assessment: modular
 postgres get-branch: modular
@@ -973,7 +973,7 @@ postgres get-data-api: modular
 postgres get-database: modular
 postgres get-endpoint: modular
 postgres get-migration: modular
-postgres get-operation: classic-only: sdk-go's method getOperation is unexported
+postgres get-operation: modular
 postgres get-project: modular
 postgres get-role: modular
 postgres get-snapshot-schedule: modular
@@ -990,10 +990,10 @@ postgres list-projects: modular
 postgres list-roles: modular
 postgres list-snapshots: modular
 postgres reveal-role-password: modular
-postgres start-migration: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres undelete-branch: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres undelete-migration: classic-only: the operation's get method: sdk-go's method getOperation is unexported
-postgres undelete-project: classic-only: the operation's get method: sdk-go's method getOperation is unexported
+postgres start-migration: modular
+postgres undelete-branch: modular
+postgres undelete-migration: modular
+postgres undelete-project: modular
 postgres update-branch: classic-only: path parameter name is branch.name in sdk-go, which flag --name also sets
 postgres update-data-api: classic-only: path parameter name is data_api.name in sdk-go, which flag --name also sets
 postgres update-database: classic-only: path parameter name is database.name in sdk-go, which flag --name also sets

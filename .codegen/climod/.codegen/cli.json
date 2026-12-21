@@ -3906,6 +3906,18 @@
           "items": "string",
           "enum": "aisearch/v1.GuidanceType"
         },
+        "target_qps_increase": {
+          "go": "TargetQpsIncrease",
+          "pointer": true,
+          "type": "object",
+          "ref": "aisearch/v1.TargetQpsIncreaseRecommendation"
+        },
+        "target_qps_recommendation": {
+          "go": "TargetQpsRecommendation",
+          "pointer": true,
+          "type": "object",
+          "ref": "aisearch/v1.TargetQpsRecommendation"
+        },
         "target_qps_update_time": {
           "go": "TargetQpsUpdateTime",
           "pointer": true,
@@ -4115,6 +4127,16 @@
     },
     "aisearch/v1.GetEndpointRequest": {
       "fields": {
+        "include_target_qps_recommendation": {
+          "go": "IncludeTargetQpsRecommendation",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "include_warnings": {
+          "go": "IncludeWarnings",
+          "pointer": true,
+          "type": "boolean"
+        },
         "name": {
           "go": "Name",
           "pointer": true,
@@ -4571,6 +4593,67 @@
       }
     },
     "aisearch/v1.SyncIndexResponse": {},
+    "aisearch/v1.TargetQpsIncreaseRecommendation": {
+      "fields": {
+        "guidance_type": {
+          "go": "GuidanceType",
+          "type": "string",
+          "enum": "aisearch/v1.GuidanceType"
+        },
+        "limit": {
+          "go": "Limit",
+          "type": "string",
+          "enum": "aisearch/v1.TargetQpsIncreaseRecommendation_Limit"
+        },
+        "peak_demand_qps": {
+          "go": "PeakDemandQps",
+          "pointer": true,
+          "type": "number"
+        },
+        "peak_utilization_percent": {
+          "go": "PeakUtilizationPercent",
+          "pointer": true,
+          "type": "number"
+        },
+        "rejected_query_count": {
+          "go": "RejectedQueryCount",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
+        "suggested_target_qps": {
+          "go": "SuggestedTargetQps",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        }
+      }
+    },
+    "aisearch/v1.TargetQpsRecommendation": {
+      "fields": {
+        "level": {
+          "go": "Level",
+          "type": "string",
+          "enum": "aisearch/v1.TargetQpsRecommendation_RecommendationLevel"
+        },
+        "peak_qps": {
+          "go": "PeakQps",
+          "pointer": true,
+          "type": "number"
+        },
+        "peak_utilization_percent": {
+          "go": "PeakUtilizationPercent",
+          "pointer": true,
+          "type": "number"
+        },
+        "suggested_target_qps": {
+          "go": "SuggestedTargetQps",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        }
+      }
+    },
     "aisearch/v1.UpdateEndpointRequest": {
       "fields": {
         "endpoint": {
@@ -34407,6 +34490,11 @@
           "go": "ExternalViewerId",
           "pointer": true,
           "type": "string"
+        },
+        "serving_endpoint_ids": {
+          "go": "ServingEndpointIds",
+          "type": "array",
+          "items": "string"
         }
       }
     },
@@ -44736,6 +44824,20 @@
         }
       }
     },
+    "networking/v1.IngressNetworkPolicy_ManagedClientApplication": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "regions": {
+          "go": "Regions",
+          "type": "array",
+          "items": "string"
+        }
+      }
+    },
     "networking/v1.IngressNetworkPolicy_PrivateAccess": {
       "fields": {
         "allow_rules": {
@@ -44875,6 +44977,12 @@
           "oneof_variant": "IngressNetworkPolicy_PublicRequestOrigin_Source_IncludedIpRanges",
           "type": "object",
           "ref": "networking/v1.IngressNetworkPolicy_IpRanges"
+        },
+        "managed_client_application": {
+          "go": "Source.ManagedClientApplication",
+          "oneof_variant": "IngressNetworkPolicy_PublicRequestOrigin_Source_ManagedClientApplication",
+          "type": "object",
+          "ref": "networking/v1.IngressNetworkPolicy_ManagedClientApplication"
         }
       }
     },
@@ -59789,7 +59897,7 @@
         "state": {
           "go": "State",
           "type": "string",
-          "enum": "sharing/v1.AssetGlobalDistributionState"
+          "enum": "sharing/v1.AssetGlobalDistributionStatus_State"
         }
       }
     },
@@ -61106,7 +61214,7 @@
         "state": {
           "go": "State",
           "type": "string",
-          "enum": "sharing/v1.AssetGlobalDistributionState"
+          "enum": "sharing/v1.AssetGlobalDistributionStatus_State"
         }
       }
     },
@@ -78805,6 +78913,40 @@
         }
       ]
     },
+    "aisearch/v1.TargetQpsIncreaseRecommendation_Limit": {
+      "go": "TargetQpsIncreaseRecommendation_Limit",
+      "values": [
+        {
+          "wire": "MAX_TARGET_QPS",
+          "go": "TargetQpsIncreaseRecommendation_Limit_MaxTargetQps"
+        },
+        {
+          "wire": "AT_MAX_TARGET_QPS",
+          "go": "TargetQpsIncreaseRecommendation_Limit_AtMaxTargetQps"
+        },
+        {
+          "wire": "CAPACITY_LIMIT",
+          "go": "TargetQpsIncreaseRecommendation_Limit_CapacityLimit"
+        },
+        {
+          "wire": "STEP_LIMIT",
+          "go": "TargetQpsIncreaseRecommendation_Limit_StepLimit"
+        }
+      ]
+    },
+    "aisearch/v1.TargetQpsRecommendation_RecommendationLevel": {
+      "go": "TargetQpsRecommendation_RecommendationLevel",
+      "values": [
+        {
+          "wire": "INFO",
+          "go": "TargetQpsRecommendation_RecommendationLevel_Info"
+        },
+        {
+          "wire": "WARNING",
+          "go": "TargetQpsRecommendation_RecommendationLevel_Warning"
+        }
+      ]
+    },
     "aisearch/v1.ThroughputChangeRequestState": {
       "go": "ThroughputChangeRequestState",
       "values": [
@@ -91397,16 +91539,20 @@
         }
       ]
     },
-    "sharing/v1.AssetGlobalDistributionState": {
-      "go": "AssetGlobalDistributionState",
+    "sharing/v1.AssetGlobalDistributionStatus_State": {
+      "go": "AssetGlobalDistributionStatus_State",
       "values": [
         {
           "wire": "REPLICATED",
-          "go": "AssetGlobalDistributionState_Replicated"
+          "go": "AssetGlobalDistributionStatus_State_Replicated"
         },
         {
           "wire": "NOTHING_TO_REPLICATE",
-          "go": "AssetGlobalDistributionState_NothingToReplicate"
+          "go": "AssetGlobalDistributionStatus_State_NothingToReplicate"
+        },
+        {
+          "wire": "PENDING",
+          "go": "AssetGlobalDistributionStatus_State_Pending"
         }
       ]
     },
@@ -97784,6 +97930,10 @@
       "path_params": [
         "name"
       ],
+      "query_params": [
+        "include_warnings",
+        "include_target_qps_recommendation"
+      ],
       "module": "github.com/databricks/sdk-go/aisearch",
       "package": "github.com/databricks/sdk-go/aisearch/v1",
       "client": "Client",
@@ -98462,6 +98612,23 @@
       "request_json": true,
       "response_json": true
     },
+    "apps/v1.GetSpaceOperation": {
+      "verb": "GET",
+      "path": "/api/2.0/app-spaces/{name}/operation",
+      "join_key": "GET /api/2.0/app-spaces/{}/operation",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/apps",
+      "package": "github.com/databricks/sdk-go/apps/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetSpaceOperation",
+      "request": "apps/v1.GetOperationRequest",
+      "response": "apps/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "apps/v1.ListAppDeploymentScanFindings": {
       "verb": "GET",
       "path": "/api/2.0/{parent=apps/*/deployments/*}/scanFindings",
@@ -98755,23 +98922,6 @@
         "result": "apps/v1.Space",
         "metadata": "apps/v1.SpaceUpdate"
       }
-    },
-    "apps/v1.getSpaceOperation": {
-      "verb": "GET",
-      "path": "/api/2.0/app-spaces/{name}/operation",
-      "join_key": "GET /api/2.0/app-spaces/{}/operation",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/apps",
-      "package": "github.com/databricks/sdk-go/apps/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getSpaceOperation",
-      "request": "apps/v1.GetOperationRequest",
-      "response": "apps/v1.Operation",
-      "request_json": true,
-      "response_json": true
     },
     "authentication/v1.CreateAccountFederationPolicy": {
       "verb": "POST",
@@ -101957,6 +102107,23 @@
       "request_json": true,
       "response_json": true
     },
+    "environments/v1.GetOperation": {
+      "verb": "GET",
+      "path": "/api/environments/v1/{name=operations/*}",
+      "join_key": "GET /api/environments/v1/{=operations/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/environments",
+      "package": "github.com/databricks/sdk-go/environments/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetOperation",
+      "request": "environments/v1.GetOperationRequest",
+      "response": "environments/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "environments/v1.GetWorkspaceBaseEnvironment": {
       "verb": "GET",
       "path": "/api/environments/v1/{name=workspace-base-environments/*}",
@@ -102064,23 +102231,6 @@
         "result": "environments/v1.WorkspaceBaseEnvironment",
         "metadata": "environments/v1.WorkspaceBaseEnvironmentOperationMetadata"
       }
-    },
-    "environments/v1.getOperation": {
-      "verb": "GET",
-      "path": "/api/environments/v1/{name=operations/*}",
-      "join_key": "GET /api/environments/v1/{=operations/*}",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/environments",
-      "package": "github.com/databricks/sdk-go/environments/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getOperation",
-      "request": "environments/v1.GetOperationRequest",
-      "response": "environments/v1.Operation",
-      "request_json": true,
-      "response_json": true
     },
     "experiments/v1.CancelIssueDetectionRun": {
       "verb": "POST",
@@ -103148,6 +103298,23 @@
       "request_json": true,
       "response_json": true
     },
+    "features/v1.GetOperation": {
+      "verb": "GET",
+      "path": "/api/2.0/feature-engineering/{name=operations/*}",
+      "join_key": "GET /api/2.0/feature-engineering/{=operations/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/features",
+      "package": "github.com/databricks/sdk-go/features/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetOperation",
+      "request": "features/v1.GetOperationRequest",
+      "response": "features/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "features/v1.GetStream": {
       "verb": "GET",
       "path": "/api/2.0/feature-engineering/streams/{name}",
@@ -103434,23 +103601,6 @@
       "method": "cancelOperation",
       "request": "features/v1.CancelOperationRequest",
       "request_json": true
-    },
-    "features/v1.getOperation": {
-      "verb": "GET",
-      "path": "/api/2.0/feature-engineering/{name=operations/*}",
-      "join_key": "GET /api/2.0/feature-engineering/{=operations/*}",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/features",
-      "package": "github.com/databricks/sdk-go/features/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getOperation",
-      "request": "features/v1.GetOperationRequest",
-      "response": "features/v1.Operation",
-      "request_json": true,
-      "response_json": true
     },
     "featurestore/v1.CreateOnlineStore": {
       "verb": "POST",
@@ -104676,6 +104826,23 @@
       "request": "geniemigrate/v1.DeleteProjectRequest",
       "request_json": true
     },
+    "geniemigrate/v1.GetOperation": {
+      "verb": "GET",
+      "path": "/api/2.0/migrations/{name=projects/*/operations/*}",
+      "join_key": "GET /api/2.0/migrations/{=projects/*/operations/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/geniemigrate",
+      "package": "github.com/databricks/sdk-go/geniemigrate/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetOperation",
+      "request": "geniemigrate/v1.GetOperationRequest",
+      "response": "geniemigrate/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "geniemigrate/v1.GetProject": {
       "verb": "GET",
       "path": "/api/2.0/migrations/{name=projects/*}",
@@ -104852,23 +105019,6 @@
       "method": "cancelOperation",
       "request": "geniemigrate/v1.CancelOperationRequest",
       "request_json": true
-    },
-    "geniemigrate/v1.getOperation": {
-      "verb": "GET",
-      "path": "/api/2.0/migrations/{name=projects/*/operations/*}",
-      "join_key": "GET /api/2.0/migrations/{=projects/*/operations/*}",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/geniemigrate",
-      "package": "github.com/databricks/sdk-go/geniemigrate/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getOperation",
-      "request": "geniemigrate/v1.GetOperationRequest",
-      "response": "geniemigrate/v1.Operation",
-      "request_json": true,
-      "response_json": true
     },
     "gitcredentials/v1.CreateCredentials": {
       "verb": "POST",
@@ -106191,7 +106341,8 @@
       ],
       "query_params": [
         "external_value",
-        "external_viewer_id"
+        "external_viewer_id",
+        "serving_endpoint_ids"
       ],
       "module": "github.com/databricks/sdk-go/lakeview",
       "package": "github.com/databricks/sdk-go/lakeview/v1",
@@ -109530,6 +109681,23 @@
       "request_json": true,
       "response_json": true
     },
+    "networking/v1.GetPrivateNetworkGatewayOperation": {
+      "verb": "GET",
+      "path": "/api/networking/v1/{name=accounts/*/network-connectivity-configs/*/private-network-gateways/*/operations/*}",
+      "join_key": "GET /api/networking/v1/{=accounts/*/network-connectivity-configs/*/private-network-gateways/*/operations/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/networking",
+      "package": "github.com/databricks/sdk-go/networking/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetPrivateNetworkGatewayOperation",
+      "request": "networking/v1.GetOperationRequest",
+      "response": "networking/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "networking/v1.GetVpcEndpointPublic": {
       "verb": "GET",
       "path": "/api/2.0/accounts/{account_id}/vpc-endpoints/{vpc_endpoint_id}",
@@ -109974,23 +110142,6 @@
       "method": "UpdateWorkspaceNetworkOptionRpc",
       "request": "networking/v1.UpdateWorkspaceNetworkOptionRequest",
       "response": "networking/v1.WorkspaceNetworkOption",
-      "request_json": true,
-      "response_json": true
-    },
-    "networking/v1.getPrivateNetworkGatewayOperation": {
-      "verb": "GET",
-      "path": "/api/networking/v1/{name=accounts/*/network-connectivity-configs/*/private-network-gateways/*/operations/*}",
-      "join_key": "GET /api/networking/v1/{=accounts/*/network-connectivity-configs/*/private-network-gateways/*/operations/*}",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/networking",
-      "package": "github.com/databricks/sdk-go/networking/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getPrivateNetworkGatewayOperation",
-      "request": "networking/v1.GetOperationRequest",
-      "response": "networking/v1.Operation",
       "request_json": true,
       "response_json": true
     },
@@ -111375,6 +111526,23 @@
       "request_json": true,
       "response_json": true
     },
+    "postgres/v1.GetOperation": {
+      "verb": "GET",
+      "path": "/api/2.0/postgres/{name=projects/*/operations/*}",
+      "join_key": "GET /api/2.0/postgres/{=projects/*/operations/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/postgres",
+      "package": "github.com/databricks/sdk-go/postgres/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetOperation",
+      "request": "postgres/v1.GetOperationRequest",
+      "response": "postgres/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "postgres/v1.GetProject": {
       "verb": "GET",
       "path": "/api/2.0/postgres/{name=projects/*}",
@@ -112068,23 +112236,6 @@
         "result": "postgres/v1.SyncedTable",
         "metadata": "postgres/v1.SyncedTableOperationMetadata"
       }
-    },
-    "postgres/v1.getOperation": {
-      "verb": "GET",
-      "path": "/api/2.0/postgres/{name=projects/*/operations/*}",
-      "join_key": "GET /api/2.0/postgres/{=projects/*/operations/*}",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/postgres",
-      "package": "github.com/databricks/sdk-go/postgres/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getOperation",
-      "request": "postgres/v1.GetOperationRequest",
-      "response": "postgres/v1.Operation",
-      "request_json": true,
-      "response_json": true
     },
     "queries/v1.CreateQuery": {
       "verb": "POST",
