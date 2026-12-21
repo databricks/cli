@@ -380,11 +380,6 @@ func (s *state) userName() string {
 	return s.in.User.UserName
 }
 
-// hasResources is has_resources of the spec: the bundle has a resource of some type.
-func (s *state) hasResources() bool {
-	return slices.ContainsFunc(s.cfg.Resources.AllResources(), func(g config.ResourceGroup) bool { return len(g.Resources) > 0 })
-}
-
 // stepRule is the rule a step reports with, by its id. An id that the generator does not know is a
 // claim that was renamed in the spec and not in the step: it must not report as no rule.
 func stepRule(id string) Rule {
@@ -500,11 +495,6 @@ func (s *state) stepRunAs() {
 	}
 	pos := s.root.F[fRoot_RunAs].Pos(s.meta)
 	res, rm := &s.cfg.Resources, s.root.ResourcesMeta
-	// A bundle without resources has no run_as to validate: Go's SetRunAs does not run for it
-	// (resourcemutator.applyNormalizeMutators returns on an empty set of resources).
-	if !s.hasResources() {
-		return
-	}
 
 	if s.legacyRunAs() {
 		if m := s.root.RunAsMeta; m != nil && m.F[fJobRunAs_GroupName].Pres() != Absent {

@@ -6,7 +6,7 @@ workspace:
 permissions:
   - level: CAN_FOO
     user_name: other@example.com
-# resource_mutator.go:269-271: the level is checked only in a bundle that has a resource.
+# resource_mutator.go applyToResources: the level is checked in a bundle without a resource too.
 targets:
   no_resources:
     default: true

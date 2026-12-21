@@ -1,6 +1,6 @@
-# resource_mutator.go:269-271: the steps of the resources do not run for a bundle without any resource, so the run_as
-# section is not validated and the permission levels are not checked. The checks of the presets, the warnings about
-# the access of the run_as identity and the recommendation about the permissions are given in any case.
+# resource_mutator.go applyToResources: the steps of the resources run for a bundle without any resource too, so the
+# run_as section is validated and the permission levels are checked, as are the presets; the warnings about the
+# access of the run_as identity and the recommendation about the permissions are given as well.
 bundle:
   name: no-resources
 workspace:

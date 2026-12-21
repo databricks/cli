@@ -1,6 +1,6 @@
 # apply_presets.go:41, 371-380: a value of presets.trigger_pause_status other than PAUSED, UNPAUSED or "" is an
-# error with a location and no path. ApplyPresets is a step of the resources: a bundle without any resource does
-# not run it (target none).
+# error with a location and no path. ApplyPresets is a step of the resources, and those run for a bundle without
+# any resource too (target none).
 bundle:
   name: pause-status
 workspace:

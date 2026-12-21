@@ -629,29 +629,28 @@ presets.trigger_pause_status : enum(PAUSED, UNPAUSED)
   default   "PAUSED"                                       when dev
   xform     "PAUSED"                                       when dev && !is_nonempty(.)
   check     !(dev && . == "UNPAUSED")                                                   E  target with 'mode: development' cannot set trigger pause status to UNPAUSED by default   path: none
-# apply_presets.go:41, 371-380 validatePauseStatus, a step of the resources (resource_mutator.go:42): the location
-# is that of the field, there is no path
-  check     !is_nonempty(.) || . in ["PAUSED", "UNPAUSED"]                              when has_resources   E  Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED   path: none
+# apply_presets.go:41, 371-380 validatePauseStatus: the location is that of the field, there is no path. The steps
+# of the resources run for a bundle without any resource too (resource_mutator.go applyToResources; testdata/161)
+  check     !is_nonempty(.) || . in ["PAUSED", "UNPAUSED"]                              E  Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED   path: none
 presets.pipelines_development : bool
   default   true                                           when dev
 
 ### top level
-# Go apply_bundle_permissions.go:108-112, 171-176 validatePermissions. It is a step of the resources: a bundle without
-# any resource does not run those steps (resource_mutator.go:269-271 applyToSelectedResources), so the level is then
-# not checked
+# Go apply_bundle_permissions.go:108-112, 171-176 validatePermissions. It is a step of the resources, which run for a
+# bundle without any resource too (testdata/130)
 permissions[*].level
-  check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        when has_resources   E  invalid permission level: {.}, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]   path: none   location: none
+  check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        E  invalid permission level: {.}, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]   path: none   location: none
 permissions
   check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R  permissions section should explicitly include the current deployment identity '{me.userName}' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - {is_sp_name(me.userName) ? "service_principal_name" : "user_name"}: {me.userName}\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.   path: none
 run_as : map
-# SetRunAs is a step of the resources: a bundle without any resource does not run it (resource_mutator.go:269-271),
-# so its section is not validated (testdata/130). The warnings about the access of the identity are given in any case.
+# SetRunAs is a step of the resources, which run for a bundle without any resource too: its section is validated
+# there as well (testdata/130).
 # Go run_as.go:224-246: SetRunAs validates a run_as section that is written as a map, an empty one too; a run_as
 # written with no value (null) is no section and is not validated (the old pipeline on run_as: {} and on run_as:)
 # a null); with experimental.use_legacy_run_as it does not validate (:232-246). validateRunAs (:57-128): one identity;
 # the deployer may run anything; a group needs a run_as on every alert; the types of runAsUnsupportedResources and the
 # dashboards with embed_credentials do not take another identity, one error per type.
-  check     count_nonempty(.user_name, .service_principal_name, .group_name) == 1   when is_map(.@userconfig) && !legacy_run_as && has_resources   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name   path: none
+  check     count_nonempty(.user_name, .service_principal_name, .group_name) == 1   when is_map(.@userconfig) && !legacy_run_as   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name   path: none
   check     legacy_run_as || !is_nonempty(.group_name) || resources.alerts.*.all(a, is_present(a.run_as@userconfig))    when is_present(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert   path: none   location: none
   check     legacy_run_as || is_me(.) || len(resources.model_serving_endpoints) == 0   when is_present(.)   at "resources.model_serving_endpoints"   E  model_serving_endpoints do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
   check     legacy_run_as || is_me(.) || len(resources.quality_monitors) == 0          when is_present(.)   at "resources.quality_monitors"   E  quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
@@ -1202,12 +1201,12 @@ presets.source_linked_deployment
   check     !(is_present(.) && !is_nonempty(workspace.sync_mode@userconfig) && experimental.immutable_folder == true)   W  presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it   stop: user
   check     !(deprecated_sync_mode == "in-place" && !is_nonempty(workspace.sync_mode@userconfig) && !in_workspace)   W  source-linked deployment is available only in the Databricks Workspace   stop: user
   check     !(deprecated_sync_mode == "in-place" && !is_nonempty(workspace.sync_mode@userconfig) && in_workspace && !dev)   W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release   stop: user
-# run_as.go:232-240, in SetRunAs: a step of the resources, not run for a bundle without any (testdata/133)
+# run_as.go:232-240, in SetRunAs: a step of the resources, run for a bundle without any too (testdata/133)
 run_as : map
-  check     !(legacy_run_as && is_present(.group_name))                                     when has_resources   E  run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity   path: none   location: none
+  check     !(legacy_run_as && is_present(.group_name))                                     E  run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity   path: none   location: none
 # Go run_as.go:232-246: the legacy mode is reported at its switch, when a run_as section is written (SetRunAs too)
 experimental.use_legacy_run_as : bool
-  check     !(. == true && is_map(run_as@userconfig) && !is_present(run_as.group_name))   when has_resources   W  You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
+  check     !(. == true && is_map(run_as@userconfig) && !is_present(run_as.group_name))   W  You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
 
 ## 9  PYTHON   (a bundle with a python section; Go bundle/config/mutator/python)
 #   The Python process is an effect (§6) that runs twice in Initialize (initialize.go:157-160). Each run is given the
@@ -1327,7 +1326,6 @@ let merge_class     = [
 # Go libs/dbr/detect.go: DATABRICKS_RUNTIME_VERSION non-empty and a /databricks directory (Linux only, implied)
 let in_workspace        = is_nonempty(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
 let dev          = bundle.mode == "development"
-let has_resources = resource_groups.exists(t, len(resources[t]) > 0)
 let auth_env     = {host: "DATABRICKS_HOST", profile: "DATABRICKS_CONFIG_PROFILE", auth_type: "DATABRICKS_AUTH_TYPE", metadata_service_url: "DATABRICKS_METADATA_SERVICE_URL", client_id: "DATABRICKS_CLIENT_ID", google_service_account: "DATABRICKS_GOOGLE_SERVICE_ACCOUNT", azure_use_msi: "ARM_USE_MSI", azure_client_id: "ARM_CLIENT_ID", azure_tenant_id: "ARM_TENANT_ID", azure_environment: "ARM_ENVIRONMENT", azure_login_app_id: "DATABRICKS_AZURE_LOGIN_APP_ID", account_id: "DATABRICKS_ACCOUNT_ID", workspace_id: "DATABRICKS_WORKSPACE_ID"}
 let me           = workspace.current_user
 # the workspace root as written (the default text when none is written); root_shape is that text with a home folder
