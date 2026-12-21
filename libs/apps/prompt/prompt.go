@@ -1157,7 +1157,7 @@ func RunWithSpinnerCtx(ctx context.Context, title string, action func() error) e
 		spinner.Close()
 		// Wait for action goroutine to complete to avoid orphaned goroutines.
 		// For exec.CommandContext, the process is killed when context is canceled.
-		<-done
+		<-done //nolint:errcheck // wait for the action to return; ctx.Err() is returned
 		return ctx.Err()
 	}
 }

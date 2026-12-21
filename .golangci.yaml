@@ -308,20 +308,6 @@ linters:
         path: "_test\\.go$"
         linters:
           - forbidigo
-      # errcheck v1.30 reports a bare receive from a chan error. In these files
-      # it waits for a goroutine to exit after the error that matters was
-      # already chosen (shutdown, cancellation, test cleanup). Scoped to the
-      # files that had such receives at the upgrade, so new code is checked.
-      - source: '^\s*(case\s+)?<-[\w.]+:?\s*$'
-        path: '^(cmd/apps/(dev|init|init_test)\.go|libs/apps/prompt/prompt\.go|libs/aitools/installer/installer_test\.go|libs/ssh/proxy/(backpressure|client_server|handover_teardown|resume_limits|resume)_test\.go|libs/testserver/server_hosts_test\.go)$'
-        linters:
-          - errcheck
-      # errcheck v1.30 also reports ranging over an iter.Seq2[T, error];
-      # TestPageStops only counts iterations before breaking.
-      - source: '^\s*for range Page\('
-        path: '^libs/sdkgo/list_test\.go$'
-        linters:
-          - errcheck
 issues:
   max-issues-per-linter: 1000
   max-same-issues: 1000

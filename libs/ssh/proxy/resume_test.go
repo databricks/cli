@@ -257,7 +257,7 @@ func TestResumeReplaysFullWindowsInBothDirections(t *testing.T) {
 	cancel()
 	for range 2 {
 		select {
-		case <-done:
+		case <-done: //nolint:errcheck // only checks that the client stops
 		case <-time.After(time.Second):
 			t.Fatal("proxy did not stop")
 		}
