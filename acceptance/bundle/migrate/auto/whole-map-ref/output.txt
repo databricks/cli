@@ -1,0 +1,14 @@
+
+=== Replay a prior terraform deployment of two jobs; dst copies src's tags and failure emails
+
+>>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+=== Plan migrates the terraform state in memory; nothing changed since the deploy
+
+>>> [CLI] bundle plan
+Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.dst: cannot set resolved value for field "email_notifications.on_failure": cannot convert []interface {} to []string
+
+The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+
+
+Exit code: 1

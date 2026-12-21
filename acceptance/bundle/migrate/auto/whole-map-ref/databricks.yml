@@ -1,0 +1,18 @@
+bundle:
+  name: migrate-whole-map-ref
+
+resources:
+  jobs:
+    src:
+      name: "Source"
+      tags:
+        team: analytics
+      email_notifications:
+        on_failure:
+          - oncall@example.com
+    dst:
+      name: "Destination"
+      # References to a whole map and to a whole list, deployed as is by terraform.
+      tags: ${resources.jobs.src.tags}
+      email_notifications:
+        on_failure: ${resources.jobs.src.email_notifications.on_failure}
