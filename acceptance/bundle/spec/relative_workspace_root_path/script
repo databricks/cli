@@ -1,2 +1,2 @@
-# A relative workspace.root_path is sent to the workspace as written, and validate fails there.
+# A relative workspace.root_path is rejected by validate.
 musterr trace $CLI bundle validate

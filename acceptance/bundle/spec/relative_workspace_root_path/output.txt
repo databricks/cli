@@ -1,11 +1,10 @@
 
 >>> [CLI] bundle validate
-Error: Path (relative/root/files) doesn't start with '/' (400 INVALID_PARAMETER_VALUE)
+Error: workspace.root_path relative/root is not an absolute path: it must start with /Workspace/
+  at workspace.root_path
+  in databricks.yml:5:14
 
-Endpoint: GET [DATABRICKS_URL]/api/2.0/workspace/get-status?path=relative%2Froot%2Ffiles
-HTTP Status: 400 Bad Request
-API error_code: INVALID_PARAMETER_VALUE
-API message: Path (relative/root/files) doesn't start with '/'
+For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
 
 Name: test-bundle
 Target: default

@@ -1,0 +1,1 @@
+* Reject a `workspace` path (`root_path`, `file_path`, `artifact_path`, `state_path` or `resource_path`) that is not absolute, such as `artifact_path: dbfs:/my/artifacts`, in `bundle validate` and `deploy`. Such an `artifact_path` used to upload libraries to a path with `/Workspace` glued onto it, such as `/Workspacedbfs:/my/artifacts/.internal`.

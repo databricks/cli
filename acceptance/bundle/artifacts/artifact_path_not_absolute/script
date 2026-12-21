@@ -1,11 +1,7 @@
-title "artifact_path with a scheme: /Workspace is glued onto it"
-trace $CLI bundle deploy
-trace print_requests.py //api/2.0/workspace-files/import-file/Workspacedbfs --oneline
-job_id=$(read_id.py job)
-trace $CLI jobs get $job_id | jq -c '.settings.tasks[0].libraries'
+title "artifact_path with a scheme is rejected"
+musterr trace $CLI bundle deploy
+trace print_requests.py //api/2.0/workspace-files/import-file //api/2.2/jobs --oneline
 
-title "Relative artifact_path: /Workspace is glued onto it"
+title "Relative artifact_path is rejected"
 update_file.py databricks.yml dbfs:/my/artifacts my/artifacts
-trace $CLI bundle deploy
-trace print_requests.py //api/2.0/workspace-files/import-file/Workspacemy --oneline
-trace $CLI jobs get $job_id | jq -c '.settings.tasks[0].libraries'
+musterr trace $CLI bundle validate
