@@ -1,0 +1,13 @@
+# Δ61: an environments section written as one reference is an error, as a targets section so written is (L2). Go
+# leaves it to the normalization (a reference fits any type), selects a default target and fails later.
+bundle:
+  name: environments-reference
+workspace:
+  host: https://acme.test
+variables:
+  x:
+    type: complex
+    default:
+      dev:
+        default: true
+environments: ${var.x}
