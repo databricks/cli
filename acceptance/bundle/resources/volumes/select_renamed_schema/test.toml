@@ -1,7 +1,7 @@
-Cloud = true
+# Local only: the volume list is forbidden by an injected fault, so the volume goes with the schema.
+Cloud = false
 
 Ignore = [
     ".databricks",
     ".gitignore",
-    "databricks.yml",
 ]
