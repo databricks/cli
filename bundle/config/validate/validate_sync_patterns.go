@@ -2,12 +2,15 @@ package validate
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	iofs "io/fs"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fileset"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"golang.org/x/sync/errgroup"
@@ -54,6 +57,13 @@ func checkPatterns(ctx context.Context, patterns []string, path *structpath.Path
 			}
 
 			all, err := fs.Files()
+			// This check walks the whole sync root, gitignored directories included, and
+			// only warns. A directory it cannot read is not a reason to fail validate: when
+			// sync needs to read it, the FilesToSync check reports the error.
+			if errors.Is(err, iofs.ErrPermission) {
+				log.Debugf(ctx, "cannot check if pattern %s matches any files: %s", pattern, err)
+				return nil
+			}
 			if err != nil {
 				return err
 			}

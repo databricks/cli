@@ -418,3 +418,75 @@ func TestTargetEnvironmentFlag(t *testing.T) {
 
 	assert.Equal(t, "development", getTarget(cmd))
 }
+
+func TestTargetFlagInheritedBySubcommand(t *testing.T) {
+	cmd := emptyCommand(t)
+	initTargetFlag(cmd)
+	sub := &cobra.Command{Use: "sub", Run: func(*cobra.Command, []string) {}}
+	cmd.AddCommand(sub)
+
+	err := execute(t.Context(), cmd, []string{"sub", "--target", "development"})
+	assert.NoError(t, err)
+
+	assert.Equal(t, "development", getTarget(sub))
+}
+
+func TestTargetFlagShadowedBySubcommand(t *testing.T) {
+	cmd := emptyCommand(t)
+	initTargetFlag(cmd)
+	initEnvironmentFlag(cmd)
+	sub := &cobra.Command{Use: "sub", Run: func(*cobra.Command, []string) {}}
+	sub.Flags().String("target", "", "not a bundle target")
+	cmd.AddCommand(sub)
+
+	err := execute(t.Context(), cmd, []string{"sub", "--target", "my-instance"})
+	assert.NoError(t, err)
+
+	assert.Equal(t, "my-instance", sub.Flags().Lookup("target").Value.String())
+	_, isSet := targetFlagValue(sub)
+	assert.False(t, isSet)
+	assert.Empty(t, getTarget(sub))
+}
+
+// A command's own --target (a Postgres instance, a pipeline's schema) must not
+// select a bundle target: the bundle's default target decides the workspace.
+func TestBundleConfigureShadowedTargetUsesDefaultTargetHost(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	if runtime.GOOS == "windows" {
+		t.Setenv("PATH", `C:\Windows\System32`)
+	} else {
+		t.Setenv("PATH", "/usr/bin:/bin")
+	}
+	setupDatabricksCfg(t)
+
+	rootPath := t.TempDir()
+	t.Chdir(rootPath)
+	contents := `
+bundle:
+  name: shadowed-target
+targets:
+  dev:
+    default: true
+    workspace:
+      host: https://dev.test
+  prod:
+    workspace:
+      host: https://prod.test
+`
+	require.NoError(t, os.WriteFile(filepath.Join(rootPath, "databricks.yml"), []byte(contents), 0o644))
+
+	cmd := emptyCommand(t)
+	initTargetFlag(cmd)
+	sub := &cobra.Command{Use: "sub", Run: func(*cobra.Command, []string) {}}
+	sub.Flags().String("target", "", "not a bundle target")
+	cmd.AddCommand(sub)
+	require.NoError(t, execute(t.Context(), cmd, []string{"sub", "--target", "prod"}))
+
+	ctx := logdiag.InitContext(cmd.Context())
+	logdiag.SetCollect(ctx, true)
+	sub.SetContext(ctx)
+	_ = MustConfigureBundle(sub)
+	require.Empty(t, logdiag.FlushCollected(ctx))
+
+	assert.Equal(t, "https://dev.test", cmdctx.ConfigUsed(sub.Context()).Host)
+}
