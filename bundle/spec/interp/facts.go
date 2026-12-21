@@ -108,19 +108,35 @@ func (in *Interp) schemaFacts(c *ctx, arg dspec.Expr) *Value {
 			m.Set("enum", StrList(vals))
 		}
 	}
+	if isSensitiveResourceField(p) {
+		m.Set("sensitive", Bool(true))
+	}
 	if len(p) > 3 && p[0].Key == "resources" {
 		if field, err := structpath.ParsePath(p[3:].String()); err == nil {
-			for _, rule := range dresources.GetResourceConfig(p[1].Key).SensitiveFields {
-				if field.HasPatternPrefix(rule.Field) {
-					m.Set("sensitive", Bool(true))
-				}
-			}
 			if terraform_dabs_map.TerraformOnlyFields[p[1].Key].Contains(field) {
 				m.Set("tf_only", Bool(true))
 			}
 		}
 	}
 	return m
+}
+
+// isSensitiveResourceField is schema(p).sensitive: p is a field of a resource that a sensitive field
+// pattern of its type names (dresources/redact_config.go:79-93, IsSensitiveResourceField).
+func isSensitiveResourceField(p path) bool {
+	if len(p) <= 3 || p[0].Key != "resources" {
+		return false
+	}
+	field, err := structpath.ParsePath(p[3:].String())
+	if err != nil {
+		return false
+	}
+	for _, rule := range dresources.GetResourceConfig(p[1].Key).SensitiveFields {
+		if field.HasPatternPrefix(rule.Field) {
+			return true
+		}
+	}
+	return false
 }
 
 // schemaZero is the zero value of a struct field of the schema (X7: a known field without a value

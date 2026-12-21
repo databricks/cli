@@ -269,286 +269,287 @@ var OwnedRules = map[int]bool{
 	184:  true, // bundle.mode#input#1
 	186:  true, // bundle.cluster_id#input#1
 	188:  true, // run_as#input#1
-	215:  true, // jobs.*.tasks#xform#1
-	379:  true, // targets#default#1
-	381:  true, // targets#alias#1
-	382:  true, // targets#check#1
-	385:  true, // variables.*#default#1
-	398:  true, // resources.*.*#check#1
-	401:  true, // resources.*.*#check#2
-	403:  true, // targets.*.resources.*.*#check#1
-	409:  true, // bundle.name#check#1
-	415:  true, // bundle.target#managed#1
-	416:  true, // bundle.target#check#1
-	417:  true, // bundle.target#check#2
-	418:  true, // bundle.target#check#3
-	420:  true, // bundle.environment#managed#1
-	424:  true, // bundle.engine#check#1
-	431:  true, // bundle.terraform#check#1
-	438:  true, // bundle.cluster_id#xform#1
-	439:  true, // bundle.cluster_id#check#1
-	440:  true, // bundle.cluster_id#check#2
-	442:  true, // bundle.deployment.lock.enabled#default#1
-	445:  true, // bundle.git.branch#default#1
-	447:  true, // bundle.git.commit#default#1
-	449:  true, // bundle.git.origin_url#default#1
-	451:  true, // bundle.git.actual_branch#managed#1
-	454:  true, // bundle.git.bundle_root_path#managed#1
-	458:  true, // sync.paths#default#1
-	459:  true, // sync.paths#xform#1
-	461:  true, // sync.{include, exclude}#xform#1
-	470:  true, // workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}#check#1
-	481:  true, // workspace.current_user.short_name#managed#1
-	483:  true, // workspace.current_user.domain_friendly_name#managed#1
-	488:  true, // workspace.sync_mode#default#1
-	489:  true, // workspace.sync_mode#xform#1
-	490:  true, // workspace.sync_mode#check#1
-	491:  true, // workspace.sync_mode#check#2
-	492:  true, // workspace.sync_mode#check#3
-	505:  true, // workspace.root_path#default#1
-	506:  true, // workspace.root_path#xform#1
-	507:  true, // workspace.root_path#check#1
-	510:  true, // workspace.root_path#check#2
-	511:  true, // workspace.root_path#check#3
-	512:  true, // workspace.root_path#check#4
-	513:  true, // workspace.root_path#check#5
-	514:  true, // workspace.root_path#check#6
-	516:  true, // workspace.root_path#check#7
-	518:  true, // workspace.root_path#check#8
-	520:  true, // workspace.file_path#default#1
-	521:  true, // workspace.file_path#xform#1
-	522:  true, // workspace.file_path#check#1
-	523:  true, // workspace.file_path#check#2
-	524:  true, // workspace.file_path#check#3
-	525:  true, // workspace.file_path#check#4
-	527:  true, // workspace.artifact_path#default#1
-	528:  true, // workspace.artifact_path#xform#1
-	529:  true, // workspace.artifact_path#check#1
-	530:  true, // workspace.artifact_path#check#2
-	532:  true, // workspace.resource_path#default#1
-	533:  true, // workspace.resource_path#xform#1
-	534:  true, // workspace.resource_path#check#1
-	535:  true, // workspace.resource_path#check#2
-	537:  true, // workspace.state_path#default#1
-	538:  true, // workspace.state_path#xform#1
-	539:  true, // workspace.state_path#check#1
-	540:  true, // workspace.state_path#check#2
-	548:  true, // variables.*.value#default#1
-	549:  true, // variables.*.value#check#1
-	553:  true, // variables.*.value#check#2
-	554:  true, // variables.*.value#check#3
-	555:  true, // variables.*.value#check#4
-	558:  true, // variables.*.lookup#check#1
-	559:  true, // variables.*.lookup#check#2
-	565:  true, // variables.*.sensitive#xform#1
-	567:  true, // variables.*.sensitive#check#1
-	571:  true, // variables#check#2
-	572:  true, // variables#check#3
-	576:  true, // variables#check#4
-	577:  true, // variables#check#5
-	578:  true, // variables#check#6
-	579:  true, // variables#check#7
-	583:  true, // presets.name_prefix#default#1
-	584:  true, // presets.name_prefix#xform#1
-	585:  true, // presets.name_prefix#check#1
-	587:  true, // presets.tags#fill#1
-	589:  true, // presets.jobs_max_concurrent_runs#default#1
-	590:  true, // presets.jobs_max_concurrent_runs#xform#1
-	592:  true, // presets.trigger_pause_status#default#1
-	593:  true, // presets.trigger_pause_status#xform#1
-	594:  true, // presets.trigger_pause_status#check#1
-	596:  true, // presets.pipelines_development#default#1
-	603:  true, // permissions[*].level#check#1
-	605:  true, // permissions#check#1
-	614:  true, // run_as#check#1
-	615:  true, // run_as#check#2
-	616:  true, // run_as#check#3
-	617:  true, // run_as#check#4
-	618:  true, // run_as#check#5
-	619:  true, // run_as#check#6
-	620:  true, // run_as#check#7
-	623:  true, // run_as#check#8
-	624:  true, // run_as#check#9
-	625:  true, // run_as#check#10
-	633:  true, // scripts.*.content#check#1
-	634:  true, // scripts.*.content#check#2
-	636:  true, // scripts.*.env.*#check#1
-	643:  true, // resources.*.*#check#3
-	644:  true, // resources.*.*#check#4
-	645:  true, // resources.*.*#check#5
-	646:  true, // resources.*.*#check#6
-	647:  true, // resources.*.*#check#7
-	656:  true, // resources#check#1
-	662:  true, // resources.*.*.**#drop#1
-	665:  true, // resources.*.*.permissions#xform#1
-	666:  true, // resources.*.*.permissions#check#1
-	667:  true, // resources.*.*.permissions#check#2
-	673:  true, // resources.*.*.lifecycle.depends_on[*].resource#check#1
-	674:  true, // resources.*.*.lifecycle.depends_on[*].resource#check#2
-	676:  true, // resources.**#check#1
-	684:  true, // resources.*.*.name#xform#1
-	686:  true, // resources.*.*.display_name#xform#1
-	688:  true, // resources.*.*.title#xform#1
-	690:  true, // resources.*.*.cluster_name#xform#1
-	692:  true, // resources.*.*.instance_pool_name#xform#1
-	698:  true, // resources.{jobs,pipelines}.*.tags#xform#1
-	700:  true, // resources.{models,experiments}.*.tags#fill#1
-	703:  true, // resources.{clusters,instance_pools}.*.custom_tags#fill#1
-	706:  true, // resources.sql_warehouses.*.tags.custom_tags#fill#1
-	711:  true, // {dashboards,genie_spaces}.*.parent_path#default#1
-	712:  true, // {dashboards,genie_spaces}.*.parent_path#xform#1
-	714:  true, // genie_agents.*.parent_path#default#1
-	716:  true, // alerts.*.parent_path#default#1
-	724:  true, // {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1
-	725:  true, // {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1
-	727:  true, // {volumes,secrets,registered_models}.*.schema_name#xform#1
-	728:  true, // {volumes,secrets,registered_models}.*.schema_name#check#1
-	730:  true, // pipelines.*.{schema,target}#xform#1
-	731:  true, // pipelines.*.{schema,target}#check#1
-	733:  true, // quality_monitors.*.output_schema_name#xform#1
-	734:  true, // quality_monitors.*.output_schema_name#check#1
-	738:  true, // {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1
-	739:  true, // {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#check#1
-	742:  true, // genie_agents.*.definition.resources.volumes[*].path#xform#1
-	745:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#xform#1
-	746:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1
-	748:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#xform#1
-	749:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1
-	752:  true, // {model_services,mcp_services,model_provider_services}.*.parent#xform#1
-	753:  true, // {model_services,mcp_services,model_provider_services}.*.parent#check#1
-	757:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1
-	759:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1
-	761:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#drop#1
-	766:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1
-	768:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1
-	770:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1
-	773:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients#fill#1
-	776:  true, // jobs.*.job_clusters[*].new_cluster.num_workers#default#1
-	782:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*]†.new_cluster, pipelines.*.clusters[*]}#check#1
-	795:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#1
-	796:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#2
-	797:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#3
-	798:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#4
-	799:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#5
-	800:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#xform#1
-	802:  true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#1
-	803:  true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#2
-	804:  true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#3
-	805:  true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#xform#1
-	807:  true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#1
-	808:  true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#2
-	809:  true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#3
-	810:  true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#xform#1
-	812:  true, // {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#check#1
-	813:  true, // {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#xform#1
-	816:  true, // {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#check#1
-	817:  true, // {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#xform#1
-	820:  true, // jobs.*.tasks[*]†.libraries[*].{whl,jar}#xform#1
-	828:  true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#check#1
-	829:  true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#check#2
-	830:  true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#check#3
-	831:  true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#xform#1
-	834:  true, // artifacts.*.path#check#1
-	835:  true, // artifacts.*.path#check#2
-	836:  true, // artifacts.*.path#xform#1
-	842:  true, // jobs.*.name#default#1
-	846:  true, // jobs.*.max_concurrent_runs#default#1
-	847:  true, // jobs.*.max_concurrent_runs#xform#1
-	852:  true, // jobs.*.queue#default#1
-	857:  true, // jobs.*.{schedule, continuous, trigger}.pause_status#default#1
-	858:  true, // jobs.*.{schedule, continuous, trigger}.pause_status#xform#1
-	860:  true, // jobs.*.triggers[*].pause_status#default#1
-	861:  true, // jobs.*.triggers[*].pause_status#xform#1
-	863:  true, // jobs.*.run_as#default#1
-	867:  true, // jobs.*.tasks[*]†.existing_cluster_id#xform#1
-	869:  true, // jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}#drop#1
-	873:  true, // jobs.*.tasks[*]†.dbt_task.source#default#1
-	875:  true, // jobs.*.tasks[*]†.gen_ai_compute_task.source#default#1
-	877:  true, // jobs.*.tasks[*]†.notebook_task.source#default#1
-	879:  true, // jobs.*.tasks[*]†.spark_python_task.source#default#1
-	881:  true, // jobs.*.tasks[*]†.sql_task.file.source#default#1
-	884:  true, // {jobs,pipelines}.*.deployment.deployment_id#check#1
-	886:  true, // {jobs,pipelines}.*.deployment.version_id#check#1
-	889:  true, // jobs.*.deployment#xform#1
-	891:  true, // jobs.*.format#xform#1
-	894:  true, // jobs.*.edit_mode#xform#1
-	906:  true, // experimental.python_wheel_wrapper#check#1
-	909:  true, // pipelines.*.edition#default#1
-	910:  true, // pipelines.*.channel#default#1
-	911:  true, // pipelines.*.run_as#default#1
-	913:  true, // pipelines.*.continuous#drop#1
-	917:  true, // pipelines.*.development#xform#1
-	918:  true, // pipelines.*.development#check#1
-	919:  true, // pipelines.*.development#check#2
-	922:  true, // pipelines.*.development#check#3
-	950:  true, // pipelines.*.deployment#xform#1
-	953:  true, // alerts.*.run_as#default#1
-	954:  true, // alerts.*.schedule.pause_status#default#1
-	959:  true, // alerts.*#fill#1
-	961:  true, // alerts.*.*#check#1
-	963:  true, // alerts.*.file_path#check#1
-	969:  true, // dashboards.*.serialized_dashboard#default#1
-	970:  true, // dashboards.*.serialized_dashboard#check#1
-	971:  true, // dashboards.*.serialized_dashboard#xform#1
-	972:  true, // dashboards.*.serialized_dashboard#check#2
-	973:  true, // dashboards.*.serialized_dashboard#check#3
-	974:  true, // dashboards.*.embed_credentials#default#1
-	978:  true, // dashboards.*#check#1
-	979:  true, // dashboards.*#check#2
-	980:  true, // dashboards.*#check#3
-	982:  true, // genie_spaces.*.serialized_space#default#1
-	983:  true, // genie_spaces.*.serialized_space#check#1
-	984:  true, // genie_spaces.*.serialized_space#xform#1
-	985:  true, // genie_spaces.*.serialized_space#check#2
-	986:  true, // genie_spaces.*.serialized_space#check#3
-	988:  true, // genie_spaces.*#check#1
-	991:  true, // cluster_policies.*.definition#xform#1
-	995:  true, // sql_warehouses.*.auto_stop_mins#default#1
-	996:  true, // sql_warehouses.*.enable_photon#default#1
-	997:  true, // sql_warehouses.*.max_num_clusters#default#1
-	998:  true, // sql_warehouses.*.spot_instance_policy#default#1
-	999:  true, // sql_warehouses.*#check#1
-	1000: true, // clusters.*.autotermination_minutes#default#1
-	1001: true, // volumes.*.volume_type#default#1
-	1004: true, // volumes.*.volume_path#managed#1
-	1010: true, // apps.*.description#default#1
-	1013: true, // apps.*#check#1
-	1014: true, // apps.*#check#2
-	1015: true, // apps.*#check#3
-	1020: true, // apps.*.config.env[*]#check#1
-	1031: true, // model_serving_endpoints.*.config.served_entities#alias#1
-	1032: true, // model_serving_endpoints.*.config.served_entities#check#1
-	1036: true, // model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1
-	1038: true, // model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1
-	1040: true, // quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule#drop#1
-	1044: true, // secrets.*.value#check#1
-	1045: true, // secrets.*.value#check#2
-	1046: true, // secrets.*.value#check#3
-	1047: true, // secrets.*.value#check#4
-	1050: true, // secret_scopes.*.permissions[*]#check#1
-	1052: true, // postgres_data_apis.*#check#1
-	1054: true, // job_runs.*.idempotency_token#managed#1
-	1097: true, // artifacts#default#1
-	1103: true, // artifacts.*.path#default#1
-	1108: true, // artifacts.*.dynamic_version#xform#1
-	1112: true, // artifacts.*.build#default#1
-	1122: true, // artifacts.*.files#default#1
-	1123: true, // artifacts.*.files#xform#1
-	1124: true, // artifacts.*.files#check#1
-	1125: true, // artifacts.*.files#check#2
-	1133: true, // artifacts.*#check#1
-	1134: true, // artifacts.*#check#2
-	1150: true, // targets.*.cluster_id#alias#1
-	1152: true, // bundle.cluster_id#alias#1
-	1157: true, // experimental.immutable_folder#check#1
-	1158: true, // experimental.immutable_folder#check#2
-	1160: true, // presets.source_linked_deployment#check#1
-	1161: true, // presets.source_linked_deployment#check#2
-	1162: true, // presets.source_linked_deployment#check#3
-	1163: true, // presets.source_linked_deployment#check#4
-	1164: true, // presets.source_linked_deployment#check#5
-	1167: true, // run_as#check#11
-	1170: true, // experimental.use_legacy_run_as#check#1
+	252:  true, // jobs.*.tasks#xform#1
+	416:  true, // targets#default#1
+	418:  true, // targets#alias#1
+	419:  true, // targets#check#1
+	422:  true, // variables.*#default#1
+	435:  true, // resources.*.*#check#1
+	438:  true, // resources.*.*#check#2
+	440:  true, // targets.*.resources.*.*#check#1
+	446:  true, // bundle.name#check#1
+	452:  true, // bundle.target#managed#1
+	453:  true, // bundle.target#check#1
+	454:  true, // bundle.target#check#2
+	455:  true, // bundle.target#check#3
+	457:  true, // bundle.environment#managed#1
+	461:  true, // bundle.engine#check#1
+	468:  true, // bundle.terraform#check#1
+	475:  true, // bundle.cluster_id#xform#1
+	476:  true, // bundle.cluster_id#check#1
+	477:  true, // bundle.cluster_id#check#2
+	479:  true, // bundle.deployment.lock.enabled#default#1
+	482:  true, // bundle.git.branch#default#1
+	484:  true, // bundle.git.commit#default#1
+	486:  true, // bundle.git.origin_url#default#1
+	488:  true, // bundle.git.actual_branch#managed#1
+	491:  true, // bundle.git.bundle_root_path#managed#1
+	495:  true, // sync.paths#default#1
+	496:  true, // sync.paths#xform#1
+	498:  true, // sync.{include, exclude}#xform#1
+	507:  true, // workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}#check#1
+	518:  true, // workspace.current_user.short_name#managed#1
+	520:  true, // workspace.current_user.domain_friendly_name#managed#1
+	525:  true, // workspace.sync_mode#default#1
+	526:  true, // workspace.sync_mode#xform#1
+	527:  true, // workspace.sync_mode#check#1
+	528:  true, // workspace.sync_mode#check#2
+	529:  true, // workspace.sync_mode#check#3
+	542:  true, // workspace.root_path#default#1
+	543:  true, // workspace.root_path#xform#1
+	544:  true, // workspace.root_path#check#1
+	547:  true, // workspace.root_path#check#2
+	548:  true, // workspace.root_path#check#3
+	549:  true, // workspace.root_path#check#4
+	550:  true, // workspace.root_path#check#5
+	551:  true, // workspace.root_path#check#6
+	553:  true, // workspace.root_path#check#7
+	555:  true, // workspace.root_path#check#8
+	557:  true, // workspace.file_path#default#1
+	558:  true, // workspace.file_path#xform#1
+	559:  true, // workspace.file_path#check#1
+	560:  true, // workspace.file_path#check#2
+	561:  true, // workspace.file_path#check#3
+	562:  true, // workspace.file_path#check#4
+	564:  true, // workspace.artifact_path#default#1
+	565:  true, // workspace.artifact_path#xform#1
+	566:  true, // workspace.artifact_path#check#1
+	567:  true, // workspace.artifact_path#check#2
+	569:  true, // workspace.resource_path#default#1
+	570:  true, // workspace.resource_path#xform#1
+	571:  true, // workspace.resource_path#check#1
+	572:  true, // workspace.resource_path#check#2
+	574:  true, // workspace.state_path#default#1
+	575:  true, // workspace.state_path#xform#1
+	576:  true, // workspace.state_path#check#1
+	577:  true, // workspace.state_path#check#2
+	585:  true, // variables.*.value#default#1
+	586:  true, // variables.*.value#check#1
+	590:  true, // variables.*.value#check#2
+	591:  true, // variables.*.value#check#3
+	592:  true, // variables.*.value#check#4
+	595:  true, // variables.*.lookup#check#1
+	596:  true, // variables.*.lookup#check#2
+	602:  true, // variables.*.sensitive#xform#1
+	604:  true, // variables.*.sensitive#check#1
+	608:  true, // variables#check#2
+	609:  true, // variables#check#3
+	613:  true, // variables#check#4
+	614:  true, // variables#check#5
+	615:  true, // variables#check#6
+	616:  true, // variables#check#7
+	620:  true, // presets.name_prefix#default#1
+	621:  true, // presets.name_prefix#xform#1
+	622:  true, // presets.name_prefix#check#1
+	624:  true, // presets.tags#fill#1
+	626:  true, // presets.jobs_max_concurrent_runs#default#1
+	627:  true, // presets.jobs_max_concurrent_runs#xform#1
+	629:  true, // presets.trigger_pause_status#default#1
+	630:  true, // presets.trigger_pause_status#xform#1
+	631:  true, // presets.trigger_pause_status#check#1
+	634:  true, // presets.trigger_pause_status#check#2
+	636:  true, // presets.pipelines_development#default#1
+	643:  true, // permissions[*].level#check#1
+	645:  true, // permissions#check#1
+	654:  true, // run_as#check#1
+	655:  true, // run_as#check#2
+	656:  true, // run_as#check#3
+	657:  true, // run_as#check#4
+	658:  true, // run_as#check#5
+	659:  true, // run_as#check#6
+	660:  true, // run_as#check#7
+	663:  true, // run_as#check#8
+	664:  true, // run_as#check#9
+	665:  true, // run_as#check#10
+	673:  true, // scripts.*.content#check#1
+	674:  true, // scripts.*.content#check#2
+	676:  true, // scripts.*.env.*#check#1
+	683:  true, // resources.*.*#check#3
+	684:  true, // resources.*.*#check#4
+	685:  true, // resources.*.*#check#5
+	686:  true, // resources.*.*#check#6
+	687:  true, // resources.*.*#check#7
+	696:  true, // resources#check#1
+	702:  true, // resources.*.*.**#drop#1
+	705:  true, // resources.*.*.permissions#xform#1
+	706:  true, // resources.*.*.permissions#check#1
+	707:  true, // resources.*.*.permissions#check#2
+	713:  true, // resources.*.*.lifecycle.depends_on[*].resource#check#1
+	714:  true, // resources.*.*.lifecycle.depends_on[*].resource#check#2
+	716:  true, // resources.**#check#1
+	724:  true, // resources.*.*.name#xform#1
+	726:  true, // resources.*.*.display_name#xform#1
+	728:  true, // resources.*.*.title#xform#1
+	730:  true, // resources.*.*.cluster_name#xform#1
+	732:  true, // resources.*.*.instance_pool_name#xform#1
+	738:  true, // resources.{jobs,pipelines}.*.tags#xform#1
+	740:  true, // resources.{models,experiments}.*.tags#fill#1
+	743:  true, // resources.{clusters,instance_pools}.*.custom_tags#fill#1
+	746:  true, // resources.sql_warehouses.*.tags.custom_tags#fill#1
+	751:  true, // {dashboards,genie_spaces}.*.parent_path#default#1
+	752:  true, // {dashboards,genie_spaces}.*.parent_path#xform#1
+	754:  true, // genie_agents.*.parent_path#default#1
+	756:  true, // alerts.*.parent_path#default#1
+	764:  true, // {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1
+	765:  true, // {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1
+	767:  true, // {volumes,secrets,registered_models}.*.schema_name#xform#1
+	768:  true, // {volumes,secrets,registered_models}.*.schema_name#check#1
+	770:  true, // pipelines.*.{schema,target}#xform#1
+	771:  true, // pipelines.*.{schema,target}#check#1
+	773:  true, // quality_monitors.*.output_schema_name#xform#1
+	774:  true, // quality_monitors.*.output_schema_name#check#1
+	778:  true, // {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1
+	779:  true, // {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#check#1
+	782:  true, // genie_agents.*.definition.resources.volumes[*].path#xform#1
+	785:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#xform#1
+	786:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1
+	788:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#xform#1
+	789:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1
+	792:  true, // {model_services,mcp_services,model_provider_services}.*.parent#xform#1
+	793:  true, // {model_services,mcp_services,model_provider_services}.*.parent#check#1
+	797:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1
+	799:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1
+	801:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#drop#1
+	806:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1
+	808:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1
+	810:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1
+	813:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients#fill#1
+	816:  true, // jobs.*.job_clusters[*].new_cluster.num_workers#default#1
+	822:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*]†.new_cluster, pipelines.*.clusters[*]}#check#1
+	835:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#1
+	836:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#2
+	837:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#3
+	838:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#4
+	839:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#5
+	840:  true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#xform#1
+	842:  true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#1
+	843:  true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#2
+	844:  true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#3
+	845:  true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#xform#1
+	847:  true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#1
+	848:  true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#2
+	849:  true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#3
+	850:  true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#xform#1
+	852:  true, // {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#check#1
+	853:  true, // {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#xform#1
+	856:  true, // {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#check#1
+	857:  true, // {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#xform#1
+	860:  true, // jobs.*.tasks[*]†.libraries[*].{whl,jar}#xform#1
+	868:  true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#check#1
+	869:  true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#check#2
+	870:  true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#check#3
+	871:  true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#xform#1
+	874:  true, // artifacts.*.path#check#1
+	875:  true, // artifacts.*.path#check#2
+	876:  true, // artifacts.*.path#xform#1
+	882:  true, // jobs.*.name#default#1
+	886:  true, // jobs.*.max_concurrent_runs#default#1
+	887:  true, // jobs.*.max_concurrent_runs#xform#1
+	892:  true, // jobs.*.queue#default#1
+	897:  true, // jobs.*.{schedule, continuous, trigger}.pause_status#default#1
+	898:  true, // jobs.*.{schedule, continuous, trigger}.pause_status#xform#1
+	900:  true, // jobs.*.triggers[*].pause_status#default#1
+	901:  true, // jobs.*.triggers[*].pause_status#xform#1
+	903:  true, // jobs.*.run_as#default#1
+	907:  true, // jobs.*.tasks[*]†.existing_cluster_id#xform#1
+	909:  true, // jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}#drop#1
+	913:  true, // jobs.*.tasks[*]†.dbt_task.source#default#1
+	915:  true, // jobs.*.tasks[*]†.gen_ai_compute_task.source#default#1
+	917:  true, // jobs.*.tasks[*]†.notebook_task.source#default#1
+	919:  true, // jobs.*.tasks[*]†.spark_python_task.source#default#1
+	921:  true, // jobs.*.tasks[*]†.sql_task.file.source#default#1
+	924:  true, // {jobs,pipelines}.*.deployment.deployment_id#check#1
+	926:  true, // {jobs,pipelines}.*.deployment.version_id#check#1
+	929:  true, // jobs.*.deployment#xform#1
+	931:  true, // jobs.*.format#xform#1
+	934:  true, // jobs.*.edit_mode#xform#1
+	946:  true, // experimental.python_wheel_wrapper#check#1
+	949:  true, // pipelines.*.edition#default#1
+	950:  true, // pipelines.*.channel#default#1
+	951:  true, // pipelines.*.run_as#default#1
+	953:  true, // pipelines.*.continuous#drop#1
+	957:  true, // pipelines.*.development#xform#1
+	958:  true, // pipelines.*.development#check#1
+	959:  true, // pipelines.*.development#check#2
+	962:  true, // pipelines.*.development#check#3
+	990:  true, // pipelines.*.deployment#xform#1
+	993:  true, // alerts.*.run_as#default#1
+	994:  true, // alerts.*.schedule.pause_status#default#1
+	999:  true, // alerts.*#fill#1
+	1001: true, // alerts.*.*#check#1
+	1003: true, // alerts.*.file_path#check#1
+	1009: true, // dashboards.*.serialized_dashboard#default#1
+	1010: true, // dashboards.*.serialized_dashboard#check#1
+	1011: true, // dashboards.*.serialized_dashboard#xform#1
+	1012: true, // dashboards.*.serialized_dashboard#check#2
+	1013: true, // dashboards.*.serialized_dashboard#check#3
+	1014: true, // dashboards.*.embed_credentials#default#1
+	1018: true, // dashboards.*#check#1
+	1019: true, // dashboards.*#check#2
+	1020: true, // dashboards.*#check#3
+	1022: true, // genie_spaces.*.serialized_space#default#1
+	1023: true, // genie_spaces.*.serialized_space#check#1
+	1024: true, // genie_spaces.*.serialized_space#xform#1
+	1025: true, // genie_spaces.*.serialized_space#check#2
+	1026: true, // genie_spaces.*.serialized_space#check#3
+	1028: true, // genie_spaces.*#check#1
+	1031: true, // cluster_policies.*.definition#xform#1
+	1035: true, // sql_warehouses.*.auto_stop_mins#default#1
+	1036: true, // sql_warehouses.*.enable_photon#default#1
+	1037: true, // sql_warehouses.*.max_num_clusters#default#1
+	1038: true, // sql_warehouses.*.spot_instance_policy#default#1
+	1039: true, // sql_warehouses.*#check#1
+	1040: true, // clusters.*.autotermination_minutes#default#1
+	1041: true, // volumes.*.volume_type#default#1
+	1044: true, // volumes.*.volume_path#managed#1
+	1050: true, // apps.*.description#default#1
+	1053: true, // apps.*#check#1
+	1054: true, // apps.*#check#2
+	1055: true, // apps.*#check#3
+	1060: true, // apps.*.config.env[*]#check#1
+	1071: true, // model_serving_endpoints.*.config.served_entities#alias#1
+	1072: true, // model_serving_endpoints.*.config.served_entities#check#1
+	1076: true, // model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1
+	1078: true, // model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1
+	1080: true, // quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule#drop#1
+	1084: true, // secrets.*.value#check#1
+	1085: true, // secrets.*.value#check#2
+	1086: true, // secrets.*.value#check#3
+	1087: true, // secrets.*.value#check#4
+	1090: true, // secret_scopes.*.permissions[*]#check#1
+	1092: true, // postgres_data_apis.*#check#1
+	1094: true, // job_runs.*.idempotency_token#managed#1
+	1137: true, // artifacts#default#1
+	1143: true, // artifacts.*.path#default#1
+	1148: true, // artifacts.*.dynamic_version#xform#1
+	1152: true, // artifacts.*.build#default#1
+	1162: true, // artifacts.*.files#default#1
+	1163: true, // artifacts.*.files#xform#1
+	1164: true, // artifacts.*.files#check#1
+	1165: true, // artifacts.*.files#check#2
+	1173: true, // artifacts.*#check#1
+	1174: true, // artifacts.*#check#2
+	1190: true, // targets.*.cluster_id#alias#1
+	1192: true, // bundle.cluster_id#alias#1
+	1197: true, // experimental.immutable_folder#check#1
+	1198: true, // experimental.immutable_folder#check#2
+	1200: true, // presets.source_linked_deployment#check#1
+	1201: true, // presets.source_linked_deployment#check#2
+	1202: true, // presets.source_linked_deployment#check#3
+	1203: true, // presets.source_linked_deployment#check#4
+	1204: true, // presets.source_linked_deployment#check#5
+	1207: true, // run_as#check#11
+	1210: true, // experimental.use_legacy_run_as#check#1
 }
 
 // stepRules are the rules the steps claim, by rule id: a step reports its diagnostics with them.
@@ -559,104 +560,105 @@ var stepRules = map[string]Rule{
 	"bundle, workspace, artifacts, resources, sync, permissions, presets#input#1": {Line: 179, Marker: ""},
 	"bundle.git#input#1":                                     {Line: 181, Marker: ""},
 	"run_as#input#1":                                         {Line: 188, Marker: ""},
-	"jobs.*.tasks#xform#1":                                   {Line: 215, Marker: ""},
-	"resources.*.*#check#1":                                  {Line: 398, Marker: ""},
-	"resources.*.*#check#2":                                  {Line: 401, Marker: ""},
-	"targets.*.resources.*.*#check#1":                        {Line: 403, Marker: ""},
-	"workspace.root_path#check#4":                            {Line: 512, Marker: "", NoPath: true, NoLocation: true, Detail: "The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared"},
-	"variables.*.lookup#check#1":                             {Line: 558, Marker: "", NoPath: true, NoLocation: true},
-	"variables.*.lookup#check#2":                             {Line: 559, Marker: "", NoPath: true, NoLocation: true},
-	"variables.*.sensitive#xform#1":                          {Line: 565, Marker: ""},
-	"variables.*.sensitive#check#1":                          {Line: 567, Marker: "", Detail: "The variable \"\x00key\x00\" is sensitive, so its value must not appear in plain text.\nA variable is sensitive when it is marked with \"sensitive: true\" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable."},
-	"variables#check#2":                                      {Line: 571, Marker: "", NoPath: true, NoLocation: true},
-	"variables#check#3":                                      {Line: 572, Marker: "", NoPath: true, NoLocation: true, Detail: "Variables file must be a JSON object with the following format:\n{\"var1\": \"value1\", \"var2\": \"value2\"}"},
-	"variables#check#4":                                      {Line: 576, Marker: "", NoPath: true, NoLocation: true},
-	"variables#check#5":                                      {Line: 577, Marker: "", NoPath: true, NoLocation: true},
-	"variables#check#6":                                      {Line: 578, Marker: "", NoPath: true, NoLocation: true},
-	"variables#check#7":                                      {Line: 579, Marker: "", NoPath: true, NoLocation: true},
-	"permissions[*].level#check#1":                           {Line: 603, Marker: "", NoPath: true, NoLocation: true},
-	"permissions#check#1":                                    {Line: 605, Marker: "", NoPath: true},
-	"run_as#check#1":                                         {Line: 614, Marker: "", NoPath: true},
-	"run_as#check#2":                                         {Line: 615, Marker: "", NoPath: true, NoLocation: true},
-	"run_as#check#3":                                         {Line: 616, Marker: "", NoPath: true},
-	"run_as#check#4":                                         {Line: 617, Marker: "", NoPath: true},
-	"run_as#check#5":                                         {Line: 618, Marker: "", NoPath: true},
-	"run_as#check#6":                                         {Line: 619, Marker: "", NoPath: true},
-	"run_as#check#7":                                         {Line: 620, Marker: "", NoPath: true},
-	"run_as#check#8":                                         {Line: 623, Marker: "", Detail: "Source-linked deployments read files from the source workspace folder. Grant the run_as identity CAN_READ access to that folder; top-level bundle permissions do not manage source-linked files."},
-	"run_as#check#9":                                         {Line: 624, Marker: "", NoPath: true, Detail: "Check that the run_as identity has CAN_READ access to \x00workspace.file_path\x00. Top-level bundle permissions do not manage files in /Workspace/Shared."},
-	"run_as#check#10":                                        {Line: 625, Marker: "", NoPath: true, Detail: "Add a top-level permission so this identity can access deployed files and resources:\n  permissions:\n    - \x00is_nonempty(.service_principal_name) ? \"service_principal_name\" : is_nonempty(.group_name) ? \"group_name\" : \"user_name\"\x00: \x00run_as_id(.)\x00\n      level: CAN_VIEW"},
-	"scripts.*.content#check#1":                              {Line: 633, Marker: "", Stop: StopEntry},
-	"scripts.*.content#check#2":                              {Line: 634, Marker: "", Stop: StopEntry, Detail: "The ${...} syntax is not allowed in script content. To use a bundle value,\ndeclare an environment variable in the script's \"env:\" section and reference it\nfrom \"content\" with $NAME:\n\n  scripts:\n    \x00key\x00:\n      env:\n        MY_VAR: ${var.foo}\n      content: echo \"$MY_VAR\""},
-	"scripts.*.env.*#check#1":                                {Line: 636, Marker: "", Stop: StopEntry},
-	"resources.*.*#check#3":                                  {Line: 643, Marker: "", Stop: StopEntry},
-	"resources.*.*#check#4":                                  {Line: 644, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
-	"resources.*.*#check#5":                                  {Line: 645, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
-	"resources.*.*#check#6":                                  {Line: 646, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
-	"resources.*.*#check#7":                                  {Line: 647, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
-	"resources.*.*.**#drop#1":                                {Line: 662, Marker: ""},
-	"resources.*.*.permissions#xform#1":                      {Line: 665, Marker: ""},
-	"resources.*.*.permissions#check#1":                      {Line: 666, Marker: "Δ20"},
-	"resources.*.*.permissions#check#2":                      {Line: 667, Marker: "Δ23"},
-	"resources.*.*.lifecycle.depends_on[*].resource#check#1": {Line: 673, Marker: ""},
-	"resources.*.*.lifecycle.depends_on[*].resource#check#2": {Line: 674, Marker: ""},
-	"resources.**#check#1":                                   {Line: 676, Marker: "", NoPath: true},
-	"resources.sql_warehouses.*.tags.custom_tags#fill#1":     {Line: 706, Marker: ""},
-	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1": {Line: 724, Marker: "Δ15"},
-	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1": {Line: 725, Marker: "Δ15"},
-	"{volumes,secrets,registered_models}.*.schema_name#xform#1":                                               {Line: 727, Marker: "Δ15"},
-	"{volumes,secrets,registered_models}.*.schema_name#check#1":                                               {Line: 728, Marker: "Δ15"},
-	"pipelines.*.{schema,target}#xform#1":                                                                     {Line: 730, Marker: "Δ15"},
-	"pipelines.*.{schema,target}#check#1":                                                                     {Line: 731, Marker: "Δ15"},
-	"quality_monitors.*.output_schema_name#xform#1":                                                           {Line: 733, Marker: "Δ15"},
-	"quality_monitors.*.output_schema_name#check#1":                                                           {Line: 734, Marker: "Δ15"},
-	"{vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1": {Line: 738, Marker: "Δ15"},
-	"genie_agents.*.definition.resources.volumes[*].path#xform#1": {Line: 742, Marker: "Δ15"},
-	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#xform#1": {Line: 745, Marker: "Δ15"},
-	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1": {Line: 746, Marker: "Δ15"},
-	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#xform#1":  {Line: 748, Marker: "Δ15"},
-	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1":  {Line: 749, Marker: "Δ15"},
-	"{model_services,mcp_services,model_provider_services}.*.parent#xform#1":                                                   {Line: 752, Marker: "Δ15"},
-	"{model_services,mcp_services,model_provider_services}.*.parent#check#1":                                                   {Line: 753, Marker: "Δ15"},
-	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1": {Line: 757, Marker: ""},
-	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1":             {Line: 759, Marker: ""},
-	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#drop#1":                 {Line: 761, Marker: ""},
-	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1":                     {Line: 766, Marker: ""},
-	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1":                   {Line: 768, Marker: ""},
-	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1":                     {Line: 770, Marker: ""},
-	"{clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients#fill#1":                                            {Line: 773, Marker: ""},
-	"jobs.*.job_clusters[*].new_cluster.num_workers#default#1":                                                                 {Line: 776, Marker: ""},
-	"jobs.*.triggers[*].pause_status#default#1":                                                                                {Line: 860, Marker: ""},
-	"jobs.*.triggers[*].pause_status#xform#1":                                                                                  {Line: 861, Marker: ""},
-	"jobs.*.run_as#default#1":                                  {Line: 863, Marker: ""},
-	"pipelines.*.run_as#default#1":                             {Line: 911, Marker: ""},
-	"pipelines.*.libraries#expand#1":                           {Line: 930, Marker: ""},
-	"alerts.*.run_as#default#1":                                {Line: 953, Marker: ""},
-	"alerts.*.schedule.pause_status#default#1":                 {Line: 954, Marker: ""},
-	"alerts.*#fill#1":                                          {Line: 959, Marker: ""},
-	"alerts.*.*#check#1":                                       {Line: 961, Marker: "", Detail: "When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: warehouse_id, display_name, file_path, permissions, lifecycle"},
-	"apps.*#check#1":                                           {Line: 1013, Marker: "", NoPath: true, Detail: "app resource '\x00key\x00' should have either source_code_path or git_source field"},
-	"apps.*#check#2":                                           {Line: 1014, Marker: "", NoPath: true, Detail: "app resource '\x00key\x00' should have either source_code_path or git_source field, not both"},
-	"apps.*#check#3":                                           {Line: 1015, Marker: "Δ21", NoPath: true, Detail: "app resource '\x00key\x00' has the same source code path as app resource '\x00keys(resources.apps).filter(k, k != key && resources.apps[k].source_code_path == .source_code_path)[0]\x00', this will lead to the app configuration being overridden by each other"},
-	"model_serving_endpoints.*.config.served_entities#alias#1": {Line: 1031, Marker: "", NoPath: true, Detail: "The served_models field is deprecated. Please use served_entities instead."},
-	"model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1":    {Line: 1036, Marker: ""},
-	"model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1": {Line: 1038, Marker: ""},
-	"secrets.*.value#check#1":                {Line: 1044, Marker: "", Stop: StopEntry, Detail: "The secret value for \"\x00key\x00\" must be a string."},
-	"secrets.*.value#check#2":                {Line: 1045, Marker: "", Stop: StopEntry, Detail: "The secret value for \"\x00key\x00\" must be a variable reference (e.g., ${var.my_secret}).\nPlain text secret values are not allowed to prevent leaking secrets in configuration files.\nUse bundle variables to pass secret values at deployment time."},
-	"secrets.*.value#check#3":                {Line: 1046, Marker: "", Stop: StopEntry, Detail: "The variable \"\x00segments(.@userconfig)[1]\x00\" used for the secret \"\x00key\x00\" must not have a default value.\nA default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.\nRemove the default value and pass the secret value at deployment time using \"--var\", the BUNDLE_VAR_\x00segments(.@userconfig)[1]\x00 environment variable, or a variable overrides file."},
-	"secrets.*.value#check#4":                {Line: 1047, Marker: "Δ7", Stop: StopEntry},
-	"postgres_data_apis.*#check#1":           {Line: 1052, Marker: ""},
-	"artifacts#default#1":                    {Line: 1097, Marker: ""},
-	"artifacts.*.dynamic_version#xform#1":    {Line: 1108, Marker: ""},
-	"artifacts.*.build#default#1":            {Line: 1112, Marker: ""},
-	"artifacts.*.files#default#1":            {Line: 1122, Marker: "Δ47"},
-	"artifacts.*.files#xform#1":              {Line: 1123, Marker: ""},
-	"artifacts.*.files#check#1":              {Line: 1124, Marker: "", NoPath: true, NoLocation: true},
-	"artifacts.*.files#check#2":              {Line: 1125, Marker: ""},
-	"artifacts.*#check#1":                    {Line: 1133, Marker: "", NoPath: true, NoLocation: true},
-	"artifacts.*#check#2":                    {Line: 1134, Marker: "", NoPath: true, NoLocation: true},
-	"targets.*.cluster_id#alias#1":           {Line: 1150, Marker: ""},
-	"bundle.cluster_id#alias#1":              {Line: 1152, Marker: ""},
-	"run_as#check#11":                        {Line: 1167, Marker: "", NoPath: true, NoLocation: true},
-	"experimental.use_legacy_run_as#check#1": {Line: 1170, Marker: ""},
+	"jobs.*.tasks#xform#1":                                   {Line: 252, Marker: ""},
+	"resources.*.*#check#1":                                  {Line: 435, Marker: ""},
+	"resources.*.*#check#2":                                  {Line: 438, Marker: ""},
+	"targets.*.resources.*.*#check#1":                        {Line: 440, Marker: ""},
+	"workspace.root_path#check#4":                            {Line: 549, Marker: "", NoPath: true, NoLocation: true, Detail: "The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared"},
+	"variables.*.lookup#check#1":                             {Line: 595, Marker: "", NoPath: true, NoLocation: true},
+	"variables.*.lookup#check#2":                             {Line: 596, Marker: "", NoPath: true, NoLocation: true},
+	"variables.*.sensitive#xform#1":                          {Line: 602, Marker: ""},
+	"variables.*.sensitive#check#1":                          {Line: 604, Marker: "", Detail: "The variable \"\x00key\x00\" is sensitive, so its value must not appear in plain text.\nA variable is sensitive when it is marked with \"sensitive: true\" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable."},
+	"variables#check#2":                                      {Line: 608, Marker: "", NoPath: true, NoLocation: true},
+	"variables#check#3":                                      {Line: 609, Marker: "", NoPath: true, NoLocation: true, Detail: "Variables file must be a JSON object with the following format:\n{\"var1\": \"value1\", \"var2\": \"value2\"}"},
+	"variables#check#4":                                      {Line: 613, Marker: "", NoPath: true, NoLocation: true},
+	"variables#check#5":                                      {Line: 614, Marker: "", NoPath: true, NoLocation: true},
+	"variables#check#6":                                      {Line: 615, Marker: "", NoPath: true, NoLocation: true},
+	"variables#check#7":                                      {Line: 616, Marker: "", NoPath: true, NoLocation: true},
+	"presets.trigger_pause_status#check#2":                   {Line: 634, Marker: "", NoPath: true},
+	"permissions[*].level#check#1":                           {Line: 643, Marker: "", NoPath: true, NoLocation: true},
+	"permissions#check#1":                                    {Line: 645, Marker: "", NoPath: true},
+	"run_as#check#1":                                         {Line: 654, Marker: "", NoPath: true},
+	"run_as#check#2":                                         {Line: 655, Marker: "", NoPath: true, NoLocation: true},
+	"run_as#check#3":                                         {Line: 656, Marker: "", NoPath: true},
+	"run_as#check#4":                                         {Line: 657, Marker: "", NoPath: true},
+	"run_as#check#5":                                         {Line: 658, Marker: "", NoPath: true},
+	"run_as#check#6":                                         {Line: 659, Marker: "", NoPath: true},
+	"run_as#check#7":                                         {Line: 660, Marker: "", NoPath: true},
+	"run_as#check#8":                                         {Line: 663, Marker: "", Detail: "Source-linked deployments read files from the source workspace folder. Grant the run_as identity CAN_READ access to that folder; top-level bundle permissions do not manage source-linked files."},
+	"run_as#check#9":                                         {Line: 664, Marker: "", NoPath: true, Detail: "Check that the run_as identity has CAN_READ access to \x00workspace.file_path\x00. Top-level bundle permissions do not manage files in /Workspace/Shared."},
+	"run_as#check#10":                                        {Line: 665, Marker: "", NoPath: true, Detail: "Add a top-level permission so this identity can access deployed files and resources:\n  permissions:\n    - \x00is_nonempty(.service_principal_name) ? \"service_principal_name\" : is_nonempty(.group_name) ? \"group_name\" : \"user_name\"\x00: \x00run_as_id(.)\x00\n      level: CAN_VIEW"},
+	"scripts.*.content#check#1":                              {Line: 673, Marker: "", Stop: StopEntry},
+	"scripts.*.content#check#2":                              {Line: 674, Marker: "", Stop: StopEntry, Detail: "The ${...} syntax is not allowed in script content. To use a bundle value,\ndeclare an environment variable in the script's \"env:\" section and reference it\nfrom \"content\" with $NAME:\n\n  scripts:\n    \x00key\x00:\n      env:\n        MY_VAR: ${var.foo}\n      content: echo \"$MY_VAR\""},
+	"scripts.*.env.*#check#1":                                {Line: 676, Marker: "", Stop: StopEntry},
+	"resources.*.*#check#3":                                  {Line: 683, Marker: "", Stop: StopEntry},
+	"resources.*.*#check#4":                                  {Line: 684, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
+	"resources.*.*#check#5":                                  {Line: 685, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
+	"resources.*.*#check#6":                                  {Line: 686, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
+	"resources.*.*#check#7":                                  {Line: 687, Marker: "", Detail: "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."},
+	"resources.*.*.**#drop#1":                                {Line: 702, Marker: ""},
+	"resources.*.*.permissions#xform#1":                      {Line: 705, Marker: ""},
+	"resources.*.*.permissions#check#1":                      {Line: 706, Marker: "Δ20"},
+	"resources.*.*.permissions#check#2":                      {Line: 707, Marker: "Δ23"},
+	"resources.*.*.lifecycle.depends_on[*].resource#check#1": {Line: 713, Marker: ""},
+	"resources.*.*.lifecycle.depends_on[*].resource#check#2": {Line: 714, Marker: ""},
+	"resources.**#check#1":                                   {Line: 716, Marker: "", NoPath: true},
+	"resources.sql_warehouses.*.tags.custom_tags#fill#1":     {Line: 746, Marker: ""},
+	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1": {Line: 764, Marker: "Δ15"},
+	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1": {Line: 765, Marker: "Δ15"},
+	"{volumes,secrets,registered_models}.*.schema_name#xform#1":                                               {Line: 767, Marker: "Δ15"},
+	"{volumes,secrets,registered_models}.*.schema_name#check#1":                                               {Line: 768, Marker: "Δ15"},
+	"pipelines.*.{schema,target}#xform#1":                                                                     {Line: 770, Marker: "Δ15"},
+	"pipelines.*.{schema,target}#check#1":                                                                     {Line: 771, Marker: "Δ15"},
+	"quality_monitors.*.output_schema_name#xform#1":                                                           {Line: 773, Marker: "Δ15"},
+	"quality_monitors.*.output_schema_name#check#1":                                                           {Line: 774, Marker: "Δ15"},
+	"{vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1": {Line: 778, Marker: "Δ15"},
+	"genie_agents.*.definition.resources.volumes[*].path#xform#1": {Line: 782, Marker: "Δ15"},
+	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#xform#1": {Line: 785, Marker: "Δ15"},
+	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1": {Line: 786, Marker: "Δ15"},
+	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#xform#1":  {Line: 788, Marker: "Δ15"},
+	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1":  {Line: 789, Marker: "Δ15"},
+	"{model_services,mcp_services,model_provider_services}.*.parent#xform#1":                                                   {Line: 792, Marker: "Δ15"},
+	"{model_services,mcp_services,model_provider_services}.*.parent#check#1":                                                   {Line: 793, Marker: "Δ15"},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1": {Line: 797, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1":             {Line: 799, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#drop#1":                 {Line: 801, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1":                     {Line: 806, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1":                   {Line: 808, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1":                     {Line: 810, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients#fill#1":                                            {Line: 813, Marker: ""},
+	"jobs.*.job_clusters[*].new_cluster.num_workers#default#1":                                                                 {Line: 816, Marker: ""},
+	"jobs.*.triggers[*].pause_status#default#1":                                                                                {Line: 900, Marker: ""},
+	"jobs.*.triggers[*].pause_status#xform#1":                                                                                  {Line: 901, Marker: ""},
+	"jobs.*.run_as#default#1":                                  {Line: 903, Marker: ""},
+	"pipelines.*.run_as#default#1":                             {Line: 951, Marker: ""},
+	"pipelines.*.libraries#expand#1":                           {Line: 970, Marker: ""},
+	"alerts.*.run_as#default#1":                                {Line: 993, Marker: ""},
+	"alerts.*.schedule.pause_status#default#1":                 {Line: 994, Marker: ""},
+	"alerts.*#fill#1":                                          {Line: 999, Marker: ""},
+	"alerts.*.*#check#1":                                       {Line: 1001, Marker: "", Detail: "When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: warehouse_id, display_name, file_path, permissions, lifecycle"},
+	"apps.*#check#1":                                           {Line: 1053, Marker: "", NoPath: true, Detail: "app resource '\x00key\x00' should have either source_code_path or git_source field"},
+	"apps.*#check#2":                                           {Line: 1054, Marker: "", NoPath: true, Detail: "app resource '\x00key\x00' should have either source_code_path or git_source field, not both"},
+	"apps.*#check#3":                                           {Line: 1055, Marker: "Δ21", NoPath: true, Detail: "app resource '\x00key\x00' has the same source code path as app resource '\x00keys(resources.apps).filter(k, k != key && resources.apps[k].source_code_path == .source_code_path)[0]\x00', this will lead to the app configuration being overridden by each other"},
+	"model_serving_endpoints.*.config.served_entities#alias#1": {Line: 1071, Marker: "", NoPath: true, Detail: "The served_models field is deprecated. Please use served_entities instead."},
+	"model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1":    {Line: 1076, Marker: ""},
+	"model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1": {Line: 1078, Marker: ""},
+	"secrets.*.value#check#1":                {Line: 1084, Marker: "", Stop: StopEntry, Detail: "The secret value for \"\x00key\x00\" must be a string."},
+	"secrets.*.value#check#2":                {Line: 1085, Marker: "", Stop: StopEntry, Detail: "The secret value for \"\x00key\x00\" must be a variable reference (e.g., ${var.my_secret}).\nPlain text secret values are not allowed to prevent leaking secrets in configuration files.\nUse bundle variables to pass secret values at deployment time."},
+	"secrets.*.value#check#3":                {Line: 1086, Marker: "", Stop: StopEntry, Detail: "The variable \"\x00segments(.@userconfig)[1]\x00\" used for the secret \"\x00key\x00\" must not have a default value.\nA default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.\nRemove the default value and pass the secret value at deployment time using \"--var\", the BUNDLE_VAR_\x00segments(.@userconfig)[1]\x00 environment variable, or a variable overrides file."},
+	"secrets.*.value#check#4":                {Line: 1087, Marker: "Δ7", Stop: StopEntry},
+	"postgres_data_apis.*#check#1":           {Line: 1092, Marker: ""},
+	"artifacts#default#1":                    {Line: 1137, Marker: ""},
+	"artifacts.*.dynamic_version#xform#1":    {Line: 1148, Marker: ""},
+	"artifacts.*.build#default#1":            {Line: 1152, Marker: ""},
+	"artifacts.*.files#default#1":            {Line: 1162, Marker: "Δ47"},
+	"artifacts.*.files#xform#1":              {Line: 1163, Marker: ""},
+	"artifacts.*.files#check#1":              {Line: 1164, Marker: "", NoPath: true, NoLocation: true},
+	"artifacts.*.files#check#2":              {Line: 1165, Marker: ""},
+	"artifacts.*#check#1":                    {Line: 1173, Marker: "", NoPath: true, NoLocation: true},
+	"artifacts.*#check#2":                    {Line: 1174, Marker: "", NoPath: true, NoLocation: true},
+	"targets.*.cluster_id#alias#1":           {Line: 1190, Marker: ""},
+	"bundle.cluster_id#alias#1":              {Line: 1192, Marker: ""},
+	"run_as#check#11":                        {Line: 1207, Marker: "", NoPath: true, NoLocation: true},
+	"experimental.use_legacy_run_as#check#1": {Line: 1210, Marker: ""},
 }

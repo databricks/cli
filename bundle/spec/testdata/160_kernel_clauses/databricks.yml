@@ -1,0 +1,42 @@
+# Kernel clauses that no rule names. X1: "$${" is an escaped "${" and stays as written (libs/dyn/dynvar/ref.go);
+# other "${" text is literal. X2: ${var.x} is ${variables.x.value}. N5: the elements of one key inside a single list
+# are folded, and the privileges of a grant are deduplicated (merge_job_clusters.go, merge_grants.go:47-59).
+# L10: the targets section is not part of the result.
+bundle:
+  name: kernel-clauses
+workspace:
+  host: https://acme.test
+variables:
+  x:
+    default: from-x
+resources:
+  jobs:
+    j:
+      name: "${var.x} ${variables.x.value}"
+      description: "$${var.x} costs ${ 5 and ${5}"
+      job_clusters:
+        - job_cluster_key: k
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            num_workers: 1
+        - job_cluster_key: k
+          new_cluster:
+            node_type_id: i3.xlarge
+  schemas:
+    s:
+      name: s
+      catalog_name: main
+      grants:
+        - principal: users
+          privileges:
+            - SELECT
+            - SELECT
+        - principal: users
+          privileges:
+            - MODIFY
+targets:
+  default:
+    default: true
+  other:
+    variables:
+      x: from-other

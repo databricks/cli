@@ -213,7 +213,7 @@ func (in *Interp) normalizeInt(p path, v *Value) (*Value, bool) {
 		return v, true
 	case float64:
 		if x != float64(int64(x)) {
-			in.warnAt(p, v.Loc, fmt.Sprintf(`cannot accurately represent "%g" as integer due to precision loss`, x))
+			in.warnAt(p, v.Loc, fmt.Sprintf("cannot accurately represent %s as integer due to precision loss", in.shown(`"%g"`, x)))
 			return nil, false
 		}
 		c.V = int64(x)
@@ -227,7 +227,7 @@ func (in *Interp) normalizeInt(p path, v *Value) (*Value, bool) {
 		if rt.IsPure(x) {
 			return v, true
 		}
-		in.warnAt(p, v.Loc, fmt.Sprintf("cannot parse %q as an integer", x))
+		in.warnAt(p, v.Loc, fmt.Sprintf("cannot parse %s as an integer", in.shown("%q", x)))
 		return nil, false
 	}
 	return in.scalarMismatch(p, v, "int")
@@ -243,7 +243,7 @@ func (in *Interp) normalizeFloat(p path, v *Value) (*Value, bool) {
 		return v, true
 	case int64:
 		if x != int64(float64(x)) {
-			in.warnAt(p, v.Loc, fmt.Sprintf(`cannot accurately represent "%d" as floating point number due to precision loss`, x))
+			in.warnAt(p, v.Loc, fmt.Sprintf("cannot accurately represent %s as floating point number due to precision loss", in.shown(`"%d"`, x)))
 			return nil, false
 		}
 		c.V = float64(x)
@@ -257,7 +257,7 @@ func (in *Interp) normalizeFloat(p path, v *Value) (*Value, bool) {
 		if rt.IsPure(x) {
 			return v, true
 		}
-		in.warnAt(p, v.Loc, fmt.Sprintf("cannot parse %q as a floating point number", x))
+		in.warnAt(p, v.Loc, fmt.Sprintf("cannot parse %s as a floating point number", in.shown("%q", x)))
 		return nil, false
 	}
 	return in.scalarMismatch(p, v, "float")
@@ -283,6 +283,15 @@ func kindName(v *Value) string {
 	default:
 	}
 	return "nil"
+}
+
+// shown is a value in the text of a warning: the value in the format, or "the value" while a value of a
+// complex variable is inlined (L9a), which may be a secret (Go normalize OmitValues).
+func (in *Interp) shown(format string, x any) string {
+	if in.omitValues {
+		return "the value"
+	}
+	return fmt.Sprintf(format, x)
 }
 
 // warnAt reports a warning of the load at a path, where a file wrote the value.

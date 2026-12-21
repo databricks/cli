@@ -55,8 +55,9 @@ expression parses with that grammar, and so does everything it calls; `./task sp
 
 The spec follows the Go pipeline, messages and diagnostic paths included. Where it deliberately does
 something else, the rule or the clause carries a marker `Δn` and says what Go does. Examples: a
-warning Go does not give, an error where Go silently merged two list elements, a fixed order where Go
-used the order of a map. A Δ needs a test bundle that shows it and an entry in `corpus/expected.go`,
+warning Go does not give (both `compute_id` and `cluster_id` written), an error where Go takes the first
+of two matches in the order of a map (a name that two schemas of the bundle have), a bundle that fails in Go
+and works here (an included file with `.YML`). A Δ needs a test bundle that shows it and an entry in `corpus/expected.go`,
 so that the comparison with the old pipeline counts the difference as expected and nothing else.
 
 A bundle that works today keeps working. Each entry of the table names the compatibility class of

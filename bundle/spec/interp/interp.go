@@ -120,6 +120,11 @@ type Interp struct {
 	tree *Value
 	// fileTree is the value of the file being read against the schema: a rule of the load reads it.
 	fileTree *Value
+	// inl is the inlining of complex variables into the fields of L9 (L9a), computed once for the
+	// selected target; nil until a field of L9 is read at target selection.
+	inl *inlineState
+	// omitValues is set while a value is normalized for a field of L9a: its warnings give no value.
+	omitValues bool
 	// pythonWrites are the values the Python mutators wrote (§9, epoch 2), by path; absent for a key
 	// they removed.
 	pythonWrites map[string]*Value
@@ -772,6 +777,10 @@ func (in *Interp) layerOf(p path) layerRes {
 			in.layerOf(p[:len(p)-1])
 		}
 		raw := in.inputOf(p)
+		if r := in.pick(p, "input", raw); r != nil && r.phase == phaseSelect && len(p) == 1 && inlinesField(p[0].Key) {
+			// L9a: the merge of the target reads the variables it inlines, not their references
+			raw = in.inlinedInput(p, raw)
+		}
 		inp := raw
 		if r := in.pick(p, "input", raw); r != nil {
 			inp = in.runValue(r, p, raw, true)
@@ -779,6 +788,10 @@ func (in *Interp) layerOf(p path) layerRes {
 				// N2: a kind mismatch in the merge of the target has the text of Go's target override
 				t, _ := in.final(parsePath("bundle.target")).Text()
 				inp = Fail(fmt.Sprintf("failed to perform target override for target=%s: failed to merge target=%s field=%s: %s", t, t, p[0].Key, inp.Msg))
+			}
+			if r.phase == phaseSelect && len(p) == 1 && p[0].Key == "resources" && !inp.IsFail() {
+				// L9b: the merged resources may make an inlined variable sensitive
+				inp = in.checkInlinedSensitive(inp)
 			}
 		}
 		if in.stage == engine.StageInit && inp.K == list && !underTargets(p) {
