@@ -48,6 +48,8 @@ type Diag struct {
 	elem int
 	// ofRefs marks an error of the reference kernel (X4, X7): it does not stop the checks of Initialize.
 	ofRefs bool
+	// ofEffect marks the error of a field whose value is a failure (E-effect).
+	ofEffect bool
 }
 
 // phase is the stage at which a rule runs (see the package comment).
@@ -172,6 +174,8 @@ type Interp struct {
 	modes map[string]string
 	// refSite is the field whose references are being resolved (resolveRefs).
 	refSite path
+	// failedSeen are the reasons of the failures the check being evaluated tested with failed().
+	failedSeen []string
 	// defs counts the files that define each path, and fileResources lists the resources each file
 	// defines (the builtins defs and file_resources).
 	defs          map[string]int
@@ -1368,6 +1372,7 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 		return
 	}
 	// A check that fails is reported; one that holds, or is poisoned, is not.
+	in.failedSeen = nil
 	v := c.eval(r.body)
 	if v.K == list {
 		// A check whose expression is a list reports once per element; "each" is the element.
@@ -1394,6 +1399,10 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 		return
 	}
 	in.Fired[r.Line]++
+	// A failure this check tested with failed() is reported by it, and not again as E-effect.
+	if seen := in.failedSeen; len(seen) > 0 {
+		in.Diags = slices.DeleteFunc(in.Diags, func(d Diag) bool { return d.ofEffect && slices.Contains(seen, d.Summary) })
+	}
 	d := Diag{Severity: severityOf(r.sev), Summary: in.message(c, r), Path: p, Loc: in.placeOf(p, dot), Rule: r.Rule}
 
 	in.reportAt(c, r, &d)
@@ -1564,7 +1573,7 @@ func (in *Interp) Output() (any, []Diag) {
 	// Failures at fields the output reads: E-effect, reported at the field that made them.
 	for key, v := range in.memoF {
 		if v.IsFail() && v.Origin == key && !isUnsupported(v.Msg) {
-			d := Diag{Severity: diag.Error, Summary: v.Msg, Path: parsePath(key)}
+			d := Diag{Severity: diag.Error, Summary: v.Msg, Path: parsePath(key), ofEffect: true}
 			if strings.HasPrefix(v.Msg, "failed to perform target override ") {
 				// N2: Go reports the failed merge of a target without a path
 				d.Path = nil
@@ -1697,6 +1706,9 @@ func (in *Interp) stopTree(out *Value, stop string) (tree any, ok bool) {
 		return nil, false
 	}
 	tree, ds := sub.Output()
+	if m, isMap := tree.(map[string]any); isMap {
+		assignVarFlags(m, in.inputs.Vars)
+	}
 	if m, isMap := tree.(map[string]any); isMap && stop != "entry" {
 		fields := []string{"workspace.current_user", "bundle.git", "sync"}
 		if stop == "root" {
@@ -1734,6 +1746,20 @@ func (in *Interp) stopTree(out *Value, stop string) (tree any, ok bool) {
 	}
 	in.Diags, in.Stop = dedupe(ds), stop
 	return tree, true
+}
+
+// assignVarFlags gives the variables of a tree of the target selection the values of --var, up to the
+// first assignment that fails (G5): Go makes the assignments before Initialize (Root.InitializeVariables).
+func assignVarFlags(tree map[string]any, vars []string) {
+	variables, _ := tree["variables"].(map[string]any)
+	for _, kv := range vars {
+		name, val, ok := strings.Cut(kv, "=")
+		v, defined := variables[name].(map[string]any)
+		if !ok || !defined || v["type"] == "complex" || v["value"] != nil {
+			return
+		}
+		v["value"] = val
+	}
 }
 
 // loadChecks runs the checks of the load phase. A check reads the values at the end of its own phase,

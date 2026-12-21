@@ -388,10 +388,12 @@ G5  the output after an error. Go applies the steps of Initialize in order and e
     an error (bundle.ApplySeqContext, phases/initialize.go:28-310): what it prints then (`bundle validate`, the
     summary or `-o json`) is the tree as that step found it, and no later step reports. The rules have no order, so
     the spec names the points where the end shows in the output, by the annotation `stop:` of a rule:
-      stop: entry   the steps Go runs before it writes anything (initialize.go:31-58: internal resources, a
-                    written thumbnail, a resource without a value, the auth fields, the bundle name, the engine,
-                    the scripts, the secret values, the sync patterns). After an error of one, the tree is the
-                    tree of the target selection.
+      stop: entry   the steps Go runs before it writes anything (the --var assignments, made before Initialize;
+                    then initialize.go:31-58: internal resources, a written thumbnail, a resource without a value,
+                    the auth fields, the bundle name, the engine, the scripts, the secret values, the sync
+                    patterns). After an error of one, the tree is the tree of the target selection.
+    At every stop point the variables have the values --var gave them, up to the first assignment that fails
+    (testdata/29).
       stop: user    the steps from the current user to the default of the workspace root (:62-90: the sync mode
                     and its deprecated settings, the default root). The tree is that of the target selection
                     with workspace.current_user, bundle.git and sync as Initialize gives them.
@@ -409,7 +411,8 @@ G5  the output after an error. Go applies the steps of Initialize in order and e
     compared on its errors only there (a pair whose errors the rules also report is clean). Measured: the entry,
     user and root trees and diagnostics are equal to Go's on every such pair of the two corpora; the trees after
     another error are compared with `-error-trees` (README).
-    Not modeled: two rules of one stop point that both fail are both reported; Go reports the first step's.
+    Not modeled: two rules of one stop point that both fail are both reported; Go reports the first step's (of
+    several --var assignments that fail the first, and after one no warning of an entry step).
 
 ## 8  FIELDS
 
@@ -596,11 +599,13 @@ variables.*.value : any
   check     !(..type == "complex" && !(is_kind(overrides_file[key], "map") || is_kind(overrides_file[key], "list")))   when overrides_used(key)   E  variable {key} is of type complex, but the value in the variable file is not a complex type   path: none   location: none
   check     !(..type != "complex" && (is_kind(overrides_file[key], "map") || is_kind(overrides_file[key], "list")))    when overrides_used(key)   E  variable {key} is not of type complex, but the value in the variable file is a complex type   path: none   location: none
 variables.*.lookup : map
-# Go resolve_lookup_variables.go:29: a variable without a lookup is skipped
-  check     lookup_kinds.exists(k, is_nonempty(.[k]))   when is_present(.)   E  failed to resolve , err: no valid lookup fields provided   path: none   location: none
-  check     len(lookup_kinds.filter(k, is_nonempty(.[k]))) < 2   when is_present(.)   E  failed to resolve , err: exactly one lookup field must be provided   path: none   location: none
+# Go resolve_lookup_variables.go:29-38: a variable without a lookup is skipped, and so is one that has a value
+# (testdata/167); :42-44: the error of a lookup, after the lookup as its resolver prints it
+  check     lookup_kinds.exists(k, is_nonempty(.[k]))   when is_present(.) && !value_given(key)   E  failed to resolve , err: no valid lookup fields provided   path: none   location: none
+  check     len(lookup_kinds.filter(k, is_nonempty(.[k]))) < 2   when is_present(.) && !value_given(key)   E  failed to resolve , err: exactly one lookup field must be provided   path: none   location: none
 # resolve_variable_references.go:152-160
   check     values(.@userconfig).all(v, refs(v).all(r, !is_present(variables[segments(r)[1]].lookup@userconfig)))   when is_present(.@userconfig)   E  lookup variables cannot contain references to another lookup variables   path: none   location: none
+  check     !failed(lookup(.))   when is_present(.) && !value_given(key)   E  failed to resolve {lookup_text(.)}, err: {reason(lookup(.))}   path: none   location: none
 # Go inferSensitiveVariables (sensitive_variable_references.go) sets true even over an explicit false; it writes
 # nothing for a variable no sensitive field refers to
 variables.*.sensitive : bool
@@ -613,12 +618,13 @@ variables : map
   check     !is_present(overrides_text) || !failed(overrides_json)                                   E  failed to parse variables file {overrides_path}: {reason(overrides_json)}   path: none   location: none
   check     !is_present(overrides_text) || failed(overrides_json) || is_map(overrides_json)          E  failed to parse variables file {overrides_path}: invalid format   path: none   location: none   detail: Variables file must be a JSON object with the following format:\n\{"var1": "value1", "var2": "value2"\}
 # --var k=v (config/root.go:297-321 InitializeVariables; variable.go:77-80 Set): an assignment has "=", names a
-# defined variable that is not complex, and gives it its value once. Go stops at the first assignment that fails.
+# defined variable that is not complex, and gives it its value once. Go makes the assignments before Initialize and
+# does not run it after one that fails (cmd/bundle/utils/utils.go:28-35; G5).
 variables : map
-  check     flag("var").filter(kv, !contains(kv, "="))                                   E  unexpected flag value for variable assignment: {each}   path: none   location: none
-  check     flag("var").filter(kv, contains(kv, "=") && !is_present(.[var_name(kv)]))        E  variable {var_name(each)} has not been defined   path: none   location: none
-  check     flag("var").filter(kv, contains(kv, "=") && .[var_name(kv)].type == "complex")   E  setting variables of complex type via --var flag is not supported: {var_name(each)}   path: none   location: none
-  check     unique(flag("var").map(kv, var_name(kv))).filter(n, len(var_flags(n)) > 1)   E  failed to assign {var_flags(each)[1]} to {each}: variable has already been assigned value: {var_flags(each)[0]}   path: none   location: none
+  check     flag("var").filter(kv, !contains(kv, "="))                                   E  unexpected flag value for variable assignment: {each}   path: none   location: none   stop: entry
+  check     flag("var").filter(kv, contains(kv, "=") && !is_present(.[var_name(kv)]))        E  variable {var_name(each)} has not been defined   path: none   location: none   stop: entry
+  check     flag("var").filter(kv, contains(kv, "=") && .[var_name(kv)].type == "complex")   E  setting variables of complex type via --var flag is not supported: {var_name(each)}   path: none   location: none   stop: entry
+  check     unique(flag("var").map(kv, var_name(kv))).filter(n, len(var_flags(n)) > 1)   E  failed to assign {var_flags(each)[1]} to {each}: variable has already been assigned value: {var_flags(each)[0]}   path: none   location: none   stop: entry
 
 ### presets
 presets.name_prefix : Str
@@ -1136,6 +1142,8 @@ job_runs.*.lifecycle.triggers[*]
 ### schema-wide
 # Go validate/required.go:38-80: a map of the config is checked for the required fields of its schema type; each one
 # that is missing or null is reported at the map, by name (a check that yields a list reports once per element).
+# :73-74: set is a key of the tree with a value, so a "", 0 or false in a field that records it (N7) is set, whether a
+# file or a rule wrote it: the "" an alert file gives its alert's display_name (alert_from_file, §12; testdata/91).
 ** : any                                     check is_map(.) ? schema(.).required_fields.filter(f, !is_present(.[f])) : []     W  required field "{each}" is not set
 # Go validate/enum.go:42-75: every string in an enum field that holds no reference, a "" too
 ** : enum field (schema)                     check !is_kind(., "string") || has_ref(.) || !is_present(schema(.).enum) || . in schema(.).enum      W  invalid value "{.}" for enum field. Valid values are [{join(schema(.).enum, " ")}]
@@ -1378,6 +1386,7 @@ let app_ref_fields = {job: "id", sql_warehouse: "id", serving_endpoint: "name", 
 # validate.go resourceReferencePattern (an unanchored match; the first ref of the value is used)
 let app_ref_re    = "\$\{resources\.(\w+)\.([^.]+)\.\w+\}"
 # the kinds of object a lookup variable names (config/variable/lookup.go: the fields of Lookup)
+let lookup_sdk_type = {alert: "ListAlertsResponseAlert", cluster_policy: "Policy", instance_pool: "InstancePoolAndStats", job: "BaseJob", pipeline: "PipelineStateInfo", query: "ListQueryObjectsResponseQuery", warehouse: "EndpointInfo"}
 let lookup_kinds   = ["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"]
 # variable-overrides.json of the selected target (set_variables.go readVariablesFromFile); absent when the file is missing
 # A file whose text is JSON null is not absent for Go: readVariablesFromFile rejects any top-level value that is not an object.
@@ -1610,7 +1619,7 @@ is_me(p)            = !is_nonempty(p.group_name) && (is_nonempty(p.service_princ
 
 # the overrides file gives variable k its value (set_variables.go:46-70): no value is set, and neither the environment
 # nor a lookup gives one
-overrides_used(k)   = is_present(overrides_file[k]) && !is_present(variables[k].value@userconfig) && !is_present(var_flag(k)) && !is_present(env("BUNDLE_VAR_" + k)) && !is_present(variables[k].lookup)
+overrides_used(k)   = is_present(overrides_file[k]) && !value_given(k) && !is_present(variables[k].lookup)
 # --var k=v (the flag is a repeated string list): the name is the text before the first "=", the value everything
 # after it. var_flags(k) are the values given to k, in order; var_flag(k) is the first (a second one is an error)
 var_name(kv)        = split(kv, "=")[0]
@@ -1839,11 +1848,34 @@ lookup_kind(l)     = keys(l).filter(k, is_nonempty(l[k]))[0]
 #   lookup_kind({job: "etl"}) = "job"
 lookup_ids(l)      = list_by_name(lookup_kind(l), l[lookup_kind(l)])
 lookup(l)          = !is_present(l) || len(keys(l).filter(k, is_nonempty(l[k]))) != 1 ? absent
-                   : lookup_kind(l) == "service_principal" ? (len(lookup_ids(l)) == 0 ? fail("no service principal named " + l[lookup_kind(l)] + " exists") : lookup_ids(l)[0])
-                   : len(lookup_ids(l)) == 1 ? lookup_ids(l)[0] : len(lookup_ids(l)) == 0 ? fail("no " + lookup_kind(l) + " named " + l[lookup_kind(l)] + " exists") : fail("multiple " + lookup_kind(l) + " objects named " + l[lookup_kind(l)])
+                   : len(lookup_ids(l)) == 0 ? fail(lookup_none(lookup_kind(l), l[lookup_kind(l)]))
+                   : len(lookup_ids(l)) == 1 || lookup_kind(l) == "service_principal" ? lookup_ids(l)[0] : fail(lookup_many(lookup_kind(l), l[lookup_kind(l)], lookup_ids(l)))
+# The text of the error when no object or several have the name: of the resolver (bundle/config/variable/
+# resolve_cluster.go:36, 39, resolve_dashboard.go:30, 33, resolve_metastore.go:32, 36, resolve_notification_destination.go:
+# 36, 40, resolve_service_principal.go:27, libs/usagepolicy/usagepolicy.go:139, 148), else of the SDK's GetBy helper,
+# which names its Go type (lookup_sdk_type, §11). Not modeled: the names the usage policy error suggests, and an
+# error of the call itself, whose text is the reason as it is.
+lookup_none(k, n)  = k == "cluster" ? "cluster named '" + n + "' does not exist"
+                   : k == "dashboard" ? "dashboard name '" + n + "' does not exist"
+                   : k == "usage_policy" ? "no usage policy named " + to_json(n) + " was found in this workspace"
+                   : is_present(lookup_sdk_type[k]) ? lookup_sdk_type[k] + " named '" + n + "' does not exist"
+                   : replace(k, "_", " ") + " named " + to_json(n) + " does not exist"
+lookup_many(k, n, ids) = k == "dashboard" ? "there are " + text(len(ids)) + " instances of dashboards named '" + n + "'"
+                   : k == "metastore" ? "there are " + text(len(ids)) + " instances of metastores named " + to_json(n)
+                   : k == "notification_destination" ? "there are " + text(len(ids)) + " instances of clusters named " + to_json(n)
+                   : k == "usage_policy" ? "multiple usage policies match the name " + to_json(n) + " (ids: " + join(ids.map(i, to_json(i)), ", ") + "); please disambiguate with your workspace admin"
+                   : "there are " + text(len(ids)) + " instances of " + (lookup_sdk_type[k] ?? "clusters") + " named '" + n + "'"
+#   lookup_none("job", "etl") = "BaseJob named 'etl' does not exist"    lookup_none("metastore", "m") = "metastore named \"m\" does not exist"
+#   lookup_many("cluster", "c", ["1", "2"]) = "there are 2 instances of clusters named 'c'"
+# lookup_text(l): the lookup as its resolver prints it (resolve_*.go String): "job: etl", "cluster-policy: p"
+lookup_text(l)     = replace(lookup_kind(l), "_", "-") + ": " + l[lookup_kind(l)]
+# a variable has a value before the lookups run (set_variables.go:46-62): a file wrote one, or --var or the
+# environment gave one
+value_given(k)     = is_present(variables[k].value@userconfig) || is_present(var_flag(k)) || is_present(env("BUNDLE_VAR_" + k))
 #   lookup(absent) = absent    lookup({job: "etl"}) = "123" when one job is named etl (list_by_name)
 #   lookup({}) = absent    lookup({job: "a", cluster: "b"}) = absent: nothing is looked up, the checks of the field report it
 #   lookup({service_principal: "sp"}) with two principals named sp: the first one's id, no failure (ToSliceN(ctx, it, 1))
+#   lookup({job: "etl"}) with no job named etl: a failure, reason "BaseJob named 'etl' does not exist"
 
 # sensitive_variable_references.go IsSensitiveLocation for one reference site
 sensitive_site(s)  = schema(s).sensitive == true || (segments(s)[0] == "variables" && variables[segments(s)[1]].sensitive == true)

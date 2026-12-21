@@ -102,7 +102,11 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		}
 		return Bool(v.IsSet())
 	case "failed":
-		return Bool(c.eval(argExprs[0]).IsFail())
+		v := c.eval(argExprs[0])
+		if v.IsFail() {
+			c.in.failedSeen = append(c.in.failedSeen, v.Msg)
+		}
+		return Bool(v.IsFail())
 	case "reason":
 		v := c.eval(argExprs[0])
 		if v.IsFail() {

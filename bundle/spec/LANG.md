@@ -372,9 +372,10 @@ Effects are builtins that do I/O: `list_by_name`, `cluster_get`, `stat`, `read`,
 - Every operation on a failure yields that failure, except `failed`, `reason` and the condition of
   `?:` when it is a `failed(...)` test. `??` does not catch failures.
 - A field whose final value is a failure gets an error whose text is the reason (its rule id is `E-effect`) and is
-  poisoned.
-  So an unhandled failed lookup is an error without any rule saying so, and a rule that wants to
-  continue writes `failed(x) ? fallback : x`.
+  poisoned. A rule that wants to continue writes `failed(x) ? fallback : x`.
+- A failure is reported once. A check that tests an effect with `failed` and reports it gives the diagnostic of that
+  failure, with Go's text, path and location; the field that holds the failure then gets no `E-effect` error
+  (`variables.*.lookup`: `check !failed(lookup(.))  E  failed to resolve ..., err: {reason(lookup(.))}`).
 
 ## Precise definitions
 
