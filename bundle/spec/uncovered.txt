@@ -11,19 +11,15 @@ experimental.scripts.preinit#check#1
 experimental.scripts.postinit#check#1
 include[*]#check#3
 include#check#1
-scripts.*#check#1
 var.*#alias#1
 **#check#1
 **#check#2
 bundle.databricks_cli_version#check#1
 bundle.databricks_cli_version#check#2
 bundle.databricks_cli_version#check#3
-resources.*.*#check#1
-targets.*.resources.*.*#check#1
 variables.*.sensitive#check#1
 scripts.*.content#check#1
 scripts.*.env.*#check#1
-resources.*.*#check#2
 resources.*.*#check#3
 resources.*.*#check#4
 resources.*.*#check#5
@@ -71,13 +67,6 @@ pipelines.*.libraries#check#1
 experimental.scripts.preinit#check#2
 experimental.scripts.postinit#check#2
 scripts.*.content#check#2
-genie_agents.*.definition.resources.volumes[*].path#xform#1
-{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#xform#1
-{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1
-{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#xform#1
-{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1
-{model_services,mcp_services,model_provider_services}.*.parent#xform#1
-{model_services,mcp_services,model_provider_services}.*.parent#check#1
 res_user#check#1
 include[*]#check#4
 include#check#2

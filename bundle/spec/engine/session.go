@@ -135,6 +135,9 @@ func Open(ctx context.Context, bundleRoot string, in OpenInputs) (*Session, Diag
 		s.diags = append(s.diags, Diagnostic{Diagnostic: diag.Errorf("%s", err)[0]})
 		return se, se.since(0)
 	}
+	if l.dec != nil {
+		s.targetRefKeys = l.dec.refKeys
+	}
 	// the facts are read before the rules fold the old name into cluster_id
 	se.computeIdFacts()
 	s.runLoadRules()

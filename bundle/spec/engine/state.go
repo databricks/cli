@@ -84,6 +84,8 @@ type state struct {
 	keys [keyCaches]keyCache
 	// targetComputeID is where each target wrote the old name compute_id (step_compute_id.go).
 	targetComputeID map[string]Pos
+	// targetRefKeys are the resources of the targets whose key holds a reference (step_keys.go).
+	targetRefKeys []refKey
 	// ovr is the variable overrides file of the selected target (step_variables.go).
 	ovr overrides
 	// addedArtifact is set when stepPythonArtifact added the artifact of a wheel project.

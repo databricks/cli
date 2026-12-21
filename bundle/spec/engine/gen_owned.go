@@ -260,6 +260,7 @@ var OwnedFields = []string{
 var OwnedRules = map[int]bool{
 	134:  true, // include[*]#check#1
 	135:  true, // include[*]#check#2
+	154:  true, // scripts.*#check#1
 	157:  true, // targets.*.variables.*#input#1
 	164:  true, // variables#check#1
 	167:  true, // variables.*.default#input#1
@@ -275,6 +276,9 @@ var OwnedRules = map[int]bool{
 	488:  true, // targets#alias#1
 	489:  true, // targets#check#1
 	492:  true, // variables.*#default#1
+	505:  true, // resources.*.*#check#1
+	508:  true, // resources.*.*#check#2
+	510:  true, // targets.*.resources.*.*#check#1
 	516:  true, // bundle.name#check#1
 	521:  true, // bundle.target#managed#1
 	522:  true, // bundle.target#check#1
@@ -405,6 +409,13 @@ var OwnedRules = map[int]bool{
 	833:  true, // quality_monitors.*.output_schema_name#check#1
 	837:  true, // {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1
 	838:  true, // {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#check#1
+	841:  true, // genie_agents.*.definition.resources.volumes[*].path#xform#1
+	844:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#xform#1
+	845:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1
+	847:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#xform#1
+	848:  true, // {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1
+	851:  true, // {model_services,mcp_services,model_provider_services}.*.parent#xform#1
+	852:  true, // {model_services,mcp_services,model_provider_services}.*.parent#check#1
 	856:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1
 	857:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1
 	859:  true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1
@@ -538,6 +549,7 @@ var OwnedRules = map[int]bool{
 
 // stepRules are the rules the steps claim, by rule id: a step reports its diagnostics with them.
 var stepRules = map[string]Rule{
+	"scripts.*#check#1":          {Line: 154, Marker: ""},
 	"variables#check#1":          {Line: 164, Marker: "", NoPath: true},
 	"variables.*.lookup#input#1": {Line: 169, Marker: ""},
 	"bundle, workspace, artifacts, resources, sync, permissions, presets#input#1": {Line: 173, Marker: ""},
@@ -545,6 +557,9 @@ var stepRules = map[string]Rule{
 	"run_as#input#1":                                     {Line: 182, Marker: ""},
 	"apps.*.resources[*]#check#1":                        {Line: 205, Marker: "Δ2"},
 	"jobs.*.tasks#xform#1":                               {Line: 207, Marker: ""},
+	"resources.*.*#check#1":                              {Line: 505, Marker: ""},
+	"resources.*.*#check#2":                              {Line: 508, Marker: ""},
+	"targets.*.resources.*.*#check#1":                    {Line: 510, Marker: ""},
 	"workspace.root_path#check#7":                        {Line: 614, Marker: "", NoPath: true},
 	"variables.*.lookup#check#1":                         {Line: 660, Marker: "", NoPath: true},
 	"variables.*.lookup#check#2":                         {Line: 661, Marker: "", NoPath: true},
@@ -576,14 +591,22 @@ var stepRules = map[string]Rule{
 	"resources.*.*.permissions#check#2":                  {Line: 766, Marker: "Δ23"},
 	"resources.sql_warehouses.*.tags#default#1":          {Line: 803, Marker: ""},
 	"resources.sql_warehouses.*.tags.custom_tags#fill#1": {Line: 805, Marker: ""},
-	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1":                                  {Line: 823, Marker: "Δ15"},
-	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1":                                  {Line: 824, Marker: "Δ15"},
-	"{volumes,secrets,registered_models}.*.schema_name#xform#1":                                                                                {Line: 826, Marker: "Δ15"},
-	"{volumes,secrets,registered_models}.*.schema_name#check#1":                                                                                {Line: 827, Marker: "Δ15"},
-	"pipelines.*.{schema,target}#xform#1":                                                                                                      {Line: 829, Marker: "Δ15"},
-	"pipelines.*.{schema,target}#check#1":                                                                                                      {Line: 830, Marker: "Δ15"},
-	"quality_monitors.*.output_schema_name#xform#1":                                                                                            {Line: 832, Marker: "Δ15"},
-	"quality_monitors.*.output_schema_name#check#1":                                                                                            {Line: 833, Marker: "Δ15"},
+	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1": {Line: 823, Marker: "Δ15"},
+	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1": {Line: 824, Marker: "Δ15"},
+	"{volumes,secrets,registered_models}.*.schema_name#xform#1":                                               {Line: 826, Marker: "Δ15"},
+	"{volumes,secrets,registered_models}.*.schema_name#check#1":                                               {Line: 827, Marker: "Δ15"},
+	"pipelines.*.{schema,target}#xform#1":                                                                     {Line: 829, Marker: "Δ15"},
+	"pipelines.*.{schema,target}#check#1":                                                                     {Line: 830, Marker: "Δ15"},
+	"quality_monitors.*.output_schema_name#xform#1":                                                           {Line: 832, Marker: "Δ15"},
+	"quality_monitors.*.output_schema_name#check#1":                                                           {Line: 833, Marker: "Δ15"},
+	"{vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1": {Line: 837, Marker: "Δ15"},
+	"genie_agents.*.definition.resources.volumes[*].path#xform#1": {Line: 841, Marker: "Δ15"},
+	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#xform#1": {Line: 844, Marker: "Δ15"},
+	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1": {Line: 845, Marker: "Δ15"},
+	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#xform#1":  {Line: 847, Marker: "Δ15"},
+	"{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1":  {Line: 848, Marker: "Δ15"},
+	"{model_services,mcp_services,model_provider_services}.*.parent#xform#1":                                                                   {Line: 851, Marker: "Δ15"},
+	"{model_services,mcp_services,model_provider_services}.*.parent#check#1":                                                                   {Line: 852, Marker: "Δ15"},
 	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1":                 {Line: 856, Marker: ""},
 	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1":                {Line: 857, Marker: "Δ50"},
 	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1":                             {Line: 859, Marker: ""},

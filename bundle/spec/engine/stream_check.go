@@ -174,6 +174,7 @@ func (d *sdec) checkMap(t *schemaType, mv int32, field bool) {
 			if t.flags&stShorthand != 0 {
 				vv = d.shorthand(vv)
 			}
+			d.noteRefKey(name, vv)
 			if !d.sisNull(vv) {
 				d.pushRaw(name)
 				if ev, ok := d.sobject(vv, &scratch); ok {

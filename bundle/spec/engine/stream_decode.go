@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"bytes"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/bundle/spec/yamlevent"
 	"go.yaml.in/yaml/v4"
 )
@@ -44,6 +46,11 @@ type sdec struct {
 	mute bool
 	// pending are the fields of the load whose decode waits until they are read (deferField).
 	pending map[*config.Target]pendingField
+	// deferred is set during the check of a field whose decode waits, and refKeys are the keys of
+	// the resources of the targets that hold a reference, found by that check, with the place of
+	// their value: a rule of the load reports them, for every target (step_keys.go).
+	deferred bool
+	refKeys  []refKey
 	// load is set for the decode of the files of a bundle, merged or not: a set list drops its equal
 	// elements and a written zero follows the presence clause there (refl_sdecode.go). It is not set
 	// for the decode of a value a reference resolved to.
@@ -376,6 +383,21 @@ func (d *sdec) sanyValue(v int32) any {
 	}
 	n := d.node(v)
 	return d.anyValue(&n)
+}
+
+// refKey is a resource of a target whose key holds a reference.
+type refKey struct {
+	target, group, key string
+	pos                Pos
+}
+
+// noteRefKey records the key name of the map the check is at when the map is a resource group of a
+// target and the key holds a reference. vv is the value of the key.
+func (d *sdec) noteRefKey(name []byte, vv int32) {
+	if !d.deferred || len(d.path) != 4 || !bytes.Contains(name, []byte("${")) || len(rt.RefMatches(string(name))) == 0 {
+		return
+	}
+	d.refKeys = append(d.refKeys, refKey{target: d.path[1].text(), group: d.path[3].text(), key: string(name), pos: d.spos(vv)})
 }
 
 // shorthand applies the input rule of a target variable to the entry at v and returns the value to

@@ -33,6 +33,14 @@ type pathPart struct {
 	isIndex bool
 }
 
+// text is the key of a part that is not an index.
+func (p pathPart) text() string {
+	if p.raw != nil {
+		return string(p.raw)
+	}
+	return p.key
+}
+
 // pushKey and pushIndex extend the path of the value being decoded, for diagnostics.
 func (d *decoder) pushKey(k string) { d.path = append(d.path, pathPart{key: k}) }
 func (d *decoder) pushRaw(k []byte) { d.path = append(d.path, pathPart{raw: k}) }

@@ -166,6 +166,8 @@ resources:
 		"unknown field: unknown_here",
 		"expected string, found map",
 		`cannot parse "many" as an integer`,
+		// the files are merged, and then a resource that more than one file defines is refused
+		"multiple resources or scripts have been defined with the same key: j",
 	}, warns)
 	// the places of a value several files wrote
 	assert.Equal(t, []string{"a.yml:15:13", "databricks.yml:21:13"}, places(t, meta, dir, "resources.jobs.j.name"))
@@ -271,7 +273,14 @@ targets:
 `,
 	})
 	require.NotNil(t, tree, "%v", warns)
-	assert.Empty(t, warns)
+	// The merge is what the test reads; the load then refuses the jobs that two files define. The
+	// anchor is named with them: an alias has the place of its anchor, so the second place of the
+	// copy is one of the anchor's too.
+	assert.ElementsMatch(t, []string{
+		"multiple resources or scripts have been defined with the same key: base",
+		"multiple resources or scripts have been defined with the same key: copy",
+		"multiple resources or scripts have been defined with the same key: other",
+	}, warns)
 	assert.Equal(t, "other", at(tree, "resources.jobs.other.name"))
 	assert.InDelta(t, 2.0, at(tree, "resources.jobs.other.max_concurrent_runs"), 0)
 	assert.Equal(t, map[string]any{"team": "data", "env": "inc"}, at(tree, "resources.jobs.other.tags"))
@@ -315,10 +324,8 @@ targets:
 `,
 		"inc.yml": `workspace:
   root_path: ""
-resources:
-  jobs:
-    j:
-      max_concurrent_runs: 0
+presets:
+  jobs_max_concurrent_runs: 0
 `,
 	})
 	cfg, meta, diags := LoadAt(t.Context(), dir, StageTarget, Inputs{Target: "t"})
@@ -327,10 +334,9 @@ resources:
 	assert.Empty(t, places(t, meta, dir, "workspace.root_path"))
 	assert.Equal(t, "/files", cfg.Workspace.FilePath)
 	assert.Equal(t, "main", cfg.Bundle.Git.Branch)
+	assert.Equal(t, 0, cfg.Presets.JobsMaxConcurrentRuns)
 	j := cfg.Resources.Jobs["j"]
-	assert.Equal(t, 0, j.MaxConcurrentRuns)
-	assert.Contains(t, j.ForceSendFields, "MaxConcurrentRuns")
-	assert.Equal(t, []string{"inc.yml:6:28", "databricks.yml:12:28"}, places(t, meta, dir, "resources.jobs.j.max_concurrent_runs"))
+	assert.Equal(t, 3, j.MaxConcurrentRuns)
 	assert.Equal(t, 0, j.TimeoutSeconds)
 	assert.Contains(t, j.ForceSendFields, "TimeoutSeconds")
 }

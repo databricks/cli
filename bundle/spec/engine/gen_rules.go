@@ -59,6 +59,12 @@ func (s *state) runLoadRules() {
 	if s.failed() {
 		return
 	}
+	s.rule_load_step_stepResourceKeys()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	if s.failed() {
+		return
+	}
 }
 
 func (s *state) runSelectRules() {
@@ -3258,6 +3264,10 @@ func (s *state) rule_step_stepAppResourceNames() {
 
 func (s *state) rule_step_stepDropEmptyStrings() {
 	s.stepDropEmptyStrings()
+}
+
+func (s *state) rule_load_step_stepResourceKeys() {
+	s.stepResourceKeys()
 }
 
 func (s *state) rule_step_stepRunAsJobs() {
@@ -8799,44 +8809,6 @@ func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 		cm := m.ResourcesMeta
 		s.refPush("resources")
 		s.refsOfResources(&o.Resources, cm)
-		s.refPop()
-	}
-	if len(o.Targets) > 0 {
-		var mm map[string]*TargetMeta
-		if m != nil {
-			mm = m.TargetsMeta
-		}
-		s.refPush("targets")
-		for k, e := range o.Targets {
-			n := len(s.refUpd)
-			s.refPush(string(k))
-			if e != nil {
-				s.refsOfTarget(e, mm[k])
-			}
-			s.refPop()
-			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Targets[k] = e })
-			}
-		}
-		s.refPop()
-	}
-	if len(o.Environments) > 0 {
-		var mm map[string]*TargetMeta
-		if m != nil {
-			mm = m.EnvironmentsMeta
-		}
-		s.refPush("environments")
-		for k, e := range o.Environments {
-			n := len(s.refUpd)
-			s.refPush(string(k))
-			if e != nil {
-				s.refsOfTarget(e, mm[k])
-			}
-			s.refPop()
-			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Environments[k] = e })
-			}
-		}
 		s.refPop()
 	}
 	if m != nil && m.SyncMeta != nil {

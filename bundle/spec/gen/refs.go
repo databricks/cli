@@ -62,6 +62,13 @@ func (c *compiler) refWalkers() string {
 			sb.WriteString("\t\t\t}\n\t\t}\n\t}\n")
 		}
 		for _, f := range u.Fields {
+			// The targets are not part of the config once one is selected (L10): the old pipeline
+			// drops them, so it never resolves a reference written in a target that is not selected,
+			// and reports no error for one. The selected target's values are resolved where the
+			// merge put them.
+			if u.Name == "config.Root" && (f.JSON == "targets" || f.JSON == "environments") {
+				continue
+			}
 			sb.WriteString(c.refWalkField(u, f))
 		}
 		sb.WriteString("}\n\n")
