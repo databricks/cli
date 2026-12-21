@@ -2,8 +2,10 @@ package engine
 
 import (
 	"reflect"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
 
 // mergeResolvedKeys merges the elements of the keyed lists of the jobs that have the same key once
@@ -46,6 +48,16 @@ func (s *state) mergeResolvedKeys() {
 			changed = true
 		}
 	}
+	for k, p := range s.cfg.Resources.Pipelines {
+		m := rm.PipelinesMeta[k]
+		if p == nil || m == nil || len(p.Clusters) != len(m.ClustersMeta) {
+			continue
+		}
+		if s.meta.RefSeen && refKeyed(m.ClustersMeta, clusterLabelMeta) {
+			p.Clusters, m.ClustersMeta = mergeClusterLabels(s.meta, p.Clusters, m.ClustersMeta)
+			changed = true
+		}
+	}
 	if changed {
 		s.ver[fRoot_Resources]++
 		s.keys = [keyCaches]keyCache{}
@@ -80,11 +92,42 @@ func (s *state) foldKeyedLists() {
 			changed = changed || len(j.Parameters) != n
 		}
 	}
+	for k, p := range s.cfg.Resources.Pipelines {
+		m := rm.PipelinesMeta[k]
+		if p == nil || m == nil || len(p.Clusters) == 0 || len(p.Clusters) != len(m.ClustersMeta) {
+			continue
+		}
+		// a label written as a reference is compared once it is resolved (mergeResolvedKeys)
+		if !refKeyed(m.ClustersMeta, clusterLabelMeta) {
+			p.Clusters, m.ClustersMeta = mergeClusterLabels(s.meta, p.Clusters, m.ClustersMeta)
+			changed = true
+		}
+	}
 	if changed {
 		s.ver[fRoot_Resources]++
 		s.keys = [keyCaches]keyCache{}
 	}
 }
+
+// mergeClusterLabels merges the clusters of a pipeline that have the same label. The label is
+// compared in lower case and a cluster without one has the label "default"; the label compared is
+// the one written into the cluster (merge_pipeline_clusters.go, libs/dyn/merge/elements_by_key.go).
+func mergeClusterLabels(mm *Meta, list []pipelines.PipelineCluster, metas []PipelineClusterMeta) ([]pipelines.PipelineCluster, []PipelineClusterMeta) {
+	for i := range list {
+		// a label written as "" is a label; one that is not written, or written as a null, is not
+		if metas[i].F[fPipelineCluster_Label].Pres() != Set {
+			list[i].Label = "default"
+		} else {
+			list[i].Label = strings.ToLower(list[i].Label)
+		}
+	}
+	writtenKeys(metas, clusterLabelMeta)
+	return mergeByKey(mm, list, metas, clusterLabel)
+}
+
+func clusterLabel(c *pipelines.PipelineCluster) string { return c.Label }
+
+func clusterLabelMeta(m *PipelineClusterMeta) *FieldMeta { return &m.F[fPipelineCluster_Label] }
 
 func jobClusterKey(c *jobs.JobCluster) string            { return c.JobClusterKey }
 func jobClusterKeyMeta(m *JobClusterMeta) *FieldMeta     { return &m.F[fJobCluster_JobClusterKey] }

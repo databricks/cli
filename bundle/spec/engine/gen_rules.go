@@ -118,6 +118,12 @@ func (s *state) runSelectRules() {
 	if s.failed() {
 		return
 	}
+	s.rule_select_step_stepSelectGit()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	if s.failed() {
+		return
+	}
 	s.rule_select_step_stepSelectPermissions()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
@@ -3218,6 +3224,10 @@ func (s *state) rule_load_step_stepComputeID() {
 
 func (s *state) rule_select_step_stepTargetComputeID() {
 	s.stepTargetComputeID()
+}
+
+func (s *state) rule_select_step_stepSelectGit() {
+	s.stepSelectGit()
 }
 
 func (s *state) rule_step_stepJobTasks() {

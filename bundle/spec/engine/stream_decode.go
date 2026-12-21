@@ -471,7 +471,9 @@ func evKeysAmong(n evNode, shapes [][]string) bool {
 	if n.wrap == "" {
 		keys = keys[:0]
 		d := n.d
-		for k, end := n.v+1, d.ev[n.v].End; k < end; k = d.after(k + 1) {
+		// the keys are those of the map with its merge key applied, as the old loader reads it
+		v := d.smerged(n.v)
+		for k, end := v+1, d.ev[v].End; k < end; k = d.after(k + 1) {
 			keys = append(keys, string(d.raw(k)))
 		}
 	}

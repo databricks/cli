@@ -13,6 +13,7 @@ var OwnedFields = []string{
 	"bundle.deployment.lock.enabled",
 	"bundle.engine",
 	"bundle.environment",
+	"bundle.git",
 	"bundle.git.actual_branch",
 	"bundle.git.branch",
 	"bundle.git.bundle_root_path",
@@ -262,6 +263,7 @@ var OwnedRules = map[int]bool{
 	165:  true, // variables.*.default#input#1
 	167:  true, // variables.*.lookup#input#1
 	171:  true, // bundle, workspace, artifacts, resources, sync, permissions, presets#input#1
+	173:  true, // bundle.git#input#1
 	176:  true, // bundle.mode#input#1
 	178:  true, // bundle.cluster_id#input#1
 	180:  true, // run_as#input#1
@@ -531,6 +533,7 @@ var stepRules = map[string]Rule{
 	"variables#check#1":          {Line: 162, Marker: "", NoPath: true},
 	"variables.*.lookup#input#1": {Line: 167, Marker: ""},
 	"bundle, workspace, artifacts, resources, sync, permissions, presets#input#1": {Line: 171, Marker: ""},
+	"bundle.git#input#1":                                 {Line: 173, Marker: ""},
 	"run_as#input#1":                                     {Line: 180, Marker: ""},
 	"apps.*.resources[*]#check#1":                        {Line: 203, Marker: "Δ2"},
 	"jobs.*.tasks#xform#1":                               {Line: 205, Marker: ""},

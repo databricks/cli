@@ -12,7 +12,6 @@ experimental.scripts.postinit#check#1
 include[*]#check#3
 include#check#1
 scripts.*#check#1
-bundle.git#input#1
 var.*#alias#1
 **#check#1
 **#check#2
