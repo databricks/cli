@@ -175,12 +175,7 @@ func NormalizeAndInitializeResources(
 	addedResources ResourceKeySet,
 ) {
 	applyToSelectedResources(b, addedResources, func() {
-		applyNormalizeMutators(ctx, b)
-		if logdiag.HasError(ctx) {
-			return
-		}
-
-		applyInitializeMutators(ctx, b)
+		normalizeAndInitialize(ctx, b)
 	})
 }
 
@@ -223,6 +218,12 @@ func applyToSelectedResources(b *bundle.Bundle, resourceKeys ResourceKeySet, app
 		return
 	}
 
+	applyToResources(b, resourceKeys, apply)
+}
+
+// applyToResources is applyToSelectedResources without the early return for an
+// empty selection: apply still runs, and only its changes to resources are kept.
+func applyToResources(b *bundle.Bundle, resourceKeys ResourceKeySet, apply func()) {
 	restore := selectResources(b, resourceKeys)
 	apply()
 
