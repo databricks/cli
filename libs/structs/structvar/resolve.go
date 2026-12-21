@@ -42,7 +42,14 @@ type Lookup func(path *structpath.PathNode) (View, error)
 // references are interpolated into the string. It returns the views of the resolved
 // values; templates that resolve to themselves are omitted.
 func Resolve(templates map[string]Template, lookup Lookup) (map[string]View, error) {
-	r := resolver{lookup: lookup, lookups: map[string]lookupResult{}}
+	return ResolveWithNilHook(templates, lookup, nil)
+}
+
+// ResolveWithNilHook is [Resolve], and also calls onNilInterpolated each time a
+// reference that resolves to null is part of a longer string, where it is
+// written as the text "<nil>".
+func ResolveWithNilHook(templates map[string]Template, lookup Lookup, onNilInterpolated func()) (map[string]View, error) {
+	r := resolver{lookup: lookup, lookups: map[string]lookupResult{}, onNilInterpolated: onNilInterpolated}
 	out := map[string]View{}
 
 	// Resolve in key order, so the cycle detected is deterministic.
@@ -72,6 +79,8 @@ type lookupResult struct {
 type resolver struct {
 	lookup  Lookup
 	lookups map[string]lookupResult
+
+	onNilInterpolated func()
 }
 
 // stringView returns a view of the string s with locations locs.
@@ -130,6 +139,9 @@ func (r *resolver) resolveRef(ref Ref, locs []diag.Location, seen []string) (Vie
 			// Only allow primitive types to be converted to string.
 			switch kind := resolved[j].Kind(); kind {
 			case KindBool, KindInt, KindFloat, KindNil:
+				if kind == KindNil && r.onNilInterpolated != nil {
+					r.onNilInterpolated()
+				}
 				s = fmt.Sprint(resolved[j].AsAny())
 			default:
 				return View{}, fmt.Errorf("cannot interpolate non-primitive value of type %s into string", kind)
