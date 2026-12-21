@@ -1723,7 +1723,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// from a string, so a key containing "." or "[" resolves to a different path.
 		// validate.NoPathSyntaxInResourceKey rejects such keys earlier.
 		if inputConfig == nil {
-			return nil, fmt.Errorf("%s: resource configuration not found; resource keys must not contain \".\" or \"[\"", prefix)
+			return nil, safeerr.Errorf("%s: resource configuration not found; resource keys must not contain \".\" or \"[\"", prefix)
 		}
 
 		adapter, err := b.getAdapterForKey(node)
