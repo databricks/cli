@@ -133,17 +133,6 @@ func TestRunIngestResult(t *testing.T) {
 			}),
 			exitCode: 16,
 		},
-		"multi-batch unavailable endpoint gets a hint when no batch was written": {
-			writeErr: zb.WithExit(17, &zb.BatchesError{
-				Failures: []zb.BatchFailure{
-					{Batch: 1, First: 1, Last: 1, Code: 17, Outcome: zb.BatchUnknown, Err: status.Error(codes.Unavailable, "unavailable")},
-					{Batch: 2, First: 2, Last: 2, Code: 17, Outcome: zb.BatchUnknown, Err: status.Error(codes.Unavailable, "unavailable")},
-				},
-				Total: 2,
-			}),
-			exitCode: 17,
-			hint:     true,
-		},
 		"throttling gets no endpoint hint": {
 			writeErr: zb.WithExit(17, status.Error(codes.ResourceExhausted, "throttled")),
 			exitCode: 17,

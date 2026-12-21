@@ -183,7 +183,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantNotSentLast:   8,
 			wantErrorContains: []string{"2 of 5 batches written", "failed: batch 3 (13)", "not sent: batches 4-5 (records 6-8)"},
 			wantLineParts: [][]string{
-				{"batch 3 of 5 (record 5) failed (exit 13): rpc error: code = PermissionDenied desc = no grant; rejected, so that record was not written. Fix the table grants, then send only records 5-8 again."},
+				{"batch 3 of 5 (record 5) failed (exit 13): Zerobus denied the service principal in profile SERVICE_PRINCIPAL access to c.s.t (server message: \"no grant\"); rejected, so that record was not written. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY, then send only records 5-8 again."},
 			},
 		},
 		{
@@ -414,26 +414,26 @@ func TestWriteBatchesInterrupted(t *testing.T) {
 			name:    "an interrupted second batch may have been written",
 			failAt:  1,
 			outcome: BatchUnknown,
-			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only those again if missing.",
+			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written.",
 		},
 		{
 			name:         "an interrupt before a connection reports an unknown outcome",
 			notConnected: true,
 			outcome:      BatchUnknown,
-			want:         "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 1-2, then send only those again if missing.",
+			want:         "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 1-2, then send only records 1-5, or records 3-5 if records 1-2 were written.",
 		},
 		{
 			name:    "an interrupt after an auth rejection reports an unknown outcome",
 			err:     status.Error(codes.Unauthenticated, "token expired"),
 			outcome: BatchUnknown,
-			want:    "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 1-2, then send only those again if missing.",
+			want:    "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 1-2, then send only records 1-5, or records 3-5 if records 1-2 were written.",
 		},
 		{
 			name:    "an interrupt while the second batch waits for its token",
 			failAt:  1,
 			err:     &TokenError{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Err: context.Canceled},
 			outcome: BatchUnknown,
-			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only those again if missing.",
+			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written.",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
