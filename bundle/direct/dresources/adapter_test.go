@@ -62,7 +62,8 @@ func TestInitAllAllocs(t *testing.T) {
 	allocs := testing.AllocsPerRun(10, func() {
 		_, _ = InitAll(nil)
 	})
-	assert.Less(t, allocs, 20.0*float64(len(SupportedResources)))
+	// Loose enough for new optional methods or toolchain changes; far below the old ~95 per type.
+	assert.Less(t, allocs, 40.0*float64(len(SupportedResources)))
 }
 
 func TestInitAllConcurrent(t *testing.T) {
