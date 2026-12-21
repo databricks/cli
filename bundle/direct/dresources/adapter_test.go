@@ -66,13 +66,21 @@ func TestInitAllAllocs(t *testing.T) {
 	assert.Less(t, allocs, 40.0*float64(len(SupportedResources)))
 }
 
+// TestInitAllConcurrent starts from empty caches so that, under -race, the goroutines race on
+// building the cache entries rather than only reading ones earlier tests built.
 func TestInitAllConcurrent(t *testing.T) {
+	newCalls.Clear()
+	adapterTemplates.Clear()
+
+	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
+			<-start
 			_, err := InitAll(nil)
 			assert.NoError(t, err)
 		})
 	}
+	close(start)
 	wg.Wait()
 }
