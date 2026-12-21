@@ -83,6 +83,14 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			action:        deployplan.Update,
 		},
 		{
+			// The policy's libraries are not part of its definition.
+			name:   "library",
+			field:  "libraries[whl='/Workspace/policy/lib.whl']",
+			remote: compute.Library{Whl: "/Workspace/policy/lib.whl"},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonRemoteAddition,
+		},
+		{
 			// Without apply_policy_default_values the backend does not apply defaults.
 			name:   "default without apply_policy_default_values",
 			field:  "autotermination_minutes",
@@ -96,7 +104,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
-			api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: testPolicyDefinition}, nil).Once()
+			api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: testPolicyDefinition}, nil).Maybe()
 
 			newState := &dresources.ClusterState{PolicyId: "p1", ApplyPolicyDefaultValues: tt.applyDefaults}
 			changes := deployplan.Changes{tt.field: &deployplan.ChangeDesc{Remote: tt.remote}}
