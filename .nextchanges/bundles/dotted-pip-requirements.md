@@ -1,0 +1,1 @@
+* Fixed `bundle deploy` failing with "file doesn't exist" on environment dependencies that are pip requirements with a dot in the name, a version specifier, a marker or several specifiers, such as `ruamel.yaml`, `zope.interface==6.0` or `requests>=2.0, <3.0`; they are now sent unchanged.

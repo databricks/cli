@@ -1,2 +1,3 @@
 mkdir -p dist && touch dist/my.lib-0.1-py3-none-any.whl
-trace musterr $CLI bundle deploy
+trace $CLI bundle deploy
+trace print_requests.py //api/2.2/jobs/create | jq '.body.environments[0].spec.dependencies'

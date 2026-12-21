@@ -1,4 +1,3 @@
-Badness = "ruamel.yaml, zope.interface==6.0, requests>=2.0; python_version >= '3.8' and requests>=2.0, <3.0 are valid pip requirements, but deploy treats them as local files and fails with \"file doesn't exist\". They should be sent unchanged; the dotted wheel file should still be uploaded."
 EnvMatrix.DMS = []
 RecordRequests = true
 Ignore = ['dist', '.databricks']

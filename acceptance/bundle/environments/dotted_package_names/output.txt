@@ -1,18 +1,17 @@
 
->>> musterr [CLI] bundle deploy
-Error: file doesn't exist ./ruamel.yaml
-  at resources.jobs.test_job.environments[0].spec.dependencies[0]
-  in databricks.yml:19:17
+>>> [CLI] bundle deploy
+Bundle "dotted-package-names" path: /Workspace/Users/[USERNAME]/.bundle/dotted-package-names/default
+Uploading dist/my.lib-0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dotted-package-names/default/files...
+Created jobs.test_job
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-Error: file doesn't exist ./zope.interface==6.0
-  at resources.jobs.test_job.environments[0].spec.dependencies[1]
-  in databricks.yml:20:17
-
-Error: file doesn't exist ./requests>=2.0; python_version >= '3.8'
-  at resources.jobs.test_job.environments[0].spec.dependencies[2]
-  in databricks.yml:21:17
-
-Error: file doesn't exist ./requests>=2.0, <3.0
-  at resources.jobs.test_job.environments[0].spec.dependencies[3]
-  in databricks.yml:22:17
-
+>>> print_requests.py //api/2.2/jobs/create | jq '.body.environments[0].spec.dependencies'
+[
+  "ruamel.yaml",
+  "zope.interface==6.0",
+  "requests>=2.0; python_version >= '3.8'",
+  "requests>=2.0, <3.0",
+  "/Workspace/Users/[USERNAME]/.bundle/dotted-package-names/default/artifacts/.internal/my.lib-0.1-py3-none-any.whl"
+]
