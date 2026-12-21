@@ -56,6 +56,11 @@ func TestIsRetryableConnectError(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "XX000 compute node not ready with trailing detail",
+			err:  &pgconn.PgError{Code: "XX000", Message: "Couldn't connect to compute node: timed out"},
+			want: true,
+		},
+		{
 			name: "XX000 other internal error not retryable",
 			err:  &pgconn.PgError{Code: "XX000", Message: "internal error"},
 			want: false,
@@ -128,7 +133,8 @@ func TestConnectWithRetry_RespectsMaxAttempts(t *testing.T) {
 func TestConnectWithRetry_RecoversFromComputeNodeNotReady(t *testing.T) {
 	ctx := testCtx(t)
 	calls := 0
-	// pgx returns startup errors wrapped (in *pgconn.ConnectError).
+	// pgx wraps startup errors in *pgconn.ConnectError; fmt.Errorf stands in
+	// for it, since any wrap that unwraps to the PgError takes the same path.
 	notReady := fmt.Errorf("failed to connect: %w", &pgconn.PgError{Code: "XX000", Message: "Couldn't connect to compute node"})
 	conn := &pgx.Conn{}
 	dial := func(ctx context.Context, cfg *pgx.ConnConfig) (*pgx.Conn, error) {
