@@ -170,6 +170,8 @@ type Interp struct {
 	includeFiles []string
 	// modes are the modes of the references seen (refMode).
 	modes map[string]string
+	// refSite is the field whose references are being resolved (resolveRefs).
+	refSite path
 	// defs counts the files that define each path, and fileResources lists the resources each file
 	// defines (the builtins defs and file_resources).
 	defs          map[string]int

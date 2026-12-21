@@ -311,7 +311,10 @@ var.*
 X3  whole string is one ref → target value with its type. An embedded ref takes the text of a scalar; a map or
       a list → E "cannot interpolate non-primitive value of type <kind> into string" (libs/dyn/dynvar/resolve.go:
       186-194); an explicit null (a key written with no value) → the text "<nil>", as Go formats it (:196, fmt.Sprint;
-      testdata/146).   (kernel)
+      testdata/146). A whole reference to an explicit null gives its field that null. For the value of a variable
+      this shows: a reference to the variable from a field outside resources reads the null; one from a resource →
+      E "reference does not exist" (X7), since Go resolves the resources in a second pass, in which the variable
+      has no value (phases/initialize.go:139, resourcemutator/resource_mutator.go:149; testdata/164).   (kernel)
 X4  resolution per ref_mode(path) (§12; its table is ref_policy and ref_init, §11): resolve | defer | keep.
       resolve: in rounds, at most 11 (Go resolve_variable_references.go:37, 183-207). A round replaces every reference
       by the value its target had when the round began; a target that is itself a string with references is followed
@@ -580,10 +583,12 @@ workspace.state_path : Str
 # set_variables.go assignVariable: a value that is already set is kept (:46-48: a file wrote it, or --var did); else
 # env, lookup (the file is not read for it), the overrides file, the default. The default is copied as written
 # (:95-101, before any reference is resolved): its references resolve in the value, each leaf on its own.
-# :64-68: a variable with a lookup section is left to the lookup, so it is never "required" here
+# :64-68: a variable with a lookup section is left to the lookup, so it is never "required" here. :46-108: the test
+# for a value is made on the sources, before a reference resolves: a value that is one whole reference to an
+# explicit null is assigned (X3)
 variables.*.value : any
   default   var_flag(key) ?? env("BUNDLE_VAR_" + key) ?? lookup(..lookup) ?? overrides_file[key] ?? ..default@userconfig ?? ..default
-  check     is_present(.) || is_present(..lookup)                                               E  no value assigned to required variable {key}. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_{key} environment variable, or .databricks/bundle/<target>/variable-overrides.json   path: none   location: none
+  check     is_present(.) || is_present(..lookup) || is_present(.@userconfig ?? var_flag(key) ?? env("BUNDLE_VAR_" + key) ?? overrides_file[key] ?? ..default@userconfig)   E  no value assigned to required variable {key}. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_{key} environment variable, or .databricks/bundle/<target>/variable-overrides.json   path: none   location: none
 # set_variables.go:51-55, 71-80: the environment cannot give a complex variable its value, and the value of the
 # overrides file must be of the variable's kind. Both are read only when no value is set yet (:46-48), and the file
 # only when the environment and a lookup give none (:51, :66).
@@ -857,7 +862,7 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 # validate/library_type.go:17-66 (initialize.go, after the Python mutators): a library entry that sets none of the
 # library types is an error at the entry, a warning under destroy, summary and unbind. An entry that is still one
 # whole reference (to a library of a resource) is checked where that library is defined (:46-49); the detail does not
-# name egg (deprecated). testdata/163
+# name egg (deprecated). testdata/163, 165 (destroy)
 {jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]} : map
   check     is_kind(., "string") || ["whl", "jar", "pypi", "maven", "cran", "requirements", "egg"].exists(f, is_present(.[f]) && .[f] != "")   when !(command() in ["destroy", "summary", "unbind"])   E  library type is required   detail: Set one of whl, jar, pypi, maven, cran or requirements
   check     is_kind(., "string") || ["whl", "jar", "pypi", "maven", "cran", "requirements", "egg"].exists(f, is_present(.[f]) && .[f] != "")   when command() in ["destroy", "summary", "unbind"]      W  library type is required   detail: Set one of whl, jar, pypi, maven, cran or requirements
