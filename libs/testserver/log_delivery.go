@@ -56,7 +56,7 @@ func (s *FakeWorkspace) LogDeliveryList(req Request, accountID string) Response 
 			configs = append(configs, config)
 		}
 	}
-	page, nextPageToken, invalid := pageOfSize(req, configs, logDeliveryPageSize)
+	page, nextPageToken, invalid := pageAtOffset(req, configs, logDeliveryPageSize)
 	if invalid != nil {
 		return *invalid
 	}
