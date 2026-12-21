@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -597,6 +598,26 @@ func (c *compiler) genHas(p *ppath) string {
 	}
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s}\n\n", name, keyParams(p), w.sb.String()))
 	return name
+}
+
+// genWritten is the accessor of the number of places where the files wrote the field a path ends
+// at: 0 for a field no file wrote, and a key written as null is written.
+func (c *compiler) genWritten(p *ppath) (string, error) {
+	ir := c.lower(p, false)
+	last := ir.steps[len(ir.steps)-1]
+	if last.kind != stepField || len(p.segs) < 2 {
+		return "", errors.New("defs(field) needs a field of a struct")
+	}
+	name := c.methodName("written", p)
+	if c.emitted[name] {
+		return name, nil
+	}
+	c.emitted[name] = true
+	w := &walker{c: c, fail: "return 0"}
+	w.walkTo(c.lower(&ppath{segs: p.segs[:len(p.segs)-1]}, false))
+	w.line("return s.meta.written(%s.F[%s])", w.mi, c.emitterConst(last.owner, last.field))
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) int64 {\n%s}\n\n", name, keyParams(p), w.sb.String()))
+	return name, nil
 }
 
 func (c *compiler) genRef(p *ppath) string {

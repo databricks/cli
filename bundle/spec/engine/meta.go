@@ -214,6 +214,16 @@ func (m *Meta) also(primary, other Pos) {
 	m.more[primary] = append(append(m.more[primary], other), m.more[other]...)
 }
 
+// written is the number of places where the files wrote the field: 0 for a field no file wrote. A
+// key written as null is written (spec: defs).
+func (m *Meta) written(fm FieldMeta) int64 {
+	pos := fm.Pos(m)
+	if fm.Pres() == Absent || pos.Line == 0 {
+		return 0
+	}
+	return int64(1 + len(m.more[pos]))
+}
+
 // Loc returns the file, line and column of p.
 func (m *Meta) Loc(p Pos) (file string, line, col int) {
 	if p.File <= 0 || int(p.File) >= len(m.Files) {

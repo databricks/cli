@@ -255,7 +255,6 @@ N7  presence: what a written value is once the files are loaded. Decided here, o
 #   recording field is a value; a field that does not record is not measured (the corpus tool does not run Python).
 #   A value a rule writes is the value of the field; a zero in a field that does not record is absent in the output
 #   by the same conversion.
-#   Not yet said by the rules: the tree default jobs.*.queue under `queue: null`; bundle 101 differs there.
 #   Measured on the old pipeline, one cell or row per test bundle: testdata/94 (target), 95-97 (included file: zeros,
 #   nulls, empty blocks), 98-100 (root file), 101 (the two tree defaults), 102-103 (any), 104 (required fields); and
 #   acceptance/bundle/override/written_zero_values, includes/written_zero_values, validate/written_empty_blocks,
@@ -903,8 +902,10 @@ jobs.*.name : Tmpl
 jobs.*.max_concurrent_runs : int?
   default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1
   xform     presets.jobs_max_concurrent_runs    when . == 0 && is_set(presets.jobs_max_concurrent_runs)
+# Go sets this default on the tree by key (set_default.go:39-42): a job whose file wrote `queue:` with no value has
+# the key, and gets no queue (N7).
 jobs.*.queue : map
-  default   {enabled: true}
+  default   {enabled: true}                                            when defs(field) == 0
 # pause_status is defaulted only where its block is written: a rule never creates its parent (LANG Existence).
 # Go resource_mutator.go:67-69 defaults schedule, trigger and continuous to UNPAUSED; apply_presets.go:83-95 sets
 # the preset on an empty value of those and of each triggers element, which has no UNPAUSED default.

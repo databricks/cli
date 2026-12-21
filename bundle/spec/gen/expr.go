@@ -651,6 +651,20 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 	if _, hand := handBuiltins[x.Name]; hand {
 		return c.handCall(x, sc)
 	}
+	if x.Name == "defs" {
+		// defs(field) on the node of a field of a struct: the places where the files wrote the key,
+		// a key written as null counted (LANG.md, Precise definitions 11). The meta of the field has
+		// them. Any other argument needs the definitions by path, which the engine does not keep.
+		n, ok := x.Args[0].(*dspec.Name)
+		if len(x.Args) != 1 || !ok || n.Name != "field" || sc.this == nil || sc.this.path == nil {
+			return val{}, errors.New("defs is compiled for the field of its own node only")
+		}
+		name, err := c.genWritten(sc.this.path)
+		if err != nil {
+			return val{}, err
+		}
+		return val{opt: fmt.Sprintf("rt.Some(s.%s(%s))", name, strings.Join(sc.this.path.keyArgs(), ", ")), ty: "int64"}, nil
+	}
 	if x.Name == "lookup" {
 		// lookup(..lookup) is the engine's, by the key of the variable: the lookup is an effect, and
 		// it is asked once every variable has its value (step_variables.go).
