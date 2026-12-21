@@ -6,7 +6,6 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -143,20 +142,21 @@ func TestStepTriggerPause(t *testing.T) {
 	assert.Empty(t, unscheduled.Schedule.PauseStatus, "an alert without a schedule gets no status")
 }
 
-func TestStepAppResourceNames(t *testing.T) {
-	written := placed(nil, Pos{File: 1, Line: 3, Col: 5}, Set)
-	named := AppResourceMeta{Self: written}
-	named.F[fAppResource_Name] = written
-	app := &resources.App{}
-	app.Resources = []apps.AppResource{{Name: "a"}, {}}
-	s := &state{
-		cfg:  &config.Root{},
-		meta: &Meta{Files: []string{"", "databricks.yml"}},
-		root: &RootMeta{ResourcesMeta: &ResourcesMeta{AppsMeta: map[string]*AppMeta{"x": {ResourcesMeta: []AppResourceMeta{named, {Self: written}}}}}},
-	}
-	s.cfg.Resources.Apps = map[string]*resources.App{"x": app}
-	s.stepAppResourceNames()
-	require.Len(t, s.diags, 1)
-	assert.Equal(t, "resources.apps.x.resources[1]", s.diags[0].Paths[0].String())
-	assert.Equal(t, "Δ2", s.diags[0].Rule.Marker)
+// Go merges the resources of an app that have no name into one, without a diagnostic
+// (libs/dyn/merge/elements_by_key.go).
+func TestAppResourcesWithoutNameGiveNoDiagnostic(t *testing.T) {
+	cfg, _, ds := loadText(t, refBundleHead+`resources:
+  apps:
+    x:
+      name: x
+      source_code_path: .
+      resources:
+        - description: first
+          secret: {scope: a, key: k, permission: READ}
+        - description: second
+          secret: {scope: b, key: k, permission: READ}
+`)
+	assert.Empty(t, ds)
+	require.Len(t, cfg.Resources.Apps["x"].Resources, 1)
+	assert.Equal(t, "second", cfg.Resources.Apps["x"].Resources[0].Description)
 }

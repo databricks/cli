@@ -208,9 +208,6 @@ N2  list ⊕ list by class merge_class_of(path) (§11):  keyed(k) | set | append
 N3  keyed(k): equal k merged in place at first position, the key compared after its references are resolved (Go folds
     in Initialize, after the references of the resources: resource_mutator.go:149, 163; the load and the target merge append); jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
     set:      elements not deep-equal to an existing one are appended                             Δ3
-# N4: Go merges the elements of a keyed list that have no key into one, silently; for an app resource it is reported
-apps.*.resources[*]
-  check     is_nonempty(.name@userconfig)                                 W  app resource has no name; all such resources are merged into one, as Go does silently   Δ2
 jobs.*.tasks : list
   xform     sorted_by_task_key(.)       when is_present(.)
 N4  classes: merge_class (§11). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".

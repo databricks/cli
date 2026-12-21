@@ -44,7 +44,6 @@ type expectedDiff struct {
 // entry with its compatibility class (the linter checks both ways). The marker's own rationale is kept
 // with the spec, not here. A diagnostic whose rule has a marker that is not in the table is a mismatch.
 var expectedDiffs = []expectedDiff{
-	{marker: "Δ2", compat: "C3", reason: "an app resource without a name is reported; Go merges all such elements into one silently"},
 	{marker: "Δ4", class: "missing in new at targets.*.variables.*.type", compat: "C0", reason: "Go copies type: complex into the target variable when the same file defines the variable; the spec keeps the target as written (the copy depends on the file split)"},
 	{marker: "Δ5", compat: "C3", reason: "compute_id and cluster_id both set: compute_id is used and the user is told"},
 	{marker: "Δ3", config: shorterList, compat: "C2", reason: "an exact duplicate of an element of a set list is not appended; Go keeps both in the sync lists"},
