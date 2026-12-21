@@ -193,8 +193,8 @@ func (n *normalizer) unknownField(s *Schema, elem *jsonField) {
 // The classic command sends the text as the user gives it, and decode takes the text
 // that the field's server takes, so the server decodes the same bytes from either
 // request. It fails on text that decode refuses. An empty field stays empty, which
-// sdk-go leaves out; the command refuses an empty required one (RequiredBytes in
-// cligen).
+// sdk-go sends as "", as the classic command does; the command refuses an empty required
+// one (RequiredBytes in cligen).
 func (n *normalizer) canonicalBase64(
 	decode func(string) ([]byte, error), text string, src *jsonValue,
 ) (any, bool) {

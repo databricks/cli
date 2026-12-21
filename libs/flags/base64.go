@@ -49,8 +49,12 @@ var errNotBase64OrBase64URL = errors.New("must be standard or URL-safe base64")
 // 4648 sections 4 and 5), with or without padding, as java.util.Base64's basic and URL
 // decoders take it: padding, when s has it, completes the last group of 4 characters,
 // and s holds no other character outside the alphabet, such as a line break. The bits
-// that padding discards may be nonzero.
+// that padding discards may be nonzero. An empty s gives nil, which sdk-go leaves out of
+// the request, as the classic command leaves out an empty etag.
 func DecodeBase64OrBase64URL(s string) ([]byte, error) {
+	if s == "" {
+		return nil, nil
+	}
 	// Go's decoders skip line breaks, which java.util.Base64 refuses.
 	if strings.ContainsAny(s, "\r\n") {
 		return nil, errNotBase64OrBase64URL
