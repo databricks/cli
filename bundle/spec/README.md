@@ -11,8 +11,8 @@ Nothing here is part of the shipped CLI. The packages are used by tests and tool
 |---|---|
 | `initialize.dspec` | the spec |
 | `LANG.md` | the language of the rules |
-| `check.py`, `dspec/` | the parser: says which rules are executable (Python, and the same in Go) |
-| `lint.py` | the linter of the spec |
+| `check.py`, `dspec/` | the parser of the rule language (Python, and the same in Go) |
+| `lint.py` | the linter of the spec: every rule is executable, every name is defined and used |
 | `render.py` | renders the spec as one HTML page |
 | `interp/` | the reference interpreter: runs the spec from its text |
 | `corpus/` | runs the old pipeline, the interpreter and the typed engine on bundles and compares them |
@@ -46,7 +46,8 @@ jobs.*.max_concurrent_runs : int?
   the rules use.
 - A comment above a rule names the Go code it was taken from (`file.go:line`).
 
-`LANG.md` defines every rule form, the expression syntax and the builtins.
+`LANG.md` defines every rule form, the expression syntax and the builtins. Every rule is executable: its
+expression parses with that grammar, and so does everything it calls; `./task spec-lint` fails otherwise.
 
 ## What a Δ is
 

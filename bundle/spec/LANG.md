@@ -52,7 +52,7 @@ let <name> = <expr>
 - A message may hold `{expr}` holes. Each hole is an expression in the rule's own context (the field,
   `.`, the key and the sibling paths of the rule), and its value is written as text, as a reference
   writes a scalar: a string as it is, a bool or a number as its literal. The hole is evaluated only
-  when the rule fires. A hole that does not parse makes the rule English. Example:
+  when the rule fires. A hole that does not parse is a lint error, like a rule that does not. Example:
   `E no such target. Available targets: {keys(targets)}` (a list is not a scalar: write the
   text with `join`).
 - A `check` whose expression is a list reports once per element; `each` is the element in the

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Render a .dspec file (bundle/spec/initialize.dspec) as a phone-readable HTML page.
 
-Each rule is classified as executable (a strict expression an engine could interpret)
-or English (prose that a named Go step would implement). The classification is a
-heuristic, see is_executable().
+Every rule of the spec is executable (lint.py fails otherwise), so the page does not tell rules
+apart by that: a row is a rule, a definition (a let or a function) or a clause of the kernel
+contract, and the tiles count and filter those, and the rows that carry a Δ marker.
 """
 
 import html
@@ -29,25 +29,6 @@ MUTATED_RE = re.compile(r"\s*mutated:\s*skip\b")
 AT_RE = re.compile(r"\sat\s")
 EXC_RE = re.compile(r"\s*\(§10 (E\d+)\)")
 SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
-WORDS_RE = re.compile(r"[A-Za-z_]{2,}\s+[A-Za-z_]{2,}")
-STRUCT_RE = re.compile(r"[.()=<>|&?{\[]")
-LITERAL_RE = re.compile(r"^(-?\d+|true|false|[A-Z][A-Z_]+|[a-z_][\w.*\[\]@]*)$")
-
-
-def is_executable(expr):
-    """True when expr has no run of bare words and has expression structure."""
-    e = re.sub(r'"[^"]*"', '""', expr)
-    e = re.sub(r"\bwhen\b", "&&", e)
-    e = re.sub(r"\beach:", "", e)
-    e = re.sub(r"\s+in\s+", " == ", e)
-    e = e.strip()
-    if not e:
-        return False
-    if LITERAL_RE.match(e) or e == '""':
-        return True
-    if WORDS_RE.search(e):
-        return False
-    return bool(STRUCT_RE.search(e))
 
 
 def split_tail(text):
@@ -211,11 +192,41 @@ def link_names(text, names_re):
     return "".join(out)
 
 
+SEVERITY = {"E": "error", "W": "warning", "R": "recommendation"}
+HOLE_RE = re.compile(r"\\[{}]|\$\{[^{}]*\}|\{([^{}]*)\}|\\n")
+
+
+def tags(label, cls):
+    """The tags in front of a diagnostic text: "message" and its severity as a word, or "detail"."""
+    if not cls:
+        return f'<span class="tag">{label}</span>'
+    return f'<span class="tag">message</span><span class="tag {cls}">{label}</span>'
+
+
+def message_html(label, cls, text, names_re):
+    """The text of a diagnostic as the user sees it: a tag that says what it is, the text with its
+    line breaks, and each {expr} hole marked as a value filled in when the rule fires."""
+    out, pos = [], 0
+    for m in HOLE_RE.finditer(text):
+        out.append(esc(text[pos : m.start()]))
+        if m.group(0) == "\\n":
+            out.append("\n")
+        elif m.group(0).startswith("$"):
+            out.append(esc(m.group(0)))
+        elif m.group(1) is None:
+            out.append(esc(m.group(0)[1]))
+        else:
+            out.append(
+                '<code class="hole" title="filled in from the configuration when the rule fires">'
+                f"{{{link_names(m.group(1), names_re)}}}</code>"
+            )
+        pos = m.end()
+    out.append(esc(text[pos:]))
+    return f'<span class="msg">{tags(label, cls)}<span class="mtext">{"".join(out)}</span></span>'
+
+
 def badges(meta):
     out = []
-    if meta["sev"]:
-        name = {"E": "error", "W": "warning", "R": "advice"}[meta["sev"]]
-        out.append(f'<span class="b sev-{meta["sev"]}">{name}</span>')
     if meta["defer"]:
         out.append(f'<span class="b">deferred: {meta["defer"]}</span>')
     if meta["phase"]:
@@ -263,8 +274,15 @@ def delta_badge(d):
     )
 
 
-def render(sections, ok, known):
-    counts = {"x": 0, "r": 0, "e": 0, "c": 0}
+def note_html(lines):
+    """A comment of the spec; one that names a Δ marker is kept by the Δ filter."""
+    text = "\n".join(lines)
+    cls = "scroll hasdelta" if DELTA_RE.search(text) else "scroll"
+    return f'<div class="{cls}"><pre class="note">{esc(text)}</pre></div>'
+
+
+def render(sections, ok):
+    counts = {"x": 0, "d": 0, "c": 0, "delta": 0}
     seen = {}
     body = []
     nav = []
@@ -282,26 +300,24 @@ def render(sections, ok, known):
             if ms:
                 expr, at = expr[: ms[-1].start()].strip(), expr[ms[-1].end() :].strip()
         full = expr + ("\n" + rest if rest else "") + ("\nat " + at if at else "")
-        why = ""
-        if kind in ("let", "fn"):
-            cls = "x" if ok.get(sub_name[0], False) else "e"
-            if cls == "e" and text and check.parses(" ".join(text.split("\n")), known)[0]:
-                cls, why = "r", "rests on an English let or function"
-        else:
-            st, why = check.rule_status(kind, text, ok, known)
-            cls = st.lower()
+        cls = "d" if kind in ("let", "fn") else "x"
         counts[cls] += 1
-        ex = cls != "e"
-        note = f'<span class="rnote">{esc(meta["note"])}</span>' if meta["note"] else ""
+        if meta["deltas"]:
+            counts["delta"] += 1
+            cls += " hasdelta"
+        note = ""
+        if meta["sev"]:
+            sev = SEVERITY[meta["sev"]]
+            if meta["note"]:
+                note = message_html(sev, "sev-" + meta["sev"], meta["note"], names_re)
+            else:
+                note = f'<span class="msg">{tags(sev, "sev-" + meta["sev"])}</span>'
         if meta.get("detail"):
-            note += f'<span class="rnote" title="the detail paragraph of the diagnostic">detail: {esc(meta["detail"])}</span>'
-        if cls == "r":
-            note += f'<span class="rnote">{esc(why)}</span>'
+            note += message_html("detail", "", meta["detail"], names_re)
         subh = f'<span class="subf">{esc(sub)}</span>' if sub else ""
-        inner = f"<code>{link_names(full, names_re)}</code>" if ex else f'<span class="prose">{esc(full)}</span>'
         return (
             f'<div class="rule {cls}">{subh}<span class="kind">{kind}</span>'
-            f'<div class="expr">{inner}{note}</div><div class="bs">{badges(meta)}</div></div>'
+            f'<div class="expr"><code>{link_names(full, names_re)}</code>{note}</div><div class="bs">{badges(meta)}</div></div>'
         )
 
     for sec in sections:
@@ -315,8 +331,8 @@ def render(sections, ok, known):
         def tally(chunk):
             joined = "".join(chunk)
             parts = []
-            for cls in ("x", "r", "e", "c"):
-                n = joined.count(f'class="rule {cls}"')
+            for cls in ("x", "d", "c"):
+                n = joined.count(f'class="rule {cls}"') + joined.count(f'class="rule {cls} hasdelta"')
                 if n:
                     parts.append(f'<span class="cnt {cls}">{n}</span>')
             return "".join(parts)
@@ -351,17 +367,17 @@ def render(sections, ok, known):
                     close_group(group_title)
                     group_start = len(body)
                     group_title = rtype
-            if False:
-                pass
-            elif t == "note":
-                text = "\n".join(it["lines"])
-                body.append(f'<div class="scroll"><pre class="note">{esc(text)}</pre></div>')
+            if t == "note":
+                body.append(note_html(it["lines"]))
             elif t == "clause":
                 counts["c"] += 1
-                _, _ = split_tail(it["text"].split("\n")[0])
                 text = DELTA_RE.sub("", it["text"])
+                cls = "c"
+                if DELTA_RE.search(it["text"]):
+                    counts["delta"] += 1
+                    cls += " hasdelta"
                 body.append(
-                    f'<div class="rule c"><span class="kind">{it["id"]}</span>'
+                    f'<div class="rule {cls}"><span class="kind">{it["id"]}</span>'
                     f'<div class="expr"><span class="prose">{esc(text)}</span></div>'
                     f'<div class="bs">{"".join(delta_badge(d) for d in DELTA_RE.findall(it["text"]))}</div></div>'
                 )
@@ -398,9 +414,7 @@ def render(sections, ok, known):
                     body.append(f'<div class="fdesc">{esc(chr(10).join(it["desc"]))}</div>')
                 for r in it["rules"]:
                     if r["t"] == "note":
-                        body.append(
-                            f'<div class="scroll"><pre class="note">{esc(chr(10).join(r["lines"]))}</pre></div>'
-                        )
+                        body.append(note_html(r["lines"]))
                     else:
                         body.append(rule_html(r["kind"], r["text"], r["sub"]))
                 body.append("</div>")
@@ -429,7 +443,7 @@ PAGE = """<!doctype html>
   --x-bg: #e3f3ee; --x-fg: #0b5f4f; --x-line: #9fd3c5;
   --e-bg: #fbf0d9; --e-fg: #7a4d05; --e-line: #e9cf96;
   --c-bg: #eceef4; --c-fg: #3c4670; --c-line: #c6cce0;
-  --r-bg: #f4e8f6; --r-fg: #6d2a80; --r-line: #dcbbe3; --r-sw: #a646c0;
+  --d-bg: #f1f2ef; --d-fg: #3f4a46; --d-line: #d3d9d4; --d-sw: #7d8a85;
   --err: #b3261e; --warn: #8a5a00; --adv: #3c4670;
   --x-sw: #12a37f; --e-sw: #e39a00; --c-sw: #5468e0;
   --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -440,14 +454,14 @@ PAGE = """<!doctype html>
   --x-bg: #11302a; --x-fg: #8fdcc9; --x-line: #1f5a4d;
   --e-bg: #33290f; --e-fg: #f0cf85; --e-line: #5c4a1c;
   --c-bg: #1f2333; --c-fg: #b4bde6; --c-line: #363d5c;
-  --r-bg: #2f1b36; --r-fg: #e2b3ef; --r-line: #5a3466;
+  --d-bg: #222927; --d-fg: #c3ccc8; --d-line: #3a4541;
   --err: #ff8a80; --warn: #f0cf85; --adv: #b4bde6; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #121615; --panel: #1a201e; --fg: #e4e9e6; --dim: #98a39f; --line: #2c3532;
   --x-bg: #11302a; --x-fg: #8fdcc9; --x-line: #1f5a4d;
   --e-bg: #33290f; --e-fg: #f0cf85; --e-line: #5c4a1c;
   --c-bg: #1f2333; --c-fg: #b4bde6; --c-line: #363d5c;
-  --r-bg: #2f1b36; --r-fg: #e2b3ef; --r-line: #5a3466;
+  --d-bg: #222927; --d-fg: #c3ccc8; --d-line: #3a4541;
   --err: #ff8a80; --warn: #f0cf85; --adv: #b4bde6; color-scheme: dark }
 * { box-sizing: border-box }
 html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px) }
@@ -481,7 +495,7 @@ details.grp > .inner { padding: 0 10px 10px }
 .cnts { margin-left: auto; display: flex; gap: 4px; flex: none }
 .cnt { font: 600 11px var(--mono); font-variant-numeric: tabular-nums; border-radius: 4px; padding: 0 5px; border: 1px solid }
 .cnt.x { background: var(--x-bg); color: var(--x-fg); border-color: var(--x-line) }
-.cnt.e { background: var(--e-bg); color: var(--e-fg); border-color: var(--e-line) }
+.cnt.d { background: var(--d-bg); color: var(--d-fg); border-color: var(--d-line) }
 .cnt.c { background: var(--c-bg); color: var(--c-fg); border-color: var(--c-line) }
 .search { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; display: flex; gap: 8px; align-items: center;
   background: var(--bg); padding-block: 8px; border-bottom: 1px solid var(--line) }
@@ -499,7 +513,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .tools button { font: 500 12px var(--mono); color: var(--fg); background: var(--panel); border: 1px solid var(--line);
   border-radius: 6px; padding: 5px 10px; cursor: pointer }
 code, pre { font-family: var(--mono) }
-.legend { display: grid; grid-template-columns: repeat(__COLS__, 1fr); gap: 8px }
+.legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px }
 .legend button { font: inherit; color: inherit; text-align: left; cursor: pointer; border: 1px solid var(--line);
   background: var(--panel); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0 }
 .legend button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: -2px }
@@ -508,9 +522,9 @@ code, pre { font-family: var(--mono) }
 .legend .l { font-weight: 600; font-size: 13px }
 .legend .d { font-size: 12px; color: var(--dim) }
 .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: baseline }
-.sw.x { background: var(--x-sw) } .sw.e { background: var(--e-sw) } .sw.c { background: var(--c-sw) }
-#f-x { background: var(--x-bg); border-color: var(--x-sw) } #f-e { background: var(--e-bg); border-color: var(--e-sw) }
-#f-c { background: var(--c-bg); border-color: var(--c-sw) }
+.sw.x { background: var(--x-sw) } .sw.d { background: var(--d-sw) } .sw.c { background: var(--c-sw) } .sw.delta { background: var(--e-sw) }
+#f-x { background: var(--x-bg); border-color: var(--x-sw) } #f-d { background: var(--d-bg); border-color: var(--d-sw) }
+#f-c { background: var(--c-bg); border-color: var(--c-sw) } #f-delta { background: var(--e-bg); border-color: var(--e-sw) }
 .legend button { border-top-width: 4px }
 nav { display: flex; flex-wrap: wrap; gap: 6px }
 nav a { font: 500 12px var(--mono); color: var(--fg); text-decoration: none; border: 1px solid var(--line);
@@ -524,28 +538,29 @@ nav a { font: 500 12px var(--mono); color: var(--fg); text-decoration: none; bor
 .rule { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 2px 8px; align-items: baseline;
   border: 1px solid; border-radius: 6px; padding: 6px 8px }
 .rule.x { background: var(--x-bg); border-color: var(--x-line) }
-.rule.e { background: var(--e-bg); border-color: var(--e-line) }
+.rule.d { background: var(--d-bg); border-color: var(--d-line) }
 .rule.c { background: var(--c-bg); border-color: var(--c-line) }
-.rule.r { background: var(--r-bg); border-color: var(--r-line) }
-.r .kind { color: var(--r-fg) }
-.cnt.r { background: var(--r-bg); color: var(--r-fg); border-color: var(--r-line) }
-.sw.r { background: var(--r-sw) }
-#f-r { background: var(--r-bg); border-color: var(--r-sw) }
 .kind { font: 600 11px var(--mono); letter-spacing: .02em }
-.x .kind { color: var(--x-fg) } .e .kind { color: var(--e-fg) } .c .kind { color: var(--c-fg) }
+.x .kind { color: var(--x-fg) } .d .kind { color: var(--d-fg) } .c .kind { color: var(--c-fg) }
 .subf { grid-column: 1 / -1; font: 500 12px var(--mono); overflow-wrap: anywhere }
 .expr { min-width: 0; overflow-wrap: anywhere }
 .expr code { font-size: 13px; white-space: pre-wrap }
 .expr .prose { font-size: 14px; white-space: pre-wrap }
-.rnote { display: block; font-size: 12px; color: var(--dim) }
+.msg { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; margin-top: 4px; font-size: 13px }
+.msg .tag { flex: none; font: 600 10px var(--mono); letter-spacing: .04em; text-transform: uppercase; border: 1px solid;
+  border-radius: 4px; padding: 1px 5px; background: var(--panel) }
+.msg .mtext { flex: 1 1 100%; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid var(--line); padding-left: 6px }
+.msg .hole { font-size: 12px; background: var(--panel); border: 1px dashed var(--dim); border-radius: 3px; padding: 0 2px }
 .bs { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px }
 .bs:empty { display: none }
 .b { font: 500 11px var(--mono); border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 0 5px }
 .sev-E { color: var(--err) } .sev-W { color: var(--warn) } .sev-R { color: var(--adv) }
-.delta { font-weight: 600 }
+.delta { font-weight: 600; background: var(--e-bg); border-color: var(--e-line); color: var(--e-fg) }
+b.hit { font-weight: 700; background: var(--e-bg); color: inherit; border-radius: 2px }
 .scroll { overflow-x: auto; border: 1px dashed var(--line); border-radius: 6px }
 pre.note { margin: 0; padding: 8px 10px; font-size: 12px; line-height: 1.45; color: var(--dim) }
-body[data-show="x"] .rule:not(.x), body[data-show="r"] .rule:not(.r), body[data-show="e"] .rule:not(.e), body[data-show="c"] .rule:not(.c) { display: none }
+body[data-show="x"] .rule:not(.x), body[data-show="d"] .rule:not(.d), body[data-show="c"] .rule:not(.c),
+body[data-show="delta"] .rule:not(.hasdelta), body[data-show="delta"] .scroll:not(.hasdelta) { display: none }
 footer { color: var(--dim); font-size: 12px }
 </style>
 </head>
@@ -553,13 +568,13 @@ footer { color: var(--dim); font-size: 12px }
 <main>
 <header>
   <h1>DABs initialize spec</h1>
-  <p class="lede">Order-free draft v1: load, target selection and initialize. Every rule is tinted by who would carry it out. Sections are folded; tap one to open it. Type in the filter or tap any underlined name to see only the places that mention it.</p>
+  <p class="lede">Order-free draft v1: load, target selection and initialize. Sections are folded; tap one to open it. Type in the filter or tap any underlined name to see only the places that mention it. A tile shows only its kind of row.</p>
 </header>
 <div class="legend" role="group" aria-label="Filter rules">
-  <button id="f-x" data-f="x" aria-pressed="false"><span class="n">__X__</span><span class="l"><span class="sw x"></span>Executable</span><span class="d">parses and so does all it calls</span></button>
-  <button id="f-r" data-f="r" aria-pressed="false"><span class="n">__R__</span><span class="l"><span class="sw r"></span>Rests on English</span><span class="d">parses, but calls a prose function</span></button>
-  <button id="f-e" data-f="e" aria-pressed="false"><span class="n">__E__</span><span class="l"><span class="sw e"></span>English</span><span class="d">does not parse; a Go step implements it</span></button>
-  <button id="f-c" data-f="c" aria-pressed="false"><span class="n">__C__</span><span class="l"><span class="sw c"></span>Contract</span><span class="d">clause for kernel, laws, Python</span></button>
+  <button id="f-x" data-f="x" aria-pressed="false"><span class="n">__X__</span><span class="l"><span class="sw x"></span>Rules</span><span class="d">on a field; every one is executable</span></button>
+  <button id="f-d" data-f="d" aria-pressed="false"><span class="n">__D__</span><span class="l"><span class="sw d"></span>Definitions</span><span class="d">lets and functions the rules use</span></button>
+  <button id="f-c" data-f="c" aria-pressed="false"><span class="n">__C__</span><span class="l"><span class="sw c"></span>Contract</span><span class="d">clauses of the kernel, laws, Python</span></button>
+  <button id="f-delta" data-f="delta" aria-pressed="false"><span class="n">__DELTA__</span><span class="l"><span class="sw delta"></span>Differences</span><span class="d">rows with a Δ: not what Go does</span></button>
 </div>
 <div class="search" role="search">
   <input id="q" type="search" placeholder="Filter by any text, or tap a name" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Filter the spec">
@@ -573,7 +588,7 @@ __NAV__
 <div class="spec">
 __BODY__
 </div>
-<footer>A rule is executable when its expression parses with the grammar in LANG.md and everything it calls does too (check.py). Generated by render.py from __SPEC__.</footer>
+<footer>Every rule is executable: its expression parses with the grammar of LANG.md, and so does everything it calls (the linter fails otherwise). Generated by render.py from __SPEC__.</footer>
 </main>
 <script>
 document.querySelectorAll('.legend button').forEach(function (b) {
@@ -585,13 +600,50 @@ document.querySelectorAll('.legend button').forEach(function (b) {
   });
 });
 var q = document.getElementById('q'), qClear = document.getElementById('q-clear'), qCount = document.getElementById('q-count');
+// Bold every occurrence of the filter text in the rows that are shown. Only text nodes are touched, so
+// attributes, click targets and folds stay as they are; a match that runs over several nodes (a
+// clickable name, then plain text) is bold in each of them. clearHits puts the nodes back.
+function clearHits() {
+  var parents = [];
+  document.querySelectorAll('.spec b.hit').forEach(function (b) {
+    var p = b.parentNode;
+    p.replaceChild(document.createTextNode(b.textContent), b);
+    if (parents.indexOf(p) === -1) { parents.push(p); }
+  });
+  parents.forEach(function (p) { p.normalize(); });
+}
+function markHits(el, needle) {
+  var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [], starts = [], text = '', n;
+  while ((n = walker.nextNode())) { nodes.push(n); starts.push(text.length); text += n.nodeValue; }
+  var low = text.toLowerCase();
+  if (low.length !== text.length) { return; }
+  var ranges = [], at = low.indexOf(needle);
+  while (at !== -1) { ranges.push([at, at + needle.length]); at = low.indexOf(needle, at + needle.length); }
+  if (!ranges.length) { return; }
+  // last node first, and the last range of a node first: the offsets before a cut stay valid
+  for (var i = nodes.length - 1; i >= 0; i--) {
+    var from = starts[i], to = from + nodes[i].nodeValue.length;
+    for (var r = ranges.length - 1; r >= 0; r--) {
+      var a = Math.max(ranges[r][0], from), z = Math.min(ranges[r][1], to);
+      if (a >= z) { continue; }
+      var hit = nodes[i].splitText(a - from);
+      hit.splitText(z - a);
+      var b = document.createElement('b');
+      b.className = 'hit';
+      hit.parentNode.replaceChild(b, hit);
+      b.appendChild(hit);
+    }
+  }
+}
 function applySearch() {
   var needle = q.value.trim().toLowerCase();
   var items = document.querySelectorAll('.spec .field, .spec .inner > .rule, .spec .inner > .scroll, .spec .secsub');
   var shown = 0;
+  clearHits();
   items.forEach(function (el) {
     var hit = !needle || el.textContent.toLowerCase().indexOf(needle) !== -1;
     el.classList.toggle('miss', !hit);
+    if (hit && needle) { markHits(el, needle); }
     if (hit && needle && !el.classList.contains('scroll') && !el.classList.contains('secsub')) { shown++; }
   });
   // innermost folds first, so a section sees which of its groups survived
@@ -644,23 +696,21 @@ def main():
                 DELTA_CLASSES[marker].append(compat)
         for classes in DELTA_CLASSES.values():
             classes.sort()
-    ok, known = check.statuses(src)
-    body, nav, counts = render(parse(src), ok, known)
+    ok, _ = check.statuses(src)
+    body, nav, counts = render(parse(src), ok)
     page = (
         PAGE.replace("__BODY__", body)
         .replace("__NAV__", nav)
         .replace("__SPEC__", spec.name)
         .replace("__X__", str(counts["x"]))
-        .replace("__E__", str(counts["e"]))
-        .replace("__R__", str(counts["r"]))
-        .replace('<button id="f-r"', '<button id="f-r"' + (" hidden" if counts["r"] == 0 else ""))
-        .replace("__COLS__", "3" if counts["r"] == 0 else "2")
+        .replace("__D__", str(counts["d"]))
         .replace("__C__", str(counts["c"]))
+        .replace("__DELTA__", str(counts["delta"]))
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
     print(
-        f"{out}: executable={counts['x']} rests={counts['r']} english={counts['e']} contract={counts['c']}",
+        f"{out}: rules={counts['x']} definitions={counts['d']} contract={counts['c']} with a Δ={counts['delta']}",
         file=sys.stderr,
     )
 
