@@ -6,10 +6,9 @@
 === Add a description to job_a that refers to a new tag of job_b
 
 >>> [CLI] bundle plan
-Warn: migration to direct: resource jobs.job_a field description: method A value "<nil>" and method B value "team <nil>" disagree; using longer (method B)
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 update jobs.job_a
-  ~ description: "team <nil>" → "team x"
+  + description: "team x"
 
 update jobs.job_b
   + tags: {team: "x"} (remote: not set)
@@ -19,11 +18,45 @@ Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 === Add a timeout to job_a that refers to a new trigger of job_b
 
 >>> [CLI] bundle plan
-Warn: migration to direct: resource jobs.job_a field description: method A value "<nil>" and method B value "team <nil>" disagree; using longer (method B)
-Warn: migration to direct: resource jobs.job_a field timeout_seconds: method A value "0" and method B value "<nil>" disagree; using longer (method B)
-Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.job_a: cannot set resolved value for field "timeout_seconds": cannot parse "<nil>" as int: strconv.ParseInt: parsing "<nil>": invalid syntax
+Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+update jobs.job_a
+  + description: "team x"
+  ~ timeout_seconds: 0 → 1
 
-The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+update jobs.job_b
+  + tags: {team: "x"} (remote: not set)
+  + trigger:
+      = {pause_status: "UNPAUSED", periodic: {interval: 1, unit: "HOURS"}}
+      @ not set
 
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 
-Exit code: 1
+=== Deploy migrates to direct and sets both fields
+
+>>> [CLI] bundle deploy
+Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Bundle "migrate-null-ref" path: /Workspace/Users/[USERNAME]/.bundle/migrate-null-ref/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-null-ref/default/files...
+Migrated 2 resources to direct deployment engine.
+Updated jobs.job_a
+Updated jobs.job_b
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //api/2.2/jobs/reset
+json[1].body.new_settings.description = "team x";
+json[1].body.new_settings.timeout_seconds = 1;
+
+=== Redeploy is a no-op
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job_a
+  delete resources.jobs.job_b
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/migrate-null-ref/default
+
+Destroy: 2 deleted
