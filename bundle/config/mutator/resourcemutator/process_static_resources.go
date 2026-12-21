@@ -69,7 +69,7 @@ func (p processStaticResources) Apply(ctx context.Context, b *bundle.Bundle) dia
 
 	// Runs even when the bundle has no resources: these mutators also check
 	// bundle-level settings such as the top-level permissions and run_as.
-	applyToResources(ctx, b, addedResources, func() {
+	applyToResources(b, addedResources, func() {
 		normalizeAndInitialize(ctx, b)
 	})
 	return nil
