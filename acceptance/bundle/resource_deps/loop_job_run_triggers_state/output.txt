@@ -1,20 +1,38 @@
 
 >>> [CLI] bundle validate
+Warning: internal field: triggers_state
+  at resources.job_runs.my_run.lifecycle.triggers_state
+  in databricks.yml:21:9
+
+The CLI sets this field. The value in the configuration is ignored.
+
 Name: test-bundle
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Validation OK!
+Found 1 warning
 
 >>> [CLI] bundle plan
+Warning: internal field: triggers_state
+  at resources.job_runs.my_run.lifecycle.triggers_state
+  in databricks.yml:21:9
+
+The CLI sets this field. The value in the configuration is ignored.
+
 create job_runs.my_run
 create jobs.my_job
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Warning: internal field: triggers_state
+  at resources.job_runs.my_run.lifecycle.triggers_state
+  in databricks.yml:21:9
+
+The CLI sets this field. The value in the configuration is ignored.
+
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.my_job

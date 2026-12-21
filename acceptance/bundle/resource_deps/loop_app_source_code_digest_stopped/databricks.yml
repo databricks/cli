@@ -6,8 +6,8 @@ resources:
     myapp:
       name: my-app
       source_code_path: ./src
-      # A stopped app keeps the source_code_digest written here, so plan and deploy see this
-      # reference to the app's own id, a cycle.
+      # Nothing sets a stopped app's source_code_digest, so only ignoring the internal field
+      # keeps this reference to the app's own id out of the plan.
       source_code_digest: ${resources.apps.myapp.id}
       lifecycle:
         started: false

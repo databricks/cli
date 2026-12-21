@@ -1,4 +1,4 @@
-# Validate does not compute source code digests, so its cycle check skips a config that sets one;
-# plan runs the check after the digests are resolved, so it sees the config it plans.
+# A reference to the app's own id in an internal field is ignored before any cycle check, so
+# validate and plan accept the config.
 trace $CLI bundle validate
 trace $CLI bundle plan
