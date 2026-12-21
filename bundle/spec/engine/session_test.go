@@ -2,11 +2,11 @@ package engine
 
 import (
 	"encoding/json"
-	"github.com/databricks/cli/libs/diag"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

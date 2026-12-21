@@ -582,7 +582,7 @@ func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeR
 			matched = true
 			phase := phasePost
 			switch {
-			case selectFields[pat] && !(initRules[pat] && !pre) || pre && textHasAny(r.Rule.Text, selectText):
+			case selectFields[pat] && (!initRules[pat] || pre) || pre && textHasAny(r.Rule.Text, selectText):
 				phase = phaseSelect
 			case pre:
 				phase = phaseLoad
