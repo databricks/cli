@@ -5,7 +5,8 @@ plan or command output that shows why.
 
 They run as `TestInvariant` in `acceptance/invariant_test.go` (and the `acceptance/invariant_*_test.go` files next to it; see DESIGN.md): the CLI runs in the test process,
 against an in-memory fake server locally or a real workspace on cloud. Each subdir here is one
-suite and holds its `test.toml`; `configs/`, `data/` and `fixtures/` are shared by all of them.
+suite and holds its `test.toml` and its code, a Go package whose `init` registers it (see
+`invariant.go`); `configs/`, `data/` and `fixtures/` are shared by all of them.
 
     go test ./acceptance -run TestInvariant                     # all suites
     go test ./acceptance -run TestInvariant/no_drift             # one suite

@@ -110,7 +110,7 @@ func (vr *variantRun) replayAPI(client *http.Client, method, path string, body a
 	return parsed
 }
 
-func (vr *variantRun) replayTFState(requestsFile, tfstateFile string) {
+func (vr *variantRun) ReplayTFState(requestsFile, tfstateFile string) {
 	vr.t.Helper()
 	reqRawBytes, err := os.ReadFile(requestsFile)
 	require.NoError(vr.t, err)
@@ -242,7 +242,7 @@ func (vr *variantRun) replayTFState(requestsFile, tfstateFile string) {
 	writtenState := applyIDMap(stateRaw, idMap)
 	require.NoError(vr.t, os.WriteFile(localPath, []byte(writtenState), 0o600))
 
-	valOut := vr.mustCLI("bundle", "validate", "--output", "json")
+	valOut := vr.MustCLI("bundle", "validate", "--output", "json")
 	var valResp struct {
 		Workspace struct {
 			StatePath string `json:"state_path"`

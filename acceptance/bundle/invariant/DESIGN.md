@@ -5,8 +5,9 @@ How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`,
 ## Layout
 
 - `acceptance/invariant_test.go`: suite discovery, `TestInvariantVariants`, `TestInvariant` and its scheduling.
-- `invariant_runner_test.go`: shared setup, the per-variant environment, CLI calls, config rendering and per-config init/cleanup hooks.
-- `invariant_suites_test.go`: the seven suites and the plan checks.
+- `invariant_runner_test.go`: shared setup, the per-variant environment, CLI calls, config rendering and per-config init/cleanup hooks. Its `variantRun` implements `invariant.Variant`, what a suite gets for one variant.
+- `bundle/invariant/invariant.go` (package `invariant`): the `Variant` interface, the suite registry (`Register`, `Lookup`) and the plan checks the suites share.
+- `bundle/invariant/<suite>/suite.go`: one package per suite (named like the dir without `_` or `-`, e.g. `nodrift`), whose `init` registers it under its dir name. `invariant_test.go` imports them all and runs each dir's variants with the suite registered for it.
 - `invariant_tfstate_test.go`: the Terraform state replay `migrate` starts from.
 - `invariant_python_test.go`: the bitmap and PyDABs Python workers and the PyDABs cache; the workers themselves are `workers/*.py`, embedded.
 - `invariant_util_test.go`: envsubst and env helpers. `invariant_configs_test.go` checks that every resource type has a config and every config runs.
@@ -21,8 +22,8 @@ How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`,
 - **Matrix & config parity**: `TestInvariant` uses `internal.LoadConfig`, `internal.ExpandEnvMatrix`, `getSkipReason`, `buildTestEnv`, and `checkEnvFilters` directly from `test.toml` files, preserving all `INPUT_CONFIG x DMS x READPLAN` variants (`743` local, `413` cloud), `EnvMatrixExclude` rules, `Cloud`/`CloudEnvs`/`CloudSlow` gating, and `ENVFILTER` support.
 - **Go ports of acceptance helpers**:
   - `envsubstString` (exact `$VAR` / `${VAR}` substitution preserving `$$` / `$${...}` escapes)
-  - `assertNoPanicOrInternalError` (`!panic:` / `!internal error`)
-  - `verifyNoDriftJSON` / `verifyUpdateJSON` (plan JSON action checks)
+  - `invariant.AssertNoPanicOrInternalError` (`!panic:` / `!internal error`)
+  - `invariant.VerifyNoDrift` / `invariant.VerifyUpdate` (plan JSON action checks)
   - `stripCanRemoveLines` (`# CAN_REMOVE` removal check in `no_drift`, preserving `# CANNOT_REMOVE`)
   - `replayTFState` (Go port of `replay_tfstate.py` using `json.Decoder` + `UseNumber()` to preserve >2^53 IDs)
   - Per-config init/cleanup hooks (`feature`, `feature_spec` + SQL statements, `materialization_set`, `synced_database_table`, `secret`, `vector_search_index`, `job_pydabs_*`)

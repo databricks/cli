@@ -19,6 +19,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/cli/acceptance/bundle/invariant"
 	"github.com/databricks/cli/acceptance/fixtures/oldcli"
 
 	"github.com/databricks/cli/acceptance/internal"
@@ -466,24 +467,11 @@ func (r *invariantRunner) runVariant(
 		vr.installPydabsStub()
 	}
 
-	switch suiteName {
-	case "no_drift":
-		vr.runNoDrift()
-	case "migrate":
-		vr.runMigrate(false)
-	case "auto-migrate":
-		vr.runMigrate(true)
-	case "continue_293":
-		vr.runContinue293()
-	case "delete_idempotent":
-		vr.runDeleteIdempotent()
-	case "destroy_idempotent":
-		vr.runDestroyIdempotent()
-	case "validate_bitmap":
-		vr.runValidateBitmap()
-	default:
+	run := invariant.Lookup(suiteName)
+	if run == nil {
 		t.Fatalf("unknown invariant suite %q", suiteName)
 	}
+	run(vr)
 }
 
 type variantRun struct {
@@ -501,12 +489,31 @@ type variantRun struct {
 	variantEnv  map[string]string
 }
 
+func (vr *variantRun) T() *testing.T            { return vr.t }
+func (vr *variantRun) Context() context.Context { return vr.ctx }
+func (vr *variantRun) TmpDir() string           { return vr.tmpDir }
+func (vr *variantRun) UniqueName() string       { return vr.uniqueName }
+func (vr *variantRun) CurrentUser() string      { return vr.currentUser }
+func (vr *variantRun) InputConfig() string      { return vr.inputConfig }
+func (vr *variantRun) ReadPlan() bool           { return vr.readPlan }
+func (vr *variantRun) Environ() []string        { return mapToEnvSlice(vr.variantEnv) }
+
+func (vr *variantRun) CLI293() (string, error) { return vr.runner.getCLI293() }
+
+func (vr *variantRun) DecodeBitmapWithPython(encoded string) (string, string, error) {
+	worker, err := vr.runner.getBitmapWorker()
+	if err != nil {
+		return "", "", err
+	}
+	return worker.decode(encoded)
+}
+
 func (vr *variantRun) setEnv(key, value string) {
 	vr.variantEnv[key] = value
 	vr.ctx = env.Set(vr.ctx, key, value)
 }
 
-func (vr *variantRun) unsetEnv(key string) {
+func (vr *variantRun) UnsetEnv(key string) {
 	delete(vr.variantEnv, key)
 	vr.ctx = env.Unset(vr.ctx, key)
 }
@@ -546,25 +553,25 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 	return stdout.String(), stderr.String(), err
 }
 
-func (vr *variantRun) mustCLI(args ...string) string {
+func (vr *variantRun) MustCLI(args ...string) string {
 	vr.t.Helper()
 	stdout, stderr, err := vr.runCLI(nil, args...)
-	assertNoPanicOrInternalError(vr.t, stdout+stderr, err)
+	invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
 	require.NoErrorf(vr.t, err, "databricks %s failed:\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), stdout, stderr)
 	return stdout
 }
 
-func (vr *variantRun) mustCLIWithStdin(stdin string, args ...string) string {
+func (vr *variantRun) MustCLIWithStdin(stdin string, args ...string) string {
 	vr.t.Helper()
 	stdout, stderr, err := vr.runCLI(strings.NewReader(stdin), args...)
-	assertNoPanicOrInternalError(vr.t, stdout+stderr, err)
+	invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
 	require.NoErrorf(vr.t, err, "databricks %s failed:\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), stdout, stderr)
 	return stdout
 }
 
-// renderConfig copies all of data/, runs any per-config init hook, and
+// RenderConfig copies all of data/, runs any per-config init hook, and
 // renders databricks.yml.
-func (vr *variantRun) renderConfig() {
+func (vr *variantRun) RenderConfig() {
 	vr.t.Helper()
 	tmpl := vr.runner.readConfigTemplate(vr.t, vr.inputConfig)
 	for _, f := range vr.runner.dataFiles {
@@ -585,10 +592,10 @@ func (vr *variantRun) renderConfig() {
 	vr.setEnv("DATABRICKS_BUNDLE_ROOT", vr.tmpDir)
 }
 
-// setupWithCleanup renders the config and registers invariant_cleanup to run via defer.
-func (vr *variantRun) setupWithCleanup() func() {
+// SetupWithCleanup renders the config and registers invariant_cleanup to run via defer.
+func (vr *variantRun) SetupWithCleanup() func() {
 	vr.t.Helper()
-	vr.renderConfig()
+	vr.RenderConfig()
 	return func() {
 		vr.cleanup()
 	}
@@ -596,7 +603,7 @@ func (vr *variantRun) setupWithCleanup() func() {
 
 func (vr *variantRun) cleanup() {
 	stdout, stderr, err := vr.runCLI(nil, "bundle", "destroy", "--auto-approve")
-	assertNoPanicOrInternalError(vr.t, stdout+stderr, err)
+	invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
 	assert.NoErrorf(vr.t, err, "bundle destroy cleanup failed for %s:\nstdout:\n%s\nstderr:\n%s", vr.inputConfig, stdout, stderr)
 	vr.runConfigCleanupHook()
 }
@@ -606,7 +613,7 @@ func (vr *variantRun) runConfigInitHook() {
 	switch vr.inputConfig {
 	case "feature.yml.tmpl":
 		schemaName := "feat_inv_" + vr.uniqueName
-		vr.mustCLI("schemas", "create", schemaName, "main", "-o", "json")
+		vr.MustCLI("schemas", "create", schemaName, "main", "-o", "json")
 		vr.runSQLStatements([]string{
 			fmt.Sprintf("CREATE TABLE main.%s.source_table (id INT, value STRING, timestamp TIMESTAMP) USING DELTA", schemaName),
 		}, "45s")
@@ -614,7 +621,7 @@ func (vr *variantRun) runConfigInitHook() {
 	// creates the schema and runs bin/create_feature_spec_fixtures.py's statements.
 	case "feature_spec.yml.tmpl":
 		schemaName := "fspec_inv_" + vr.uniqueName
-		vr.mustCLI("schemas", "create", schemaName, "main", "-o", "json")
+		vr.MustCLI("schemas", "create", schemaName, "main", "-o", "json")
 		full := "main." + schemaName
 		vr.runSQLStatements([]string{
 			fmt.Sprintf("CREATE TABLE %s.user_features (user_id INT NOT NULL, age INT, country STRING, CONSTRAINT user_features_pk PRIMARY KEY (user_id))", full),
@@ -624,13 +631,13 @@ func (vr *variantRun) runConfigInitHook() {
 		}, "50s")
 	case "materialization_set.yml.tmpl":
 		schemaName := "matset_inv_" + vr.uniqueName
-		vr.mustCLI("schemas", "create", schemaName, "main", "-o", "json")
+		vr.MustCLI("schemas", "create", schemaName, "main", "-o", "json")
 		vr.runSQLStatements([]string{
 			fmt.Sprintf("CREATE TABLE main.%s.source_table (id INT, value STRING, timestamp TIMESTAMP) USING DELTA", schemaName),
 		}, "45s")
 	case "synced_database_table.yml.tmpl":
 		schemaName := "test_synced_" + vr.uniqueName
-		vr.mustCLI("schemas", "create", schemaName, "main", "-o", "json")
+		vr.MustCLI("schemas", "create", schemaName, "main", "-o", "json")
 		vr.runSQLStatements([]string{
 			fmt.Sprintf("CREATE TABLE main.%s.trips_source AS SELECT * FROM samples.nyctaxi.trips LIMIT 10", schemaName),
 		}, "45s")
@@ -680,7 +687,7 @@ func (vr *variantRun) runSQLStatements(statements []string, waitTimeout string) 
 		})
 		require.NoError(vr.t, err)
 
-		out := vr.mustCLI("api", "post", "/api/2.0/sql/statements/", "--json", string(payload))
+		out := vr.MustCLI("api", "post", "/api/2.0/sql/statements/", "--json", string(payload))
 		var resp struct {
 			StatementID string `json:"statement_id"`
 			Status      struct {
@@ -692,7 +699,7 @@ func (vr *variantRun) runSQLStatements(statements []string, waitTimeout string) 
 		deadline := time.Now().Add(10 * time.Minute)
 		for (resp.Status.State == "PENDING" || resp.Status.State == "RUNNING") && time.Now().Before(deadline) {
 			time.Sleep(5 * time.Second)
-			pollOut := vr.mustCLI("api", "get", "/api/2.0/sql/statements/"+resp.StatementID)
+			pollOut := vr.MustCLI("api", "get", "/api/2.0/sql/statements/"+resp.StatementID)
 			require.NoError(vr.t, json.Unmarshal([]byte(pollOut), &resp))
 		}
 		require.Equal(vr.t, "SUCCEEDED", resp.Status.State, "SQL statement %q ended in %s", stmt, resp.Status.State)

@@ -15,6 +15,16 @@ import (
 
 	"github.com/databricks/cli/libs/testdiff"
 
+	"github.com/databricks/cli/acceptance/bundle/invariant"
+	// Each suite registers itself in its package's init.
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/auto-migrate"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/continue_293"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/delete_idempotent"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_idempotent"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/migrate"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/no_drift"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/validate_bitmap"
+
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/databricks/cli/libs/testserver"
@@ -22,7 +32,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const invariantRootDir = "bundle/invariant"
+const invariantRootDir = invariant.RootDir
 
 // discoverInvariantDirs returns the invariant test directories relative to acceptance/,
 // matching the discovery order of TestAccept.
@@ -105,6 +115,9 @@ func TestInvariantVariants(t *testing.T) {
 		"bundle/invariant/validate_bitmap",
 	}
 	assert.Equal(t, wantDirs, dirs)
+	for _, dir := range dirs {
+		assert.NotNilf(t, invariant.Lookup(strings.TrimPrefix(dir, invariantRootDir+"/")), "no suite registered for %s", dir)
+	}
 
 	localVariants := expandInvariantVariants(t, false, false)
 	cloudVariants := expandInvariantVariants(t, true, false)
