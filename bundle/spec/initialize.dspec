@@ -993,18 +993,18 @@ jobs.*.tasks[*]†.existing_cluster_id : Tmpl
   xform     cluster_over            when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)       (§10 E7)   mutated: skip
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}
   drop      when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)   (§10 E16)   mutated: skip
-# A rule runs only where its block is written (LANG Existence), so each rule tests the blocks before its own.
-# source GIT: on the first of these five blocks that is present and has no source (Go: apply_default_task_source.go setGitTaskSource)
+# apply_default_task_source.go:44-93: in a job with a git_source, the first of the five blocks that is written
+# without a source gets GIT (git_task, §11)
 jobs.*.tasks[*]†.dbt_task.source : enum?
-  default   "GIT"        when is_set(res.git_source) && !is_set(task.dbt_task.source@userconfig)
+  default   "GIT"        when is_set(res.git_source) && git_task(task) == "dbt_task"
 jobs.*.tasks[*]†.gen_ai_compute_task.source : enum?
-  default   "GIT"        when is_set(res.git_source) && !is_set(task.gen_ai_compute_task.source@userconfig) && !(is_set(task.dbt_task@userconfig) && !is_set(task.dbt_task.source@userconfig))
+  default   "GIT"        when is_set(res.git_source) && git_task(task) == "gen_ai_compute_task"
 jobs.*.tasks[*]†.notebook_task.source : enum?
-  default   "GIT"        when is_set(res.git_source) && !is_set(task.notebook_task.source@userconfig) && !(is_set(task.dbt_task@userconfig) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task@userconfig) && !is_set(task.gen_ai_compute_task.source@userconfig))
+  default   "GIT"        when is_set(res.git_source) && git_task(task) == "notebook_task"
 jobs.*.tasks[*]†.spark_python_task.source : enum?
-  default   "GIT"        when is_set(res.git_source) && !is_set(task.spark_python_task.source@userconfig) && !(is_set(task.dbt_task@userconfig) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task@userconfig) && !is_set(task.gen_ai_compute_task.source@userconfig)) && !(is_set(task.notebook_task@userconfig) && !is_set(task.notebook_task.source@userconfig))
+  default   "GIT"        when is_set(res.git_source) && git_task(task) == "spark_python_task"
 jobs.*.tasks[*]†.sql_task.file.source : enum?
-  default   "GIT"        when is_set(res.git_source) && !is_set(task.sql_task.file.source@userconfig) && !(is_set(task.dbt_task@userconfig) && !is_set(task.dbt_task.source@userconfig)) && !(is_set(task.gen_ai_compute_task@userconfig) && !is_set(task.gen_ai_compute_task.source@userconfig)) && !(is_set(task.notebook_task@userconfig) && !is_set(task.notebook_task.source@userconfig)) && !(is_set(task.spark_python_task@userconfig) && !is_set(task.spark_python_task.source@userconfig))
+  default   "GIT"        when is_set(res.git_source) && git_task(task) == "sql_task.file"
 # the two ids of a deployment are the CLI's (old pipeline: an error at the field, in initialize)
 {jobs,pipelines}.*.deployment.deployment_id
   check     !is_set(.@userconfig)                                                       E  deployment_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles
@@ -1588,6 +1588,17 @@ match_entry(dir, e) = stat(dir + "/" + e) == "file" ? [abs(dir + "/" + e)] : glo
 
 # the references of a pipeline's run_as default: the top-level run_as is read as written (Go sees it after defaults)
 pipe_run_as_refs(n) = (segments(n)[1] == "pipelines" && !is_set((node_user(n) ?? {}).run_as)) ? refs_in(run_as@userconfig ?? {}) : []
+
+# the block of task t that gets the default source of a job with a git_source: the first, in the order of Go's
+# sourceAwareTaskTypes, that is written without a source (apply_default_task_source.go:41-47, 82-93 setGitTaskSource)
+git_task(t)    = (is_set(t.dbt_task@userconfig) && !is_set(t.dbt_task.source@userconfig)) ? "dbt_task"
+               : (is_set(t.gen_ai_compute_task@userconfig) && !is_set(t.gen_ai_compute_task.source@userconfig)) ? "gen_ai_compute_task"
+               : (is_set(t.notebook_task@userconfig) && !is_set(t.notebook_task.source@userconfig)) ? "notebook_task"
+               : (is_set(t.spark_python_task@userconfig) && !is_set(t.spark_python_task.source@userconfig)) ? "spark_python_task"
+               : (is_set(t.sql_task.file@userconfig) && !is_set(t.sql_task.file.source@userconfig)) ? "sql_task.file"
+               : absent
+#   a task written with notebook_task: {notebook_path: a} and spark_python_task: {}        "notebook_task"
+#   a task written with notebook_task: {source: WORKSPACE} and spark_python_task: {}      "spark_python_task"
 
 # the task names a compute of its own, which the cluster override replaces (override_compute.go:25-39)
 has_compute(t) = is_set(t.new_cluster@userconfig) || is_set(t.existing_cluster_id@userconfig) || is_set(t.job_cluster_key@userconfig) || is_set(t.environment_key@userconfig)

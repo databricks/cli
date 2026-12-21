@@ -2852,7 +2852,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_environment_
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_dbt_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && rt.Truthy(rt.Eq(rt.Cond((s.hasUserResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0)), rt.Some(`dbt_task`), rt.Cond((s.hasUserResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)), rt.Some(`gen_ai_compute_task`), rt.Cond((s.hasUserResourcesJobsTasksEachNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)), rt.Some(`notebook_task`), rt.Cond((s.hasUserResourcesJobsTasksEachSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)), rt.Some(`spark_python_task`), rt.Cond((s.hasUserResourcesJobsTasksEachSqlTaskFileIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0)), rt.Some(`sql_task.file`), rt.Opt[string]{}))))), rt.Some(`dbt_task`))) {
 		if !s.getResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0).Ok) {
 			s.setDResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
 			s.resolveResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0)
@@ -2861,7 +2861,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_dbt_task_source(k0 rt.Opt[strin
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_dbt_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && rt.Truthy(rt.Eq(rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0)), rt.Some(`dbt_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)), rt.Some(`gen_ai_compute_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)), rt.Some(`notebook_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)), rt.Some(`spark_python_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0)), rt.Some(`sql_task.file`), rt.Opt[string]{}))))), rt.Some(`dbt_task`))) {
 		if !s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0).Ok) {
 			s.setDResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
 			s.resolveResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0)
@@ -2870,7 +2870,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_dbt_task_sou
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_gen_ai_compute_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if (s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)) && !(s.hasUserResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0)) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && rt.Truthy(rt.Eq(rt.Cond((s.hasUserResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0)), rt.Some(`dbt_task`), rt.Cond((s.hasUserResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)), rt.Some(`gen_ai_compute_task`), rt.Cond((s.hasUserResourcesJobsTasksEachNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)), rt.Some(`notebook_task`), rt.Cond((s.hasUserResourcesJobsTasksEachSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)), rt.Some(`spark_python_task`), rt.Cond((s.hasUserResourcesJobsTasksEachSqlTaskFileIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0)), rt.Some(`sql_task.file`), rt.Opt[string]{}))))), rt.Some(`gen_ai_compute_task`))) {
 		if !s.getResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0).Ok) {
 			s.setDResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
 			s.resolveResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)
@@ -2879,7 +2879,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_gen_ai_compute_task_source(k0 r
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_gen_ai_compute_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if (s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)) && !(s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0)) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && rt.Truthy(rt.Eq(rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0)), rt.Some(`dbt_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)), rt.Some(`gen_ai_compute_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)), rt.Some(`notebook_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)), rt.Some(`spark_python_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0)), rt.Some(`sql_task.file`), rt.Opt[string]{}))))), rt.Some(`gen_ai_compute_task`))) {
 		if !s.getResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0).Ok) {
 			s.setDResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
 			s.resolveResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)
@@ -2888,7 +2888,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_gen_ai_compu
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_notebook_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if ((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)) && !(s.hasUserResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && rt.Truthy(rt.Eq(rt.Cond((s.hasUserResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0)), rt.Some(`dbt_task`), rt.Cond((s.hasUserResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)), rt.Some(`gen_ai_compute_task`), rt.Cond((s.hasUserResourcesJobsTasksEachNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)), rt.Some(`notebook_task`), rt.Cond((s.hasUserResourcesJobsTasksEachSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)), rt.Some(`spark_python_task`), rt.Cond((s.hasUserResourcesJobsTasksEachSqlTaskFileIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0)), rt.Some(`sql_task.file`), rt.Opt[string]{}))))), rt.Some(`notebook_task`))) {
 		if !s.getResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0).Ok) {
 			s.setDResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
 			s.resolveResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)
@@ -2897,7 +2897,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_notebook_task_source(k0 rt.Opt[
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_notebook_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if ((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)) && !(s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && rt.Truthy(rt.Eq(rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0)), rt.Some(`dbt_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)), rt.Some(`gen_ai_compute_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)), rt.Some(`notebook_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)), rt.Some(`spark_python_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0)), rt.Some(`sql_task.file`), rt.Opt[string]{}))))), rt.Some(`notebook_task`))) {
 		if !s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0).Ok) {
 			s.setDResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
 			s.resolveResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)
@@ -2906,7 +2906,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_notebook_tas
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_spark_python_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if (((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)) && !(s.hasUserResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && rt.Truthy(rt.Eq(rt.Cond((s.hasUserResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0)), rt.Some(`dbt_task`), rt.Cond((s.hasUserResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)), rt.Some(`gen_ai_compute_task`), rt.Cond((s.hasUserResourcesJobsTasksEachNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)), rt.Some(`notebook_task`), rt.Cond((s.hasUserResourcesJobsTasksEachSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)), rt.Some(`spark_python_task`), rt.Cond((s.hasUserResourcesJobsTasksEachSqlTaskFileIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0)), rt.Some(`sql_task.file`), rt.Opt[string]{}))))), rt.Some(`spark_python_task`))) {
 		if !s.getResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0).Ok) {
 			s.setResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
 			s.resolveResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)
@@ -2915,7 +2915,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_spark_python_task_source(k0 rt.
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_spark_python_task_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if (((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)) && !(s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && rt.Truthy(rt.Eq(rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0)), rt.Some(`dbt_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)), rt.Some(`gen_ai_compute_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)), rt.Some(`notebook_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)), rt.Some(`spark_python_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0)), rt.Some(`sql_task.file`), rt.Opt[string]{}))))), rt.Some(`spark_python_task`))) {
 		if !s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0).Ok) {
 			s.setResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0, rt.Some(`GIT`))
 			s.resolveResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)
@@ -2924,7 +2924,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_spark_python
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_sql_task_file_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if ((((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0)) && !(s.hasUserResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && rt.Truthy(rt.Eq(rt.Cond((s.hasUserResourcesJobsTasksEachDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ci0, mi0)), rt.Some(`dbt_task`), rt.Cond((s.hasUserResourcesJobsTasksEachGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ci0, mi0)), rt.Some(`gen_ai_compute_task`), rt.Cond((s.hasUserResourcesJobsTasksEachNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ci0, mi0)), rt.Some(`notebook_task`), rt.Cond((s.hasUserResourcesJobsTasksEachSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ci0, mi0)), rt.Some(`spark_python_task`), rt.Cond((s.hasUserResourcesJobsTasksEachSqlTaskFileIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0)), rt.Some(`sql_task.file`), rt.Opt[string]{}))))), rt.Some(`sql_task.file`))) {
 		if !s.getResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0).Ok) {
 			s.setResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0, rt.Some(`GIT`))
 			s.resolveResourcesJobsTasksEachSqlTaskFileSourceIn5(ci0, mi0)
@@ -2933,7 +2933,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_sql_task_file_source(k0 rt.Opt[
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_sql_task_file_source(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if ((((s.hasResourcesJobsGitSourceIn3(ck0, mk0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0)) && !(s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0))) && !(s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)) {
+	if s.hasResourcesJobsGitSourceIn3(ck0, mk0) && rt.Truthy(rt.Eq(rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ci0, mi0)), rt.Some(`dbt_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ci0, mi0)), rt.Some(`gen_ai_compute_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ci0, mi0)), rt.Some(`notebook_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ci0, mi0)), rt.Some(`spark_python_task`), rt.Cond((s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileIn5(ci0, mi0) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0)), rt.Some(`sql_task.file`), rt.Opt[string]{}))))), rt.Some(`sql_task.file`))) {
 		if !s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0).Ok || (s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0).V == "" && !s.getUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0).Ok) {
 			s.setResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0, rt.Some(`GIT`))
 			s.resolveResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ci0, mi0)
@@ -48643,6 +48643,15 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ac *jo
 	}
 }
 
+func (s *state) hasUserResourcesJobsTasksEachDbtTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	_ = c0
+	return m0.F[fTask_DbtTask].hasInput(s.meta)
+}
+
 func (s *state) hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -48660,6 +48669,138 @@ func (s *state) hasUserResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am 
 		return false
 	}
 	_ = c1
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachGenAiComputeTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	_ = c0
+	return m0.F[fTask_GenAiComputeTask].hasInput(s.meta)
+}
+
+func (s *state) hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.GenAiComputeTask == nil {
+		return false
+	}
+	c1 := c0.GenAiComputeTask
+	m2 := m0.GenAiComputeTaskMeta
+	if m2 == nil {
+		return false
+	}
+	if !m2.F[fGenAiComputeTask_Source].hasInput(s.meta) {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachNotebookTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	_ = c0
+	return m0.F[fTask_NotebookTask].hasInput(s.meta)
+}
+
+func (s *state) hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.NotebookTask == nil {
+		return false
+	}
+	c1 := c0.NotebookTask
+	m2 := m0.NotebookTaskMeta
+	if m2 == nil {
+		return false
+	}
+	if !m2.F[fNotebookTask_Source].hasInput(s.meta) {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachSparkPythonTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	_ = c0
+	return m0.F[fTask_SparkPythonTask].hasInput(s.meta)
+}
+
+func (s *state) hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.SparkPythonTask == nil {
+		return false
+	}
+	c1 := c0.SparkPythonTask
+	m2 := m0.SparkPythonTaskMeta
+	if m2 == nil {
+		return false
+	}
+	if !m2.F[fSparkPythonTask_Source].hasInput(s.meta) {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachSqlTaskFileIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.SqlTask == nil {
+		return false
+	}
+	c1 := c0.SqlTask
+	m2 := m0.SqlTaskMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return m2.F[fSqlTask_File].hasInput(s.meta)
+}
+
+func (s *state) hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.SqlTask == nil {
+		return false
+	}
+	c1 := c0.SqlTask
+	m2 := m0.SqlTaskMeta
+	if m2 == nil {
+		return false
+	}
+	if c1.File == nil {
+		return false
+	}
+	c3 := c1.File
+	m4 := m2.FileMeta
+	if m4 == nil {
+		return false
+	}
+	if !m4.F[fSqlTaskFile_Source].hasInput(s.meta) {
+		return false
+	}
+	_ = c3
 	return true
 }
 
@@ -48761,6 +48902,28 @@ func (s *state) getUserResourcesJobsTasksEachDbtTaskSourceIn5(ac *jobs.Task, am 
 	return rt.Some(string(c1.Source))
 }
 
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	_ = c3
+	return m4.F[fTask_DbtTask].hasInput(s.meta)
+}
+
 func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -48791,6 +48954,242 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac 
 		return false
 	}
 	_ = c5
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	_ = c3
+	return m4.F[fTask_GenAiComputeTask].hasInput(s.meta)
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.GenAiComputeTask == nil {
+		return false
+	}
+	c5 := c3.GenAiComputeTask
+	m6 := m4.GenAiComputeTaskMeta
+	if m6 == nil {
+		return false
+	}
+	if !m6.F[fGenAiComputeTask_Source].hasInput(s.meta) {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	_ = c3
+	return m4.F[fTask_NotebookTask].hasInput(s.meta)
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.NotebookTask == nil {
+		return false
+	}
+	c5 := c3.NotebookTask
+	m6 := m4.NotebookTaskMeta
+	if m6 == nil {
+		return false
+	}
+	if !m6.F[fNotebookTask_Source].hasInput(s.meta) {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	_ = c3
+	return m4.F[fTask_SparkPythonTask].hasInput(s.meta)
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.SparkPythonTask == nil {
+		return false
+	}
+	c5 := c3.SparkPythonTask
+	m6 := m4.SparkPythonTaskMeta
+	if m6 == nil {
+		return false
+	}
+	if !m6.F[fSparkPythonTask_Source].hasInput(s.meta) {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.SqlTask == nil {
+		return false
+	}
+	c5 := c3.SqlTask
+	m6 := m4.SqlTaskMeta
+	if m6 == nil {
+		return false
+	}
+	_ = c5
+	return m6.F[fSqlTask_File].hasInput(s.meta)
+}
+
+func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.SqlTask == nil {
+		return false
+	}
+	c5 := c3.SqlTask
+	m6 := m4.SqlTaskMeta
+	if m6 == nil {
+		return false
+	}
+	if c5.File == nil {
+		return false
+	}
+	c7 := c5.File
+	m8 := m6.FileMeta
+	if m8 == nil {
+		return false
+	}
+	if !m8.F[fSqlTaskFile_Source].hasInput(s.meta) {
+		return false
+	}
+	_ = c7
 	return true
 }
 
@@ -48944,35 +49343,6 @@ func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskDbtTaskSourceIn5(ac 
 	return rt.Some(string(c5.Source))
 }
 
-func (s *state) hasUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.GenAiComputeTask == nil {
-		return false
-	}
-	c1 := c0.GenAiComputeTask
-	m2 := m0.GenAiComputeTaskMeta
-	if m2 == nil {
-		return false
-	}
-	if !m2.F[fGenAiComputeTask_Source].hasInput(s.meta) {
-		return false
-	}
-	_ = c1
-	return true
-}
-
-func (s *state) hasUserResourcesJobsTasksEachDbtTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	_ = c0
-	return m0.F[fTask_DbtTask].hasInput(s.meta)
-}
-
 func (s *state) setDResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -49069,61 +49439,6 @@ func (s *state) getUserResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.
 		return rt.Some(s.meta.Refs[r])
 	}
 	return rt.Some(string(c1.Source))
-}
-
-func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.ForEachTask == nil {
-		return false
-	}
-	c1 := c0.ForEachTask
-	m2 := m0.ForEachTaskMeta
-	if m2 == nil {
-		return false
-	}
-	c3 := &c1.Task
-	m4 := m2.TaskMeta
-	if m4 == nil {
-		return false
-	}
-	if c3.GenAiComputeTask == nil {
-		return false
-	}
-	c5 := c3.GenAiComputeTask
-	m6 := m4.GenAiComputeTaskMeta
-	if m6 == nil {
-		return false
-	}
-	if !m6.F[fGenAiComputeTask_Source].hasInput(s.meta) {
-		return false
-	}
-	_ = c5
-	return true
-}
-
-func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.ForEachTask == nil {
-		return false
-	}
-	c1 := c0.ForEachTask
-	m2 := m0.ForEachTaskMeta
-	if m2 == nil {
-		return false
-	}
-	c3 := &c1.Task
-	m4 := m2.TaskMeta
-	if m4 == nil {
-		return false
-	}
-	_ = c3
-	return m4.F[fTask_DbtTask].hasInput(s.meta)
 }
 
 func (s *state) setDResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -49276,35 +49591,6 @@ func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSour
 	return rt.Some(string(c5.Source))
 }
 
-func (s *state) hasUserResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.NotebookTask == nil {
-		return false
-	}
-	c1 := c0.NotebookTask
-	m2 := m0.NotebookTaskMeta
-	if m2 == nil {
-		return false
-	}
-	if !m2.F[fNotebookTask_Source].hasInput(s.meta) {
-		return false
-	}
-	_ = c1
-	return true
-}
-
-func (s *state) hasUserResourcesJobsTasksEachGenAiComputeTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	_ = c0
-	return m0.F[fTask_GenAiComputeTask].hasInput(s.meta)
-}
-
 func (s *state) setDResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -49401,61 +49687,6 @@ func (s *state) getUserResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task
 		return rt.Some(s.meta.Refs[r])
 	}
 	return rt.Some(string(c1.Source))
-}
-
-func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.ForEachTask == nil {
-		return false
-	}
-	c1 := c0.ForEachTask
-	m2 := m0.ForEachTaskMeta
-	if m2 == nil {
-		return false
-	}
-	c3 := &c1.Task
-	m4 := m2.TaskMeta
-	if m4 == nil {
-		return false
-	}
-	if c3.NotebookTask == nil {
-		return false
-	}
-	c5 := c3.NotebookTask
-	m6 := m4.NotebookTaskMeta
-	if m6 == nil {
-		return false
-	}
-	if !m6.F[fNotebookTask_Source].hasInput(s.meta) {
-		return false
-	}
-	_ = c5
-	return true
-}
-
-func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.ForEachTask == nil {
-		return false
-	}
-	c1 := c0.ForEachTask
-	m2 := m0.ForEachTaskMeta
-	if m2 == nil {
-		return false
-	}
-	c3 := &c1.Task
-	m4 := m2.TaskMeta
-	if m4 == nil {
-		return false
-	}
-	_ = c3
-	return m4.F[fTask_GenAiComputeTask].hasInput(s.meta)
 }
 
 func (s *state) setDResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -49608,35 +49839,6 @@ func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn
 	return rt.Some(string(c5.Source))
 }
 
-func (s *state) hasUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.SparkPythonTask == nil {
-		return false
-	}
-	c1 := c0.SparkPythonTask
-	m2 := m0.SparkPythonTaskMeta
-	if m2 == nil {
-		return false
-	}
-	if !m2.F[fSparkPythonTask_Source].hasInput(s.meta) {
-		return false
-	}
-	_ = c1
-	return true
-}
-
-func (s *state) hasUserResourcesJobsTasksEachNotebookTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	_ = c0
-	return m0.F[fTask_NotebookTask].hasInput(s.meta)
-}
-
 func (s *state) setResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -49728,61 +49930,6 @@ func (s *state) getUserResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.T
 		return rt.Some(s.meta.Refs[r])
 	}
 	return rt.Some(string(c1.Source))
-}
-
-func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.ForEachTask == nil {
-		return false
-	}
-	c1 := c0.ForEachTask
-	m2 := m0.ForEachTaskMeta
-	if m2 == nil {
-		return false
-	}
-	c3 := &c1.Task
-	m4 := m2.TaskMeta
-	if m4 == nil {
-		return false
-	}
-	if c3.SparkPythonTask == nil {
-		return false
-	}
-	c5 := c3.SparkPythonTask
-	m6 := m4.SparkPythonTaskMeta
-	if m6 == nil {
-		return false
-	}
-	if !m6.F[fSparkPythonTask_Source].hasInput(s.meta) {
-		return false
-	}
-	_ = c5
-	return true
-}
-
-func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.ForEachTask == nil {
-		return false
-	}
-	c1 := c0.ForEachTask
-	m2 := m0.ForEachTaskMeta
-	if m2 == nil {
-		return false
-	}
-	c3 := &c1.Task
-	m4 := m2.TaskMeta
-	if m4 == nil {
-		return false
-	}
-	_ = c3
-	return m4.F[fTask_NotebookTask].hasInput(s.meta)
 }
 
 func (s *state) setResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -49930,43 +50077,6 @@ func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourc
 	return rt.Some(string(c5.Source))
 }
 
-func (s *state) hasUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.SqlTask == nil {
-		return false
-	}
-	c1 := c0.SqlTask
-	m2 := m0.SqlTaskMeta
-	if m2 == nil {
-		return false
-	}
-	if c1.File == nil {
-		return false
-	}
-	c3 := c1.File
-	m4 := m2.FileMeta
-	if m4 == nil {
-		return false
-	}
-	if !m4.F[fSqlTaskFile_Source].hasInput(s.meta) {
-		return false
-	}
-	_ = c3
-	return true
-}
-
-func (s *state) hasUserResourcesJobsTasksEachSparkPythonTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	_ = c0
-	return m0.F[fTask_SparkPythonTask].hasInput(s.meta)
-}
-
 func (s *state) setResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -50090,69 +50200,6 @@ func (s *state) getUserResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task,
 		return rt.Some(s.meta.Refs[r])
 	}
 	return rt.Some(string(c3.Source))
-}
-
-func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.ForEachTask == nil {
-		return false
-	}
-	c1 := c0.ForEachTask
-	m2 := m0.ForEachTaskMeta
-	if m2 == nil {
-		return false
-	}
-	c3 := &c1.Task
-	m4 := m2.TaskMeta
-	if m4 == nil {
-		return false
-	}
-	if c3.SqlTask == nil {
-		return false
-	}
-	c5 := c3.SqlTask
-	m6 := m4.SqlTaskMeta
-	if m6 == nil {
-		return false
-	}
-	if c5.File == nil {
-		return false
-	}
-	c7 := c5.File
-	m8 := m6.FileMeta
-	if m8 == nil {
-		return false
-	}
-	if !m8.F[fSqlTaskFile_Source].hasInput(s.meta) {
-		return false
-	}
-	_ = c7
-	return true
-}
-
-func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if c0.ForEachTask == nil {
-		return false
-	}
-	c1 := c0.ForEachTask
-	m2 := m0.ForEachTaskMeta
-	if m2 == nil {
-		return false
-	}
-	c3 := &c1.Task
-	m4 := m2.TaskMeta
-	if m4 == nil {
-		return false
-	}
-	_ = c3
-	return m4.F[fTask_SparkPythonTask].hasInput(s.meta)
 }
 
 func (s *state) setResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
