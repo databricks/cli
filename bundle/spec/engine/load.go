@@ -101,6 +101,18 @@ func loadFiles(bundleRoot string) (*loaded, error) {
 	l.inc.root = len(l.patterns)
 	paths := includeFiles(bundleRoot, l.patterns)
 	files := append([]string{"", rootPath}, paths...)
+	if len(paths) == 0 {
+		// One file has nothing to be merged with: it is decoded as it is, and the decoder reports
+		// what the check of a file reports (TestCheckMatchesDecoder).
+		l.meta.Files = files
+		d := &sdec{ev: root.Events, buf: root.Buf, load: true}
+		d.meta, d.file = l.meta, 1
+		if len(d.ev) > 0 && d.ev[0].Kind == yamlevent.KindMapStart {
+			d.sreflRoot(0, l.cfg, l.meta.Root)
+		}
+		l.diags = d.diags
+		return l, nil
+	}
 
 	// The included files are read and checked concurrently, since they are independent until the
 	// merge. The merge and the file indices follow the include order, so the result does not depend
@@ -140,7 +152,7 @@ func loadFiles(bundleRoot string) (*loaded, error) {
 	if err != nil {
 		return l, err
 	}
-	d := &sdec{ev: ev, src: src, bufs: make([][]byte, len(files))}
+	d := &sdec{ev: ev, src: src, bufs: make([][]byte, len(files)), load: true}
 	d.meta, d.quiet = l.meta, true
 	for _, c := range checked {
 		d.bufs[c.file] = c.buf

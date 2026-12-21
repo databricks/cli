@@ -132,9 +132,20 @@ func (d *sdec) checkValue(t *schemaType, v int32, fm *FieldMeta, field bool) boo
 		_, ok := d.sstr(v, fm)
 		return ok
 	case skBool:
+		if e := &d.ev[d.at(v)]; e.Kind == yamlevent.KindScalar && e.Tag == yamlevent.TagBool {
+			fm.place(d.meta, d.spos(d.at(v)), Set)
+			return true
+		}
 		_, ok := d.sboolean(v, fm)
 		return ok
 	case skInt:
+		if e := &d.ev[d.at(v)]; e.Kind == yamlevent.KindScalar && e.Tag == yamlevent.TagInt {
+			// the text of a number is not kept: the conversion does not leave this function
+			if _, ok := intValue(string(d.raw(d.at(v)))); ok {
+				fm.place(d.meta, d.spos(d.at(v)), Set)
+				return true
+			}
+		}
 		_, ok := d.sinteger(v, fm)
 		return ok
 	default:

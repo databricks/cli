@@ -29,6 +29,10 @@ type sdec struct {
 	bufs [][]byte
 	// seen is the stack of the fields the check of a file has seen in the structs that are open.
 	seen []seenField
+	// load is set for the decode of the files of a bundle, merged or not: a set list drops its equal
+	// elements and a written zero follows the presence clause there (refl_sdecode.go). It is not set
+	// for the decode of a value a reference resolved to.
+	load bool
 }
 
 var streamTags = [...]string{
