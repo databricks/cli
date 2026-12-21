@@ -187,6 +187,31 @@ func (r *Root) ResolveResourceReferencesAt(target *structpath.PathNode, lookup f
 	})
 }
 
+// WithReferencesRewritten returns a copy of the configuration in which every ${...}
+// reference that rewrite knows is replaced by the text rewrite returns for its path,
+// which may be another reference. A reference in a field that is not a string is
+// rewritten too. This configuration is not changed.
+func (r *Root) WithReferencesRewritten(rewrite func(path string) (string, bool)) (*Root, error) {
+	if err := r.initializeDynamicValue(); err != nil {
+		return nil, err
+	}
+	nv, err := dynvar.Resolve(r.value, func(path dyn.Path) (dyn.Value, error) {
+		text, ok := rewrite(path.String())
+		if !ok {
+			return dyn.InvalidValue, dynvar.ErrSkipResolution
+		}
+		return dyn.V(text), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out Root
+	if err := out.updateWithDynamicValue(nv); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // MoveListElements tells the configuration that the list at path was replaced in the
 // typed configuration: element i of the new list was made from element from[i] of the
 // old one, or from none of them when from[i] is -1. What the configuration keeps about
@@ -226,9 +251,8 @@ func (r *Root) SetLocations(path *structpath.PathNode, locations []diag.Location
 	if !ok {
 		return fmt.Errorf("not a path of keys and indices: %s", path)
 	}
-	// The dynamic value may be behind the typed configuration (inside a mutator), and
-	// the value at path may be new.
-	nv, err := convert.FromTyped(r, r.value)
+	// The value at path may be new in the typed configuration.
+	nv, err := r.syncedValue()
 	if err != nil {
 		return err
 	}
@@ -240,7 +264,45 @@ func (r *Root) SetLocations(path *structpath.PathNode, locations []diag.Location
 	if err != nil {
 		return err
 	}
+	return r.storeValue(nv)
+}
+
+// MarkWritten records that the block at path is part of the configuration even when
+// nothing in it is set, as an empty block written in a file is; the JSON output shows
+// such a block.
+func (r *Root) MarkWritten(path *structpath.PathNode) error {
+	p, ok := dyn.FromStructPath(path)
+	if !ok {
+		return fmt.Errorf("not a path of keys and indices: %s", path)
+	}
+	nv, err := r.syncedValue()
+	if err != nil {
+		return err
+	}
+	if v, _ := dyn.GetByPath(nv, p); v.IsValid() {
+		return nil
+	}
+	nv, err = dyn.SetByPath(nv, p, dyn.V(dyn.NewMapping()))
+	if err != nil {
+		return err
+	}
+	return r.storeValue(nv)
+}
+
+// syncedValue returns the dynamic value with the changes made to the typed
+// configuration since the two were last in sync, which happens inside a mutator and in
+// code that sets typed fields outside of one.
+func (r *Root) syncedValue() (dyn.Value, error) {
+	if err := r.initializeDynamicValue(); err != nil {
+		return dyn.InvalidValue, err
+	}
+	return convert.FromTyped(r, r.value)
+}
+
+// storeValue replaces the dynamic value by one made from [Root.syncedValue].
+func (r *Root) storeValue(nv dyn.Value) error {
 	if r.depth > 0 {
+		// The typed configuration is converted again when the mutator returns.
 		r.value = nv
 		return nil
 	}

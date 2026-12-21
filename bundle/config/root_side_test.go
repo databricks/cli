@@ -3,6 +3,7 @@ package config_test
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
@@ -254,4 +255,52 @@ func TestSetLocations(t *testing.T) {
 	assert.Equal(t, "first/a.whl", root.Artifacts["wheels"].Files[2].Source)
 
 	assert.Error(t, root.SetLocations(structpath.NewPath(files, 5, "source"), first))
+}
+
+func TestMarkWritten(t *testing.T) {
+	root, diags := config.LoadFromBytes("empty.yml", []byte("bundle:\n  name: x\n"))
+	require.NoError(t, diags.Error())
+
+	output := func() string {
+		tree, err := root.OutputTree(root)
+		require.NoError(t, err)
+		out, err := json.Marshal(tree)
+		require.NoError(t, err)
+		return string(out)
+	}
+	assert.JSONEq(t, `{"bundle": {"name": "x"}}`, output())
+
+	require.NoError(t, root.MarkWritten(structpath.NewPath(nil, "resources")))
+	assert.JSONEq(t, `{"bundle": {"name": "x"}, "resources": {}}`, output())
+
+	// A block that has content is left as it is.
+	require.NoError(t, root.MarkWritten(structpath.NewPath(nil, "bundle")))
+	assert.JSONEq(t, `{"bundle": {"name": "x"}, "resources": {}}`, output())
+}
+
+func TestWithReferencesRewritten(t *testing.T) {
+	root := loadSide(t)
+	rewritten, err := root.WithReferencesRewritten(func(path string) (string, bool) {
+		if after, ok := strings.CutPrefix(path, "resources.jobs.b."); ok {
+			return "${resources.jobs.c." + after + "}", true
+		}
+		return "", false
+	})
+	require.NoError(t, err)
+
+	a := rewritten.Resources.Jobs["a"]
+	assert.Equal(t, "job ${resources.schemas.s.name}", a.Name)
+	assert.Equal(t, "${resources.jobs.c.name}", a.Tags["with.dot"])
+	assert.Equal(t, "${resources.jobs.c.name}", a.Tasks[1].NotebookTask.NotebookPath)
+	// An escaped reference is not one.
+	assert.Equal(t, "escaped $${resources.jobs.a.name}", rewritten.Resources.Jobs["b"].Name)
+	// A reference in a field that is not a string.
+	text, ok := rewritten.ReferenceAt(structpath.MustParsePath("resources.jobs.a.max_concurrent_runs"))
+	assert.True(t, ok)
+	assert.Equal(t, "${resources.jobs.c.max_concurrent_runs}", text)
+
+	// The configuration it was made from is unchanged.
+	assert.Equal(t, "${resources.jobs.b.name}", root.Resources.Jobs["a"].Tags["with.dot"])
+	text, _ = root.ReferenceAt(structpath.MustParsePath("resources.jobs.a.max_concurrent_runs"))
+	assert.Equal(t, "${resources.jobs.b.max_concurrent_runs}", text)
 }
