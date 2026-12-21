@@ -948,8 +948,8 @@ pipelines.*.libraries : list
 # list (no merge class), so fill does not apply; the user entries are kept and the waits are appended (§10 E10).
 # Reads: references and depends_on entries as written (res_user, §11), except the UC name fields and the grants or
 # permissions lists, which are final (uc_refs, has_privileges): Go reads the tree after those mutators ran.
-# Δ31 Known gap: Go processes pipelines in key order and later pipelines see the waits added to earlier ones (reaches);
-# the spec reads the earlier pipelines as written, so only a multi-pipeline graph can differ.
+# Δ31: Go processes pipelines in key order and a later pipeline sees the waits added to an earlier one (reaches); here
+# the other pipelines are read as written, so only a graph of several pipelines can differ.
 # A node is named by its text and read as a path (:42-47). Go skips a pipeline whose key holds "[" (the text does
 # not parse), and finds nothing for one whose key holds "." (the text names another path): no entry is added
 # (testdata/134). Such a key is an error outside destroy, summary and unbind (resources: all types), and Go checks it
@@ -1072,7 +1072,8 @@ job_runs.*.lifecycle.triggers_state : map
 # checked, as every local path is; the checks below and their messages read that text
 job_runs.*.lifecycle.triggers[*].on_file_change : Str
   xform     root_rel(.)                                                                 when is_local(.)
-# Δ36: Go also warns when no synced file matches a file trigger (needs the sync file list; not modeled)
+# Δ36: Go also warns when no synced file matches a file trigger (resolve_job_run_file_triggers.go); that needs the
+# list of synced files, which no rule reads, so the warning is not given
 # validate_job_run_triggers.go:36-70, 104-126; resolve_job_run_file_triggers.go:150-190
 job_runs.*.lifecycle.triggers[*]
   check     trigger_kinds(.) > 0                                                        E  lifecycle.triggers entry must set on_bundle_deploy, on_file_change, or on_value_change   path: none
@@ -1119,6 +1120,8 @@ artifacts.*.build : Str
 # replaced by its matches, wheels of one distribution reduced to the latest; a source that matches nothing, or is no
 # pattern, stays and is reported at the source (a list check reports a value of its field at that value), with the
 # text Go gives (the source relative to the folder of its file).
+# Δ47: the folder is literal text in the default pattern (escape_glob); Go joins it in unescaped (prepare.go:87), so a
+# folder with glob characters matches other files or none.
 artifacts.*.files : list
   default   [{source: escape_glob(..path) + "/dist/*.whl"}]    when ..type == "whl"   Δ47
   xform     (len(.) == 0 && ..type == "whl") ? [{source: escape_glob(..path) + "/dist/*.whl"}] : globs_expand(artifacts[key]) ? expand_globs(.map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))) : .map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))   (§10 E13)
@@ -1312,7 +1315,7 @@ let cluster_over = (dev && is_nonempty(env("DATABRICKS_CLUSTER_ID"))) ? env("DAT
 # The suffix is matched on the canonical host (config.go CanonicalHostName: scheme and authority, no path,
 # query or trailing slash), as host_name; the raw host is not what the SDK matches.
 let host_name    = replace(replace(host, "^[A-Za-z][A-Za-z0-9+.-]*://", ""), "[/?#].*$", "")
-# Δ34: the SDK may read the cloud from host metadata (a network call) before this table; not modeled (offline).
+# Δ34: the SDK may read the cloud from the host's metadata (a network call) before this table; here the host name decides.
 let cloud        = is_nonempty(workspace.azure_workspace_resource_id) ? "azure" : !is_nonempty(host) ? absent : [".dev.azuredatabricks.net", ".staging.azuredatabricks.net", ".azuredatabricks.net", ".databricks.azure.us", ".databricks.azure.cn"].exists(z, ends_with(host_name, z)) ? "azure" : [".dev.gcp.databricks.com", ".staging.gcp.databricks.com", ".gcp.databricks.com"].exists(z, ends_with(host_name, z)) ? "gcp" : "aws"
 # the as-written resources, for reads that must not see this run's own writes (lifecycle.depends_on, §8)
 let res_user     = resources@userconfig
@@ -1900,6 +1903,6 @@ app_permission_gap(r, a) = is_present(app_target(r)) ? (len(at(path_of(res_path(
 #   a name that is no let, parameter, macro variable, context name or root of the config
 #   a let or a function that nothing refers to, or that is defined twice
 #   two input, xform, expand or managed rules under one header; managed together with default | xform | fill
-#   a Δ marker of corpus/expected.go that the spec does not have
+#   a Δ marker of corpus/expected.go that the spec does not have, or one of the spec without an entry there
 #   `path: none`, `location: none` or a `detail:` clause on a rule that reports nothing
 #   Not checked: the types of §1, the guards of several defaults on one field, cycles between rules (a run fails on one)
