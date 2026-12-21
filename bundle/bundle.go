@@ -244,8 +244,8 @@ type Bundle struct {
 	// (bundle summary) so users can still inspect a bundle that pins the removed engine.
 	AllowTerraformEngineConfig bool
 
-	// AllowStarInResourceKey reports a resource key containing "*", "." or "[" as a warning
-	// instead of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
+	// AllowStarInResourceKey reports a resource key containing "*", "." or "[", and a library
+	// entry that sets no library type, as a warning instead of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
 	// a bundle that already has such a resource can still be removed, unbound or inspected.
 	AllowStarInResourceKey bool
 
