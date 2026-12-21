@@ -9,14 +9,16 @@ import (
 )
 
 func TestResolveFormat_Defaults(t *testing.T) {
-	ctx := t.Context()
+	// An empty value masks DATABRICKS_OUTPUT_FORMAT from the environment.
+	ctx := env.Set(t.Context(), EnvOutputFormat, "")
 	got, err := ResolveFormat(ctx, "text", false, true)
 	require.NoError(t, err)
 	assert.Equal(t, OutputText, got)
 }
 
 func TestResolveFormat_TextOnPipeFallsBackToJSON(t *testing.T) {
-	ctx := t.Context()
+	// An empty value masks DATABRICKS_OUTPUT_FORMAT from the environment.
+	ctx := env.Set(t.Context(), EnvOutputFormat, "")
 	got, err := ResolveFormat(ctx, "text", false, false)
 	require.NoError(t, err)
 	assert.Equal(t, OutputJSON, got)

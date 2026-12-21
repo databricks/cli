@@ -51,7 +51,7 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 ## Partial failures: createdPartially and updatedPartially
 
-When DoCreate or DoUpdate makes more than one call and a later one fails, or a DoCreate's inline wait fails, the resource is already changed. Return the error wrapped with `createdPartially(id, state, err)` from DoCreate, or `updatedPartially(state, err)` from DoUpdate, where `state` is the desired state without what failed to apply. The framework records it and returns the error, so the next plan applies only what is missing instead of creating the resource again or comparing it against the state from before the update. Examples: a dashboard whose publish fails is recorded with `published: false`; an app whose thumbnail upload fails is recorded without the thumbnail; a Postgres resource whose create operation cannot be waited for is recorded as requested. `DoUpdateWithID` does not support it.
+When DoCreate or DoUpdate makes more than one call and a later one fails, or a DoCreate's inline wait fails, the resource is already changed. Return the error wrapped with `createdPartially(id, state, step, err)` from DoCreate, or `updatedPartially(state, step, err)` from DoUpdate, where `state` is the desired state without what failed to apply and `step` names what failed, such as `"setting isolation_mode"`. The framework records it and reports `created <resource>, but <step> failed: <err>` (or `updated ...`), so the next plan applies only what is missing instead of creating the resource again or comparing it against the state from before the update. Examples: a dashboard whose publish fails is recorded with `published: false`; an app whose thumbnail upload fails is recorded without the thumbnail; a Postgres resource whose create operation cannot be waited for is recorded as requested. `DoUpdateWithID` does not support it.
 
 A partial create is recorded without the remote state, so the next plan's state-only update records any `internal_id_field`. It skips `WaitAfterCreate`, and the framework applies `StateBeforeWait` to it, so what only `WaitAfterCreate` makes true is left out. Prefer `WaitAfterCreate` with `StateBeforeWait` for a follow-up call that may be skipped under `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0`; use `createdPartially` for a call that is part of the create. A follow-up call after an update could also go in `WaitAfterUpdate`, which runs after the framework saved the state, but that hook must return the same remote state as DoUpdate (TestAll), so a call that changes what the read reports, such as a dashboard publish, uses `updatedPartially`. The framework does not retry an update that returns a partial state, since a repeated attempt that fails earlier would lose it, so retry transient failures of the later call inside DoUpdate.
 
@@ -80,6 +80,60 @@ If the backend also has its own ID that a rename keeps (a volume's `volume_id`),
 If a desired state describes no resource at all (e.g. an empty grants list), implement `IsEmptyState`. The planner omits such a node instead of planning a create, and apply drops its state entry instead of persisting one.
 
 The planner only consults it for nodes without a state entry: once state exists the node stays in the plan, so emptying it still plans an update, and the update is what removes the entry.
+
+## Adopting existing resources: import_on_plan
+
+Set `import_on_plan: true` in the resource's lifecycle config when the first
+deployment should manage what already exists at its `IDFromState` ID. This is
+limited to resources such as grants that have `DoUpdate` but no `DoDelete` or
+`internal_id_field`: adoption must not delete and recreate an object the bundle
+did not create. The planner reads that ID after the ID fields resolve when there
+is no saved ID or a previous adoption is still pending. A missing remote resource
+plans a create. `IDFromState` alone does not opt a resource into adoption.
+
+A new parent can leave its ID unresolved until apply, so its grants use an
+additive create. Renaming an existing parent also delays its ID, but preserves
+its grants. First or pending adoption during that rename is rejected at plan
+time: deploy the parent rename separately before adding or retrying the grants
+block. This keeps the remote read and revocation approval in the plan.
+
+Planning only reads the resource. Apply persists the adopted state even when the
+remote already matches: a state-only update records it without a backend call,
+including for saved plans.
+
+Plan JSON marks adoption with `"adopt": true`, using the same terminology as
+user-facing output. It is a marker on an update, not a separate action. The
+internal lifecycle setting remains `import_on_plan`.
+
+The first deployment reconciles all grants with the configuration, revoking
+principals and privileges absent from it. Adoption that revokes existing privileges
+requires approval or `--auto-approve`; matching state-only adoption and adoption
+that only adds principals or privileges do not. A failed adoption records the
+remote snapshot read by the plan in deployment history, not the unapplied desired
+grants. The CLI state envelope marks that observation with `adoption_pending`;
+reading or recovering it does not take ownership. A nonempty retry resolves the
+ID and reads remote grants again, requiring fresh approval for any privilege
+loss. Empty grants and removing the grants block both leave pending assignments
+untouched and detach the pending snapshot without a backend write. A successful update,
+including matching state-only adoption, clears the marker and makes the grants
+managed.
+
+For adoptions that write grants, deployment history persists the
+`adoption_provenance` feature to the workspace after approval and before writable
+staging. A failure to save or upload the fence stops history staging and resource
+writes. A deploy that applies drops the feature again once the service accepted its
+operations and no pending entry is left, and adds it if a matching adoption left
+one. A deploy that stops after the upload but before applying, for example because
+creating the history version fails, leaves the feature until a later deploy
+applies. Older CLIs without support refuse the target while the feature is set.
+Existing unmarked snapshots retain their previous managed-state semantics; they
+are not inferred to be failed adoptions.
+
+Only grants currently opt in, enforced across all supported resources by
+`TestImportOnPlanOptIn`. The flag supplies identity and read machinery, not a
+generic overwrite-approval policy. Enabling it for another resource requires
+defining that resource's overwrite and approval behavior and updating the scope
+test; adapter validation only checks the identity, update, and delete constraints.
 
 ## Config that is not the state: Configure and PrepareInputConfig
 

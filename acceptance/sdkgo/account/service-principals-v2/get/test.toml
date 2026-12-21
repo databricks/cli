@@ -1,0 +1,13 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/scim/v2/ServicePrincipals/1234"
+Response.Body = '''
+{
+  "id": "1234",
+  "account_id": "abc-123",
+  "applicationId": "app-1",
+  "displayName": "etl",
+  "externalId": "ext-1",
+  "active": true,
+  "roles": [{"value": "account_admin"}]
+}
+'''
