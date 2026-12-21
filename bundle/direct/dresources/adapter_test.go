@@ -40,12 +40,17 @@ func TestAdapterBindsAllCallers(t *testing.T) {
 	}
 	assert.Equal(t, fields, listed)
 
-	adapters, err := InitAll(nil)
+	// Every caller of an adapter must use that adapter's own instance.
+	first, err := InitAll(nil)
 	require.NoError(t, err)
-	for resourceType, adapter := range adapters {
+	second, err := InitAll(nil)
+	require.NoError(t, err)
+	for resourceType, adapter := range first {
+		want := adapter.prepareState.Receiver.Pointer()
+		assert.NotEqual(t, want, second[resourceType].prepareState.Receiver.Pointer(), resourceType)
 		for _, c := range adapter.callers() {
 			if *c != nil {
-				assert.False(t, (*c).Receiver.IsNil(), "%s.%s is not bound", resourceType, (*c).Name)
+				assert.Equal(t, want, (*c).Receiver.Pointer(), "%s.%s", resourceType, (*c).Name)
 			}
 		}
 	}

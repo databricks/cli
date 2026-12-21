@@ -129,7 +129,7 @@ type IResource interface {
 	WaitAfterDelete(ctx context.Context, id string) error
 
 	// [Optional] KeyedSlices returns a map from path patterns to KeyFunc for comparing slices by key instead of by index.
-	// It is called once per process with a nil receiver and the result is shared by all instances.
+	// It is called once per resource type with a nil receiver, and the result is shared by all instances.
 	// Example: func (*ResourcePermissions) KeyedSlices(state *PermissionsState) map[string]any
 	KeyedSlices() map[string]any
 
@@ -188,7 +188,8 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 	if err != nil {
 		return nil, err
 	}
-	outs, err := newCall.Call(client)
+	// Callers may pass a configured instance rather than a typed nil, and New may return it.
+	outs, err := rebind(newCall, reflect.ValueOf(typedNil)).Call(client)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +199,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 	impl := outs[0]
 	receiver := reflect.ValueOf(impl)
 
-	t := getAdapterTemplate(receiver.Type(), resourceType)
+	t := getAdapterTemplate(reflect.TypeOf(impl), resourceType)
 	if t.configureErr != nil {
 		return nil, t.configureErr
 	}
@@ -220,7 +221,8 @@ type newCallResult struct {
 	err  error
 }
 
-// newCalls maps the type of NewAdapter's typedNil to its *newCallResult.
+// newCalls maps the type of NewAdapter's typedNil to its *newCallResult. The cached caller's
+// receiver is the first typedNil seen and must be rebound before use.
 var newCalls sync.Map
 
 func getNewCall(typedNil any) (*calladapt.BoundCaller, error) {
@@ -264,8 +266,12 @@ func getAdapterTemplate(implType reflect.Type, resourceType string) *adapterTemp
 
 func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTemplate {
 	// Method lookup and validation only need the implementation's type, so a typed nil stands in
-	// for it. This keeps the template from holding on to a client.
-	implNil := reflect.Zero(implType).Interface()
+	// for it. This keeps the template from holding on to a client. A New that returned an
+	// untyped nil leaves implNil nil, and PrepareCall reports it.
+	var implNil any
+	if implType != nil {
+		implNil = reflect.Zero(implType).Interface()
+	}
 
 	configure, err := calladapt.PrepareCall(implNil, reflect.TypeFor[IResource](), "Configure")
 	if err != nil {
