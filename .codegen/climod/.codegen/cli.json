@@ -3906,18 +3906,6 @@
           "items": "string",
           "enum": "aisearch/v1.GuidanceType"
         },
-        "target_qps_increase": {
-          "go": "TargetQpsIncrease",
-          "pointer": true,
-          "type": "object",
-          "ref": "aisearch/v1.TargetQpsIncreaseRecommendation"
-        },
-        "target_qps_recommendation": {
-          "go": "TargetQpsRecommendation",
-          "pointer": true,
-          "type": "object",
-          "ref": "aisearch/v1.TargetQpsRecommendation"
-        },
         "target_qps_update_time": {
           "go": "TargetQpsUpdateTime",
           "pointer": true,
@@ -4127,16 +4115,6 @@
     },
     "aisearch/v1.GetEndpointRequest": {
       "fields": {
-        "include_target_qps_recommendation": {
-          "go": "IncludeTargetQpsRecommendation",
-          "pointer": true,
-          "type": "boolean"
-        },
-        "include_warnings": {
-          "go": "IncludeWarnings",
-          "pointer": true,
-          "type": "boolean"
-        },
         "name": {
           "go": "Name",
           "pointer": true,
@@ -4593,67 +4571,6 @@
       }
     },
     "aisearch/v1.SyncIndexResponse": {},
-    "aisearch/v1.TargetQpsIncreaseRecommendation": {
-      "fields": {
-        "guidance_type": {
-          "go": "GuidanceType",
-          "type": "string",
-          "enum": "aisearch/v1.GuidanceType"
-        },
-        "limit": {
-          "go": "Limit",
-          "type": "string",
-          "enum": "aisearch/v1.TargetQpsIncreaseRecommendation_Limit"
-        },
-        "peak_demand_qps": {
-          "go": "PeakDemandQps",
-          "pointer": true,
-          "type": "number"
-        },
-        "peak_utilization_percent": {
-          "go": "PeakUtilizationPercent",
-          "pointer": true,
-          "type": "number"
-        },
-        "rejected_query_count": {
-          "go": "RejectedQueryCount",
-          "pointer": true,
-          "type": "integer",
-          "int64": true
-        },
-        "suggested_target_qps": {
-          "go": "SuggestedTargetQps",
-          "pointer": true,
-          "type": "integer",
-          "int64": true
-        }
-      }
-    },
-    "aisearch/v1.TargetQpsRecommendation": {
-      "fields": {
-        "level": {
-          "go": "Level",
-          "type": "string",
-          "enum": "aisearch/v1.TargetQpsRecommendation_RecommendationLevel"
-        },
-        "peak_qps": {
-          "go": "PeakQps",
-          "pointer": true,
-          "type": "number"
-        },
-        "peak_utilization_percent": {
-          "go": "PeakUtilizationPercent",
-          "pointer": true,
-          "type": "number"
-        },
-        "suggested_target_qps": {
-          "go": "SuggestedTargetQps",
-          "pointer": true,
-          "type": "integer",
-          "int64": true
-        }
-      }
-    },
     "aisearch/v1.UpdateEndpointRequest": {
       "fields": {
         "endpoint": {
@@ -34490,11 +34407,6 @@
           "go": "ExternalViewerId",
           "pointer": true,
           "type": "string"
-        },
-        "serving_endpoint_ids": {
-          "go": "ServingEndpointIds",
-          "type": "array",
-          "items": "string"
         }
       }
     },
@@ -44824,20 +44736,6 @@
         }
       }
     },
-    "networking/v1.IngressNetworkPolicy_ManagedClientApplication": {
-      "fields": {
-        "name": {
-          "go": "Name",
-          "pointer": true,
-          "type": "string"
-        },
-        "regions": {
-          "go": "Regions",
-          "type": "array",
-          "items": "string"
-        }
-      }
-    },
     "networking/v1.IngressNetworkPolicy_PrivateAccess": {
       "fields": {
         "allow_rules": {
@@ -44977,12 +44875,6 @@
           "oneof_variant": "IngressNetworkPolicy_PublicRequestOrigin_Source_IncludedIpRanges",
           "type": "object",
           "ref": "networking/v1.IngressNetworkPolicy_IpRanges"
-        },
-        "managed_client_application": {
-          "go": "Source.ManagedClientApplication",
-          "oneof_variant": "IngressNetworkPolicy_PublicRequestOrigin_Source_ManagedClientApplication",
-          "type": "object",
-          "ref": "networking/v1.IngressNetworkPolicy_ManagedClientApplication"
         }
       }
     },
@@ -59897,7 +59789,7 @@
         "state": {
           "go": "State",
           "type": "string",
-          "enum": "sharing/v1.AssetGlobalDistributionStatus_State"
+          "enum": "sharing/v1.AssetGlobalDistributionState"
         }
       }
     },
@@ -61214,7 +61106,7 @@
         "state": {
           "go": "State",
           "type": "string",
-          "enum": "sharing/v1.AssetGlobalDistributionStatus_State"
+          "enum": "sharing/v1.AssetGlobalDistributionState"
         }
       }
     },
@@ -78913,40 +78805,6 @@
         }
       ]
     },
-    "aisearch/v1.TargetQpsIncreaseRecommendation_Limit": {
-      "go": "TargetQpsIncreaseRecommendation_Limit",
-      "values": [
-        {
-          "wire": "MAX_TARGET_QPS",
-          "go": "TargetQpsIncreaseRecommendation_Limit_MaxTargetQps"
-        },
-        {
-          "wire": "AT_MAX_TARGET_QPS",
-          "go": "TargetQpsIncreaseRecommendation_Limit_AtMaxTargetQps"
-        },
-        {
-          "wire": "CAPACITY_LIMIT",
-          "go": "TargetQpsIncreaseRecommendation_Limit_CapacityLimit"
-        },
-        {
-          "wire": "STEP_LIMIT",
-          "go": "TargetQpsIncreaseRecommendation_Limit_StepLimit"
-        }
-      ]
-    },
-    "aisearch/v1.TargetQpsRecommendation_RecommendationLevel": {
-      "go": "TargetQpsRecommendation_RecommendationLevel",
-      "values": [
-        {
-          "wire": "INFO",
-          "go": "TargetQpsRecommendation_RecommendationLevel_Info"
-        },
-        {
-          "wire": "WARNING",
-          "go": "TargetQpsRecommendation_RecommendationLevel_Warning"
-        }
-      ]
-    },
     "aisearch/v1.ThroughputChangeRequestState": {
       "go": "ThroughputChangeRequestState",
       "values": [
@@ -91539,20 +91397,16 @@
         }
       ]
     },
-    "sharing/v1.AssetGlobalDistributionStatus_State": {
-      "go": "AssetGlobalDistributionStatus_State",
+    "sharing/v1.AssetGlobalDistributionState": {
+      "go": "AssetGlobalDistributionState",
       "values": [
         {
           "wire": "REPLICATED",
-          "go": "AssetGlobalDistributionStatus_State_Replicated"
+          "go": "AssetGlobalDistributionState_Replicated"
         },
         {
           "wire": "NOTHING_TO_REPLICATE",
-          "go": "AssetGlobalDistributionStatus_State_NothingToReplicate"
-        },
-        {
-          "wire": "PENDING",
-          "go": "AssetGlobalDistributionStatus_State_Pending"
+          "go": "AssetGlobalDistributionState_NothingToReplicate"
         }
       ]
     },
@@ -97929,10 +97783,6 @@
       "join_key": "GET /api/2.0/ai-search/{=workspaces/*/endpoints/*}",
       "path_params": [
         "name"
-      ],
-      "query_params": [
-        "include_warnings",
-        "include_target_qps_recommendation"
       ],
       "module": "github.com/databricks/sdk-go/aisearch",
       "package": "github.com/databricks/sdk-go/aisearch/v1",
@@ -106341,8 +106191,7 @@
       ],
       "query_params": [
         "external_value",
-        "external_viewer_id",
-        "serving_endpoint_ids"
+        "external_viewer_id"
       ],
       "module": "github.com/databricks/sdk-go/lakeview",
       "package": "github.com/databricks/sdk-go/lakeview/v1",

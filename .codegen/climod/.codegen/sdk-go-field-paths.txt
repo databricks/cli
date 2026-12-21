@@ -1364,56 +1364,46 @@ aigateway/v1 UpdateSkillRequest
   Etag                  etag
 
 aisearch/v1 CreateEndpointRequest
-  Parent                                                            parent
-  Endpoint.Name                                                     endpoint.name
-  Endpoint.Creator                                                  endpoint.creator
-  Endpoint.CreateTime                                               endpoint.create_time
-  Endpoint.UpdateTime                                               endpoint.update_time
-  Endpoint.EndpointType                                             endpoint.endpoint_type
-  Endpoint.LastUpdatedUser                                          endpoint.last_updated_user
-  Endpoint.Id                                                       endpoint.id
-  Endpoint.EndpointStatus.State                                     endpoint.endpoint_status.state
-  Endpoint.EndpointStatus.Message                                   endpoint.endpoint_status.message
-  Endpoint.IndexCount                                               endpoint.index_count
-  Endpoint.BudgetPolicyId                                           endpoint.budget_policy_id
-  Endpoint.EffectiveBudgetPolicyId                                  endpoint.effective_budget_policy_id
-  Endpoint.CustomTags[*].Key                                        endpoint.custom_tags[*].key
-  Endpoint.CustomTags[*].Value                                      endpoint.custom_tags[*].value
-  Endpoint.ThroughputInfo.RequestedConcurrency                      endpoint.throughput_info.requested_concurrency
-  Endpoint.ThroughputInfo.CurrentConcurrency                        endpoint.throughput_info.current_concurrency
-  Endpoint.ThroughputInfo.CurrentConcurrencyUtilizationPercentage   endpoint.throughput_info.current_concurrency_utilization_percentage
-  Endpoint.ThroughputInfo.MinimalConcurrencyAllowed                 endpoint.throughput_info.minimal_concurrency_allowed
-  Endpoint.ThroughputInfo.MaximumConcurrencyAllowed                 endpoint.throughput_info.maximum_concurrency_allowed
-  Endpoint.ThroughputInfo.ChangeRequestState                        endpoint.throughput_info.change_request_state
-  Endpoint.ThroughputInfo.ChangeRequestMessage                      endpoint.throughput_info.change_request_message
-  Endpoint.ThroughputInfo.RequestedNumReplicas                      endpoint.throughput_info.requested_num_replicas
-  Endpoint.ThroughputInfo.CurrentNumReplicas                        endpoint.throughput_info.current_num_replicas
-  Endpoint.ScalingInfo.State                                        endpoint.scaling_info.state
-  Endpoint.ScalingInfo.RequestedTargetQps                           endpoint.scaling_info.requested_target_qps
-  Endpoint.ScalingInfo.EstimatedCompletionTime                      endpoint.scaling_info.estimated_completion_time
-  Endpoint.ScalingInfo.Phase                                        endpoint.scaling_info.phase
-  Endpoint.ScalingInfo.IndexInitializationPercentage                endpoint.scaling_info.index_initialization_percentage
-  Endpoint.ScalingInfo.DelayedReason                                endpoint.scaling_info.delayed_reason
-  Endpoint.ScalingInfo.TargetQpsChangeAllowedAfterTime              endpoint.scaling_info.target_qps_change_allowed_after_time
-  Endpoint.UsagePolicyId                                            endpoint.usage_policy_id
-  Endpoint.ReplicaCount                                             endpoint.replica_count
-  Endpoint.TargetQps                                                endpoint.target_qps
-  Endpoint.Warnings[*].StatusCode                                   endpoint.warnings[*].status_code
-  Endpoint.Warnings[*].Message                                      endpoint.warnings[*].message
-  Endpoint.Warnings[*].IndexNames                                   endpoint.warnings[*].index_names
-  Endpoint.Guidance.ApplicableTypes                                 endpoint.guidance.applicable_types
-  Endpoint.Guidance.TargetQpsUpdateTime                             endpoint.guidance.target_qps_update_time
-  Endpoint.Guidance.TargetQpsRecommendation.SuggestedTargetQps      endpoint.guidance.target_qps_recommendation.suggested_target_qps
-  Endpoint.Guidance.TargetQpsRecommendation.PeakUtilizationPercent  endpoint.guidance.target_qps_recommendation.peak_utilization_percent
-  Endpoint.Guidance.TargetQpsRecommendation.Level                   endpoint.guidance.target_qps_recommendation.level
-  Endpoint.Guidance.TargetQpsRecommendation.PeakQps                 endpoint.guidance.target_qps_recommendation.peak_qps
-  Endpoint.Guidance.TargetQpsIncrease.GuidanceType                  endpoint.guidance.target_qps_increase.guidance_type
-  Endpoint.Guidance.TargetQpsIncrease.SuggestedTargetQps            endpoint.guidance.target_qps_increase.suggested_target_qps
-  Endpoint.Guidance.TargetQpsIncrease.PeakDemandQps                 endpoint.guidance.target_qps_increase.peak_demand_qps
-  Endpoint.Guidance.TargetQpsIncrease.RejectedQueryCount            endpoint.guidance.target_qps_increase.rejected_query_count
-  Endpoint.Guidance.TargetQpsIncrease.PeakUtilizationPercent        endpoint.guidance.target_qps_increase.peak_utilization_percent
-  Endpoint.Guidance.TargetQpsIncrease.Limit                         endpoint.guidance.target_qps_increase.limit
-  EndpointId                                                        endpoint_id
+  Parent                                                           parent
+  Endpoint.Name                                                    endpoint.name
+  Endpoint.Creator                                                 endpoint.creator
+  Endpoint.CreateTime                                              endpoint.create_time
+  Endpoint.UpdateTime                                              endpoint.update_time
+  Endpoint.EndpointType                                            endpoint.endpoint_type
+  Endpoint.LastUpdatedUser                                         endpoint.last_updated_user
+  Endpoint.Id                                                      endpoint.id
+  Endpoint.EndpointStatus.State                                    endpoint.endpoint_status.state
+  Endpoint.EndpointStatus.Message                                  endpoint.endpoint_status.message
+  Endpoint.IndexCount                                              endpoint.index_count
+  Endpoint.BudgetPolicyId                                          endpoint.budget_policy_id
+  Endpoint.EffectiveBudgetPolicyId                                 endpoint.effective_budget_policy_id
+  Endpoint.CustomTags[*].Key                                       endpoint.custom_tags[*].key
+  Endpoint.CustomTags[*].Value                                     endpoint.custom_tags[*].value
+  Endpoint.ThroughputInfo.RequestedConcurrency                     endpoint.throughput_info.requested_concurrency
+  Endpoint.ThroughputInfo.CurrentConcurrency                       endpoint.throughput_info.current_concurrency
+  Endpoint.ThroughputInfo.CurrentConcurrencyUtilizationPercentage  endpoint.throughput_info.current_concurrency_utilization_percentage
+  Endpoint.ThroughputInfo.MinimalConcurrencyAllowed                endpoint.throughput_info.minimal_concurrency_allowed
+  Endpoint.ThroughputInfo.MaximumConcurrencyAllowed                endpoint.throughput_info.maximum_concurrency_allowed
+  Endpoint.ThroughputInfo.ChangeRequestState                       endpoint.throughput_info.change_request_state
+  Endpoint.ThroughputInfo.ChangeRequestMessage                     endpoint.throughput_info.change_request_message
+  Endpoint.ThroughputInfo.RequestedNumReplicas                     endpoint.throughput_info.requested_num_replicas
+  Endpoint.ThroughputInfo.CurrentNumReplicas                       endpoint.throughput_info.current_num_replicas
+  Endpoint.ScalingInfo.State                                       endpoint.scaling_info.state
+  Endpoint.ScalingInfo.RequestedTargetQps                          endpoint.scaling_info.requested_target_qps
+  Endpoint.ScalingInfo.EstimatedCompletionTime                     endpoint.scaling_info.estimated_completion_time
+  Endpoint.ScalingInfo.Phase                                       endpoint.scaling_info.phase
+  Endpoint.ScalingInfo.IndexInitializationPercentage               endpoint.scaling_info.index_initialization_percentage
+  Endpoint.ScalingInfo.DelayedReason                               endpoint.scaling_info.delayed_reason
+  Endpoint.ScalingInfo.TargetQpsChangeAllowedAfterTime             endpoint.scaling_info.target_qps_change_allowed_after_time
+  Endpoint.UsagePolicyId                                           endpoint.usage_policy_id
+  Endpoint.ReplicaCount                                            endpoint.replica_count
+  Endpoint.TargetQps                                               endpoint.target_qps
+  Endpoint.Warnings[*].StatusCode                                  endpoint.warnings[*].status_code
+  Endpoint.Warnings[*].Message                                     endpoint.warnings[*].message
+  Endpoint.Warnings[*].IndexNames                                  endpoint.warnings[*].index_names
+  Endpoint.Guidance.ApplicableTypes                                endpoint.guidance.applicable_types
+  Endpoint.Guidance.TargetQpsUpdateTime                            endpoint.guidance.target_qps_update_time
+  EndpointId                                                       endpoint_id
 
 aisearch/v1 CreateIndexRequest
   Parent                                                                                     parent
@@ -1453,59 +1443,47 @@ aisearch/v1 DeleteIndexRequest
   Name  name
 
 aisearch/v1 Endpoint
-  Name                                                     name
-  Creator                                                  creator
-  CreateTime                                               create_time
-  UpdateTime                                               update_time
-  EndpointType                                             endpoint_type
-  LastUpdatedUser                                          last_updated_user
-  Id                                                       id
-  EndpointStatus.State                                     endpoint_status.state
-  EndpointStatus.Message                                   endpoint_status.message
-  IndexCount                                               index_count
-  BudgetPolicyId                                           budget_policy_id
-  EffectiveBudgetPolicyId                                  effective_budget_policy_id
-  CustomTags[*].Key                                        custom_tags[*].key
-  CustomTags[*].Value                                      custom_tags[*].value
-  ThroughputInfo.RequestedConcurrency                      throughput_info.requested_concurrency
-  ThroughputInfo.CurrentConcurrency                        throughput_info.current_concurrency
-  ThroughputInfo.CurrentConcurrencyUtilizationPercentage   throughput_info.current_concurrency_utilization_percentage
-  ThroughputInfo.MinimalConcurrencyAllowed                 throughput_info.minimal_concurrency_allowed
-  ThroughputInfo.MaximumConcurrencyAllowed                 throughput_info.maximum_concurrency_allowed
-  ThroughputInfo.ChangeRequestState                        throughput_info.change_request_state
-  ThroughputInfo.ChangeRequestMessage                      throughput_info.change_request_message
-  ThroughputInfo.RequestedNumReplicas                      throughput_info.requested_num_replicas
-  ThroughputInfo.CurrentNumReplicas                        throughput_info.current_num_replicas
-  ScalingInfo.State                                        scaling_info.state
-  ScalingInfo.RequestedTargetQps                           scaling_info.requested_target_qps
-  ScalingInfo.EstimatedCompletionTime                      scaling_info.estimated_completion_time
-  ScalingInfo.Phase                                        scaling_info.phase
-  ScalingInfo.IndexInitializationPercentage                scaling_info.index_initialization_percentage
-  ScalingInfo.DelayedReason                                scaling_info.delayed_reason
-  ScalingInfo.TargetQpsChangeAllowedAfterTime              scaling_info.target_qps_change_allowed_after_time
-  UsagePolicyId                                            usage_policy_id
-  ReplicaCount                                             replica_count
-  TargetQps                                                target_qps
-  Warnings[*].StatusCode                                   warnings[*].status_code
-  Warnings[*].Message                                      warnings[*].message
-  Warnings[*].IndexNames                                   warnings[*].index_names
-  Guidance.ApplicableTypes                                 guidance.applicable_types
-  Guidance.TargetQpsUpdateTime                             guidance.target_qps_update_time
-  Guidance.TargetQpsRecommendation.SuggestedTargetQps      guidance.target_qps_recommendation.suggested_target_qps
-  Guidance.TargetQpsRecommendation.PeakUtilizationPercent  guidance.target_qps_recommendation.peak_utilization_percent
-  Guidance.TargetQpsRecommendation.Level                   guidance.target_qps_recommendation.level
-  Guidance.TargetQpsRecommendation.PeakQps                 guidance.target_qps_recommendation.peak_qps
-  Guidance.TargetQpsIncrease.GuidanceType                  guidance.target_qps_increase.guidance_type
-  Guidance.TargetQpsIncrease.SuggestedTargetQps            guidance.target_qps_increase.suggested_target_qps
-  Guidance.TargetQpsIncrease.PeakDemandQps                 guidance.target_qps_increase.peak_demand_qps
-  Guidance.TargetQpsIncrease.RejectedQueryCount            guidance.target_qps_increase.rejected_query_count
-  Guidance.TargetQpsIncrease.PeakUtilizationPercent        guidance.target_qps_increase.peak_utilization_percent
-  Guidance.TargetQpsIncrease.Limit                         guidance.target_qps_increase.limit
+  Name                                                    name
+  Creator                                                 creator
+  CreateTime                                              create_time
+  UpdateTime                                              update_time
+  EndpointType                                            endpoint_type
+  LastUpdatedUser                                         last_updated_user
+  Id                                                      id
+  EndpointStatus.State                                    endpoint_status.state
+  EndpointStatus.Message                                  endpoint_status.message
+  IndexCount                                              index_count
+  BudgetPolicyId                                          budget_policy_id
+  EffectiveBudgetPolicyId                                 effective_budget_policy_id
+  CustomTags[*].Key                                       custom_tags[*].key
+  CustomTags[*].Value                                     custom_tags[*].value
+  ThroughputInfo.RequestedConcurrency                     throughput_info.requested_concurrency
+  ThroughputInfo.CurrentConcurrency                       throughput_info.current_concurrency
+  ThroughputInfo.CurrentConcurrencyUtilizationPercentage  throughput_info.current_concurrency_utilization_percentage
+  ThroughputInfo.MinimalConcurrencyAllowed                throughput_info.minimal_concurrency_allowed
+  ThroughputInfo.MaximumConcurrencyAllowed                throughput_info.maximum_concurrency_allowed
+  ThroughputInfo.ChangeRequestState                       throughput_info.change_request_state
+  ThroughputInfo.ChangeRequestMessage                     throughput_info.change_request_message
+  ThroughputInfo.RequestedNumReplicas                     throughput_info.requested_num_replicas
+  ThroughputInfo.CurrentNumReplicas                       throughput_info.current_num_replicas
+  ScalingInfo.State                                       scaling_info.state
+  ScalingInfo.RequestedTargetQps                          scaling_info.requested_target_qps
+  ScalingInfo.EstimatedCompletionTime                     scaling_info.estimated_completion_time
+  ScalingInfo.Phase                                       scaling_info.phase
+  ScalingInfo.IndexInitializationPercentage               scaling_info.index_initialization_percentage
+  ScalingInfo.DelayedReason                               scaling_info.delayed_reason
+  ScalingInfo.TargetQpsChangeAllowedAfterTime             scaling_info.target_qps_change_allowed_after_time
+  UsagePolicyId                                           usage_policy_id
+  ReplicaCount                                            replica_count
+  TargetQps                                               target_qps
+  Warnings[*].StatusCode                                  warnings[*].status_code
+  Warnings[*].Message                                     warnings[*].message
+  Warnings[*].IndexNames                                  warnings[*].index_names
+  Guidance.ApplicableTypes                                guidance.applicable_types
+  Guidance.TargetQpsUpdateTime                            guidance.target_qps_update_time
 
 aisearch/v1 GetEndpointRequest
-  Name                            name
-  IncludeWarnings                 include_warnings
-  IncludeTargetQpsRecommendation  include_target_qps_recommendation
+  Name  name
 
 aisearch/v1 GetIndexRequest
   Name  name
@@ -1545,55 +1523,45 @@ aisearch/v1 ListEndpointsRequest
   PageToken  page_token
 
 aisearch/v1 ListEndpointsResponse
-  Endpoints[*].Name                                                     endpoints[*].name
-  Endpoints[*].Creator                                                  endpoints[*].creator
-  Endpoints[*].CreateTime                                               endpoints[*].create_time
-  Endpoints[*].UpdateTime                                               endpoints[*].update_time
-  Endpoints[*].EndpointType                                             endpoints[*].endpoint_type
-  Endpoints[*].LastUpdatedUser                                          endpoints[*].last_updated_user
-  Endpoints[*].Id                                                       endpoints[*].id
-  Endpoints[*].EndpointStatus.State                                     endpoints[*].endpoint_status.state
-  Endpoints[*].EndpointStatus.Message                                   endpoints[*].endpoint_status.message
-  Endpoints[*].IndexCount                                               endpoints[*].index_count
-  Endpoints[*].BudgetPolicyId                                           endpoints[*].budget_policy_id
-  Endpoints[*].EffectiveBudgetPolicyId                                  endpoints[*].effective_budget_policy_id
-  Endpoints[*].CustomTags[*].Key                                        endpoints[*].custom_tags[*].key
-  Endpoints[*].CustomTags[*].Value                                      endpoints[*].custom_tags[*].value
-  Endpoints[*].ThroughputInfo.RequestedConcurrency                      endpoints[*].throughput_info.requested_concurrency
-  Endpoints[*].ThroughputInfo.CurrentConcurrency                        endpoints[*].throughput_info.current_concurrency
-  Endpoints[*].ThroughputInfo.CurrentConcurrencyUtilizationPercentage   endpoints[*].throughput_info.current_concurrency_utilization_percentage
-  Endpoints[*].ThroughputInfo.MinimalConcurrencyAllowed                 endpoints[*].throughput_info.minimal_concurrency_allowed
-  Endpoints[*].ThroughputInfo.MaximumConcurrencyAllowed                 endpoints[*].throughput_info.maximum_concurrency_allowed
-  Endpoints[*].ThroughputInfo.ChangeRequestState                        endpoints[*].throughput_info.change_request_state
-  Endpoints[*].ThroughputInfo.ChangeRequestMessage                      endpoints[*].throughput_info.change_request_message
-  Endpoints[*].ThroughputInfo.RequestedNumReplicas                      endpoints[*].throughput_info.requested_num_replicas
-  Endpoints[*].ThroughputInfo.CurrentNumReplicas                        endpoints[*].throughput_info.current_num_replicas
-  Endpoints[*].ScalingInfo.State                                        endpoints[*].scaling_info.state
-  Endpoints[*].ScalingInfo.RequestedTargetQps                           endpoints[*].scaling_info.requested_target_qps
-  Endpoints[*].ScalingInfo.EstimatedCompletionTime                      endpoints[*].scaling_info.estimated_completion_time
-  Endpoints[*].ScalingInfo.Phase                                        endpoints[*].scaling_info.phase
-  Endpoints[*].ScalingInfo.IndexInitializationPercentage                endpoints[*].scaling_info.index_initialization_percentage
-  Endpoints[*].ScalingInfo.DelayedReason                                endpoints[*].scaling_info.delayed_reason
-  Endpoints[*].ScalingInfo.TargetQpsChangeAllowedAfterTime              endpoints[*].scaling_info.target_qps_change_allowed_after_time
-  Endpoints[*].UsagePolicyId                                            endpoints[*].usage_policy_id
-  Endpoints[*].ReplicaCount                                             endpoints[*].replica_count
-  Endpoints[*].TargetQps                                                endpoints[*].target_qps
-  Endpoints[*].Warnings[*].StatusCode                                   endpoints[*].warnings[*].status_code
-  Endpoints[*].Warnings[*].Message                                      endpoints[*].warnings[*].message
-  Endpoints[*].Warnings[*].IndexNames                                   endpoints[*].warnings[*].index_names
-  Endpoints[*].Guidance.ApplicableTypes                                 endpoints[*].guidance.applicable_types
-  Endpoints[*].Guidance.TargetQpsUpdateTime                             endpoints[*].guidance.target_qps_update_time
-  Endpoints[*].Guidance.TargetQpsRecommendation.SuggestedTargetQps      endpoints[*].guidance.target_qps_recommendation.suggested_target_qps
-  Endpoints[*].Guidance.TargetQpsRecommendation.PeakUtilizationPercent  endpoints[*].guidance.target_qps_recommendation.peak_utilization_percent
-  Endpoints[*].Guidance.TargetQpsRecommendation.Level                   endpoints[*].guidance.target_qps_recommendation.level
-  Endpoints[*].Guidance.TargetQpsRecommendation.PeakQps                 endpoints[*].guidance.target_qps_recommendation.peak_qps
-  Endpoints[*].Guidance.TargetQpsIncrease.GuidanceType                  endpoints[*].guidance.target_qps_increase.guidance_type
-  Endpoints[*].Guidance.TargetQpsIncrease.SuggestedTargetQps            endpoints[*].guidance.target_qps_increase.suggested_target_qps
-  Endpoints[*].Guidance.TargetQpsIncrease.PeakDemandQps                 endpoints[*].guidance.target_qps_increase.peak_demand_qps
-  Endpoints[*].Guidance.TargetQpsIncrease.RejectedQueryCount            endpoints[*].guidance.target_qps_increase.rejected_query_count
-  Endpoints[*].Guidance.TargetQpsIncrease.PeakUtilizationPercent        endpoints[*].guidance.target_qps_increase.peak_utilization_percent
-  Endpoints[*].Guidance.TargetQpsIncrease.Limit                         endpoints[*].guidance.target_qps_increase.limit
-  NextPageToken                                                         next_page_token
+  Endpoints[*].Name                                                    endpoints[*].name
+  Endpoints[*].Creator                                                 endpoints[*].creator
+  Endpoints[*].CreateTime                                              endpoints[*].create_time
+  Endpoints[*].UpdateTime                                              endpoints[*].update_time
+  Endpoints[*].EndpointType                                            endpoints[*].endpoint_type
+  Endpoints[*].LastUpdatedUser                                         endpoints[*].last_updated_user
+  Endpoints[*].Id                                                      endpoints[*].id
+  Endpoints[*].EndpointStatus.State                                    endpoints[*].endpoint_status.state
+  Endpoints[*].EndpointStatus.Message                                  endpoints[*].endpoint_status.message
+  Endpoints[*].IndexCount                                              endpoints[*].index_count
+  Endpoints[*].BudgetPolicyId                                          endpoints[*].budget_policy_id
+  Endpoints[*].EffectiveBudgetPolicyId                                 endpoints[*].effective_budget_policy_id
+  Endpoints[*].CustomTags[*].Key                                       endpoints[*].custom_tags[*].key
+  Endpoints[*].CustomTags[*].Value                                     endpoints[*].custom_tags[*].value
+  Endpoints[*].ThroughputInfo.RequestedConcurrency                     endpoints[*].throughput_info.requested_concurrency
+  Endpoints[*].ThroughputInfo.CurrentConcurrency                       endpoints[*].throughput_info.current_concurrency
+  Endpoints[*].ThroughputInfo.CurrentConcurrencyUtilizationPercentage  endpoints[*].throughput_info.current_concurrency_utilization_percentage
+  Endpoints[*].ThroughputInfo.MinimalConcurrencyAllowed                endpoints[*].throughput_info.minimal_concurrency_allowed
+  Endpoints[*].ThroughputInfo.MaximumConcurrencyAllowed                endpoints[*].throughput_info.maximum_concurrency_allowed
+  Endpoints[*].ThroughputInfo.ChangeRequestState                       endpoints[*].throughput_info.change_request_state
+  Endpoints[*].ThroughputInfo.ChangeRequestMessage                     endpoints[*].throughput_info.change_request_message
+  Endpoints[*].ThroughputInfo.RequestedNumReplicas                     endpoints[*].throughput_info.requested_num_replicas
+  Endpoints[*].ThroughputInfo.CurrentNumReplicas                       endpoints[*].throughput_info.current_num_replicas
+  Endpoints[*].ScalingInfo.State                                       endpoints[*].scaling_info.state
+  Endpoints[*].ScalingInfo.RequestedTargetQps                          endpoints[*].scaling_info.requested_target_qps
+  Endpoints[*].ScalingInfo.EstimatedCompletionTime                     endpoints[*].scaling_info.estimated_completion_time
+  Endpoints[*].ScalingInfo.Phase                                       endpoints[*].scaling_info.phase
+  Endpoints[*].ScalingInfo.IndexInitializationPercentage               endpoints[*].scaling_info.index_initialization_percentage
+  Endpoints[*].ScalingInfo.DelayedReason                               endpoints[*].scaling_info.delayed_reason
+  Endpoints[*].ScalingInfo.TargetQpsChangeAllowedAfterTime             endpoints[*].scaling_info.target_qps_change_allowed_after_time
+  Endpoints[*].UsagePolicyId                                           endpoints[*].usage_policy_id
+  Endpoints[*].ReplicaCount                                            endpoints[*].replica_count
+  Endpoints[*].TargetQps                                               endpoints[*].target_qps
+  Endpoints[*].Warnings[*].StatusCode                                  endpoints[*].warnings[*].status_code
+  Endpoints[*].Warnings[*].Message                                     endpoints[*].warnings[*].message
+  Endpoints[*].Warnings[*].IndexNames                                  endpoints[*].warnings[*].index_names
+  Endpoints[*].Guidance.ApplicableTypes                                endpoints[*].guidance.applicable_types
+  Endpoints[*].Guidance.TargetQpsUpdateTime                            endpoints[*].guidance.target_qps_update_time
+  NextPageToken                                                        next_page_token
 
 aisearch/v1 ListIndexesRequest
   Parent     parent
@@ -1702,55 +1670,45 @@ aisearch/v1 SyncIndexRequest
   Name  name
 
 aisearch/v1 UpdateEndpointRequest
-  Endpoint.Name                                                     endpoint.name
-  Endpoint.Creator                                                  endpoint.creator
-  Endpoint.CreateTime                                               endpoint.create_time
-  Endpoint.UpdateTime                                               endpoint.update_time
-  Endpoint.EndpointType                                             endpoint.endpoint_type
-  Endpoint.LastUpdatedUser                                          endpoint.last_updated_user
-  Endpoint.Id                                                       endpoint.id
-  Endpoint.EndpointStatus.State                                     endpoint.endpoint_status.state
-  Endpoint.EndpointStatus.Message                                   endpoint.endpoint_status.message
-  Endpoint.IndexCount                                               endpoint.index_count
-  Endpoint.BudgetPolicyId                                           endpoint.budget_policy_id
-  Endpoint.EffectiveBudgetPolicyId                                  endpoint.effective_budget_policy_id
-  Endpoint.CustomTags[*].Key                                        endpoint.custom_tags[*].key
-  Endpoint.CustomTags[*].Value                                      endpoint.custom_tags[*].value
-  Endpoint.ThroughputInfo.RequestedConcurrency                      endpoint.throughput_info.requested_concurrency
-  Endpoint.ThroughputInfo.CurrentConcurrency                        endpoint.throughput_info.current_concurrency
-  Endpoint.ThroughputInfo.CurrentConcurrencyUtilizationPercentage   endpoint.throughput_info.current_concurrency_utilization_percentage
-  Endpoint.ThroughputInfo.MinimalConcurrencyAllowed                 endpoint.throughput_info.minimal_concurrency_allowed
-  Endpoint.ThroughputInfo.MaximumConcurrencyAllowed                 endpoint.throughput_info.maximum_concurrency_allowed
-  Endpoint.ThroughputInfo.ChangeRequestState                        endpoint.throughput_info.change_request_state
-  Endpoint.ThroughputInfo.ChangeRequestMessage                      endpoint.throughput_info.change_request_message
-  Endpoint.ThroughputInfo.RequestedNumReplicas                      endpoint.throughput_info.requested_num_replicas
-  Endpoint.ThroughputInfo.CurrentNumReplicas                        endpoint.throughput_info.current_num_replicas
-  Endpoint.ScalingInfo.State                                        endpoint.scaling_info.state
-  Endpoint.ScalingInfo.RequestedTargetQps                           endpoint.scaling_info.requested_target_qps
-  Endpoint.ScalingInfo.EstimatedCompletionTime                      endpoint.scaling_info.estimated_completion_time
-  Endpoint.ScalingInfo.Phase                                        endpoint.scaling_info.phase
-  Endpoint.ScalingInfo.IndexInitializationPercentage                endpoint.scaling_info.index_initialization_percentage
-  Endpoint.ScalingInfo.DelayedReason                                endpoint.scaling_info.delayed_reason
-  Endpoint.ScalingInfo.TargetQpsChangeAllowedAfterTime              endpoint.scaling_info.target_qps_change_allowed_after_time
-  Endpoint.UsagePolicyId                                            endpoint.usage_policy_id
-  Endpoint.ReplicaCount                                             endpoint.replica_count
-  Endpoint.TargetQps                                                endpoint.target_qps
-  Endpoint.Warnings[*].StatusCode                                   endpoint.warnings[*].status_code
-  Endpoint.Warnings[*].Message                                      endpoint.warnings[*].message
-  Endpoint.Warnings[*].IndexNames                                   endpoint.warnings[*].index_names
-  Endpoint.Guidance.ApplicableTypes                                 endpoint.guidance.applicable_types
-  Endpoint.Guidance.TargetQpsUpdateTime                             endpoint.guidance.target_qps_update_time
-  Endpoint.Guidance.TargetQpsRecommendation.SuggestedTargetQps      endpoint.guidance.target_qps_recommendation.suggested_target_qps
-  Endpoint.Guidance.TargetQpsRecommendation.PeakUtilizationPercent  endpoint.guidance.target_qps_recommendation.peak_utilization_percent
-  Endpoint.Guidance.TargetQpsRecommendation.Level                   endpoint.guidance.target_qps_recommendation.level
-  Endpoint.Guidance.TargetQpsRecommendation.PeakQps                 endpoint.guidance.target_qps_recommendation.peak_qps
-  Endpoint.Guidance.TargetQpsIncrease.GuidanceType                  endpoint.guidance.target_qps_increase.guidance_type
-  Endpoint.Guidance.TargetQpsIncrease.SuggestedTargetQps            endpoint.guidance.target_qps_increase.suggested_target_qps
-  Endpoint.Guidance.TargetQpsIncrease.PeakDemandQps                 endpoint.guidance.target_qps_increase.peak_demand_qps
-  Endpoint.Guidance.TargetQpsIncrease.RejectedQueryCount            endpoint.guidance.target_qps_increase.rejected_query_count
-  Endpoint.Guidance.TargetQpsIncrease.PeakUtilizationPercent        endpoint.guidance.target_qps_increase.peak_utilization_percent
-  Endpoint.Guidance.TargetQpsIncrease.Limit                         endpoint.guidance.target_qps_increase.limit
-  UpdateMask                                                        update_mask
+  Endpoint.Name                                                    endpoint.name
+  Endpoint.Creator                                                 endpoint.creator
+  Endpoint.CreateTime                                              endpoint.create_time
+  Endpoint.UpdateTime                                              endpoint.update_time
+  Endpoint.EndpointType                                            endpoint.endpoint_type
+  Endpoint.LastUpdatedUser                                         endpoint.last_updated_user
+  Endpoint.Id                                                      endpoint.id
+  Endpoint.EndpointStatus.State                                    endpoint.endpoint_status.state
+  Endpoint.EndpointStatus.Message                                  endpoint.endpoint_status.message
+  Endpoint.IndexCount                                              endpoint.index_count
+  Endpoint.BudgetPolicyId                                          endpoint.budget_policy_id
+  Endpoint.EffectiveBudgetPolicyId                                 endpoint.effective_budget_policy_id
+  Endpoint.CustomTags[*].Key                                       endpoint.custom_tags[*].key
+  Endpoint.CustomTags[*].Value                                     endpoint.custom_tags[*].value
+  Endpoint.ThroughputInfo.RequestedConcurrency                     endpoint.throughput_info.requested_concurrency
+  Endpoint.ThroughputInfo.CurrentConcurrency                       endpoint.throughput_info.current_concurrency
+  Endpoint.ThroughputInfo.CurrentConcurrencyUtilizationPercentage  endpoint.throughput_info.current_concurrency_utilization_percentage
+  Endpoint.ThroughputInfo.MinimalConcurrencyAllowed                endpoint.throughput_info.minimal_concurrency_allowed
+  Endpoint.ThroughputInfo.MaximumConcurrencyAllowed                endpoint.throughput_info.maximum_concurrency_allowed
+  Endpoint.ThroughputInfo.ChangeRequestState                       endpoint.throughput_info.change_request_state
+  Endpoint.ThroughputInfo.ChangeRequestMessage                     endpoint.throughput_info.change_request_message
+  Endpoint.ThroughputInfo.RequestedNumReplicas                     endpoint.throughput_info.requested_num_replicas
+  Endpoint.ThroughputInfo.CurrentNumReplicas                       endpoint.throughput_info.current_num_replicas
+  Endpoint.ScalingInfo.State                                       endpoint.scaling_info.state
+  Endpoint.ScalingInfo.RequestedTargetQps                          endpoint.scaling_info.requested_target_qps
+  Endpoint.ScalingInfo.EstimatedCompletionTime                     endpoint.scaling_info.estimated_completion_time
+  Endpoint.ScalingInfo.Phase                                       endpoint.scaling_info.phase
+  Endpoint.ScalingInfo.IndexInitializationPercentage               endpoint.scaling_info.index_initialization_percentage
+  Endpoint.ScalingInfo.DelayedReason                               endpoint.scaling_info.delayed_reason
+  Endpoint.ScalingInfo.TargetQpsChangeAllowedAfterTime             endpoint.scaling_info.target_qps_change_allowed_after_time
+  Endpoint.UsagePolicyId                                           endpoint.usage_policy_id
+  Endpoint.ReplicaCount                                            endpoint.replica_count
+  Endpoint.TargetQps                                               endpoint.target_qps
+  Endpoint.Warnings[*].StatusCode                                  endpoint.warnings[*].status_code
+  Endpoint.Warnings[*].Message                                     endpoint.warnings[*].message
+  Endpoint.Warnings[*].IndexNames                                  endpoint.warnings[*].index_names
+  Endpoint.Guidance.ApplicableTypes                                endpoint.guidance.applicable_types
+  Endpoint.Guidance.TargetQpsUpdateTime                            endpoint.guidance.target_qps_update_time
+  UpdateMask                                                       update_mask
 
 aisearch/v1 UpsertDataRequest
   Name        name
@@ -18480,10 +18438,9 @@ lakeview/v1 GetPublishedDashboardRequest
   DashboardId  dashboard_id
 
 lakeview/v1 GetPublishedDashboardTokenInfoRequest
-  DashboardId         dashboard_id
-  ExternalValue       external_value
-  ExternalViewerId    external_viewer_id
-  ServingEndpointIds  serving_endpoint_ids
+  DashboardId       dashboard_id
+  ExternalValue     external_value
+  ExternalViewerId  external_viewer_id
 
 lakeview/v1 GetPublishedDashboardTokenInfoResponse
   CustomClaim                                          custom_claim
@@ -22917,8 +22874,6 @@ networking/v1 AccountNetworkPolicy
   Ingress.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                           ingress.public_access.deny_rules[*].origin.all_ip_ranges
   Ingress.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                             ingress.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   Ingress.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                             ingress.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
-  Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                         ingress.public_access.deny_rules[*].origin.managed_client_application.name
-  Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                      ingress.public_access.deny_rules[*].origin.managed_client_application.regions
   Ingress.PublicAccess.DenyRules[*].Destination.AllDestinations                                         ingress.public_access.deny_rules[*].destination.all_destinations
   Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                             ingress.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                                     ingress.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -22937,8 +22892,6 @@ networking/v1 AccountNetworkPolicy
   Ingress.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                          ingress.public_access.allow_rules[*].origin.all_ip_ranges
   Ingress.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                            ingress.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   Ingress.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                            ingress.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
-  Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                        ingress.public_access.allow_rules[*].origin.managed_client_application.name
-  Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions                     ingress.public_access.allow_rules[*].origin.managed_client_application.regions
   Ingress.PublicAccess.AllowRules[*].Destination.AllDestinations                                        ingress.public_access.allow_rules[*].destination.all_destinations
   Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                            ingress.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                                    ingress.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -23032,8 +22985,6 @@ networking/v1 AccountNetworkPolicy
   IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                     ingress_dry_run.public_access.deny_rules[*].origin.all_ip_ranges
   IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                       ingress_dry_run.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                       ingress_dry_run.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
-  IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                   ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.name
-  IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.regions
   IngressDryRun.PublicAccess.DenyRules[*].Destination.AllDestinations                                   ingress_dry_run.public_access.deny_rules[*].destination.all_destinations
   IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                       ingress_dry_run.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                               ingress_dry_run.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -23052,8 +23003,6 @@ networking/v1 AccountNetworkPolicy
   IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                    ingress_dry_run.public_access.allow_rules[*].origin.all_ip_ranges
   IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                      ingress_dry_run.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                      ingress_dry_run.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
-  IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                  ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.name
-  IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions               ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.regions
   IngressDryRun.PublicAccess.AllowRules[*].Destination.AllDestinations                                  ingress_dry_run.public_access.allow_rules[*].destination.all_destinations
   IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                      ingress_dry_run.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                              ingress_dry_run.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -23330,8 +23279,6 @@ networking/v1 CreateNetworkPolicyRequest
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                           network_policy.ingress.public_access.deny_rules[*].origin.all_ip_ranges
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                             network_policy.ingress.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                             network_policy.ingress.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
-  NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                         network_policy.ingress.public_access.deny_rules[*].origin.managed_client_application.name
-  NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                      network_policy.ingress.public_access.deny_rules[*].origin.managed_client_application.regions
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.AllDestinations                                         network_policy.ingress.public_access.deny_rules[*].destination.all_destinations
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                             network_policy.ingress.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                                     network_policy.ingress.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -23350,8 +23297,6 @@ networking/v1 CreateNetworkPolicyRequest
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                          network_policy.ingress.public_access.allow_rules[*].origin.all_ip_ranges
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                            network_policy.ingress.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                            network_policy.ingress.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
-  NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                        network_policy.ingress.public_access.allow_rules[*].origin.managed_client_application.name
-  NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions                     network_policy.ingress.public_access.allow_rules[*].origin.managed_client_application.regions
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.AllDestinations                                        network_policy.ingress.public_access.allow_rules[*].destination.all_destinations
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                            network_policy.ingress.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                                    network_policy.ingress.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -23445,8 +23390,6 @@ networking/v1 CreateNetworkPolicyRequest
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                     network_policy.ingress_dry_run.public_access.deny_rules[*].origin.all_ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                       network_policy.ingress_dry_run.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                       network_policy.ingress_dry_run.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
-  NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                   network_policy.ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.name
-  NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                network_policy.ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.regions
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.AllDestinations                                   network_policy.ingress_dry_run.public_access.deny_rules[*].destination.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                       network_policy.ingress_dry_run.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                               network_policy.ingress_dry_run.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -23465,8 +23408,6 @@ networking/v1 CreateNetworkPolicyRequest
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                    network_policy.ingress_dry_run.public_access.allow_rules[*].origin.all_ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                      network_policy.ingress_dry_run.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                      network_policy.ingress_dry_run.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
-  NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                  network_policy.ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.name
-  NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions               network_policy.ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.regions
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.AllDestinations                                  network_policy.ingress_dry_run.public_access.allow_rules[*].destination.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                      network_policy.ingress_dry_run.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                              network_policy.ingress_dry_run.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -23935,8 +23876,6 @@ networking/v1 ListNetworkPoliciesResponse
   Items[*].Ingress.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                           items[*].ingress.public_access.deny_rules[*].origin.all_ip_ranges
   Items[*].Ingress.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                             items[*].ingress.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   Items[*].Ingress.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                             items[*].ingress.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
-  Items[*].Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                         items[*].ingress.public_access.deny_rules[*].origin.managed_client_application.name
-  Items[*].Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                      items[*].ingress.public_access.deny_rules[*].origin.managed_client_application.regions
   Items[*].Ingress.PublicAccess.DenyRules[*].Destination.AllDestinations                                         items[*].ingress.public_access.deny_rules[*].destination.all_destinations
   Items[*].Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                             items[*].ingress.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   Items[*].Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                                     items[*].ingress.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -23955,8 +23894,6 @@ networking/v1 ListNetworkPoliciesResponse
   Items[*].Ingress.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                          items[*].ingress.public_access.allow_rules[*].origin.all_ip_ranges
   Items[*].Ingress.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                            items[*].ingress.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   Items[*].Ingress.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                            items[*].ingress.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
-  Items[*].Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                        items[*].ingress.public_access.allow_rules[*].origin.managed_client_application.name
-  Items[*].Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions                     items[*].ingress.public_access.allow_rules[*].origin.managed_client_application.regions
   Items[*].Ingress.PublicAccess.AllowRules[*].Destination.AllDestinations                                        items[*].ingress.public_access.allow_rules[*].destination.all_destinations
   Items[*].Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                            items[*].ingress.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   Items[*].Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                                    items[*].ingress.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -24050,8 +23987,6 @@ networking/v1 ListNetworkPoliciesResponse
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                     items[*].ingress_dry_run.public_access.deny_rules[*].origin.all_ip_ranges
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                       items[*].ingress_dry_run.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                       items[*].ingress_dry_run.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
-  Items[*].IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                   items[*].ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.name
-  Items[*].IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                items[*].ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.regions
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Destination.AllDestinations                                   items[*].ingress_dry_run.public_access.deny_rules[*].destination.all_destinations
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                       items[*].ingress_dry_run.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                               items[*].ingress_dry_run.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -24070,8 +24005,6 @@ networking/v1 ListNetworkPoliciesResponse
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                    items[*].ingress_dry_run.public_access.allow_rules[*].origin.all_ip_ranges
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                      items[*].ingress_dry_run.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                      items[*].ingress_dry_run.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
-  Items[*].IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                  items[*].ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.name
-  Items[*].IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions               items[*].ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.regions
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Destination.AllDestinations                                  items[*].ingress_dry_run.public_access.allow_rules[*].destination.all_destinations
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                      items[*].ingress_dry_run.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                              items[*].ingress_dry_run.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -24580,8 +24513,6 @@ networking/v1 UpdateNetworkPolicyRequest
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                           network_policy.ingress.public_access.deny_rules[*].origin.all_ip_ranges
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                             network_policy.ingress.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                             network_policy.ingress.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
-  NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                         network_policy.ingress.public_access.deny_rules[*].origin.managed_client_application.name
-  NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                      network_policy.ingress.public_access.deny_rules[*].origin.managed_client_application.regions
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.AllDestinations                                         network_policy.ingress.public_access.deny_rules[*].destination.all_destinations
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                             network_policy.ingress.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                                     network_policy.ingress.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -24600,8 +24531,6 @@ networking/v1 UpdateNetworkPolicyRequest
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                          network_policy.ingress.public_access.allow_rules[*].origin.all_ip_ranges
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                            network_policy.ingress.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                            network_policy.ingress.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
-  NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                        network_policy.ingress.public_access.allow_rules[*].origin.managed_client_application.name
-  NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions                     network_policy.ingress.public_access.allow_rules[*].origin.managed_client_application.regions
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.AllDestinations                                        network_policy.ingress.public_access.allow_rules[*].destination.all_destinations
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                            network_policy.ingress.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                                    network_policy.ingress.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -24695,8 +24624,6 @@ networking/v1 UpdateNetworkPolicyRequest
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                     network_policy.ingress_dry_run.public_access.deny_rules[*].origin.all_ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                       network_policy.ingress_dry_run.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                       network_policy.ingress_dry_run.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
-  NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                   network_policy.ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.name
-  NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                network_policy.ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.regions
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.AllDestinations                                   network_policy.ingress_dry_run.public_access.deny_rules[*].destination.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                       network_policy.ingress_dry_run.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                               network_policy.ingress_dry_run.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -24715,8 +24642,6 @@ networking/v1 UpdateNetworkPolicyRequest
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                    network_policy.ingress_dry_run.public_access.allow_rules[*].origin.all_ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                      network_policy.ingress_dry_run.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                      network_policy.ingress_dry_run.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
-  NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                  network_policy.ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.name
-  NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions               network_policy.ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.regions
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.AllDestinations                                  network_policy.ingress_dry_run.public_access.allow_rules[*].destination.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                      network_policy.ingress_dry_run.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                              network_policy.ingress_dry_run.public_access.allow_rules[*].destination.workspace_api.scopes

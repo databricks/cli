@@ -48,6 +48,12 @@ func (p processStaticResources) Apply(ctx context.Context, b *bundle.Bundle) dia
 		// Updates (dynamic): resources.* (strings) (resolves variable references to their actual values)
 		// Resolves variable references in 'resources' using bundle, workspace, and variables prefixes
 		mutator.ResolveVariableReferencesOnlyResources(),
+
+		// Reads and updates (dynamic): every field tagged bundle:"internal"
+		// Warns about and removes the ones the user's configuration sets, including through a
+		// complex variable, so it runs after variable resolution and before any mutator sets them.
+		mutator.WarnInternalFields(),
+
 		mutator.RecordJobRunValueTriggers(),
 		mutator.NormalizePaths(),
 
