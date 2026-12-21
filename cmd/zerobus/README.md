@@ -149,7 +149,8 @@ Warning: records 1001-2000 (batch 2) may be in the table more than once: the bat
 
 After a batch fails with code 15 or 17, the command tries the next batch. It
 stops after any other failure, including 12, 13, 14 and a stop signal. Later
-batches are not sent. Records are numbered from 1 in input order; this is not
+batches are not sent, and the resend step of the stopping batch's line names
+them too. Records are numbered from 1 in input order; this is not
 the line number.
 
 For multi-batch input, the command prints a line for each failed batch, then a
