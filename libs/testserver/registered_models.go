@@ -30,7 +30,7 @@ func (s *FakeWorkspace) RegisteredModelsCreate(req Request) Response {
 	createRequest.Name = strings.ToLower(createRequest.Name)
 	fullName := createRequest.CatalogName + "." + createRequest.SchemaName + "." + createRequest.Name
 
-	if _, ok := s.RegisteredModels[modelKey(fullName)]; ok {
+	if s.routineOrModelExists(fullName) {
 		return registeredModelAlreadyExists(createRequest.Name)
 	}
 
@@ -87,7 +87,7 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 
 	if updateRequest.NewName != "" {
 		newFullName := existing.CatalogName + "." + existing.SchemaName + "." + strings.ToLower(updateRequest.NewName)
-		if _, taken := s.RegisteredModels[modelKey(newFullName)]; taken && modelKey(newFullName) != modelKey(fullName) {
+		if modelKey(newFullName) != modelKey(fullName) && s.routineOrModelExists(newFullName) {
 			return registeredModelAlreadyExists(updateRequest.NewName)
 		}
 	}
@@ -177,6 +177,32 @@ func (s *FakeWorkspace) RegisteredModelsCreateVersion(req Request) Response {
 			},
 		},
 	}
+}
+
+// ModelVersionsList pages the versions RegisteredModelsCreateVersion counted, oldest first.
+func (s *FakeWorkspace) ModelVersionsList(req Request, fullName string) Response {
+	defer s.LockUnlock()()
+
+	model, ok := s.RegisteredModels[modelKey(fullName)]
+	if !ok {
+		return registeredModelNotFound(fullName)
+	}
+	var versions []catalog.ModelVersionInfo
+	for version := 1; version <= s.RegisteredModelVersions[modelKey(fullName)]; version++ {
+		versions = append(versions, catalog.ModelVersionInfo{
+			CatalogName: model.CatalogName,
+			SchemaName:  model.SchemaName,
+			ModelName:   model.Name,
+			Version:     version,
+			Status:      catalog.ModelVersionInfoStatusReady,
+		})
+	}
+
+	page, nextPageToken, invalid := pageUCItems(req, versions)
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListModelVersionsResponse{ModelVersions: page, NextPageToken: nextPageToken}}
 }
 
 func (s *FakeWorkspace) RegisteredModelsSetAlias(req Request, fullName, aliasName string) Response {
