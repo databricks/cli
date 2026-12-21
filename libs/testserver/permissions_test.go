@@ -421,11 +421,10 @@ func TestPermissionsOfJobThatAnAppAndAPatchGrant(t *testing.T) {
 	require.Equal(t, 0, app.StatusCode)
 	clientId := app.Body.(apps.App).ServicePrincipalClientId
 
-	patch := workspace.UpdatePermissions(Request{
-		Body:  []byte(`{"access_control_list": [{"service_principal_name": "` + clientId + `", "permission_level": "CAN_VIEW"}]}`),
-		Vars:  map[string]string{"object_type": "jobs", "object_id": jobId},
-		Token: "dbapi123",
-	}).(Response)
+	patchBody := `{"access_control_list": [{"service_principal_name": "` + clientId +
+		`", "permission_level": "CAN_VIEW"}]}`
+	patch := permissionsRequestWithBody(workspace, http.MethodPatch, "", "jobs", jobId,
+		"dbapi123", patchBody)
 	require.Equal(t, 0, patch.StatusCode)
 
 	update := workspace.AppsUpsert(Request{URL: &url.URL{}, Body: body}, "my-app")
