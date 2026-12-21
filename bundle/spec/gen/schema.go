@@ -6,6 +6,10 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	sdkduration "github.com/databricks/databricks-sdk-go/common/types/duration"
+	sdkfieldmask "github.com/databricks/databricks-sdk-go/common/types/fieldmask"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 )
 
 // Kind is the shape of a field the generated code decodes and merges.
@@ -20,7 +24,18 @@ const (
 	KObj  // a struct, by value or pointer
 	KList // a slice of KString or KObj
 	KMap  // a map[string] of KString or KObj
+	// KText is a struct of the SDK that is one string in JSON and in a file: a duration, a time, a
+	// field mask. The field holds the parsed value; a reference is pending text in its meta.
+	KText
 )
+
+// textTypes are the SDK types of kind KText: the ones with their own JSON marshaling, which the old
+// pipeline reads and writes as strings (libs/dyn/convert/sdk_native_types.go).
+var textTypes = []reflect.Type{
+	reflect.TypeFor[sdkduration.Duration](),
+	reflect.TypeFor[sdktime.Time](),
+	reflect.TypeFor[sdkfieldmask.FieldMask](),
+}
 
 // Field is one decoded field of a unit: a JSON key that is in the slice.
 type Field struct {
@@ -49,7 +64,7 @@ type Field struct {
 // values are decoded by helpers that record the meta of the field only, not of each element.
 func (f *Field) plain() bool {
 	switch f.Kind {
-	case KString, KBool, KInt, KFloat, KAny:
+	case KString, KBool, KInt, KFloat, KAny, KText:
 		return true
 	case KList, KMap:
 		return f.Elem.plain()
@@ -314,6 +329,10 @@ func (s *Schema) field(t reflect.Type, key, goName, from string) (*Field, error)
 	case reflect.Interface:
 		f.Kind, f.Base = KAny, "any"
 	case reflect.Struct:
+		if slices.Contains(textTypes, t) {
+			f.Kind, f.Base = KText, gt
+			break
+		}
 		if _, err := s.qualName(t); err != nil {
 			return nil, err
 		}

@@ -123,17 +123,6 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 			}
 		}
 		return Abs
-	case "first_filled":
-		for _, a := range argExprs {
-			v := c.eval(a)
-			if v.IsFail() {
-				return v
-			}
-			if s, ok := v.Text(); ok && s != "" {
-				return v
-			}
-		}
-		return Abs
 	case "len":
 		switch v := arg(0); v.K {
 		case list:
@@ -274,11 +263,6 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 			return Fail(err.Error())
 		}
 		return Str(filepath.ToSlash(r))
-	case "path_join":
-		return Str(pathJoin(strOf(arg(0)), strOf(arg(1))))
-	case "strip_ext":
-		s := strOf(arg(0))
-		return Str(s[:len(s)-len(filepath.Ext(s))])
 	case "ancestors":
 		out := &Value{K: list}
 		for d := pathpkg.Dir(strOf(arg(0))); ; d = pathpkg.Dir(d) {
@@ -327,16 +311,6 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 			return Str("windows")
 		}
 		return Str(runtime.GOOS)
-	case "escape_glob":
-		return Str(escapeGlob(strOf(arg(0))))
-	case "glob_in":
-		return globIn(strOf(arg(0)), strOf(arg(1)))
-	case "match_entry":
-		dir, e := strOf(arg(0)), strOf(arg(1))
-		if statOf(filepath.Join(dir, e)).V == "file" {
-			return StrList([]string{rt.SlashPath(pathpkg.Clean(filepath.Join(dir, e)))})
-		}
-		return globIn(dir, e)
 	case "contains":
 		s, ok := strArg(arg(0))
 		if !ok {
@@ -423,6 +397,8 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 			}
 		}
 		return out
+	case "path_of":
+		return Str(parsePath(strOf(arg(0))).with(seg{Key: strOf(arg(1))}).String())
 	case "at":
 		s, _ := strArg(arg(0))
 		if rs := rt.Refs(s); len(rs) == 1 {
@@ -577,17 +553,6 @@ func under(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
 }
 
-// pathJoin is Go path.Join of a and b, without cleaning "." and "..".
-func pathJoin(a, b string) string {
-	if a == "" {
-		return b
-	}
-	if b == "" {
-		return a
-	}
-	return strings.TrimRight(a, "/") + "/" + strings.TrimLeft(b, "/")
-}
-
 // statOf is LANG stat(p): absent, file, notebook or dir. A file is a notebook when libs/notebook detects
 // it as one (a Jupyter file, or a source file whose first line is the notebook header of its language).
 // Symlinks are followed.
@@ -603,21 +568,6 @@ func statOf(p string) *Value {
 		return Str("notebook")
 	}
 	return Str("file")
-}
-
-// escapeGlob is LANG escape_glob: the four characters filepath.Match treats as special are bracketed.
-func escapeGlob(s string) string {
-	r := strings.NewReplacer(`[`, `[[]`, `\`, `[\\]`, `*`, `[*]`, `?`, `[?]`)
-	return r.Replace(s)
-}
-
-// globIn is LANG glob_in(dir, p): the sorted absolute matches of p under the literal folder dir.
-func globIn(dir, p string) *Value {
-	m, err := filepath.Glob(escapeGlob(dir) + "/" + p)
-	if err != nil {
-		return Fail(err.Error())
-	}
-	return slashList(m)
 }
 
 // slashList is a list of paths of this machine as slash paths, sorted.

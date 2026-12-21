@@ -3,12 +3,16 @@ package engine
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/variable"
+	sdkduration "github.com/databricks/databricks-sdk-go/common/types/duration"
+	sdkfieldmask "github.com/databricks/databricks-sdk-go/common/types/fieldmask"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 )
 
 // The decoder (refl_sdecode.go) has no function per type: it reads a table of each struct type,
@@ -29,6 +33,10 @@ const (
 	rObj
 	rList
 	rMap
+	// rText is a struct of the SDK that a file writes as one string: a duration, a time, a field
+	// mask (gen.KText). It is read as a string, which is its kind in the flat schema, and parsed by
+	// the type's own JSON.
+	rText
 )
 
 // reflType describes the type of a field or of an element.
@@ -111,6 +119,9 @@ var reflSchema sync.Map
 type reflKnown struct {
 	stringSlice, stringMap, stringMetas, shorthandElem, variableElem reflect.Type
 	root                                                             *reflType
+	// text are the SDK types with their own JSON, which the old pipeline reads and writes as
+	// strings (libs/dyn/convert/sdk_native_types.go).
+	text []reflect.Type
 }
 
 var reflTypes = sync.OnceValue(func() *reflKnown {
@@ -121,6 +132,7 @@ var reflTypes = sync.OnceValue(func() *reflKnown {
 		shorthandElem: reflect.TypeFor[variable.TargetVariable](),
 		variableElem:  reflect.TypeFor[variable.Variable](),
 		root:          &reflType{kind: rObj, typ: reflect.TypeFor[config.Root](), metaTyp: reflect.TypeFor[RootMeta]()},
+		text:          []reflect.Type{reflect.TypeFor[sdkduration.Duration](), reflect.TypeFor[sdktime.Time](), reflect.TypeFor[sdkfieldmask.FieldMask]()},
 	}
 })
 
@@ -323,6 +335,10 @@ func initReflType(rt *reflType, t reflect.Type, sch int32) {
 	case reflect.Interface:
 		rt.kind = rAny
 	case reflect.Struct:
+		if slices.Contains(reflTypes().text, t) {
+			rt.kind = rText
+			break
+		}
 		rt.kind = rObj
 		if sch >= 0 {
 			reflSchema.Store(t, sch)

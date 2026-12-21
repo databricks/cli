@@ -10,7 +10,7 @@ import (
 func TestFieldMetaHoldsAPlaceInItsBits(t *testing.T) {
 	assert.Equal(t, uintptr(8), reflect.TypeFor[FieldMeta]().Size())
 	m := &Meta{}
-	pos := Pos{File: 4095, Line: 1<<23 - 1, Col: 1<<23 - 1}
+	pos := Pos{File: 4095, Line: 1<<23 - 1, Col: 1<<22 - 1}
 	fm := placed(m, pos, Null)
 	assert.Equal(t, pos, fm.Pos(m))
 	assert.Equal(t, Null, fm.Pres())
@@ -65,8 +65,13 @@ func TestFieldMetaKeepsWhatDoesNotFitInTheSideTable(t *testing.T) {
 	fm.wrote(m)
 	assert.Equal(t, int32(9), fm.Ref(m), "a kept input stays when a rule writes the field")
 	assert.Equal(t, Pos{}, fm.Pos(m))
+	assert.Equal(t, Pos{File: 1, Line: 1, Col: 1}, fm.At(m), "the field is still reported where it was written")
 	copied.wrote(m)
-	assert.Equal(t, metaSet, copied, "a pending reference goes when a rule writes the field")
+	assert.Zero(t, copied.Ref(m), "a pending reference goes when a rule writes the field")
+	assert.Equal(t, Pos{}, copied.Pos(m))
+	assert.Equal(t, pos, copied.At(m))
+	assert.Equal(t, Set, copied.Pres())
+	assert.Equal(t, inWorking, copied.In())
 }
 
 // A field with a kept input is in the side table. A rule may write it any number of times: the

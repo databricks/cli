@@ -77,8 +77,11 @@ const (
 	metaLineShift = metaFileShift + metaFileBits
 	metaLineBits  = 23
 	metaColShift  = metaLineShift + metaLineBits
-	metaColBits   = 23
+	metaColBits   = 22
 	metaSideShift = 32
+	// metaWrote: a rule wrote the value. The place is still that of the value a file wrote there,
+	// which is where the value is reported (At), but the value is not the file's any more (Pos).
+	metaWrote = 1 << 63
 )
 
 // sideMeta is what a FieldMeta does not hold itself.
@@ -114,15 +117,27 @@ func (fm FieldMeta) Pres() Presence { return Presence(fm.bits & metaPresMask) }
 // In is where the input of the field is.
 func (fm FieldMeta) In() Input { return Input(fm.bits >> metaInShift & metaInMask) }
 
-// Pos is where the field was written; its Line is 0 when the field has no place.
+// Pos is where a file wrote the value of the field; its Line is 0 when no file did: the field is
+// absent, or a rule wrote its value.
 func (fm FieldMeta) Pos(m *Meta) Pos {
+	if fm.bits&metaWrote != 0 {
+		return Pos{}
+	}
+	return fm.At(m)
+}
+
+// At is where the value of the field is reported: where a file wrote the field, also once a rule has
+// written another value there. The old pipeline keeps the location of a path through the writes of
+// its mutators (libs/dyn/convert FromTyped, libs/dyn/dynvar Resolve), and a value at a path no file
+// wrote has none.
+func (fm FieldMeta) At(m *Meta) Pos {
 	if fm.bits&metaSide != 0 {
-		return m.side[fm.bits>>metaSideShift].pos
+		return m.side[fm.bits&^metaWrote>>metaSideShift].pos
 	}
 	return Pos{
 		File: int32(fm.bits >> metaFileShift & (1<<metaFileBits - 1)),
 		Line: int32(fm.bits >> metaLineShift & (1<<metaLineBits - 1)),
-		Col:  int32(fm.bits >> metaColShift),
+		Col:  int32(fm.bits >> metaColShift & (1<<metaColBits - 1)),
 	}
 }
 
@@ -132,7 +147,7 @@ func (fm FieldMeta) Ref(m *Meta) int32 {
 	if fm.bits&metaRef == 0 {
 		return 0
 	}
-	return m.side[fm.bits>>metaSideShift].ref
+	return m.side[fm.bits&^metaWrote>>metaSideShift].ref
 }
 
 // hasRef is whether Ref is not 0.
@@ -159,7 +174,7 @@ func (fm *FieldMeta) setRef(m *Meta, ref int32) {
 	if fm.Ref(m) == ref {
 		return
 	}
-	fm.bits = fm.bits&(metaPresMask|metaInMask<<metaInShift) | m.packed(fm.Pos(m), ref)
+	fm.bits = fm.bits&(metaPresMask|metaInMask<<metaInShift|metaWrote) | m.packed(fm.At(m), ref)
 }
 
 // place records that the field was written at pos.
@@ -168,15 +183,23 @@ func (fm *FieldMeta) place(m *Meta, pos Pos, pres Presence) {
 	fm.setPres(pres)
 }
 
-// wrote marks the field as written by a rule: the working value is set and has no location, as a
-// value Go's mutators write has none. The input stays where keep put it.
+// wrote marks the field as written by a rule: the working value is set and is no file's (Pos). It is
+// reported where the field was written, if it was (At). The input stays where keep put it.
 func (fm *FieldMeta) wrote(m *Meta) {
+	at := fm.At(m)
 	if fm.In() == inWorking {
 		*fm = metaSet
+		if at.Line != 0 {
+			fm.bits |= m.packed(at, 0) | metaWrote
+		}
 		return
 	}
-	fm.setPos(m, Pos{})
 	fm.setPres(Set)
+	if at.Line != 0 {
+		fm.bits |= metaWrote
+	} else {
+		fm.setPos(m, Pos{})
+	}
 }
 
 // hasInput reports whether the files gave the field a value.

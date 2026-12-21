@@ -15,7 +15,11 @@ func TestReflTablesMatchSchema(t *testing.T) {
 	seen := map[reflect.Type]bool{}
 	var walk func(path string, rt *reflType, st *schemaType)
 	walk = func(path string, rt *reflType, st *schemaType) {
-		require.Equal(t, schemaKind(rt.kind), st.kind, path)
+		want := schemaKind(rt.kind)
+		if rt.kind == rText {
+			want = skString
+		}
+		require.Equal(t, want, st.kind, path)
 		switch rt.kind {
 		case rList, rMap:
 			walk(path+"[]", rt.elem, &schemaTypes[st.ref])

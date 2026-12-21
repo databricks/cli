@@ -500,7 +500,7 @@ func ownedFile(nodes []*nodeRules, cov *coverage) string {
 	sb.WriteString("// stepRules are the rules the steps claim, by rule id: a step reports its diagnostics with them.\n")
 	sb.WriteString("var stepRules = map[string]Rule{\n")
 	for _, l := range slices.Sorted(maps.Keys(cov.stepRules)) {
-		fmt.Fprintf(&sb, "\t%q: {Line: %d, Marker: %q},\n", cov.ids[l], l, dspec.Marker(cov.stepRules[l].Text))
+		fmt.Fprintf(&sb, "\t%q: %s,\n", cov.ids[l], ruleFields(cov.stepRules[l]))
 	}
 	sb.WriteString("}\n")
 	return sb.String()

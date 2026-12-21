@@ -164,7 +164,7 @@ func interpEncoderDiffs(old, tree any) []diff {
 		return []diff{{Class: "config: new encode", Message: err.Error()}}
 	}
 	var out []diff
-	walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), "", old, nw, &out)
+	walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), nil, old, nw, &out)
 	return out
 }
 
@@ -177,13 +177,10 @@ var strictProjection bool
 func strictDiffs(read *bundletest.PlainTree, out *[]diff) {
 	root := reflect.TypeFor[config.Root]()
 	for _, c := range read.Conversions() {
-		path := ""
+		var path []pathSeg
 		for _, part := range c.Path {
-			if i, ok := part.(int); ok {
-				path = fmt.Sprintf("%s[%d]", path, i)
-			} else {
-				path = join(path, part.(string))
-			}
+			key, isKey := part.(string)
+			path = append(path, pathSeg{key: key, index: !isKey})
 		}
 		if c.To == "" {
 			*out = append(*out, diff{Class: "strict: dropped by the config types at " + pattern(root, path), New: c.From})

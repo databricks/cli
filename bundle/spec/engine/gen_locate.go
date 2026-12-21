@@ -109,10 +109,7 @@ func (m *AppHealthCheckMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "path":
 		return m.F[fAppHealthCheck_Path], true
 	case "timeout":
-		if len(p) == 1 {
-			return m.F[fAppHealthCheck_Timeout], true
-		}
-		return m.TimeoutMeta.locate(p[1:])
+		return m.F[fAppHealthCheck_Timeout], true
 	}
 	return FieldMeta{}, false
 }
@@ -3867,16 +3864,6 @@ func (m *TimeSeriesConfigMeta) locate(p []pathPart) (FieldMeta, bool) {
 	return FieldMeta{}, false
 }
 
-func (m *DurationMeta) locate(p []pathPart) (FieldMeta, bool) {
-	if m == nil {
-		return FieldMeta{}, false
-	}
-	if len(p) == 0 {
-		return m.Self, true
-	}
-	return FieldMeta{}, false
-}
-
 func (m *GenieAgentBenchmarkAnswerMeta) locate(p []pathPart) (FieldMeta, bool) {
 	if m == nil {
 		return FieldMeta{}, false
@@ -7272,10 +7259,7 @@ func (m *FeatureLookupMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "feature_names":
 		return locateScalarElem(m.F[fFeatureLookup_FeatureNames], m.FeatureNamesMeta, p)
 	case "lookback_window":
-		if len(p) == 1 {
-			return m.F[fFeatureLookup_LookbackWindow], true
-		}
-		return m.LookbackWindowMeta.locate(p[1:])
+		return m.F[fFeatureLookup_LookbackWindow], true
 	case "lookup_keys":
 		return locateScalarElem(m.F[fFeatureLookup_LookupKeys], m.LookupKeysMeta, p)
 	case "rename_outputs":
@@ -7745,10 +7729,7 @@ func (m *MaterializationDurationWarningNotificationMeta) locate(p []pathPart) (F
 	case "email_addresses":
 		return locateScalarElem(m.F[fMaterializationDurationWarningNotification_EmailAddresses], m.EmailAddressesMeta, p)
 	case "threshold":
-		if len(p) == 1 {
-			return m.F[fMaterializationDurationWarningNotification_Threshold], true
-		}
-		return m.ThresholdMeta.locate(p[1:])
+		return m.F[fMaterializationDurationWarningNotification_Threshold], true
 	}
 	return FieldMeta{}, false
 }
@@ -8108,15 +8089,9 @@ func (m *RollingWindowMeta) locate(p []pathPart) (FieldMeta, bool) {
 	}
 	switch p[0].key {
 	case "delay":
-		if len(p) == 1 {
-			return m.F[fRollingWindow_Delay], true
-		}
-		return m.DelayMeta.locate(p[1:])
+		return m.F[fRollingWindow_Delay], true
 	case "window_duration":
-		if len(p) == 1 {
-			return m.F[fRollingWindow_WindowDuration], true
-		}
-		return m.WindowDurationMeta.locate(p[1:])
+		return m.F[fRollingWindow_WindowDuration], true
 	}
 	return FieldMeta{}, false
 }
@@ -8133,32 +8108,17 @@ func (m *SawtoothWindowMeta) locate(p []pathPart) (FieldMeta, bool) {
 	}
 	switch p[0].key {
 	case "delay":
-		if len(p) == 1 {
-			return m.F[fSawtoothWindow_Delay], true
-		}
-		return m.DelayMeta.locate(p[1:])
+		return m.F[fSawtoothWindow_Delay], true
 	case "effective_step_duration":
-		if len(p) == 1 {
-			return m.F[fSawtoothWindow_EffectiveStepDuration], true
-		}
-		return m.EffectiveStepDurationMeta.locate(p[1:])
+		return m.F[fSawtoothWindow_EffectiveStepDuration], true
 	case "refresh_cutoff_offset":
-		if len(p) == 1 {
-			return m.F[fSawtoothWindow_RefreshCutoffOffset], true
-		}
-		return m.RefreshCutoffOffsetMeta.locate(p[1:])
+		return m.F[fSawtoothWindow_RefreshCutoffOffset], true
 	case "step_duration":
-		if len(p) == 1 {
-			return m.F[fSawtoothWindow_StepDuration], true
-		}
-		return m.StepDurationMeta.locate(p[1:])
+		return m.F[fSawtoothWindow_StepDuration], true
 	case "step_policy":
 		return m.F[fSawtoothWindow_StepPolicy], true
 	case "window_duration":
-		if len(p) == 1 {
-			return m.F[fSawtoothWindow_WindowDuration], true
-		}
-		return m.WindowDurationMeta.locate(p[1:])
+		return m.F[fSawtoothWindow_WindowDuration], true
 	}
 	return FieldMeta{}, false
 }
@@ -8233,15 +8193,9 @@ func (m *SlidingWindowMeta) locate(p []pathPart) (FieldMeta, bool) {
 	}
 	switch p[0].key {
 	case "delay":
-		if len(p) == 1 {
-			return m.F[fSlidingWindow_Delay], true
-		}
-		return m.DelayMeta.locate(p[1:])
+		return m.F[fSlidingWindow_Delay], true
 	case "offset":
-		if len(p) == 1 {
-			return m.F[fSlidingWindow_Offset], true
-		}
-		return m.OffsetMeta.locate(p[1:])
+		return m.F[fSlidingWindow_Offset], true
 	case "slide_duration":
 		return m.F[fSlidingWindow_SlideDuration], true
 	case "window_duration":
@@ -8262,10 +8216,7 @@ func (m *SourceLatenessMeta) locate(p []pathPart) (FieldMeta, bool) {
 	}
 	switch p[0].key {
 	case "settling_delay":
-		if len(p) == 1 {
-			return m.F[fSourceLateness_SettlingDelay], true
-		}
-		return m.SettlingDelayMeta.locate(p[1:])
+		return m.F[fSourceLateness_SettlingDelay], true
 	}
 	return FieldMeta{}, false
 }
@@ -8386,17 +8337,11 @@ func (m *TableTriggerMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "condition":
 		return m.F[fTableTrigger_Condition], true
 	case "min_time_between_triggers":
-		if len(p) == 1 {
-			return m.F[fTableTrigger_MinTimeBetweenTriggers], true
-		}
-		return m.MinTimeBetweenTriggersMeta.locate(p[1:])
+		return m.F[fTableTrigger_MinTimeBetweenTriggers], true
 	case "paused":
 		return m.F[fTableTrigger_Paused], true
 	case "wait_after_last_change":
-		if len(p) == 1 {
-			return m.F[fTableTrigger_WaitAfterLastChange], true
-		}
-		return m.WaitAfterLastChangeMeta.locate(p[1:])
+		return m.F[fTableTrigger_WaitAfterLastChange], true
 	}
 	return FieldMeta{}, false
 }
@@ -8433,10 +8378,7 @@ func (m *TimeWindowMeta) locate(p []pathPart) (FieldMeta, bool) {
 		}
 		return m.SlidingMeta.locate(p[1:])
 	case "start_time":
-		if len(p) == 1 {
-			return m.F[fTimeWindow_StartTime], true
-		}
-		return m.StartTimeMeta.locate(p[1:])
+		return m.F[fTimeWindow_StartTime], true
 	case "tumbling":
 		if len(p) == 1 {
 			return m.F[fTimeWindow_Tumbling], true
@@ -8475,15 +8417,9 @@ func (m *TumblingWindowMeta) locate(p []pathPart) (FieldMeta, bool) {
 	}
 	switch p[0].key {
 	case "delay":
-		if len(p) == 1 {
-			return m.F[fTumblingWindow_Delay], true
-		}
-		return m.DelayMeta.locate(p[1:])
+		return m.F[fTumblingWindow_Delay], true
 	case "offset":
-		if len(p) == 1 {
-			return m.F[fTumblingWindow_Offset], true
-		}
-		return m.OffsetMeta.locate(p[1:])
+		return m.F[fTumblingWindow_Offset], true
 	case "window_duration":
 		return m.F[fTumblingWindow_WindowDuration], true
 	}
@@ -10554,10 +10490,7 @@ func (m *ProjectDefaultEndpointSettingsMeta) locate(p []pathPart) (FieldMeta, bo
 	case "pg_settings":
 		return locateScalarEntry(m.F[fProjectDefaultEndpointSettings_PgSettings], m.PgSettingsMeta, p)
 	case "suspend_timeout_duration":
-		if len(p) == 1 {
-			return m.F[fProjectDefaultEndpointSettings_SuspendTimeoutDuration], true
-		}
-		return m.SuspendTimeoutDurationMeta.locate(p[1:])
+		return m.F[fProjectDefaultEndpointSettings_SuspendTimeoutDuration], true
 	}
 	return FieldMeta{}, false
 }
@@ -10605,10 +10538,7 @@ func (m *ScheduleCadenceMeta) locate(p []pathPart) (FieldMeta, bool) {
 		}
 		return m.MonthlyScheduleMeta.locate(p[1:])
 	case "retention":
-		if len(p) == 1 {
-			return m.F[fScheduleCadence_Retention], true
-		}
-		return m.RetentionMeta.locate(p[1:])
+		return m.F[fScheduleCadence_Retention], true
 	case "weekly_schedule":
 		if len(p) == 1 {
 			return m.F[fScheduleCadence_WeeklySchedule], true
@@ -11534,10 +11464,7 @@ func (m *FeatureMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "catalog_name":
 		return m.F[fFeature_CatalogName], true
 	case "created_at":
-		if len(p) == 1 {
-			return m.F[fFeature_CreatedAt], true
-		}
-		return m.CreatedAtMeta.locate(p[1:])
+		return m.F[fFeature_CreatedAt], true
 	case "created_by":
 		return m.F[fFeature_CreatedBy], true
 	case "description":
@@ -11647,10 +11574,7 @@ func (m *GenieAgentMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "id":
 		return m.F[fGenieAgent_Id], true
 	case "create_time":
-		if len(p) == 1 {
-			return m.F[fGenieAgent_CreateTime], true
-		}
-		return m.CreateTimeMeta.locate(p[1:])
+		return m.F[fGenieAgent_CreateTime], true
 	case "definition":
 		if len(p) == 1 {
 			return m.F[fGenieAgent_Definition], true
@@ -11669,10 +11593,7 @@ func (m *GenieAgentMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "parent_path":
 		return m.F[fGenieAgent_ParentPath], true
 	case "update_time":
-		if len(p) == 1 {
-			return m.F[fGenieAgent_UpdateTime], true
-		}
-		return m.UpdateTimeMeta.locate(p[1:])
+		return m.F[fGenieAgent_UpdateTime], true
 	case "warehouse_id":
 		return m.F[fGenieAgent_WarehouseId], true
 	case "genie_agent_id":
@@ -12683,10 +12604,7 @@ func (m *PostgresBranchMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "id":
 		return m.F[fPostgresBranch_Id], true
 	case "expire_time":
-		if len(p) == 1 {
-			return m.F[fPostgresBranch_ExpireTime], true
-		}
-		return m.ExpireTimeMeta.locate(p[1:])
+		return m.F[fPostgresBranch_ExpireTime], true
 	case "is_protected":
 		return m.F[fPostgresBranch_IsProtected], true
 	case "no_expiry":
@@ -12696,17 +12614,11 @@ func (m *PostgresBranchMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "source_branch_lsn":
 		return m.F[fPostgresBranch_SourceBranchLsn], true
 	case "source_branch_time":
-		if len(p) == 1 {
-			return m.F[fPostgresBranch_SourceBranchTime], true
-		}
-		return m.SourceBranchTimeMeta.locate(p[1:])
+		return m.F[fPostgresBranch_SourceBranchTime], true
 	case "source_snapshot":
 		return m.F[fPostgresBranch_SourceSnapshot], true
 	case "ttl":
-		if len(p) == 1 {
-			return m.F[fPostgresBranch_Ttl], true
-		}
-		return m.TtlMeta.locate(p[1:])
+		return m.F[fPostgresBranch_Ttl], true
 	case "branch_id":
 		return m.F[fPostgresBranch_BranchId], true
 	case "parent":
@@ -12784,10 +12696,7 @@ func (m *PostgresDataApiMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "db_schemas":
 		return locateScalarElem(m.F[fPostgresDataApi_DbSchemas], m.DbSchemasMeta, p)
 	case "jwt_cache_max_lifetime":
-		if len(p) == 1 {
-			return m.F[fPostgresDataApi_JwtCacheMaxLifetime], true
-		}
-		return m.JwtCacheMaxLifetimeMeta.locate(p[1:])
+		return m.F[fPostgresDataApi_JwtCacheMaxLifetime], true
 	case "jwt_role_claim_key":
 		return m.F[fPostgresDataApi_JwtRoleClaimKey], true
 	case "openapi_mode":
@@ -12881,10 +12790,7 @@ func (m *PostgresEndpointMeta) locate(p []pathPart) (FieldMeta, bool) {
 		}
 		return m.SettingsMeta.locate(p[1:])
 	case "suspend_timeout_duration":
-		if len(p) == 1 {
-			return m.F[fPostgresEndpoint_SuspendTimeoutDuration], true
-		}
-		return m.SuspendTimeoutDurationMeta.locate(p[1:])
+		return m.F[fPostgresEndpoint_SuspendTimeoutDuration], true
 	case "endpoint_id":
 		return m.F[fPostgresEndpoint_EndpointId], true
 	case "parent":
@@ -12933,10 +12839,7 @@ func (m *PostgresProjectMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "enable_pg_native_login":
 		return m.F[fPostgresProject_EnablePgNativeLogin], true
 	case "history_retention_duration":
-		if len(p) == 1 {
-			return m.F[fPostgresProject_HistoryRetentionDuration], true
-		}
-		return m.HistoryRetentionDurationMeta.locate(p[1:])
+		return m.F[fPostgresProject_HistoryRetentionDuration], true
 	case "pg_version":
 		return m.F[fPostgresProject_PgVersion], true
 	case "project_id":
@@ -13283,10 +13186,7 @@ func (m *SecretMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "comment":
 		return m.F[fSecret_Comment], true
 	case "create_time":
-		if len(p) == 1 {
-			return m.F[fSecret_CreateTime], true
-		}
-		return m.CreateTimeMeta.locate(p[1:])
+		return m.F[fSecret_CreateTime], true
 	case "created_by":
 		return m.F[fSecret_CreatedBy], true
 	case "effective_owner":
@@ -13294,10 +13194,7 @@ func (m *SecretMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "effective_value":
 		return m.F[fSecret_EffectiveValue], true
 	case "expire_time":
-		if len(p) == 1 {
-			return m.F[fSecret_ExpireTime], true
-		}
-		return m.ExpireTimeMeta.locate(p[1:])
+		return m.F[fSecret_ExpireTime], true
 	case "full_name":
 		return m.F[fSecret_FullName], true
 	case "metastore_id":
@@ -13309,10 +13206,7 @@ func (m *SecretMeta) locate(p []pathPart) (FieldMeta, bool) {
 	case "schema_name":
 		return m.F[fSecret_SchemaName], true
 	case "update_time":
-		if len(p) == 1 {
-			return m.F[fSecret_UpdateTime], true
-		}
-		return m.UpdateTimeMeta.locate(p[1:])
+		return m.F[fSecret_UpdateTime], true
 	case "updated_by":
 		return m.F[fSecret_UpdatedBy], true
 	case "value":
@@ -14824,16 +14718,6 @@ func (m *EndpointTagsMeta) locate(p []pathPart) (FieldMeta, bool) {
 	switch p[0].key {
 	case "custom_tags":
 		return locateElem(m.F[fEndpointTags_CustomTags], m.CustomTagsMeta, p)
-	}
-	return FieldMeta{}, false
-}
-
-func (m *TimeMeta) locate(p []pathPart) (FieldMeta, bool) {
-	if m == nil {
-		return FieldMeta{}, false
-	}
-	if len(p) == 0 {
-		return m.Self, true
 	}
 	return FieldMeta{}, false
 }

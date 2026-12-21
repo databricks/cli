@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/variable"
@@ -196,4 +197,53 @@ func TestJSONValueWithoutMeta(t *testing.T) {
 	got, err := AppendJSON(nil, cfg, nil, false)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"bundle": {"name": "n", "force": true}, "workspace": {"profile": "p"}, "presets": {"pipelines_development": false}}`, string(got))
+}
+
+// A duration, a time and a field mask of the SDK are structs with their own JSON: a file writes one
+// as a string, as the old pipeline reads it (libs/dyn/convert/sdk_native_types.go). A reference in
+// one is pending until it is resolved, and a value of the wrong kind is reported as a string's is.
+func TestSDKTextTypesAreStrings(t *testing.T) {
+	dir := writeBundle(t, map[string]string{"databricks.yml": `bundle: {name: b}
+variables:
+  ttl: {default: 3600s}
+resources:
+  postgres_projects:
+    p:
+      project_id: p
+      history_retention_duration: 604800s
+    q:
+      project_id: q
+      history_retention_duration: ${var.ttl}
+    r:
+      project_id: r
+      history_retention_duration: {a: 1}
+  postgres_branches:
+    b:
+      branch_id: b
+      parent: x
+      expire_time: "2030-01-02T03:04:05Z"
+`})
+	se, diags := Open(t.Context(), dir, OpenInputs{})
+	require.Len(t, diags, 1)
+	assert.Equal(t, "expected string, found map", diags[0].Summary)
+	assert.Equal(t, "resources.postgres_projects.r.history_retention_duration", diags[0].Paths[0].String())
+	require.Empty(t, se.Select(SelectInputs{}))
+
+	projects := se.Config().Resources.PostgresProjects
+	assert.Equal(t, 604800*time.Second, projects["p"].HistoryRetentionDuration.AsDuration())
+	assert.Nil(t, projects["q"].HistoryRetentionDuration)
+	assert.Nil(t, projects["r"].HistoryRetentionDuration)
+	raw, err := AppendJSON(nil, se.Config(), se.Result().Meta, false)
+	require.NoError(t, err)
+	out := string(raw)
+	assert.Contains(t, out, `"history_retention_duration":"604800s"`)
+	assert.Contains(t, out, `"history_retention_duration":"${var.ttl}"`)
+	assert.Contains(t, out, `"expire_time":"2030-01-02T03:04:05Z"`)
+
+	se.Init(InitInputs{User: testUser})
+	require.False(t, se.Failed())
+	assert.Equal(t, time.Hour, se.Config().Resources.PostgresProjects["q"].HistoryRetentionDuration.AsDuration())
+	raw, err = AppendJSON(nil, se.Config(), se.Result().Meta, false)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"history_retention_duration":"3600s"`)
 }
