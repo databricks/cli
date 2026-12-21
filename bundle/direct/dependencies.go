@@ -12,14 +12,13 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 )
 
-// DetectDependencyCycle reports a cycle in the dependencies between the resources in configRoot
-// (references and lifecycle.depends_on), the one CalculatePlan rejects. It builds the plan's graph
-// with makePlan against db (empty state when nil) without reading the workspace, and finds only
-// cycles the plan rejects too: the plan against the full state only adds nodes and edges. It
-// returns nil when there is no cycle or the graph cannot be built; the plan reports those errors.
-// It does not modify configRoot or db.
-func DetectDependencyCycle(ctx context.Context, configRoot *config.Root, db *dstate.Database) *dagrun.CycleError {
-	plan := planOffline(ctx, configRoot, db)
+// DetectDependencyCycle reports a cycle in the dependencies between the resources of plan, an
+// offline plan (see PlanOffline), the one CalculatePlan rejects. It finds only cycles the plan
+// rejects too: the plan against the full state only adds nodes and edges. It returns nil when
+// there is no cycle, plan is nil or the graph cannot be built; the plan reports those errors. It
+// drops the edges to nodes outside the plan from plan's entries, so callers that read
+// DependsOn read it first.
+func DetectDependencyCycle(plan *deployplan.Plan) *dagrun.CycleError {
 	if plan == nil {
 		return nil
 	}
@@ -47,10 +46,11 @@ func DetectDependencyCycle(ctx context.Context, configRoot *config.Root, db *dst
 	return cycleErr
 }
 
-// planOffline returns makePlan's plan for configRoot against db (empty state when nil), without
-// reading the workspace and without changing configRoot or db. It returns nil when the plan cannot
-// be built; the plan reports those errors.
-func planOffline(ctx context.Context, configRoot *config.Root, db *dstate.Database) *deployplan.Plan {
+// PlanOffline returns makePlan's plan for configRoot against db (empty state when nil), without
+// reading the workspace and without changing configRoot or db, for the checks that validate runs
+// before deploy uploads anything (DetectDependencyCycle, FindUnknownReferenceFields). It returns
+// nil when the plan cannot be built; the plan reports those errors.
+func PlanOffline(ctx context.Context, configRoot *config.Root, db *dstate.Database) *deployplan.Plan {
 	// makePlan reads each resource back by its key's string form and panics on a key that does
 	// not survive it; leave such configs to the plan.
 	if hasKeyNotReadableByString(configRoot.Value()) {

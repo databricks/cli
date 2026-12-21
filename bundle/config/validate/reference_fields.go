@@ -9,38 +9,43 @@ import (
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/trampoline"
+	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-type referenceFields struct {
+type planReferences struct {
 	bundle.RO
 	afterBuild bool
 }
 
-// ReferenceFields rejects references to resource fields that do not exist, such as
-// ${resources.volumes.bar.non_existent}, the same references the plan rejects. "bundle validate"
-// runs it before the build; plan and deploy run [ReferenceFieldsAfterBuild] instead.
-func ReferenceFields() bundle.ReadOnlyMutator {
-	return &referenceFields{}
+// PlanReferences rejects, for "bundle validate", which runs no build, what the plan rejects in the
+// references between resources and in lifecycle.depends_on: a dependency cycle, and references to
+// resource fields that do not exist, such as ${resources.volumes.bar.non_existent}. The plan
+// rejects them too, but only after deploy has uploaded the files. Both checks share one offline
+// plan (see direct.PlanOffline).
+func PlanReferences() bundle.ReadOnlyMutator {
+	return &planReferences{}
 }
 
-// ReferenceFieldsAfterBuild is [ReferenceFields] for plan and deploy. It runs after the build, which
-// has already applied the python wheel wrapper, so it skips no wheel tasks, and it reads the open
-// state, so it also checks empty resources that have state.
-func ReferenceFieldsAfterBuild() bundle.ReadOnlyMutator {
-	return &referenceFields{afterBuild: true}
+// PlanReferencesAfterBuild is [PlanReferences] for plan and deploy, run after every step that
+// changes the config before the plan, so it checks the same config as the plan. The build has
+// already applied the python wheel wrapper, so it skips no wheel tasks, and it plans against the
+// open state, which also covers resources kept only because they are in state.
+func PlanReferencesAfterBuild() bundle.ReadOnlyMutator {
+	return &planReferences{afterBuild: true}
 }
 
-func (*referenceFields) Name() string {
-	return "validate:reference_fields"
+func (*planReferences) Name() string {
+	return "validate:plan_references"
 }
 
-func (m *referenceFields) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// The python wheel wrapper moves the wheel tasks it wraps and their wheel libraries, and the
-	// references in them, out of the job during the build, so the plan does not resolve those
-	// references.
-	skipWheelTasks := !m.afterBuild && b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper)
+	// references in them, out of the job during the build, so before the build the config can have
+	// references, and cycles through them, that the plan does not see.
+	beforeWheelWrapper := !m.afterBuild && b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper)
 
 	// Plan and deploy have the state open: the plan includes the resources in it even when they are
 	// empty, and resolves their references.
@@ -48,21 +53,40 @@ func (m *referenceFields) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	if m.afterBuild {
 		db = &b.DeploymentBundle.StateDB.Data
 	}
+	plan := direct.PlanOffline(ctx, &b.Config, db)
 
-	found, err := direct.FindUnknownReferenceFields(ctx, &b.Config, db)
+	found, err := direct.FindUnknownReferenceFields(&b.Config, plan)
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
 	var diags diag.Diagnostics
+	if !beforeWheelWrapper {
+		diags = append(diags, cycleDiags(b, direct.DetectDependencyCycle(plan))...)
+	}
 	for _, f := range found {
-		if skipWheelTasks && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path) {
+		if beforeWheelWrapper && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path) {
 			continue
 		}
 		d := diag.Errorf("cannot resolve %q: %s", "${"+f.Reference+"}", f.Err)
 		d[0].Locations = f.Value.Locations()
 		d[0].Paths = dyn.ToStructPaths(f.Path)
 		diags = append(diags, d...)
+	}
+	return diags
+}
+
+func cycleDiags(b *bundle.Bundle, cycle *dagrun.CycleError) diag.Diagnostics {
+	if cycle == nil {
+		return nil
+	}
+	diags := diag.Errorf("%s", cycle.Error())
+	// Point at the resource the message names first: the one holding the reference that starts
+	// the cycle (in a cycle of one, Nodes[0] refers to itself).
+	node := cycle.Nodes[min(1, len(cycle.Nodes)-1)]
+	if path, err := structpath.ParsePath(node); err == nil {
+		diags[0].Locations = b.Config.GetLocationsOf(path)
+		diags[0].Paths = []*structpath.PathNode{path}
 	}
 	return diags
 }

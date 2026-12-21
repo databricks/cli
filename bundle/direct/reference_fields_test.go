@@ -142,7 +142,7 @@ resources:
 			root, diags := config.LoadFromBytes("databricks.yml", []byte(tc.yaml))
 			require.Empty(t, diags)
 
-			found, err := FindUnknownReferenceFields(t.Context(), root, nil)
+			found, err := FindUnknownReferenceFields(root, PlanOffline(t.Context(), root, nil))
 			require.NoError(t, err)
 			var got []string
 			for _, f := range found {
@@ -166,7 +166,7 @@ resources:
 	require.Empty(t, diags)
 	db := &dstate.Database{State: map[string]dstate.ResourceEntry{"resources.schemas.s.grants": {ID: "main.s"}}}
 
-	found, err := FindUnknownReferenceFields(t.Context(), root, db)
+	found, err := FindUnknownReferenceFields(root, PlanOffline(t.Context(), root, db))
 	require.NoError(t, err)
 	require.Len(t, found, 1)
 	assert.Equal(t, "resources.schemas.s.grants", found[0].Path.String())
@@ -187,7 +187,7 @@ resources:
 	require.Empty(t, diags)
 	db := &dstate.Database{State: map[string]dstate.ResourceEntry{"resources.schemas.s.grants": {ID: "main.s", AdoptionPending: true}}}
 
-	found, err := FindUnknownReferenceFields(t.Context(), root, db)
+	found, err := FindUnknownReferenceFields(root, PlanOffline(t.Context(), root, db))
 	require.NoError(t, err)
 	assert.Empty(t, found)
 }
@@ -205,7 +205,7 @@ resources:
 `))
 	require.Empty(t, diags)
 
-	found, err := FindUnknownReferenceFields(t.Context(), root, nil)
+	found, err := FindUnknownReferenceFields(root, PlanOffline(t.Context(), root, nil))
 	require.NoError(t, err)
 	assert.Empty(t, found)
 }

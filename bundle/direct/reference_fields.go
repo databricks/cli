@@ -1,7 +1,6 @@
 package direct
 
 import (
-	"context"
 	"maps"
 	"slices"
 	"strings"
@@ -9,7 +8,6 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -31,19 +29,19 @@ type UnknownReferenceField struct {
 
 // FindUnknownReferenceFields returns the references in the resources of configRoot that the plan
 // rejects because the field they name exists neither in the state nor in the remote type of the
-// target resource. It checks the references in the config of each node (see extractReferences),
-// not the ones a resource adds while preparing its input, with the plan's own check
-// (checkReferenceFieldExists), so it finds only references the plan rejects too.
-// It checks only the nodes makePlan plans against db (nil when the state is not read), and skips
-// what the plan reports with another error: targets that are not planned, configs makePlan
-// rejects, unparsable references and Terraform-only fields.
-func FindUnknownReferenceFields(ctx context.Context, configRoot *config.Root, db *dstate.Database) ([]UnknownReferenceField, error) {
+// target resource. It checks the references in the config of each node of plan, an offline plan of
+// configRoot (see PlanOffline), that the plan does not delete (see extractReferences), not the
+// ones a resource adds while preparing its input, with the plan's own check
+// (checkReferenceFieldExists), so it finds only references the plan rejects too. It skips what the
+// plan reports with another error: a nil plan (one that cannot be built), targets that are not
+// planned, unparsable references and Terraform-only fields.
+func FindUnknownReferenceFields(configRoot *config.Root, plan *deployplan.Plan) ([]UnknownReferenceField, error) {
 	adapters, err := dresources.InitAll(nil)
 	if err != nil {
 		return nil, err
 	}
 
-	planned := plannedNodes(ctx, configRoot, db)
+	planned := plannedNodes(plan)
 
 	var result []UnknownReferenceField
 	for _, node := range slices.Sorted(maps.Keys(planned)) {
@@ -70,10 +68,8 @@ func FindUnknownReferenceFields(ctx context.Context, configRoot *config.Root, db
 	return result, nil
 }
 
-// plannedNodes returns the nodes the plan includes and does not delete (see planOffline); none
-// when the plan cannot be built.
-func plannedNodes(ctx context.Context, configRoot *config.Root, db *dstate.Database) map[string]bool {
-	plan := planOffline(ctx, configRoot, db)
+// plannedNodes returns the nodes of plan that it does not delete; none for a nil plan.
+func plannedNodes(plan *deployplan.Plan) map[string]bool {
 	if plan == nil {
 		return nil
 	}
