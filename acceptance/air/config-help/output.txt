@@ -78,7 +78,7 @@ config
 
   MLflow tracking:
     mlflow_run_name              Name for the MLflow run.
-    mlflow_experiment_directory  Workspace directory holding the MLflow experiment.
+    mlflow_experiment_directory  Workspace directory containing the MLflow experiment, defaulting to your workspace home directory.
     mlflow_artifact_location     DBFS location where MLflow artifacts are written.
 
   Access and cost attribution:
@@ -133,6 +133,13 @@ config.compute
 For details on a field, run "databricks air run -h config.compute.<field>".
 
 === new submission fields are documented
+
+>>> [CLI] air run -h config.mlflow_experiment_directory
+config.mlflow_experiment_directory
+  Workspace directory containing the MLflow experiment, defaulting to your workspace home directory. Explicit paths must start with /Workspace.
+
+  Type:     string
+  Required: no
 
 >>> [CLI] air run -h config.mlflow_artifact_location
 config.mlflow_artifact_location
