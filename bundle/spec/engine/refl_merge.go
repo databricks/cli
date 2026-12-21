@@ -150,8 +150,8 @@ func (f *reflField) mergePlainList(dv, dm, sv, sm reflect.Value) {
 // elements of the files that it has not met yet.
 func (f *reflField) mergeObjectList(dv, dmeta, sv, smeta reflect.Value) {
 	if f.class != scSet {
-		dv.Set(reflect.AppendSlice(dv, sv))
-		dmeta.Set(reflect.AppendSlice(dmeta, smeta))
+		dv.Set(reflJoin(dv, sv))
+		dmeta.Set(reflJoin(dmeta, smeta))
 		return
 	}
 	el := f.t.elem
@@ -162,6 +162,19 @@ func (f *reflField) mergeObjectList(dv, dmeta, sv, smeta reflect.Value) {
 			dmeta.Set(reflect.Append(dmeta, smeta.Index(j)))
 		}
 	}
+}
+
+// reflJoin is the list a followed by the list b, in a list of exactly their size: an append that
+// grows a list of large structs allocates up to twice what it holds.
+func reflJoin(a, b reflect.Value) reflect.Value {
+	if b.Len() == 0 {
+		return a
+	}
+	n := a.Len()
+	out := reflect.MakeSlice(a.Type(), n+b.Len(), n+b.Len())
+	reflect.Copy(out, a)
+	reflect.Copy(out.Slice(n, out.Len()), b)
+	return out
 }
 
 // has reports whether the list holds an element equal to x.

@@ -15,13 +15,21 @@ import (
 // to the decoder: the elements of a set list that are equal (refl_sdecode.go). The elements of a
 // keyed list that have the same key are merged after the references are resolved (keyed.go).
 //
-// An event of the merged stream is a copy of the event of its file, with the indices of the merged
-// stream; the text of a scalar stays in the buffer of its file, which the stream names for each
-// event. A value that one file defines, the common case, is copied as a block. An alias is written
-// out as the value it names and a YAML merge key as the keys it stands for, so the merged stream has
-// neither. The places of a value that several files define go into Meta.more as the merge of typed
+// The merged stream holds what the files define together: an event of it is a copy of the event of
+// its file, with the indices of the merged stream; the text of a scalar stays in the buffer of its
+// file, which the stream names for each event. A map or a list that one file defines, the common
+// case, is not copied: one event names it (kindExtern), and the decoder reads it in the events of
+// its file. An alias is written out as the value it names and a YAML merge key as the keys it stands
+// for, so the merged stream has neither. The places of a value that several files define go into Meta.more as the merge of typed
 // values records them: a map or a list is reported where it was first written with a value, a
 // scalar where the winner is, and the other places follow.
+//
+// The warnings of a file (an unknown field, a value of the wrong kind, a duplicate key) are the old
+// loader's, which normalizes each file before it merges it. The decoder of the merged stream reports
+// them for every value that reaches it as its file wrote it, which is nearly all of them. The merge
+// reports the rest with the check of a file (stream_check.go): a key or a definition it leaves out,
+// and a list it does not copy whole, whose elements have other indices in the merged stream than in
+// their files.
 
 // mdef is one definition of a value: the event v of the file c. An alias is followed before.
 type mdef struct {
@@ -35,28 +43,48 @@ type merger struct {
 	src  []int32
 	// err is the first kind mismatch: it ends the merge, and the load.
 	err error
+	// path is the path of the value being merged, for the warnings the merge reports.
+	path []pathPart
+	// checked counts the lists being written that the check of a file reported whole: nothing below
+	// them is reported again.
+	checked int
+}
+
+// loud is the check of file c at the path of the merge, with its warnings on until hush.
+func (m *merger) loud(c *sdec) *sdec {
+	c.path = append(c.path[:0], m.path...)
+	c.mute = false
+	return c
+}
+
+func hush(c *sdec) { c.mute = true }
+
+// checkValue reports the warnings of a definition that the decoder does not see.
+func (m *merger) checkValue(t *schemaType, d mdef, field bool) {
+	if m.checked > 0 || t == nil {
+		return
+	}
+	var scratch FieldMeta
+	m.loud(d.c).checkValue(t, d.v, &scratch, field)
+	hush(d.c)
 }
 
 // mergeStreams merges the checked files, in order, into one stream of events and the file of each.
 func mergeStreams(meta *Meta, files []*sdec) ([]yamlevent.Event, []int32, error) {
 	m := &merger{meta: meta}
 	var defs []mdef
-	n := 0
 	for _, c := range files {
 		// a file that is not a mapping adds nothing
 		if len(c.ev) > 0 && c.ev[0].Kind == yamlevent.KindMapStart {
 			defs = append(defs, mdef{c, 0})
-			n += len(c.ev)
 		}
 	}
-	m.out = make([]yamlevent.Event, 0, n)
-	m.src = make([]int32, 0, n)
 	switch {
 	case len(defs) == 0:
 	case len(defs) == 1 && defs[0].c.ev[0].Flags&flagExpand == 0:
 		m.block(defs[0].c, 0, defs[0].c.ev[0].End+1)
 	default:
-		m.maps(&schemaTypes[schemaRoot], defs, true)
+		m.maps(&schemaTypes[schemaRoot], defs, true, false)
 	}
 	return m.out, m.src, m.err
 }
@@ -90,10 +118,10 @@ func (m *merger) block(c *sdec, from, end int32) {
 }
 
 // value writes the merge of the definitions of a value of type t (nil: any value) and reports
-// whether there is one.
-func (m *merger) value(t *schemaType, defs []mdef) bool {
+// whether there is one. field is set for the value of a struct field (see checkValue of a file).
+func (m *merger) value(t *schemaType, defs []mdef, field bool) bool {
 	if len(defs) == 1 {
-		m.single(t, defs[0])
+		m.single(t, defs[0], field)
 		return true
 	}
 	var buf [8]mdef
@@ -126,22 +154,37 @@ func (m *merger) value(t *schemaType, defs []mdef) bool {
 		}
 		kept = append(kept, d)
 	}
+	// written is the definition that reaches the decoder as it is, if one does.
+	written := mdef{}
 	switch {
 	case len(kept) == 0:
-		if null < 0 {
-			return false
+		if null >= 0 {
+			written = defs[null]
 		}
-		m.single(t, defs[null])
 	case len(kept) == 1:
-		m.single(t, kept[0])
+		written = kept[0]
 	case kind == "map":
-		m.maps(t, kept, false)
+		m.maps(t, kept, false, field)
 	case kind == "sequence":
 		m.lists(t, kept)
 	default:
-		m.single(t, kept[len(kept)-1])
+		written = kept[len(kept)-1]
 	}
-	return true
+	if written.c != nil {
+		m.single(t, written, field)
+	}
+	// A definition that is left out, and a scalar that another one replaces, are not in the merged
+	// stream: their warnings are reported here. A map or a list that is merged is reported where it
+	// is written.
+	for _, d := range defs {
+		if d == written {
+			continue
+		}
+		if k := d.c.ev[d.v].Kind; k == yamlevent.KindScalar || !m.accepts(t, d) {
+			m.checkValue(t, d, field)
+		}
+	}
+	return written.c != nil || len(kept) > 0
 }
 
 // accepts reports whether the decoder keeps the definition for a value of type t: one it drops does
@@ -199,23 +242,25 @@ func kindOf(t *schemaType, d mdef) string {
 	return tagKindNames[e.Tag]
 }
 
-// single writes the one definition of a value.
-func (m *merger) single(t *schemaType, d mdef) {
+// single writes the one definition of a value. A map or a list without an alias or a merge key is
+// not copied: the merged stream names it, and the decoder reads it in its file. In a list that the
+// merge reports itself it is copied, since the decoder is told event by event to report nothing.
+func (m *merger) single(t *schemaType, d mdef, field bool) {
 	c, v := d.c, d.v
 	e := c.ev[v]
 	switch e.Kind {
-	case yamlevent.KindMapStart:
-		if e.Flags&flagExpand == 0 {
+	case yamlevent.KindMapStart, yamlevent.KindSeqStart:
+		switch {
+		case e.Flags&flagExpand == 0 && m.checked == 0:
+			m.out = append(m.out, yamlevent.Event{Kind: kindExtern, Line: e.Line, Col: e.Col, End: v})
+			m.src = append(m.src, c.file)
+		case e.Flags&flagExpand == 0:
 			m.block(c, v, e.End+1)
-			return
+		case e.Kind == yamlevent.KindMapStart:
+			m.maps(t, []mdef{d}, false, field)
+		default:
+			m.lists(t, []mdef{d})
 		}
-		m.maps(t, []mdef{d}, false)
-	case yamlevent.KindSeqStart:
-		if e.Flags&flagExpand == 0 {
-			m.block(c, v, e.End+1)
-			return
-		}
-		m.lists(t, []mdef{d})
 	default:
 		m.emit(c, e)
 	}
@@ -227,6 +272,15 @@ func (m *merger) lists(t *schemaType, defs []mdef) {
 	if t != nil && t.kind == skList {
 		elem = &schemaTypes[t.ref]
 	}
+	// An element has the index of its file in a warning, so the check of each file reports the
+	// lists, and the decoder nothing.
+	report := elem != nil && m.checked == 0
+	if report {
+		for _, d := range defs {
+			m.checkValue(t, d, false)
+		}
+	}
+	m.checked++
 	first := defs[0]
 	start := m.emit(first.c, first.c.ev[first.v])
 	for _, d := range defs {
@@ -237,10 +291,16 @@ func (m *merger) lists(t *schemaType, defs []mdef) {
 			continue
 		}
 		for it := d.v + 1; it < e.End; it = c.after(it) {
-			m.single(elem, mdef{c, c.at(it)})
+			m.single(elem, mdef{c, c.at(it)}, false)
 		}
 	}
 	m.out[start].End = m.emit(first.c, first.c.ev[first.c.ev[first.v].End])
+	m.checked--
+	if report {
+		for i := int(start); i < len(m.out); i++ {
+			m.out[i].Flags |= flagChecked
+		}
+	}
 }
 
 // slot is a key of the maps under merge: its first key event, and its values in the order of the
@@ -248,12 +308,27 @@ func (m *merger) lists(t *schemaType, defs []mdef) {
 type slot struct {
 	key  mdef
 	defs []mdef
+	// typ is the type of the values, nil for any value.
+	typ *schemaType
+	// last is the last key event of the file read last, and fm what the check of that file knows of
+	// the field when it comes to a second key of it.
+	last int32
+	fm   FieldMeta
+	fmOf *sdec
 }
 
 // maps writes the merge of the maps: the keys in the order they are first seen, each with the merge
 // of its values. A key written twice in one map has its last value. top is set for the root of a
-// file, where a YAML merge key is not applied.
-func (m *merger) maps(t *schemaType, defs []mdef, top bool) {
+// file, where a YAML merge key is not applied, and field for the value of a struct field.
+func (m *merger) maps(t *schemaType, defs []mdef, top, field bool) {
+	// A struct and a typed map are checked key by key as they are read: the decoder sees neither the
+	// keys that are not fields nor the first value of a key written twice.
+	var elem *schemaType
+	isStruct := t != nil && t.kind == skObj
+	if t != nil && t.kind == skMap {
+		elem = &schemaTypes[t.ref]
+	}
+	report := m.checked == 0 && (isStruct || elem != nil)
 	first := defs[0]
 	start := m.emit(first.c, first.c.ev[first.v])
 	closing := first.c.ev[first.c.ev[first.v].End]
@@ -275,6 +350,19 @@ func (m *merger) maps(t *schemaType, defs []mdef, top bool) {
 			}
 			vv = c.at(vv)
 			name := c.raw(k)
+			ft := elem
+			if isStruct {
+				f := t.fieldOf(name)
+				if f == nil {
+					// not a field: the decoder does not read it
+					if report {
+						m.loud(c).sunknown(k)
+						hush(c)
+					}
+					continue
+				}
+				ft = &schemaTypes[f.typ]
+			}
 			at := -1
 			if index != nil {
 				if i, ok := index[string(name)]; ok {
@@ -290,7 +378,7 @@ func (m *merger) maps(t *schemaType, defs []mdef, top bool) {
 			}
 			if at < 0 {
 				at = len(slots)
-				slots = append(slots, slot{key: mdef{c, k}})
+				slots = append(slots, slot{key: mdef{c, k}, typ: ft})
 				if index != nil {
 					index[string(name)] = at
 				} else if len(slots) > 16 {
@@ -304,6 +392,9 @@ func (m *merger) maps(t *schemaType, defs []mdef, top bool) {
 			s := &slots[at]
 			switch n := len(s.defs); {
 			case n > 0 && s.defs[n-1].c == c:
+				if report {
+					m.duplicate(s, c, k, isStruct, field)
+				}
 				s.defs[n-1].v = vv
 			case n == 0:
 				firsts = append(firsts, mdef{c, vv})
@@ -311,29 +402,17 @@ func (m *merger) maps(t *schemaType, defs []mdef, top bool) {
 			default:
 				s.defs = append(s.defs, mdef{c, vv})
 			}
+			s.last = k
 		}
 	}
 	for i := range slots {
 		s := &slots[i]
-		var ft *schemaType
-		if t != nil {
-			switch t.kind {
-			case skObj:
-				f := t.fieldOf(s.key.c.raw(s.key.v))
-				if f == nil {
-					// not a field: the decoder does not read it
-					continue
-				}
-				ft = &schemaTypes[f.typ]
-			case skMap:
-				ft = &schemaTypes[t.ref]
-			default:
-				// a map where the field has another kind, or any value: merged as it is
-			}
-		}
 		mark := len(m.out)
 		m.emit(s.key.c, s.key.c.ev[s.key.v])
-		if !m.value(ft, s.defs) {
+		m.path = append(m.path, pathPart{raw: s.key.c.raw(s.key.v)})
+		ok := m.value(s.typ, s.defs, isStruct)
+		m.path = m.path[:len(m.path)-1]
+		if !ok {
 			m.out, m.src = m.out[:mark], m.src[:mark]
 		}
 		if m.err != nil {
@@ -341,4 +420,37 @@ func (m *merger) maps(t *schemaType, defs []mdef, top bool) {
 		}
 	}
 	m.out[start].End = m.emit(first.c, closing)
+}
+
+// duplicate reports the key k of file c, which the file wrote before in the same map, as the check
+// of the file does (checkStruct, checkMap), and the warnings of the value it replaces, which is not
+// in the merged stream.
+func (m *merger) duplicate(s *slot, c *sdec, k int32, isStruct, field bool) {
+	prev := s.defs[len(s.defs)-1].v
+	c = m.loud(c)
+	c.pushRaw(c.raw(k))
+	switch {
+	case isStruct:
+		if s.fmOf != c {
+			s.fm, s.fmOf = FieldMeta{}, c
+		}
+		c.checkValue(s.typ, prev, &s.fm, true)
+		c.sduplicate(k, &s.fm)
+	case field && s.typ.kind == skObj:
+		// a map of structs has no duplicate keys to report
+		var scratch FieldMeta
+		c.checkValue(s.typ, prev, &scratch, false)
+	default:
+		var em FieldMeta
+		c.checkValue(s.typ, prev, &em, false)
+		if !field || s.typ.kind >= skObj {
+			em = placed(c.meta, c.spos(s.last), Set)
+		}
+		// the key of a map is reported at the map
+		c.pop()
+		c.sduplicate(k, &em)
+		c.pushRaw(nil)
+	}
+	c.pop()
+	hush(c)
 }

@@ -44,6 +44,9 @@ type Session struct {
 	dropped      bool
 	targets      map[string]*config.Target
 	environments map[string]*config.Target
+	// dec is the decoder of the load, which still holds the resources of the targets: the selection
+	// decodes those of its target, and lets go of the rest.
+	dec *sdec
 }
 
 // OpenInputs are the inputs of the load of the files.
@@ -110,13 +113,14 @@ type Result struct {
 // (bundle/config/mutator/default_workspace_root.go).
 const nameTargetSuffix = "${bundle.name}/${bundle.target}"
 
-// Open reads the root file of the bundle at bundleRoot and its includes, checks each file, merges
-// them as events, decodes the merged events once and runs the rules of the load. The tree it leaves has every target in it. The session is never nil: when the
-// files cannot be read it holds what was merged before the error.
+// Open reads the root file of the bundle at bundleRoot and its includes, merges them as events,
+// decodes the merged events once and runs the rules of the load. The tree it leaves has every target
+// in it; the resources of a target are decoded when it is selected (see DecodeTargets). The session
+// is never nil: when the files cannot be read it holds what was merged before the error.
 func Open(ctx context.Context, bundleRoot string, in OpenInputs) (*Session, Diagnostics) {
 	l, err := loadFiles(bundleRoot)
 	s := &state{ctx: ctx, cfg: l.cfg, meta: l.meta, root: l.meta.Root, in: Inputs{Env: in.Env}, dir: bundleRoot}
-	se := &Session{s: s, done: 1}
+	se := &Session{s: s, done: 1, dec: l.dec}
 	for _, d := range l.diags {
 		s.diags = append(s.diags, Diagnostic{Diagnostic: d})
 	}
@@ -190,6 +194,15 @@ func (se *Session) Select(in SelectInputs) Diagnostics {
 	mark := len(s.diags)
 	s.in.Target = in.Target
 	se.res.TargetCount = len(s.cfg.Targets)
+	// The rules merge the resources of the target they select: its name is known before they run.
+	if name := s.let_target_name(); name.Ok && se.dec != nil {
+		if t := s.cfg.Targets[name.V]; t != nil {
+			se.dec.decodePending(t)
+		} else if t := s.cfg.Environments[name.V]; t != nil {
+			se.dec.decodePending(t)
+		}
+	}
+	se.dec = nil
 	s.runSelectRules()
 	if name := s.cfg.Bundle.Target; name != "" {
 		se.res.Target, se.res.TargetMeta = s.cfg.Targets[name], s.root.TargetsMeta[name]
@@ -244,6 +257,18 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 		}
 	}
 	return se.since(mark)
+}
+
+// DecodeTargets decodes the resources of every target. Open leaves them to Select, which decodes
+// those of the target it selects; a caller that reads the resources of the targets of a bundle
+// without selecting one calls this first.
+func (se *Session) DecodeTargets() {
+	if se.dec == nil {
+		return
+	}
+	for t := range se.dec.pending {
+		se.dec.decodePending(t)
+	}
 }
 
 // Config is the typed tree as the last stage left it.

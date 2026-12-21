@@ -154,16 +154,6 @@ func (l Loc) String() string {
 	return l.File + ":" + strconv.Itoa(l.Line) + ":" + strconv.Itoa(l.Col)
 }
 
-// Next is the index after the value at index i: past the closing event of a container; an alias is
-// one event.
-func (s *Stream) Next(i int32) int32 {
-	e := &s.Events[i]
-	if e.Kind == KindAlias {
-		return i + 1
-	}
-	return e.End + 1
-}
-
 // Value converts a scalar to its Go value as the reference interpreter does (interp/load.go): string,
 // bool, int64, float64, or nil for a null.
 func Value(tag Tag, text string) any {

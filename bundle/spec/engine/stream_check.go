@@ -4,13 +4,13 @@ import (
 	"github.com/databricks/cli/bundle/spec/yamlevent"
 )
 
-// The check of a file walks its events with the flat schema (gen_schema.go) and reports what the
+// The check of a value walks its events with the flat schema (gen_schema.go) and reports what the
 // old loader reports when it normalizes a file before it merges it: an unknown field, a value of the
 // wrong kind, a scalar written as null, a number that does not parse, a duplicate key. It decodes
 // nothing: it calls the helpers the decoder calls (stream_decode.go, decode.go), in the decoder's
-// order, on a meta of its own, so the texts and the places are the decoder's. The files are checked
-// one by one, each in the goroutine that read it, and then merged as events (stream_merge.go); the
-// one decode of the merged events is quiet.
+// order, on a meta of its own, so the texts and the places are the decoder's. The decoder reports
+// the same for every value it decodes; the check is for the values it does not: the ones the merge
+// of the files leaves out (stream_merge.go), and the ones whose decode waits (deferField).
 
 // seenField is a field of an open struct that the check has placed: a second key of the field is a
 // duplicate, reported with the place of the first.
@@ -19,17 +19,19 @@ type seenField struct {
 	fm FieldMeta
 }
 
-// newCheck is the decoder that checks the stream of the file at index file of files.
+// newCheck is the decoder that checks the stream of the file at index file of files. It is quiet
+// until the merge asks it to report (merger.loud).
 func newCheck(files []string, file int32, s *yamlevent.Stream) *sdec {
-	d := &sdec{ev: s.Events, buf: s.Buf}
+	d := &sdec{ev: s.Events, buf: s.Buf, mute: true}
 	d.meta = &Meta{Files: files, Refs: []string{""}}
 	d.file = file
+	markExpand(d.ev)
 	return d
 }
 
 // check reports the warnings of the file. A file that is not a mapping has none: it adds nothing.
 func (d *sdec) check() {
-	markExpand(d.ev)
+	d.mute = false
 	if len(d.ev) == 0 || d.ev[0].Kind != yamlevent.KindMapStart {
 		return
 	}
@@ -75,7 +77,11 @@ func (d *sdec) checkStruct(t *schemaType, n int32) {
 		fm := d.seen[at].fm
 		d.pushRaw(d.raw(k))
 		d.sduplicate(k, &fm)
-		d.checkValue(&schemaTypes[f.typ], k+1, &fm, true)
+		v, ext := d.enter(k + 1)
+		d.checkValue(&schemaTypes[f.typ], v, &fm, true)
+		if ext {
+			d.leave()
+		}
 		d.pop()
 		d.seen[at].fm = fm
 	}
@@ -163,18 +169,21 @@ func (d *sdec) checkMap(t *schemaType, mv int32, field bool) {
 	if field && elem.kind == skObj {
 		var scratch FieldMeta
 		for kk, end := mv+1, d.ev[mv].End; kk < end; kk = d.after(kk + 1) {
-			vv := kk + 1
+			name := d.raw(kk)
+			vv, ext := d.enter(kk + 1)
 			if t.flags&stShorthand != 0 {
 				vv = d.shorthand(vv)
 			}
-			if d.sisNull(vv) {
-				continue
+			if !d.sisNull(vv) {
+				d.pushRaw(name)
+				if ev, ok := d.sobject(vv, &scratch); ok {
+					d.checkStruct(elem, ev)
+				}
+				d.pop()
 			}
-			d.pushRaw(d.raw(kk))
-			if ev, ok := d.sobject(vv, &scratch); ok {
-				d.checkStruct(elem, ev)
+			if ext {
+				d.leave()
 			}
-			d.pop()
 		}
 		return
 	}
@@ -215,7 +224,11 @@ func (d *sdec) checkMap(t *schemaType, mv int32, field bool) {
 		}
 		d.pushRaw(name)
 		var em FieldMeta
-		d.checkValue(elem, kk+1, &em, false)
+		vv, ext := d.enter(kk + 1)
+		d.checkValue(elem, vv, &em, false)
+		if ext {
+			d.leave()
+		}
 		d.pop()
 		if field && elem.kind < skObj {
 			metas[at] = em
