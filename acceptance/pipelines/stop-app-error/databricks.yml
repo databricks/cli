@@ -1,0 +1,8 @@
+bundle:
+  name: stop-app-error
+
+resources:
+  apps:
+    my_app:
+      name: my-app
+      source_code_path: ./app

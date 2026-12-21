@@ -76,11 +76,11 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 // validateJobRunAsAndTrigger mirrors the Jobs API rejecting, on create and reset, a run_as with no
 // identity and a trigger with no trigger type (pause_status alone is not one), e.g. run_as: {} or
 // trigger: {} in the bundle. Update runs it too, which wasn't measured on a workspace.
-func validateJobRunAsAndTrigger(settings jobs.JobSettings) *Response {
+func validateJobRunAsAndTrigger(runAs *jobs.JobRunAs, trigger *jobs.TriggerSettings) *Response {
 	message := ""
-	if runAs := settings.RunAs; runAs != nil && runAs.UserName == "" && runAs.ServicePrincipalName == "" && runAs.GroupName == "" {
+	if runAs != nil && runAs.UserName == "" && runAs.ServicePrincipalName == "" && runAs.GroupName == "" {
 		message = "run_as object must have user_name or service_principal_name fields filled."
-	} else if settings.Trigger != nil && !hasTriggerType(*settings.Trigger) {
+	} else if trigger != nil && !hasTriggerType(*trigger) {
 		message = "Missing trigger configuration"
 	}
 	if message == "" {
@@ -155,6 +155,9 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 	if response := validateSparkPythonTasks(request.Tasks); response != nil {
 		return *response
 	}
+	if response := validateJobRunAsAndTrigger(request.RunAs, request.Trigger); response != nil {
+		return *response
+	}
 
 	defer s.LockUnlock()()
 
@@ -166,9 +169,6 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 			StatusCode: 400,
 			Body:       fmt.Sprintf("Cannot convert request to jobSettings: %s", err),
 		}
-	}
-	if response := validateJobRunAsAndTrigger(jobSettings); response != nil {
-		return *response
 	}
 
 	if msg := s.applyJobClusterPolicies(&jobSettings); msg != "" {
@@ -203,7 +203,7 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 	if response := validateSparkPythonTasks(request.NewSettings.Tasks); response != nil {
 		return *response
 	}
-	if response := validateJobRunAsAndTrigger(request.NewSettings); response != nil {
+	if response := validateJobRunAsAndTrigger(request.NewSettings.RunAs, request.NewSettings.Trigger); response != nil {
 		return *response
 	}
 
@@ -287,7 +287,7 @@ func (s *FakeWorkspace) JobsUpdate(req Request) Response {
 	if response := validateSparkPythonTasks(settings.Tasks); response != nil {
 		return *response
 	}
-	if response := validateJobRunAsAndTrigger(settings); response != nil {
+	if response := validateJobRunAsAndTrigger(settings.RunAs, settings.Trigger); response != nil {
 		return *response
 	}
 	if msg := s.applyJobClusterPolicies(&settings); msg != "" {
@@ -476,7 +476,7 @@ func (s *FakeWorkspace) JobsGet(req Request) Response {
 
 	// The backend checks permissions before existence, so a guest without access
 	// gets a permission error rather than a 404, even after the job is deleted.
-	if isGuestToken(req.Token) && !s.guestHasJobAccess(jobIdInt, userForToken(req.Token).UserName) {
+	if isGuestToken(req.Token) && !s.guestCanViewJob(jobIdInt, userForToken(req.Token).UserName) {
 		return jobReadPermissionDenied(userForToken(req.Token).UserName, jobIdInt)
 	}
 
@@ -529,13 +529,15 @@ func (s *FakeWorkspace) JobsGet(req Request) Response {
 	return Response{Body: job}
 }
 
-// JobsDelete deletes a job. A guest without admin/owner access gets a permission
-// error, even after the job is gone (permission check precedes existence check).
+// JobsDelete deletes a job. A guest that can't manage the job gets a permission error, even
+// after the job is gone (permission check precedes existence check). The error names the
+// levels that pass: Admin (the API's older name for CAN_MANAGE) and Owner.
 func (s *FakeWorkspace) JobsDelete(req Request, jobId int64) Response {
 	defer s.LockUnlock()()
 
-	if isGuestToken(req.Token) && !s.guestHasJobAccess(jobId, userForToken(req.Token).UserName) {
-		return jobDeletePermissionDenied(userForToken(req.Token).UserName, jobId)
+	principal := userForToken(req.Token).UserName
+	if isGuestToken(req.Token) && !s.guestCanManage("jobs", strconv.FormatInt(jobId, 10), principal) {
+		return jobDeletePermissionDenied(principal, jobId)
 	}
 
 	if _, ok := s.Jobs[jobId]; !ok {
@@ -551,8 +553,8 @@ func jobPermissionDenied(message string) Response {
 	return apiError(403, permissionDeniedErrorCode, message)
 }
 
-// jobManagePermissionDenied is returned when reading a job's permissions without
-// Manage access. ElasticJobId mirrors the backend error's identifier shape.
+// jobManagePermissionDenied is returned for a guest's permissions request on a job that it
+// can't manage. ElasticJobId mirrors the backend error's identifier shape.
 func jobManagePermissionDenied(principal string, jobId int64) Response {
 	return jobPermissionDenied(fmt.Sprintf("%s does not have Manage permissions on Job with ID: ElasticJobId(%d). Please contact the owner or an administrator for access.", principal, jobId))
 }

@@ -1,0 +1,8 @@
+bundle:
+  name: test-bundle
+
+sync:
+  paths:
+    - link
+  exclude:
+    - "*.csv"

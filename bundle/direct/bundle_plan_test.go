@@ -2,6 +2,7 @@ package direct
 
 import (
 	"bytes"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -22,6 +23,24 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestAdoptionProvenanceSavedPlanValidation(test *testing.T) {
+	db := &dstate.DeploymentState{}
+	data := dstate.NewDatabase("lineage", 3)
+	data.Features = map[string]struct{}{dstate.FeatureDeploymentHistoryShadow: {}}
+	db.OpenWithData(filepath.Join(test.TempDir(), "resources.json"), data)
+	plan := &deployplan.Plan{Lineage: "lineage", Serial: 3, Features: db.StateFeatures()}
+	require.NoError(test, ValidatePlanAgainstState(db, plan))
+	db.EnableAdoptionProvenance()
+	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "different set of state features")
+	plan.Features = db.StateFeatures()
+	require.NoError(test, ValidatePlanAgainstState(db, plan))
+	plan.Lineage = "older-lineage"
+	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "plan lineage")
+	plan.Lineage = "lineage"
+	plan.Serial = 2
+	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "plan serial 2 does not match state serial 3")
+}
 
 func TestDynPathToStructPath(t *testing.T) {
 	tests := []struct {
@@ -642,6 +661,40 @@ func TestLookupReferencePreDeploy_FinishedJobRun(t *testing.T) {
 	assert.Equal(t, jobs.RunResultStateSuccess, value)
 }
 
+func TestLookupReferencePreDeploy_ImportedID(t *testing.T) {
+	tests := []struct {
+		name      string
+		stateOnly bool
+	}{
+		{
+			name:      "matching",
+			stateOnly: true,
+		},
+		{
+			name: "differing",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			const resourceKey = "resources.schemas.foo.grants"
+			const importedID = "schema/main.foo"
+			plan := deployplan.NewPlanDirect()
+			plan.Plan[resourceKey] = &deployplan.PlanEntry{
+				Action:    deployplan.Update,
+				ID:        importedID,
+				Import:    true,
+				StateOnly: tt.stateOnly,
+			}
+			deployment := &DeploymentBundle{Plan: plan}
+
+			value, err := deployment.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(resourceKey+".id"))
+
+			require.NoError(t, err)
+			assert.Equal(t, importedID, value)
+		})
+	}
+}
+
 // jobRunResultStateAction classifies the result_state drift of a run in the given
 // state. Old == New because a deploy records the outcome it asked for, and only
 // the remote says whether the run reached it.
@@ -1191,6 +1244,84 @@ resources:
 			b := &DeploymentBundle{Adapters: adapters}
 			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{})
 			assert.ErrorContains(t, err, "cannot plan resources.jobs."+key+": resource configuration not found")
+		})
+	}
+}
+
+func TestOtherInternalID(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	adapter := adapters["schemas"]
+
+	for name, tt := range map[string]struct {
+		saved, remote, want string
+	}{
+		"same": {
+			saved:  "uuid-1",
+			remote: "uuid-1",
+		},
+		"different": {
+			saved:  "uuid-1",
+			remote: "uuid-2",
+			want:   "uuid-2",
+		},
+		"not recorded": {
+			remote: "uuid-2",
+		},
+		"not in remote": {
+			saved: "uuid-1",
+		},
+		"neither has internal": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved := &dresources.SchemaState{SchemaId: tt.saved}
+			remote := &catalog.SchemaInfo{SchemaId: tt.remote}
+			got, err := otherInternalID(adapter, saved, remote)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+
+	got, err := otherInternalID(adapter, &dresources.SchemaState{SchemaId: "uuid-1"}, nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestOtherObjectAtRecordedID(t *testing.T) {
+	const key = "resources.schemas.schema1"
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	remote := &catalog.SchemaInfo{FullName: "main.s1", SchemaId: "uuid-1"}
+
+	for name, tc := range map[string]struct {
+		state []byte
+		other bool
+	}{
+		// The deployment metadata service can hold an entry with only an ID.
+		"id-only entry": {},
+		"same internal id": {
+			state: []byte(`{"catalog_name": "main", "name": "s1", "schema_id": "uuid-1"}`),
+		},
+		"internal id unset": {
+			state: []byte(`{"catalog_name": "main", "name": "s1"}`),
+		},
+		"another internal id": {
+			state: []byte(`{"catalog_name": "main", "name": "s1", "schema_id": "uuid-0"}`),
+			other: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := &DeploymentBundle{Adapters: adapters}
+			b.StateDB.OpenWithData("state.json", dstate.Database{State: map[string]dstate.ResourceEntry{
+				key: {ID: "main.s1", State: tc.state},
+			}})
+			message, err := b.otherObjectAtRecordedID(key, adapters["schemas"], "main.s1", remote)
+			require.NoError(t, err)
+			if tc.other {
+				assert.Contains(t, message, `its schema_id is "uuid-1", not "uuid-0" as recorded`)
+			} else {
+				assert.Empty(t, message)
+			}
 		})
 	}
 }

@@ -55,9 +55,6 @@ var volumeDirectoryRe = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile("^/Volumes/" + name + "/" + name + "/" + name + "(/|$)")
 })
 
-// registrationKeyRe matches the registration keys the server records.
-var registrationKeyRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`) })
-
 // loggedModelSourceRe matches a logged model named by its ID, as the server accepts
 // it; models:/<name>/<version> names a version instead.
 var loggedModelSourceRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^models:/m-[0-9a-f]{1,64}$`) })
@@ -229,15 +226,6 @@ func (e *registerEnvironmentConfig) runtimeVersion() (int, bool, error) {
 		return 0, false, fmt.Errorf("engine.environment.version must be a serverless environment version such as 6 or databricks_ai_v6, got %q", e.Version.raw)
 	}
 	return major, ai, nil
-}
-
-// validateRegistrationKey checks a registration key from the --idempotency-key flag
-// against the server's rule.
-func validateRegistrationKey(key string) error {
-	if !registrationKeyRe().MatchString(key) {
-		return fmt.Errorf("--idempotency-key must be 1 to 128 letters, digits, '.', '_' or '-', got %q", key)
-	}
-	return nil
 }
 
 // registrationRequest builds the request that registers the checkpoint under key: the

@@ -1,0 +1,21 @@
+
+=== delete
+
+>>> [CLI] account service-principal-secrets delete 1234 secret-1
+
+=== a missing secret
+
+>>> musterr [CLI] account service-principal-secrets delete 1234 missing
+Error: Secret missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/servicePrincipals/1234/credentials/secrets/secret-1"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/servicePrincipals/1234/credentials/secrets/missing"
+}

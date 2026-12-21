@@ -106,7 +106,8 @@ func TestRootMergeTargetOverridesWithMode(t *testing.T) {
 		},
 	}
 	require.NoError(t, root.initializeDynamicValue())
-	require.NoError(t, root.MergeTargetOverrides("development"))
+	_, err := root.MergeTargetOverrides("development", nil)
+	require.NoError(t, err)
 	assert.Equal(t, Development, root.Bundle.Mode)
 }
 
@@ -162,7 +163,8 @@ func TestRootMergeTargetOverridesWithVariables(t *testing.T) {
 		},
 	}
 	require.NoError(t, root.initializeDynamicValue())
-	require.NoError(t, root.MergeTargetOverrides("development"))
+	_, err := root.MergeTargetOverrides("development", nil)
+	require.NoError(t, err)
 	assert.Equal(t, "bar", root.Variables["foo"].Default)
 	assert.Equal(t, "foo var", root.Variables["foo"].Description)
 
@@ -195,7 +197,8 @@ targets:
           cluster: some-cluster
 `))
 	require.NoError(t, diags.Error())
-	require.NoError(t, root.MergeTargetOverrides("dev"))
+	_, err := root.MergeTargetOverrides("dev", nil)
+	require.NoError(t, err)
 
 	assert.Equal(t, &variable.Provenance{
 		Winner:          variable.Origin{Kind: variable.OriginTargetOverride, File: "databricks.yml", Line: 13, Column: 21},

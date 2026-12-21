@@ -1,0 +1,57 @@
+
+>>> [CLI] account ip-access-lists list
+[
+  {
+    "address_count": 256,
+    "created_at": 1600000000000,
+    "created_by": 1234,
+    "enabled": true,
+    "ip_addresses": [
+      "192.0.2.0/24"
+    ],
+    "label": "office",
+    "list_id": "list-1",
+    "list_type": "ALLOW",
+    "updated_at": 1600000001000,
+    "updated_by": 5678
+  },
+  {
+    "address_count": 1,
+    "ip_addresses": [
+      "198.51.100.7"
+    ],
+    "label": "blocked",
+    "list_id": "list-2",
+    "list_type": "BLOCK"
+  }
+]
+
+>>> [CLI] account ip-access-lists list --limit 1
+[
+  {
+    "address_count": 256,
+    "created_at": 1600000000000,
+    "created_by": 1234,
+    "enabled": true,
+    "ip_addresses": [
+      "192.0.2.0/24"
+    ],
+    "label": "office",
+    "list_id": "list-1",
+    "list_type": "ALLOW",
+    "updated_at": 1600000001000,
+    "updated_by": 5678
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/ip-access-lists"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/ip-access-lists"
+}
