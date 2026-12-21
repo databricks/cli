@@ -3,11 +3,14 @@ package engine
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/spec/rt"
+	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // inputText is the text of a string field as a file wrote it: the text of its reference when it
@@ -237,4 +240,70 @@ func (s *state) stepAppSources() {
 			}
 		}
 	}
+}
+
+// stepLifecycleDependsOn checks the resources a resource says it depends on (Go
+// validate.LifecycleDependsOn): each names an existing resource, and none names the resource
+// itself. The name is resolved by the config package's own lookup, as Go resolves it.
+//
+//spec:claims resources.*.*.lifecycle.depends_on[*].resource#check#1
+//spec:claims resources.*.*.lifecycle.depends_on[*].resource#check#2
+func (s *state) stepLifecycleDependsOn() {
+	n := len(s.diags)
+	for _, group := range s.cfg.Resources.AllResources() {
+		plural := group.Description.PluralName
+		for _, key := range slices.Sorted(maps.Keys(group.Resources)) {
+			resource := group.Resources[key]
+			if reflect.ValueOf(resource).IsNil() {
+				continue
+			}
+			for i, dep := range resource.GetLifecycle().GetDependsOn() {
+				target, err := s.cfg.Resources.ResolveDependsOn(dep.Resource)
+				path := []any{"resources", plural, key, "lifecycle", "depends_on", i, "resource"}
+				switch {
+				case err != nil:
+					s.report(stepRule("resources.*.*.lifecycle.depends_on[*].resource#check#1"), diag.Error, "invalid lifecycle.depends_on: "+err.Error(), Pos{}, path...)
+				case target == "resources."+plural+"."+key:
+					s.report(stepRule("resources.*.*.lifecycle.depends_on[*].resource#check#2"), diag.Error,
+						fmt.Sprintf("invalid lifecycle.depends_on: resource %q cannot depend on itself", dep.Resource), Pos{}, path...)
+				}
+			}
+		}
+	}
+	// Go sorts the diagnostics of this check by path
+	slices.SortStableFunc(s.diags[n:], func(a, b Diagnostic) int { return strings.Compare(a.Paths[0].String(), b.Paths[0].String()) })
+}
+
+// stepTFOnlyReferences rejects a reference to a field of a resource that only the Terraform
+// provider had (Go validate.TFOnlyReferences): one error per reference, at the string that holds
+// it. The references to resources are still in the tree: they are resolved at deploy.
+//
+//spec:claims resources.**#check#1
+func (s *state) stepTFOnlyReferences() {
+	rule := stepRule("resources.**#check#1")
+	s.refSites(func(text string) {
+		for _, ref := range rt.Refs(text) {
+			segs := rt.RefSegs(ref)
+			if len(segs) < 4 || segs[0].Key != "resources" || segs[1].IsIndex {
+				continue
+			}
+			fields, ok := terraform_dabs_map.TerraformOnlyFields[segs[1].Key]
+			if !ok || len(fields) == 0 {
+				continue
+			}
+			field, err := structpath.ParsePath(rt.RefPath(segs[3:]))
+			if err != nil || !fields.Contains(field) {
+				continue
+			}
+			s.facts.HasTfOnlyReferences = true
+			d := Diagnostic{Diagnostic: diag.Diagnostic{
+				Severity: diag.Error,
+				Summary:  fmt.Sprintf("%q: Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine", ref),
+			}, Rule: rule}
+			if locs := s.meta.Locate(structPaths(s.refPath)[0]); len(locs) > 0 {
+				d.Locations = locs[:1]
+			}
+			s.diags = append(s.diags, d)
+		}
+	})
 }

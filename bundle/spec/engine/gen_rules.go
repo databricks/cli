@@ -926,6 +926,12 @@ func (s *state) runRules() {
 	s.rule_step_stepAppSources()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
+	s.rule_step_stepLifecycleDependsOn()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	s.rule_step_stepTFOnlyReferences()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
 	s.rule_step_stepJobTasks()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
@@ -3284,6 +3290,14 @@ func (s *state) rule_step_stepPostgresDataApis() {
 
 func (s *state) rule_step_stepAppSources() {
 	s.stepAppSources()
+}
+
+func (s *state) rule_step_stepLifecycleDependsOn() {
+	s.stepLifecycleDependsOn()
+}
+
+func (s *state) rule_step_stepTFOnlyReferences() {
+	s.stepTFOnlyReferences()
 }
 
 func (s *state) rule_load_step_stepComputeID() {

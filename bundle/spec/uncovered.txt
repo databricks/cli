@@ -19,8 +19,6 @@ bundle.databricks_cli_version#check#2
 bundle.databricks_cli_version#check#3
 resources.*.*.grants[*]#check#1
 resources.*.*.grants[*]#check#2
-resources.*.*.lifecycle.depends_on[*].resource#check#1
-resources.**#check#1
 jobs.*.tasks[*]#check#1
 jobs.*.tasks[*]#check#2
 jobs.*.tasks[*]#check#3
@@ -39,7 +37,6 @@ job_runs.*.lifecycle.triggers[*]#check#6
 job_runs.*.lifecycle.triggers[*]#check#7
 job_runs.*.lifecycle.triggers[*]#check#8
 **#check#3
-resources.*.*.lifecycle.depends_on[*].resource#check#2
 artifacts.*#check#3
 apps.*.thumbnail#check#3
 root_file#check#4

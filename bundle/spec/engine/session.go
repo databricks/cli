@@ -117,6 +117,9 @@ type Result struct {
 type Facts struct {
 	// ResourceKeyHasStar: a resource key holds "*" (bundle.Telemetry.ResourceKeyHasStar).
 	ResourceKeyHasStar bool
+	// HasTfOnlyReferences: a reference names a field only the Terraform provider had
+	// (bundle.Telemetry.HasTfOnlyReferences).
+	HasTfOnlyReferences bool
 }
 
 // nameTargetSuffix is the end of a workspace.root_path that is scoped to the bundle and the target
