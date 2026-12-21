@@ -29,7 +29,7 @@ func checkServerAcceleratorPool(meta serverMetadata, connectionName, requestedPo
 	}
 	var problem string
 	if !meta.AcceleratorPoolRecorded {
-		problem = fmt.Sprintf("did not record its accelerator pool, so it cannot be verified as accelerator pool %q", requestedPoolID)
+		problem = fmt.Sprintf("did not record a confirmed accelerator pool, so it cannot be verified as accelerator pool %q", requestedPoolID)
 	} else {
 		// Without the flag the backend picks the capacity, so the server's pool is unknown, not empty.
 		running := "without --accelerator-pool-id"

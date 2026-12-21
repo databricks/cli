@@ -42,10 +42,16 @@ type WorkspaceMetadata struct {
 	// EnvironmentRecorded is set by serverless servers that record BaseEnvironment,
 	// EnvironmentVersion and Accelerator. Metadata written before these fields existed lacks
 	// it, so a reconnect can tell an unrecorded environment from an empty value such as CPU.
-	EnvironmentRecorded bool   `json:"environment_recorded,omitempty"`
-	AcceleratorPoolID   string `json:"accelerator_pool_id,omitempty"`
-	// Set by serverless servers; metadata from before it lacks the field.
+	EnvironmentRecorded bool `json:"environment_recorded,omitempty"`
+	// AcceleratorPoolID records the pool the server's run reports. Empty when no pool was requested.
+	AcceleratorPoolID string `json:"accelerator_pool_id,omitempty"`
+	// AcceleratorPoolRecorded is set when AcceleratorPoolID can be trusted: by serverless servers
+	// started without a pool, and by those whose run confirmed the requested pool. Metadata from
+	// before the field existed lacks it.
 	AcceleratorPoolRecorded bool `json:"accelerator_pool_recorded,omitempty"`
+	// JobRunID is the run that started the server. Set by servers started with a pool, so a connect
+	// can tell the server it just submitted from one an earlier connection left behind.
+	JobRunID int64 `json:"job_run_id,omitempty"`
 }
 
 // MetadataNotFoundError reports that the session's metadata file does not exist in the

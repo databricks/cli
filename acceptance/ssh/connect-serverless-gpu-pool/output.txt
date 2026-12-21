@@ -71,7 +71,7 @@ Error: failed to ensure that ssh server is running: the running SSH server canno
 
 >>> musterr [CLI] ssh connect --name pool-legacy --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
 Connecting to pool-legacy...
-Error: failed to ensure that ssh server is running: the running SSH server cannot serve the requested environment: the server for connection "pool-legacy" did not record its accelerator pool, so it cannot be verified as accelerator pool "gpu-pool-1". Connect with a different --name to start a server on the requested pool, or connect without --accelerator-pool-id to use the running server
+Error: failed to ensure that ssh server is running: the running SSH server cannot serve the requested environment: the server for connection "pool-legacy" did not record a confirmed accelerator pool, so it cannot be verified as accelerator pool "gpu-pool-1". Connect with a different --name to start a server on the requested pool, or connect without --accelerator-pool-id to use the running server
 
 === A pool needs serverless GPU compute
 

@@ -896,8 +896,11 @@ type serverMetadata struct {
 	EnvironmentRecorded bool
 	// AcceleratorPoolID is the pool the serverless run was submitted with.
 	AcceleratorPoolID string
-	// AcceleratorPoolRecorded is false for metadata written before the pool was recorded.
+	// AcceleratorPoolRecorded is false when AcceleratorPoolID can't be trusted: the run did not
+	// confirm the requested pool, or the metadata predates the field.
 	AcceleratorPoolRecorded bool
+	// JobRunID is the run that started the server, when it was started with a pool.
+	JobRunID int64
 }
 
 // getServerMetadata retrieves the server metadata from the workspace and validates it via Driver Proxy.
@@ -956,6 +959,7 @@ func getServerMetadata(ctx context.Context, client *databricks.WorkspaceClient, 
 		EnvironmentRecorded:     wsMetadata.EnvironmentRecorded,
 		AcceleratorPoolID:       wsMetadata.AcceleratorPoolID,
 		AcceleratorPoolRecorded: wsMetadata.AcceleratorPoolRecorded,
+		JobRunID:                wsMetadata.JobRunID,
 	}, nil
 }
 
@@ -2159,6 +2163,13 @@ func waitForSubmittedServer(ctx context.Context, client *databricks.WorkspaceCli
 			err = errors.New("found a running SSH server with a different environment, waiting for the one just submitted")
 		}
 		if err == nil && opts.IsServerlessMode() && checkServerAcceleratorPool(meta, opts.ConnectionName, opts.AcceleratorPoolID) != nil {
+			// The server this connect submitted could not confirm its pool, and waiting won't change that.
+			if runID != 0 && meta.JobRunID == runID {
+				return serverMetadata{}, &serverStartError{
+					reason: protos.SshTunnelServerStartFailureRunFailedAfterStart,
+					err:    fmt.Errorf("the ssh server started by run %d could not confirm --accelerator-pool-id %q, %s", runID, opts.AcceleratorPoolID, cancelUnverifiedRun(ctx, client, runID)),
+				}
+			}
 			err = errors.New("found a running SSH server with a different accelerator pool, waiting for the one just submitted")
 		}
 		if err == nil {

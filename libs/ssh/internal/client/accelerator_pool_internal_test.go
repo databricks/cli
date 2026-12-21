@@ -208,7 +208,7 @@ func TestCheckServerAcceleratorPool(t *testing.T) {
 				AcceleratorPoolID: "pool-b",
 			},
 			requested:   "pool-b",
-			wantProblem: `did not record its accelerator pool, so it cannot be verified as accelerator pool "pool-b"`,
+			wantProblem: `did not record a confirmed accelerator pool, so it cannot be verified as accelerator pool "pool-b"`,
 		},
 	}
 	for _, tt := range tests {

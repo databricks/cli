@@ -118,6 +118,7 @@ func TestReportedAcceleratorPool(t *testing.T) {
 		body         string
 		wantPool     string
 		wantRecorded bool
+		wantRunID    int64
 	}{
 		{
 			name:         "reported pool is recorded",
@@ -126,19 +127,21 @@ func TestReportedAcceleratorPool(t *testing.T) {
 			body:         `{"tasks":[{"task_key":"start_ssh_server","compute":{"accelerator_pool_id":"pool-1"}}]}`,
 			wantPool:     "pool-1",
 			wantRecorded: true,
+			wantRunID:    42,
 		},
 		{
-			name:         "pool the run does not report is recorded as none",
-			jobRunID:     "42",
-			status:       http.StatusOK,
-			body:         `{"tasks":[{"task_key":"start_ssh_server","compute":{"hardware_accelerator":"GPU_1xA10"}}]}`,
-			wantRecorded: true,
+			name:      "pool the run does not report is recorded as unverified",
+			jobRunID:  "42",
+			status:    http.StatusOK,
+			body:      `{"tasks":[{"task_key":"start_ssh_server","compute":{"hardware_accelerator":"GPU_1xA10"}}]}`,
+			wantRunID: 42,
 		},
 		{
-			name:     "read error is recorded as unverified",
-			jobRunID: "42",
-			status:   http.StatusForbidden,
-			body:     `{"error_code":"PERMISSION_DENIED","message":"denied"}`,
+			name:      "read error is recorded as unverified",
+			jobRunID:  "42",
+			status:    http.StatusForbidden,
+			body:      `{"error_code":"PERMISSION_DENIED","message":"denied"}`,
+			wantRunID: 42,
 		},
 		{
 			name:     "missing run ID is recorded as unverified",
@@ -168,9 +171,10 @@ func TestReportedAcceleratorPool(t *testing.T) {
 			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, Token: "token"})
 			require.NoError(t, err)
 
-			pool, recorded := reportedAcceleratorPool(t.Context(), w, tt.jobRunID)
+			pool, recorded, runID := reportedAcceleratorPool(t.Context(), w, tt.jobRunID)
 			assert.Equal(t, tt.wantPool, pool)
 			assert.Equal(t, tt.wantRecorded, recorded)
+			assert.Equal(t, tt.wantRunID, runID)
 		})
 	}
 }

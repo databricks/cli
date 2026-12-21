@@ -105,8 +105,9 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 	}
 
 	acceleratorPoolID, acceleratorPoolRecorded := opts.AcceleratorPoolID, opts.Serverless
+	var jobRunID int64
 	if opts.AcceleratorPoolID != "" {
-		acceleratorPoolID, acceleratorPoolRecorded = reportedAcceleratorPool(ctx, client, opts.JobRunID)
+		acceleratorPoolID, acceleratorPoolRecorded, jobRunID = reportedAcceleratorPool(ctx, client, opts.JobRunID)
 	}
 
 	// Save metadata including ClusterID (required for Driver Proxy connections in serverless mode)
@@ -121,6 +122,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		EnvironmentRecorded:     opts.Serverless,
 		AcceleratorPoolID:       acceleratorPoolID,
 		AcceleratorPoolRecorded: acceleratorPoolRecorded,
+		JobRunID:                jobRunID,
 	}
 	err = workspace.SaveWorkspaceMetadata(ctx, client, wsHome, opts.Version, opts.SessionID, metadata)
 	if err != nil {
@@ -198,22 +200,26 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 	}
 }
 
-// reportedAcceleratorPool returns the pool the run jobRunID reports on its SSH server task, and
-// whether that could be read. An unread pool is recorded as unverified, so a later connect with a
-// pool does not reuse this server.
-func reportedAcceleratorPool(ctx context.Context, client *databricks.WorkspaceClient, jobRunID string) (string, bool) {
+// reportedAcceleratorPool returns the pool the run jobRunID reports on its SSH server task, whether
+// it confirms one, and the parsed run ID. A pool that can't be read, or that the run doesn't report,
+// is recorded as unconfirmed, so a connect with a pool does not use this server.
+func reportedAcceleratorPool(ctx context.Context, client *databricks.WorkspaceClient, jobRunID string) (string, bool, int64) {
 	runID, err := strconv.ParseInt(jobRunID, 10, 64)
 	if err != nil {
 		log.Warnf(ctx, "Cannot verify the accelerator pool, invalid job run ID %q: %v", jobRunID, err)
-		return "", false
+		return "", false, 0
 	}
 	// The backend may not keep the requested pool, so the pool the run reports is what is recorded.
 	pool, err := workspace.ReadRunAcceleratorPool(ctx, client, runID)
 	if err != nil {
 		log.Warnf(ctx, "Cannot verify the accelerator pool of run %d: %v", runID, err)
-		return "", false
+		return "", false, runID
 	}
-	return pool, true
+	if pool == "" {
+		log.Warnf(ctx, "Run %d does not report the requested accelerator pool", runID)
+		return "", false, runID
+	}
+	return pool, true, runID
 }
 
 // reportDetachedDescendants records what the session leaves behind when the server shuts
