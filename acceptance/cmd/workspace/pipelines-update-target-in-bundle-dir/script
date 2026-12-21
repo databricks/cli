@@ -6,4 +6,4 @@ title "Update the target schema from a bundle directory"
 trace $CLI pipelines update $pipeline_id --name p --catalog main --target my_schema
 
 title "The pipeline has the new target schema"
-trace $CLI pipelines get $pipeline_id | jq .spec.target
+trace $CLI pipelines get $pipeline_id | gron.py | grep spec.target

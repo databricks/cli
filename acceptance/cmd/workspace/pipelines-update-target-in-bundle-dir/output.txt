@@ -6,4 +6,4 @@
 === The pipeline has the new target schema
 
 >>> [CLI] pipelines get [UUID]
-"my_schema"
+json.spec.target = "my_schema";
