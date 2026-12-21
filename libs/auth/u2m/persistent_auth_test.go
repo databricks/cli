@@ -1933,32 +1933,35 @@ func TestToken_RefreshUpdatesEveryKeyOfTheLogin(t *testing.T) {
 	require.NoError(t, store.Put("profile", storage.Entry{Token: expired}))
 	require.NoError(t, store.Put("https://myworkspace.cloud.databricks.test", storage.Entry{Token: expired}))
 
-	refreshAs := func(arg OAuthArgument, sent, issued string) string {
-		p, err := NewPersistentAuth(ctx,
-			WithTokenStore(store),
-			WithHttpClient(&http.Client{Transport: fixtures.SliceTransport{{
-				Method:          "POST",
-				Resource:        "/oidc/v1/token",
-				ExpectedRequest: url.Values{"client_id": {"databricks-cli"}, "grant_type": {"refresh_token"}, "refresh_token": {sent}},
-				Response:        "access_token=access-" + issued + "&refresh_token=" + issued + "&expires_in=1",
-				ResponseHeaders: map[string][]string{"Content-Type": {"application/x-www-form-urlencoded"}},
-			}}}),
-			WithOAuthEndpointSupplier(MockOAuthEndpointSupplier{}),
-			WithOAuthArgument(arg),
-		)
-		require.NoError(t, err)
-		defer p.Close()
-		tok, err := p.Token()
-		require.NoError(t, err)
-		return tok.AccessToken
-	}
-
 	profileArg, err := NewProfileWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.test", "profile")
 	require.NoError(t, err)
 	hostArg, err := NewBasicWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.test")
 	require.NoError(t, err)
 
-	assert.Equal(t, "access-first", refreshAs(profileArg, "login", "first"))
-	assert.Equal(t, "access-second", refreshAs(hostArg, "first", "second"))
-	assert.Equal(t, "access-third", refreshAs(profileArg, "second", "third"))
+	assert.Equal(t, "access-first", refreshWithArgument(t, store, profileArg, "login", "first"))
+	assert.Equal(t, "access-second", refreshWithArgument(t, store, hostArg, "first", "second"))
+	assert.Equal(t, "access-third", refreshWithArgument(t, store, profileArg, "second", "third"))
+}
+
+// refreshWithArgument refreshes the token cached for arg against a server that
+// expects the refresh token sent and issues issued, and returns the new access
+// token.
+func refreshWithArgument(t *testing.T, store storage.Store, arg OAuthArgument, sent, issued string) string {
+	p, err := NewPersistentAuth(t.Context(),
+		WithTokenStore(store),
+		WithHttpClient(&http.Client{Transport: fixtures.SliceTransport{{
+			Method:          "POST",
+			Resource:        "/oidc/v1/token",
+			ExpectedRequest: url.Values{"client_id": {"databricks-cli"}, "grant_type": {"refresh_token"}, "refresh_token": {sent}},
+			Response:        "access_token=access-" + issued + "&refresh_token=" + issued + "&expires_in=1",
+			ResponseHeaders: map[string][]string{"Content-Type": {"application/x-www-form-urlencoded"}},
+		}}}),
+		WithOAuthEndpointSupplier(MockOAuthEndpointSupplier{}),
+		WithOAuthArgument(arg),
+	)
+	require.NoError(t, err)
+	defer p.Close()
+	tok, err := p.Token()
+	require.NoError(t, err)
+	return tok.AccessToken
 }

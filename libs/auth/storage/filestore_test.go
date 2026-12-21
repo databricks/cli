@@ -124,6 +124,7 @@ func TestPutRotated(t *testing.T) {
 	require.NoError(t, c.Put("profile#device-code", Entry{PendingLogin: pending}))
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
+	require.Contains(t, string(raw), `"tokens": {`)
 	raw = []byte(strings.Replace(string(raw), `"tokens": {`, `"tokens": {"null-entry": null,`, 1))
 	require.NoError(t, os.WriteFile(path, raw, 0o600))
 
