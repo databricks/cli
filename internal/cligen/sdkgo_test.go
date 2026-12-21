@@ -379,7 +379,7 @@ func TestPlanDecodesBase64IntoABytesField(t *testing.T) {
 	assert.Equal(t, "DecodeJacksonBase64", plan.Args[1].Decoder)
 
 	// The command sets the required owner to its zero value, as the classic SDK sends it,
-	// and refuses an empty script, which sdk-go leaves out.
+	// and refuses an empty script, which sdk-go leaves out when it is nil.
 	require.Len(t, plan.Required, 1)
 	assert.Equal(t, "Owner", plan.Required[0].Climod.Go)
 	require.Len(t, plan.RequiredBytes, 1)
@@ -1326,8 +1326,7 @@ func TestPlanReasons(t *testing.T) {
 				fields["name"] = &sdkgo.Field{Go: "Name", Type: sdkgo.JSONTypeBytes}
 			},
 			classic: "request field name is a string in the classic SDK, which sends " +
-				"the text as given, and bytes in sdk-go, which sends them as canonical base64 " +
-				"and leaves out an empty value, " +
+				"the text as given, and bytes in sdk-go, which sends them as canonical base64, " +
 				"and cligen doesn't know which base64 text its server takes",
 		},
 		{
@@ -1339,7 +1338,7 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "positional argument id: request field id is a string in the " +
 				"classic SDK, which sends the text as given, and bytes in sdk-go, " +
-				"which sends them as canonical base64 and leaves out an empty value, " +
+				"which sends them as canonical base64, " +
 				"and cligen doesn't know which base64 text its server takes",
 		},
 		{

@@ -212,8 +212,9 @@ type ModularPlan struct {
 	Required []FieldPlan
 
 	// RequiredBytes are the required bytes fields of the body, which the classic SDK
-	// sends as "" when they are empty, and which sdk-go leaves out of the request then, so
-	// the command refuses to send them empty.
+	// sends as "" when they are empty. sdk-go leaves out a nil one, such as the one that
+	// an empty positional argument decodes to or that --json leaves unset, so the command
+	// refuses to send them empty.
 	RequiredBytes []FieldPlan
 
 	// List is how a paginated command iterates over its items, and Prompt how its name
@@ -895,7 +896,7 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		if fp.Decoder == "" {
 			return classicOnlyf("request field %s is a string in the classic SDK, "+
 				"which sends the text as given, and bytes in sdk-go, "+
-				"which sends them as canonical base64 and leaves out an empty value, %s",
+				"which sends them as canonical base64, %s",
 				fp.Field.Name, base64Unknown)
 		}
 		fp.GoType = bytesGoType
@@ -1002,7 +1003,9 @@ func (p *modularPlanner) undecodedJSONBytes(
 // gives it, and sdk-go writes the bytes as canonical standard base64. The function takes
 // the text that the field's server takes, so that the server decodes the same bytes from
 // either command's request; the probes in databricks/cli#8853 show what each server
-// takes, and the tests of each decoder replay them.
+// takes, and the tests of each decoder replay them. sdk-go leaves out only a nil value,
+// so the function also decides whether an empty value goes out: the classic command
+// sends "script": "" and leaves out an empty etag.
 var base64Decoders = map[string]string{
 	// The AI Gateway server refuses an etag query parameter that java.util.Base64's basic
 	// and URL decoders both refuse with 400 Malformed etag.
