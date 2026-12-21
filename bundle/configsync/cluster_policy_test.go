@@ -140,6 +140,16 @@ func TestFilterClusterPolicyValuesFiltersPolicyAppliedValues(t *testing.T) {
 			want:       map[string]any{"min_workers": int64(0), "max_workers": int64(8)},
 		},
 		{
+			// A version picked in the UI looks like the one auto: resolves to; keep it.
+			name:          "version under an auto: default kept",
+			wantLookup:    true,
+			attribute:     "spark_version",
+			definition:    `{"spark_version":{"type":"unlimited","defaultValue":"auto:latest-lts"}}`,
+			remote:        "18.x-scala2.13",
+			applyDefaults: true,
+			want:          "18.x-scala2.13",
+		},
+		{
 			name:          "default dropped with apply flag",
 			wantLookup:    true,
 			attribute:     "spark_env_vars",

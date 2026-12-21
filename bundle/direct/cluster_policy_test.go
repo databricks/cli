@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"cmp"
 	"testing"
 
 	"github.com/databricks/cli/bundle/deployplan"
@@ -30,6 +31,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 		field         string
 		remote        any
 		applyDefaults bool
+		definition    string
 		action        deployplan.ActionType
 		reason        string
 	}{
@@ -105,6 +107,16 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			action: deployplan.Update,
 		},
 		{
+			// The backend stores the version auto:latest-lts resolves to.
+			name:          "version resolved from an auto: default",
+			field:         "spark_version",
+			remote:        "18.x-scala2.13",
+			definition:    `{"spark_version": {"type": "unlimited", "defaultValue": "auto:latest-lts"}}`,
+			applyDefaults: true,
+			action:        deployplan.Skip,
+			reason:        deployplan.ReasonSetByPolicy,
+		},
+		{
 			// The policy's libraries are not part of its definition.
 			name:   "library",
 			field:  "libraries[whl='/Workspace/policy/lib.whl']",
@@ -126,7 +138,8 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
-			api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: testPolicyDefinition}, nil).Maybe()
+			definition := cmp.Or(tt.definition, testPolicyDefinition)
+			api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: definition}, nil).Maybe()
 
 			newState := &dresources.ClusterState{PolicyId: "p1", ApplyPolicyDefaultValues: tt.applyDefaults}
 			changes := deployplan.Changes{tt.field: &deployplan.ChangeDesc{Remote: tt.remote}}

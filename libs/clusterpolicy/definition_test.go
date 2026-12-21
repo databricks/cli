@@ -95,20 +95,15 @@ func TestDefinitionIsPolicyValue(t *testing.T) {
 	}
 }
 
-// The backend stores the version an auto: default resolves to, not the default itself.
-func TestDefinitionIsPolicyValueResolvesAutoSparkVersion(t *testing.T) {
-	definition, err := ParseDefinition(`{"spark_version": {"type": "unlimited", "defaultValue": "auto:latest-lts"}}`)
+// IsPolicyValue compares an auto: default literally; ResolvesSparkVersion reports it.
+func TestDefinitionAutoSparkVersion(t *testing.T) {
+	definition, err := ParseDefinition(`{
+		"spark_version": {"type": "unlimited", "defaultValue": "auto:latest-lts"},
+		"custom_tags.Version": {"type": "unlimited", "defaultValue": "auto:latest-lts"}
+	}`)
 	require.NoError(t, err)
-	path := structpath.MustParsePath("spark_version")
-	assert.True(t, definition.IsPolicyValue(path, "18.x-scala2.13", true))
-	assert.False(t, definition.IsPolicyValue(path, "18.x-scala2.13", false))
-}
-
-// Only spark_version is resolved: an auto: default anywhere else is a literal value.
-func TestDefinitionIsPolicyValueAutoElsewhereIsLiteral(t *testing.T) {
-	definition, err := ParseDefinition(`{"custom_tags.Version": {"type": "unlimited", "defaultValue": "auto:latest-lts"}}`)
-	require.NoError(t, err)
-	path := structpath.MustParsePath("custom_tags.Version")
-	assert.True(t, definition.IsPolicyValue(path, "auto:latest-lts", true))
-	assert.False(t, definition.IsPolicyValue(path, "edited", true))
+	assert.False(t, definition.IsPolicyValue(structpath.MustParsePath("spark_version"), "18.x-scala2.13", true))
+	assert.True(t, definition.ResolvesSparkVersion(true))
+	assert.False(t, definition.ResolvesSparkVersion(false))
+	assert.False(t, Definition{"custom_tags.Version": definition["custom_tags.Version"]}.ResolvesSparkVersion(true))
 }

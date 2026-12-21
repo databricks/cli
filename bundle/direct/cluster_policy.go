@@ -76,6 +76,11 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 	}
 	// apply_policy_default_values is input-only: the remote spec never has it.
 	applyDefaults, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "apply_policy_default_values"))
+	// Only the plan accepts any version here: config-remote-sync must still write back a
+	// version picked in the UI.
+	if relPath.String() == "spark_version" && definition.ResolvesSparkVersion(applyDefaults == true) {
+		return deployplan.ReasonSetByPolicy, true
+	}
 	setByPolicy := true
 	_ = structwalk.Walk(remote, func(leafPath *structpath.PathNode, value any, _ *reflect.StructField) {
 		if !setByPolicy {
