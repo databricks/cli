@@ -162,6 +162,9 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantNotSentFirst:  6,
 			wantNotSentLast:   8,
 			wantErrorContains: []string{"2 of 5 batches written", "failed: batch 3 (13)", "not sent: batches 4-5 (records 6-8)"},
+			wantLineParts: [][]string{
+				{"batch 3 of 5 (record 5) failed (exit 13): rpc error: code = PermissionDenied desc = no grant; rejected, so that record was not written. Fix the table grants, then send only records 5-8 again."},
+			},
 		},
 		{
 			name: "stop on exit 14",
@@ -202,6 +205,37 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantNotSentFirst:  5,
 			wantNotSentLast:   8,
 			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (1)", "not sent: batches 3-5 (records 5-8)"},
+			wantLineParts: [][]string{
+				{"batch 2 of 5 (records 3-4) failed (exit 1): context canceled; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only records 3-8, or records 5-8 if records 3-4 were written."},
+			},
+		},
+		{
+			name: "SDK validation error in batch 2 after a written batch",
+			errors: map[int]error{
+				1: fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationNotJSONObject, RecordIndex: 1}),
+			},
+			wantWritten:  4,
+			wantCode:     ExitPartiallyWritten,
+			wantCalls:    5,
+			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Rejected: true}},
+			wantLineParts: [][]string{
+				{"batch 2 of 5 (records 3-4) failed (exit 15): record 4 is not a single JSON object; rejected, so those records were not written. Fix record 4, then send only records 3-4 again."},
+			},
+			wantErrorContains: []string{"4 of 5 batches written", "failed: batch 2 (15)"},
+		},
+		{
+			name: "SDK payload too large in a multi-record batch after a written batch",
+			errors: map[int]error{
+				1: fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationPayloadTooLarge}),
+			},
+			wantWritten:  4,
+			wantCode:     ExitPartiallyWritten,
+			wantCalls:    5,
+			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Rejected: true}},
+			wantLineParts: [][]string{
+				{"batch 2 of 5 (records 3-4) failed (exit 15): batch exceeds the Zerobus payload size limit of 10420224 bytes; rejected, so those records were not written. Report this CLI error, then send only records 3-4 again."},
+			},
+			wantErrorContains: []string{"4 of 5 batches written", "failed: batch 2 (15)"},
 		},
 	}
 
@@ -248,7 +282,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 					cause = context.Canceled
 				}
 				require.Error(t, cause)
-				assert.EqualError(t, got.Err, cause.Error())
+				assert.ErrorIs(t, got.Err, cause)
 			}
 			assert.Len(t, lines, len(tc.wantFailures))
 			for i, parts := range tc.wantLineParts {

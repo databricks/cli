@@ -117,8 +117,8 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 				Err:      err,
 			}
 			failures = append(failures, failure)
-			onBatchError(formatBatchFailure(failure, len(batches), fix))
-			if code != ExitInvalidInput && code != ExitUnavailable {
+			onBatchError(formatBatchFailure(failure, len(batches), totalRecords, fix))
+			if stopsBatches(code) {
 				break
 			}
 			continue
@@ -156,21 +156,41 @@ func singleBatchUnknownOutcome(records int, err error) error {
 	return fmt.Errorf("%s failed, so %s may or may not have been written: %w", recordsRange, pronoun, err)
 }
 
-func formatBatchFailure(failure BatchFailure, totalBatches int, fix string) string {
+// stopsBatches reports whether a failed batch with this exit code ends the run.
+// Exit codes 15 and 17 let the next batch try.
+func stopsBatches(code int) bool {
+	return code != ExitInvalidInput && code != ExitUnavailable
+}
+
+// formatBatchFailure returns the line for a failed batch. A failure that stops the
+// run leaves the later batches unsent, so the resend step names them too.
+func formatBatchFailure(failure BatchFailure, totalBatches, totalRecords int, fix string) string {
 	records := recordRange(failure.First, failure.Last)
 	message := fmt.Sprintf("batch %d of %d (%s) failed (exit %d): %v", failure.Batch, totalBatches, records, failure.Code, failure.Err)
+	resend, unsent := records, ""
+	if failure.Batch < totalBatches && stopsBatches(failure.Code) {
+		resend = recordRange(failure.First, totalRecords)
+		unsent = recordRange(failure.Last+1, totalRecords)
+	}
 	if failure.Rejected {
 		outcome := "those records were not written"
 		if failure.First == failure.Last {
 			outcome = "that record was not written"
 		}
-		return fmt.Sprintf("%s; rejected, so %s. %s, then send only %s again.", message, outcome, fix, records)
+		return fmt.Sprintf("%s; rejected, so %s. %s, then send only %s again.", message, outcome, fix, resend)
 	}
 	outcome := "those records may or may not have been written"
 	if failure.First == failure.Last {
 		outcome = "that record may or may not have been written"
 	}
-	return fmt.Sprintf("%s; outcome unknown, so %s. Check the table for %s, then send only those again if missing.", message, outcome, records)
+	if unsent == "" {
+		return fmt.Sprintf("%s; outcome unknown, so %s. Check the table for %s, then send only those again if missing.", message, outcome, records)
+	}
+	written := "were"
+	if failure.First == failure.Last {
+		written = "was"
+	}
+	return fmt.Sprintf("%s; outcome unknown, so %s. Check the table for %s, then send only %s, or %s if %s %s written.", message, outcome, records, resend, unsent, records, written)
 }
 
 func batchFailuresExitCode(failures []BatchFailure, written int) int {

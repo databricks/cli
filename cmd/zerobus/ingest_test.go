@@ -122,13 +122,24 @@ func TestRunIngestResult(t *testing.T) {
 			exitCode: 17,
 			hint:     true,
 		},
-		"multi-batch unavailable endpoint gets no hint": {
+		"multi-batch unavailable endpoint gets no hint after a written batch": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
 				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 2, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")}},
 				Written:  1,
 				Total:    2,
 			}),
 			exitCode: 16,
+		},
+		"multi-batch unavailable endpoint gets a hint when no batch was written": {
+			writeErr: zb.WithExit(17, &zb.BatchesError{
+				Failures: []zb.BatchFailure{
+					{Batch: 1, First: 1, Last: 1, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")},
+					{Batch: 2, First: 2, Last: 2, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")},
+				},
+				Total: 2,
+			}),
+			exitCode: 17,
+			hint:     true,
 		},
 		"throttling gets no endpoint hint": {
 			writeErr: zb.WithExit(17, status.Error(codes.ResourceExhausted, "throttled")),
@@ -149,7 +160,7 @@ func TestRunIngestResult(t *testing.T) {
 			exitCode: 1,
 			printErr: true,
 		},
-		"batch lines go to stderr and summary is the returned error": {
+		"injected batch line is routed to stderr, routing only": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
 				Failures: []zb.BatchFailure{{Batch: 2, First: 101, Last: 200, Code: 15, Rejected: true}},
 				Written:  3,
@@ -194,11 +205,7 @@ func TestRunIngestResult(t *testing.T) {
 			cli.Add(Spec)
 			cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
 			cli.SetOut(&out)
-			if len(tc.batchLines) > 0 {
-				cli.SetErr(&stderr)
-			} else {
-				cli.SetErr(io.Discard)
-			}
+			cli.SetErr(&stderr)
 			if tc.printErr {
 				cli.SetOut(failingOutput{err: printErr})
 			}
@@ -212,9 +219,6 @@ func TestRunIngestResult(t *testing.T) {
 			for _, part := range tc.stderrContains {
 				assert.Contains(t, stderr.String(), part)
 			}
-			if len(tc.batchLines) == 0 {
-				assert.Empty(t, stderr.String())
-			}
 			if tc.writeErr != nil {
 				assert.ErrorIs(t, err, tc.writeErr)
 				if tc.hint {
@@ -227,6 +231,7 @@ func TestRunIngestResult(t *testing.T) {
 				assert.ErrorContains(t, err, "records were written")
 			} else {
 				require.NoError(t, err)
+				assert.Empty(t, stderr.String())
 				if tc.json {
 					var result map[string]any
 					require.NoError(t, json.Unmarshal(out.Bytes(), &result))
