@@ -175,6 +175,9 @@ Tags
   tag-policies                           The Tag Policy API allows you to manage policies for governed tags in Databricks.
   workspace-entity-tag-assignments       Manage tag assignments on workspace-scoped objects.
 
+Knowledge
+  knowledge                              Create and manage knowledge pages — business terms and concepts organized by domain and linked to tables, dashboards, notebooks, and other assets so users can discover trusted, governed definitions.
+
 Postgres
   postgres                               Use the Postgres API to create and manage Lakebase Autoscaling Postgres infrastructure, including projects, branches, compute endpoints, and roles.
 

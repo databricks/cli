@@ -34,12 +34,6 @@ type normalizeOptions struct {
 }
 
 func Normalize(dst any, src dyn.Value, opts ...NormalizeOption) (dyn.Value, diag.Diagnostics) {
-	return NormalizeAt(dst, src, dyn.EmptyPath, opts...)
-}
-
-// NormalizeAt is [Normalize] for src at path in a larger value, so the paths of its
-// warnings start with path.
-func NormalizeAt(dst any, src dyn.Value, path dyn.Path, opts ...NormalizeOption) (dyn.Value, diag.Diagnostics) {
 	var n normalizeOptions
 	for _, opt := range opts {
 		switch opt {
@@ -50,7 +44,7 @@ func NormalizeAt(dst any, src dyn.Value, path dyn.Path, opts ...NormalizeOption)
 		}
 	}
 
-	return n.normalizeType(reflect.TypeOf(dst), src, []reflect.Type{}, path)
+	return n.normalizeType(reflect.TypeOf(dst), src, []reflect.Type{}, dyn.EmptyPath)
 }
 
 func (n normalizeOptions) normalizeType(typ reflect.Type, src dyn.Value, seen []reflect.Type, path dyn.Path) (dyn.Value, diag.Diagnostics) {
@@ -134,10 +128,11 @@ func isAnchorContainer(v dyn.Value) bool {
 	return true
 }
 
-// UnknownFieldWarning is the warning for key, a field that the struct at path doesn't
+// unknownFieldWarning is the warning for key, a field that the struct at path doesn't
 // have. hasValueFrom reports whether the struct has a value_from field, which a
-// valueFrom key gets a more helpful message for.
-func UnknownFieldWarning(key dyn.Value, hasValueFrom bool, path dyn.Path) diag.Diagnostic {
+// valueFrom key gets a more helpful message for. The texts are repeated in
+// libs/sdkgo/normalize.go; keep them in sync.
+func unknownFieldWarning(key dyn.Value, hasValueFrom bool, path dyn.Path) diag.Diagnostic {
 	name := key.MustString()
 	if name == "valueFrom" && hasValueFrom {
 		return diag.Diagnostic{
@@ -172,7 +167,7 @@ func (n normalizeOptions) normalizeStruct(typ reflect.Type, src dyn.Value, seen 
 			if !ok {
 				if !isAnchorContainer(pv) {
 					_, hasValueFrom := info.Fields["value_from"]
-					diags = diags.Append(UnknownFieldWarning(pk, hasValueFrom, path))
+					diags = diags.Append(unknownFieldWarning(pk, hasValueFrom, path))
 				}
 				continue
 			}
@@ -340,6 +335,9 @@ func (n normalizeOptions) normalizeSlice(typ reflect.Type, src dyn.Value, seen [
 	return dyn.InvalidValue, diags.Append(typeMismatch(dyn.KindSequence, src, path))
 }
 
+// The scalar rules of normalizeString, normalizeBool, normalizeInt and normalizeFloat are
+// repeated in libs/sdkgo/normalize.go, which doesn't import this package. Keep them in
+// sync; TestNormalizeMessageMatchesClassic in libs/sdkgo compares the two.
 func (n normalizeOptions) normalizeString(typ reflect.Type, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 

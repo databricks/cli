@@ -184,20 +184,23 @@ func (b *OperationBuffer) RecordOperation(ctx context.Context, resourceKey strin
 
 // RecordFailure records that a resource did not apply, so the history says why. state is a
 // fallback used only when no write recorded state yet; otherwise record keeps the last state.
-func (b *OperationBuffer) RecordFailure(resourceKey, resourceID string, state json.RawMessage, cause error) {
+// It reports whether the fallback is what gets recorded.
+func (b *OperationBuffer) RecordFailure(resourceKey, resourceID string, state json.RawMessage, cause error) bool {
 	// The passed update is the fallback used only when no write recorded state yet; record
 	// otherwise merges the failure onto the state the last write recorded (see below).
-	b.record(resourceKey, NewFailureUpdate(resourceID, state, cause), true, cause)
+	return b.record(resourceKey, NewFailureUpdate(resourceID, state, cause), true, cause)
 }
 
 // record queues update for resourceKey. keepExistingUpdateIfAny (a failure) merges onto the
 // resource's last recorded state if one exists; otherwise (a state write) update is saved as
-// that latest state.
-func (b *OperationBuffer) record(resourceKey string, update OperationUpdate, keepExistingUpdateIfAny bool, cause error) {
+// that latest state. It reports whether update's own state is recorded.
+func (b *OperationBuffer) record(resourceKey string, update OperationUpdate, keepExistingUpdateIfAny bool, cause error) bool {
+	ownState := true
 	b.mu.Lock()
 	if keepExistingUpdateIfAny {
 		if latest, recorded := b.latestState[resourceKey]; recorded {
 			update = latest.Merge(failureUpdate(cause))
+			ownState = false
 		}
 	} else {
 		b.latestState[resourceKey] = update
@@ -219,6 +222,7 @@ func (b *OperationBuffer) record(resourceKey string, update OperationUpdate, kee
 	if !queued {
 		b.queue <- resourceKey
 	}
+	return ownState
 }
 
 // take claims the update waiting for resourceKey.
