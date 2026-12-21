@@ -1,0 +1,1 @@
+* Bundles without resources now get the top-level `permissions` and `run_as` checks at `bundle validate`; before, an invalid permission level only failed at deploy. ([#9239](https://github.com/databricks/cli/pull/9239))
