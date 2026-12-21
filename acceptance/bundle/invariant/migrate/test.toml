@@ -55,8 +55,8 @@ EnvMatrixExclude.no_postgres_snapshot_schedule = ["INPUT_CONFIG=postgres_snapsho
 EnvMatrixExclude.no_materialization_set = ["INPUT_CONFIG=materialization_set.yml.tmpl"]
 EnvMatrixExclude.no_mcp_service = ["INPUT_CONFIG=mcp_service.yml.tmpl"]
 EnvMatrixExclude.no_model_provider_service = ["INPUT_CONFIG=model_provider_service.yml.tmpl"]
-# A fixture for it would need a terraform deploy, and the terraform engine is gone; app.yml.tmpl
-# keeps migrate coverage for apps.
+# Apps do migrate, but this config has no terraform-state fixture, and capturing one needs a
+# terraform deploy, which the CLI can no longer run. app.yml.tmpl keeps migrate coverage for apps.
 EnvMatrixExclude.no_app_lifecycle_ref = ["INPUT_CONFIG=app_lifecycle_ref.yml.tmpl"]
 
 # Cross-resource permission references (e.g. ${resources.jobs.job_b.permissions[0].level})
