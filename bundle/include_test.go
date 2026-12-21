@@ -19,7 +19,9 @@ func TestIsFileIncluded(t *testing.T) {
 	brackets := filepath.Join(root, "resources", "job[1].yml")
 	shadowed := filepath.Join(root, "resources", "job[2].yml")
 	shadowing := filepath.Join(root, "resources", "job2.yml")
-	for _, f := range []string{included, nested, brackets, shadowed, shadowing} {
+	// job[.yml is a malformed pattern.
+	badPattern := filepath.Join(root, "resources", "job[.yml")
+	for _, f := range []string{included, nested, brackets, shadowed, shadowing, badPattern} {
 		require.NoError(t, os.MkdirAll(filepath.Dir(f), 0o755))
 		require.NoError(t, os.WriteFile(f, []byte("{}"), 0o644))
 	}
@@ -73,6 +75,12 @@ func TestIsFileIncluded(t *testing.T) {
 			patterns: []string{"resources/job[2].yml"},
 			filename: shadowed,
 			want:     false,
+		},
+		{
+			name:     "literal file name that is a malformed pattern",
+			patterns: []string{"resources/job[.yml"},
+			filename: badPattern,
+			want:     true,
 		},
 		{
 			name:     "directory with the literal name is not used",

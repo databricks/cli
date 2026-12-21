@@ -7,22 +7,20 @@ import (
 
 // GlobInclude returns the paths that the 'include' entry matches under root.
 // An entry is a glob pattern, but a file name can contain glob characters too
-// (for example res[1].yml). When the pattern matches nothing and a file with
-// exactly that name exists, the entry names that file, so it is returned
-// instead. A pattern that matches something keeps its glob result. Only a
-// regular file is used, so an entry naming a directory still matches nothing.
+// (for example res[1].yml or res[.yml). When the pattern matches nothing or is
+// malformed, and a file with exactly that name exists, the entry names that
+// file, so it is returned instead. A pattern that matches something keeps its
+// glob result. Only a regular file is used, so an entry naming a directory
+// still matches nothing.
 func GlobInclude(root, entry string) ([]string, error) {
 	path := filepath.Join(root, entry)
 	matches, err := filepath.Glob(path)
-	if err != nil {
-		return nil, err
-	}
 	if len(matches) == 0 {
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		if info, statErr := os.Stat(path); statErr == nil && info.Mode().IsRegular() {
 			return []string{path}, nil
 		}
 	}
-	return matches, nil
+	return matches, err
 }
 
 // SetIncludePatterns records the raw (unexpanded) 'include' patterns from the

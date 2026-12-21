@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/apps/manifest"
 	"go.yaml.in/yaml/v4"
 )
@@ -57,7 +58,7 @@ func ValidateAuthModes(projectPath string) error {
 	// resource and user_api_scopes live in separate files, are seen too.
 	bundles := []bundleYAML{root}
 	for _, pattern := range root.Include {
-		matches, err := filepath.Glob(filepath.Join(projectPath, pattern))
+		matches, err := bundle.GlobInclude(projectPath, pattern)
 		if err != nil {
 			return fmt.Errorf("invalid include pattern %q: %w", pattern, err)
 		}

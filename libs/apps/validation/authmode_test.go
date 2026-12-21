@@ -100,3 +100,15 @@ func TestValidateAuthModesFollowsIncludes(t *testing.T) {
 
 	assert.NoError(t, ValidateAuthModes(dir))
 }
+
+func TestValidateAuthModesFollowsLiteralIncludeWithGlobCharacters(t *testing.T) {
+	// The include entry names the file app[1].yml, which matches nothing as a
+	// pattern; the bundle loader reads that file, so validation must read it too.
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "appkit.plugins.json"), []byte(authModeManifest), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "app.yaml"), []byte("env:\n  - name: WAREHOUSE_ID\n    value: wh1\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "databricks.yml"), []byte("include:\n  - app[1].yml\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "app[1].yml"), []byte("resources:\n  apps:\n    app:\n      user_api_scopes:\n        - sql\n"), 0o644))
+
+	assert.NoError(t, ValidateAuthModes(dir))
+}
