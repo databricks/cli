@@ -182,7 +182,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 		{
 			name: "stop on unauthorized token at batch 2",
 			errors: map[int]error{
-				1: &TokenError{Source: "profile P", StatusCode: http.StatusUnauthorized, Body: "bad credentials"},
+				1: &TokenError{Source: "profile P", StatusCode: http.StatusUnauthorized},
 			},
 			wantWritten:       1,
 			wantCode:          ExitPartiallyWritten,
@@ -197,7 +197,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 		{
 			name: "stop on forbidden token at batch 1",
 			errors: map[int]error{
-				0: &TokenError{Source: "profile P", Table: "main.default.events", StatusCode: http.StatusForbidden, Body: "no grant"},
+				0: &TokenError{Source: "profile P", Table: "main.default.events", StatusCode: http.StatusForbidden},
 			},
 			wantCode:          ExitNotAuthorized,
 			wantCalls:         1,
@@ -211,7 +211,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 		{
 			name: "typed authorization failure after a written batch",
 			errors: map[int]error{
-				1: &TokenError{Source: "profile P", Table: "main.default.events", StatusCode: http.StatusForbidden, Body: "private detail"},
+				1: &TokenError{Source: "profile P", Table: "main.default.events", StatusCode: http.StatusForbidden},
 			},
 			wantWritten:       1,
 			wantCode:          ExitPartiallyWritten,
@@ -226,7 +226,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 		{
 			name: "stop on non-retryable token error",
 			errors: map[int]error{
-				0: &TokenError{Source: "profile P", StatusCode: http.StatusBadRequest, Body: "bad credentials"},
+				0: &TokenError{Source: "profile P", StatusCode: http.StatusBadRequest},
 			},
 			wantCode:          1,
 			wantCalls:         1,
