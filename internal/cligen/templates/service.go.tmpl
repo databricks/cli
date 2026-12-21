@@ -703,7 +703,17 @@ func new{{.PascalName}}Modular() *cobra.Command {
 				{{.Target}} = &{{.Type}}{}
 			}
 		{{- end }}
-		{{- if eq $a.GoType "string" }}
+		{{- if $a.FieldMask }}
+		{{- /* The classic command leaves an empty field mask unset, and sends an empty
+		       string as "". */}}
+		{{- if $a.Field.Entity.IsFieldMask }}
+			if args[{{$i}}] != "" {
+		{{- end }}
+			{{template "modular-field-mask" (dict "Field" $a "Value" (printf "args[%d]" $i))}}
+		{{- if $a.Field.Entity.IsFieldMask }}
+			}
+		{{- end }}
+		{{- else if eq $a.GoType "string" }}
 			{{$a.Target}} = {{if $a.Pointer}}&{{end}}args[{{$i}}]
 		{{- else if $a.Pointer }}
 			var {{$a.Field.CamelName}}Arg {{$a.GoType}}
@@ -741,7 +751,11 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		// The classic SDK sends a required field that nothing sets as its zero value.
 		{{- range $mod.Required }}
 		if {{.Target}} == nil {
+			{{- if .FieldMask }}
+			{{template "modular-field-mask" (dict "Field" . "Value" `""`)}}
+			{{- else }}
 			{{.Target}} = new({{.GoType}})
+			{{- end }}
 		}
 		{{- end }}
 		{{- end }}
@@ -851,9 +865,20 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- else if eq $f.Kind "timestamp" -}}
 	var {{$f.Field.CamelName}}Param string
 	cmd.Flags().StringVar(&{{$f.Field.CamelName}}Param, "{{$f.Name}}", {{$f.Field.CamelName}}Param, `{{template "modular-flag-usage" .}}`)
+	{{- else if eq $f.Kind "field_mask" -}}
+	sdkgo.FieldMaskVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", `{{template "modular-flag-usage" .}}`)
 	{{- else -}}
 	cmd.Flags().{{$f.ArgType}}(&{{$f.Target}}, "{{$f.Name}}", {{$f.Target}}, `{{template "modular-flag-usage" .}}`)
 	{{- end -}}
+{{- end -}}
+
+{{- /* modular-field-mask sets field mask .Field, a ModularFieldJSON, from the
+       comma-separated paths of the Go string expression .Value. */ -}}
+{{- define "modular-field-mask" -}}
+	err = sdkgo.SetFieldMask(&{{.Field.Target}}, {{.Value}})
+	if err != nil {
+		return fmt.Errorf("invalid {{.Field.Field.ConstantName}}: %w", err)
+	}
 {{- end -}}
 
 {{- /* modular-value is the body of a function that returns the value of a
