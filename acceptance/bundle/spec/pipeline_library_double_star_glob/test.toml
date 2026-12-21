@@ -1,1 +1,0 @@
-Badness = "** in a pipeline library path matches one directory level only, without a warning, so src/a/b/y.py is not included. Expected ** to match at any depth, as in the standard glob syntax."
