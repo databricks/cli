@@ -37,9 +37,11 @@ const MaxSize = 32768
 // Encode never exceeds it (TestEncodeFitsShape).
 const MaxEncodedBodyLen = 5504
 
-// flateWriters reuses DEFLATE writers across Encode calls: at BestCompression
-// each holds about 1 MB of state, far more than the bitmap it compresses.
-// Reset makes a reused writer equivalent to a new one, so output is unchanged.
+// flateWriters reuses DEFLATE writers across Encode calls in one process (the
+// CLI deploys once per process, but in-process acceptance tests deploy many
+// times): at BestCompression each holds about 1 MB of state, far more than the
+// bitmap it compresses. Reset makes a reused writer equivalent to a new one, so
+// output is unchanged.
 var flateWriters = sync.Pool{New: func() any {
 	// NewWriter fails only for an invalid level.
 	w, err := flate.NewWriter(nil, flate.BestCompression)

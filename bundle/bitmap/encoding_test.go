@@ -183,8 +183,8 @@ func TestEncodeFitsShape(t *testing.T) {
 	}
 }
 
-// Encode runs on every deploy, so its DEFLATE writer (about 1 MB of state at
-// BestCompression) is reused across calls rather than allocated each time.
+// Measures repeated Encode calls in one process, as in-process acceptance
+// tests make: the pooled DEFLATE writer (about 1 MB of state) is allocated once.
 func BenchmarkEncode(b *testing.B) {
 	bits := make([]bool, len(EmbeddedSchema()))
 	for i := range bits {
