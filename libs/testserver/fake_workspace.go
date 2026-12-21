@@ -22,6 +22,7 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/service/agentbricks"
 	"github.com/databricks/databricks-sdk-go/service/aifunctions"
+	"github.com/databricks/databricks-sdk-go/service/billing"
 	"github.com/databricks/databricks-sdk-go/service/cleanrooms"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/computemigrations"
@@ -394,6 +395,10 @@ type FakeWorkspace struct {
 	AccountFederationPolicies map[string]oauth2.FederationPolicy
 	FailoverGroups            map[string]disasterrecovery.FailoverGroup
 	StableUrls                map[string]disasterrecovery.StableUrl
+
+	// LogDeliveryConfigurations have no name, so they are keyed by their path,
+	// accounts/{account_id}/log-delivery/{config_id}.
+	LogDeliveryConfigurations map[string]billing.LogDeliveryConfiguration
 
 	NotificationDestinations map[string]settings.NotificationDestination
 
@@ -831,6 +836,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		AccountFederationPolicies: map[string]oauth2.FederationPolicy{},
 		FailoverGroups:            map[string]disasterrecovery.FailoverGroup{},
 		StableUrls:                map[string]disasterrecovery.StableUrl{},
+		LogDeliveryConfigurations: map[string]billing.LogDeliveryConfiguration{},
 		NotificationDestinations:  map[string]settings.NotificationDestination{},
 		Recipients:                map[string]sharing.RecipientInfo{},
 		RecipientActivationTokens: map[string]string{},

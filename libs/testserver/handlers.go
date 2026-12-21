@@ -1427,6 +1427,14 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.StableUrlsList(req, req.Vars["account_id"])
 	})
 
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryList(req, req.Vars["account_id"])
+	})
+
 	// Marketplace providers:
 	server.Handle("POST", "/api/2.0/marketplace-provider/provider", func(req Request) any {
 		return req.Workspace.MarketplaceProviderCreate(req)
