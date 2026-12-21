@@ -12,6 +12,7 @@ Usage:
   databricks air [command]
 
 Run workloads:
+  init            Create an AI Runtime example and print out instructions
   run             Submit a workload from a YAML config
 
 Manage runs:
@@ -44,6 +45,32 @@ Learn more:
   Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart.md
   Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart?accept=text/markdown
   Coding agent skill       databricks aitools install --skills-only --skills databricks-ai-runtime
+
+=== init help
+
+>>> [CLI] air init --help
+Create an AI Runtime project. Write the built-in air-basic quickstart to
+python-quickstart/ with README.md, main.py, and workload.yaml, in the current
+directory or under --output-dir when specified. This needs no authentication.
+
+Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
+
+Usage:
+  databricks air init [flags]
+
+Examples:
+  databricks air init
+  databricks air init --output-dir projects  # creates projects/python-quickstart
+
+Flags:
+  -h, --help[=true|false]   help for init
+      --output-dir string   Parent directory for the quickstart
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
 
 === list help
 

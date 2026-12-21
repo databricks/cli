@@ -73,6 +73,7 @@ func newGetPublishedDashboardTokenInfoLegacy() *cobra.Command {
 
 	cmd.Flags().StringVar(&getPublishedDashboardTokenInfoReq.ExternalValue, "external-value", getPublishedDashboardTokenInfoReq.ExternalValue, `Value to carry in the token for this viewer, such as a tenant or region key.`)
 	cmd.Flags().StringVar(&getPublishedDashboardTokenInfoReq.ExternalViewerId, "external-viewer-id", getPublishedDashboardTokenInfoReq.ExternalViewerId, `Identifier of the viewer in the external application.`)
+	// TODO: array: serving_endpoint_ids
 
 	cmd.Use = "get-published-dashboard-token-info DASHBOARD_ID"
 	cmd.Short = `*Public Preview* Read information of a published dashboard to mint an OAuth token.`

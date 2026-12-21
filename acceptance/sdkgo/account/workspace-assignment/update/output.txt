@@ -23,3 +23,5 @@
     ]
   }
 }
+
+=== --json that sets the path fields

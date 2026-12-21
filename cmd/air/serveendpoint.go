@@ -181,6 +181,9 @@ type servingEndpoint struct {
 // endpointConfig is the served entities of an endpoint's current or pending config.
 type endpointConfig struct {
 	ServedEntities []observedEntity `json:"served_entities,omitempty"`
+	// StartTime is when a pending config's update started, in milliseconds since the Unix
+	// epoch. The server sends it for the pending config only.
+	StartTime int64 `json:"start_time,omitempty"`
 }
 
 // observedEntity is a served entity as the endpoint reports it: a dedicated one by
@@ -312,7 +315,7 @@ func checkReplaceable(endpoint *servingEndpoint, model string) error {
 // isn't to entity. beforeUpdate, when set, is called with the endpoint just before
 // an update replaces its served entity. It reports whether the endpoint serves
 // entity and is ready.
-func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch bool, behindUpdate, beforeUpdate, progress func(*servingEndpoint)) (bool, error) {
+func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch bool, behindUpdate, beforeUpdate func(*servingEndpoint), progress func(endpoint *servingEndpoint, own bool)) (bool, error) {
 	e, err := newEndpointAPI(w)
 	if err != nil {
 		return false, err
@@ -383,7 +386,7 @@ func checkEndpoint(endpoint *servingEndpoint, entity servedEntity) error {
 }
 
 // watchServes waits for the endpoint's update to entity to finish when watch is set.
-func watchServes(ctx context.Context, e *endpointAPI, name string, entity servedEntity, watch bool, progress func(*servingEndpoint)) (bool, error) {
+func watchServes(ctx context.Context, e *endpointAPI, name string, entity servedEntity, watch bool, progress func(endpoint *servingEndpoint, own bool)) (bool, error) {
 	if !watch {
 		return false, nil
 	}
@@ -396,14 +399,14 @@ func watchServes(ctx context.Context, e *endpointAPI, name string, entity served
 // endpoint. Each poll repeats a transient failure, which ends the SDK's own wait:
 // an endpoint can take many minutes to start. Creates and config updates aren't
 // repeated this way, since a repeat after an applied write would fail.
-func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress func(*servingEndpoint), own *servedEntity) (*servingEndpoint, error) {
+func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress func(endpoint *servingEndpoint, own bool), own *servedEntity) (*servingEndpoint, error) {
 	return retries.Poll(ctx, untilDeadline(ctx), func() (*servingEndpoint, *retries.Err) {
 		endpoint, err := e.read(ctx, name)
 		if err != nil {
 			return nil, retries.Halt(err)
 		}
 		if progress != nil {
-			progress(endpoint)
+			progress(endpoint, own != nil)
 		}
 		var state serving.EndpointStateConfigUpdate
 		if endpoint.State != nil {
@@ -468,8 +471,7 @@ func updateFailure(ctx context.Context, e *endpointAPI, name string, endpoint *s
 		// the message. A dedicated endpoint has no logs, and its served entities have no
 		// names to read them by.
 		hint, served = "", ""
-		if failed && !dedicated && pending.Name != "" &&
-			!slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == pending.Name }) {
+		if failed && logsNameable(endpoint, pending, dedicated) {
 			hint = servedModelLogsHint(goos, e.w.Config.Profile, name, pending.Name)
 			served = pending.Name
 		}
@@ -693,6 +695,27 @@ func logsBlock(lines []string) string {
 	return "Last lines of the service logs:\n  " + strings.Join(lines, "\n  ")
 }
 
+// servedNameRunning reports whether the endpoint's current config serves an entity with
+// served's name. The server names an entity by its model and version, so the same version
+// on other compute has the same name, and the logs commands for that name read the running
+// replicas, not the pending ones: they are not named for such an entity. An empty name
+// names nothing, so it is never running.
+func servedNameRunning(endpoint *servingEndpoint, served observedEntity) bool {
+	if served.Name == "" {
+		return false
+	}
+	return slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == served.Name })
+}
+
+// logsNameable reports whether the logs commands can name served, a pending entity of
+// endpoint, given the kind of endpoint: a named entity of a served-version (replicas)
+// endpoint, whose name the current config doesn't run (see servedNameRunning). A model-units
+// (dedicated) endpoint has no logs to read. This is the one rule for naming logs commands,
+// in an update's error and in the wait.
+func logsNameable(endpoint *servingEndpoint, served observedEntity, dedicated bool) bool {
+	return !dedicated && served.Name != "" && !servedNameRunning(endpoint, served)
+}
+
 // servedModelLogsHint names the two commands that read the logs of served on endpoint,
 // quoted for goos's shell and with profile, so they reach the same workspace. The
 // service logs hold why the model server didn't start and the build logs why the image
@@ -700,6 +723,18 @@ func logsBlock(lines []string) string {
 // a value can't be quoted for that shell: a command without the profile would reach
 // another workspace.
 func servedModelLogsHint(goos, profile, endpoint, served string) string {
+	logs := servedModelCommand("logs", goos, profile, endpoint, served)
+	build := servedModelCommand("build-logs", goos, profile, endpoint, served)
+	if logs == "" || build == "" {
+		return ""
+	}
+	return "To read the service logs, run:\n  " + logs + "\nTo read the build logs, run:\n  " + build
+}
+
+// servedModelCommand is the serving-endpoints command sub, which reads served on
+// endpoint, quoted for goos's shell and with profile. It is empty when a value can't
+// be quoted for that shell.
+func servedModelCommand(sub, goos, profile, endpoint, served string) string {
 	var args []string
 	for _, value := range []string{endpoint, served} {
 		quoted, ok := shellquote.Arg(goos, value)
@@ -715,14 +750,12 @@ func servedModelLogsHint(goos, profile, endpoint, served string) string {
 		}
 		args = append(args, "-p", quoted)
 	}
-	logs := strings.Join(append([]string{"databricks", "serving-endpoints", "logs"}, args...), " ")
-	build := strings.Join(append([]string{"databricks", "serving-endpoints", "build-logs"}, args...), " ")
-	return "To read the service logs, run:\n  " + logs + "\nTo read the build logs, run:\n  " + build
+	return strings.Join(append([]string{"databricks", "serving-endpoints", sub}, args...), " ")
 }
 
 // waitServes waits until the endpoint's update finishes, then checks that it
 // serves entity.
-func waitServes(ctx context.Context, e *endpointAPI, name string, entity servedEntity, progress func(*servingEndpoint)) (bool, error) {
+func waitServes(ctx context.Context, e *endpointAPI, name string, entity servedEntity, progress func(endpoint *servingEndpoint, own bool)) (bool, error) {
 	endpoint, err := waitNotUpdating(ctx, e, name, progress, &entity)
 	if err != nil {
 		return false, err

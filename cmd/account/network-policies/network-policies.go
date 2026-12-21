@@ -10,7 +10,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/settings"
+	networking "github.com/databricks/sdk-go/networking/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -43,7 +45,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newCreateNetworkPolicyRpc())
-	cmd.AddCommand(newDeleteNetworkPolicyRpc())
+	cmd.AddCommand(newDeleteNetworkPolicyRpc(ctx))
 	cmd.AddCommand(newGetNetworkPolicyRpc())
 	cmd.AddCommand(newListNetworkPoliciesRpc())
 	cmd.AddCommand(newUpdateNetworkPolicyRpc())
@@ -61,6 +63,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 var createNetworkPolicyRpcOverrides []func(
 	*cobra.Command,
 	*settings.CreateNetworkPolicyRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createNetworkPolicyRpcModularOverrides []func(
+	*cobra.Command,
+	*networking.CreateNetworkPolicyRequest,
 )
 
 func newCreateNetworkPolicyRpc() *cobra.Command {
@@ -141,7 +151,19 @@ var deleteNetworkPolicyRpcOverrides []func(
 	*settings.DeleteNetworkPolicyRequest,
 )
 
-func newDeleteNetworkPolicyRpc() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteNetworkPolicyRpcModularOverrides []func(
+	*cobra.Command,
+	*networking.DeleteNetworkPolicyRequest,
+)
+
+func newDeleteNetworkPolicyRpc(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account network-policies", newDeleteNetworkPolicyRpcLegacy, newDeleteNetworkPolicyRpcModular)
+}
+
+func newDeleteNetworkPolicyRpcLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteNetworkPolicyRpcReq settings.DeleteNetworkPolicyRequest
@@ -190,6 +212,58 @@ func newDeleteNetworkPolicyRpc() *cobra.Command {
 	return cmd
 }
 
+func newDeleteNetworkPolicyRpcModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteNetworkPolicyRpcReq networking.DeleteNetworkPolicyRequest
+
+	cmd.Use = "delete-network-policy-rpc NETWORK_POLICY_ID"
+	cmd.Short = `Delete a network policy.`
+	cmd.Long = `Delete a network policy.
+
+  Deletes a network policy. Cannot be called on 'default-policy'.
+
+  Arguments:
+    NETWORK_POLICY_ID: The unique identifier of the network policy to delete.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, networking.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteNetworkPolicyRpcReq.NetworkPolicyId = &args[0]
+
+		err = c.DeleteNetworkPolicyRpc(ctx, deleteNetworkPolicyRpcReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteNetworkPolicyRpcModularOverrides {
+		fn(cmd, &deleteNetworkPolicyRpcReq)
+	}
+
+	return cmd
+}
+
 // start get-network-policy-rpc command
 
 // Slice with functions to override default command behavior.
@@ -197,6 +271,14 @@ func newDeleteNetworkPolicyRpc() *cobra.Command {
 var getNetworkPolicyRpcOverrides []func(
 	*cobra.Command,
 	*settings.GetNetworkPolicyRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getNetworkPolicyRpcModularOverrides []func(
+	*cobra.Command,
+	*networking.GetNetworkPolicyRequest,
 )
 
 func newGetNetworkPolicyRpc() *cobra.Command {
@@ -256,6 +338,14 @@ func newGetNetworkPolicyRpc() *cobra.Command {
 var listNetworkPoliciesRpcOverrides []func(
 	*cobra.Command,
 	*settings.ListNetworkPoliciesRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listNetworkPoliciesRpcModularOverrides []func(
+	*cobra.Command,
+	*networking.ListNetworkPoliciesRequest,
 )
 
 func newListNetworkPoliciesRpc() *cobra.Command {
@@ -324,6 +414,14 @@ func newListNetworkPoliciesRpc() *cobra.Command {
 var updateNetworkPolicyRpcOverrides []func(
 	*cobra.Command,
 	*settings.UpdateNetworkPolicyRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateNetworkPolicyRpcModularOverrides []func(
+	*cobra.Command,
+	*networking.UpdateNetworkPolicyRequest,
 )
 
 func newUpdateNetworkPolicyRpc() *cobra.Command {
