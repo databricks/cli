@@ -9,8 +9,7 @@ trap cleanup EXIT
 kill_after.py "GET /api/2.1/clusters/get" 0 1
 
 title "The deploy is killed while it waits for the cluster to start"
-# -q: the per-resource lines race the kill (see bundle/deploy/wal/crash-after-create).
-trace musterr $CLI bundle deploy -q
+trace musterr $CLI bundle deploy
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 trace print_requests.py //clusters/create
 
