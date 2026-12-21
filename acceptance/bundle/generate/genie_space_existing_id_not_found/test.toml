@@ -1,1 +1,0 @@
-Badness = "--existing-id and --resource are accepted together; --existing-id is silently ignored and the command looks up the --resource key instead. Expected: an error that only one of them may be given, as bundle generate dashboard does."
