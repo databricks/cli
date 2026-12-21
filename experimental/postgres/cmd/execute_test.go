@@ -37,6 +37,9 @@ func fakePostgres(t *testing.T, res fakeResult) string {
 			go serveFakePostgres(c, res)
 		}
 	}()
+	// Both parameters are pgx's defaults, but spelling them out masks
+	// PGSSLMODE and PGTARGETSESSIONATTRS from the environment: a TLS request,
+	// or the SHOW that read-write makes pgx send, would fail on this fake.
 	return "postgres://user@" + ln.Addr().String() + "/db?sslmode=disable&target_session_attrs=any"
 }
 
@@ -127,6 +130,21 @@ func TestExecuteOne_ZeroColumnSelect(t *testing.T) {
 	assert.Equal(t, "\n\n\n", out)
 }
 
+func TestExecuteOne_DecodeErrorClosesJSON(t *testing.T) {
+	// What Postgres sends for a date under SET DateStyle = 'SQL, MDY'; pgx
+	// parses only the ISO form, so the row fails.
+	res := fakeResult{
+		fields:     []pgproto3.FieldDescription{{Name: []byte("d"), DataTypeOID: pgtype.DateOID, DataTypeSize: 4, TypeModifier: -1}},
+		rows:       [][][]byte{{[]byte("01/02/2024")}},
+		commandTag: "SELECT 1",
+	}
+
+	out, err := runFake(t, res, newJSONSinkForTest)
+	assert.ErrorContains(t, err, "decode row")
+	// OnError closes the array, so stdout stays valid JSON.
+	assert.Equal(t, "[\n]\n", out)
+}
+
 func TestExecuteOne_SQLNull(t *testing.T) {
 	jsonb := pgproto3.FieldDescription{Name: []byte("j"), DataTypeOID: pgtype.JSONBOID, DataTypeSize: -1, TypeModifier: -1}
 	text := pgproto3.FieldDescription{Name: []byte("t"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1}
@@ -178,6 +196,55 @@ func TestExecuteOne_ValueRendering(t *testing.T) {
 			value:    `42`,
 			wantJSON: `42`,
 			wantText: `42`,
+		},
+		{
+			name:     "int2",
+			oid:      pgtype.Int2OID,
+			value:    `7`,
+			wantJSON: `7`,
+			wantText: `7`,
+		},
+		{
+			name:     "int8",
+			oid:      pgtype.Int8OID,
+			value:    `42`,
+			wantJSON: `42`,
+			wantText: `42`,
+		},
+		{
+			name:     "int8 above 2^53",
+			oid:      pgtype.Int8OID,
+			value:    `9007199254740993`,
+			wantJSON: `"9007199254740993"`,
+			wantText: `9007199254740993`,
+		},
+		{
+			name:     "float8",
+			oid:      pgtype.Float8OID,
+			value:    `1.5`,
+			wantJSON: `1.5`,
+			wantText: `1.5`,
+		},
+		{
+			name:     "bytea",
+			oid:      pgtype.ByteaOID,
+			value:    `\x0102`,
+			wantJSON: `"AQI="`,
+			wantText: `\x0102`,
+		},
+		{
+			name:     "date",
+			oid:      pgtype.DateOID,
+			value:    `2024-01-02`,
+			wantJSON: `"2024-01-02T00:00:00Z"`,
+			wantText: `2024-01-02T00:00:00Z`,
+		},
+		{
+			name:     "timestamp",
+			oid:      pgtype.TimestampOID,
+			value:    `2024-01-02 03:04:05`,
+			wantJSON: `"2024-01-02T03:04:05Z"`,
+			wantText: `2024-01-02T03:04:05Z`,
 		},
 		{
 			name:     "text",
