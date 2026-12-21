@@ -318,13 +318,15 @@ func TestTableModelHeadingAndReload(t *testing.T) {
 	assert.Equal(t, "pool-a  GPU_8xH100", plainViewLines(m.render())[0])
 	assert.Equal(t, "pool-b  GPU_1xA10 (reloaded)", plainViewLines(m.render())[1])
 
-	// A failed reload keeps what is shown and says so in the hint. The reloaded
-	// source has no reload rows, so its next reload fails.
+	// A failed reload keeps what is shown and says why below the heading. The
+	// reloaded source has no reload rows, so its next reload fails.
 	m, cmd = updatePoolModel(t, m, teainput.Type("r"))
 	m, _ = updatePoolModel(t, m, cmd())
 	require.Len(t, m.rows, 2)
 	lines = plainViewLines(m.render())
-	assert.Contains(t, lines[len(lines)-1], "(load failed)")
+	assert.Equal(t, "Could not reload: reload failed", lines[2])
+	assert.NotContains(t, lines[len(lines)-1], "(load failed)")
+	assert.Len(t, lines, 6, "the error line takes a row's place")
 }
 
 func TestTableModelSourceKeysWorkWithoutRows(t *testing.T) {

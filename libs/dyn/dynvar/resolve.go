@@ -243,6 +243,10 @@ func (r *resolver) resolveKey(key string, seen []string) (dyn.Value, error) {
 func (r *resolver) replaceVariableReferences() (dyn.Value, error) {
 	// Walk the input and replace all variable references.
 	return dyn.Walk(r.in, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+		// Only strings with a reference were resolved; skip the others before building their path.
+		if v.Kind() != dyn.KindString {
+			return v, nil
+		}
 		nv, ok := r.resolved[p.String()]
 		if !ok {
 			// No variable reference; return the original value.
