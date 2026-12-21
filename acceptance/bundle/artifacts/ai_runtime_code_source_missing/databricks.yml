@@ -1,0 +1,28 @@
+bundle:
+  name: test-bundle
+
+sync:
+  exclude:
+    - code.tgz
+
+resources:
+  jobs:
+    job:
+      name: "AI Runtime Job"
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - ./dist/lib-0.1-py3-none-any.whl
+      tasks:
+        - task_key: train
+          environment_key: default
+          ai_runtime_task:
+            experiment: my-experiment
+            code_source_path: code.tgz
+            deployments:
+              - command_path: command.sh
+                compute:
+                  accelerator_type: GPU_1xA10
+                  accelerator_count: 1

@@ -1,0 +1,13 @@
+mkdir -p dist && touch dist/lib-0.1-py3-none-any.whl code.tgz
+trace $CLI bundle deploy
+rm "$OUT_REQUESTS"
+
+title "The tarball is gone; deploy must fail before deleting the uploaded files"
+$CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
+rm code.tgz
+# The saved-plan variant has no config location, so only the error line is compared.
+musterr $CLI bundle deploy $(readplanarg tmp.plan.json) 2>&1 | grep "^Error:"
+
+title "Deletes and mkdirs in the workspace"
+trace jq -c 'select(.path | test("workspace/(delete|mkdirs)")) | select(.path | test("deploy.lock") | not) | {path, body: .body.path}' < "$OUT_REQUESTS"
+rm "$OUT_REQUESTS"

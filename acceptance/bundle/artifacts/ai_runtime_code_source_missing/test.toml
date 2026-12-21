@@ -1,0 +1,10 @@
+Badness = "When code_source_path names a missing file, deploy first deletes artifacts/.internal, which holds the wheel and tarball the deployed job runs, and only then fails to open the file. It should fail before deleting anything, as it does for a missing wheel."
+EnvMatrix.READPLAN = ["", "1"]
+EnvMatrix.DMS = []
+RecordRequests = true
+Ignore = [
+    '.databricks',
+    'dist',
+    'code.tgz',
+    'tmp.plan.json',
+]
