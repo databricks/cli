@@ -1,1 +1,1 @@
-* Fix `pipelines list-pipeline-events --filter`, `pipelines run`, `pipelines start-update --wait` and `bundle run` failing when the pipeline events they read span more than one page. ([#9161](https://github.com/databricks/cli/pull/9161))
+* Fix `pipelines list-pipeline-events --filter`, `pipelines run` and `pipelines start-update --wait` failing when the pipeline events they read span more than one page. ([#9161](https://github.com/databricks/cli/pull/9161))

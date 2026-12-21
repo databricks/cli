@@ -125,7 +125,9 @@ func (p *eventsPager) ListPipelineEvents(
 // listPipelineEventsModularOverride lists the events with modularEvents: sdk-go's
 // EventsIter sends the first request's filter again with the next page's token, which the
 // API rejects. Its RunE is a copy of the one newListPipelineEventsModular generates, with
-// only that call changed, so a change to the generated RunE must be copied here.
+// only that call changed, so a change to the generated RunE must be copied here. The
+// override can go once EventsIter sends only page_token and max_results after the first
+// page.
 func listPipelineEventsModularOverride(
 	cmd *cobra.Command,
 	req *pipelinesv2.ListPipelineEventsRequest,
