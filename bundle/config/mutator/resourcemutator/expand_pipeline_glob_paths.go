@@ -2,7 +2,6 @@ package resourcemutator
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -23,13 +22,16 @@ func ExpandPipelineGlobPaths() bundle.Mutator {
 }
 
 // expandLibrary returns the libraries that replace lib: one per match of its glob path.
-func (m *expandPipelineGlobPaths) expandLibrary(ctx context.Context, dir string, lib pipelines.PipelineLibrary) ([]pipelines.PipelineLibrary, error) {
+// libPath is the path of lib in the configuration; it is used for the "**" warning.
+func (m *expandPipelineGlobPaths) expandLibrary(ctx context.Context, b *bundle.Bundle, libPath *structpath.PathNode, lib pipelines.PipelineLibrary) ([]pipelines.PipelineLibrary, diag.Diagnostics, error) {
+	dir := b.BundleRootPath
+
 	// Probe for the path field in the library.
-	var path string
+	var field, path string
 	var withPath func(path string) pipelines.PipelineLibrary
 	switch {
 	case lib.Notebook != nil && lib.Notebook.Path != "":
-		path = lib.Notebook.Path
+		field, path = "notebook", lib.Notebook.Path
 		withPath = func(path string) pipelines.PipelineLibrary {
 			nl, notebook := lib, *lib.Notebook
 			notebook.Path = path
@@ -37,7 +39,7 @@ func (m *expandPipelineGlobPaths) expandLibrary(ctx context.Context, dir string,
 			return nl
 		}
 	case lib.File != nil && lib.File.Path != "":
-		path = lib.File.Path
+		field, path = "file", lib.File.Path
 		withPath = func(path string) pipelines.PipelineLibrary {
 			nl, file := lib, *lib.File
 			file.Path = path
@@ -47,22 +49,27 @@ func (m *expandPipelineGlobPaths) expandLibrary(ctx context.Context, dir string,
 	default:
 		// Neither of the library paths were found (or the path is empty). This is likely
 		// an invalid node, but it isn't this mutator's job to enforce that. Return the original value.
-		return []pipelines.PipelineLibrary{lib}, nil
+		return []pipelines.PipelineLibrary{lib}, nil, nil
 	}
 
 	// If the path is not a local path, return the original value.
 	if !libraries.IsLocalPath(path) {
-		return []pipelines.PipelineLibrary{lib}, nil
+		return []pipelines.PipelineLibrary{lib}, nil, nil
+	}
+
+	var diags diag.Diagnostics
+	if strings.Contains(path, "**") {
+		diags = doubleStarWarning(b, structpath.NewPath(libPath, field, "path"))
 	}
 
 	matches, err := filepath.Glob(filepath.Join(dir, path))
 	if err != nil {
-		return nil, err
+		return nil, diags, err
 	}
 
 	// If there are no matches, return the original value.
 	if len(matches) == 0 {
-		return []pipelines.PipelineLibrary{lib}, nil
+		return []pipelines.PipelineLibrary{lib}, diags, nil
 	}
 
 	matches = patchwheel.FilterLatestWheels(ctx, matches)
@@ -72,31 +79,20 @@ func (m *expandPipelineGlobPaths) expandLibrary(ctx context.Context, dir string,
 	for _, match := range matches {
 		m, err := filepath.Rel(dir, match)
 		if err != nil {
-			return nil, err
+			return nil, diags, err
 		}
 		expanded = append(expanded, withPath(filepath.ToSlash(m)))
 	}
 
-	return expanded, nil
+	return expanded, diags, nil
 }
 
 // doubleStarWarning warns about a "**" in a local library path: filepath.Glob reads it as
-// "*", so it matches one directory level and deeper files are silently left out.
-func doubleStarWarning(b *bundle.Bundle, key string, i int, lib pipelines.PipelineLibrary) diag.Diagnostics {
-	var field, path string
-	switch {
-	case lib.Notebook != nil && lib.Notebook.Path != "":
-		field, path = "notebook", lib.Notebook.Path
-	case lib.File != nil && lib.File.Path != "":
-		field, path = "file", lib.File.Path
-	}
-	if !strings.Contains(path, "**") || !libraries.IsLocalPath(path) {
-		return nil
-	}
-	p := structpath.NewPath(nil, "resources", "pipelines", key, "libraries", i, field, "path")
+// "*", so it matches exactly one directory level and files at other depths are silently left out.
+func doubleStarWarning(b *bundle.Bundle, p *structpath.PathNode) diag.Diagnostics {
 	return diag.Diagnostics{{
 		Severity:  diag.Warning,
-		Summary:   fmt.Sprintf("** in %q matches a single directory level, like *; files in deeper directories are not included", path),
+		Summary:   "** in a library path matches exactly one directory level, like *; files at other depths are not included",
 		Detail:    "To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.",
 		Locations: b.Config.GetLocationsOf(p),
 		Paths:     []*structpath.PathNode{p},
@@ -116,8 +112,9 @@ func (m *expandPipelineGlobPaths) Apply(ctx context.Context, b *bundle.Bundle) d
 
 		var expanded []pipelines.PipelineLibrary
 		for i, lib := range pipeline.Libraries {
-			diags = diags.Extend(doubleStarWarning(b, key, i, lib))
-			libs, err := m.expandLibrary(ctx, b.BundleRootPath, lib)
+			libPath := structpath.NewPath(nil, "resources", "pipelines", key, "libraries", i)
+			libs, libDiags, err := m.expandLibrary(ctx, b, libPath, lib)
+			diags = diags.Extend(libDiags)
 			if err != nil {
 				return diags.Extend(diag.FromErr(err))
 			}
