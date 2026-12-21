@@ -9,7 +9,7 @@ Warning: catalog mycatalog is defined by several resources: resources.catalogs.c
   in databricks.yml:9:7
      databricks.yml:11:7
 
-Other resources that use this name do not get a deploy-time dependency on any of them.
+Resources that refer to this name directly instead of with a ${resources...} reference do not get a deploy-time dependency on any of them.
 
 Warning: schema main.same is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b
   at resources.schemas.schema_a
@@ -17,7 +17,7 @@ Warning: schema main.same is defined by several resources: resources.schemas.sch
   in databricks.yml:14:7
      databricks.yml:17:7
 
-Other resources that use this name do not get a deploy-time dependency on any of them.
+Resources that refer to this name directly instead of with a ${resources...} reference do not get a deploy-time dependency on any of them.
 
 Name: test-bundle
 Target: default

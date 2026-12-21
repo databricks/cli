@@ -575,11 +575,15 @@ func TestCaptureUCDependenciesSkipsDuplicateNames(t *testing.T) {
 		},
 	}
 
-	assert.Equal(t, "cat", resolveCatalog(b, "cat"))
-	assert.Equal(t, "s", resolveSchema(b, "main", "s"))
+	b.Config.Resources.Pipelines = map[string]*resources.Pipeline{
+		"p": {CreatePipeline: pipelines.CreatePipeline{Catalog: "main", Schema: "s"}},
+		"q": {CreatePipeline: pipelines.CreatePipeline{Catalog: "cat", Schema: "other"}},
+	}
 	assert.Equal(t, "/Volumes/main/x/v/f", resolveVolumePath(b, "/Volumes/main/x/v/f"))
 
-	diags := duplicateUCNames(b)
+	diags := bundle.Apply(t.Context(), b, CaptureUCDependencies())
+	assert.Equal(t, "s", b.Config.Resources.Pipelines["p"].Schema)
+	assert.Equal(t, "cat", b.Config.Resources.Pipelines["q"].Catalog)
 	require.Len(t, diags, 3)
 	assert.Equal(t, "catalog cat is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b", diags[0].Summary)
 	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[1].Summary)

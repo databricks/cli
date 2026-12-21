@@ -3,7 +3,6 @@ package resourcemutator
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -98,47 +97,59 @@ func findCatalog(b *bundle.Bundle, catalogName string) string {
 // duplicateUCNames warns about every UC name that several bundle resources of one
 // type define. Such names are not captured as references (see matchedKey).
 func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
-	type resourceKey struct{ kind, key string }
-	groups := map[string][]resourceKey{}
-	add := func(group, kind, key string) {
-		groups[group] = append(groups[group], resourceKey{kind, key})
-	}
+	// ucName is a resource type and its UC name; unused parts stay empty.
+	type ucName struct{ kind, catalog, schema, name string }
+	groups := map[ucName][]string{}
 	for k, c := range b.Config.Resources.Catalogs {
-		if c != nil && c.Name != "" && !dynvar.ContainsVariableReference(c.Name) {
-			add("catalog "+c.Name, "catalogs", k)
+		if c != nil && c.Name != "" {
+			n := ucName{kind: "catalogs", name: c.Name}
+			groups[n] = append(groups[n], k)
 		}
 	}
 	for k, s := range b.Config.Resources.Schemas {
-		if s != nil && s.CatalogName != "" && s.Name != "" && !dynvar.ContainsVariableReference(s.CatalogName+s.Name) {
-			add("schema "+s.CatalogName+"."+s.Name, "schemas", k)
+		if s != nil && s.CatalogName != "" && s.Name != "" {
+			n := ucName{kind: "schemas", catalog: s.CatalogName, name: s.Name}
+			groups[n] = append(groups[n], k)
 		}
 	}
 	for k, v := range b.Config.Resources.Volumes {
-		if v != nil && v.CatalogName != "" && v.SchemaName != "" && v.Name != "" && !dynvar.ContainsVariableReference(v.CatalogName+v.SchemaName+v.Name) {
-			add("volume "+v.CatalogName+"."+v.SchemaName+"."+v.Name, "volumes", k)
+		if v != nil && v.CatalogName != "" && v.SchemaName != "" && v.Name != "" {
+			n := ucName{kind: "volumes", catalog: v.CatalogName, schema: v.SchemaName, name: v.Name}
+			groups[n] = append(groups[n], k)
 		}
 	}
 
 	var diags diag.Diagnostics
-	for _, group := range slices.Sorted(maps.Keys(groups)) {
-		keys := groups[group]
+	for n, keys := range groups {
 		if len(keys) < 2 {
 			continue
 		}
-		slices.SortFunc(keys, func(a, b resourceKey) int { return strings.Compare(a.key, b.key) })
-		var names []string
-		var d diag.Diagnostic
-		for _, rk := range keys {
-			p := structpath.NewPath(nil, "resources", rk.kind, rk.key)
-			names = append(names, p.String())
-			d.Paths = append(d.Paths, p)
-			d.Locations = append(d.Locations, b.Config.GetLocations(p.String())...)
+		slices.Sort(keys)
+		var fullName string
+		switch n.kind {
+		case "catalogs":
+			fullName = "catalog " + n.name
+		case "schemas":
+			fullName = "schema " + n.catalog + "." + n.name
+		default:
+			fullName = "volume " + n.catalog + "." + n.schema + "." + n.name
 		}
-		d.Severity = diag.Warning
-		d.Summary = fmt.Sprintf("%s is defined by several resources: %s", group, strings.Join(names, ", "))
-		d.Detail = "Other resources that use this name do not get a deploy-time dependency on any of them."
+		var paths []*structpath.PathNode
+		var names []string
+		for _, k := range keys {
+			p := structpath.NewPath(nil, "resources", n.kind, k)
+			paths = append(paths, p)
+			names = append(names, p.String())
+		}
+		d := diag.Warningf("%s is defined by several resources: %s", fullName, strings.Join(names, ", "))[0]
+		d.Detail = "Resources that refer to this name directly instead of with a ${resources...} reference do not get a deploy-time dependency on any of them."
+		d.Paths = paths
+		for _, p := range paths {
+			d.Locations = append(d.Locations, b.Config.GetLocationsOf(p)...)
+		}
 		diags = append(diags, d)
 	}
+	slices.SortFunc(diags, func(x, y diag.Diagnostic) int { return strings.Compare(x.Summary, y.Summary) })
 	return diags
 }
 
