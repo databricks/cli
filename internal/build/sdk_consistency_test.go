@@ -99,9 +99,9 @@ func TestConsistentSdkGoVersions(t *testing.T) {
 	}
 }
 
-// findSdkGoReleases returns the tagged commits on sdk-go's main branch whose
-// .codegen/_last_sha is universeSHA, newest first. A release merges before it's tagged,
-// so only a tagged commit is published.
+// findSdkGoReleases returns the commits on sdk-go's main branch that carry a module
+// release tag and whose .codegen/_last_sha is universeSHA, newest first. A release merges
+// before it's tagged, so only a tagged commit is published.
 func findSdkGoReleases(t *testing.T, repo, universeSHA string) []string {
 	// sdk-go writes the marker as the SHA alone, with no newline. Comparing blob IDs reads
 	// each release's marker from the trees that the blobless clone has, without fetching its
@@ -117,11 +117,38 @@ func findSdkGoReleases(t *testing.T, repo, universeSHA string) []string {
 			continue
 		}
 		// Releases from before the marker existed don't have it, so ls-tree prints nothing.
-		if strings.TrimSpace(runGit(t, repo, "ls-tree", "--object-only", commit, ".codegen/_last_sha")) == markerBlob {
+		if strings.TrimSpace(runGit(t, repo, "ls-tree", "--object-only", commit, ".codegen/_last_sha")) == markerBlob && tagsSdkGoRelease(t, repo, commit) {
 			releases = append(releases, commit)
 		}
 	}
 	return releases
+}
+
+// tagsSdkGoRelease reports whether commit carries a module release tag. A commit tagged
+// only with prereleases, such as dev builds, is no release.
+func tagsSdkGoRelease(t *testing.T, repo, commit string) bool {
+	for tag := range strings.FieldsSeq(runGit(t, repo, "tag", "--points-at", commit)) {
+		if _, _, ok := sdkGoTagVersion(tag); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func TestConsistentSdkGoReleasesNeedAReleaseTag(t *testing.T) {
+	repo := t.TempDir()
+	runGit(t, repo, "init", "--quiet")
+	marker := filepath.Join(repo, ".codegen", "_last_sha")
+	require.NoError(t, os.MkdirAll(filepath.Dir(marker), 0o755))
+	require.NoError(t, os.WriteFile(marker, []byte("abc123"), 0o600))
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "release")
+	runGit(t, repo, "tag", "postgres/v0.23.0-rc.1")
+	assert.Empty(t, findSdkGoReleases(t, repo, "abc123"))
+
+	runGit(t, repo, "tag", "postgres/v0.23.0")
+	head := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
+	assert.Equal(t, []string{head}, findSdkGoReleases(t, repo, "abc123"))
 }
 
 // matchesSdkGoRelease reports whether every module in modules is at its version in
