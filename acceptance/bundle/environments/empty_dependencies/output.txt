@@ -7,4 +7,13 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/empty-dependencies/default
 
 Validation OK!
-Panic Payload: expected kind sequence, got nil
+
+>>> [CLI] bundle deploy
+Bundle "empty-dependencies" path: /Workspace/Users/[USERNAME]/.bundle/empty-dependencies/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/empty-dependencies/default/files...
+Created jobs.test_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //api/2.2/jobs/create
+{"tasks":[{"task_key":"classic","libraries":null},{"task_key":"serverless","libraries":null}],"environments":[{"environment_key":"test_env","spec":{"client":"1"}}]}
