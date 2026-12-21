@@ -51,7 +51,6 @@ resources:
 	assert.False(t, s.getUserWorkspaceStatePath().Ok)
 
 	assert.Equal(t, []string{"*.py", "in/**"}, cfg.Sync.Include)
-
 }
 
 // The preset that pauses the triggers takes `continuous: true` out of a pipeline without a
