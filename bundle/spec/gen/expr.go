@@ -83,6 +83,19 @@ func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
 				pre := *v.path
 				pre.pre = true
 				v.path = &pre
+				if l := pre.leaf; err == nil && l != nil && (l.Kind == KInt || l.Kind == KBool || l.Kind == KFloat) && !pre.user {
+					// A number or a bool that a file wrote as a reference has no value of its kind
+					// until the reference is resolved: the field holds a zero in its place.
+					name, perr := c.genPending(&pre)
+					if perr != nil {
+						return val{}, perr
+					}
+					cond := fmt.Sprintf("!s.%s(%s)", name, strings.Join(pre.keyArgs(), ", "))
+					if v.cond != "" {
+						cond = "(" + v.cond + " && " + cond + ")"
+					}
+					v.cond = cond
+				}
 			}
 			return v, err
 		}

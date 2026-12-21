@@ -102,8 +102,9 @@ func (d *sdec) checkValue(t *schemaType, v int32, fm *FieldMeta, field bool) boo
 		kept := 0
 		for it, end := sv+1, d.ev[sv].End; it < end; it = d.after(it) {
 			d.pushIndex(kept)
-			var em FieldMeta
-			if d.checkValue(elem, it, &em, false) {
+			// the meta of an element is not read: one for all of them, which stays off the heap
+			d.elem = FieldMeta{}
+			if d.checkValue(elem, it, &d.elem, false) {
 				kept++
 			}
 			d.pop()
@@ -132,9 +133,20 @@ func (d *sdec) checkValue(t *schemaType, v int32, fm *FieldMeta, field bool) boo
 		_, ok := d.sstr(v, fm)
 		return ok
 	case skBool:
+		if e := &d.ev[d.at(v)]; e.Kind == yamlevent.KindScalar && e.Tag == yamlevent.TagBool {
+			fm.place(d.meta, d.spos(d.at(v)), Set)
+			return true
+		}
 		_, ok := d.sboolean(v, fm)
 		return ok
 	case skInt:
+		if e := &d.ev[d.at(v)]; e.Kind == yamlevent.KindScalar && e.Tag == yamlevent.TagInt {
+			// the text of a number is not kept: the conversion does not leave this function
+			if _, ok := intValue(string(d.raw(d.at(v)))); ok {
+				fm.place(d.meta, d.spos(d.at(v)), Set)
+				return true
+			}
+		}
 		_, ok := d.sinteger(v, fm)
 		return ok
 	default:
@@ -167,8 +179,9 @@ func (d *sdec) checkMap(t *schemaType, mv int32, field bool) {
 		return
 	}
 	// the entries before the one at hand, by key: looked through one by one while they are few
-	var keys []int32
-	var metas []FieldMeta
+	var keysBuf [16]int32
+	var metasBuf [16]FieldMeta
+	keys, metas := keysBuf[:0], metasBuf[:0]
 	var index map[string]int
 	for kk, end := mv+1, d.ev[mv].End; kk < end; kk = d.after(kk + 1) {
 		name := d.raw(kk)

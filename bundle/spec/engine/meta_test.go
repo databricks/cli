@@ -68,3 +68,27 @@ func TestFieldMetaKeepsWhatDoesNotFitInTheSideTable(t *testing.T) {
 	copied.wrote(m)
 	assert.Equal(t, metaSet, copied, "a pending reference goes when a rule writes the field")
 }
+
+// A field with a kept input is in the side table. A rule may write it any number of times: the
+// table gets one entry for the place the first write clears, and no more.
+func TestSideTableIsBoundedByTheFields(t *testing.T) {
+	m := &Meta{Refs: []string{""}}
+	fields := make([]FieldMeta, 50)
+	for i := range fields {
+		fields[i] = placed(m, Pos{File: 1, Line: int32(i + 1), Col: 1}, Set)
+		m.keepText(&fields[i], "as written")
+	}
+	for range 1000 {
+		for i := range fields {
+			fields[i].wrote(m)
+			m.keepText(&fields[i], "ignored: the input is kept once")
+			fields[i].place(m, Pos{}, Set)
+		}
+	}
+	assert.LessOrEqual(t, len(m.side), 3*len(fields))
+	assert.Len(t, m.Refs, 1+len(fields))
+	for i := range fields {
+		assert.Equal(t, "as written", m.inputText(&fields[i]))
+		assert.Equal(t, Pos{}, fields[i].Pos(m))
+	}
+}

@@ -2109,20 +2109,20 @@ func (s *state) rule_resources_alerts_x_parent_path(k0 rt.Opt[string], ck0 *reso
 }
 
 func (s *state) rule_resources_clusters_x(k0 rt.Opt[string], ck0 *resources.Cluster, mk0 *ClusterMeta) {
-	if !(((!((s.hasUserResourcesClustersNumWorkersIn3(ck0, mk0) && rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesClustersNumWorkersIn3(ck0, mk0), "int")))) && rt.Truthy(rt.Le(s.getResourcesClustersNumWorkersIn3(ck0, mk0), rt.Some(int64(0))))) || rt.Truthy(rt.Eq(s.getResourcesClustersIsSingleNodeIn3(ck0, mk0), rt.Bool(true)))) || (s.hasResourcesClustersPolicyIdIn3(ck0, mk0) && rt.Truthy(rt.Ne(s.getResourcesClustersPolicyIdIn3(ck0, mk0), rt.Some(``))))) || ((rt.Truthy(rt.Eq(s.entryGetResourcesClustersSparkConfIn3(ck0, mk0, rt.Some(`spark.databricks.cluster.profile`)), rt.Some(`singleNode`))) && rt.Truthy(rt.StartsWith(rt.Or(s.entryGetResourcesClustersSparkConfIn3(ck0, mk0, rt.Some(`spark.master`)), rt.Some(``)), rt.Some(`local`)))) && rt.Truthy(rt.Eq(s.entryGetResourcesClustersCustomTagsIn3(ck0, mk0, rt.Some(`ResourceClass`)), rt.Some(`SingleNode`))))) {
+	if !(((!((s.hasUserResourcesClustersNumWorkersIn3(ck0, mk0) && rt.Truthy(rt.Bool(rt.IsKind(rt.If(!s.pendingResourcesClustersNumWorkersIn3(ck0, mk0), s.getResourcesClustersNumWorkersIn3(ck0, mk0)), "int")))) && rt.Truthy(rt.Le(rt.If(!s.pendingResourcesClustersNumWorkersIn3(ck0, mk0), s.getResourcesClustersNumWorkersIn3(ck0, mk0)), rt.Some(int64(0))))) || rt.Truthy(rt.Eq(rt.If(!s.pendingResourcesClustersIsSingleNodeIn3(ck0, mk0), s.getResourcesClustersIsSingleNodeIn3(ck0, mk0)), rt.Bool(true)))) || (s.hasResourcesClustersPolicyIdIn3(ck0, mk0) && rt.Truthy(rt.Ne(s.getResourcesClustersPolicyIdIn3(ck0, mk0), rt.Some(``))))) || ((rt.Truthy(rt.Eq(s.entryGetResourcesClustersSparkConfIn3(ck0, mk0, rt.Some(`spark.databricks.cluster.profile`)), rt.Some(`singleNode`))) && rt.Truthy(rt.StartsWith(rt.Or(s.entryGetResourcesClustersSparkConfIn3(ck0, mk0, rt.Some(`spark.master`)), rt.Some(``)), rt.Some(`local`)))) && rt.Truthy(rt.Eq(s.entryGetResourcesClustersCustomTagsIn3(ck0, mk0, rt.Some(`ResourceClass`)), rt.Some(`SingleNode`))))) {
 		s.report(Rule{Line: 840, Marker: ""}, diag.Warning, "Single node cluster is not correctly configured", Pos{}, "resources", "clusters", keyText(k0))
 	}
 }
 
 func (s *state) rule_resources_jobs_x_job_clusters_each_new_cluster(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.JobCluster, mi0 *JobClusterMeta) {
-	if !(((!((s.hasUserResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ci0, mi0) && rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ci0, mi0), "int")))) && rt.Truthy(rt.Le(s.getResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ci0, mi0), rt.Some(int64(0))))) || rt.Truthy(rt.Eq(s.getResourcesJobsJobClustersEachNewClusterIsSingleNodeIn5(ci0, mi0), rt.Bool(true)))) || (s.hasResourcesJobsJobClustersEachNewClusterPolicyIdIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesJobsJobClustersEachNewClusterPolicyIdIn5(ci0, mi0), rt.Some(``))))) || ((rt.Truthy(rt.Eq(s.entryGetResourcesJobsJobClustersEachNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.databricks.cluster.profile`)), rt.Some(`singleNode`))) && rt.Truthy(rt.StartsWith(rt.Or(s.entryGetResourcesJobsJobClustersEachNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.master`)), rt.Some(``)), rt.Some(`local`)))) && rt.Truthy(rt.Eq(s.entryGetResourcesJobsJobClustersEachNewClusterCustomTagsIn5(ci0, mi0, rt.Some(`ResourceClass`)), rt.Some(`SingleNode`))))) {
+	if !(((!((s.hasUserResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ci0, mi0) && rt.Truthy(rt.Bool(rt.IsKind(rt.If(!s.pendingResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ci0, mi0), s.getResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ci0, mi0)), "int")))) && rt.Truthy(rt.Le(rt.If(!s.pendingResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ci0, mi0), s.getResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ci0, mi0)), rt.Some(int64(0))))) || rt.Truthy(rt.Eq(rt.If(!s.pendingResourcesJobsJobClustersEachNewClusterIsSingleNodeIn5(ci0, mi0), s.getResourcesJobsJobClustersEachNewClusterIsSingleNodeIn5(ci0, mi0)), rt.Bool(true)))) || (s.hasResourcesJobsJobClustersEachNewClusterPolicyIdIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesJobsJobClustersEachNewClusterPolicyIdIn5(ci0, mi0), rt.Some(``))))) || ((rt.Truthy(rt.Eq(s.entryGetResourcesJobsJobClustersEachNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.databricks.cluster.profile`)), rt.Some(`singleNode`))) && rt.Truthy(rt.StartsWith(rt.Or(s.entryGetResourcesJobsJobClustersEachNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.master`)), rt.Some(``)), rt.Some(`local`)))) && rt.Truthy(rt.Eq(s.entryGetResourcesJobsJobClustersEachNewClusterCustomTagsIn5(ci0, mi0, rt.Some(`ResourceClass`)), rt.Some(`SingleNode`))))) {
 		s.report(Rule{Line: 840, Marker: ""}, diag.Warning, "Single node cluster is not correctly configured", Pos{}, "resources", "jobs", keyText(k0), "job_clusters", i0, "new_cluster")
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_new_cluster(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	s.resolveBundleMode()
-	if !(((!((s.hasUserResourcesJobsTasksEachNewClusterNumWorkersIn5(ci0, mi0) && rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesJobsTasksEachNewClusterNumWorkersIn5(ci0, mi0), "int")))) && rt.Truthy(rt.Le(s.getResourcesJobsTasksEachNewClusterNumWorkersIn5(ci0, mi0), rt.Some(int64(0))))) || rt.Truthy(rt.Eq(s.getResourcesJobsTasksEachNewClusterIsSingleNodeIn5(ci0, mi0), rt.Bool(true)))) || (s.hasResourcesJobsTasksEachNewClusterPolicyIdIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesJobsTasksEachNewClusterPolicyIdIn5(ci0, mi0), rt.Some(``))))) || ((rt.Truthy(rt.Eq(s.entryGetResourcesJobsTasksEachNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.databricks.cluster.profile`)), rt.Some(`singleNode`))) && rt.Truthy(rt.StartsWith(rt.Or(s.entryGetResourcesJobsTasksEachNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.master`)), rt.Some(``)), rt.Some(`local`)))) && rt.Truthy(rt.Eq(s.entryGetResourcesJobsTasksEachNewClusterCustomTagsIn5(ci0, mi0, rt.Some(`ResourceClass`)), rt.Some(`SingleNode`))))) {
+	if !(((!((s.hasUserResourcesJobsTasksEachNewClusterNumWorkersIn5(ci0, mi0) && rt.Truthy(rt.Bool(rt.IsKind(rt.If(!s.pendingResourcesJobsTasksEachNewClusterNumWorkersIn5(ci0, mi0), s.getResourcesJobsTasksEachNewClusterNumWorkersIn5(ci0, mi0)), "int")))) && rt.Truthy(rt.Le(rt.If(!s.pendingResourcesJobsTasksEachNewClusterNumWorkersIn5(ci0, mi0), s.getResourcesJobsTasksEachNewClusterNumWorkersIn5(ci0, mi0)), rt.Some(int64(0))))) || rt.Truthy(rt.Eq(rt.If(!s.pendingResourcesJobsTasksEachNewClusterIsSingleNodeIn5(ci0, mi0), s.getResourcesJobsTasksEachNewClusterIsSingleNodeIn5(ci0, mi0)), rt.Bool(true)))) || (s.hasResourcesJobsTasksEachNewClusterPolicyIdIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesJobsTasksEachNewClusterPolicyIdIn5(ci0, mi0), rt.Some(``))))) || ((rt.Truthy(rt.Eq(s.entryGetResourcesJobsTasksEachNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.databricks.cluster.profile`)), rt.Some(`singleNode`))) && rt.Truthy(rt.StartsWith(rt.Or(s.entryGetResourcesJobsTasksEachNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.master`)), rt.Some(``)), rt.Some(`local`)))) && rt.Truthy(rt.Eq(s.entryGetResourcesJobsTasksEachNewClusterCustomTagsIn5(ci0, mi0, rt.Some(`ResourceClass`)), rt.Some(`SingleNode`))))) {
 		s.report(Rule{Line: 840, Marker: ""}, diag.Warning, "Single node cluster is not correctly configured", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "new_cluster")
 	}
 	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasUserResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0))) && !s.hasUserResourcesJobsTasksEachForEachTaskIn5(ci0, mi0) {
@@ -2132,7 +2132,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_new_cluster(k0 rt.Opt[string], 
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_new_cluster(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	s.resolveBundleMode()
-	if !(((!((s.hasUserResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(ci0, mi0) && rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(ci0, mi0), "int")))) && rt.Truthy(rt.Le(s.getResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(ci0, mi0), rt.Some(int64(0))))) || rt.Truthy(rt.Eq(s.getResourcesJobsTasksEachForEachTaskTaskNewClusterIsSingleNodeIn5(ci0, mi0), rt.Bool(true)))) || (s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterPolicyIdIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesJobsTasksEachForEachTaskTaskNewClusterPolicyIdIn5(ci0, mi0), rt.Some(``))))) || ((rt.Truthy(rt.Eq(s.entryGetResourcesJobsTasksEachForEachTaskTaskNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.databricks.cluster.profile`)), rt.Some(`singleNode`))) && rt.Truthy(rt.StartsWith(rt.Or(s.entryGetResourcesJobsTasksEachForEachTaskTaskNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.master`)), rt.Some(``)), rt.Some(`local`)))) && rt.Truthy(rt.Eq(s.entryGetResourcesJobsTasksEachForEachTaskTaskNewClusterCustomTagsIn5(ci0, mi0, rt.Some(`ResourceClass`)), rt.Some(`SingleNode`))))) {
+	if !(((!((s.hasUserResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(ci0, mi0) && rt.Truthy(rt.Bool(rt.IsKind(rt.If(!s.pendingResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(ci0, mi0), s.getResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(ci0, mi0)), "int")))) && rt.Truthy(rt.Le(rt.If(!s.pendingResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(ci0, mi0), s.getResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(ci0, mi0)), rt.Some(int64(0))))) || rt.Truthy(rt.Eq(rt.If(!s.pendingResourcesJobsTasksEachForEachTaskTaskNewClusterIsSingleNodeIn5(ci0, mi0), s.getResourcesJobsTasksEachForEachTaskTaskNewClusterIsSingleNodeIn5(ci0, mi0)), rt.Bool(true)))) || (s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterPolicyIdIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesJobsTasksEachForEachTaskTaskNewClusterPolicyIdIn5(ci0, mi0), rt.Some(``))))) || ((rt.Truthy(rt.Eq(s.entryGetResourcesJobsTasksEachForEachTaskTaskNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.databricks.cluster.profile`)), rt.Some(`singleNode`))) && rt.Truthy(rt.StartsWith(rt.Or(s.entryGetResourcesJobsTasksEachForEachTaskTaskNewClusterSparkConfIn5(ci0, mi0, rt.Some(`spark.master`)), rt.Some(``)), rt.Some(`local`)))) && rt.Truthy(rt.Eq(s.entryGetResourcesJobsTasksEachForEachTaskTaskNewClusterCustomTagsIn5(ci0, mi0, rt.Some(`ResourceClass`)), rt.Some(`SingleNode`))))) {
 		s.report(Rule{Line: 840, Marker: ""}, diag.Warning, "Single node cluster is not correctly configured", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "new_cluster")
 	}
 	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasUserResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0))) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskForEachTaskIn5(ci0, mi0) {
@@ -2141,7 +2141,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_new_cluster(
 }
 
 func (s *state) rule_resources_pipelines_x_clusters_each(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, ci0 *pipelines.PipelineCluster, mi0 *PipelineClusterMeta) {
-	if !(((!((s.hasUserResourcesPipelinesClustersEachNumWorkersIn5(ci0, mi0) && rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesPipelinesClustersEachNumWorkersIn5(ci0, mi0), "int")))) && rt.Truthy(rt.Le(s.getResourcesPipelinesClustersEachNumWorkersIn5(ci0, mi0), rt.Some(int64(0))))) || rt.Truthy(rt.Bool(false))) || (s.hasResourcesPipelinesClustersEachPolicyIdIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesPipelinesClustersEachPolicyIdIn5(ci0, mi0), rt.Some(``))))) || ((rt.Truthy(rt.Eq(s.entryGetResourcesPipelinesClustersEachSparkConfIn5(ci0, mi0, rt.Some(`spark.databricks.cluster.profile`)), rt.Some(`singleNode`))) && rt.Truthy(rt.StartsWith(rt.Or(s.entryGetResourcesPipelinesClustersEachSparkConfIn5(ci0, mi0, rt.Some(`spark.master`)), rt.Some(``)), rt.Some(`local`)))) && rt.Truthy(rt.Eq(s.entryGetResourcesPipelinesClustersEachCustomTagsIn5(ci0, mi0, rt.Some(`ResourceClass`)), rt.Some(`SingleNode`))))) {
+	if !(((!((s.hasUserResourcesPipelinesClustersEachNumWorkersIn5(ci0, mi0) && rt.Truthy(rt.Bool(rt.IsKind(rt.If(!s.pendingResourcesPipelinesClustersEachNumWorkersIn5(ci0, mi0), s.getResourcesPipelinesClustersEachNumWorkersIn5(ci0, mi0)), "int")))) && rt.Truthy(rt.Le(rt.If(!s.pendingResourcesPipelinesClustersEachNumWorkersIn5(ci0, mi0), s.getResourcesPipelinesClustersEachNumWorkersIn5(ci0, mi0)), rt.Some(int64(0))))) || rt.Truthy(rt.Bool(false))) || (s.hasResourcesPipelinesClustersEachPolicyIdIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesPipelinesClustersEachPolicyIdIn5(ci0, mi0), rt.Some(``))))) || ((rt.Truthy(rt.Eq(s.entryGetResourcesPipelinesClustersEachSparkConfIn5(ci0, mi0, rt.Some(`spark.databricks.cluster.profile`)), rt.Some(`singleNode`))) && rt.Truthy(rt.StartsWith(rt.Or(s.entryGetResourcesPipelinesClustersEachSparkConfIn5(ci0, mi0, rt.Some(`spark.master`)), rt.Some(``)), rt.Some(`local`)))) && rt.Truthy(rt.Eq(s.entryGetResourcesPipelinesClustersEachCustomTagsIn5(ci0, mi0, rt.Some(`ResourceClass`)), rt.Some(`SingleNode`))))) {
 		s.report(Rule{Line: 840, Marker: ""}, diag.Warning, "Single node cluster is not correctly configured", Pos{}, "resources", "pipelines", keyText(k0), "clusters", i0)
 	}
 }
@@ -43410,6 +43410,15 @@ func (s *state) hasUserResourcesClustersNumWorkersIn3(ac *resources.Cluster, am 
 	return true
 }
 
+func (s *state) pendingResourcesClustersNumWorkersIn3(ac *resources.Cluster, am *ClusterMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	_ = c0
+	return m0.F[fCluster_NumWorkers].hasRef() && m0.F[fCluster_NumWorkers].In() == inWorking
+}
+
 func (s *state) getResourcesClustersNumWorkersIn3(ac *resources.Cluster, am *ClusterMeta) rt.Opt[int64] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -43419,6 +43428,15 @@ func (s *state) getResourcesClustersNumWorkersIn3(ac *resources.Cluster, am *Clu
 		return rt.Opt[int64]{}
 	}
 	return rt.Some(int64(c0.ClusterSpec.NumWorkers))
+}
+
+func (s *state) pendingResourcesClustersIsSingleNodeIn3(ac *resources.Cluster, am *ClusterMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	_ = c0
+	return m0.F[fCluster_IsSingleNode].hasRef() && m0.F[fCluster_IsSingleNode].In() == inWorking
 }
 
 func (s *state) getResourcesClustersIsSingleNodeIn3(ac *resources.Cluster, am *ClusterMeta) rt.Opt[bool] {
@@ -43526,6 +43544,23 @@ func (s *state) hasUserResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ac *j
 	return true
 }
 
+func (s *state) pendingResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ac *jobs.JobCluster, am *JobClusterMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.NewCluster == nil {
+		return false
+	}
+	c1 := c0.NewCluster
+	m2 := m0.NewClusterMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return m2.F[fClusterSpec_NumWorkers].hasRef() && m2.F[fClusterSpec_NumWorkers].In() == inWorking
+}
+
 func (s *state) getResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ac *jobs.JobCluster, am *JobClusterMeta) rt.Opt[int64] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -43543,6 +43578,23 @@ func (s *state) getResourcesJobsJobClustersEachNewClusterNumWorkersIn5(ac *jobs.
 		return rt.Opt[int64]{}
 	}
 	return rt.Some(int64(c1.NumWorkers))
+}
+
+func (s *state) pendingResourcesJobsJobClustersEachNewClusterIsSingleNodeIn5(ac *jobs.JobCluster, am *JobClusterMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.NewCluster == nil {
+		return false
+	}
+	c1 := c0.NewCluster
+	m2 := m0.NewClusterMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return m2.F[fClusterSpec_IsSingleNode].hasRef() && m2.F[fClusterSpec_IsSingleNode].In() == inWorking
 }
 
 func (s *state) getResourcesJobsJobClustersEachNewClusterIsSingleNodeIn5(ac *jobs.JobCluster, am *JobClusterMeta) rt.Opt[bool] {
@@ -43773,6 +43825,23 @@ func (s *state) hasUserResourcesJobsTasksEachNewClusterNumWorkersIn5(ac *jobs.Ta
 	return true
 }
 
+func (s *state) pendingResourcesJobsTasksEachNewClusterNumWorkersIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.NewCluster == nil {
+		return false
+	}
+	c1 := c0.NewCluster
+	m2 := m0.NewClusterMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return m2.F[fClusterSpec_NumWorkers].hasRef() && m2.F[fClusterSpec_NumWorkers].In() == inWorking
+}
+
 func (s *state) getResourcesJobsTasksEachNewClusterNumWorkersIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[int64] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -43790,6 +43859,23 @@ func (s *state) getResourcesJobsTasksEachNewClusterNumWorkersIn5(ac *jobs.Task, 
 		return rt.Opt[int64]{}
 	}
 	return rt.Some(int64(c1.NumWorkers))
+}
+
+func (s *state) pendingResourcesJobsTasksEachNewClusterIsSingleNodeIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.NewCluster == nil {
+		return false
+	}
+	c1 := c0.NewCluster
+	m2 := m0.NewClusterMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return m2.F[fClusterSpec_IsSingleNode].hasRef() && m2.F[fClusterSpec_IsSingleNode].In() == inWorking
 }
 
 func (s *state) getResourcesJobsTasksEachNewClusterIsSingleNodeIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[bool] {
@@ -44109,6 +44195,36 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkers
 	return true
 }
 
+func (s *state) pendingResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.NewCluster == nil {
+		return false
+	}
+	c5 := c3.NewCluster
+	m6 := m4.NewClusterMeta
+	if m6 == nil {
+		return false
+	}
+	_ = c5
+	return m6.F[fClusterSpec_NumWorkers].hasRef() && m6.F[fClusterSpec_NumWorkers].In() == inWorking
+}
+
 func (s *state) getResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[int64] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -44139,6 +44255,36 @@ func (s *state) getResourcesJobsTasksEachForEachTaskTaskNewClusterNumWorkersIn5(
 		return rt.Opt[int64]{}
 	}
 	return rt.Some(int64(c5.NumWorkers))
+}
+
+func (s *state) pendingResourcesJobsTasksEachForEachTaskTaskNewClusterIsSingleNodeIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.NewCluster == nil {
+		return false
+	}
+	c5 := c3.NewCluster
+	m6 := m4.NewClusterMeta
+	if m6 == nil {
+		return false
+	}
+	_ = c5
+	return m6.F[fClusterSpec_IsSingleNode].hasRef() && m6.F[fClusterSpec_IsSingleNode].In() == inWorking
 }
 
 func (s *state) getResourcesJobsTasksEachForEachTaskTaskNewClusterIsSingleNodeIn5(ac *jobs.Task, am *TaskMeta) rt.Opt[bool] {
@@ -44619,6 +44765,15 @@ func (s *state) hasUserResourcesPipelinesClustersEachNumWorkersIn5(ac *pipelines
 	}
 	_ = c0
 	return true
+}
+
+func (s *state) pendingResourcesPipelinesClustersEachNumWorkersIn5(ac *pipelines.PipelineCluster, am *PipelineClusterMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	_ = c0
+	return m0.F[fPipelineCluster_NumWorkers].hasRef() && m0.F[fPipelineCluster_NumWorkers].In() == inWorking
 }
 
 func (s *state) getResourcesPipelinesClustersEachNumWorkersIn5(ac *pipelines.PipelineCluster, am *PipelineClusterMeta) rt.Opt[int64] {

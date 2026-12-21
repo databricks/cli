@@ -144,11 +144,21 @@ func (fm *FieldMeta) setIn(in Input) {
 	fm.bits = fm.bits&^(metaInMask<<metaInShift) | uint64(in)<<metaInShift
 }
 
+// setPos and setRef leave a field that already has the place or the reference as it is: a rule that
+// writes a field with a kept input many times adds one entry to the side table, not one per write, so
+// the table is bounded by the fields of the tree (three entries for a field at most: its reference
+// as decoded, its kept input, and the place a rule write clears).
 func (fm *FieldMeta) setPos(m *Meta, pos Pos) {
+	if fm.Pos(m) == pos {
+		return
+	}
 	fm.bits = fm.bits&(metaPresMask|metaInMask<<metaInShift) | m.packed(pos, fm.Ref(m))
 }
 
 func (fm *FieldMeta) setRef(m *Meta, ref int32) {
+	if fm.Ref(m) == ref {
+		return
+	}
 	fm.bits = fm.bits&(metaPresMask|metaInMask<<metaInShift) | m.packed(fm.Pos(m), ref)
 }
 
