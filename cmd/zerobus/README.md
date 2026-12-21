@@ -213,14 +213,13 @@ printed as text. Retry lines and warnings go to stderr.
 `message` is for people and can change. Scripts can use `exit_code`, `records`
 and `batches`.
 
-For a multi-batch write failure, `records` has integer counts for `written`,
-`failed`, `not_sent` and `total`. The first three counts add up to `total`.
+`records` lists the 1-based inclusive record ranges `[first, last]` that were
+`written`, that `failed` and that were `not_sent`, for one batch or many. Ranges
+of one kind that follow each other are merged, and an empty list is omitted.
+Records are numbered from 1 in input order; this is not the line number. A
+failure before writing has no `records`. For a multi-batch write failure,
 `batches` lists each failed batch with its 1-based batch number, inclusive
 record range, exit code, outcome and the same message printed to stderr.
-
-For a single-batch failure, or a failure before writing, `records` has
-inclusive ranges `[first, last]`. Empty ranges are omitted. Records are numbered
-from 1 in input order; this is not the line number.
 
 `failed_outcome` says what happened to a failed batch:
 
@@ -228,8 +227,7 @@ from 1 in input order; this is not the line number.
 - `rejected`: the batch was not written.
 - `unknown`: the batch may or may not have been written.
 
-For multi-batch errors, `failed_outcome` is omitted when failed batches have
-different outcomes. Each batch's `outcome` is `not_sent`, `rejected` or
+`failed_outcome` is omitted when failed batches have different outcomes. Each batch's `outcome` is `not_sent`, `rejected` or
 `unknown`.
 `records.maybe_duplicated` lists the ranges of batches that may have been
 written more than once, including failed batches. As on success, it is omitted
@@ -243,10 +241,8 @@ Example for exit 16, with the same failure as the Delivery section:
     "exit_code": 16,
     "message": "2 of 3 batches written; failed: batch 2 (17)",
     "records": {
-      "written": 3,
-      "failed": 2,
-      "not_sent": 0,
-      "total": 5,
+      "written": [[1, 2], [5, 5]],
+      "failed": [[3, 4]],
       "failed_outcome": "unknown",
       "maybe_duplicated": [[3, 4]]
     },
