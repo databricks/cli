@@ -4,8 +4,7 @@
   "method": "POST",
   "path": "/api/compute-migrations/v1/migrations/[UUID]/approveTranslation",
   "body": {
-    "etag": "1",
-    "migration_id": "[UUID]"
+    "etag": "1"
   }
 }
 {
@@ -13,15 +12,13 @@
   "path": "/api/compute-migrations/v1/migrations/[UUID]/approveTranslation",
   "body": {
     "additional_feedback": "Keep the node type.",
-    "etag": "2",
-    "migration_id": "[UUID]"
+    "etag": "2"
   }
 }
 {
   "method": "POST",
   "path": "/api/compute-migrations/v1/migrations/[UUID]/approveTranslation",
   "body": {
-    "additional_feedback": "Approve again.",
-    "migration_id": "[UUID]"
+    "additional_feedback": "Approve again."
   }
 }
