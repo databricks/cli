@@ -1,11 +1,13 @@
 package direct
 
 import (
+	"context"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/dyn"
@@ -29,18 +31,19 @@ type UnknownReferenceField struct {
 
 // FindUnknownReferenceFields returns the references in the resources of configRoot that the plan
 // rejects because the field they name exists neither in the state nor in the remote type of the
-// target resource. It checks the references the plan resolves (see extractReferences) with the
-// plan's own check (checkReferenceFieldExists), so it finds only references the plan rejects too.
-// It skips what the plan leaves out or reports with another error: empty resources without state
-// in db (nil when the state is not read) or whose adoption is pending there, targets that are not planned, unsupported resource types,
-// resource keys it cannot read, unparsable references and Terraform-only fields.
-func FindUnknownReferenceFields(configRoot *config.Root, db *dstate.Database) ([]UnknownReferenceField, error) {
+// target resource. It checks the references in the config of each node (see extractReferences),
+// not the ones a resource adds while preparing its input, with the plan's own check
+// (checkReferenceFieldExists), so it finds only references the plan rejects too.
+// It checks only the nodes makePlan plans against db (nil when the state is not read), and skips
+// what the plan reports with another error: targets that are not planned, configs makePlan
+// rejects, unparsable references and Terraform-only fields.
+func FindUnknownReferenceFields(ctx context.Context, configRoot *config.Root, db *dstate.Database) ([]UnknownReferenceField, error) {
 	adapters, err := dresources.InitAll(nil)
 	if err != nil {
 		return nil, err
 	}
 
-	planned := plannedNodes(configRoot, db, adapters)
+	planned := plannedNodes(ctx, configRoot, db)
 
 	var result []UnknownReferenceField
 	for _, node := range slices.Sorted(maps.Keys(planned)) {
@@ -67,53 +70,20 @@ func FindUnknownReferenceFields(configRoot *config.Root, db *dstate.Database) ([
 	return result, nil
 }
 
-// plannedNodes returns the plan nodes of configRoot (resources and their permissions and grants)
-// that the plan includes: the ones it can read whose state is not empty or that have state in db
-// other than a pending adoption.
-// Without db it treats every node as new, a subset of what the plan includes.
-func plannedNodes(configRoot *config.Root, db *dstate.Database, adapters map[string]*dresources.Adapter) map[string]bool {
+// plannedNodes returns the nodes the plan includes and does not delete (see planOffline); none
+// when the plan cannot be built.
+func plannedNodes(ctx context.Context, configRoot *config.Root, db *dstate.Database) map[string]bool {
+	plan := planOffline(ctx, configRoot, db)
+	if plan == nil {
+		return nil
+	}
 	planned := make(map[string]bool)
-	for _, pattern := range planNodePatterns {
-		_, _ = dyn.MapByPattern(configRoot.Value(), pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			if isPlannedNode(configRoot, db, adapters, p) {
-				planned[p.String()] = true
-			}
-			return v, nil
-		})
-	}
-	return planned
-}
-
-// isPlannedNode reports whether the plan includes the node at p. It returns false for nodes the plan
-// cannot read or prepare; the plan reports those itself.
-func isPlannedNode(configRoot *config.Root, db *dstate.Database, adapters map[string]*dresources.Adapter, p dyn.Path) bool {
-	node := p.String()
-	// The plan reads each node back by its key's string form, which a key with a dot does not
-	// survive.
-	if parsed, err := dyn.NewPathFromString(node); err != nil || !parsed.Equal(p) {
-		return false
-	}
-	adapter, ok := adapters[config.GetResourceTypeFromKey(node)]
-	if !ok {
-		return false
-	}
-	inputConfig, err := configRoot.GetResourceConfig(node)
-	if err != nil {
-		return false
-	}
-	_, newState, err := prepareNodeState(adapter, inputConfig, node)
-	if err != nil {
-		return false
-	}
-	if db != nil {
-		// As in makePlan: a node in state stays in the plan when emptied, except one whose
-		// adoption is pending, which the plan keeps only when it is not empty.
-		if entry, hasState := db.State[node]; hasState && !entry.AdoptionPending {
-			return true
+	for node, entry := range plan.Plan {
+		if entry.Action != deployplan.Delete {
+			planned[node] = true
 		}
 	}
-	empty, err := adapter.IsEmptyState(newState)
-	return err == nil && !empty
+	return planned
 }
 
 // checkReference returns the plan's error for a reference to a field that the target resource type

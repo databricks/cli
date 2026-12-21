@@ -19,25 +19,9 @@ import (
 // returns nil when there is no cycle or the graph cannot be built; the plan reports those errors.
 // It does not modify configRoot or db.
 func DetectDependencyCycle(ctx context.Context, configRoot *config.Root, db *dstate.Database) *dagrun.CycleError {
-	// makePlan reads each resource back by its key's string form and panics on a key that does
-	// not survive it; leave such configs to the plan.
-	if hasKeyNotReadableByString(configRoot.Value()) {
+	plan := planOffline(ctx, configRoot, db)
+	if plan == nil {
 		return nil
-	}
-
-	adapters, err := dresources.InitAll(nil)
-	if err != nil {
-		return nil //nolint:nilerr // the plan reports this error
-	}
-
-	// A bundle of its own, so the state cache makePlan fills is not the one deploy uses.
-	b := DeploymentBundle{Adapters: adapters}
-	if db == nil {
-		db = &dstate.Database{}
-	}
-	plan, err := b.makePlan(ctx, configRoot, db)
-	if err != nil {
-		return nil //nolint:nilerr // the plan reports this error
 	}
 
 	// For an entry that is not deleted, an edge to a node outside the plan fails makeGraph, but it
@@ -61,6 +45,33 @@ func DetectDependencyCycle(ctx context.Context, configRoot *config.Root, db *dst
 
 	cycleErr, _ := errors.AsType[*dagrun.CycleError](g.DetectCycle())
 	return cycleErr
+}
+
+// planOffline returns makePlan's plan for configRoot against db (empty state when nil), without
+// reading the workspace and without changing configRoot or db. It returns nil when the plan cannot
+// be built; the plan reports those errors.
+func planOffline(ctx context.Context, configRoot *config.Root, db *dstate.Database) *deployplan.Plan {
+	// makePlan reads each resource back by its key's string form and panics on a key that does
+	// not survive it; leave such configs to the plan.
+	if hasKeyNotReadableByString(configRoot.Value()) {
+		return nil
+	}
+
+	adapters, err := dresources.InitAll(nil)
+	if err != nil {
+		return nil
+	}
+
+	// A bundle of its own, so the state cache makePlan fills is not the one deploy uses.
+	b := DeploymentBundle{Adapters: adapters}
+	if db == nil {
+		db = &dstate.Database{}
+	}
+	plan, err := b.makePlan(ctx, configRoot, db)
+	if err != nil {
+		return nil
+	}
+	return plan
 }
 
 // hasKeyNotReadableByString reports whether a resource key changes when its path goes through

@@ -36,7 +36,7 @@ func (*referenceFields) Name() string {
 	return "validate:reference_fields"
 }
 
-func (m *referenceFields) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
+func (m *referenceFields) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// The python wheel wrapper moves the wheel tasks it wraps and their wheel libraries, and the
 	// references in them, out of the job during the build, so the plan does not resolve those
 	// references.
@@ -49,7 +49,7 @@ func (m *referenceFields) Apply(_ context.Context, b *bundle.Bundle) diag.Diagno
 		db = &b.DeploymentBundle.StateDB.Data
 	}
 
-	found, err := direct.FindUnknownReferenceFields(&b.Config, db)
+	found, err := direct.FindUnknownReferenceFields(ctx, &b.Config, db)
 	if err != nil {
 		return diag.FromErr(err)
 	}

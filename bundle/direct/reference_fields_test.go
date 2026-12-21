@@ -4,8 +4,6 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -144,7 +142,7 @@ resources:
 			root, diags := config.LoadFromBytes("databricks.yml", []byte(tc.yaml))
 			require.Empty(t, diags)
 
-			found, err := FindUnknownReferenceFields(root, nil)
+			found, err := FindUnknownReferenceFields(t.Context(), root, nil)
 			require.NoError(t, err)
 			var got []string
 			for _, f := range found {
@@ -168,71 +166,46 @@ resources:
 	require.Empty(t, diags)
 	db := &dstate.Database{State: map[string]dstate.ResourceEntry{"resources.schemas.s.grants": {ID: "main.s"}}}
 
-	found, err := FindUnknownReferenceFields(root, db)
+	found, err := FindUnknownReferenceFields(t.Context(), root, db)
 	require.NoError(t, err)
 	require.Len(t, found, 1)
 	assert.Equal(t, "resources.schemas.s.grants", found[0].Path.String())
 	assert.EqualError(t, found[0].Err, `resource type "schemas" has no field "non_existent"`)
 }
 
-// plannedNodes must select the nodes makePlan plans from the config, or the check and the plan
-// disagree on which references to resolve.
-func TestPlannedNodesMatchMakePlan(t *testing.T) {
-	yaml := `
+// An empty node whose adoption is pending is deleted from the plan, which resolves none of its
+// references.
+func TestFindUnknownReferenceFieldsEmptyNodeAdoptionPending(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
 resources:
   schemas:
-    full:
+    s:
       catalog_name: main
-      name: full
-      grants: [{principal: x, privileges: [USE_SCHEMA]}]
-    empty_grants:
-      catalog_name: main
-      name: empty_grants
-      grants: []
-    empty_grants_in_state:
-      catalog_name: main
-      name: empty_grants_in_state
-      grants: []
-    empty_grants_adoption_pending:
-      catalog_name: main
-      name: empty_grants_adoption_pending
-      grants: []
-    full_adoption_pending:
-      catalog_name: main
-      name: full_adoption_pending
-      grants: [{principal: x, privileges: [USE_SCHEMA]}]
+      name: s
+      grants: "${resources.schemas.s.non_existent}"
+`))
+	require.Empty(t, diags)
+	db := &dstate.Database{State: map[string]dstate.ResourceEntry{"resources.schemas.s.grants": {ID: "main.s", AdoptionPending: true}}}
+
+	found, err := FindUnknownReferenceFields(t.Context(), root, db)
+	require.NoError(t, err)
+	assert.Empty(t, found)
+}
+
+// The plan reports a config it cannot build, here a depends_on to a missing resource, itself.
+func TestFindUnknownReferenceFieldsPlanFails(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
   jobs:
-    a:
-      name: a
-      permissions: [{level: CAN_VIEW, user_name: u}]
+    a: {name: a}
     b:
-      name: b
-      permissions: []
-`
-	for _, db := range []*dstate.Database{
-		{},
-		{State: map[string]dstate.ResourceEntry{
-			"resources.schemas.empty_grants_in_state.grants":         {ID: "main.empty_grants_in_state"},
-			"resources.jobs.b.permissions":                           {ID: "/jobs/1"},
-			"resources.schemas.empty_grants_adoption_pending.grants": {ID: "main.empty_grants_adoption_pending", AdoptionPending: true},
-			"resources.schemas.full_adoption_pending.grants":         {ID: "main.full_adoption_pending", AdoptionPending: true},
-		}},
-	} {
-		root, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
-		require.Empty(t, diags)
-		adapters, err := dresources.InitAll(nil)
-		require.NoError(t, err)
+      name: "${resources.jobs.a.non_existent}"
+      lifecycle:
+        depends_on: [{resource: jobs.missing}]
+`))
+	require.Empty(t, diags)
 
-		b := DeploymentBundle{Adapters: adapters}
-		plan, err := b.makePlan(t.Context(), root, db)
-		require.NoError(t, err)
-		want := make(map[string]bool)
-		for node, entry := range plan.Plan {
-			if entry.Action != deployplan.Delete {
-				want[node] = true
-			}
-		}
-
-		assert.Equal(t, want, plannedNodes(root, db, adapters))
-	}
+	found, err := FindUnknownReferenceFields(t.Context(), root, nil)
+	require.NoError(t, err)
+	assert.Empty(t, found)
 }

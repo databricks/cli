@@ -34,13 +34,6 @@ import (
 
 var errDelayed = errors.New("must be resolved after apply")
 
-// planNodePatterns match the config paths of the nodes in the plan: resources and their permissions and grants.
-var planNodePatterns = []dyn.Pattern{
-	dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey()),
-	dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("permissions")),
-	dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("grants")),
-}
-
 func (b *DeploymentBundle) init(client *databricks.WorkspaceClient) error {
 	if b.Adapters != nil {
 		return nil
@@ -1857,9 +1850,15 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 
 	existingKeys := maps.Clone(db.State)
 
+	patterns := []dyn.Pattern{
+		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey()),
+		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("permissions")),
+		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("grants")),
+	}
+
 	// Walk?
 	if configRoot != nil {
-		for _, pat := range planNodePatterns {
+		for _, pat := range patterns {
 			_, err := dyn.MapByPattern(
 				configRoot.Value(),
 				pat,
@@ -1906,7 +1905,12 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			return nil, fmt.Errorf("%s: %w", prefix, err)
 		}
 
-		inputStructVar, newStateConfig, err := prepareNodeState(adapter, inputConfig, node)
+		inputStructVar, err := adapter.PrepareInputConfig(inputConfig, node)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", prefix, err)
+		}
+
+		newStateConfig, err := adapter.PrepareState(inputStructVar.Value)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", prefix, err)
 		}
@@ -2057,19 +2061,6 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	}
 
 	return p, nil
-}
-
-// prepareNodeState returns the input and the new state the plan builds for node from its config.
-func prepareNodeState(adapter *dresources.Adapter, inputConfig any, node string) (*structvar.StructVar, any, error) {
-	inputStructVar, err := adapter.PrepareInputConfig(inputConfig, node)
-	if err != nil {
-		return nil, nil, err
-	}
-	newStateConfig, err := adapter.PrepareState(inputStructVar.Value)
-	if err != nil {
-		return nil, nil, err
-	}
-	return inputStructVar, newStateConfig, nil
 }
 
 // ExtractReferences extracts variable references from the config subtree rooted at node,
