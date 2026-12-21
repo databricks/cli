@@ -52,14 +52,25 @@ resources:
 
 	assert.Equal(t, []string{"*.py", "in/**"}, cfg.Sync.Include)
 
-	// a bool: the input is the written false after a second write
-	k := rt.Some("p")
-	ck, mk := s.entryResourcesPipelines(k)
-	require.NotNil(t, ck)
-	s.setResourcesPipelinesContinuousIn3(ck, mk, rt.Some(true))
-	assert.Equal(t, rt.Some(false), s.getUserResourcesPipelinesContinuousIn3(ck, mk))
-	s.setResourcesPipelinesContinuousIn3(ck, mk, rt.Opt[bool]{})
-	assert.Equal(t, rt.Some(false), s.getUserResourcesPipelinesContinuousIn3(ck, mk), "a drop leaves the input")
+}
+
+// The preset that pauses the triggers takes `continuous: true` out of a pipeline without a
+// diagnostic (apply_presets.go:110-113).
+func TestPausedPresetDropsContinuousWithoutWarning(t *testing.T) {
+	cfg, _, ds := loadText(t, `bundle:
+  name: in
+workspace:
+  host: https://acme.test
+presets:
+  trigger_pause_status: PAUSED
+resources:
+  pipelines:
+    p:
+      name: p
+      continuous: true
+`)
+	assert.Empty(t, ds)
+	assert.False(t, cfg.Resources.Pipelines["p"].Continuous)
 }
 
 // An input rule gives the value of the files after the target merge: a value it leaves alone

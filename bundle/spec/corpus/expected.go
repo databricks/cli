@@ -47,7 +47,6 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ4", class: "missing in new at targets.*.variables.*.type", compat: "C0", reason: "Go copies type: complex into the target variable when the same file defines the variable; the spec keeps the target as written (the copy depends on the file split)"},
 	{marker: "Δ5", compat: "C3", reason: "compute_id and cluster_id both set: compute_id is used and the user is told"},
 	{marker: "Δ3", config: shorterList, compat: "C2", reason: "an exact duplicate of an element of a set list is not appended; Go keeps both in the sync lists"},
-	{marker: "Δ48", compat: "C3", reason: "a pipeline flag that the presets override is reported"},
 	{marker: "Δ6a", path: "resources.jobs.*.deployment", compat: "C3", reason: "the CLI value wins and the user is told; Go overwrites silently"},
 	{marker: "Δ6a", path: "resources.pipelines.*.deployment", compat: "C3", reason: "the CLI value wins and the user is told; Go overwrites silently"},
 	{marker: "Δ7", compat: "C3", reason: "a secret value that comes from a variable with a default is reported for the ${variables.X.value} spelling too"},

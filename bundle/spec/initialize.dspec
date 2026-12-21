@@ -912,7 +912,6 @@ pipelines.*.continuous : bool?
   drop      when presets.trigger_pause_status == "PAUSED" && . == true        (§10 E2)   mutated: skip
 #   Go apply_presets.go:110-112 sets the typed bool to false and does not list it in ForceSendFields: a true leaves the
 #   result, and only a false that a file wrote stays
-  check     !is_present(.@userconfig) || .@userconfig == .                                              W  continuous set by trigger_pause_status (Go apply_presets.go)   Δ48
 pipelines.*.development : bool?
   xform     true                    when presets.pipelines_development == true           (§10 E2)   mutated: skip
   check     !is_present(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
