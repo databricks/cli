@@ -1,1 +1,1 @@
-Badness = "Setting the internal fields id or url on a job is accepted ('Validation OK!') and silently ignored on deploy; validate should reject them as read-only fields."
+Badness = "Setting the read-only field id on a job is accepted ('Validation OK!') and silently ignored on deploy; validate should warn about it, as it does for the internal field url."
