@@ -44,6 +44,7 @@ func (st *reflStruct) merge(mm *Meta, dst, dm, src, sm reflect.Value) {
 				if t.ptr {
 					if dv.IsNil() {
 						dv.Set(reflect.New(t.typ))
+						t.info().makeEmbedded(dv.Elem())
 					}
 					dv, sv = dv.Elem(), sv.Elem()
 				}

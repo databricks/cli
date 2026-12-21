@@ -80,6 +80,18 @@ type reflField struct {
 type reflStruct struct {
 	fields []reflField
 	byName map[string]int32
+	// embedded are the paths of the structs the type embeds through a pointer. The decoder makes
+	// them all, so that a field they promote is read without a test, whichever keys a file wrote.
+	embedded [][]int
+}
+
+// makeEmbedded allocates the structs that the struct v embeds through a pointer.
+func (st *reflStruct) makeEmbedded(v reflect.Value) {
+	for _, index := range st.embedded {
+		if e := reflAt(v, index); e.IsNil() {
+			e.Set(reflect.New(e.Type().Elem()))
+		}
+	}
 }
 
 // reflStructs maps the reflect.Type of a struct to its *reflStruct.
@@ -134,8 +146,9 @@ type reflCand struct {
 }
 
 // reflCollect lists the encoded fields of t in order, with the fields of embedded structs in the
-// place of the embedding, as the generator's model does.
-func reflCollect(out []reflCand, t reflect.Type, prefix []int, depth int) []reflCand {
+// place of the embedding, as the generator's model does. The paths of the structs embedded through
+// a pointer are added to embedded.
+func reflCollect(out []reflCand, t reflect.Type, prefix []int, depth int, embedded *[][]int) []reflCand {
 	first := len(out)
 	var forceSend []int
 	for i := range t.NumField() {
@@ -143,7 +156,10 @@ func reflCollect(out []reflCand, t reflect.Type, prefix []int, depth int) []refl
 		index := append(append(make([]int, 0, len(prefix)+1), prefix...), i)
 		if sf.Anonymous {
 			if emb := reflEmbedded(sf.Type); emb != nil {
-				out = reflCollect(out, emb, index, depth+1)
+				if sf.Type.Kind() == reflect.Pointer {
+					*embedded = append(*embedded, index)
+				}
+				out = reflCollect(out, emb, index, depth+1, embedded)
 				continue
 			}
 		}
@@ -186,7 +202,8 @@ func buildReflStruct(t, meta reflect.Type, sch int32) *reflStruct {
 			sch = v.(int32)
 		}
 	}
-	cands := reflCollect(make([]reflCand, 0, 2*t.NumField()), t, nil, 0)
+	var embedded [][]int
+	cands := reflCollect(make([]reflCand, 0, 2*t.NumField()), t, nil, 0, &embedded)
 	depths := make(map[string]int, len(cands))
 	for i := range cands {
 		if d, ok := depths[cands[i].key]; !ok || cands[i].depth < d {
@@ -203,7 +220,7 @@ func buildReflStruct(t, meta reflect.Type, sch int32) *reflStruct {
 		mf := meta.Field(j)
 		metas[strings.TrimSuffix(mf.Name, "Meta")] = childMeta{j, mf.Type}
 	}
-	st := &reflStruct{byName: make(map[string]int32, len(depths)), fields: make([]reflField, 0, len(depths))}
+	st := &reflStruct{byName: make(map[string]int32, len(depths)), fields: make([]reflField, 0, len(depths)), embedded: embedded}
 	types := make([]reflType, len(depths))
 	for i := range cands {
 		c := &cands[i]

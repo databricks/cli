@@ -187,6 +187,13 @@ func keyText(k rt.Opt[string]) string {
 // The fields the rules read are marked as written, so the accessors see them; the short names are
 // not copied: the rules of workspace.current_user derive them from the effect.
 func (s *state) setCurrentUser() {
+	if wm := s.root.WorkspaceMeta; wm != nil && wm.CurrentUserMeta != nil && s.cfg.Workspace.CurrentUser != nil {
+		// A current user that a file wrote is the current user as it stands: the workspace is not
+		// asked (bundle/config/mutator/populate_current_user.go), and the steps that read the user
+		// of the effect read this one.
+		s.in.User = s.cfg.Workspace.CurrentUser.User
+		return
+	}
 	if s.in.User == nil {
 		s.cfg.Workspace.CurrentUser = nil
 		return

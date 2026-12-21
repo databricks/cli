@@ -329,3 +329,38 @@ resources:
 	assert.Equal(t, 0, j.TimeoutSeconds)
 	assert.Contains(t, j.ForceSendFields, "TimeoutSeconds")
 }
+
+// A file may write workspace.current_user, with any of its keys: the struct embeds the SDK user
+// through a pointer, and the rules read its fields without a test. The section a file wrote is the
+// current user; the one of the effect is not copied over it.
+func TestWrittenCurrentUser(t *testing.T) {
+	dir := writeBundle(t, map[string]string{"databricks.yml": `bundle:
+  name: b
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: job of ${workspace.current_user.userName}
+targets:
+  root_only: {}
+  short:
+    workspace:
+      current_user:
+        short_name: someone
+  full:
+    workspace:
+      current_user:
+        userName: other@example.com
+        groups:
+          - display: admins
+`})
+	for _, target := range []string{"root_only", "short", "full"} {
+		cfg, _, diags := LoadAt(t.Context(), dir, StageInit, Inputs{Target: target, Command: "validate", Host: "https://acme.test", User: testUser})
+		require.NotNil(t, cfg, "%s: %v", target, diags)
+		require.NotNil(t, cfg.Workspace.CurrentUser, target)
+		require.NotNil(t, cfg.Workspace.CurrentUser.User, target)
+		want := map[string]string{"root_only": testUser.UserName, "short": "", "full": "other@example.com"}[target]
+		assert.Equal(t, want, cfg.Workspace.CurrentUser.UserName, target)
+	}
+}
