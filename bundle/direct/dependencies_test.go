@@ -109,7 +109,7 @@ resources:
 			root, diags := config.LoadFromBytes("databricks.yml", []byte(tc.yaml))
 			require.Empty(t, diags)
 
-			cycle := DetectDependencyCycle(t.Context(), root, nil)
+			cycle := DetectDependencyCycle(PlanOffline(t.Context(), root, nil))
 			if tc.cycle == "" {
 				assert.Nil(t, cycle)
 				return
@@ -141,6 +141,6 @@ resources:
 	}}
 	want := slices.Clone(db.State["resources.jobs.gone"].DependsOn)
 
-	assert.Nil(t, DetectDependencyCycle(t.Context(), root, db))
+	assert.Nil(t, DetectDependencyCycle(PlanOffline(t.Context(), root, db)))
 	assert.Equal(t, want, db.State["resources.jobs.gone"].DependsOn)
 }
