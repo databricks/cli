@@ -9,7 +9,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	credentials "github.com/databricks/sdk-go/uc/credentials/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -53,7 +55,7 @@ Temporary Volume Credentials are short-lived, downscoped credentials used to
 	}
 
 	// Add methods
-	cmd.AddCommand(newGenerateTemporaryVolumeCredentials())
+	cmd.AddCommand(newGenerateTemporaryVolumeCredentials(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -70,7 +72,19 @@ var generateTemporaryVolumeCredentialsOverrides []func(
 	*catalog.GenerateTemporaryVolumeCredentialRequest,
 )
 
-func newGenerateTemporaryVolumeCredentials() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var generateTemporaryVolumeCredentialsModularOverrides []func(
+	*cobra.Command,
+	*credentials.GenerateTemporaryVolumeCredentialRequest,
+)
+
+func newGenerateTemporaryVolumeCredentials(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "temporary-volume-credentials", newGenerateTemporaryVolumeCredentialsLegacy, newGenerateTemporaryVolumeCredentialsModular)
+}
+
+func newGenerateTemporaryVolumeCredentialsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var generateTemporaryVolumeCredentialsReq catalog.GenerateTemporaryVolumeCredentialRequest
@@ -133,6 +147,76 @@ Generate a temporary volume credential.
 
 	// Apply optional overrides to this command.
 	for _, fn := range generateTemporaryVolumeCredentialsOverrides {
+		fn(cmd, &generateTemporaryVolumeCredentialsReq)
+	}
+
+	return cmd
+}
+
+func newGenerateTemporaryVolumeCredentialsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var generateTemporaryVolumeCredentialsReq credentials.GenerateTemporaryVolumeCredentialRequest
+	var generateTemporaryVolumeCredentialsJson flags.JsonFlag
+
+	cmd.Flags().Var(&generateTemporaryVolumeCredentialsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.EnumVar(cmd.Flags(), &generateTemporaryVolumeCredentialsReq.Operation, "operation", "VolumeOperation", `The operation performed against the volume data, either READ_VOLUME or WRITE_VOLUME. Supported values: [READ_VOLUME, WRITE_VOLUME]`, "READ_VOLUME", "WRITE_VOLUME")
+	flags.PtrVar(cmd.Flags(), &generateTemporaryVolumeCredentialsReq.VolumeId, "volume-id", `Id of the volume to read or write.`)
+
+	cmd.Use = "generate-temporary-volume-credentials"
+	cmd.Short = `*Public Preview* Generate a temporary volume credential.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Generate a temporary volume credential.
+
+  Get a short-lived credential for directly accessing the volume data on cloud
+  storage. The metastore must have **external_access_enabled** flag set to true
+  (default false). The caller must have the **EXTERNAL_USE_SCHEMA** privilege on
+  the parent schema and this privilege can only be granted by catalog owners.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, credentials.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&generateTemporaryVolumeCredentialsJson, &generateTemporaryVolumeCredentialsReq, &climodMapping, "uc/credentials/v1.GenerateTemporaryVolumeCredentialRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		response, err := c.GenerateTemporaryVolumeCredential(ctx, generateTemporaryVolumeCredentialsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range generateTemporaryVolumeCredentialsModularOverrides {
 		fn(cmd, &generateTemporaryVolumeCredentialsReq)
 	}
 
