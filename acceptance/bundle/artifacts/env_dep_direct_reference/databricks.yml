@@ -1,0 +1,19 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    test_job:
+      name: My Job
+      tasks:
+        - task_key: TestTask
+          environment_key: default
+          spark_python_task:
+            python_file: /Workspace/main.py
+      environments:
+        - environment_key: default
+          spec:
+            client: "4"
+            dependencies:
+              - "my_pkg @ file:///Volumes/main/default/vol/my_pkg-0.1-py3-none-any.whl"
+              - "other @ https://example.test/other-0.1-py3-none-any.whl"

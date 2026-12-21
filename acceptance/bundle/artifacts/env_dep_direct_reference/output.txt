@@ -1,0 +1,19 @@
+
+>>> [CLI] bundle validate
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Validation OK!
+
+>>> [CLI] bundle deploy
+Error: file doesn't exist ./my_pkg @ file:/Volumes/main/default/vol/my_pkg-0.1-py3-none-any.whl
+  at resources.jobs.test_job.environments[0].spec.dependencies[0]
+  in databricks.yml:18:17
+
+
+=== Environment dependencies sent to jobs/create
+
+>>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.environments [OUTPUT_DIR]/out.requests.txt
