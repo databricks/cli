@@ -593,6 +593,9 @@ presets.trigger_pause_status : enum(PAUSED, UNPAUSED)
   default   "PAUSED"                                       when dev
   xform     "PAUSED"                                       when dev && !is_nonempty(.)
   check     !(dev && . == "UNPAUSED")                                                   E  target with 'mode: development' cannot set trigger pause status to UNPAUSED by default   path: none
+# apply_presets.go:41, 371-380 validatePauseStatus, a step of the resources (resource_mutator.go:42): the location
+# is that of the field, there is no path
+  check     !is_nonempty(.) || . in ["PAUSED", "UNPAUSED"]                              when has_resources   E  Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED   path: none
 presets.pipelines_development : bool
   default   true                                           when dev
 

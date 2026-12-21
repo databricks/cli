@@ -6,6 +6,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -159,6 +160,19 @@ func TestAppResourcesWithoutNameGiveNoDiagnostic(t *testing.T) {
 	assert.Empty(t, ds)
 	require.Len(t, cfg.Resources.Apps["x"].Resources, 1)
 	assert.Equal(t, "second", cfg.Resources.Apps["x"].Resources[0].Description)
+}
+
+// A pause status of the presets that is neither PAUSED nor UNPAUSED is an error with a location and
+// no path (apply_presets.go:371-380).
+func TestInvalidPauseStatusOfThePresets(t *testing.T) {
+	_, _, ds := loadText(t, refBundleHead+"presets:\n  trigger_pause_status: SOMETIMES\nresources:\n  jobs:\n    j:\n      name: j\n")
+	require.Equal(t, []string{"Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED"}, summaries(ds, diag.Error))
+	for _, d := range ds {
+		if d.Severity == diag.Error {
+			assert.Empty(t, d.Paths)
+			assert.Len(t, d.Locations, 1)
+		}
+	}
 }
 
 // Go replaces the deployment block a file wrote for a job or a pipeline, without a diagnostic
