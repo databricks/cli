@@ -26,6 +26,12 @@ Workspace:
 
 Found 1 error
 
+=== dev_cluster_override: only changes to resources are kept, so bundle.cluster_id stays unset
+
+>>> [CLI] bundle validate -t dev_cluster_override -o json
+Setting a cluster override because DATABRICKS_CLUSTER_ID is set. It is recommended to use --cluster-id instead, which works in any target mode.
+null
+
 === legacy run_as with group_name
 
 >>> [CLI] bundle validate -t group

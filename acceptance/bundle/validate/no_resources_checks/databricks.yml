@@ -11,3 +11,5 @@ targets:
     run_as:
       user_name: someone@example.com
       service_principal_name: 6a3bfb6c-2c5d-4b86-9f63-0f8c39c4a6c1
+  dev_cluster_override:
+    mode: development

@@ -4,6 +4,9 @@ for target in permission_level run_as_two_identities; do
     musterr trace $CLI bundle validate -t $target
 done
 
+title "dev_cluster_override: only changes to resources are kept, so bundle.cluster_id stays unset"
+DATABRICKS_CLUSTER_ID=0123-456789-abcdef trace $CLI bundle validate -t dev_cluster_override -o json | jq .bundle.cluster_id
+
 title "legacy run_as with group_name"
 withdir legacy musterr trace $CLI bundle validate -t group
 
