@@ -318,9 +318,47 @@ func (d *sdec) ssequence(v int32, fm *FieldMeta) (int32, bool) {
 	return 0, false
 }
 
+// sunknown warns about the key at k, which the struct it is in does not have. A key whose value is
+// an anchor, or a list or a map of nothing but such values, is a block the file keeps for its
+// aliases and is not reported (Go libs/dyn/convert/normalize.go isAnchorContainer).
 func (d *sdec) sunknown(k int32) {
+	v, ext := d.enter(k + 1)
+	anchors := d.anchorContainer(v)
+	if ext {
+		d.leave()
+	}
+	if anchors {
+		return
+	}
 	n := d.node(k)
 	d.unknown(&n)
+}
+
+// anchorContainer reports whether the value at v is named by an anchor, is an alias of one, or is a
+// list or a map that is not empty and holds only such values.
+func (d *sdec) anchorContainer(v int32) bool {
+	e := &d.ev[v]
+	if e.Flags&yamlevent.FlagAnchor != 0 || e.Kind == yamlevent.KindAlias {
+		return true
+	}
+	n := 0
+	switch e.Kind {
+	case yamlevent.KindSeqStart:
+		for it := v + 1; it < e.End; it = d.after(it) {
+			if !d.anchorContainer(it) {
+				return false
+			}
+			n++
+		}
+	case yamlevent.KindMapStart:
+		for k := v + 1; k < e.End; k = d.after(k + 1) {
+			if !d.anchorContainer(k + 1) {
+				return false
+			}
+			n++
+		}
+	}
+	return n > 0
 }
 
 func (d *sdec) sduplicate(k int32, fm *FieldMeta) {

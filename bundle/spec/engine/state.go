@@ -67,6 +67,9 @@ type state struct {
 	refWarns   Diagnostics
 	refFailure refError
 	refSeen    []string
+	// refDropList is the list whose elements the round last dropped, and refDrops how many.
+	refDropList string
+	refDrops    int
 	// refSite is set while the walkers list the strings that hold a reference (refSites).
 	refSite func(text string)
 	// refVolumes is set during the rounds that resolve only the references to the path of a volume.

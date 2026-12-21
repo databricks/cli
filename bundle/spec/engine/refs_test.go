@@ -388,7 +388,8 @@ resources:
 	assert.Equal(t, []string{
 		"expected string, found map at resources.jobs.j.description",
 		"expected string, found map at resources.jobs.j.email_notifications.on_failure[0]",
-		"expected string, found map at resources.jobs.j.email_notifications.on_failure[2]",
+		// the third element: an element is named by its index among the ones that are kept
+		"expected string, found map at resources.jobs.j.email_notifications.on_failure[1]",
 		"expected string, found map at resources.jobs.j.tags.gone",
 	}, got)
 }

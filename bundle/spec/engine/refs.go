@@ -449,11 +449,22 @@ func (s *state) refText(v, name string) string {
 	if nv == nil {
 		return v
 	}
-	// A map or a list is not the value of a string: Go's normalizer warns and drops the value (X8).
-	s.refWarns = append(s.refWarns, Diagnostic{
-		Severity: diag.Warning, Summary: "expected string, found " + refKind(nv), Paths: structPaths(s.refPath),
-		Rule: Rule{Line: refRuleNormalize},
-	})
+	// A map or a list is not the value of a string: Go's normalizer warns and drops the value (X8),
+	// at the place of the reference. It names an element of a list by its index among the elements
+	// it kept, so the elements dropped before it in the same list are not counted.
+	w := diag.Diagnostic{Severity: diag.Warning, Summary: "expected string, found " + refKind(nv), Locations: s.meta.Locate(structPaths(s.refPath)[0])}
+	path := s.refPath
+	if last := len(path) - 1; last >= 0 && path[last].isIndex {
+		list := structPaths(path[:last])[0].String()
+		if list != s.refDropList {
+			s.refDropList, s.refDrops = list, 0
+		}
+		path = slices.Clone(path)
+		path[last].index -= s.refDrops
+		s.refDrops++
+	}
+	w.Paths = structPaths(path)
+	s.refWarns = append(s.refWarns, Diagnostic{Diagnostic: w, Rule: Rule{Line: refRuleNormalize}})
 	return refDropped
 }
 
@@ -741,6 +752,7 @@ func (s *state) resolveRefs() {
 		s.refErrs = s.refErrs[:0]
 		s.refWarns = s.refWarns[:0]
 		s.refPath = s.refPath[:0]
+		s.refDropList, s.refDrops = "", 0
 		s.collectRefUpdates()
 		if len(s.refErrs) > 0 {
 			s.reportRefError()
