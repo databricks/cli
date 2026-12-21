@@ -1,0 +1,15 @@
+create_git_jobs
+$CLI jobs set-permissions $JOB_ID --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"group_name": "users", "permission_level": "CAN_VIEW"}, {"service_principal_name": "11111111-2222-4333-8444-555555555555", "permission_level": "CAN_MANAGE_RUN"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "without the argument, the name prompt lists the jobs but can't ask outside a terminal"
+trace musterr $CLI jobs get-permissions
+
+title "an entry for a user, a group and a service principal"
+trace $CLI jobs get-permissions $JOB_ID
+
+title "a job that doesn't exist"
+trace musterr $CLI jobs get-permissions 1
+
+title "Recorded requests"
+trace print_requests.py --get //jobs/list //permissions/jobs

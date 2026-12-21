@@ -1,0 +1,16 @@
+JOB_ID=$($CLI jobs create --json '{"name": "permissions"}' | jq -r .job_id)
+add_repl "$JOB_ID" JOB_ID
+$CLI jobs set-permissions $JOB_ID --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"group_name": "users", "permission_level": "CAN_VIEW"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "update keeps the entries that it doesn't name"
+trace $CLI jobs update-permissions $JOB_ID --json '{"access_control_list": [{"service_principal_name": "11111111-2222-4333-8444-555555555555", "permission_level": "CAN_MANAGE_RUN"}]}'
+
+title "update replaces the entry of a principal that it names"
+trace $CLI jobs update-permissions $JOB_ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
+
+title "a job that doesn't exist"
+trace musterr $CLI jobs update-permissions 1 --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
+
+title "Recorded requests"
+trace print_requests.py //permissions/jobs

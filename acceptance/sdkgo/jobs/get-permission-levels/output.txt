@@ -1,0 +1,26 @@
+
+>>> [CLI] jobs get-permission-levels [JOB_ID]
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_VIEW"
+    },
+    {
+      "permission_level": "CAN_MANAGE_RUN"
+    },
+    {
+      "permission_level": "CAN_MANAGE"
+    },
+    {
+      "permission_level": "IS_OWNER"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/jobs
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/jobs/[JOB_ID]/permissionLevels"
+}
