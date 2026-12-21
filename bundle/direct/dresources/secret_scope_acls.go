@@ -67,7 +67,7 @@ func (*ResourceSecretScopeAcls) PrepareInputConfig(inputConfig *[]resources.Secr
 			ScopeName: "", // Always a reference, defined in refs above
 			Acls:      acls,
 		},
-		Refs: refs,
+		Refs:      refs,
 		Locations: nil,
 	}, nil
 }
