@@ -1,0 +1,17 @@
+bundle:
+  name: migrate-null-ref
+
+resources:
+  jobs:
+    job_a:
+      name: "Job A"
+      #ADD_DESCRIPTION#description: "team ${resources.jobs.job_b.tags.team}"
+      #ADD_TIMEOUT#timeout_seconds: ${resources.jobs.job_b.trigger.periodic.interval}
+    job_b:
+      name: "Job B"
+      #ADD_DESCRIPTION#tags:
+      #ADD_DESCRIPTION#  team: x
+      #ADD_TIMEOUT#trigger:
+      #ADD_TIMEOUT#  periodic:
+      #ADD_TIMEOUT#    interval: 1
+      #ADD_TIMEOUT#    unit: HOURS

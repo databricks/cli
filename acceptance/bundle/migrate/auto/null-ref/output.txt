@@ -1,0 +1,29 @@
+
+=== Replay a prior terraform deployment of two jobs with no description, tags or trigger
+
+>>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+=== Add a description to job_a that refers to a new tag of job_b
+
+>>> [CLI] bundle plan
+Warn: migration to direct: resource jobs.job_a field description: method A value "<nil>" and method B value "team <nil>" disagree; using longer (method B)
+Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+update jobs.job_a
+  ~ description: "team <nil>" → "team x"
+
+update jobs.job_b
+  + tags: {team: "x"} (remote: not set)
+
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
+
+=== Add a timeout to job_a that refers to a new trigger of job_b
+
+>>> [CLI] bundle plan
+Warn: migration to direct: resource jobs.job_a field description: method A value "<nil>" and method B value "team <nil>" disagree; using longer (method B)
+Warn: migration to direct: resource jobs.job_a field timeout_seconds: method A value "0" and method B value "<nil>" disagree; using longer (method B)
+Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.job_a: cannot set resolved value for field "timeout_seconds": cannot parse "<nil>" as int: strconv.ParseInt: parsing "<nil>": invalid syntax
+
+The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+
+
+Exit code: 1
