@@ -312,7 +312,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				// sent for it, and only the state entry is dropped.
 				message, err := b.otherObjectAtRecordedID(resourceKey, adapter, id, remoteState)
 				if err != nil {
-					logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+					logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 					return false
 				}
 				if message != "" {
@@ -444,7 +444,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		// there, so the plan neither updates nor later deletes it.
 		otherID, err := otherInternalID(adapter, savedState, remoteState)
 		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 			return false
 		}
 		if otherID != "" {
