@@ -226,13 +226,17 @@ func NormalizeAndInitializeResources(
 	addedResources ResourceKeySet,
 ) {
 	applyToSelectedResources(ctx, b, addedResources, func() {
-		applyNormalizeMutators(ctx, b)
-		if logdiag.HasError(ctx) {
-			return
-		}
-
-		applyInitializeMutators(ctx, b)
+		normalizeAndInitialize(ctx, b)
 	})
+}
+
+func normalizeAndInitialize(ctx context.Context, b *bundle.Bundle) {
+	applyNormalizeMutators(ctx, b)
+	if logdiag.HasError(ctx) {
+		return
+	}
+
+	applyInitializeMutators(ctx, b)
 }
 
 // NormalizeResources normalizes resources specified resources,

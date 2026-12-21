@@ -1,0 +1,12 @@
+# Bundle-level checks of permissions and run_as run whether or not the bundle has resources.
+for target in permission_level run_as_two_identities; do
+    title "$target"
+    musterr trace $CLI bundle validate -t $target
+done
+
+title "legacy run_as with group_name"
+withdir legacy musterr trace $CLI bundle validate -t group
+
+title "legacy run_as warning"
+withdir legacy trace $CLI bundle validate -t user
+rm -rf legacy/.databricks
