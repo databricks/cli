@@ -188,8 +188,15 @@ jobs:
           # the head commit, so a re-run of the same commit repeats the subset while a
           # new commit reshuffles it.
           TESTS_SELECT_SUBSET_SEED: ${{ github.event.pull_request.head.sha }}
-          TESTS_SELECT_SUBSET_PCT: ${{ github.event_name == 'pull_request' && (matrix.os.name == 'windows' && '10' || matrix.os.name == 'macos' && '60') || '' }}
-        run: go tool -modfile=tools/task/go.mod task test
+          TESTS_SELECT_SUBSET_PCT: ''
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            ( while sleep 10; do echo "$(date +%T) $(sysctl -n vm.swapusage) $(memory_pressure | tail -1)"; done ) > "$RUNNER_TEMP/mem-full.log" 2>&1 &
+          fi
+          rc=0
+          go tool -modfile=tools/task/go.mod task test || rc=$?
+          [ -f "$RUNNER_TEMP/mem-full.log" ] && cat "$RUNNER_TEMP/mem-full.log"
+          exit $rc
 
       - name: Upload gotestsum JSON output
         # Always upload so we can inspect timing even if tests fail.
