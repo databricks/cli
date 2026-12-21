@@ -81,7 +81,8 @@ type ingestJSONErrorEnvelope struct {
 
 // ingestJSONRecords describes the input records of a failed write, for one
 // batch or many. Each field is a list of 1-based, inclusive record ranges, and
-// a field is omitted when it is empty. Adjacent ranges of one kind are merged.
+// a field is omitted when it is empty. Adjacent written, failed or not_sent
+// ranges are merged; maybe_duplicated has one range per retried batch.
 type ingestJSONRecords struct {
 	Written         []ingestRange `json:"written,omitempty"`
 	Failed          []ingestRange `json:"failed,omitempty"`
