@@ -23,6 +23,9 @@ trace $CLI jobs reset --json '{"job_id": '$JOB_ID', "new_settings": {"name": "un
 title "a git source without a provider"
 trace musterr $CLI jobs reset --json '{"job_id": '$JOB_ID', "new_settings": {"name": "no-provider", "git_source": {"git_url": "https://github.com/databricks/cli", "git_branch": "main"}}}'
 
+title "a reset whose --json leaves out the required new_settings"
+trace $CLI jobs reset --json '{"job_id": '$JOB_ID'}'
+
 title "without --json"
 trace musterr $CLI jobs reset
 
