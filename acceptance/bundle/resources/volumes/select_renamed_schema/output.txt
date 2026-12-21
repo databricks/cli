@@ -32,6 +32,10 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> musterr [CLI] bundle deploy --select volumes.volume1 --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Warning: searching "main.test-schema-[UNIQUE_NAME]" for volume_id "[UUID][1]", as a read at its recorded ID did not return it: Fault injected by test.
+
+Warning: searching "main.test-schema-renamed-[UNIQUE_NAME]" for volume_id "[UUID][1]": Fault injected by test.
+
 Error: cannot delete volumes.volume1 on its own: only deleting schemas.schema1, which was renamed outside the bundle, removes it; also select schemas.schema1
 
 Files: 3 uploaded, 0 deleted
@@ -42,6 +46,10 @@ Files: 3 uploaded, 0 deleted
 
 >>> [CLI] bundle deploy --select schemas.schema1 --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Warning: searching "main.test-schema-[UNIQUE_NAME]" for volume_id "[UUID][1]", as a read at its recorded ID did not return it: Fault injected by test.
+
+Warning: searching "main.test-schema-renamed-[UNIQUE_NAME]" for volume_id "[UUID][1]": Fault injected by test.
+
 
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
   delete resources.schemas.schema1

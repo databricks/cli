@@ -4,5 +4,4 @@ Cloud = false
 Ignore = [
     ".databricks",
     ".gitignore",
-    "databricks.yml",
 ]

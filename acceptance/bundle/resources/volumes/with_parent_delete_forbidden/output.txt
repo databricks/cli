@@ -2,28 +2,32 @@
 === Deploy a schema with a volume in it, and rename both out of band
 
 >>> [CLI] bundle deploy
-Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created schemas.schema1
 Created volumes.volume1
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-renamed-[UNIQUE_NAME]
+>>> [CLI] schemas update main.test-schema --new-name test-schema-renamed
 {
-  "full_name": "main.test-schema-renamed-[UNIQUE_NAME]",
+  "full_name": "main.test-schema-renamed",
   "schema_id": "[UUID][0]"
 }
 
->>> [CLI] volumes update main.test-schema-renamed-[UNIQUE_NAME].myvolume --new-name myvolume2
+>>> [CLI] volumes update main.test-schema-renamed.myvolume --new-name myvolume2
 {
-  "full_name": "main.test-schema-renamed-[UNIQUE_NAME].myvolume2",
+  "full_name": "main.test-schema-renamed.myvolume2",
   "volume_id": "[UUID][1]"
 }
 
 === The schema's delete is denied: the schema is only removed from the state, and the volume that goes with it too
 
 >>> [CLI] bundle destroy --auto-approve
+Warning: searching "main.test-schema" for volume_id "[UUID][1]", as a read at its recorded ID did not return it: Fault injected by test.
+
+Warning: searching "main.test-schema-renamed" for volume_id "[UUID][1]": Fault injected by test.
+
 The following resources will be deleted:
   delete resources.schemas.schema1
   delete resources.volumes.volume1
@@ -37,16 +41,16 @@ cloud tenant within 30 days. For external volumes, the metadata about the volume
 is removed from the catalog, but the underlying files are not deleted:
   delete resources.volumes.volume1
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Warn: destroying resources.schemas.schema1: Removed schemas.schema1 from state (id=main.test-schema-renamed-[UNIQUE_NAME]); delete permission denied, remote deletion not confirmed: Fault injected by test.
+Warn: destroying resources.schemas.schema1: Removed schemas.schema1 from state (id=main.test-schema-renamed); delete permission denied, remote deletion not confirmed: Fault injected by test.
 Warn: Removed volumes.volume1 from state, as resources.schemas.schema1 was; remote deletion not confirmed
 Destroy: 0 deleted, 2 removed from state
 
 >>> print_requests.py //unity-catalog
 {
   "method": "DELETE",
-  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-renamed-[UNIQUE_NAME]",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-renamed",
   "q": {
     "force": "true"
   }
