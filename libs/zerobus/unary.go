@@ -140,11 +140,13 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 				Last:     lastRecord,
 				Code:     code,
 				Rejected: rejected,
+				Outcome:  outcome,
 				Err:      err,
 			}
-			failures = append(failures, failure)
 			stop := stopsBatches(code, previousCode)
-			onBatchError(formatBatchFailure(failure, len(batches), totalRecords, fix, stop))
+			failure.Message = formatBatchFailure(failure, len(batches), totalRecords, fix, stop)
+			failures = append(failures, failure)
+			onBatchError(failure.Message)
 			if stop {
 				break
 			}
@@ -169,6 +171,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 		Failures:     failures,
 		Written:      writtenBatches,
 		Total:        len(batches),
+		TotalRecords: totalRecords,
 		NotSent:      notSent,
 		NotSentFirst: notSentFirst,
 		NotSentLast:  notSentLast,
