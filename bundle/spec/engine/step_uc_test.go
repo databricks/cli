@@ -77,11 +77,16 @@ func TestCaptureUCAmbiguousNameIsAnError(t *testing.T) {
 	assert.Equal(t, "sch", cfg.Resources.Volumes["found"].SchemaName)
 	assert.Equal(t, "${resources.schemas.s2.name}", cfg.Resources.Volumes["other"].SchemaName, "the schema of another catalog is not ambiguous")
 	var paths []string
+	messages := map[string]string{}
 	for _, d := range s.diags {
 		assert.Equal(t, diag.Error, d.Severity)
 		assert.Equal(t, "Δ15", d.Rule.Marker)
 		paths = append(paths, d.Paths[0].String())
+		messages[d.Paths[0].String()] = d.Summary
 	}
+	assert.Equal(t, "main is the name of more than one catalog of the bundle: catalogs.c1, catalogs.c2", messages["resources.volumes.found.catalog_name"])
+	assert.Equal(t, "sch is the name of more than one schema of the bundle in catalog main: schemas.s1, schemas.s4", messages["resources.volumes.found.schema_name"])
+	assert.Equal(t, "main.sch names a catalog or a schema that more than one resource of the bundle has", messages["resources.quality_monitors.pair.output_schema_name"])
 	assert.Contains(t, paths, "resources.volumes.found.catalog_name")
 	assert.Contains(t, paths, "resources.volumes.found.schema_name")
 	assert.Contains(t, paths, "resources.quality_monitors.pair.output_schema_name")

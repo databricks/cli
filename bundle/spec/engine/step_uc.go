@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -109,12 +110,12 @@ func (s *state) stepCaptureUC() {
 		for i := range set.MaterializedFeatures {
 			f := &set.MaterializedFeatures[i]
 			if c := f.OfflineStoreConfig; c != nil {
-				c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "materialization_sets", k, "materialized_features", i, "offline_store_config", "schema_name")
-				c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "materialization_sets", k, "materialized_features", i, "offline_store_config", "catalog_name")
+				c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "", "materialization_sets", k, "materialized_features", i, "offline_store_config", "schema_name")
+				c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "", "materialization_sets", k, "materialized_features", i, "offline_store_config", "catalog_name")
 			}
 			if c := f.OnlineStoreConfig; c != nil {
-				c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "materialization_sets", k, "materialized_features", i, "online_store_config", "schema_name")
-				c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "materialization_sets", k, "materialized_features", i, "online_store_config", "catalog_name")
+				c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "", "materialization_sets", k, "materialized_features", i, "online_store_config", "schema_name")
+				c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "", "materialization_sets", k, "materialized_features", i, "online_store_config", "catalog_name")
 			}
 		}
 	}
@@ -124,13 +125,13 @@ func (s *state) stepCaptureUC() {
 		}
 		if e.AiGateway != nil && e.AiGateway.InferenceTableConfig != nil {
 			c := e.AiGateway.InferenceTableConfig
-			c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "model_serving_endpoints", k, "ai_gateway", "inference_table_config", "schema_name")
-			c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "model_serving_endpoints", k, "ai_gateway", "inference_table_config", "catalog_name")
+			c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "", "model_serving_endpoints", k, "ai_gateway", "inference_table_config", "schema_name")
+			c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "", "model_serving_endpoints", k, "ai_gateway", "inference_table_config", "catalog_name")
 		}
 		if e.Config != nil && e.Config.AutoCaptureConfig != nil {
 			c := e.Config.AutoCaptureConfig
-			c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "model_serving_endpoints", k, "config", "auto_capture_config", "schema_name")
-			c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "model_serving_endpoints", k, "config", "auto_capture_config", "catalog_name")
+			c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "", "model_serving_endpoints", k, "config", "auto_capture_config", "schema_name")
+			c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "", "model_serving_endpoints", k, "config", "auto_capture_config", "catalog_name")
 		}
 	}
 	for k, x := range r.ModelServices {
@@ -150,27 +151,27 @@ func (s *state) stepCaptureUC() {
 	}
 	for k, v := range r.Volumes {
 		if v != nil {
-			v.SchemaName = s.ucSchema(uc, v.CatalogName, v.SchemaName, schemaRule, "volumes", k, "schema_name")
-			v.CatalogName = s.ucCatalog(uc, v.CatalogName, catalogRule, "volumes", k, "catalog_name")
+			v.SchemaName = s.ucSchema(uc, v.CatalogName, v.SchemaName, schemaRule, "", "volumes", k, "schema_name")
+			v.CatalogName = s.ucCatalog(uc, v.CatalogName, catalogRule, "", "volumes", k, "catalog_name")
 		}
 	}
 	for k, v := range r.Secrets {
 		if v != nil {
-			v.SchemaName = s.ucSchema(uc, v.CatalogName, v.SchemaName, schemaRule, "secrets", k, "schema_name")
-			v.CatalogName = s.ucCatalog(uc, v.CatalogName, catalogRule, "secrets", k, "catalog_name")
+			v.SchemaName = s.ucSchema(uc, v.CatalogName, v.SchemaName, schemaRule, "", "secrets", k, "schema_name")
+			v.CatalogName = s.ucCatalog(uc, v.CatalogName, catalogRule, "", "secrets", k, "catalog_name")
 		}
 	}
 	for k, v := range r.RegisteredModels {
 		if v != nil {
-			v.SchemaName = s.ucSchema(uc, v.CatalogName, v.SchemaName, schemaRule, "registered_models", k, "schema_name")
-			v.CatalogName = s.ucCatalog(uc, v.CatalogName, catalogRule, "registered_models", k, "catalog_name")
+			v.SchemaName = s.ucSchema(uc, v.CatalogName, v.SchemaName, schemaRule, "", "registered_models", k, "schema_name")
+			v.CatalogName = s.ucCatalog(uc, v.CatalogName, catalogRule, "", "registered_models", k, "catalog_name")
 		}
 	}
 	for k, p := range r.Pipelines {
 		if p != nil {
-			p.Schema = s.ucSchema(uc, p.Catalog, p.Schema, "pipelines.*.{schema,target}#check#1", "pipelines", k, "schema")
-			p.Target = s.ucSchema(uc, p.Catalog, p.Target, "pipelines.*.{schema,target}#check#1", "pipelines", k, "target")
-			p.Catalog = s.ucCatalog(uc, p.Catalog, catalogRule, "pipelines", k, "catalog")
+			p.Schema = s.ucSchema(uc, p.Catalog, p.Schema, "pipelines.*.{schema,target}#check#1", "", "pipelines", k, "schema")
+			p.Target = s.ucSchema(uc, p.Catalog, p.Target, "pipelines.*.{schema,target}#check#1", "", "pipelines", k, "target")
+			p.Catalog = s.ucCatalog(uc, p.Catalog, catalogRule, "", "pipelines", k, "catalog")
 		}
 	}
 	for k, qm := range r.QualityMonitors {
@@ -179,13 +180,14 @@ func (s *state) stepCaptureUC() {
 		}
 		if parts := strings.Split(qm.OutputSchemaName, "."); len(parts) == 2 {
 			const rule = "quality_monitors.*.output_schema_name#check#1"
-			schema := s.ucSchema(uc, parts[0], parts[1], rule, "quality_monitors", k, "output_schema_name")
-			qm.OutputSchemaName = s.ucCatalog(uc, parts[0], rule, "quality_monitors", k, "output_schema_name") + "." + schema
+			whole := qm.OutputSchemaName
+			schema := s.ucSchema(uc, parts[0], parts[1], rule, whole, "quality_monitors", k, "output_schema_name")
+			qm.OutputSchemaName = s.ucCatalog(uc, parts[0], rule, whole, "quality_monitors", k, "output_schema_name") + "." + schema
 		}
 	}
 	for k, sc := range r.Schemas {
 		if sc != nil {
-			sc.CatalogName = s.ucCatalog(uc, sc.CatalogName, catalogRule, "schemas", k, "catalog_name")
+			sc.CatalogName = s.ucCatalog(uc, sc.CatalogName, catalogRule, "", "schemas", k, "catalog_name")
 		}
 	}
 	s.sortDiagsFrom(n)
@@ -251,20 +253,41 @@ func (s *state) ucParent(uc ucNames, parent, rule string, path ...any) string {
 	if len(parts) != 2 {
 		return parent
 	}
-	schema := s.ucSchema(uc, parts[0], parts[1], rule, path...)
-	return "schemas/" + s.ucCatalog(uc, parts[0], rule, path...) + "." + schema
+	schema := s.ucSchema(uc, parts[0], parts[1], rule, parent, path...)
+	return "schemas/" + s.ucCatalog(uc, parts[0], rule, parent, path...) + "." + schema
 }
 
-func (s *state) ucCatalog(uc ucNames, name, rule string, path ...any) string {
-	if len(uc.catalogs[name]) > 1 {
-		s.report(stepRule(rule), diag.Error, "two K match", Pos{}, append([]any{"resources"}, path...)...)
+// ucCatalog and ucSchema capture a catalog and a schema name. A name that more than one resource
+// has is an error (Δ15): the rule's message names the resources, or, for a value made of several
+// names (whole), the value.
+func (s *state) ucCatalog(uc ucNames, name, rule, whole string, path ...any) string {
+	if keys := uc.catalogs[name]; len(keys) > 1 {
+		msg := fmt.Sprintf("%s is the name of more than one catalog of the bundle: %s", name, ucHits("catalogs.", keys))
+		s.ucAmbiguous(rule, msg, whole, path)
 	}
 	return uc.catalog(name)
 }
 
-func (s *state) ucSchema(uc ucNames, catalog, name, rule string, path ...any) string {
-	if len(uc.schemas[[2]string{catalog, name}]) > 1 {
-		s.report(stepRule(rule), diag.Error, "two K match", Pos{}, append([]any{"resources"}, path...)...)
+func (s *state) ucSchema(uc ucNames, catalog, name, rule, whole string, path ...any) string {
+	if keys := uc.schemas[[2]string{catalog, name}]; len(keys) > 1 {
+		msg := fmt.Sprintf("%s is the name of more than one schema of the bundle in catalog %s: %s", name, catalog, ucHits("schemas.", keys))
+		s.ucAmbiguous(rule, msg, whole, path)
 	}
 	return uc.schema(catalog, name)
+}
+
+func (s *state) ucAmbiguous(rule, msg, whole string, path []any) {
+	if whole != "" {
+		msg = whole + " names a catalog or a schema that more than one resource of the bundle has"
+	}
+	s.report(stepRule(rule), diag.Error, msg, Pos{}, append([]any{"resources"}, path...)...)
+}
+
+// ucHits are the resources of the keys, as the spec's catalog_hits and schema_hits name them.
+func ucHits(prefix string, keys []string) string {
+	sorted := slices.Sorted(slices.Values(keys))
+	for i, k := range sorted {
+		sorted[i] = prefix + k
+	}
+	return strings.Join(sorted, ", ")
 }
