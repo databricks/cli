@@ -389,3 +389,35 @@ func (in *Interp) normalizeSubstituted(p path, v *Value) *Value {
 	n.Raw = v.Raw
 	return n
 }
+
+// workspacePathFields are the five workspace paths whose text gets the /Workspace prefix (L11), in the
+// order Go looks for them.
+var workspacePathFields = []string{"root_path", "file_path", "artifact_path", "state_path", "resource_path"}
+
+// rewriteWorkspacePrefix is L11: a string that holds the literal /Workspace/ or /Workspace directly
+// before a reference to one of the five workspace paths loses that literal, with a warning for each
+// pattern found, which names the text before any rewrite and the text after the rewrites so far (Go
+// rewrite_workspace_prefix.go, a step of Initialize before any reference is resolved).
+func (in *Interp) rewriteWorkspacePrefix(p path, v *Value) *Value {
+	text, ok := v.V.(string)
+	if !ok || v.K != scalar || !strings.Contains(text, "/Workspace") {
+		return v
+	}
+	out := text
+	for _, f := range workspacePathFields {
+		ref := "${workspace." + f + "}"
+		for _, pat := range []string{"/Workspace/" + ref, "/Workspace" + ref} {
+			if !strings.Contains(out, pat) {
+				continue
+			}
+			out = strings.ReplaceAll(out, pat, ref)
+			in.Diags = append(in.Diags, Diag{Severity: diag.Warning, Summary: fmt.Sprintf("substring %q found in %q. Please update this to %q.", pat, text, out), Path: p, Loc: v.Loc})
+		}
+	}
+	if out == text {
+		return v
+	}
+	c := *v
+	c.V, c.Raw = out, out
+	return &c
+}

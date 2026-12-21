@@ -22,6 +22,7 @@ DEFER_RE = re.compile(r"\s*deferred:\s*(skip|keep|error)")
 PHASE_RE = re.compile(r"\s*phase:\s*(plan|validate|deploy)\b")
 BOTH_RE = re.compile(r"\s*both:\s*old\b")
 NOPATH_RE = re.compile(r"\s*path:\s*none\b")
+MUTATED_RE = re.compile(r"\s*mutated:\s*skip\b")
 AT_RE = re.compile(r"\sat\s")
 EXC_RE = re.compile(r"\s*\(§10 (E\d+)\)")
 SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
@@ -65,6 +66,9 @@ def split_tail(text):
     if NOPATH_RE.search(text):
         meta["nopath"] = True
         text = NOPATH_RE.sub("", text)
+    if MUTATED_RE.search(text):
+        meta["mutated"] = True
+        text = MUTATED_RE.sub("", text)
     meta["exc"] = EXC_RE.findall(text)
     text = EXC_RE.sub("", text)
     m = SEV_RE.search(text)
@@ -210,6 +214,10 @@ def badges(meta):
     if meta.get("nopath"):
         out.append(
             '<span class="b" title="the diagnostic is reported without a path, as Go reports it">path: none</span>'
+        )
+    if meta.get("mutated"):
+        out.append(
+            '<span class="b" title="not applied to a value a Python mutator wrote (section 9)">mutated: skip</span>'
         )
     for d in meta["deltas"]:
         out.append(f'<span class="b delta" title="deliberate change from current behavior">Δ{d}</span>')

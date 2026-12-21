@@ -97,6 +97,9 @@ go run ./bundle/spec/corpus -stage init -side interp -bundles bundle/spec/testda
   kind of difference, the expected differences by Δ marker, and the rules that never fired.
 
 Each pair runs in a copy of the bundle, against a local server that serves only the current user.
+A bundle with a `python` section needs `python3` on the machine: the old pipeline runs the Python
+process with the `databricks.bundles` package of this repository, and the interpreter is given the
+files of the two runs (spec section 9). The typed engine is not compared on such a bundle.
 A bundle that needs more (a flag, an environment variable, a CLI version, the exit status of a script)
 says so in `inputs.json` next to its root file; `corpus/inputs.go` lists the keys.
 

@@ -39,9 +39,12 @@ func plainDiags(ds engine.Diagnostics) diag.Diagnostics {
 // runInterp runs the reference interpreter to stage, in the working directory dir. It returns the tree
 // as plain data, the fields it left out by reason, the Δ markers of the kernel statements that applied,
 // and its diagnostics in the engine's form, so the diagnostic policies apply.
-func runInterp(specSrc, dir string, st engine.Stage, in engine.Inputs) (any, map[string]int, map[string]int, engine.Diagnostics, error) {
+func runInterp(specSrc, dir string, st engine.Stage, in engine.Inputs, pyLoad, pyMutate *interp.PythonRun) (any, map[string]int, map[string]int, engine.Diagnostics, error) {
 	it, err := interp.New(specSrc, dir, st, in)
 	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if err := it.SetPython(pyLoad, pyMutate); err != nil {
 		return nil, nil, nil, nil, err
 	}
 	tree, ds := it.Output()

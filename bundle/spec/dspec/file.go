@@ -26,6 +26,7 @@ var (
 	phaseRE    = regexp.MustCompile(`\s*phase:\s*(plan|validate|deploy)\b`)
 	bothRE     = regexp.MustCompile(`\s*both:\s*old\b`)
 	noPathRE   = regexp.MustCompile(`\s*path:\s*none\b`)
+	mutatedRE  = regexp.MustCompile(`\s*mutated:\s*skip\b`)
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
 	sevRE      = regexp.MustCompile(`\s{2,}([EWR])(\s|$)`)
 	whenRE     = regexp.MustCompile(`\bwhen\b`)
@@ -86,6 +87,7 @@ func splitTail(text string) string {
 	text = phaseRE.ReplaceAllString(text, "")
 	text = bothRE.ReplaceAllString(text, "")
 	text = noPathRE.ReplaceAllString(text, "")
+	text = mutatedRE.ReplaceAllString(text, "")
 	text = excRE.ReplaceAllString(text, "")
 	if m := sevRE.FindStringIndex(text); m != nil {
 		text = text[:m[0]]
@@ -101,6 +103,7 @@ func Severity(line string) (sev byte, msg string) {
 	line = phaseRE.ReplaceAllString(line, "")
 	line = bothRE.ReplaceAllString(line, "")
 	line = noPathRE.ReplaceAllString(line, "")
+	line = mutatedRE.ReplaceAllString(line, "")
 	line = excRE.ReplaceAllString(line, "")
 	m := sevRE.FindStringSubmatchIndex(line)
 	if m == nil {
@@ -167,6 +170,12 @@ func Phase(text string) string {
 // path, as Go reports it.
 func NoPath(text string) bool {
 	return noPathRE.MatchString(text)
+}
+
+// MutatedSkip reports whether a rule has the annotation `mutated: skip`: it is of the steps a resource
+// gets once, when it enters the tree, and does not apply to a value a Python mutator wrote.
+func MutatedSkip(text string) bool {
+	return mutatedRE.MatchString(text)
 }
 
 // BothOld reports whether an alias rule has the annotation `both: old`: the value written under the old

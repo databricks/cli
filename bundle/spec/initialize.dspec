@@ -48,7 +48,7 @@
 #   Evaluation is on demand and memoized. No rule order exists in this file.
 #     cycle between rules → a failure of the run that meets it.   cycle through user data (its references) → X4.
 #   A field whose computation fails is poisoned: dependents are skipped and not reported again.
-#   Explicit sequencing exists in three places only: preinit script, Python epochs (§9), postinit script.
+#   Explicit sequencing exists in three places only: preinit script, the two runs of Python (§9), postinit script.
 
 ## 1  TYPES   (how the type of a header reads; no tool checks them)
 #   Raw     as-written string. Ops: has_ref, is_pure_ref, refs, segments, lit (literal text, absent if
@@ -179,9 +179,11 @@ run_as : map
   input     tgt.run_as ?? .
 #   What a written zero, null or empty block is in the two merges and after them is the presence table (N7, §4).
 L10 targets, environments are dropped from the tree
-L11 literal text ending "/Workspace" or "/Workspace/" directly before ${workspace.X_path}, X ∈
-      {root, file, artifact, state, resource}, loses that literal part.  W "update this to ...".
-      Go: text match on these five paths in any string
+L11 a string that holds the literal "/Workspace/" or "/Workspace" directly before ${workspace.X_path}, X ∈ {root, file,
+      artifact, state, resource}, loses that literal, in any string of the config, before any reference is resolved.
+      One W per pattern found, the five paths in that order and "/Workspace/" before "/Workspace":
+      W "substring "<pattern>" found in "<text as written>". Please update this to "<text after the rewrites so
+      far>".", at the field (Go rewrite_workspace_prefix.go:24-75; testdata/137)   (kernel)
 
 ## 4  MERGE   merge(a, b), b later   (the builtin; N1-N6 are its definition, kernel)
 N1  absent ⊕ x = x.   map ⊕ map per key, a's order then b's new keys.   scalar ⊕ scalar = b
@@ -243,7 +245,7 @@ N7  presence: what a written value is once the files are loaded. Decided here, o
 #   Sources. The root file and an included file are the two columns above. A resource cannot be written in two files
 #   (L7), so an included file changes a resource only through a target; the section of a target is merged across the
 #   files like any other. A value from Python: acceptance/bundle/python/written-zero-values pins that a zero in a
-#   recording field is a value; a field that does not record is not measured (the corpus tool does not run Python).
+#   recording field is a value; a field that does not record is not measured.
 #   A value a rule writes is the value of the field; a zero in a field that does not record is absent in the output
 #   by the same conversion.
 #   Measured on the old pipeline, one cell or row per test bundle: testdata/94 (target), 95-97 (included file: zeros,
@@ -420,6 +422,12 @@ let root_env     = first_set(env("DATABRICKS_BUNDLE_ROOT"), legacy_root_env)
 let bundle_root  = is_set(root_env) ? abs(root_env) : nearest_root(".")
 # libs/python/detect.go:15-25 GetExecutable: "python" on Windows (runtime.GOOS), else "python3"
 let python_exe = os() == "windows" ? "python" : "python3"
+# §9: the python section in effect is the one at its old place (a python section is copied there); Python runs when
+# the section says anything (python_mutator.go getOpts compares it with the empty section). The interpreter of a
+# virtual environment: libs/python/detect.go:49-53 DetectVEnvExecutable
+let python_section = experimental.python
+let python_on      = is_filled(python_section.venv_path) || is_set(python_section.resources) || is_set(python_section.mutators)
+let venv_python    = (is_os_abs(python_section.venv_path) ? python_section.venv_path : bundle_root + "/" + python_section.venv_path) + (os() == "windows" ? "/Scripts/python.exe" : "/bin/python3")
 # libs/notebook/ext.go Extensions
 let nb_exts    = [".py", ".r", ".scala", ".sql", ".ipynb"]
 # bundle/libraries/local_path.go pep440Regex and packageRegex
@@ -768,42 +776,42 @@ resources.** : Raw
 # class named: name field and prefix kind per type from the lets above. Go apply_presets.go writes prefix + name for
 # every resource of the class, so with a prefix a resource without a name gets the prefix alone (:61, 303)
 resources.*.*.name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)   mutated: skip
 resources.*.*.display_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "display_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "display_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
 resources.*.*.title : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "title" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "title" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
 resources.*.*.cluster_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "cluster_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "cluster_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
 resources.*.*.instance_pool_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "instance_pool_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "instance_pool_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
 
 # class tagged: a map (jobs, pipelines) or a list of {key, value} (models, experiments)
 # jobs and pipelines replace an empty value with the preset (Go); the others add absent keys only
 # jobs and pipelines replace an empty tag value with the preset (Go apply_presets.go:69, 121); the others add absent keys only.
 # Without a preset tag nothing is written: Go makes the map only when there is a tag to add (:62-66)
 resources.{jobs,pipelines}.*.tags : map
-  xform     merge(., to_map(keys(presets.tags).filter(k, !is_filled(.[k])).map(k, [k, presets.tags[k]])))    when len(keys(presets.tags)) > 0
+  xform     merge(., to_map(keys(presets.tags).filter(k, !is_filled(.[k])).map(k, [k, presets.tags[k]])))    when len(keys(presets.tags)) > 0   mutated: skip
 resources.{models,experiments}.*.tags : list
-  fill      tag_list(presets.tags)
+  fill      tag_list(presets.tags)   mutated: skip
 # cloud: keys and values through tag_key, tag_value (per cloud charset and length); a map (clusters, instance pools) or a list (sql warehouses)
 resources.{clusters,instance_pools}.*.custom_tags : map
-  fill      cloud_tags(presets.tags)
+  fill      cloud_tags(presets.tags)   mutated: skip
 # Go apply_presets.go:322-325: the tags block is created when there is a preset tag to add
 resources.sql_warehouses.*.tags : map
-  default   {}                                 when len(keys(presets.tags)) > 0
+  default   {}                                 when len(keys(presets.tags)) > 0   mutated: skip
 resources.sql_warehouses.*.tags.custom_tags : list
-  fill      tag_list(cloud_tags(presets.tags))
+  fill      tag_list(cloud_tags(presets.tags))   mutated: skip
 
 # class parent_path: dashboards, genie_spaces, genie_agents, alerts. All four get the default (resource_mutator.go:
 # 53-59); only dashboards and genie spaces get the /Workspace prefix (dashboard_fixups.go:37, genie_space_fixups.go:26)
 {dashboards,genie_spaces}.*.parent_path : Tmpl
-  default   workspace.resource_path
-  xform     ensure_ws(.)                                      deferred: keep
+  default   workspace.resource_path   mutated: skip
+  xform     ensure_ws(.)                                      deferred: keep   mutated: skip
 genie_agents.*.parent_path : Tmpl
-  default   workspace.resource_path
+  default   workspace.resource_path   mutated: skip
 alerts.*.parent_path : Tmpl
-  default   workspace.resource_path
+  default   workspace.resource_path   mutated: skip
 
 # class uc_name (capture_uc_dependencies.go, runs in ProcessStaticResources before the name prefix): a literal UC name
 # equal to the name of a bundle catalog or schema becomes a reference to it. A catalog is found by its name; a schema by
@@ -863,7 +871,7 @@ genie_agents.*.definition.resources.volumes[*].path : Tmpl
   check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)   Δ50
 # Go set_default.go: the pattern stops at a clients key that is not written, so `workload_type: {}` gets none
 {clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients : map
-  fill      {notebooks: true, jobs: true}                              when is_set(.)
+  fill      {notebooks: true, jobs: true}                              when is_set(.)   mutated: skip
 # Go cluster_fixups.go:105-118 initializeNumWorkers (job clusters only): without autoscale, num_workers 0 is sent
 jobs.*.job_clusters[*].new_cluster.num_workers : int?
   default   0                when !is_set(..autoscale)
@@ -932,34 +940,34 @@ artifacts.*.path : Str
 # Go resource_mutator.go:65 defaults the name after ApplyPresets wrote prefix + name: with a prefix a job without a
 # name is named by the prefix alone (class named, above), without one it is Untitled
 jobs.*.name : Tmpl
-  default   "Untitled"       when !is_filled(presets.name_prefix)
+  default   "Untitled"       when !is_filled(presets.name_prefix)   mutated: skip
 # Go apply_presets.go:72-74 copies the preset over a 0, and resource_mutator.go:66 then defaults a field that is
 # still not set to 1: a preset written as 0 (a later file may write it over an earlier value) is no preset
 jobs.*.max_concurrent_runs : int?
-  default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1
-  xform     presets.jobs_max_concurrent_runs    when . == 0 && is_set(presets.jobs_max_concurrent_runs)
+  default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1   mutated: skip
+  xform     presets.jobs_max_concurrent_runs    when . == 0 && is_set(presets.jobs_max_concurrent_runs)   mutated: skip
 # Go sets this default on the tree by key (set_default.go:39-42), after the target is merged in: a job whose file
 # wrote `queue:` with no value has the key, and gets no queue (N7), whether the key is written in the job or in
 # its section of the selected target (testdata/101, 131).
 jobs.*.queue : map
-  default   {enabled: true}                                            when defs(field) == 0
+  default   {enabled: true}                                            when defs(field) == 0   mutated: skip
 # pause_status is defaulted only where its block is written: a rule never creates its parent (LANG Existence).
 # Go resource_mutator.go:67-69 defaults schedule, trigger and continuous to UNPAUSED; apply_presets.go:83-95 sets
 # the preset on an empty value of those and of each triggers element, which has no UNPAUSED default.
 jobs.*.{schedule, continuous, trigger}.pause_status : enum?
-  default   presets.trigger_pause_status ?? "UNPAUSED"
-  xform     (is_filled(.) || !is_filled(presets.trigger_pause_status)) ? . : presets.trigger_pause_status
+  default   presets.trigger_pause_status ?? "UNPAUSED"   mutated: skip
+  xform     (is_filled(.) || !is_filled(presets.trigger_pause_status)) ? . : presets.trigger_pause_status   mutated: skip
 jobs.*.triggers[*].pause_status : enum?
-  default   presets.trigger_pause_status
-  xform     (is_filled(.) || !is_filled(presets.trigger_pause_status)) ? . : presets.trigger_pause_status
+  default   presets.trigger_pause_status   mutated: skip
+  xform     (is_filled(.) || !is_filled(presets.trigger_pause_status)) ? . : presets.trigger_pause_status   mutated: skip
 jobs.*.run_as : map
-  default   run_as
+  default   run_as   mutated: skip
 # Go override_compute.go:25-39: the compute of a task is replaced; for a task with a for_each_task that is the inner
 # task only, the outer one keeps what it has
 jobs.*.tasks[*]†.existing_cluster_id : Tmpl
-  xform     cluster_over            when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)       (§10 E7)
+  xform     cluster_over            when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)       (§10 E7)   mutated: skip
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}
-  drop      when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)
+  drop      when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)   mutated: skip
 # A rule runs only where its block is written (LANG Existence), so each rule tests the blocks before its own.
 # source GIT: on the first of these five blocks that is present and has no source (Go: apply_default_task_source.go setGitTaskSource)
 jobs.*.tasks[*]†.dbt_task.source : enum?
@@ -998,18 +1006,21 @@ experimental.python_wheel_wrapper : bool
   check     !(. == true && sync_mode == "in-place")                                     W  Python wheel notebook wrapper is not available when using source-linked deployment mode. You can disable this mode by setting 'workspace.sync_mode: overwrite'
 
 ### resources.pipelines
-pipelines.*.edition : enum?           default ADVANCED
-pipelines.*.channel : enum?           default CURRENT
-pipelines.*.run_as : map              default run_as        when !legacy_run_as   (§10 E3)
+pipelines.*.edition : enum?           default ADVANCED   mutated: skip
+pipelines.*.channel : enum?           default CURRENT   mutated: skip
+pipelines.*.run_as : map              default run_as        when !legacy_run_as   (§10 E3)   mutated: skip
 pipelines.*.continuous : bool?
-  drop      when presets.trigger_pause_status == "PAUSED" && . == true        (§10 E2)
+  drop      when presets.trigger_pause_status == "PAUSED" && . == true        (§10 E2)   mutated: skip
 #   Go apply_presets.go:110-112 sets the typed bool to false and does not list it in ForceSendFields: a true leaves the
 #   result, and only a false that a file wrote stays
   check     !is_set(.@userconfig) || .@userconfig == .                                              W  continuous set by trigger_pause_status (Go apply_presets.go)   Δ48
 pipelines.*.development : bool?
-  xform     true                    when presets.pipelines_development == true           (§10 E2)
+  xform     true                    when presets.pipelines_development == true           (§10 E2)   mutated: skip
   check     !is_set(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   check     bundle.mode != "production" || . != true                 E  target with 'mode: production' cannot include a pipeline with 'development: true'   deferred: skip   path: none
+# validate/pipeline_development_deprecated.go:47-58: the preset writes true over a value of a file, so a false that
+# has a location here is one a Python mutator wrote after it (§9 Y2)
+  check     !(. == false && is_set(.@userconfig) && presets.pipelines_development == true)   W  The "development: false" set by a Python mutator is ignored when running the pipeline. "bundle run" uses development mode from "mode: development" instead.
 # Go expand_pipeline_glob_paths.go:22-73: a library with a local notebook or file path (the notebook first) is replaced
 # by one library per file its path matches as a pattern, in the order of the matches, wheels of one distribution
 # reduced to the latest; the path of each is the match relative to the folder the path was written in. No match, a
@@ -1036,8 +1047,8 @@ pipelines.*.deployment : map
   managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_pipelines.go)   Δ6a
 
 ### resources: other types
-alerts.*.run_as : map                 default run_as        when !is_set(run_as.group_name) && !legacy_run_as
-alerts.*.schedule.pause_status        default presets.trigger_pause_status    when is_set(..quartz_cron_schedule)
+alerts.*.run_as : map                 default run_as        when !is_set(run_as.group_name) && !legacy_run_as   mutated: skip
+alerts.*.schedule.pause_status        default presets.trigger_pause_status    when is_set(..quartz_cron_schedule)   mutated: skip
 # load_dbalert_files.go: an alert with file_path takes its definition from the file, read under the bundle root
 # (:86-90; file_path is the path the path rule wrote). Beside file_path only the keys of allowedInYAML may be
 # written (:52, :64-82); a file that holds a ${...} reference is refused (:128-143).
@@ -1063,7 +1074,7 @@ genie_spaces.*.serialized_space : Str
   xform     is_map(.) ? to_json(.) : .
   check     !(is_set(.@userconfig) && is_set(..file_path))                                    E  both file_path and serialized_space are set; specify only one   path: none
   check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_space must be a string or map, got {kind_name(.@resolved)}   path: none
-dashboards.*.embed_credentials        default false
+dashboards.*.embed_credentials        default false   mutated: skip
 # Go validate/required.go:125-150 (the two dashboard fields) and validate_dashboard_etags.go, validate_genie_space_etags.go:
 # reported at the resource
 dashboards.*
@@ -1075,13 +1086,13 @@ genie_spaces.*
 # state is not part of config processing (§14): the tree value is absent, the CLI sets it at deploy
 # dashboards etag is an input: a user value is the update precondition (Go dashboard.go:184)
 cluster_policies.*.definition : Str   xform is_map(.) ? to_json(.) : .
-sql_warehouses.*.auto_stop_mins              default 120
-sql_warehouses.*.enable_photon               default true
-sql_warehouses.*.max_num_clusters            default 1
-sql_warehouses.*.spot_instance_policy        default COST_OPTIMIZED
+sql_warehouses.*.auto_stop_mins              default 120   mutated: skip
+sql_warehouses.*.enable_photon               default true   mutated: skip
+sql_warehouses.*.max_num_clusters            default 1   mutated: skip
+sql_warehouses.*.spot_instance_policy        default COST_OPTIMIZED   mutated: skip
 sql_warehouses.*                             check !is_blank(.name ?? "")                 E  sql_warehouse name is required
-clusters.*.autotermination_minutes           default 60
-volumes.*.volume_type                        default MANAGED
+clusters.*.autotermination_minutes           default 60   mutated: skip
+volumes.*.volume_type                        default MANAGED   mutated: skip
 # init: computed at initialize, as the managed rule below
 volumes.*.volume_path : Tmpl
   managed   "/Volumes/" + res_ref(..catalog_name) + "/" + res_ref(..schema_name) + "/" + res_ref(..name)   E  resources.volumes.{key}.volume_path is computed and read-only; remove it from the configuration   path: none
@@ -1090,7 +1101,7 @@ volumes.*.volume_path : Tmpl
 volumes.*.{schema_name, catalog_name} : Raw
   check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, segments(r)[0] == "schemas") : []      E  volume "{key}" field "{segments(field)[3]}": reference does not exist: {ref_text(each)}
 # API requires the field
-apps.*.description                           default ""
+apps.*.description                           default ""   mutated: skip
 apps.*
 # Go bundle/apps/validate.go:24-45 (apps.Validate, initialize.go:283)
   check     is_filled(.source_code_path) || is_set(.git_source)                         E  Missing app source code path or git source   path: none
@@ -1120,7 +1131,7 @@ model_serving_endpoints.*.config.served_entities[*].entity_name
 model_serving_endpoints.*.config.served_entities[*].entity_version
   alias     ..model_version
 quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule
-  drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"
+  drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"   mutated: skip
 # validate_secret_value_is_variable.go:25-104: the checks read the value as written (the field resolves to the secret)
 # :31-41: a secret without a value is reported too (the key is missing)
 secrets.*.value : Raw
@@ -1243,19 +1254,58 @@ run_as : map
 experimental.use_legacy_run_as : bool
   check     !(. == true && is_map(run_as@userconfig) && !is_set(run_as.group_name))   when has_resources   W  You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
 
-## 9  PYTHON   (when python.resources or python.mutators is set)
-#   epoch 0   YAML resources, all rules above.
-#   python(load_resources)   input: final tree of epoch 0.  May add resources.
-#   epoch 1   added resources enter as input (§0) and get all rules.
-#   python(apply_mutators)   input: final tree of epoch 1.  May change fields of existing resources.
-#   epoch 2   a changed field: its xform and checks run again on the new value; default, fill and
-#             class named do not (the resource already received them).
-#   postinit script runs after epoch 2 when no E exists.
-Y1  load_resources: update or delete of an existing resource → E
-Y2  apply_mutators: add or delete of a resource → E
-Y3  any change outside resources.** → E.   Removing an empty map | list | null is ignored
-Y4  Python never sees the fields the CLI owns (deployment, edit_mode, format, volume_path, thumbnail, triggers_state)
-Y5  every xform that can run in epoch 2 must be idempotent                    (lint + property test)
+## 9  PYTHON   (a bundle with a python section; Go bundle/config/mutator/python)
+#   The Python process is an effect (§6) that runs twice in Initialize (initialize.go:157-160). Each run is given the
+#   tree as JSON (input.json) and returns a tree (output.json), the places of the values it wrote (locations.json)
+#   and diagnostics (diagnostics.json). The engines of this spec do not run it: they are given the files of the runs.
+#   The two runs cut the rules of a resource in three sets, by the Go step a rule is taken from:
+#     entry    the steps a resource gets once, when it enters the tree (resourcemutator.applyInitializeMutators:
+#              run_as, the cluster override, the presets, the defaults of resource_mutator.go:52-106, the bundle
+#              permissions). Such a rule is marked `mutated: skip`.
+#     settle   the steps Go runs again on a resource that changed (applyNormalizeMutators and FixPermissions): the
+#              folds of N3, the UC capture, the pool rules, the files a resource reads. They give the same value
+#              when they run twice, so they are not marked.
+#     last     every other rule: the steps after the second run (initialize.go:163-309), on the final tree.
+Y1  load_resources is given the tree with the entry and settle rules applied to the resources of the files. A
+    resource it returns that it was not given is input (§0): a resource of the file __generated_by_python__.yml in
+    the bundle root, read against the schema (L2; a warning of that reading is an error here, python_mutator.go
+    strictNormalize), and it gets every rule. An existing resource that comes back changed or removed →
+    E "unexpected updated resources: [...]" or "unexpected deleted resources: [...]" (python_mutator.go:303-313).
+Y2  apply_mutators is given the tree of Y1 with the entry and settle rules applied to the added resources. A value
+    below a resource that comes back changed, added or removed is a write: it is the input of its field, in place
+    of what the files and the target gave, and a removed key is absent. A list that changed is one write of the
+    whole list. At a write and below it the rules marked `mutated: skip` do not apply: the resource got them
+    before Python saw it (resource_mutator.go:234-257 NormalizeResources). Every other rule applies. A resource
+    added or removed → E "unexpected added resources: [...]" or "unexpected deleted resources: [...]".
+Y3  A change outside resources → E "unexpected change at "<path>" (insert | delete | update)". Removing an empty
+    map, an empty list or a null is no change, and neither is a whole float that comes back as an int
+    (apply_python_output.go:200-240).
+Y4  Locations. A diagnostic about a value Python returned names the place locations.json gives for the nearest
+    path at or above it, else the generated file. A relative path in such a value is taken from the bundle root,
+    whatever folder the Python file is in, and a message names it as written: Go makes the paths of the files
+    relative to the root before the first run (normalize_paths.go) and reads a path of Python as it is (root_rel,
+    §11). A value that comes back unchanged keeps the location it had (apply_python_output.go:23-28).
+Y5  Diagnostics. The diagnostics of a run are reported as they are; an error ends Initialize. A run that fails
+    without one → E "python mutator process failed: ...". Output the loader cannot read → E "failed to parse output
+    file: <text>". A key Python wrote twice in one mapping → W "duplicate key "k"; the last value is used", at the
+    key, with the place of Y4 (python_mutator.go:525-565).
+Y6  Python is not given the fields the CLI writes in the last steps (deployment, edit_mode, format, volume_path,
+    thumbnail, triggers_state), and a value it returns for one is reported by the rule of that field.
+#   Not modeled: an entry rule that reads a field a mutator wrote was applied by Go before the write, so its value
+#   is that of the tree before the run; here the rule reads the written value. K11 holds with exception E8.
+# python_mutator.go:186-226 applyBackwardsCompatibilityFixes: a python section is copied to its old place,
+# experimental.python, which an older databricks-bundles package reads, when that place is not written
+experimental : map
+  default   {}                                                                          when is_set(python)
+experimental.python : map
+  default   python
+# getOpts (:122-165), Apply (:240-250), detectExecutable (:643-663). The interpreter of a virtual environment is
+# looked for only when Python runs; a relative venv_path is taken from the bundle root
+python : map
+  check     experimental.pydabs.enabled != true                                         E  failed to apply python mutator: experimental/pydabs is deprecated, use python instead (https://docs.databricks.com/dev-tools/bundles/python)   path: none
+  check     !is_set(.) || !is_set(experimental.python@userconfig) || . == experimental.python@userconfig   when experimental.pydabs.enabled != true   E  failed to apply python mutator: 'experimental/python' and 'python' configuration properties are mutually exclusive, use only 'python'   path: none
+  check     !python_on || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))   E  Running Python code is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set   path: none
+  check     !is_filled(python_section.venv_path) || stat(venv_python) != "absent"       when python_on && !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))   E  failed to get Python interpreter path: can't find "{venv_python}", check if virtualenv is created   path: none
 
 ## 10  EXCEPTIONS TO LAWS   (each is named by the rule it is on)
 E1  K8  class named skips apps, volumes, catalogs, external_locations, secret_scopes, vector_search_*,
@@ -1267,7 +1317,7 @@ E4  K8  the permission rules leave cluster_policies as written: no bundle level 
         type in ignoredResources (fix_permissions.go:27-32)
 E6  K3  workspace.sync_mode "in-place" outside the workspace becomes "overwrite"
 E7  K3  cluster override replaces user-set task compute: that is its purpose
-E8  K11 epoch 2 skips default, fill and class named for Python-changed resources
+E8  K11 a value a Python mutator wrote does not get the rules marked `mutated: skip` (§9 Y2)
 E9  K3  variables.*.sensitive: a reference from a sensitive resource field makes the variable sensitive even when
         it is set to false (Go inferSensitiveVariables)
 E10 K3  pipelines.*.lifecycle.depends_on keeps the user entries and appends the grants and permissions the
@@ -1516,8 +1566,9 @@ has_compute(t) = is_set(t.new_cluster@userconfig) || is_set(t.existing_cluster_i
 #   has_compute({notebook_task: {}})               false
 
 # a local path as Go's messages name it: relative to the bundle root, cleaned (normalize_paths.go:86-131)
-root_rel(p) = rel(bundle_root, local_abs(p))
+root_rel(p) = base(file_of(p)) == "__generated_by_python__.yml" ? p : rel(bundle_root, local_abs(p))
 #   with p written in resources/jobs.yml as "./a.py":   root_rel(p)   "resources/a.py"
+#   a path Python returned is named as written (§9 Y4):   root_rel("./a.py")   "./a.py"
 # the notebook extension a file next to path p has, the first of nb_exts (translate_paths.go:214-222)
 nb_ext(p)   = nb_exts.filter(e, stat(p + e) != "absent")[0]
 
