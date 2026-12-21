@@ -28,13 +28,21 @@ func IsCannotTraverseNilError(err error) bool {
 	return ok
 }
 
+// noSuchKeyError keeps the map that lacked the key rather than precomputed
+// suggestions: most misses are expected and the error is discarded, so the
+// suggestions are computed only when asked for.
 type noSuchKeyError struct {
-	p           Path
-	suggestions []string
+	p Path
+	m Mapping
+}
+
+// suggestions returns the keys of e.m close to the failed key, the last component of e.p.
+func (e noSuchKeyError) suggestions() []string {
+	return suggestKeys(e.m, e.p[len(e.p)-1].Key())
 }
 
 func (e noSuchKeyError) Error() string {
-	return fmt.Sprintf("key not found at %q%s", e.p, didYouMean(e.suggestions))
+	return fmt.Sprintf("key not found at %q%s", e.p, didYouMean(e.suggestions()))
 }
 
 func IsNoSuchKeyError(err error) bool {
@@ -47,13 +55,17 @@ func IsNoSuchKeyError(err error) bool {
 // suggestion (e.g. "var.hst" -> ["var.host"]).
 func SuggestedReferences(err error, reference string) []string {
 	e, ok := errors.AsType[noSuchKeyError](err)
-	if !ok || len(e.suggestions) == 0 {
+	if !ok {
+		return nil
+	}
+	suggestions := e.suggestions()
+	if len(suggestions) == 0 {
 		return nil
 	}
 	// Last component of e.p is the failed key (same in original and rewritten space).
 	failedKey := e.p[len(e.p)-1].Key()
-	refs := make([]string, len(e.suggestions))
-	for i, s := range e.suggestions {
+	refs := make([]string, len(suggestions))
+	for i, s := range suggestions {
 		refs[i] = replaceKey(reference, failedKey, s)
 	}
 	return refs
@@ -142,7 +154,7 @@ func (c pathComponent) visit(v Value, prefix Path, suffix Pattern, opts visitOpt
 		// Lookup current value in the map.
 		ev, ok := m.GetByString(c.key)
 		if !ok {
-			return InvalidValue, noSuchKeyError{p: path, suggestions: suggestKeys(m, c.key)}
+			return InvalidValue, noSuchKeyError{p: path, m: m}
 		}
 
 		// Recursively transform the value.
