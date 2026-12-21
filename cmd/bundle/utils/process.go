@@ -164,6 +164,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// Load bundle config and apply target
 	b = root.MustConfigureBundle(cmd)
 
+	// The pending identity/me measurement, assigned once the deploy reaches the
+	// lineage-tagged context and read by the defer below. The call sends its one
+	// key within its own five-second context, so the receive cannot block past
+	// that.
+	var identityMe <-chan string
+
 	// Log deploy telemetry on all exit paths. This is a defer to ensure
 	// telemetry is logged even when the deploy command fails, for both
 	// diagnostic errors and regular Go errors.
@@ -175,6 +181,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			errMsg := logdiag.GetFirstErrorSummary(ctx)
 			if errMsg == "" && retErr != nil && !errors.Is(retErr, root.ErrAlreadyPrinted) {
 				errMsg = retErr.Error()
+			}
+			if identityMe != nil {
+				if key := <-identityMe; key != "" {
+					b.Metrics.SetBoolValue(key, true)
+				}
 			}
 			phases.LogDeployTelemetry(ctx, b, errMsg)
 		}()
@@ -294,13 +305,19 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		ctx = WithLineage(ctx, stateDesc)
 		cmd.SetContext(ctx)
 
-		// Start the check only once ctx carries the lineage: the SDK's user agent appends into a
-		// slice shared by contexts derived from the same parent, so a request made in the
-		// background on the earlier ctx can overwrite the lineage entry and drop it from every
-		// later request of this command. A DMS-only state always records history, so it needs
-		// no check.
+		// Start the background requests only once ctx carries the lineage: the SDK's
+		// user agent appends into a slice shared by contexts derived from the same
+		// parent, so a request made in the background on the earlier ctx can
+		// overwrite the lineage entry and drop it from every later request of this
+		// command. A DMS-only state always records history, so it needs no check.
 		if (opts.Deploy || opts.PreDeployChecks) && !stateDesc.IsDMS() {
 			recordsHistory = phases.RecordsDeploymentHistory(ctx, b)
+		}
+
+		// The measurement covers the deploy's own read of the current user, so a
+		// read served from the cache starts none.
+		if opts.Deploy && b.CurrentUserReadFromSCIM {
+			identityMe = phases.StartIdentityMeShadow(ctx, b.WorkspaceClient(ctx))
 		}
 
 		// Record the engine the resolved state uses now, so deploy telemetry reports
@@ -626,6 +643,23 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// the state `bundle deployment bind` records, which deploys nothing.
 	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
 		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
+	// Report a dependency cycle the plan would reject, before deploy uploads anything. It runs
+	// after every step above that changes the config, so it checks what the plan sees (for
+	// example, SecretScopeFixups adds a secret scope's ACL, which refers back to the scope); a
+	// saved plan (--plan) is not planned again, so PreDeployChecks is off for it.
+	if opts.Validate {
+		bundle.ApplyContext(ctx, b, validate.DependencyCycle())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+	if opts.PreDeployChecks {
+		bundle.ApplyContext(ctx, b, validate.DependencyCycleAfterBuild())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}

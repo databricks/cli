@@ -1,0 +1,3 @@
+# ptytest has no Windows ConPTY session yet.
+GOOS.windows = false
+Fixtures.ptytest = true

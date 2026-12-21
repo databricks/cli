@@ -31,6 +31,10 @@ func (m *populateCurrentUser) Apply(ctx context.Context, b *bundle.Bundle) diag.
 
 	fingerprint := b.GetUserFingerprint(ctx)
 	me, err := cache.GetOrCompute(ctx, b.Cache, fingerprint, func(ctx context.Context) (*iam.User, error) {
+		// Deploy measures the identity/me shadow call against this read, but
+		// starts it itself once its context carries the state lineage; a read
+		// served from the cache is nothing to measure.
+		b.CurrentUserReadFromSCIM = true
 		return iamutil.GetCurrentUser(ctx, w)
 	})
 	if err != nil {

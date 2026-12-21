@@ -4,14 +4,11 @@
   "method": "POST",
   "path": "/api/compute-migrations/v1/migrations/[UUID]/cancel",
   "body": {
-    "cancellation_reason": "No longer needed.",
-    "migration_id": "[UUID]"
+    "cancellation_reason": "No longer needed."
   }
 }
 {
   "method": "POST",
   "path": "/api/compute-migrations/v1/migrations/[UUID]/cancel",
-  "body": {
-    "migration_id": "[UUID]"
-  }
+  "body": {}
 }

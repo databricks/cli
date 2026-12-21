@@ -1,0 +1,2 @@
+# This test relies on chmod which does not work on Windows
+GOOS.windows = false
