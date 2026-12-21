@@ -1,0 +1,2 @@
+Badness = "Completing --target of any bundle command, and --resource of 'bundle generate dashboard' and 'bundle generate genie-space', panics with 'must call InitContext() first', so the shell offers nothing. Expected: dev for --target, my_dashboard for dashboard and my_genie_space for genie-space, as 'bundle run' completes its argument."
+EnvMatrix.DMS = []
