@@ -182,6 +182,60 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			expected: true,
 		},
 
+		// Requirements pip reads as such: dotted names, environment markers and
+		// a space after a comma. pip can't install a non-archive file anyway.
+		{
+			path:     "ruamel.yaml",
+			expected: false,
+		},
+		{
+			path:     "zope.interface==6.0",
+			expected: false,
+		},
+		{
+			path:     "internal.utils",
+			expected: false,
+		},
+		{
+			path:     "requests>=2.0; python_version >= '3.8'",
+			expected: false,
+		},
+		{
+			path:     "requests>=2.0, <3.0",
+			expected: false,
+		},
+		{
+			path:     "pip @ https://github.com/pypa/pip/archive/22.0.2.zip ; python_version >= '3.8'",
+			expected: false,
+		},
+
+		// A dotted name with a library or archive extension, a bracket or an
+		// empty marker stays a local file.
+		{
+			path:     "my.lib-0.1-py3-none-any.whl",
+			expected: true,
+		},
+		{
+			path:     "my.pkg-1.0.tar.gz",
+			expected: true,
+		},
+		{
+			path:     "acme.lib-*.whl",
+			expected: true,
+		},
+		{
+			path:     "my.lib[!a]*",
+			expected: true,
+		},
+		{
+			path:     "dist/my.lib-0.1-py3-none-any.whl; python_version >= '3.8'",
+			expected: true,
+		},
+		{
+			path:     "ruamel.yaml;",
+			expected: true,
+		},
+
 		// Anything else is classified as IsLibraryLocal does.
 		{
 			path:     "./local/*.whl",
@@ -189,10 +243,6 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 		},
 		{
 			path:     "test.whl",
-			expected: true,
-		},
-		{
-			path:     "internal.utils",
 			expected: true,
 		},
 		{

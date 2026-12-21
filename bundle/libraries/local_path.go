@@ -81,15 +81,37 @@ func IsLibraryLocal(dep string) bool {
 
 // IsEnvironmentDependencyLocal returns true if an environment spec dependency
 // should be interpreted as a local file rather than a package requirement or remote URI.
-// It differs from IsLibraryLocal only for a package spec with surrounding whitespace
-// and a Maven coordinate, which are not local files.
+// It differs from IsLibraryLocal only for values pip reads as a requirement, which are
+// not local files: a package spec with surrounding whitespace, a dotted name, an
+// environment marker or a space after a comma, and a Maven coordinate.
 func IsEnvironmentDependencyLocal(dep string) bool {
 	if !IsLibraryLocal(dep) {
 		return false
 	}
 
 	dep = strings.TrimSpace(dep)
-	return !isPackage(dep) && !isMavenCoordinate(dep)
+	return !isPackage(dep) && !isMavenCoordinate(dep) && !isDottedRequirement(dep)
+}
+
+// dottedRequirementRegex matches a requirement whose name has dots, such as ruamel.yaml or
+// zope.interface==6.0, with optional version specifiers. Brackets are left out: in a name
+// with dots they are more likely a glob class (acme-1.0.tar.g[z]) than extras.
+var dottedRequirementRegex = regexp.MustCompile(fmt.Sprintf(`^[a-zA-Z0-9][a-zA-Z0-9._\-]*\s*((==|!=|<=|>=|~=|>|<)\s*%s(\.\*)?\s*,?\s*)*$`, pep440Regex))
+
+// isDottedRequirement reports whether pip reads dep as a requirement although packageRegex
+// does not match it: a dotted name, an environment marker ("; python_version >= '3.8'")
+// or a space after a comma between version specifiers. Like pip, it reads a name ending in
+// a library or archive extension as a file.
+func isDottedRequirement(dep string) bool {
+	if hasLibraryFileExtension(dep) {
+		return false
+	}
+	spec, marker, hasMarker := strings.Cut(dep, ";")
+	if hasMarker && strings.TrimSpace(marker) == "" {
+		return false
+	}
+	spec = strings.TrimSpace(spec)
+	return packageRegex.MatchString(spec) || isUrlBasedLookup(spec) || dottedRequirementRegex.MatchString(spec)
 }
 
 // mavenCoordinateRegex matches groupId:artifactId[:packaging[:classifier]]:version,
@@ -110,8 +132,12 @@ func isMavenCoordinate(dep string) bool {
 	}
 
 	name, _ := patchwheel.SplitWheelExtras(dep)
+	return !hasLibraryFileExtension(name)
+}
+
+func hasLibraryFileExtension(name string) bool {
 	lower := strings.ToLower(name)
-	return !slices.ContainsFunc(libraryFileExtensions, func(ext string) bool {
+	return slices.ContainsFunc(libraryFileExtensions, func(ext string) bool {
 		return strings.HasSuffix(lower, ext)
 	})
 }
