@@ -1,0 +1,7 @@
+# Python code can define a secret that makes creds sensitive only after target selection,
+# so a target override of a value set to creds is not merged into creds' value, and no
+# output shows that value.
+trace musterr uv run $UV_ARGS -q $CLI bundle validate 2>&1 | contains.py '!my-python-secret-value'
+trace musterr uv run $UV_ARGS -q $CLI bundle validate -o json 2>&1 | contains.py '!my-python-secret-value' > /dev/null
+
+rm -fr __pycache__

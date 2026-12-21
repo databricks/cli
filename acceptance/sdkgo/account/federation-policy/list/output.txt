@@ -1,9 +1,9 @@
 
->>> [CLI] account federation-policy list --page-size 10
+>>> [CLI] account federation-policy list --page-size 2
 [
   {
-    "create_time": "1999-01-02T03:04:05Z",
-    "description": "desc",
+    "create_time": "[TIMESTAMP]",
+    "description": "first",
     "name": "accounts/abc-123/federationPolicies/policy-1",
     "oidc_policy": {
       "audiences": [
@@ -13,11 +13,21 @@
       "subject_claim": "sub"
     },
     "policy_id": "policy-1",
-    "uid": "uid-1"
+    "uid": "[UUID][0]"
   },
   {
+    "create_time": "[TIMESTAMP]",
+    "description": "second",
     "name": "accounts/abc-123/federationPolicies/policy-2",
-    "policy_id": "policy-2"
+    "policy_id": "policy-2",
+    "uid": "[UUID][1]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "third",
+    "name": "accounts/abc-123/federationPolicies/policy-3",
+    "policy_id": "policy-3",
+    "uid": "[UUID][2]"
   }
 ]
 
@@ -28,6 +38,14 @@
   "method": "GET",
   "path": "/api/2.0/accounts/abc-123/federationPolicies",
   "q": {
-    "page_size": "10"
+    "page_size": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/federationPolicies",
+  "q": {
+    "page_size": "2",
+    "page_token": "2"
   }
 }
