@@ -1,0 +1,15 @@
+Cloud = false
+RecordRequests = true
+
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
+# The test shows the retries, so their warnings are kept in the output.
+SuppressLines.warn_retry = ""
+
+Ignore = [
+    "databricks.yml",
+    ".databricks/"
+]
+
+[[Repls]]
+Old = '\d{16,}'
+New = '[JOB_ID]'
