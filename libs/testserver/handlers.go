@@ -280,6 +280,10 @@ func AddDefaultHandlers(server *Server) {
 		}
 	})
 
+	server.Handle("GET", "/api/2.0/identity/me", func(req Request) any {
+		return req.Workspace.MeUser(req.Token)
+	})
+
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
 		path := req.URL.Query().Get("path")
 		returnGitInfo := req.URL.Query().Get("return_git_info") == "true"
@@ -1421,6 +1425,38 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
+	})
+
+	server.Handle("POST", "/api/networking/v1/accounts/{account_id}/endpoints", func(req Request) any {
+		return req.Workspace.NetworkingEndpointsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/networking/v1/accounts/{account_id}/endpoints", func(req Request) any {
+		return req.Workspace.NetworkingEndpointsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/federationPolicies", func(req Request) any {
+		return req.Workspace.AccountFederationPoliciesCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/federationPolicies", func(req Request) any {
+		return req.Workspace.AccountFederationPoliciesList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
+		return req.Workspace.FailoverGroupsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
+		return req.Workspace.FailoverGroupsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
+		return req.Workspace.StableUrlsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
+		return req.Workspace.StableUrlsList(req, req.Vars["account_id"])
 	})
 
 	// Marketplace providers:
