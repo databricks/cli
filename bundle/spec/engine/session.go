@@ -204,6 +204,11 @@ func (se *Session) Select(in SelectInputs) Diagnostics {
 	}
 	se.dec = nil
 	s.runSelectRules()
+	for i := mark; i < len(s.diags); i++ {
+		if s.diags[i].Rule.Line == ruleNoSuchTarget {
+			s.diags[i].ID = diag.NoSuchTarget
+		}
+	}
 	if name := s.cfg.Bundle.Target; name != "" {
 		se.res.Target, se.res.TargetMeta = s.cfg.Targets[name], s.root.TargetsMeta[name]
 		se.dropTargets()

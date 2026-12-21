@@ -503,6 +503,13 @@ var selectFields = map[string]bool{
 	"bundle.cluster_id":  true,
 }
 
+// initRules are the select fields whose rules, except the input rule, are of the initialize phase:
+// the cluster of the bundle is set from the flag of the command, which is given after the target
+// is selected, and checked in Go's OverrideCompute.
+var initRules = map[string]bool{
+	"bundle.cluster_id": true,
+}
+
 // selectText is a rule that reads the selected target, so it runs in the select phase.
 var selectText = []string{"merge(.", "tgt", "target_name", "bundle.target"}
 
@@ -575,7 +582,7 @@ func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeR
 			matched = true
 			phase := phasePost
 			switch {
-			case selectFields[pat] || pre && textHasAny(r.Rule.Text, selectText):
+			case selectFields[pat] && !(initRules[pat] && !pre) || pre && textHasAny(r.Rule.Text, selectText):
 				phase = phaseSelect
 			case pre:
 				phase = phaseLoad

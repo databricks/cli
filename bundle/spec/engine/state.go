@@ -121,12 +121,14 @@ func (s *state) env(name string) rt.Opt[string] {
 	return rt.Opt[string]{V: v, Ok: ok}
 }
 
-// flag reads a command line flag by name: the target, or the repeated var flag.
+// flag reads a command line flag by name: the target, or a flag of the command (InitInputs.Flags).
+// The repeated var flag is read by the step of the variables.
 func (s *state) flag(name string) rt.Opt[string] {
-	if name == "target" && s.in.Target != "" {
-		return rt.Some(s.in.Target)
+	if name == "target" {
+		return rt.Opt[string]{V: s.in.Target, Ok: s.in.Target != ""}
 	}
-	return rt.Opt[string]{}
+	v, ok := s.in.Flags[name]
+	return rt.Opt[string]{V: v, Ok: ok}
 }
 
 // failed reports whether an error has been reported: the old pipeline stops at the first one.

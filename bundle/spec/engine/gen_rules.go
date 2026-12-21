@@ -137,29 +137,6 @@ func (s *state) runRules() {
 	s.rule_bundle_name()
 	s.rule_bundle_engine()
 	s.rule_bundle_terraform()
-	s.rule_bundle_deployment_lock_enabled()
-	s.rule_step_stepVariableInputs()
-	s.keys = [keyCaches]keyCache{}
-	s.epoch++
-	for _, k0 := range s.keysVariables().V {
-		ck0, mk0 := s.entryVariables(rt.Some(k0))
-		s.rule_variables_x_value(rt.Some(k0), ck0, mk0)
-	}
-	s.rule_bundle_git_branch()
-	s.rule_bundle_git_commit()
-	s.rule_bundle_git_origin_url()
-	s.rule_bundle_git_actual_branch()
-	s.rule_bundle_git_bundle_root_path()
-	s.rule_experimental_immutable_folder()
-	s.rule_presets_source_linked_deployment()
-	s.rule_workspace_sync_mode()
-	for _, k0 := range s.keysResourcesJobs().V {
-		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
-		for i0 := range s.countResourcesJobsJobClustersIn3(ck0, mk0) {
-			ci0, mi0 := s.entryResourcesJobsJobClustersEachIn3(ck0, mk0, i0)
-			s.rule_resources_jobs_x_job_clusters_each_new_cluster(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
-		}
-	}
 	for _, k0 := range s.keysResourcesJobs().V {
 		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
 		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
@@ -174,6 +151,13 @@ func (s *state) runRules() {
 			s.rule_resources_jobs_x_tasks_each_for_each_task_task_new_cluster(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
 		}
 	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsJobClustersIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsJobClustersEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_job_clusters_each_new_cluster(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
 	for _, k0 := range s.keysResourcesPipelines().V {
 		ck0, mk0 := s.entryResourcesPipelines(rt.Some(k0))
 		for i0 := range s.countResourcesPipelinesClustersIn3(ck0, mk0) {
@@ -182,6 +166,65 @@ func (s *state) runRules() {
 		}
 	}
 	s.rule_resources()
+	s.rule_step_stepVariableInputs()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	for _, k0 := range s.keysVariables().V {
+		ck0, mk0 := s.entryVariables(rt.Some(k0))
+		s.rule_variables_x_value(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_existing_cluster_id(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_existing_cluster_id(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_job_cluster_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_job_cluster_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_environment_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
+			s.rule_resources_jobs_x_tasks_each_for_each_task_task_environment_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	s.rule_bundle_cluster_id()
+	s.rule_bundle_deployment_lock_enabled()
+	s.rule_bundle_git_branch()
+	s.rule_bundle_git_commit()
+	s.rule_bundle_git_origin_url()
+	s.rule_bundle_git_actual_branch()
+	s.rule_bundle_git_bundle_root_path()
+	s.rule_experimental_immutable_folder()
+	s.rule_presets_source_linked_deployment()
+	s.rule_workspace_sync_mode()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_current_user_domain_friendly_name()
 	s.rule_experimental_python_wheel_wrapper()
@@ -650,48 +693,6 @@ func (s *state) runRules() {
 		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
 		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
 			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
-			s.rule_resources_jobs_x_tasks_each_existing_cluster_id(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
-		}
-	}
-	for _, k0 := range s.keysResourcesJobs().V {
-		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
-		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
-			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
-			s.rule_resources_jobs_x_tasks_each_for_each_task_task_existing_cluster_id(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
-		}
-	}
-	for _, k0 := range s.keysResourcesJobs().V {
-		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
-		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
-			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
-			s.rule_resources_jobs_x_tasks_each_job_cluster_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
-		}
-	}
-	for _, k0 := range s.keysResourcesJobs().V {
-		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
-		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
-			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
-			s.rule_resources_jobs_x_tasks_each_for_each_task_task_job_cluster_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
-		}
-	}
-	for _, k0 := range s.keysResourcesJobs().V {
-		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
-		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
-			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
-			s.rule_resources_jobs_x_tasks_each_environment_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
-		}
-	}
-	for _, k0 := range s.keysResourcesJobs().V {
-		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
-		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
-			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
-			s.rule_resources_jobs_x_tasks_each_for_each_task_task_environment_key(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
-		}
-	}
-	for _, k0 := range s.keysResourcesJobs().V {
-		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
-		for i0 := range s.countResourcesJobsTasksIn3(ck0, mk0) {
-			ci0, mi0 := s.entryResourcesJobsTasksEachIn3(ck0, mk0, i0)
 			s.rule_resources_jobs_x_tasks_each_dbt_task_source(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
 		}
 	}
@@ -916,7 +917,7 @@ func (s *state) runRules() {
 	s.epoch++
 }
 
-const onceNodes = 37
+const onceNodes = 38
 
 const keyCaches = 37
 
@@ -928,6 +929,8 @@ func (s *state) ensureRef(path string) {
 		s.rule_bundle_engine()
 	case "bundle.terraform":
 		s.rule_bundle_terraform()
+	case "bundle.cluster_id":
+		s.rule_bundle_cluster_id()
 	case "bundle.deployment.lock.enabled":
 		s.rule_bundle_deployment_lock_enabled()
 	case "bundle.git.branch":
@@ -994,13 +997,13 @@ type letValues struct {
 	let_root_found        letMemo[[]string]
 	let_root_file         letMemo[string]
 	let_root_include      letMemo[[]string]
-	let_cluster_flag      letMemo[string]
-	let_dev               letMemo[bool]
 	let_legacy_target_env letMemo[string]
 	let_target_env        letMemo[string]
 	let_default_targets   letMemo[[]string]
 	let_implied_target    letMemo[string]
 	let_target_name       letMemo[string]
+	let_cluster_flag      letMemo[string]
+	let_dev               letMemo[bool]
 	let_sync_abs          letMemo[[]string]
 	let_sync_roots        letMemo[[]string]
 	let_sync_root         letMemo[string]
@@ -1101,16 +1104,6 @@ func (s *state) rule_select_bundle_mode() {
 func (s *state) rule_select_bundle_cluster_id() {
 	s.setInBundleClusterId(rt.Or(rt.If(s.hasBundleTarget(), s.getTargetsClusterId(s.getBundleTarget())), s.getBundleClusterId()))
 	s.resolveBundleClusterId()
-	if rt.Truthy(rt.IsSet(s.flag(`cluster-id`))) || rt.Truthy(rt.IsSet(s.flag(`compute-id`))) {
-		s.setBundleClusterId(s.let_cluster_flag())
-		s.resolveBundleClusterId()
-	}
-	if !!((rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``)))) && !rt.Truthy(s.let_dev())) {
-		s.report(Rule{Line: 479, Marker: "", NoPath: true}, diag.Warning, "The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'", Pos{}, "bundle", "cluster_id")
-	}
-	if !!((rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`production`))) && (rt.Truthy(rt.IsSet(s.let_cluster_flag())) && rt.Truthy(rt.Ne(s.let_cluster_flag(), rt.Some(``))))) && !(rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``))))) {
-		s.report(Rule{Line: 480, Marker: "", NoPath: true}, diag.Warning, "Setting a cluster override for a target that uses 'mode: production' is not recommended", Pos{}, "bundle", "cluster_id")
-	}
 }
 
 func (s *state) rule_load_targets() {
@@ -1185,11 +1178,29 @@ func (s *state) rule_bundle_terraform() {
 	}
 }
 
-func (s *state) rule_bundle_deployment_lock_enabled() {
-	if s.ran[3] {
+func (s *state) rule_bundle_cluster_id() {
+	if s.ran[5] {
 		return
 	}
-	s.ran[3] = true
+	s.ran[5] = true
+	s.resolveBundleMode()
+	if rt.Truthy(rt.IsSet(s.flag(`cluster-id`))) || rt.Truthy(rt.IsSet(s.flag(`compute-id`))) {
+		s.setBundleClusterId(s.let_cluster_flag())
+		s.resolveBundleClusterId()
+	}
+	if !!((rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``)))) && !rt.Truthy(s.let_dev())) {
+		s.report(Rule{Line: 479, Marker: "", NoPath: true}, diag.Warning, "The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'", Pos{}, "bundle", "cluster_id")
+	}
+	if !!((rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`production`))) && (rt.Truthy(rt.IsSet(s.let_cluster_flag())) && rt.Truthy(rt.Ne(s.let_cluster_flag(), rt.Some(``))))) && !(rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``))))) {
+		s.report(Rule{Line: 480, Marker: "", NoPath: true}, diag.Warning, "Setting a cluster override for a target that uses 'mode: production' is not recommended", Pos{}, "bundle", "cluster_id")
+	}
+}
+
+func (s *state) rule_bundle_deployment_lock_enabled() {
+	if s.ran[6] {
+		return
+	}
+	s.ran[6] = true
 	s.resolveBundleMode()
 	if rt.Truthy(s.let_dev()) {
 		if !s.getBundleDeploymentLockEnabled().Ok {
@@ -1199,10 +1210,10 @@ func (s *state) rule_bundle_deployment_lock_enabled() {
 }
 
 func (s *state) rule_bundle_git_branch() {
-	if s.ran[5] {
+	if s.ran[7] {
 		return
 	}
-	s.ran[5] = true
+	s.ran[7] = true
 	s.resolveBundleGitBranch()
 	if !s.getBundleGitBranch().Ok || (s.getBundleGitBranch().V == "" && !s.getUserBundleGitBranch().Ok) {
 		s.setBundleGitBranch(s.gitField("branch"))
@@ -1211,10 +1222,10 @@ func (s *state) rule_bundle_git_branch() {
 }
 
 func (s *state) rule_bundle_git_commit() {
-	if s.ran[6] {
+	if s.ran[8] {
 		return
 	}
-	s.ran[6] = true
+	s.ran[8] = true
 	s.resolveBundleGitCommit()
 	if !s.getBundleGitCommit().Ok || (s.getBundleGitCommit().V == "" && !s.getUserBundleGitCommit().Ok) {
 		s.setBundleGitCommit(s.gitField("commit"))
@@ -1223,10 +1234,10 @@ func (s *state) rule_bundle_git_commit() {
 }
 
 func (s *state) rule_bundle_git_origin_url() {
-	if s.ran[7] {
+	if s.ran[9] {
 		return
 	}
-	s.ran[7] = true
+	s.ran[9] = true
 	s.resolveBundleGitOriginUrl()
 	if !s.getBundleGitOriginUrl().Ok || (s.getBundleGitOriginUrl().V == "" && !s.getUserBundleGitOriginUrl().Ok) {
 		s.setBundleGitOriginUrl(s.gitField("origin_url"))
@@ -1235,20 +1246,20 @@ func (s *state) rule_bundle_git_origin_url() {
 }
 
 func (s *state) rule_bundle_git_actual_branch() {
-	if s.ran[8] {
+	if s.ran[10] {
 		return
 	}
-	s.ran[8] = true
+	s.ran[10] = true
 	s.resolveBundleGitActualBranch()
 	s.setBundleGitActualBranch(s.gitField("branch"))
 	s.resolveBundleGitActualBranch()
 }
 
 func (s *state) rule_bundle_git_bundle_root_path() {
-	if s.ran[9] {
+	if s.ran[11] {
 		return
 	}
-	s.ran[9] = true
+	s.ran[11] = true
 	s.resolveBundleGitBundleRootPath()
 	s.setBundleGitBundleRootPath(rt.Rel(rt.Or(s.gitField("worktree"), s.let_sync_root()), s.bundleRoot()))
 	s.resolveBundleGitBundleRootPath()
@@ -1283,10 +1294,10 @@ func (s *state) rule_sync_exclude() {
 }
 
 func (s *state) rule_workspace_host() {
-	if s.ran[21] {
+	if s.ran[22] {
 		return
 	}
-	s.ran[21] = true
+	s.ran[22] = true
 	s.resolveWorkspaceHost()
 	if !!rt.HasRefText(s.getUserWorkspaceHost().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "host")
@@ -1294,10 +1305,10 @@ func (s *state) rule_workspace_host() {
 }
 
 func (s *state) rule_workspace_profile() {
-	if s.ran[22] {
+	if s.ran[23] {
 		return
 	}
-	s.ran[22] = true
+	s.ran[23] = true
 	s.resolveWorkspaceProfile()
 	if !!rt.HasRefText(s.getUserWorkspaceProfile().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "profile")
@@ -1305,10 +1316,10 @@ func (s *state) rule_workspace_profile() {
 }
 
 func (s *state) rule_workspace_auth_type() {
-	if s.ran[23] {
+	if s.ran[24] {
 		return
 	}
-	s.ran[23] = true
+	s.ran[24] = true
 	s.resolveWorkspaceAuthType()
 	if !!rt.HasRefText(s.getUserWorkspaceAuthType().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "auth_type")
@@ -1316,10 +1327,10 @@ func (s *state) rule_workspace_auth_type() {
 }
 
 func (s *state) rule_workspace_metadata_service_url() {
-	if s.ran[24] {
+	if s.ran[25] {
 		return
 	}
-	s.ran[24] = true
+	s.ran[25] = true
 	s.resolveWorkspaceMetadataServiceUrl()
 	if !!rt.HasRefText(s.getUserWorkspaceMetadataServiceUrl().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "metadata_service_url")
@@ -1327,10 +1338,10 @@ func (s *state) rule_workspace_metadata_service_url() {
 }
 
 func (s *state) rule_workspace_client_id() {
-	if s.ran[25] {
+	if s.ran[26] {
 		return
 	}
-	s.ran[25] = true
+	s.ran[26] = true
 	s.resolveWorkspaceClientId()
 	if !!rt.HasRefText(s.getUserWorkspaceClientId().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "client_id")
@@ -1338,10 +1349,10 @@ func (s *state) rule_workspace_client_id() {
 }
 
 func (s *state) rule_workspace_google_service_account() {
-	if s.ran[26] {
+	if s.ran[27] {
 		return
 	}
-	s.ran[26] = true
+	s.ran[27] = true
 	s.resolveWorkspaceGoogleServiceAccount()
 	if !!rt.HasRefText(s.getUserWorkspaceGoogleServiceAccount().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "google_service_account")
@@ -1349,10 +1360,10 @@ func (s *state) rule_workspace_google_service_account() {
 }
 
 func (s *state) rule_workspace_azure_workspace_resource_id() {
-	if s.ran[27] {
+	if s.ran[28] {
 		return
 	}
-	s.ran[27] = true
+	s.ran[28] = true
 	s.resolveWorkspaceAzureWorkspaceResourceId()
 	if !!rt.HasRefText(s.getUserWorkspaceAzureWorkspaceResourceId().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "azure_workspace_resource_id")
@@ -1360,10 +1371,10 @@ func (s *state) rule_workspace_azure_workspace_resource_id() {
 }
 
 func (s *state) rule_workspace_azure_client_id() {
-	if s.ran[28] {
+	if s.ran[29] {
 		return
 	}
-	s.ran[28] = true
+	s.ran[29] = true
 	s.resolveWorkspaceAzureClientId()
 	if !!rt.HasRefText(s.getUserWorkspaceAzureClientId().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "azure_client_id")
@@ -1371,10 +1382,10 @@ func (s *state) rule_workspace_azure_client_id() {
 }
 
 func (s *state) rule_workspace_azure_tenant_id() {
-	if s.ran[29] {
+	if s.ran[30] {
 		return
 	}
-	s.ran[29] = true
+	s.ran[30] = true
 	s.resolveWorkspaceAzureTenantId()
 	if !!rt.HasRefText(s.getUserWorkspaceAzureTenantId().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "azure_tenant_id")
@@ -1382,10 +1393,10 @@ func (s *state) rule_workspace_azure_tenant_id() {
 }
 
 func (s *state) rule_workspace_azure_environment() {
-	if s.ran[30] {
+	if s.ran[31] {
 		return
 	}
-	s.ran[30] = true
+	s.ran[31] = true
 	s.resolveWorkspaceAzureEnvironment()
 	if !!rt.HasRefText(s.getUserWorkspaceAzureEnvironment().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "azure_environment")
@@ -1393,10 +1404,10 @@ func (s *state) rule_workspace_azure_environment() {
 }
 
 func (s *state) rule_workspace_azure_login_app_id() {
-	if s.ran[31] {
+	if s.ran[32] {
 		return
 	}
-	s.ran[31] = true
+	s.ran[32] = true
 	s.resolveWorkspaceAzureLoginAppId()
 	if !!rt.HasRefText(s.getUserWorkspaceAzureLoginAppId().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "azure_login_app_id")
@@ -1404,10 +1415,10 @@ func (s *state) rule_workspace_azure_login_app_id() {
 }
 
 func (s *state) rule_workspace_account_id() {
-	if s.ran[32] {
+	if s.ran[33] {
 		return
 	}
-	s.ran[32] = true
+	s.ran[33] = true
 	s.resolveWorkspaceAccountId()
 	if !!rt.HasRefText(s.getUserWorkspaceAccountId().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "account_id")
@@ -1415,10 +1426,10 @@ func (s *state) rule_workspace_account_id() {
 }
 
 func (s *state) rule_workspace_workspace_id() {
-	if s.ran[33] {
+	if s.ran[34] {
 		return
 	}
-	s.ran[33] = true
+	s.ran[34] = true
 	s.resolveWorkspaceWorkspaceId()
 	if !!rt.HasRefText(s.getUserWorkspaceWorkspaceId().V) {
 		s.report(Rule{Line: 509, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "workspace_id")
@@ -1426,30 +1437,30 @@ func (s *state) rule_workspace_workspace_id() {
 }
 
 func (s *state) rule_workspace_current_user_short_name() {
-	if s.ran[14] {
+	if s.ran[15] {
 		return
 	}
-	s.ran[14] = true
+	s.ran[15] = true
 	s.resolveWorkspaceCurrentUserShortName()
 	s.setWorkspaceCurrentUserShortName(rt.Trim(rt.ReplaceAll(rt.Lower(rt.At(rt.Split(rt.Cond((rt.Truthy(rt.Matches(s.userField("user_name"), re5())) && (rt.Truthy(rt.IsSet(s.userField("display_name"))) && rt.Truthy(rt.Ne(s.userField("display_name"), rt.Some(``))))), s.userField("display_name"), s.userField("user_name")), rt.Some(`@`)), 0)), re6(), `_`), rt.Some(`_`)))
 	s.resolveWorkspaceCurrentUserShortName()
 }
 
 func (s *state) rule_workspace_current_user_domain_friendly_name() {
-	if s.ran[15] {
+	if s.ran[16] {
 		return
 	}
-	s.ran[15] = true
+	s.ran[16] = true
 	s.resolveWorkspaceCurrentUserDomainFriendlyName()
 	s.setWorkspaceCurrentUserDomainFriendlyName(rt.Lower(rt.ReplaceAll(rt.StripMarks(rt.Trim(rt.ReplaceAll(rt.Lower(rt.At(rt.Split(rt.Cond((rt.Truthy(rt.Matches(s.userField("user_name"), re5())) && (rt.Truthy(rt.IsSet(s.userField("display_name"))) && rt.Truthy(rt.Ne(s.userField("display_name"), rt.Some(``))))), s.userField("display_name"), s.userField("user_name")), rt.Some(`@`)), 0)), re6(), `_`), rt.Some(`_`))), re7(), `-`)))
 	s.resolveWorkspaceCurrentUserDomainFriendlyName()
 }
 
 func (s *state) rule_workspace_sync_mode() {
-	if s.ran[12] {
+	if s.ran[14] {
 		return
 	}
-	s.ran[12] = true
+	s.ran[14] = true
 	s.rule_experimental_immutable_folder()
 	s.rule_presets_source_linked_deployment()
 	s.resolveBundleMode()
@@ -1471,10 +1482,10 @@ func (s *state) rule_workspace_sync_mode() {
 }
 
 func (s *state) rule_workspace_root_path() {
-	if s.ran[19] {
+	if s.ran[20] {
 		return
 	}
-	s.ran[19] = true
+	s.ran[20] = true
 	s.rule_bundle_name()
 	s.rule_resources()
 	s.rule_step_stepRunAsJobs()
@@ -1521,10 +1532,10 @@ func (s *state) rule_workspace_root_path() {
 }
 
 func (s *state) rule_workspace_file_path() {
-	if s.ran[20] {
+	if s.ran[21] {
 		return
 	}
-	s.ran[20] = true
+	s.ran[21] = true
 	s.rule_experimental_immutable_folder()
 	s.rule_presets_source_linked_deployment()
 	s.rule_workspace_current_user_short_name()
@@ -1555,10 +1566,10 @@ func (s *state) rule_workspace_file_path() {
 }
 
 func (s *state) rule_workspace_artifact_path() {
-	if s.ran[35] {
+	if s.ran[36] {
 		return
 	}
-	s.ran[35] = true
+	s.ran[36] = true
 	s.rule_experimental_immutable_folder()
 	s.rule_presets_source_linked_deployment()
 	s.rule_workspace_current_user_short_name()
@@ -1587,10 +1598,10 @@ func (s *state) rule_workspace_artifact_path() {
 }
 
 func (s *state) rule_workspace_resource_path() {
-	if s.ran[34] {
+	if s.ran[35] {
 		return
 	}
-	s.ran[34] = true
+	s.ran[35] = true
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_file_path()
 	s.rule_workspace_root_path()
@@ -1613,10 +1624,10 @@ func (s *state) rule_workspace_resource_path() {
 }
 
 func (s *state) rule_workspace_state_path() {
-	if s.ran[36] {
+	if s.ran[37] {
 		return
 	}
-	s.ran[36] = true
+	s.ran[37] = true
 	s.rule_workspace_artifact_path()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_file_path()
@@ -1724,10 +1735,10 @@ func (s *state) rule_presets_pipelines_development() {
 }
 
 func (s *state) rule_resources() {
-	if s.ran[13] {
+	if s.ran[3] {
 		return
 	}
-	s.ran[13] = true
+	s.ran[3] = true
 	if !rt.Truthy(rt.Eq(rt.Len(s.keysResourcesInternalImmutableSnapshots()), rt.Some(int64(0)))) {
 		s.report(Rule{Line: 701, Marker: ""}, diag.Error, "Internal resources cannot be set in bundle configuration", Pos{}, "resources")
 	}
@@ -2731,6 +2742,7 @@ func (s *state) rule_resources_jobs_x_trigger_pause_status(k0 rt.Opt[string], ck
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_existing_cluster_id(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	s.resolveBundleMode()
 	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasUserResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0))) && !s.hasUserResourcesJobsTasksEachForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0, s.let_cluster_over())
 		s.resolveResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)
@@ -2738,6 +2750,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_existing_cluster_id(k0 rt.Opt[s
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_existing_cluster_id(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	s.resolveBundleMode()
 	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasUserResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0))) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0, s.let_cluster_over())
 		s.resolveResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)
@@ -2745,24 +2758,32 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_existing_clu
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_job_cluster_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	s.resolveBundleMode()
+	s.resolveResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)
 	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasUserResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0))) && !s.hasUserResourcesJobsTasksEachForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0, rt.Opt[string]{})
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_job_cluster_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	s.resolveBundleMode()
+	s.resolveResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)
 	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasUserResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0))) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0, rt.Opt[string]{})
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_environment_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	s.resolveBundleMode()
+	s.resolveResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0)
 	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasUserResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0))) && !s.hasUserResourcesJobsTasksEachForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0, rt.Opt[string]{})
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_environment_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
+	s.resolveBundleMode()
+	s.resolveResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0)
 	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasUserResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0))) && !s.hasUserResourcesJobsTasksEachForEachTaskTaskForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0, rt.Opt[string]{})
 	}
@@ -2912,10 +2933,10 @@ func (s *state) rule_resources_jobs_x_tasks_each(k0 rt.Opt[string], i0 int, ck0 
 }
 
 func (s *state) rule_experimental_python_wheel_wrapper() {
-	if s.ran[16] {
+	if s.ran[17] {
 		return
 	}
-	s.ran[16] = true
+	s.ran[17] = true
 	s.rule_experimental_immutable_folder()
 	s.rule_presets_source_linked_deployment()
 	s.rule_workspace_sync_mode()
@@ -3141,10 +3162,10 @@ func (s *state) rule_resources_job_runs_x_resolved_job_id(k0 rt.Opt[string], ck0
 }
 
 func (s *state) rule_experimental_immutable_folder() {
-	if s.ran[10] {
+	if s.ran[12] {
 		return
 	}
-	s.ran[10] = true
+	s.ran[12] = true
 	if !!(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
 		s.report(Rule{Line: 1228, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated, please set workspace.sync_mode to \"immutable\" instead", Pos{}, "experimental", "immutable_folder")
 	}
@@ -3154,10 +3175,10 @@ func (s *state) rule_experimental_immutable_folder() {
 }
 
 func (s *state) rule_presets_source_linked_deployment() {
-	if s.ran[11] {
+	if s.ran[13] {
 		return
 	}
-	s.ran[11] = true
+	s.ran[13] = true
 	s.rule_experimental_immutable_folder()
 	s.resolveBundleMode()
 	if !((!s.hasPresetsSourceLinkedDeployment() || (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) || rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true)))) {
@@ -3218,10 +3239,11 @@ func (s *state) rule_step_stepDropEmptyStrings() {
 }
 
 func (s *state) rule_step_stepRunAsJobs() {
-	if s.ran[18] {
+	if s.ran[19] {
 		return
 	}
-	s.ran[18] = true
+	s.ran[19] = true
+	s.rule_bundle_cluster_id()
 	s.rule_bundle_deployment_lock_enabled()
 	s.rule_bundle_engine()
 	s.rule_bundle_git_actual_branch()
@@ -3277,10 +3299,10 @@ func (s *state) rule_step_stepVariableInputs() {
 }
 
 func (s *state) rule_step_stepLookupVariables() {
-	if s.ran[17] {
+	if s.ran[18] {
 		return
 	}
-	s.ran[17] = true
+	s.ran[18] = true
 	s.rule_step_stepVariableInputs()
 	s.stepLookupVariables()
 }
@@ -3476,6 +3498,7 @@ func (s *state) refVarNames() []string {
 var refVariableFields = []string{"default", "description", "lookup", "sensitive", "type", "value"}
 
 const (
+	ruleNoSuchTarget = 462
 	refRuleCycle     = 49
 	refRuleRounds    = 266
 	refRuleUnknown   = 278
@@ -36485,49 +36508,6 @@ func (s *state) resolveBundleClusterId() {
 	}
 }
 
-func (s *state) let_cluster_flag() rt.Opt[string] {
-	stamp := s.epoch + uint64(s.ver[fRoot_Bundle])
-	m := &s.lets.let_cluster_flag
-	if m.ok && m.stamp == stamp {
-		return m.v
-	}
-	v := rt.Cond((rt.Truthy(rt.IsSet(s.flag(`cluster-id`))) || rt.Truthy(rt.IsSet(s.flag(`compute-id`)))), rt.Or(s.flag(`cluster-id`), s.flag(`compute-id`)), s.getBundleClusterId())
-	*m = letMemo[string]{ok: true, stamp: stamp, v: v}
-	return v
-}
-
-func (s *state) setBundleClusterId(v rt.Opt[string]) {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Bundle
-	if m0.BundleMeta == nil {
-		m0.BundleMeta = &BundleMeta{}
-	}
-	m2 := m0.BundleMeta
-	s.ver[fRoot_Bundle]++
-	fm := &m2.F[fBundle_ClusterId]
-	if fm.keeps(s.meta) {
-		s.meta.keepText(fm, string(c1.ClusterId))
-	}
-	if v.Ok {
-		c1.ClusterId = string(v.V)
-		fm.wrote(s.meta)
-	} else {
-		c1.ClusterId = ""
-		fm.setPres(Absent)
-	}
-}
-
-func (s *state) let_dev() rt.Opt[bool] {
-	stamp := s.epoch + uint64(s.ver[fRoot_Bundle])
-	m := &s.lets.let_dev
-	if m.ok && m.stamp == stamp {
-		return m.v
-	}
-	v := rt.Eq(s.getBundleMode(), rt.Some(`development`))
-	*m = letMemo[bool]{ok: true, stamp: stamp, v: v}
-	return v
-}
-
 func (s *state) keysTargets() rt.Opt[[]string] {
 	c0, m0 := s.cfg, s.root
 	mc1, mm2 := c0.Targets, m0.TargetsMeta
@@ -36771,6 +36751,49 @@ func (s *state) hasBundleTerraform() bool {
 		return false
 	}
 	return c1.Terraform != nil || m2.F[fBundle_Terraform].Pres() == Set && m2.F[fBundle_Terraform].Ref(s.meta) != 0
+}
+
+func (s *state) let_cluster_flag() rt.Opt[string] {
+	stamp := s.epoch + uint64(s.ver[fRoot_Bundle])
+	m := &s.lets.let_cluster_flag
+	if m.ok && m.stamp == stamp {
+		return m.v
+	}
+	v := rt.Cond((rt.Truthy(rt.IsSet(s.flag(`cluster-id`))) || rt.Truthy(rt.IsSet(s.flag(`compute-id`)))), rt.Or(s.flag(`cluster-id`), s.flag(`compute-id`)), s.getBundleClusterId())
+	*m = letMemo[string]{ok: true, stamp: stamp, v: v}
+	return v
+}
+
+func (s *state) setBundleClusterId(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	if m0.BundleMeta == nil {
+		m0.BundleMeta = &BundleMeta{}
+	}
+	m2 := m0.BundleMeta
+	s.ver[fRoot_Bundle]++
+	fm := &m2.F[fBundle_ClusterId]
+	if fm.keeps(s.meta) {
+		s.meta.keepText(fm, string(c1.ClusterId))
+	}
+	if v.Ok {
+		c1.ClusterId = string(v.V)
+		fm.wrote(s.meta)
+	} else {
+		c1.ClusterId = ""
+		fm.setPres(Absent)
+	}
+}
+
+func (s *state) let_dev() rt.Opt[bool] {
+	stamp := s.epoch + uint64(s.ver[fRoot_Bundle])
+	m := &s.lets.let_dev
+	if m.ok && m.stamp == stamp {
+		return m.v
+	}
+	v := rt.Eq(s.getBundleMode(), rt.Some(`development`))
+	*m = letMemo[bool]{ok: true, stamp: stamp, v: v}
+	return v
 }
 
 func (s *state) setBundleDeploymentLockEnabled(v rt.Opt[bool]) {
@@ -52050,6 +52073,88 @@ func (s *state) resolveWorkspaceCurrentUserUserName() {
 	}
 }
 
+func (s *state) resolveResourcesJobsTasksEachJobClusterKeyIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if m0.F[fTask_JobClusterKey].Pres() != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c0.JobClusterKey))); r.V != string(c0.JobClusterKey) {
+		c0.JobClusterKey = string(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return
+	}
+	if m4.F[fTask_JobClusterKey].Pres() != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.JobClusterKey))); r.V != string(c3.JobClusterKey) {
+		c3.JobClusterKey = string(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachEnvironmentKeyIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if m0.F[fTask_EnvironmentKey].Pres() != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c0.EnvironmentKey))); r.V != string(c0.EnvironmentKey) {
+		c0.EnvironmentKey = string(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ac *jobs.Task, am *TaskMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.ForEachTask == nil {
+		return
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return
+	}
+	if m4.F[fTask_EnvironmentKey].Pres() != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.EnvironmentKey))); r.V != string(c3.EnvironmentKey) {
+		c3.EnvironmentKey = string(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
 func (s *state) countInclude() int {
 	c0, m0 := s.cfg, s.root
 	_ = m0
@@ -52114,31 +52219,6 @@ func (s *state) entryResourcesJobs(k0 rt.Opt[string]) (*resources.Job, *JobMeta)
 	return c5, m6
 }
 
-func (s *state) countResourcesJobsJobClustersIn3(ac *resources.Job, am *JobMeta) int {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return 0
-	}
-	_ = m0
-	return len(c0.JobSettings.JobClusters)
-}
-
-func (s *state) entryResourcesJobsJobClustersEachIn3(ac *resources.Job, am *JobMeta, i0 int) (*jobs.JobCluster, *JobClusterMeta) {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return nil, nil
-	}
-	if i0 >= len(c0.JobSettings.JobClusters) {
-		return nil, nil
-	}
-	c1 := &c0.JobSettings.JobClusters[i0]
-	if i0 >= len(m0.JobClustersMeta) {
-		return nil, nil
-	}
-	m2 := &m0.JobClustersMeta[i0]
-	return c1, m2
-}
-
 func (s *state) countResourcesJobsTasksIn3(ac *resources.Job, am *JobMeta) int {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -52161,6 +52241,31 @@ func (s *state) entryResourcesJobsTasksEachIn3(ac *resources.Job, am *JobMeta, i
 		return nil, nil
 	}
 	m2 := &m0.TasksMeta[i0]
+	return c1, m2
+}
+
+func (s *state) countResourcesJobsJobClustersIn3(ac *resources.Job, am *JobMeta) int {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return 0
+	}
+	_ = m0
+	return len(c0.JobSettings.JobClusters)
+}
+
+func (s *state) entryResourcesJobsJobClustersEachIn3(ac *resources.Job, am *JobMeta, i0 int) (*jobs.JobCluster, *JobClusterMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return nil, nil
+	}
+	if i0 >= len(c0.JobSettings.JobClusters) {
+		return nil, nil
+	}
+	c1 := &c0.JobSettings.JobClusters[i0]
+	if i0 >= len(m0.JobClustersMeta) {
+		return nil, nil
+	}
+	m2 := &m0.JobClustersMeta[i0]
 	return c1, m2
 }
 
