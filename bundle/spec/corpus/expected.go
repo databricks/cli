@@ -86,9 +86,9 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ59", compat: "C0", reason: "a pip path outside the sync root has the message of every other local path"},
 	{marker: "Δ59", old: pipOutsideSyncRoot, reported: true, compat: "C0", reason: "Go's message is that of the failed open under the sync root"},
 	{marker: "Δ60", compat: "C0", reason: "the app permission warning is given for an app that fails a source check too"},
-	{marker: "Δ61", compat: "C4", reason: "an environments section has the shape errors of targets; Go drops the section with a warning and runs without it"},
+	{marker: "Δ61", compat: "C4", reason: "an environments section written as one whole reference is an error, as a targets section so written is; Go selects a default target and reads no target from it"},
 	{marker: "Δ61", config: anyDiff, compat: "C4", reason: "the load ends at the error: the new side has no config to compare"},
-	{marker: "Δ61", old: anyOld, kernel: true, compat: "C4", reason: "what Go reports for a bundle it ran without the section: the warning of the normalization, a target that is then missing, a reference that is then not found"},
+	{marker: "Δ61", old: anyOld, kernel: true, compat: "C4", reason: "what Go reports for the bundle it ran with a default target: the reference that is then not found"},
 }
 
 // expectedFor is the entry that explains a diagnostic of the new side, or nil. The id is the rule's

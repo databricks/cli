@@ -94,10 +94,13 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
       use a sequence: '<<: [*anchor1, *anchor2]'", at the key. A file whose targets section is a scalar (a reference
       is one) → E "expected map, found <kind>", at targets; a target (targets as a map or as a list) whose variables
       block is a scalar → E "failed to rewrite <file>: expected a map or sequence, found <kind>": the L8 rewrite walks
-      the block (Go config/root.go:601-616, 646-655). The same holds under the old name environments.  Δ61 (Go
-      leaves such a section to the normalization: a warning, the section is dropped, and the bundle runs without
-      it; one written as a reference then gets a default target and E "reference does not exist", acceptance
-      validate/environments_reference, validate/targets/scalar_rewrite_diagnostic)
+      the block (Go config/root.go:601-616, 646-655). Under the old name environments these shapes are left to the
+      normalization below: a warning, the value is dropped, and the bundle runs without it (root.go:627-634;
+      acceptance validate/targets/scalar_rewrite_diagnostic). An environments section written as one whole
+      reference → E "expected map, found string", at environments.  Δ61 (a reference fits any type, so Go's
+      normalization lets it through: no target is read from it, a default target is selected, and the bundle fails
+      with "reference does not exist" or runs without the targets the variable holds; acceptance
+      validate/environments_reference, testdata/132)
       An error of the loader ends the load: no rule runs.
       Duplicate key → W "duplicate key "k" (first defined at line L, column C); the last value is used", at the later
       key; last wins (yamlloader/duplicates.go). Normalize against schema (formal: `**` input below), per file, before
@@ -419,7 +422,7 @@ let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_set(
 # Go define_default_target.go:20: a configuration with no target gets an empty default target
 targets : map
   default   {default: {}}  when len(keys(.)) == 0
-# Go environments_compat.go (a step of the load): environments is the old name of targets (Δ58, Δ61); both written is an error
+# Go environments_compat.go (a step of the load): environments is the old name of targets (Δ58); both written is an error
   alias     environments
   check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used: {loc(environments@userconfig)}   path: none
 # Go initialize_variables.go:24-27: a variable written with no value is an empty definition
@@ -1230,11 +1233,12 @@ presets.source_linked_deployment
   check     !(is_set(.) && !is_filled(workspace.sync_mode@userconfig) && experimental.immutable_folder == true)   W  presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it
   check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && !in_ws)   W  source-linked deployment is available only in the Databricks Workspace
   check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && in_ws && !dev)   W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release
+# run_as.go:232-240, in SetRunAs: a step of the resources, not run for a bundle without any (testdata/133)
 run_as : map
-  check     !(legacy_run_as && is_set(.group_name))                                     E  run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity   path: none
-# Go run_as.go:232-246: the legacy mode is reported at its switch, when a run_as section is written
+  check     !(legacy_run_as && is_set(.group_name))                                     when has_resources   E  run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity   path: none
+# Go run_as.go:232-246: the legacy mode is reported at its switch, when a run_as section is written (SetRunAs too)
 experimental.use_legacy_run_as : bool
-  check     !(. == true && is_map(run_as@userconfig) && !is_set(run_as.group_name))   W  You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
+  check     !(. == true && is_map(run_as@userconfig) && !is_set(run_as.group_name))   when has_resources   W  You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
 
 ## 9  PYTHON   (when python.resources or python.mutators is set)
 #   epoch 0   YAML resources, all rules above.

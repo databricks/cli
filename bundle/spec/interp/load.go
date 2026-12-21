@@ -160,25 +160,23 @@ func (in *Interp) parseFile(path string) (v *Value, ok bool) {
 
 // targetsShape is the error of a file whose targets section the loader cannot take (L2): a scalar, or
 // a target whose variables block is a scalar (Go config/root.go scalarTargetsError and the walk of
-// rewriteTargetShorthands). A section under the old name environments has the same shapes (Δ61).
+// rewriteTargetShorthands). Under the old name environments those shapes are left to the normalization,
+// as in Go; one written as one whole reference, which the normalization lets through, is the error (Δ61).
 func targetsShape(file string, v *Value) *Diag {
-	for _, name := range []string{"targets", "environments"} {
-		var r Rule
-		if name == "environments" {
-			r.Marker = "Δ61"
-		}
-		t := v.Get(name)
-		if t.K == scalar {
-			return &Diag{Severity: diag.Error, Summary: "expected map, found " + kindName(t), Path: parsePath(name), Loc: t.Loc, Rule: r}
-		}
-		targets := t.Elems
-		for _, k := range t.Keys {
-			targets = append(targets, t.Fields[k])
-		}
-		for _, tg := range targets {
-			if vars := tg.Get("variables"); vars.K == scalar {
-				return &Diag{Severity: diag.Error, Summary: fmt.Sprintf("failed to rewrite %s: expected a map or sequence, found %s", file, kindName(vars)), Rule: r}
-			}
+	if e := v.Get("environments"); e.K == scalar && isPureRef(e) {
+		return &Diag{Severity: diag.Error, Summary: "expected map, found " + kindName(e), Path: parsePath("environments"), Loc: e.Loc, Rule: Rule{Marker: "Δ61"}}
+	}
+	t := v.Get("targets")
+	if t.K == scalar {
+		return &Diag{Severity: diag.Error, Summary: "expected map, found " + kindName(t), Path: parsePath("targets"), Loc: t.Loc}
+	}
+	targets := t.Elems
+	for _, k := range t.Keys {
+		targets = append(targets, t.Fields[k])
+	}
+	for _, tg := range targets {
+		if vars := tg.Get("variables"); vars.K == scalar {
+			return &Diag{Severity: diag.Error, Summary: fmt.Sprintf("failed to rewrite %s: expected a map or sequence, found %s", file, kindName(vars))}
 		}
 	}
 	return nil
