@@ -54,7 +54,6 @@
     "custom_llm": {
       "instructions": "Answer briefly."
     },
-    "id": "[UUID]",
     "update_mask": "instructions"
   }
 }
