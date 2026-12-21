@@ -10,6 +10,6 @@ resources:
         started: true
     bar:
       name: app-bar-$UNIQUE_NAME
-      source_code_path: ./app
+      source_code_path: ./app_bar
       lifecycle:
         started: ${resources.apps.foo.lifecycle.started}
