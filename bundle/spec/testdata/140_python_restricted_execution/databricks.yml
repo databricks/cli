@@ -1,0 +1,13 @@
+# python_mutator.go:245-248: a bundle with a python section does not run Python while
+# DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set; it is an error.
+bundle:
+  name: python-restricted
+workspace:
+  host: https://acme.test
+python:
+  resources:
+    - "resources:load_resources"
+resources:
+  jobs:
+    j:
+      name: j
