@@ -54,12 +54,19 @@ type BatchFailure struct {
 	Err error
 }
 
-// BatchesError summarizes the failures from a multi-batch ingest.
+// BatchesError summarizes the failures from a multi-batch ingest. Error() is the
+// summary line only. The causes are in Failures, and BatchesError does not unwrap.
 type BatchesError struct {
-	Failures     []BatchFailure
-	Written      int
-	Total        int
-	NotSent      int
+	// Failures lists the failed batches in order.
+	Failures []BatchFailure
+	// Written is the number of batches written.
+	Written int
+	// Total is the number of batches in the input.
+	Total int
+	// NotSent is the number of batches after the last failure that were not sent.
+	NotSent int
+	// NotSentFirst and NotSentLast are the 1-based positions of the first and last
+	// records not sent. Both are 0 when NotSent is 0.
 	NotSentFirst int
 	NotSentLast  int
 }

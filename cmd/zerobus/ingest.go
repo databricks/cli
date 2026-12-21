@@ -77,6 +77,21 @@ func (f *inputFlagValue) Type() string {
 	return "string"
 }
 
+// endpointUnreachableBatches reports a multi-batch ingest that wrote nothing
+// because every failed batch could not reach the endpoint.
+func endpointUnreachableBatches(err error) bool {
+	batchErr, ok := errors.AsType[*zb.BatchesError](err)
+	if !ok || batchErr.Written > 0 {
+		return false
+	}
+	for _, failure := range batchErr.Failures {
+		if !zb.IsEndpointUnreachable(failure.Err) {
+			return false
+		}
+	}
+	return true
+}
+
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	var path, records, format inputFlagValue
 	cmd.Long = `Load JSON records into a Unity Catalog table with Zerobus, with no SQL
@@ -237,9 +252,9 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
-	// A *zb.BatchesError does not unwrap to its causes, so the endpoint hint is
-	// only added when the whole input was one batch.
-	if zb.IsEndpointUnreachable(err) {
+	// A *zb.BatchesError does not unwrap to its causes, so it gets the hint only
+	// when no batch was written and every failed batch was unreachable.
+	if zb.IsEndpointUnreachable(err) || endpointUnreachableBatches(err) {
 		return zb.WithHint(err, fmt.Sprintf("Check zerobus_endpoint in the profile %s. %s", profile, zb.EndpointFormatHint()))
 	}
 	if err != nil {
