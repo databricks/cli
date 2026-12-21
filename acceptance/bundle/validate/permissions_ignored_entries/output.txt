@@ -121,9 +121,9 @@ Warning: permission without a level is ignored
 
 Set level
 
-Error: secret scope permission principal is required
+Error: permission principal is required
   at resources.secret_scopes.my_scope.permissions[0]
-  in databricks.yml:35:11
+  in databricks.yml:37:15
 
 Set one of user_name, group_name or service_principal_name
 
