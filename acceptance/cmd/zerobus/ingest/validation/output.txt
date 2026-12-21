@@ -402,7 +402,7 @@ Exit code: 15
 {
   "error": {
     "exit_code": 10,
-    "message": "the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id"
+    "message": "the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id"
   }
 }
 
