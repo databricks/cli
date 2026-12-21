@@ -34,6 +34,7 @@ import (
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
 )
 
@@ -504,6 +505,9 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	if err != nil {
 		return err
 	}
+	// The SDK adds the auth segment per request from the client config, but the
+	// token request and the Zerobus SDK read the user agent from ctx.
+	ctx = useragent.InContext(ctx, useragent.AuthKey, m2mAuthType)
 
 	endpoint, err := profileValue(ctx, cfg, "zerobus_endpoint")
 	if err != nil {
