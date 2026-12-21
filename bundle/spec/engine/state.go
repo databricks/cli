@@ -150,8 +150,11 @@ func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, pa
 	if pos.Line > 0 {
 		file, line, col := s.meta.Loc(pos)
 		d.Locations = []diag.Location{{File: file, Line: line, Column: col}}
-	} else if locs := s.meta.Locate(node); len(locs) > 0 {
-		d.Locations = locs[:1]
+	} else if node != nil {
+		// a diagnostic of the whole bundle has no place
+		if locs := s.meta.Locate(node); len(locs) > 0 {
+			d.Locations = locs[:1]
+		}
 	}
 	if rule.NoPath {
 		d.Paths = nil
