@@ -23,7 +23,17 @@ targets:
   custom:
     workspace:
       state_path: /Workspace/Shared/${var.folder}/state
-  # Another workspace: sent with its host and workspace ID, without looking it up.
+  # Targets in other workspaces are out of scope.
   other:
     workspace:
-      host: https://Other.cloud.databricks.com/?o=1234567890
+      host: https://other.test/?o=1234567890
+  # Shares dev's deployment path but spells the state path with a workspace prefix.
+  alias:
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/dev
+      state_path: /Workspace${workspace.root_path}/state
+  # A different profile could point at a different workspace despite a matching host and ID.
+  other_profile:
+    workspace:
+      profile: sibling-profile-$UNIQUE_NAME
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/prod

@@ -14,14 +14,11 @@ import (
 // MaxSiblingTargets is the most sibling targets the service stores on a deployment.
 const MaxSiblingTargets = 20
 
-// SiblingTarget is another target of the bundle, which the Deployments UI links to from a
-// deployment. A target in the same workspace carries its deployment's ID; one in another
-// workspace carries the host and workspace ID to link to instead.
+// SiblingTarget is another target of the bundle in the same workspace, which the Deployments UI
+// links to from a deployment.
 type SiblingTarget struct {
-	TargetName    string `json:"target_name"`
-	WorkspaceHost string `json:"workspace_host,omitempty"`
-	WorkspaceID   int64  `json:"workspace_id,omitempty"`
-	DeploymentID  string `json:"deployment_id,omitempty"`
+	TargetName   string `json:"target_name"`
+	DeploymentID string `json:"deployment_id,omitempty"`
 }
 
 // SiblingLookup is what a deploy found out about one other target of the bundle.
@@ -44,20 +41,6 @@ type siblingTargetsBody struct {
 
 func deploymentPath(deploymentID string) string {
 	return "/api/2.0/bundle/" + DeploymentName(deploymentID)
-}
-
-// GetSiblingTargets returns the sibling targets the service holds for the deployment.
-func GetSiblingTargets(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string) ([]SiblingTarget, error) {
-	client, err := databricksclient.New(w.Config)
-	if err != nil {
-		return nil, err
-	}
-	var resp siblingTargetsBody
-	err = client.Do(ctx, http.MethodGet, deploymentPath(deploymentID), auth.WorkspaceIDHeaders(client.Config), nil, nil, &resp)
-	if err != nil {
-		return nil, err
-	}
-	return resp.SiblingTargets, nil
 }
 
 // UpdateSiblingTargets replaces the sibling targets the service holds for the deployment. It

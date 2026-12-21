@@ -1,5 +1,5 @@
 
-=== Deploy dev: prod and staging are not deployed and custom's state path is unresolved, so only other is recorded
+=== Deploy dev: no same-workspace sibling is deployed, so it records nothing
 
 >>> [CLI] bundle deploy
 Bundle "dms-siblings-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/dev
@@ -22,33 +22,11 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     }
   }
 }
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEV_DEPLOYMENT_ID]",
-  "q": {
-    "update_mask": "sibling_targets"
-  },
-  "body": {
-    "sibling_targets": [
-      {
-        "target_name": "other",
-        "workspace_host": "other.cloud.databricks.com",
-        "workspace_id": 1234567890
-      }
-    ]
-  }
-}
 
 >>> sibling_targets [DEV_DEPLOYMENT_ID]
-[
-  {
-    "target_name": "other",
-    "workspace_host": "other.cloud.databricks.com",
-    "workspace_id": 1234567890
-  }
-]
+null
 
-=== Deploy prod: dev is deployed in the same workspace, so prod records dev's deployment
+=== Deploy prod: it records only its deployed same-workspace siblings
 
 >>> [CLI] bundle deploy -t prod
 Bundle "dms-siblings-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/prod
@@ -80,13 +58,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "body": {
     "sibling_targets": [
       {
-        "target_name": "dev",
+        "target_name": "alias",
         "deployment_id": "[DEV_DEPLOYMENT_ID]"
       },
       {
-        "target_name": "other",
-        "workspace_host": "other.cloud.databricks.com",
-        "workspace_id": 1234567890
+        "target_name": "dev",
+        "deployment_id": "[DEV_DEPLOYMENT_ID]"
       }
     ]
   }
@@ -95,15 +72,16 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> sibling_targets [PROD_DEPLOYMENT_ID]
 [
   {
-    "target_name": "dev",
+    "target_name": "alias",
     "deployment_id": "[DEV_DEPLOYMENT_ID]"
   },
   {
-    "target_name": "other",
-    "workspace_host": "other.cloud.databricks.com",
-    "workspace_id": 1234567890
+    "target_name": "dev",
+    "deployment_id": "[DEV_DEPLOYMENT_ID]"
   }
 ]
+
+>>> print_requests.py --dms //api/2.0/bundle/deployments ^//versions
 
 === Deploy prod again: the recorded targets are unchanged, so there is no update
 
@@ -112,7 +90,11 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQ
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --dms //api/2.0/bundle/deployments ^//versions
+>>> print_requests.py --dms --get //api/2.0/bundle/deployments ^//versions
+{
+  "method": "GET",
+  "path": "/api/2.0/bundle/deployments/[PROD_DEPLOYMENT_ID]"
+}
 
 === Deploy dev with the service rejecting the update of its targets: the deploy still succeeds
 
@@ -133,11 +115,6 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   "body": {
     "sibling_targets": [
       {
-        "target_name": "other",
-        "workspace_host": "other.cloud.databricks.com",
-        "workspace_id": 1234567890
-      },
-      {
         "target_name": "prod",
         "deployment_id": "[PROD_DEPLOYMENT_ID]"
       }
@@ -146,13 +123,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 }
 
 >>> sibling_targets [DEV_DEPLOYMENT_ID]
-[
-  {
-    "target_name": "other",
-    "workspace_host": "other.cloud.databricks.com",
-    "workspace_id": 1234567890
-  }
-]
+null
 
 === Deploy dev again: prod's deployment is recorded now
 
@@ -171,11 +142,6 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   "body": {
     "sibling_targets": [
       {
-        "target_name": "other",
-        "workspace_host": "other.cloud.databricks.com",
-        "workspace_id": 1234567890
-      },
-      {
         "target_name": "prod",
         "deployment_id": "[PROD_DEPLOYMENT_ID]"
       }
@@ -185,11 +151,6 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> sibling_targets [DEV_DEPLOYMENT_ID]
 [
-  {
-    "target_name": "other",
-    "workspace_host": "other.cloud.databricks.com",
-    "workspace_id": 1234567890
-  },
   {
     "target_name": "prod",
     "deployment_id": "[PROD_DEPLOYMENT_ID]"

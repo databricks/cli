@@ -108,12 +108,10 @@ type DmsDeployment struct {
 	SiblingTargets []DmsSiblingTarget
 }
 
-// DmsSiblingTarget is one entry of a deployment's sibling_targets.
+// DmsSiblingTarget is one same-workspace entry of a deployment's sibling_targets.
 type DmsSiblingTarget struct {
-	TargetName    string `json:"target_name"`
-	WorkspaceHost string `json:"workspace_host,omitempty"`
-	WorkspaceID   int64  `json:"workspace_id,omitempty"`
-	DeploymentID  string `json:"deployment_id,omitempty"`
+	TargetName   string `json:"target_name"`
+	DeploymentID string `json:"deployment_id,omitempty"`
 }
 
 func (s *FakeWorkspace) CreateDeployment(req Request) Response {
@@ -255,13 +253,11 @@ var dmsUpdatableDeploymentFields = []string{"display_name", "target_name", "depl
 const (
 	dmsMaxSiblingTargets   = 20
 	dmsMaxShortStringChars = 1024
-	dmsMaxHostChars        = 253
 	dmsMaxIDDigits         = 20
 )
 
 // checkSiblingTargets rejects what the service rejects in sibling_targets: too many entries, an
-// entry without a name, a name used twice or naming the deployment's own target, and a host
-// that is not a bare lowercase hostname or an ID that is not decimal.
+// entry without a name, a name used twice or naming the deployment's own target.
 func checkSiblingTargets(targets []DmsSiblingTarget, ownTarget string) (Response, bool) {
 	if len(targets) > dmsMaxSiblingTargets {
 		return dmsInvalidArgument(fmt.Sprintf("sibling_targets must have at most %d entries", dmsMaxSiblingTargets)), false
@@ -277,10 +273,6 @@ func checkSiblingTargets(targets []DmsSiblingTarget, ownTarget string) (Response
 			return dmsInvalidArgument("sibling_targets.target_name " + t.TargetName + " is used more than once"), false
 		case t.TargetName == ownTarget:
 			return dmsInvalidArgument("sibling_targets must not name the deployment's own target " + ownTarget), false
-		case len(t.WorkspaceHost) > dmsMaxHostChars || strings.Trim(t.WorkspaceHost, "abcdefghijklmnopqrstuvwxyz0123456789-.") != "":
-			return dmsInvalidArgument("sibling_targets.workspace_host must be a hostname, without scheme, port or path"), false
-		case t.WorkspaceID < 0:
-			return dmsInvalidArgument("sibling_targets.workspace_id must be decimal digits"), false
 		case len(t.DeploymentID) > dmsMaxIDDigits || strings.Trim(t.DeploymentID, "0123456789") != "":
 			return dmsInvalidArgument("sibling_targets.deployment_id must be decimal digits"), false
 		}

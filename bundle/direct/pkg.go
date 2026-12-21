@@ -79,6 +79,10 @@ type DeploymentBundle struct {
 	// SiblingTargets delivers the lookups of the bundle's other targets, which deploy records on
 	// the deployment. It is nil when the command does not record them.
 	SiblingTargets <-chan []dms.SiblingLookup
+	// StoredSiblingTargets is the list read with the deployment at startup.
+	StoredSiblingTargets []dms.SiblingTarget
+	// SiblingTargetsRead indicates whether that startup read succeeded.
+	SiblingTargetsRead bool
 }
 
 // SetRemoteState updates the remote state with type validation and marks as fresh.

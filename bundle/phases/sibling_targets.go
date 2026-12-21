@@ -3,12 +3,10 @@ package phases
 import (
 	"cmp"
 	"context"
-	"errors"
 	"maps"
 	"net/url"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -20,7 +18,6 @@ import (
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -32,10 +29,9 @@ const (
 	siblingLookupParallelism = 8
 )
 
-// LookUpSiblingTargets looks up, in the background, the bundle's other targets for the
-// Deployments UI to link to from this deployment: the deployment of each target in the same
-// workspace, and the host and workspace ID of each target in another one. ctx must already carry
-// the command's user agent, since requests made in the background on an earlier ctx can drop it.
+// LookUpSiblingTargets looks up, in the background, the bundle's other targets in the same
+// workspace for the Deployments UI to link to from this deployment. ctx must already carry the
+// command's user agent, since requests made in the background on an earlier ctx can drop it.
 //
 // It returns nil when the configuration has no other target, so such a deploy makes no request
 // for them, not even to read what the deployment holds.
@@ -88,17 +84,12 @@ func lookUpSiblingTargets(ctx context.Context, w *databricks.WorkspaceClient, lo
 func lookUpSiblingTarget(ctx context.Context, w *databricks.WorkspaceClient, own, sibling targetLocation, name string, user *config.User) *dms.SiblingLookup {
 	ownHost := hostname(own.host)
 	siblingHost := hostname(sibling.host)
-	switch {
-	case siblingHost == ownHost && sibling.workspaceID == own.workspaceID:
-		// With the same host and workspace ID, different profiles can still point at different
-		// workspaces, so the target is left out rather than linked to the wrong place.
-		if sibling.profile != own.profile {
-			return nil
-		}
-	case siblingHost != "":
-		workspaceID, _ := strconv.ParseInt(sibling.workspaceID, 10, 64)
-		return &dms.SiblingLookup{Target: dms.SiblingTarget{TargetName: name, WorkspaceHost: siblingHost, WorkspaceID: workspaceID}}
-	default:
+	if siblingHost != ownHost || sibling.workspaceID != own.workspaceID {
+		return nil
+	}
+	// With the same host and workspace ID, different profiles can still point at different
+	// workspaces, so the target is left out rather than linked to the wrong place.
+	if sibling.profile != own.profile {
 		return nil
 	}
 
@@ -107,15 +98,15 @@ func lookUpSiblingTarget(ctx context.Context, w *databricks.WorkspaceClient, own
 		log.Debugf(ctx, "Sibling target %s: state path %s has a reference that is only resolved when deploying it", name, statePath)
 		return &dms.SiblingLookup{Target: dms.SiblingTarget{TargetName: name}, Unknown: true}
 	}
-	obj, err := w.Workspace.GetStatusByPath(ctx, path.Join(statePath, dms.DeploymentNodeName))
-	if errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrResourceDoesNotExist) {
-		return nil
-	}
+	deploymentID, err := dms.GetDeploymentIDAtStatePath(ctx, w, statePath)
 	if err != nil {
 		log.Debugf(ctx, "Sibling target %s: looking up its deployment: %s", name, err)
 		return &dms.SiblingLookup{Target: dms.SiblingTarget{TargetName: name}, Unknown: true}
 	}
-	return &dms.SiblingLookup{Target: dms.SiblingTarget{TargetName: name, DeploymentID: strconv.FormatInt(obj.ObjectId, 10)}}
+	if deploymentID == "" {
+		return nil
+	}
+	return &dms.SiblingLookup{Target: dms.SiblingTarget{TargetName: name, DeploymentID: deploymentID}}
 }
 
 // targetLocation is where a target deploys to, as configured: its values override the top-level
@@ -187,7 +178,7 @@ func siblingStatePath(loc targetLocation, name string, user *config.User) (strin
 		"bundle.environment": name,
 	}
 
-	rootPath := cmp.Or(loc.rootPath, "~/.bundle/${bundle.name}/${bundle.target}")
+	rootPath := rewriteSiblingPathPrefix(cmp.Or(loc.rootPath, "~/.bundle/${bundle.name}/${bundle.target}"))
 	if after, found := strings.CutPrefix(rootPath, "~/"); found {
 		if user == nil || user.User == nil || user.UserName == "" {
 			return rootPath, false
@@ -199,7 +190,25 @@ func siblingStatePath(loc targetLocation, name string, user *config.User) (strin
 		return rootPath, false
 	}
 	values["workspace.root_path"] = rootPath
-	return resolveSiblingPath(cmp.Or(loc.statePath, path.Join(rootPath, "state")), values, userValue)
+	statePath := rewriteSiblingPathPrefix(cmp.Or(loc.statePath, path.Join(rootPath, "state")))
+	return resolveSiblingPath(statePath, values, userValue)
+}
+
+// Initialize normally rewrites these workspace prefixes before resolving path references. Sibling
+// target paths are resolved separately, so normalize the two paths used here as well.
+func rewriteSiblingPathPrefix(s string) string {
+	for _, prefix := range []struct {
+		from string
+		to   string
+	}{
+		{from: "/Workspace/${workspace.root_path}", to: "${workspace.root_path}"},
+		{from: "/Workspace${workspace.root_path}", to: "${workspace.root_path}"},
+		{from: "/Workspace/${workspace.state_path}", to: "${workspace.state_path}"},
+		{from: "/Workspace${workspace.state_path}", to: "${workspace.state_path}"},
+	} {
+		s = strings.ReplaceAll(s, prefix.from, prefix.to)
+	}
+	return s
 }
 
 // resolveSiblingPath substitutes the references in s to values and to fields of user, under
@@ -241,15 +250,11 @@ func recordSiblingTargets(ctx context.Context, b *bundle.Bundle, deploymentID st
 	ctx, cancel := context.WithTimeout(ctx, siblingTargetsTimeout)
 	defer cancel()
 	w := b.WorkspaceClient(ctx)
-	// A deployment created by this deploy has no sibling targets yet.
-	var stored []dms.SiblingTarget
-	if !created {
-		var err error
-		stored, err = dms.GetSiblingTargets(ctx, w, deploymentID)
-		if err != nil {
-			log.Debugf(ctx, "Not recording sibling targets: reading the stored ones: %s", err)
-			return
-		}
+	// A deployment created by this deploy has no sibling targets yet. If reading the existing list
+	// at startup failed, leave it untouched rather than risk dropping targets that could not be read.
+	stored := b.DeploymentBundle.StoredSiblingTargets
+	if !created && !b.DeploymentBundle.SiblingTargetsRead {
+		return
 	}
 	targets := dms.MergeSiblingTargets(stored, lookups)
 	if slices.Equal(targets, stored) {

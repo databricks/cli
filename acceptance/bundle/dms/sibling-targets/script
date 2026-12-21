@@ -8,23 +8,24 @@ sibling_targets() {
     MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/bundle/deployments/$1" | jq '.sibling_targets'
 }
 
-title "Deploy dev: prod and staging are not deployed and custom's state path is unresolved, so only other is recorded"
+title "Deploy dev: no same-workspace sibling is deployed, so it records nothing"
 trace $CLI bundle deploy
 dev_id=$(deployment_id dev)
 add_repl "$dev_id" DEV_DEPLOYMENT_ID
 trace print_requests.py --dms //api/2.0/bundle/deployments ^//versions
 trace sibling_targets "$dev_id"
 
-title "Deploy prod: dev is deployed in the same workspace, so prod records dev's deployment"
+title "Deploy prod: it records only its deployed same-workspace siblings"
 trace $CLI bundle deploy -t prod
 prod_id=$(deployment_id prod)
 add_repl "$prod_id" PROD_DEPLOYMENT_ID
 trace print_requests.py --dms //api/2.0/bundle/deployments ^//versions
 trace sibling_targets "$prod_id"
+trace print_requests.py --dms //api/2.0/bundle/deployments ^//versions
 
 title "Deploy prod again: the recorded targets are unchanged, so there is no update"
 trace $CLI bundle deploy -t prod
-trace print_requests.py --dms //api/2.0/bundle/deployments ^//versions
+trace print_requests.py --dms --get //api/2.0/bundle/deployments ^//versions
 
 title "Deploy dev with the service rejecting the update of its targets: the deploy still succeeds"
 trace fault.py --body-contains sibling_targets "PATCH /api/2.0/bundle/deployments/*" 400 0 1 INVALID_PARAMETER_VALUE

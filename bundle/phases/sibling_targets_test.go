@@ -18,13 +18,6 @@ func TestSiblingStatePath(t *testing.T) {
 		wantFound bool
 	}{
 		{
-			name:      "defaults",
-			loc:       targetLocation{bundleName: "app"},
-			user:      user,
-			want:      "/Workspace/Users/jane@example.com/.bundle/app/prod/state",
-			wantFound: true,
-		},
-		{
 			name:      "root path with references",
 			loc:       targetLocation{bundleName: "app", rootPath: "/Workspace/Shared/${workspace.current_user.short_name}/${bundle.name}/${bundle.environment}"},
 			user:      user,
