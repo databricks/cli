@@ -295,10 +295,10 @@ With --output json, errors that the command reports go to stdout as a JSON
 object. For a multi-batch failure, error.batches lists each failed batch with
 its record range, exit code, outcome and message. The outcome is not_sent,
 rejected or unknown. error.records lists the 1-based inclusive record ranges
-written, failed and not_sent, for one batch or many. Adjacent ranges merge, and
-an empty list is omitted. failed_outcome is not_sent, rejected or unknown, and is
-omitted when the failed batches have different outcomes. Unknown flags are
-printed as text, and warnings and batch error lines go to stderr.
+written, failed and not_sent, for one batch or many. Adjacent ranges merge,
+and an empty list is omitted. failed_outcome is not_sent, rejected or unknown,
+and is omitted when the failed batches have different outcomes. Unknown flags
+are printed as text, and warnings and batch error lines go to stderr.
 
 Examples:
 
