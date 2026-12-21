@@ -1,8 +1,5 @@
-from flask import Flask
+import http.server, os
 
-app = Flask(__name__)
-
-
-@app.route("/")
-def hello():
-    return "Hello"
+http.server.HTTPServer(
+    ("", int(os.environ["DATABRICKS_APP_PORT"])), http.server.SimpleHTTPRequestHandler
+).serve_forever()
