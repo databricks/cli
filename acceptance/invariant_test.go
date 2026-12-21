@@ -33,8 +33,7 @@ var LackingInvariantTest = map[string]bool{
 // UnlistedInvariantConfigs lists templates in invariantConfigsDir that are not in
 // EnvMatrix["INPUT_CONFIG"] of invariantTestConfig, so the invariant suite never runs them.
 // The list may only shrink: add a template to INPUT_CONFIG and remove it here to run it.
-var UnlistedInvariantConfigs = map[string]bool{
-}
+var UnlistedInvariantConfigs = map[string]bool{}
 
 // TestInvariantConfigsCoverage ensures that the invariant test configs in
 // bundle/invariant/configs cover every bundle resource type, and that resource
