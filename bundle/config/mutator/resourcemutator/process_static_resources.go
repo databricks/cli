@@ -67,14 +67,11 @@ func (p processStaticResources) Apply(ctx context.Context, b *bundle.Bundle) dia
 		return nil
 	}
 
-	// A bundle without resources still runs these mutators: they also check
+	// Runs even when the bundle has no resources: these mutators also check
 	// bundle-level settings such as the top-level permissions and run_as.
-	if addedResources.IsEmpty() {
+	applyToResources(ctx, b, addedResources, func() {
 		normalizeAndInitialize(ctx, b)
-		return nil
-	}
-
-	NormalizeAndInitializeResources(ctx, b, addedResources)
+	})
 	return nil
 }
 
