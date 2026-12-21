@@ -653,13 +653,44 @@ func (s *state) runRules() {
 		ck0, mk0 := s.entryResourcesGenieAgents(rt.Some(k0))
 		s.rule_resources_genie_agents_x_parent_path(rt.Some(k0), ck0, mk0)
 	}
-	for _, k0 := range s.keysResourcesAlerts().V {
-		ck0, mk0 := s.entryResourcesAlerts(rt.Some(k0))
-		s.rule_resources_alerts_x_parent_path(rt.Some(k0), ck0, mk0)
+	s.rule_step_stepTriggerPause()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	for _, k0 := range s.keysResourcesDashboards().V {
+		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
+		s.rule_resources_dashboards_x_embed_credentials(rt.Some(k0), ck0, mk0)
 	}
+	for _, k0 := range s.keysResourcesDashboards().V {
+		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
+		s.rule_resources_dashboards_x(rt.Some(k0), ck0, mk0)
+	}
+	s.rule_step_stepRunAs()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
 	for _, k0 := range s.keysResourcesClusters().V {
 		ck0, mk0 := s.entryResourcesClusters(rt.Some(k0))
 		s.rule_resources_clusters_x(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesSqlWarehouses().V {
+		ck0, mk0 := s.entryResourcesSqlWarehouses(rt.Some(k0))
+		s.rule_resources_sql_warehouses_x(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesSecretScopes().V {
+		ck0, mk0 := s.entryResourcesSecretScopes(rt.Some(k0))
+		for i0 := range s.countResourcesSecretScopesPermissionsIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesSecretScopesPermissionsEachIn3(ck0, mk0, i0)
+			s.rule_resources_secret_scopes_x_permissions_each(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	s.rule_step_stepPermissions()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	s.rule_step_stepAlertFiles()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	for _, k0 := range s.keysResourcesAlerts().V {
+		ck0, mk0 := s.entryResourcesAlerts(rt.Some(k0))
+		s.rule_resources_alerts_x_parent_path(rt.Some(k0), ck0, mk0)
 	}
 	for _, k0 := range s.keysResourcesJobs().V {
 		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
@@ -809,14 +840,6 @@ func (s *state) runRules() {
 		ck0, mk0 := s.entryResourcesPipelines(rt.Some(k0))
 		s.rule_resources_pipelines_x_deployment(rt.Some(k0), ck0, mk0)
 	}
-	for _, k0 := range s.keysResourcesDashboards().V {
-		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
-		s.rule_resources_dashboards_x_embed_credentials(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesDashboards().V {
-		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
-		s.rule_resources_dashboards_x(rt.Some(k0), ck0, mk0)
-	}
 	for _, k0 := range s.keysResourcesClusterPolicies().V {
 		ck0, mk0 := s.entryResourcesClusterPolicies(rt.Some(k0))
 		s.rule_resources_cluster_policies_x_definition(rt.Some(k0), ck0, mk0)
@@ -836,10 +859,6 @@ func (s *state) runRules() {
 	for _, k0 := range s.keysResourcesSqlWarehouses().V {
 		ck0, mk0 := s.entryResourcesSqlWarehouses(rt.Some(k0))
 		s.rule_resources_sql_warehouses_x_spot_instance_policy(rt.Some(k0), ck0, mk0)
-	}
-	for _, k0 := range s.keysResourcesSqlWarehouses().V {
-		ck0, mk0 := s.entryResourcesSqlWarehouses(rt.Some(k0))
-		s.rule_resources_sql_warehouses_x(rt.Some(k0), ck0, mk0)
 	}
 	for _, k0 := range s.keysResourcesClusters().V {
 		ck0, mk0 := s.entryResourcesClusters(rt.Some(k0))
@@ -876,13 +895,6 @@ func (s *state) runRules() {
 		ck0, mk0 := s.entryResourcesDataQualityMonitors(rt.Some(k0))
 		s.rule_resources_data_quality_monitors_x_data_profiling_config_schedule(rt.Some(k0), ck0, mk0)
 	}
-	for _, k0 := range s.keysResourcesSecretScopes().V {
-		ck0, mk0 := s.entryResourcesSecretScopes(rt.Some(k0))
-		for i0 := range s.countResourcesSecretScopesPermissionsIn3(ck0, mk0) {
-			ci0, mi0 := s.entryResourcesSecretScopesPermissionsEachIn3(ck0, mk0, i0)
-			s.rule_resources_secret_scopes_x_permissions_each(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
-		}
-	}
 	for _, k0 := range s.keysResourcesJobRuns().V {
 		ck0, mk0 := s.entryResourcesJobRuns(rt.Some(k0))
 		s.rule_resources_job_runs_x_idempotency_token(rt.Some(k0), ck0, mk0)
@@ -900,16 +912,10 @@ func (s *state) runRules() {
 	s.rule_step_stepClusterFixups()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
-	s.rule_step_stepTriggerPause()
-	s.keys = [keyCaches]keyCache{}
-	s.epoch++
 	s.rule_step_stepAppResourceNames()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
-	s.rule_step_stepRunAs()
-	s.keys = [keyCaches]keyCache{}
-	s.epoch++
-	s.rule_step_stepPermissions()
+	s.rule_step_stepServedModels()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
 	s.rule_step_stepWarehouseTags()
@@ -3206,6 +3212,10 @@ func (s *state) rule_presets_source_linked_deployment() {
 	}
 }
 
+func (s *state) rule_step_stepAlertFiles() {
+	s.stepAlertFiles()
+}
+
 func (s *state) rule_select_step_stepSelectArtifacts() {
 	s.stepSelectArtifacts()
 }
@@ -3292,6 +3302,10 @@ func (s *state) rule_step_stepPermissionAdvice() {
 
 func (s *state) rule_step_stepPipelineLibraries() {
 	s.stepPipelineLibraries()
+}
+
+func (s *state) rule_step_stepServedModels() {
+	s.stepServedModels()
 }
 
 func (s *state) rule_step_stepCaptureUC() {
@@ -53849,6 +53863,31 @@ func (s *state) entryResourcesInstancePools(k0 rt.Opt[string]) (*resources.Insta
 	return c5, m6
 }
 
+func (s *state) countResourcesSecretScopesPermissionsIn3(ac *resources.SecretScope, am *SecretScopeMeta) int {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return 0
+	}
+	_ = m0
+	return len(c0.Permissions)
+}
+
+func (s *state) entryResourcesSecretScopesPermissionsEachIn3(ac *resources.SecretScope, am *SecretScopeMeta, i0 int) (*resources.SecretScopePermission, *SecretScopePermissionMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return nil, nil
+	}
+	if i0 >= len(c0.Permissions) {
+		return nil, nil
+	}
+	c1 := &c0.Permissions[i0]
+	if i0 >= len(m0.PermissionsMeta) {
+		return nil, nil
+	}
+	m2 := &m0.PermissionsMeta[i0]
+	return c1, m2
+}
+
 func (s *state) keysArtifacts() rt.Opt[[]string] {
 	c0, m0 := s.cfg, s.root
 	mc1, mm2 := c0.Artifacts, m0.ArtifactsMeta
@@ -54019,31 +54058,6 @@ func (s *state) entryResourcesDataQualityMonitors(k0 rt.Opt[string]) (*resources
 		return nil, nil
 	}
 	return c5, m6
-}
-
-func (s *state) countResourcesSecretScopesPermissionsIn3(ac *resources.SecretScope, am *SecretScopeMeta) int {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return 0
-	}
-	_ = m0
-	return len(c0.Permissions)
-}
-
-func (s *state) entryResourcesSecretScopesPermissionsEachIn3(ac *resources.SecretScope, am *SecretScopeMeta, i0 int) (*resources.SecretScopePermission, *SecretScopePermissionMeta) {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return nil, nil
-	}
-	if i0 >= len(c0.Permissions) {
-		return nil, nil
-	}
-	c1 := &c0.Permissions[i0]
-	if i0 >= len(m0.PermissionsMeta) {
-		return nil, nil
-	}
-	m2 := &m0.PermissionsMeta[i0]
-	return c1, m2
 }
 
 func (s *state) keysResourcesJobRuns() rt.Opt[[]string] {

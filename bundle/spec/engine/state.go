@@ -67,6 +67,10 @@ type state struct {
 	refWarns   Diagnostics
 	refFailure refError
 	refSeen    []string
+	// refSite is set while the walkers list the strings that hold a reference (refSites).
+	refSite func(text string)
+	// refVolumes is set during the rounds that resolve only the references to the path of a volume.
+	refVolumes bool
 	// ran marks the nodes that run once, on demand or in their turn (gen/strata.go).
 	ran [onceNodes]bool
 	// lets are the kept values of the lets, ver the count of the rule writes under each field of the

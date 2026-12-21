@@ -67,8 +67,10 @@ func (s *state) stepTargetVariables() {
 
 // stepVariableInputs checks the values the command line and the overrides file give the variables,
 // before a variable takes its value (Go Root.InitializeVariables, then readVariablesFromFile of
-// SetVariables). Go stops at the first assignment that fails, and so does the step.
+// SetVariables). Go stops at the first assignment that fails, and so does the step. When none
+// fails it marks the variables a sensitive field refers to (sensitiveVariables).
 //
+//spec:claims variables.*.sensitive#xform#1
 //spec:claims variables#check#2
 //spec:claims variables#check#3
 //spec:claims variables#check#4
@@ -94,6 +96,9 @@ func (s *state) stepVariableInputs() {
 		if _, ok := s.cfg.Variables[k]; !ok {
 			s.report(stepRule("variables#check#4"), diag.Warning, "key not in variables; ignored (Go set_variables.go)", Pos{}, "variables", k)
 		}
+	}
+	if !s.failed() {
+		s.sensitiveVariables()
 	}
 }
 

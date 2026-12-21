@@ -2,8 +2,11 @@ package engine
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 
+	"github.com/databricks/databricks-sdk-go/service/apps"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
@@ -103,10 +106,123 @@ func (s *state) foldKeyedLists() {
 			changed = true
 		}
 	}
+	for k, a := range s.cfg.Resources.Apps {
+		m := rm.AppsMeta[k]
+		if a == nil || m == nil || len(a.Resources) != len(m.ResourcesMeta) {
+			continue
+		}
+		if n := len(a.Resources); n > 0 {
+			a.Resources, m.ResourcesMeta = overrideAppResources(a.Resources, m.ResourcesMeta)
+			changed = changed || len(a.Resources) != n
+		}
+	}
+	r := &s.cfg.Resources
+	for k, x := range r.Catalogs {
+		if m := rm.CatalogsMeta[k]; x != nil && m != nil {
+			changed = foldGrants(s.meta, &x.Grants, &m.GrantsMeta) || changed
+		}
+	}
+	for k, x := range r.Schemas {
+		if m := rm.SchemasMeta[k]; x != nil && m != nil {
+			changed = foldGrants(s.meta, &x.Grants, &m.GrantsMeta) || changed
+		}
+	}
+	for k, x := range r.ExternalLocations {
+		if m := rm.ExternalLocationsMeta[k]; x != nil && m != nil {
+			changed = foldGrants(s.meta, &x.Grants, &m.GrantsMeta) || changed
+		}
+	}
+	for k, x := range r.Secrets {
+		if m := rm.SecretsMeta[k]; x != nil && m != nil {
+			changed = foldGrants(s.meta, &x.Grants, &m.GrantsMeta) || changed
+		}
+	}
+	for k, x := range r.Volumes {
+		if m := rm.VolumesMeta[k]; x != nil && m != nil {
+			changed = foldGrants(s.meta, &x.Grants, &m.GrantsMeta) || changed
+		}
+	}
+	for k, x := range r.RegisteredModels {
+		if m := rm.RegisteredModelsMeta[k]; x != nil && m != nil {
+			changed = foldGrants(s.meta, &x.Grants, &m.GrantsMeta) || changed
+		}
+	}
+	for k, x := range r.VectorSearchIndexes {
+		if m := rm.VectorSearchIndexesMeta[k]; x != nil && m != nil {
+			changed = foldGrants(s.meta, &x.Grants, &m.GrantsMeta) || changed
+		}
+	}
 	if changed {
 		s.ver[fRoot_Resources]++
 		s.keys = [keyCaches]keyCache{}
 	}
+}
+
+// overrideAppResources leaves one resource of an app per name: a later one replaces the earlier
+// one whole, at the place of the first in the list, and a value that both have keeps the location
+// of the earlier one (Go merge_apps.go: merge.ElementsByKeyWithOverride). The name is written into
+// each, as in every keyed list.
+func overrideAppResources(list []apps.AppResource, metas []AppResourceMeta) ([]apps.AppResource, []AppResourceMeta) {
+	writtenKeys(metas, appResourceNameMeta)
+	n := 0
+	for i := range list {
+		first := -1
+		for q := range n {
+			if list[q].Name == list[i].Name {
+				first = q
+				break
+			}
+		}
+		if first < 0 {
+			list[n], metas[n] = list[i], metas[i]
+			n++
+			continue
+		}
+		was, wasMeta := list[first], metas[first]
+		list[first], metas[first] = list[i], metas[i]
+		keepPlaces(&list[first], &metas[first], &was, &wasMeta)
+	}
+	clear(list[n:])
+	clear(metas[n:])
+	return list[:n], metas[:n]
+}
+
+func appResourceNameMeta(m *AppResourceMeta) *FieldMeta { return &m.F[fAppResource_Name] }
+
+// foldGrants merges the grants of a resource that name the same principal and removes the
+// privileges a grant lists twice (Go merge_grants.go, for the types of its grantResourceTypes). It
+// reports whether the list changed.
+func foldGrants(mm *Meta, list *[]catalog.PrivilegeAssignment, metas *[]PrivilegeAssignmentMeta) bool {
+	n := len(*list)
+	if n == 0 || n != len(*metas) {
+		return false
+	}
+	changed := false
+	if n > 1 {
+		*list, *metas = mergeByKey(mm, *list, *metas, grantPrincipal)
+		changed = len(*list) != n
+	}
+	for i := range *list {
+		g := &(*list)[i]
+		if u := uniqueInOrder(g.Privileges); len(u) != len(g.Privileges) {
+			g.Privileges = u
+			changed = true
+		}
+	}
+	return changed
+}
+
+func grantPrincipal(g *catalog.PrivilegeAssignment) string { return g.Principal }
+
+// uniqueInOrder is the list without the elements that are equal to an earlier one.
+func uniqueInOrder[T comparable](list []T) []T {
+	var out []T
+	for _, x := range list {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // mergeClusterLabels merges the clusters of a pipeline that have the same label. The label is

@@ -32,6 +32,7 @@ var OwnedFields = []string{
 	"presets.source_linked_deployment",
 	"presets.tags",
 	"presets.trigger_pause_status",
+	"resources.alerts.*",
 	"resources.alerts.*.display_name",
 	"resources.alerts.*.file_path",
 	"resources.alerts.*.parent_path",
@@ -165,6 +166,7 @@ var OwnedFields = []string{
 	"resources.jobs.*.trigger.pause_status",
 	"resources.jobs.*.triggers[*].pause_status",
 	"resources.model_serving_endpoints.*.config.served_entities",
+	"resources.model_serving_endpoints.*.config.served_models",
 	"resources.model_serving_endpoints.*.name",
 	"resources.model_serving_endpoints.*.permissions",
 	"resources.models.*.name",
@@ -342,6 +344,7 @@ var OwnedRules = map[int]bool{
 	657:  true, // variables.*.value#check#4
 	660:  true, // variables.*.lookup#check#1
 	661:  true, // variables.*.lookup#check#2
+	667:  true, // variables.*.sensitive#xform#1
 	672:  true, // variables#check#2
 	673:  true, // variables#check#3
 	674:  true, // variables#check#4
@@ -473,6 +476,8 @@ var OwnedRules = map[int]bool{
 	1048: true, // pipelines.*.deployment#managed#1
 	1051: true, // alerts.*.run_as#default#1
 	1052: true, // alerts.*.schedule.pause_status#default#1
+	1057: true, // alerts.*#fill#1
+	1059: true, // alerts.*.*#check#1
 	1061: true, // alerts.*.file_path#check#1
 	1067: true, // dashboards.*.serialized_dashboard#default#1
 	1068: true, // dashboards.*.serialized_dashboard#check#1
@@ -500,7 +505,10 @@ var OwnedRules = map[int]bool{
 	1102: true, // volumes.*.volume_path#managed#1
 	1108: true, // apps.*.description#default#1
 	1118: true, // apps.*.config.env[*]#check#1
+	1129: true, // model_serving_endpoints.*.config.served_entities#alias#1
 	1130: true, // model_serving_endpoints.*.config.served_entities#check#1
+	1134: true, // model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1
+	1136: true, // model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1
 	1138: true, // quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule#drop#1
 	1148: true, // secret_scopes.*.permissions[*]#check#1
 	1152: true, // job_runs.*.idempotency_token#managed#1
@@ -540,6 +548,7 @@ var stepRules = map[string]Rule{
 	"workspace.root_path#check#7":                        {Line: 614, Marker: "", NoPath: true},
 	"variables.*.lookup#check#1":                         {Line: 660, Marker: "", NoPath: true},
 	"variables.*.lookup#check#2":                         {Line: 661, Marker: "", NoPath: true},
+	"variables.*.sensitive#xform#1":                      {Line: 667, Marker: ""},
 	"variables#check#2":                                  {Line: 672, Marker: "", NoPath: true},
 	"variables#check#3":                                  {Line: 673, Marker: "", NoPath: true},
 	"variables#check#4":                                  {Line: 674, Marker: "Δ11"},
@@ -587,22 +596,27 @@ var stepRules = map[string]Rule{
 	"jobs.*.job_clusters[*].new_cluster.num_workers#default#1":                                                                                 {Line: 878, Marker: ""},
 	"jobs.*.triggers[*].pause_status#default#1":                                                                                                {Line: 962, Marker: ""},
 	"jobs.*.triggers[*].pause_status#xform#1":                                                                                                  {Line: 963, Marker: ""},
-	"jobs.*.run_as#default#1":                  {Line: 965, Marker: ""},
-	"pipelines.*.run_as#default#1":             {Line: 1012, Marker: ""},
-	"pipelines.*.libraries#expand#1":           {Line: 1032, Marker: ""},
-	"alerts.*.run_as#default#1":                {Line: 1051, Marker: ""},
-	"alerts.*.schedule.pause_status#default#1": {Line: 1052, Marker: ""},
-	"artifacts#default#1":                      {Line: 1188, Marker: ""},
-	"artifacts.*.dynamic_version#xform#1":      {Line: 1199, Marker: ""},
-	"artifacts.*.build#default#1":              {Line: 1203, Marker: ""},
-	"artifacts.*.files#default#1":              {Line: 1211, Marker: "Δ47"},
-	"artifacts.*.files#xform#1":                {Line: 1212, Marker: ""},
-	"artifacts.*.files#check#1":                {Line: 1213, Marker: "", NoPath: true},
-	"artifacts.*.files#check#2":                {Line: 1214, Marker: ""},
-	"artifacts.*#check#1":                      {Line: 1222, Marker: "", NoPath: true},
-	"artifacts.*#check#2":                      {Line: 1223, Marker: "", NoPath: true},
-	"targets.*.cluster_id#alias#1":             {Line: 1239, Marker: ""},
-	"bundle.cluster_id#alias#1":                {Line: 1241, Marker: ""},
-	"run_as#check#11":                          {Line: 1256, Marker: "", NoPath: true},
-	"experimental.use_legacy_run_as#check#1":   {Line: 1259, Marker: ""},
+	"jobs.*.run_as#default#1":                                  {Line: 965, Marker: ""},
+	"pipelines.*.run_as#default#1":                             {Line: 1012, Marker: ""},
+	"pipelines.*.libraries#expand#1":                           {Line: 1032, Marker: ""},
+	"alerts.*.run_as#default#1":                                {Line: 1051, Marker: ""},
+	"alerts.*.schedule.pause_status#default#1":                 {Line: 1052, Marker: ""},
+	"alerts.*#fill#1":                                          {Line: 1057, Marker: ""},
+	"alerts.*.*#check#1":                                       {Line: 1059, Marker: ""},
+	"model_serving_endpoints.*.config.served_entities#alias#1": {Line: 1129, Marker: "", NoPath: true},
+	"model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1":    {Line: 1134, Marker: ""},
+	"model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1": {Line: 1136, Marker: ""},
+	"artifacts#default#1":                    {Line: 1188, Marker: ""},
+	"artifacts.*.dynamic_version#xform#1":    {Line: 1199, Marker: ""},
+	"artifacts.*.build#default#1":            {Line: 1203, Marker: ""},
+	"artifacts.*.files#default#1":            {Line: 1211, Marker: "Δ47"},
+	"artifacts.*.files#xform#1":              {Line: 1212, Marker: ""},
+	"artifacts.*.files#check#1":              {Line: 1213, Marker: "", NoPath: true},
+	"artifacts.*.files#check#2":              {Line: 1214, Marker: ""},
+	"artifacts.*#check#1":                    {Line: 1222, Marker: "", NoPath: true},
+	"artifacts.*#check#2":                    {Line: 1223, Marker: "", NoPath: true},
+	"targets.*.cluster_id#alias#1":           {Line: 1239, Marker: ""},
+	"bundle.cluster_id#alias#1":              {Line: 1241, Marker: ""},
+	"run_as#check#11":                        {Line: 1256, Marker: "", NoPath: true},
+	"experimental.use_legacy_run_as#check#1": {Line: 1259, Marker: ""},
 }

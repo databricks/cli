@@ -252,6 +252,9 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 	}
 	s.foldKeyedLists()
 	s.runRules()
+	if !s.failed() {
+		s.resolveVolumePathRefs()
+	}
 	if se.dropped {
 		se.dropTargets()
 	}
