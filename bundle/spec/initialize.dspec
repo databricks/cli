@@ -477,16 +477,13 @@ bundle.cluster_id : Str
   check     !(bundle.mode == "production" && is_filled(cluster_flag) && !is_filled(env("DATABRICKS_CLUSTER_ID")))   W  Setting a cluster override for a target that uses 'mode: production' is not recommended   path: none
 bundle.deployment.lock.enabled : bool
   default   false                                                                       when dev
-# Go load_git_details.go:41-55: a value written as "" is no value (the typed field is compared with "")
+# Go load_git_details.go:41-55 compares the typed field with "": a value written as "" is absent (N7), so the default applies
 bundle.git.branch : Str
   default   git.branch
-  xform     git.branch              when .@userconfig == ""
 bundle.git.commit : Str
   default   git.commit
-  xform     git.commit              when .@userconfig == ""
 bundle.git.origin_url : Str
   default   git.origin_url
-  xform     git.origin_url          when .@userconfig == ""
 bundle.git.actual_branch : Str
   managed   git.branch
 # Go load_git_details.go:31-33: without a repository the worktree is the sync root, so the path is relative to it
@@ -941,12 +938,14 @@ jobs.*.edit_mode : enum
   xform     (in_ws && dev && is_set(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED   (§10 E15)
 # Go trampoline/python_dbr_warning.go:25-121 (WrapperWarning, initialize.go:268, after the cluster override): without
 # the wheel wrapper, a task with a local library must run on a runtime of 13.1 or later: its new cluster, the job
-# cluster it names, or its existing cluster (funcs dbr_below, existing_dbr). Go scopes this to the tasks with a local
-# library (libraries.FindTasksWithLocalLibrariesByJob) of any kind, reports each offender ("task <key> uses cluster
-# with incompatible DBR version <v>", "job cluster <key> uses incompatible DBR version <v>") and then this advice
-# once; here the header is python_wheel_task only and the advice is the one error (not yet as Go: see the report).
-jobs.*.tasks[*].python_wheel_task
-  check     experimental.python_wheel_wrapper == true || !(dbr_below(task.new_cluster.spark_version) || res.job_clusters.exists(c, c.job_cluster_key == task.job_cluster_key && dbr_below(c.new_cluster.spark_version)) || dbr_below(existing_dbr(task.existing_cluster_id)))     E  Python wheel tasks require compute with DBR 13.3+ to include local libraries. Please change your cluster configuration or use the experimental 'python_wheel_wrapper' setting. See https://docs.databricks.com/dev-tools/bundles/python-wheel.html for more information.   deferred: skip   path: none
+# cluster it names, or its existing cluster (funcs dbr_below, existing_dbr). Each offender is reported, a task whose
+# new cluster is one only for that (:57-65), and then the advice once. None has a path.
+jobs.*.tasks[*] : map
+  check     !(wheel_checked(res, .) && dbr_below(.new_cluster.spark_version))                                           E  task {.task_key} uses cluster with incompatible DBR version {.new_cluster.spark_version}   path: none   deferred: skip
+  check     (res.job_clusters ?? []).filter(c, c.job_cluster_key == .job_cluster_key && dbr_below(c.new_cluster.spark_version))   when wheel_checked(res, .) && !dbr_below(.new_cluster.spark_version) && is_filled(.job_cluster_key)   E  job cluster {each.job_cluster_key} uses incompatible DBR version {each.new_cluster.spark_version}   path: none   deferred: skip
+  check     !dbr_below(existing_dbr(.existing_cluster_id))                when wheel_checked(res, .) && !dbr_below(.new_cluster.spark_version)   E  task {.task_key} uses cluster with incompatible DBR version {existing_dbr(.existing_cluster_id)}   path: none   deferred: skip
+resources.jobs : map
+  check     !keys(.).exists(k, (.[k].tasks ?? []).exists(t, wheel_offender(resources.jobs[k], t)))                      E  Python wheel tasks require compute with DBR 13.3+ to include local libraries. Please change your cluster configuration or use the experimental 'python_wheel_wrapper' setting. See https://docs.databricks.com/dev-tools/bundles/python-wheel.html for more information.   path: none   deferred: skip
 experimental.python_wheel_wrapper : bool
   check     !(. == true && sync_mode == "in-place")                                     W  Python wheel notebook wrapper is not available when using source-linked deployment mode. You can disable this mode by setting 'workspace.sync_mode: overwrite'
 
@@ -1165,7 +1164,7 @@ job_runs.*.lifecycle.triggers[*]
 # give the wheel artifact of the root.
 artifacts : map
   default   {python_artifact: {type: "whl", path: bundle_root}}
-              when (resources.jobs.*.tasks[*].libraries[*].exists(l, is_local_library(first_filled(first_filled(l.whl, l.jar), first_filled(l.egg, l.requirements))))
+              when (resources.jobs.*.tasks[*].libraries[*].exists(l, is_local_library(lib_path(l)))
                     || keys(resources.jobs).exists(k, len(resources.jobs[k].tasks[*]) > 0 && resources.jobs[k].environments[*].spec.dependencies[*].exists(d, is_local_dependency(d))))
                    && exists(bundle_root / "setup.py")
 # class local_path(localdir), outside. A path written as "" is no path (prepare.go:76-78)
@@ -1177,10 +1176,9 @@ artifacts.*.path : Str
 artifacts.*.dynamic_version : bool
   xform     true                    when ..type == "whl" && presets.artifacts_dynamic_version && is_set(..type@userconfig)
 # prepare.go:80-84: the wheel build default looks at the files as written, before the wheel default files; len, so
-# files: [] counts as none, and a build written as "" is no build (the typed field is compared with "")
+# files: [] counts as none, and a build written as "" is absent (N7: the typed field is compared with "")
 artifacts.*.build : Str
   default   python_exe + " setup.py bdist_wheel"   when ..type == "whl" && len(..files@userconfig ?? []) == 0
-  xform     python_exe + " setup.py bdist_wheel"   when .@userconfig == "" && ..type == "whl" && len(..files@userconfig ?? []) == 0
 # prepare.go:66-109. A relative source is taken from the folder of its file. A wheel without files gets the wheels of
 # its dist folder (:86-93), also for files: []. expandGlobs (expand_globs.go) runs in initialize for files with no
 # build that are not of a native tgz (a tgz with a non-empty include, or git: DABs builds it, §10 E13): each source is
@@ -1601,6 +1599,13 @@ dbr_below(s) = is_set(s) && len(version(replace(s, "[.]x.*", ".99"))) >= 2 && ve
 #   dbr_below("13.1.x-ml")          false
 #   dbr_below("12.2-scala2.12")     false
 #   dbr_below(absent)               false
+
+# libraries.FindTasksWithLocalLibrariesByJob (libraries.go:57-91): a task with a local library, and every task of a
+# job one of whose environments has a local dependency; the check is off with the wheel wrapper
+lib_path(l)        = first_filled(first_filled(l.whl, l.jar), first_filled(l.egg, l.requirements))
+wheel_checked(j, t) = experimental.python_wheel_wrapper != true && ((t.libraries ?? []).exists(l, is_local_library(lib_path(l))) || j.environments[*].spec.dependencies[*].exists(d, is_local_dependency(d)))
+wheel_offender(j, t) = wheel_checked(j, t) && (dbr_below(t.new_cluster.spark_version) || (j.job_clusters ?? []).exists(c, c.job_cluster_key == t.job_cluster_key && dbr_below(c.new_cluster.spark_version)) || dbr_below(existing_dbr(t.existing_cluster_id)))
+#   wheel_offender(j, {libraries: [{whl: "./dist/a.whl"}], new_cluster: {spark_version: "12.2.x-scala2.12"}})   true
 
 # the DBR of a cluster named by an existing_cluster_id as written: a bundle cluster reference
 # (resources.clusters.K, read from the bundle) or a cluster id (cluster_get effect; a failure is skipped)

@@ -226,12 +226,6 @@ func keptReference(d diff) bool {
 	return strings.HasPrefix(d.Class, "value at ") && strings.Contains(d.Old, "${") && !strings.Contains(d.New, "${")
 }
 
-// untitledJob is the config difference of Δ18: a job name that is the old side's name (the prefix
-// alone) followed by the default name. The values are the JSON strings of the report.
-func untitledJob(d diff) bool {
-	return d.Class == "value at resources.jobs.*.name" && d.New == strings.TrimSuffix(d.Old, `"`)+`Untitled"`
-}
-
 // firstOfTwoNames is the config difference of Δ15: a UC name field where the old side holds a reference
 // to a catalog or a schema of the bundle and the new side the name as written.
 func firstOfTwoNames(d diff) bool {

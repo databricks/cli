@@ -33,7 +33,10 @@ resources.*.*.grants[*]#check#1
 resources.*.*.grants[*]#check#2
 resources.*.*.lifecycle.depends_on[*].resource#check#1
 resources.**#check#1
-jobs.*.tasks[*].python_wheel_task#check#1
+jobs.*.tasks[*]#check#1
+jobs.*.tasks[*]#check#2
+jobs.*.tasks[*]#check#3
+resources.jobs#check#1
 pipelines.*.lifecycle.depends_on#xform#1
 apps.*#check#1
 apps.*#check#2
@@ -61,7 +64,6 @@ alerts.*.*#check#1
 resources.*.*#check#6
 resources.*.*.lifecycle.depends_on[*].resource#check#2
 apps.*#check#3
-artifacts.*.build#xform#1
 artifacts.*#check#3
 apps.*.thumbnail#check#3
 root_file#check#4
