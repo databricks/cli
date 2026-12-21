@@ -157,7 +157,9 @@ func TestOverridesFile(t *testing.T) {
 	assert.Empty(t, summaries(ds, diag.Error))
 	assert.Equal(t, "file", cfg.Variables["a"].Value)
 	assert.Equal(t, int64(3), cfg.Variables["n"].Value)
-	assert.Contains(t, summaries(ds, diag.Warning), "key not in variables; ignored (Go set_variables.go)")
+	// Go reads the file by the names of the variables (set_variables.go:153): a key that names none
+	// is not read, and gives no diagnostic.
+	assert.Empty(t, summaries(ds, diag.Warning))
 
 	_, ds = loadWith(t, text, Inputs{}, map[string]string{name: `["a"]`})
 	require.Len(t, summaries(ds, diag.Error), 1)

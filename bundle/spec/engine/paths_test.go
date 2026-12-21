@@ -86,6 +86,42 @@ resources:
 	assert.Equal(t, "/Workspace/Users/"+testUser.UserName+"/.bundle/b/default/files/shared/main.py", cfg.Resources.Jobs["j"].Tasks[0].SparkPythonTask.PythonFile)
 }
 
+// A sync pattern that resolves outside the sync root is kept as the rewrite gives it, without a
+// diagnostic of Initialize (rewrite_sync_paths.go:34-44, 59-69).
+func TestSyncPatternOutsideTheRootGivesNoWarning(t *testing.T) {
+	cfg, _, ds := loadText(t, "bundle:\n  name: b\nworkspace:\n  host: https://acme.test\nsync:\n  include:\n    - ../sibling/*.txt\n  exclude:\n    - ../sibling/skip.txt\n")
+	assert.Empty(t, ds)
+	assert.Equal(t, []string{"../sibling/*.txt"}, cfg.Sync.Include)
+	assert.Equal(t, []string{"../sibling/skip.txt"}, cfg.Sync.Exclude)
+}
+
+// A sync pattern of an included file is joined to the folder of that file, whatever its form, without
+// a diagnostic (rewrite_sync_paths.go:34-44).
+func TestSyncPatternOfAnIncludedFileGivesNoWarning(t *testing.T) {
+	dir := writeBundle(t, map[string]string{
+		"databricks.yml":     "bundle:\n  name: b\nworkspace:\n  host: https://acme.test\ninclude:\n  - resources/sync.yml\n",
+		"resources/sync.yml": "sync:\n  include:\n    - \"*.py\"\n    - sub/\n    - \"!skip.py\"\n",
+	})
+	cfg, _, ds := LoadAt(t.Context(), dir, StageInit, Inputs{Target: "default", User: testUser})
+	assert.Empty(t, ds)
+	assert.Equal(t, []string{"resources/*.py", "resources/sub", "resources/!skip.py"}, cfg.Sync.Include)
+}
+
+// A root written as exactly /Workspace has none of the prefixes Go skips ("/Workspace/",
+// "/Volumes/"), so it gets the prefix again, without a diagnostic (prepend_workspace_prefix.go:42-54).
+func TestExactWorkspaceRootGivesNoWarning(t *testing.T) {
+	cfg, _, ds := loadText(t, "bundle:\n  name: b\nworkspace:\n  host: https://acme.test\n  root_path: /Workspace\n")
+	assert.Empty(t, ds)
+	assert.Equal(t, "/Workspace/Workspace", cfg.Workspace.RootPath)
+}
+
+// In development Go accepts a root that holds the user name anywhere in its text, as a part of a
+// longer name too (validate_target_mode.go:103-113), without a diagnostic.
+func TestDevRootWithUserNameAsSubstringGivesNoWarning(t *testing.T) {
+	_, _, ds := loadText(t, "bundle:\n  name: b\n  mode: development\nworkspace:\n  host: https://acme.test\n  root_path: /Workspace/Users/someone/steve-tests\n")
+	assert.Empty(t, ds)
+}
+
 // The steps that join and compare paths compute on slash paths and use the separators of the
 // machine only where they read the disk and in the two fields the engine writes as paths of the
 // machine. The state is given the Windows separator and Windows paths, as in

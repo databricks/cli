@@ -156,8 +156,9 @@ resources:
 	assert.Equal(t, map[string]any{"a": "root", "b": "a"}, at(tree, "resources.jobs.j.tags"))
 	assert.Equal(t, map[string]any{"keep": 1.0, "over": "a", "list": []any{1.0, 2.0}, "added": true}, at(tree, "variables.complex.default"))
 	assert.Nil(t, at(tree, "variables.only_null.default"))
-	// a set keeps the first of equal elements; the elements of a keyed list wait for the initialize phase
-	assert.Equal(t, []any{"x", "y", "z"}, at(tree, "sync.paths"))
+	// an element written in two files is there twice (libs/dyn/merge/merge.go:103-114); the elements of a
+	// keyed list wait for the initialize phase
+	assert.Equal(t, []any{"x", "y", "y", "z"}, at(tree, "sync.paths"))
 	assert.Len(t, at(tree, "resources.jobs.j.tasks"), 2)
 	// every file is checked on its own
 	assert.ElementsMatch(t, []string{

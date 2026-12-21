@@ -34,7 +34,7 @@ func (s *state) inputText(fm FieldMeta, value string) string {
 //spec:claims resources.*.*#check#5
 //spec:claims resources.*.*#check#6
 //spec:claims resources.*.*#check#7
-//spec:calls type_singular
+//spec:calls singular_name
 func (s *state) stepResourceEntries() {
 	keys := s.resourceKeys()
 	if len(keys) == 0 {
@@ -43,7 +43,7 @@ func (s *state) stepResourceEntries() {
 	n := len(s.diags)
 	for _, r := range keys {
 		if r.null {
-			s.report(stepRule("resources.*.*#check#3"), diag.Error, fmt.Sprintf("%s %s is not defined", s.fn_type_singular(rt.Some(r.group)).V, r.key),
+			s.report(stepRule("resources.*.*#check#3"), diag.Error, fmt.Sprintf("%s %s is not defined", s.fn_singular_name(rt.Some(r.group)).V, r.key),
 				Pos{}, "resources", r.group, r.key)
 		}
 	}

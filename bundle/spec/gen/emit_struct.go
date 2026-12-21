@@ -13,8 +13,6 @@ var classRules = []struct{ re, class string }{
 	{`^jobs[.][^.]+[.]tasks$`, "keyed(task_key)"},
 	{`^jobs[.][^.]+[.]job_clusters$`, "keyed(job_cluster_key)"},
 	{`^jobs[.][^.]+[.]parameters$`, "keyed(name)"},
-	{`^(.*[.])?permissions$`, "set"},
-	{`^sync[.](paths|include|exclude)$`, "set"},
 }
 
 // mergeClass is the class of a list field at path, relative to the root of the config tree.

@@ -50,30 +50,27 @@ resources:
 	assert.NotEmpty(t, cfg.Workspace.StatePath)
 	assert.False(t, s.getUserWorkspaceStatePath().Ok)
 
-	// a list keeps the list and the metas of its elements
 	assert.Equal(t, []string{"*.py", "in/**"}, cfg.Sync.Include)
-	assert.Equal(t, []string{"*.py", "${bundle.name}/**"}, inputTexts(s, s.listUserSyncInclude().V, s.metasUserSyncInclude()))
-
-	// a bool: the input is the written false after a second write
-	k := rt.Some("p")
-	ck, mk := s.entryResourcesPipelines(k)
-	require.NotNil(t, ck)
-	s.setResourcesPipelinesContinuousIn3(ck, mk, rt.Some(true))
-	assert.Equal(t, rt.Some(false), s.getUserResourcesPipelinesContinuousIn3(ck, mk))
-	s.setResourcesPipelinesContinuousIn3(ck, mk, rt.Opt[bool]{})
-	assert.Equal(t, rt.Some(false), s.getUserResourcesPipelinesContinuousIn3(ck, mk), "a drop leaves the input")
 }
 
-// inputTexts are the elements of a list as the files wrote them.
-func inputTexts(s *state, v []string, m []FieldMeta) []string {
-	out := make([]string, len(v))
-	for i := range v {
-		out[i] = v[i]
-		if i < len(m) && m[i].Ref(s.meta) != 0 {
-			out[i] = s.meta.Refs[m[i].Ref(s.meta)]
-		}
-	}
-	return out
+// The preset that pauses the triggers takes `continuous: true` out of a pipeline without a
+// diagnostic (apply_presets.go:110-113).
+func TestPausedPresetDropsContinuousWithoutWarning(t *testing.T) {
+	cfg, _, ds := loadText(t, `bundle:
+  name: in
+workspace:
+  host: https://acme.test
+presets:
+  trigger_pause_status: PAUSED
+resources:
+  pipelines:
+    p:
+      name: p
+      continuous: true
+`)
+	assert.Empty(t, ds)
+	//nolint:staticcheck // SA1019: pipeline continuous is deprecated in the SDK but remains a supported bundle config field
+	assert.False(t, cfg.Resources.Pipelines["p"].Continuous)
 }
 
 // An input rule gives the value of the files after the target merge: a value it leaves alone

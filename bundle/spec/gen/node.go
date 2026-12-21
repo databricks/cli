@@ -244,7 +244,15 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		}
 		return fmt.Sprintf("\tif %s {\n%s\t}\n", g, indent(s))
 	}
-	switch r.Rule.Kind {
+	kind := r.Rule.Kind
+	if e, err := dspec.ParseExpr(body, c.known); kind == "xform" && err == nil {
+		if _, isMap := e.(*dspec.MapLit); isMap {
+			// an xform whose value is an object literal writes the object key by key, as a managed object is
+			// written, and reports nothing (Go annotate_jobs.go replaces the block of a file silently)
+			kind = "managed"
+		}
+	}
+	switch kind {
 	case "managed":
 		// a managed value replaces a user value: E-managed (or W, with the CLI value kept) when one is set
 		var sets string

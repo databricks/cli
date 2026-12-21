@@ -1,0 +1,70 @@
+# libs/dyn/merge/merge.go:103-114: the merge of a target appends a list to the list of the root, and an element
+# written in both is then there twice. The sync lists and the top-level permissions keep it; the permissions of a
+# job are reduced to one entry per principal later (fix_permissions.go), those of a cluster policy are not; the
+# privileges of one principal are deduplicated (merge_grants.go).
+bundle:
+  name: duplicates
+workspace:
+  host: https://acme.test
+sync:
+  paths:
+    - .
+  include:
+    - "*.txt"
+  exclude:
+    - "*.tmp"
+permissions:
+  - level: CAN_VIEW
+    group_name: readers
+resources:
+  jobs:
+    j:
+      name: j
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+  cluster_policies:
+    p:
+      name: p
+      permissions:
+        - level: CAN_USE
+          group_name: users
+  schemas:
+    s:
+      name: s
+      catalog_name: main
+      grants:
+        - principal: users
+          privileges:
+            - SELECT
+targets:
+  default:
+    default: true
+  twice:
+    sync:
+      paths:
+        - .
+      include:
+        - "*.txt"
+      exclude:
+        - "*.tmp"
+    permissions:
+      - level: CAN_VIEW
+        group_name: readers
+    resources:
+      jobs:
+        j:
+          permissions:
+            - level: CAN_VIEW
+              group_name: users
+      cluster_policies:
+        p:
+          permissions:
+            - level: CAN_USE
+              group_name: users
+      schemas:
+        s:
+          grants:
+            - principal: users
+              privileges:
+                - SELECT

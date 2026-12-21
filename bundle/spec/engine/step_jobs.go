@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -269,35 +268,6 @@ func (s *state) stepTriggerPause() {
 			m.ScheduleMeta.F[fsql_CronSchedule_PauseStatus] = metaSet
 		}
 	}
-}
-
-// stepAppResourceNames warns about a resource of an app that a file wrote without a name: the
-// resources of an app are merged by name, so all those without one become one.
-//
-//spec:claims apps.*.resources[*]#check#1
-//spec:reads resources.apps.*.resources[*].name
-func (s *state) stepAppResourceNames() {
-	rm := s.root.ResourcesMeta
-	if rm == nil {
-		return
-	}
-	n := len(s.diags)
-	for k, a := range s.cfg.Resources.Apps {
-		m := rm.AppsMeta[k]
-		if a == nil || m == nil {
-			continue
-		}
-		for i := range a.Resources {
-			if i >= len(m.ResourcesMeta) {
-				break
-			}
-			if fm := m.ResourcesMeta[i].F[fAppResource_Name]; a.Resources[i].Name == "" || fm.Pres() != Set || fm.Pos(s.meta).Line == 0 {
-				s.report(stepRule("apps.*.resources[*]#check#1"), diag.Warning,
-					"app resource has no name; all such resources are merged into one, as Go does silently", m.ResourcesMeta[i].Self.Pos(s.meta), "resources", "apps", k, "resources", i)
-			}
-		}
-	}
-	s.sortDiagsFrom(n)
 }
 
 // stepDropEmptyStrings stops sending the empty strings of the resources (Go DropEmptyStrings): an

@@ -22,8 +22,8 @@ var (
 	kindRE     = regexp.MustCompile(`^(` + kindAlt + `)\b\s*(.*)$`)
 	inlineRE   = regexp.MustCompile(`^(.*?\S)\s{2,}(` + kindAlt + `)\b\s*(.*)$`)
 	deltaRE    = regexp.MustCompile(`\s*Δ\d+[a-z]?`)
-	deferRE    = regexp.MustCompile(`\s*deferred:\s*(skip|keep|error)`)
-	phaseRE    = regexp.MustCompile(`\s*phase:\s*(plan|validate|deploy)\b`)
+	deferRE    = regexp.MustCompile(`\s*deferred:\s*(skip|keep)`)
+	phaseRE    = regexp.MustCompile(`\s*phase:\s*(plan|validate)\b`)
 	bothRE     = regexp.MustCompile(`\s*both:\s*old\b`)
 	noPathRE   = regexp.MustCompile(`\s*path:\s*none\b`)
 	noLocRE    = regexp.MustCompile(`\s*location:\s*none\b`)
@@ -189,7 +189,7 @@ func Marker(text string) string {
 	return strings.TrimSpace(deltaRE.FindString(text))
 }
 
-// Phase returns the phase a rule is marked for ("plan", "validate" or "deploy"), or "" for a rule of
+// Phase returns the phase a rule is marked for ("plan" or "validate"), or "" for a rule of
 // the phases this spec is about (load, target selection, initialize). text may hold several lines.
 func Phase(text string) string {
 	if m := phaseRE.FindStringSubmatch(text); m != nil {
@@ -233,7 +233,7 @@ func BothOld(text string) bool {
 	return bothRE.MatchString(text)
 }
 
-// Deferred returns the deferred mode ("skip", "keep" or "error") of one rule line, or "".
+// Deferred returns the deferred mode ("skip" or "keep") of one rule line, or "".
 func Deferred(line string) string {
 	if m := deferRE.FindStringSubmatch(line); m != nil {
 		return m[1]

@@ -809,7 +809,7 @@ var schemaFields = [...]schemaField{
 	{name: 911<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert owner_user_name
 	{name: 926<<8 | 10, typ: 36, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Alert parameters
 	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert parent_path
-	{name: 947<<8 | 11, typ: 18, class: scSet, flags: sfOmitEmpty, key: 0},                               // Alert permissions
+	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Alert permissions
 	{name: 958<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Alert query_text
 	{name: 968<<8 | 6, typ: 23, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Alert run_as
 	{name: 974<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert run_as_user_name
@@ -940,7 +940,7 @@ var schemaFields = [...]schemaField{
 	{name: 1946<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App oauth2_app_client_id
 	{name: 1966<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App oauth2_app_integration_id
 	{name: 1991<<8 | 18, typ: 40, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App pending_deployment
-	{name: 947<<8 | 11, typ: 67, class: scSet, flags: sfOmitEmpty, key: 0},                               // App permissions
+	{name: 947<<8 | 11, typ: 67, class: scAppend, flags: sfOmitEmpty, key: 0},                            // App permissions
 	{name: 2009<<8 | 9, typ: 64, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App resources
 	{name: 2018<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App service_principal_client_id
 	{name: 2045<<8 | 20, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // App service_principal_id
@@ -1007,7 +1007,7 @@ var schemaFields = [...]schemaField{
 	{name: 2584<<8 | 21, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterPolicy max_clusters_per_user
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicy modified_status
 	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ClusterPolicy name
-	{name: 947<<8 | 11, typ: 85, class: scSet, flags: sfOmitEmpty, key: 0},                               // ClusterPolicy permissions
+	{name: 947<<8 | 11, typ: 85, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ClusterPolicy permissions
 	{name: 2605<<8 | 34, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterPolicy policy_family_definition_overrides
 	{name: 2639<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterPolicy policy_family_id
 	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicy url
@@ -1101,7 +1101,7 @@ var schemaFields = [...]schemaField{
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Cluster modified_status
 	{name: 3590<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster node_type_id
 	{name: 3602<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster num_workers
-	{name: 947<<8 | 11, typ: 107, class: scSet, flags: sfOmitEmpty, key: 0},                              // Cluster permissions
+	{name: 947<<8 | 11, typ: 107, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster permissions
 	{name: 3613<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Cluster policy_id
 	{name: 3622<<8 | 22, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster remote_disk_throughput
 	{name: 3644<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster runtime_engine
@@ -1129,7 +1129,7 @@ var schemaFields = [...]schemaField{
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Dashboard modified_status
 	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard parent_path
 	{name: 81<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // Dashboard path
-	{name: 947<<8 | 11, typ: 18, class: scSet, flags: sfOmitEmpty, key: 0},                               // Dashboard permissions
+	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Dashboard permissions
 	{name: 3873<<8 | 20, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Dashboard serialized_dashboard
 	{name: 998<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard update_time
 	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Dashboard url
@@ -1222,7 +1222,7 @@ var schemaFields = [...]schemaField{
 	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DatabaseInstance name
 	{name: 4830<<8 | 10, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseInstance node_count
 	{name: 4840<<8 | 19, typ: 129, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DatabaseInstance parent_instance_ref
-	{name: 947<<8 | 11, typ: 18, class: scSet, flags: sfOmitEmpty, key: 0},                               // DatabaseInstance permissions
+	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // DatabaseInstance permissions
 	{name: 4859<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance pg_version
 	{name: 4869<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance read_only_dns
 	{name: 4882<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance read_write_dns
@@ -1248,7 +1248,7 @@ var schemaFields = [...]schemaField{
 	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperiment lifecycle
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperiment modified_status
 	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MlflowExperiment name
-	{name: 947<<8 | 11, typ: 136, class: scSet, flags: sfOmitEmpty, key: 0},                              // MlflowExperiment permissions
+	{name: 947<<8 | 11, typ: 136, class: scAppend, flags: sfOmitEmpty, key: 0},                           // MlflowExperiment permissions
 	{name: 449<<8 | 4, typ: 138, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MlflowExperiment tags
 	{name: 5008<<8 | 14, typ: 139, class: scAppend, flags: sfOmitEmpty, key: 0},                          // MlflowExperiment trace_location
 	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperiment url
@@ -1577,7 +1577,7 @@ var schemaFields = [...]schemaField{
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent modified_status
 	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // GenieAgent name
 	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgent parent_path
-	{name: 947<<8 | 11, typ: 18, class: scSet, flags: sfOmitEmpty, key: 0},                               // GenieAgent permissions
+	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GenieAgent permissions
 	{name: 998<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent update_time
 	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent url
 	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgent warehouse_id
@@ -1588,7 +1588,7 @@ var schemaFields = [...]schemaField{
 	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieSpace lifecycle
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieSpace modified_status
 	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieSpace parent_path
-	{name: 947<<8 | 11, typ: 18, class: scSet, flags: sfOmitEmpty, key: 0},                               // GenieSpace permissions
+	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GenieSpace permissions
 	{name: 7100<<8 | 16, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieSpace serialized_space
 	{name: 7116<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieSpace title
 	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieSpace url
@@ -1629,7 +1629,7 @@ var schemaFields = [...]schemaField{
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePool modified_status
 	{name: 7305<<8 | 21, typ: 98, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InstancePool node_type_flexibility
 	{name: 3590<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InstancePool node_type_id
-	{name: 947<<8 | 11, typ: 273, class: scSet, flags: sfOmitEmpty, key: 0},                              // InstancePool permissions
+	{name: 947<<8 | 11, typ: 273, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InstancePool permissions
 	{name: 7326<<8 | 23, typ: 274, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // InstancePool preloaded_docker_images
 	{name: 7349<<8 | 24, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePool preloaded_spark_versions
 	{name: 3622<<8 | 22, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePool remote_disk_throughput
@@ -2093,7 +2093,7 @@ var schemaFields = [...]schemaField{
 	{name: 926<<8 | 10, typ: 314, class: scKeyed, flags: sfOmitEmpty | sfForceSend, key: 275<<8 | 4},     // Job parameters
 	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Job parent_path
 	{name: 7683<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job performance_target
-	{name: 947<<8 | 11, typ: 316, class: scSet, flags: sfOmitEmpty, key: 0},                              // Job permissions
+	{name: 947<<8 | 11, typ: 316, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Job permissions
 	{name: 7748<<8 | 5, typ: 288, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Job queue
 	{name: 968<<8 | 6, typ: 317, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Job run_as
 	{name: 990<<8 | 8, typ: 318, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Job schedule
@@ -2438,7 +2438,7 @@ var schemaFields = [...]schemaField{
 	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpoint lifecycle
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpoint modified_status
 	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelServingEndpoint name
-	{name: 947<<8 | 11, typ: 493, class: scSet, flags: sfOmitEmpty, key: 0},                              // ModelServingEndpoint permissions
+	{name: 947<<8 | 11, typ: 493, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelServingEndpoint permissions
 	{name: 11134<<8 | 11, typ: 495, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // ModelServingEndpoint rate_limits
 	{name: 13438<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelServingEndpoint route_optimized
 	{name: 449<<8 | 4, typ: 497, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelServingEndpoint tags
@@ -2455,7 +2455,7 @@ var schemaFields = [...]schemaField{
 	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModel lifecycle
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModel modified_status
 	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MlflowModel name
-	{name: 947<<8 | 11, typ: 504, class: scSet, flags: sfOmitEmpty, key: 0},                              // MlflowModel permissions
+	{name: 947<<8 | 11, typ: 504, class: scAppend, flags: sfOmitEmpty, key: 0},                           // MlflowModel permissions
 	{name: 449<<8 | 4, typ: 506, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MlflowModel tags
 	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModel url
 	{name: 2655<<8 | 11, typ: 11, class: scAppend, flags: 0, key: 0},                                     // PipelineClusterAutoscale max_workers
@@ -2774,7 +2774,7 @@ var schemaFields = [...]schemaField{
 	{name: 10941<<8 | 13, typ: 581, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // Pipeline notifications
 	{name: 926<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline parameters
 	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Pipeline parent_path
-	{name: 947<<8 | 11, typ: 583, class: scSet, flags: sfOmitEmpty, key: 0},                              // Pipeline permissions
+	{name: 947<<8 | 11, typ: 583, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline permissions
 	{name: 16053<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline photon
 	{name: 16059<<8 | 14, typ: 584, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Pipeline restart_window
 	{name: 16073<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline root_path
@@ -2872,7 +2872,7 @@ var schemaFields = [...]schemaField{
 	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresProject id
 	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresProject lifecycle
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresProject modified_status
-	{name: 947<<8 | 11, typ: 18, class: scSet, flags: sfOmitEmpty, key: 0},                               // PostgresProject permissions
+	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // PostgresProject permissions
 	{name: 4859<<8 | 10, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresProject pg_version
 	{name: 11387<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresProject project_id
 	{name: 16147<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresProject purge_on_delete
@@ -3027,7 +3027,7 @@ var schemaFields = [...]schemaField{
 	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScope lifecycle
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScope modified_status
 	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SecretScope name
-	{name: 947<<8 | 11, typ: 649, class: scSet, flags: sfOmitEmpty, key: 0},                              // SecretScope permissions
+	{name: 947<<8 | 11, typ: 649, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SecretScope permissions
 	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScope url
 	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Secret catalog_name
 	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Secret comment
@@ -3073,7 +3073,7 @@ var schemaFields = [...]schemaField{
 	{name: 17615<<8 | 16, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse min_num_clusters
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehouse modified_status
 	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // SqlWarehouse name
-	{name: 947<<8 | 11, typ: 656, class: scSet, flags: sfOmitEmpty, key: 0},                              // SqlWarehouse permissions
+	{name: 947<<8 | 11, typ: 656, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlWarehouse permissions
 	{name: 17631<<8 | 30, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse reyden_cluster_size_multiplier
 	{name: 17661<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse spot_instance_policy
 	{name: 17681<<8 | 17, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse statement_timeout
@@ -3145,7 +3145,7 @@ var schemaFields = [...]schemaField{
 	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpoint lifecycle
 	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpoint modified_status
 	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // VectorSearchEndpoint name
-	{name: 947<<8 | 11, typ: 677, class: scSet, flags: sfOmitEmpty, key: 0},                              // VectorSearchEndpoint permissions
+	{name: 947<<8 | 11, typ: 677, class: scAppend, flags: sfOmitEmpty, key: 0},                           // VectorSearchEndpoint permissions
 	{name: 18292<<8 | 10, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // VectorSearchEndpoint target_qps
 	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpoint url
 	{name: 2160<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // VectorSearchEndpoint usage_policy_id
@@ -3233,9 +3233,9 @@ var schemaFields = [...]schemaField{
 	{name: 19191<<8 | 23, typ: 678, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources vector_search_endpoints
 	{name: 19214<<8 | 21, typ: 686, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources vector_search_indexes
 	{name: 3028<<8 | 7, typ: 688, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources volumes
-	{name: 6988<<8 | 7, typ: 7, class: scSet, flags: sfOmitEmpty, key: 0},                                // Sync exclude
-	{name: 74<<8 | 7, typ: 7, class: scSet, flags: sfOmitEmpty, key: 0},                                  // Sync include
-	{name: 19235<<8 | 5, typ: 7, class: scSet, flags: sfOmitEmpty, key: 0},                               // Sync paths
+	{name: 6988<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Sync exclude
+	{name: 74<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Sync include
+	{name: 19235<<8 | 5, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Sync paths
 	{name: 9757<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lookup alert
 	{name: 19240<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Lookup cluster
 	{name: 19247<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup cluster_policy
@@ -3304,7 +3304,7 @@ var schemaFields = [...]schemaField{
 	{name: 8437<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Target default
 	{name: 71<<8 | 3, typ: 13, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Target git
 	{name: 271<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Target mode
-	{name: 947<<8 | 11, typ: 18, class: scSet, flags: sfOmitEmpty, key: 0},                               // Target permissions
+	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Target permissions
 	{name: 19726<<8 | 7, typ: 19, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Target presets
 	{name: 2009<<8 | 9, typ: 21, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Target resources
 	{name: 968<<8 | 6, typ: 317, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Target run_as
@@ -3338,7 +3338,7 @@ var schemaFields = [...]schemaField{
 	{name: 10483<<8 | 12, typ: 698, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Root environments
 	{name: 19903<<8 | 12, typ: 699, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Root experimental
 	{name: 74<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Root include
-	{name: 947<<8 | 11, typ: 18, class: scSet, flags: sfOmitEmpty, key: 0},                               // Root permissions
+	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Root permissions
 	{name: 19726<<8 | 7, typ: 19, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root presets
 	{name: 19794<<8 | 6, typ: 701, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root python
 	{name: 2009<<8 | 9, typ: 21, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Root resources

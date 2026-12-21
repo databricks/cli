@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -110,6 +111,26 @@ func TestApplyPermissionsWarnsAboutEntriesTheRulesChange(t *testing.T) {
 	assert.Equal(t, stepRules["resources.*.*.permissions#check#1"], s.diags[0].Rule)
 	assert.Equal(t, stepRules["resources.*.*.permissions#check#2"], s.diags[1].Rule)
 	assert.Equal(t, "resources.jobs.j.permissions", s.diags[0].Paths[0].String())
+}
+
+// Go skips a top-level level a resource type does not have and a type without top-level permissions
+// (apply_bundle_permissions.go:116-118, 195-200), without a diagnostic.
+func TestTopLevelPermissionsThatReachNoResourceGiveNoWarning(t *testing.T) {
+	cfg, _, ds := loadText(t, refBundleHead+`permissions:
+  - level: CAN_RUN
+    group_name: g
+resources:
+  experiments:
+    e:
+      name: /Workspace/Users/x/e
+  cluster_policies:
+    p:
+      name: p
+`)
+	assert.Empty(t, summaries(ds, diag.Warning))
+	assert.Empty(t, summaries(ds, diag.Error))
+	assert.Empty(t, cfg.Resources.Experiments["e"].Permissions)
+	assert.Empty(t, cfg.Resources.ClusterPolicies["p"].Permissions)
 }
 
 func TestPermissionResultLegacyOwner(t *testing.T) {
