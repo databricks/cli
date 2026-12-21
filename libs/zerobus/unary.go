@@ -117,9 +117,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 				Err:      err,
 			}
 			failures = append(failures, failure)
-			if onBatchError != nil {
-				onBatchError(formatBatchFailure(failure, len(batches), fix))
-			}
+			onBatchError(formatBatchFailure(failure, len(batches), fix))
 			if code != ExitInvalidInput && code != ExitUnavailable {
 				break
 			}
@@ -160,7 +158,7 @@ func singleBatchUnknownOutcome(records int, err error) error {
 
 func formatBatchFailure(failure BatchFailure, totalBatches int, fix string) string {
 	records := recordRange(failure.First, failure.Last)
-	message := fmt.Sprintf("Batch %d of %d (%s) failed (exit %d): %v", failure.Batch, totalBatches, records, failure.Code, failure.Err)
+	message := fmt.Sprintf("batch %d of %d (%s) failed (exit %d): %v", failure.Batch, totalBatches, records, failure.Code, failure.Err)
 	if failure.Rejected {
 		outcome := "those records were not written"
 		if failure.First == failure.Last {

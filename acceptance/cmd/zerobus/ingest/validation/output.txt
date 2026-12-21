@@ -63,10 +63,6 @@ Exit codes:
       after retries; the command tries later batches, but a service failure may
       or may not have written that batch, while a token failure was not sent
 
-Codes 13 and 14 stop further batches. Codes 15 and 17 allow later batches.
-After a failure, the command returns 16 if any batch was written, or if no batch
-was written and failed batches had different exit codes.
-
 Examples:
 
   databricks zerobus ingest main.default.events --records '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL

@@ -122,8 +122,12 @@ func TestRunIngestResult(t *testing.T) {
 			exitCode: 17,
 			hint:     true,
 		},
-		"partially written unavailable endpoint gets no hint": {
-			writeErr: zb.WithExit(16, status.Error(codes.Unavailable, "unavailable")),
+		"multi-batch unavailable endpoint gets no hint": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 2, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")}},
+				Written:  1,
+				Total:    2,
+			}),
 			exitCode: 16,
 		},
 		"throttling gets no endpoint hint": {
@@ -153,9 +157,9 @@ func TestRunIngestResult(t *testing.T) {
 			}),
 			exitCode: 16,
 			batchLines: []string{
-				"Batch 2 of 5 (records 101-200) failed (exit 15): invalid record; rejected, so those records were not written. Fix the input, then send only records 101-200 again",
+				"batch 2 of 5 (records 101-200) failed (exit 15): invalid record; rejected, so those records were not written. Fix the input, then send only records 101-200 again",
 			},
-			stderrContains: []string{"Batch 2 of 5 (records 101-200)", "invalid record", "Fix the input", "3 of 5 batches written; failed: batch 2 (15)"},
+			stderrContains: []string{"batch 2 of 5 (records 101-200)", "invalid record", "Fix the input", "3 of 5 batches written; failed: batch 2 (15)"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
