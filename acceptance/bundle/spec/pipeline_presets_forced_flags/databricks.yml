@@ -1,0 +1,15 @@
+bundle:
+  name: test-bundle
+
+presets:
+  trigger_pause_status: PAUSED
+  pipelines_development: true
+
+resources:
+  pipelines:
+    my_pipeline:
+      name: my-pipeline
+      catalog: main
+      schema: default
+      continuous: true
+      development: false

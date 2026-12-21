@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -25,21 +24,20 @@ const defaultRegisterTimeout = time.Hour
 
 // registerResult is the JSON payload for `air models register`.
 type registerResult struct {
-	Status         string        `json:"status"`
-	DryRun         bool          `json:"dry_run,omitempty"`
-	Plan           *registerPlan `json:"plan,omitempty"`
-	UCModel        string        `json:"uc_model,omitempty"`
-	ModelVersion   string        `json:"model_version,omitempty"`
-	ModelID        string        `json:"model_id,omitempty"`
-	IdempotencyKey string        `json:"idempotency_key,omitempty"`
+	Status       string        `json:"status"`
+	DryRun       bool          `json:"dry_run,omitempty"`
+	Plan         *registerPlan `json:"plan,omitempty"`
+	UCModel      string        `json:"uc_model,omitempty"`
+	ModelVersion string        `json:"model_version,omitempty"`
+	ModelID      string        `json:"model_id,omitempty"`
 	// EnvironmentStagingFailed is set when the version's serving environment
 	// couldn't be prepared ahead of time, so an endpoint can be slower to start.
 	EnvironmentStagingFailed bool `json:"environment_staging_failed,omitempty"`
 }
 
 // registerPlan is the registration a dry run reports: what serves the checkpoint,
-// command or dedicated, and the request that would register it. It has a key only
-// when --idempotency-key gives one; otherwise a run generates it.
+// command or dedicated, and the request that would register it, without the key a
+// run generates.
 type registerPlan struct {
 	Variant string                      `json:"variant"`
 	Request registerModelPackageRequest `json:"request"`
@@ -56,12 +54,7 @@ type registerOptions struct {
 	// the file.
 	flagsSet map[string]bool
 	dryRun   bool
-	// idempotencyKeySet records an explicit --idempotency-key, so an empty value
-	// (say, from an unset shell variable) fails instead of registering anew.
-	idempotencyKeySet  bool
-	idempotencyKey     string
-	retryFailedStaging bool
-	timeout            time.Duration
+	timeout  time.Duration
 }
 
 // newModelsCommand groups the commands that operate on Unity Catalog models
@@ -72,10 +65,20 @@ func newModelsCommand() *cobra.Command {
 		Short: "Register model versions in Unity Catalog",
 		// Hidden until the registration API is available in every workspace.
 		Hidden: true,
-		RunE:   root.ReportUnknownSubcommand,
+		RunE:   runModels,
 	}
 	cmd.AddCommand(newRegisterCommand())
 	return cmd
+}
+
+// runModels runs `air models` itself, which only lists its subcommands. An unknown
+// subcommand is reported as root reports it, and as the JSON error envelope in JSON mode.
+func runModels(cmd *cobra.Command, args []string) error {
+	err := root.ReportUnknownSubcommand(cmd, args)
+	if err == nil || !jsonOutput(cmd) {
+		return err
+	}
+	return renderInvalidArgs(cmd, err)
 }
 
 func newRegisterCommand() *cobra.Command {
@@ -86,7 +89,7 @@ func newRegisterCommandWithPollInterval(pollInterval time.Duration) *cobra.Comma
 	var opts registerOptions
 	cmd := &cobra.Command{
 		Use:   "register",
-		Args:  root.NoArgs,
+		Args:  noModelArgs,
 		Short: "Register a checkpoint or logged model as a model version in Unity Catalog",
 		Long: `Register a checkpoint in a Unity Catalog volume, or a logged model, as a new
 version of a Unity Catalog model, ready to serve with databricks air serve.
@@ -98,10 +101,10 @@ checkpoint with dedicated inference. A logged model (models:/m-<id>), such as on
 a training run logged, is served as it was logged.
 
 air models register copies the checkpoint's weights, or the logged model's files,
-into the version and waits until the version is ready. Registration is
-idempotent: run it again with the idempotency key it prints to continue an
-interrupted registration. To look up a YAML field, pass its path to -h as a
-separate argument:
+into the version and waits until the version is ready. Every run registers a new
+version: one that fails or is interrupted may leave its version pending, and
+running the command again registers another. To look up a YAML field, pass its
+path to -h as a separate argument:
 
   databricks air models register -h config                 all fields, with examples
   databricks air models register -h config.engine          one section`,
@@ -112,12 +115,10 @@ separate argument:
   databricks air models register --model-source /Volumes/main/weights/gemma4_e4b --uc-model main.serving.gemma4
 
   # Register a model a training run logged
-  databricks air models register --model-source models:/m-0123456789abcdef0123456789abcdef --uc-model main.serving.fraud_scorer
-
-  # Continue a registration that was interrupted
-  databricks air models register -f register.yaml --idempotency-key 3f6c0b52-4c7e-4d0b-9b8e-0f7ad6a4c2d1`,
+  databricks air models register --model-source models:/m-0123456789abcdef0123456789abcdef --uc-model main.serving.fraud_scorer`,
 	}
 	cmd.SetHelpFunc(schemaHelp(registerSchema, registerCommandPath, false, nil))
+	cmd.SetFlagErrorFunc(modelFlagErrorFunc)
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
@@ -126,8 +127,6 @@ separate argument:
 	cmd.Flags().StringVar(&opts.ucModel, ucModelFlag, "", "Unity Catalog model to register a version of, overriding the file's uc_model")
 	cmd.Flags().StringArrayVar(&opts.overrides, "override", nil, "Set a config field, over the file's or without a file, e.g. engine.environment.version=6 (repeatable)")
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "Validate the config, and show the plan, without changing anything")
-	cmd.Flags().StringVar(&opts.idempotencyKey, "idempotency-key", "", "Continue the registration that used this key, instead of registering another version")
-	cmd.Flags().BoolVar(&opts.retryFailedStaging, "retry-failed-staging", false, "Stage the version again after staging failed, such as copying the checkpoint's weights")
 	cmd.Flags().DurationVar(&opts.timeout, "timeout", defaultRegisterTimeout, "How long to wait for the version to be ready")
 
 	// --dry-run never authenticates, so it reports config mistakes without
@@ -143,7 +142,6 @@ separate argument:
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		opts.idempotencyKeySet = cmd.Flags().Changed("idempotency-key")
 		opts.flagsSet = changedFlags(cmd, modelSourceFlag, ucModelFlag)
 		return renderModelError(cmd, runRegister(cmd, opts, pollInterval))
 	}
@@ -197,25 +195,21 @@ func validateRegisterFlags(opts registerOptions) error {
 		}
 	}
 	if opts.ucModel != "" {
-		return validateUCModelName(opts.ucModel, "--"+ucModelFlag)
+		return validateUCModelName(opts.ucModel, "--"+ucModelFlag, "")
 	}
 	return nil
 }
 
 func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Duration) error {
 	ctx := cmd.Context()
-	if opts.timeout <= 0 {
-		return withCode(codeInvalidArgs, false, fmt.Errorf("--timeout must be positive, got %s", opts.timeout))
-	}
-	if opts.idempotencyKeySet {
-		if err := validateRegistrationKey(opts.idempotencyKey); err != nil {
+	if opts.dryRun {
+		// The real run fails on the profile before it reads anything else.
+		if err := checkDryRunProfile(ctx, cmd); err != nil {
 			return withCode(codeInvalidArgs, false, err)
 		}
 	}
-	// Without the failed registration's key, the flag would register another
-	// version instead of copying the failed one's weights again.
-	if opts.retryFailedStaging && !opts.idempotencyKeySet {
-		return withCode(codeInvalidArgs, false, errors.New("--retry-failed-staging needs --idempotency-key: pass the key of the registration whose staging failed, which air models register printed"))
+	if opts.timeout <= 0 {
+		return withCode(codeInvalidArgs, false, fmt.Errorf("--timeout must be positive, got %s", opts.timeout))
 	}
 	cfg, err := loadRegisterConfig(ctx, opts)
 	if err != nil {
@@ -224,7 +218,7 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 
 	jsonOut := root.OutputType(cmd) == flags.OutputJSON
 	if opts.dryRun {
-		return renderRegisterDryRun(ctx, cfg, opts, jsonOut)
+		return renderRegisterDryRun(ctx, cfg, jsonOut)
 	}
 
 	w := cmdctx.WorkspaceClient(ctx)
@@ -240,22 +234,13 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 		if opts.modelSource != "" {
 			field = "--" + modelSourceFlag
 		}
-		empty := field + " " + cfg.ModelSource + " is empty"
-		// A registration continued with its key may have copied its weights already,
-		// after which the folder is free to change. A new key can't be told from
-		// one that is continued, so with a key this only warns.
-		if !opts.idempotencyKeySet {
-			return withCode(codeInvalidArgs, false, fmt.Errorf("%s: copy the checkpoint's files into it, then register", empty))
-		}
-		cmdio.LogString(ctx, fmt.Sprintf("Warning: %s. Unless this registration has copied its weights already, it fails when it copies them.", empty))
+		return withCode(codeInvalidArgs, false, fmt.Errorf("%s %s is empty: copy the checkpoint's files into it, then register", field, cfg.ModelSource))
 	}
-	// Nothing has been registered yet, so there is nothing to continue.
 	if stopped := stoppedWaiting(ctx, nil); stopped != nil {
 		return fmt.Errorf("air models register %w before it registered anything", stopped)
 	}
 
-	key := effectiveIdempotencyToken(opts.idempotencyKey, nil)
-	resp, err := registerVersion(ctx, w, cfg, opts, key, pollInterval, !jsonOut)
+	resp, err := registerVersion(ctx, w, cfg, pollInterval, !jsonOut)
 	if err != nil {
 		return err
 	}
@@ -264,7 +249,6 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 		UCModel:                  cfg.UCModel,
 		ModelVersion:             resp.ModelVersion,
 		ModelID:                  resp.ModelID,
-		IdempotencyKey:           key,
 		EnvironmentStagingFailed: resp.environmentState() == stagingStateFailed,
 	}
 	if jsonOut {
@@ -302,9 +286,8 @@ func sourceIsEmpty(ctx context.Context, w *databricks.WorkspaceClient, source st
 
 // renderRegisterDryRun reports the registration of a valid config, without
 // changing anything.
-func renderRegisterDryRun(ctx context.Context, cfg *registerConfig, opts registerOptions, jsonOut bool) error {
-	plan := registerPlan{Variant: cfg.variant(), Request: cfg.registrationRequest(opts.idempotencyKey)}
-	plan.Request.RetryFailedStaging = opts.retryFailedStaging
+func renderRegisterDryRun(ctx context.Context, cfg *registerConfig, jsonOut bool) error {
+	plan := registerPlan{Variant: cfg.variant(), Request: cfg.registrationRequest("")}
 	if jsonOut {
 		return renderEnvelope(ctx, registerResult{Status: "DRY_RUN_OK", DryRun: true, Plan: &plan})
 	}
@@ -324,15 +307,17 @@ func renderRegisterDryRun(ctx context.Context, cfg *registerConfig, opts registe
 	return nil
 }
 
+// registerAgain is what to do about a registration that didn't finish: nothing
+// continues one, so another run registers a new version.
+const registerAgain = "Run the command again to register a new version."
+
 // registerVersion registers the version and makes it ready to serve, showing
-// progress on a spinner in a terminal, or as lines on a stderr that isn't one. Its
-// errors say how to continue.
-func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *registerConfig, opts registerOptions, key string, pollInterval time.Duration, show bool) (*registerModelPackageResponse, error) {
-	// Printed to stderr in every output mode, before the first request, so a run
-	// that is killed can still be continued with this key.
-	cmdio.LogString(ctx, fmt.Sprintf("Registering a version of %s with idempotency key %s", cfg.UCModel, key))
-	req := cfg.registrationRequest(key)
-	req.RetryFailedStaging = opts.retryFailedStaging
+// progress on a spinner in a terminal, or as lines on a stderr that isn't one.
+func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *registerConfig, pollInterval time.Duration, show bool) (*registerModelPackageResponse, error) {
+	// The server requires a key. A new one for each run registers a new version
+	// each time, and lets this run repeat a request whose response was lost without
+	// registering the checkpoint twice.
+	req := cfg.registrationRequest(effectiveIdempotencyToken("", nil))
 
 	display := newWaitDisplay(ctx, show, "Registering a version of "+cfg.UCModel)
 	defer display.done()
@@ -342,50 +327,58 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 	if err == nil {
 		return resp, nil
 	}
-	resume := registerResumeCommand(w.Config.Profile, opts, key, !show, nil)
 	if errors.Is(err, errStagingFailed) {
-		retry := opts
-		retry.retryFailedStaging = true
-		command := registerResumeCommand(w.Config.Profile, retry, key, !show, nil)
 		copying, files := "copying the weights in "+cfg.ModelSource, "every file in "+cfg.ModelSource
 		if cfg.isLoggedModel() {
 			copying, files = "copying the files of "+cfg.ModelSource, "the logged model's files"
 		}
-		failed := fmt.Sprintf("%s into version %s of %s failed", copying, stripControl(resp.ModelVersion), cfg.UCModel)
 		// The server doesn't say why a copy failed, and it can fail for reasons that
-		// aren't the files, so the files are what to check once a retry failed too.
-		// The flag is the only sign of a retry: the server's answer doesn't say whether
-		// the copy had failed before this request, so the error doesn't say "again".
-		if opts.retryFailedStaging {
-			return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. Check that you can read %s, then run:\n  %s", failed, files, command))
-		}
-		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. To copy them again, run:\n  %s\nIf that fails too, check that you can read %s", failed, command, files))
+		// aren't the files, so the files are what to check once another run failed too.
+		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s into version %s of %s failed. %s If that fails too, check that you can read %s", copying, stripControl(resp.ModelVersion), cfg.UCModel, registerAgain, files))
 	}
 	if stopped := stoppedWaiting(ctx, err); stopped != nil {
-		continuing := ""
-		switch {
-		case resp == nil:
-		case resp.weightsState() == stagingStateSucceeded && cfg.isLoggedModel():
-			continuing = " The model is staged, so continuing finalizes the version."
-		case resp.weightsState() == stagingStateSucceeded:
-			continuing = " The weights are copied, so continuing finalizes the version."
-		case resp.weightsState() != "" && cfg.isLoggedModel():
-			continuing = " Staging the model continues meanwhile."
-		case resp.weightsState() != "":
-			continuing = " Copying the weights continues meanwhile."
+		again := registerAgain
+		if errors.Is(stopped, errTimedOut) {
+			again = "Run the command again with a longer --timeout to register a new version."
 		}
-		return nil, fmt.Errorf("air models register %w while registering a version of %s.%s To continue, run:\n  %s", stopped, cfg.UCModel, continuing, registerResumeCommand(w.Config.Profile, opts, key, !show, stopped))
+		switch {
+		// Without a response, the request may not have registered a version.
+		case resp == nil:
+			return nil, fmt.Errorf("air models register %w while registering a version of %s. %s", stopped, cfg.UCModel, again)
+		// Once the wait for the copy is over, the request that finalizes the version
+		// may have reached the server.
+		case resp.weightsState() != stagingStateInProgress:
+			return nil, fmt.Errorf("air models register %w while finalizing version %s of %s. Unless the version is ready, it stays pending and can't be served. %s", stopped, stripControl(resp.ModelVersion), cfg.UCModel, again)
+		}
+		return nil, fmt.Errorf("air models register %w while registering version %s of %s, which stays pending and can't be served. %s", stopped, stripControl(resp.ModelVersion), cfg.UCModel, again)
 	}
-	if _, ok := errors.AsType[*finalizeError](err); ok {
-		return nil, fmt.Errorf("finalizing version %s of %s failed: %w\n\nTo try again, run:\n  %s", stripControl(resp.ModelVersion), cfg.UCModel, err, resume)
+	failed := fmt.Errorf("registering a version of %s failed: %w", cfg.UCModel, err)
+	_, retryable := modelErrorCode(err)
+	// What the failure leaves behind, said after the server's message.
+	var left string
+	_, finalizing := errors.AsType[*finalizeError](err)
+	switch {
+	case finalizing:
+		failed = fmt.Errorf("finalizing version %s of %s failed: %w", stripControl(resp.ModelVersion), cfg.UCModel, err)
+		left = "The version stays pending and can't be served."
+		if retryable {
+			// The request may have finalized the version before it failed.
+			left = "Unless the version is ready, it stays pending and can't be served."
+		}
+	case resp != nil:
+		// The version exists, and nothing finalizes it once this run gives up on it.
+		failed = fmt.Errorf("version %s of %s was registered and stays pending, because checking on its copy failed: %w", stripControl(resp.ModelVersion), cfg.UCModel, err)
+	case retryable:
+		// A register request that failed this way may still have reached the server.
+		left = "The request may still have registered a version, which stays pending."
 	}
-	failed := fmt.Errorf("registering a version of %s with idempotency key %s failed: %w", cfg.UCModel, key, err)
-	// A retryable failure is retried with the same key, so no other version is
-	// registered.
-	if _, retryable := modelErrorCode(err); retryable {
-		return nil, fmt.Errorf("%w\n\nTo try again, run:\n  %s", failed, resume)
+	if retryable {
+		left = strings.TrimSpace(left + " " + registerAgain)
 	}
-	return nil, failed
+	if left == "" {
+		return nil, failed
+	}
+	return nil, fmt.Errorf("%w\n\n%s", failed, left)
 }
 
 // registrationProgress describes a registration response on the spinner.
@@ -401,42 +394,4 @@ func registrationProgress(cfg *registerConfig, resp *registerModelPackageRespons
 		return fmt.Sprintf("Staging version %s of %s (%s)…", stripControl(resp.ModelVersion), cfg.UCModel, stripControl(state))
 	}
 	return fmt.Sprintf("Copying the weights into version %s of %s (%s)…", stripControl(resp.ModelVersion), cfg.UCModel, stripControl(state))
-}
-
-// registerResumeCommand is the command that continues this registration: the same
-// config (by absolute path, so it runs from any directory), overrides, flags,
-// output format and profile, with the registration's key. The inputs are part of
-// the request the key was first used with, so they must be repeated. The timeout
-// is repeated too, except one that ran out while shorter than the default, which
-// the default replaces: see resumeTimeoutArgs.
-func registerResumeCommand(profile string, opts registerOptions, key string, jsonOut bool, stopped error) string {
-	args := []string{registerCommandPath}
-	if opts.file != "" {
-		file := opts.file
-		if abs, err := filepath.Abs(file); err == nil {
-			file = abs
-		}
-		args = append(args, "-f", shellquote.BashArg(filepath.ToSlash(file)))
-	}
-	for _, override := range opts.overrides {
-		args = append(args, "--override", shellquote.BashArg(override))
-	}
-	if opts.modelSource != "" {
-		args = append(args, "--model-source", shellquote.BashArg(opts.modelSource))
-	}
-	if opts.ucModel != "" {
-		args = append(args, "--uc-model", shellquote.BashArg(opts.ucModel))
-	}
-	args = append(args, "--idempotency-key", shellquote.BashArg(key))
-	if opts.retryFailedStaging {
-		args = append(args, "--retry-failed-staging")
-	}
-	args = append(args, resumeTimeoutArgs(stopped, opts.timeout, defaultRegisterTimeout)...)
-	if jsonOut {
-		args = append(args, "-o", "json")
-	}
-	if profile != "" {
-		args = append(args, "-p", shellquote.BashArg(profile))
-	}
-	return strings.Join(args, " ")
 }

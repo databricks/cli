@@ -9,7 +9,7 @@ vars:
   # `uv tool run` rather than its `uvx` alias: the SDK bumper's image ships
   # only the `uv` binary.
   RUFF: uv tool run ruff@0.15.17
-  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/sandbox/... .
+  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/sandbox/... ./experimental/libs/... ./experimental/postgres/... .
   ACCEPTANCE_TEST_FILTER: ""
   # Single brace-expansion glob covering every //go:embed target in the repo,
   # computed by grepping `//go:embed` directives. Evaluated lazily by Task so
@@ -281,6 +281,11 @@ tasks:
     cmds:
       - 'uv run -p ">=3.11" --no-project python tools/validate_codeowners.py'
 
+  check-dyn-allowlist:
+    desc: Check that the no-libs-dyn list in .golangci.yaml matches the packages that import libs/dyn
+    cmds:
+      - 'uv run -p ">=3.11" --no-project python tools/validate_dyn_allowlist.py'
+
   test-cli-wheels:
     # release-build.yml runs the scripts themselves on the release binaries.
     desc: Unit-test the scripts that build and validate the CLI wheels for PyPI
@@ -321,7 +326,7 @@ tasks:
       - "! git grep -lF databricks.com -- '*uv.lock' '*.py.lock'"
 
   checks:
-    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, lockfiles)
+    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, lockfiles)
     # Sequential: `tidy` rewrites go.mod/go.sum and any future tidy work
     # touching more paths should not race with the whitespace scanner.
     cmds:
@@ -330,6 +335,7 @@ tasks:
       - task: deadcode
       - task: check-changelog
       - task: check-codeowners
+      - task: check-dyn-allowlist
       - task: check-lockfiles
       - task: test-cli-wheels
 
@@ -460,6 +466,11 @@ tasks:
       - .github/labeler-test-only.yml
       # bundle/internal/schema TestRequiredAnnotationsForNewFields reads these.
       - bundle/internal/schema/annotations*.yml
+      # internal/cligen TestModularCommandsHaveSDKGoCases reads these.
+      - .codegen/sdk-go-coverage.txt
+      - acceptance/test.toml
+      - acceptance/script.prepare
+      - acceptance/sdkgo/**
     generates:
       - test-output-unit-root.json
     cmds:
