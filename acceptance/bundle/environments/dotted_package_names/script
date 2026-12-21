@@ -1,0 +1,2 @@
+mkdir -p dist && touch dist/my.lib-0.1-py3-none-any.whl
+trace musterr $CLI bundle deploy

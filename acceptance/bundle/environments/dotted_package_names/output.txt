@@ -1,0 +1,18 @@
+
+>>> musterr [CLI] bundle deploy
+Error: file doesn't exist ./ruamel.yaml
+  at resources.jobs.test_job.environments[0].spec.dependencies[0]
+  in databricks.yml:19:17
+
+Error: file doesn't exist ./zope.interface==6.0
+  at resources.jobs.test_job.environments[0].spec.dependencies[1]
+  in databricks.yml:20:17
+
+Error: file doesn't exist ./requests>=2.0; python_version >= '3.8'
+  at resources.jobs.test_job.environments[0].spec.dependencies[2]
+  in databricks.yml:21:17
+
+Error: file doesn't exist ./requests>=2.0, <3.0
+  at resources.jobs.test_job.environments[0].spec.dependencies[3]
+  in databricks.yml:22:17
+
