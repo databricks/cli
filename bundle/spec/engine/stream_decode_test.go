@@ -109,18 +109,3 @@ func diagTexts(diags diag.Diagnostics) []string {
 	slices.Sort(out)
 	return out
 }
-
-// withFile is the diagnostics with every location in file.
-func withFile(diags diag.Diagnostics, file string) diag.Diagnostics {
-	var out diag.Diagnostics
-	for _, d := range diags {
-		locs := make([]diag.Location, len(d.Locations))
-		for i, l := range d.Locations {
-			l.File = file
-			locs[i] = l
-		}
-		d.Locations = locs
-		out = append(out, d)
-	}
-	return out
-}

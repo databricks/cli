@@ -123,38 +123,3 @@ func plainValue(x any) dyn.Value {
 	}
 	return dyn.V(x)
 }
-
-// NormalizePlain is plain data read against the config types as the loader reads the tree of a
-// file: wrong kinds and unknown keys dropped, scalars converted to the type of their field.
-func NormalizePlain(tree any) any {
-	n, _ := convert.Normalize(config.Root{}, plainValue(tree))
-	return plainData(n)
-}
-
-func plainData(v dyn.Value) any {
-	switch v.Kind() {
-	case dyn.KindMap:
-		out := map[string]any{}
-		for _, p := range v.MustMap().Pairs() {
-			out[p.Key.MustString()] = plainData(p.Value)
-		}
-		return out
-	case dyn.KindSequence:
-		var out []any
-		for _, c := range v.MustSequence() {
-			out = append(out, plainData(c))
-		}
-		return out
-	case dyn.KindInt:
-		return v.MustInt()
-	case dyn.KindNil, dyn.KindInvalid:
-		return nil
-	default:
-	}
-	return v.AsAny()
-}
-
-// ConfigTree is the dynamic value of the configuration of b as plain data.
-func ConfigTree(b *bundle.Bundle) any {
-	return plainData(b.Config.Value())
-}
