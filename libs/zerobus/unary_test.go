@@ -95,8 +95,8 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantCalls:    5,
 			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Rejected: true}, {Batch: 4, First: 6, Last: 7, Code: ExitUnavailable}},
 			wantLineParts: [][]string{
-				{"Batch 2 of 5", "records 3-4", "bad record", "rejected", "Fix the input"},
-				{"Batch 4 of 5", "records 6-7", "service down", "may or may not have been written", "Check the table"},
+				{"batch 2 of 5", "records 3-4", "bad record", "rejected", "Fix the input"},
+				{"batch 4 of 5", "records 6-7", "service down", "may or may not have been written", "Check the table"},
 			},
 			wantErrorContains: []string{"3 of 5 batches written", "failed: batch 2 (15), batch 4 (17)"},
 		},
@@ -320,7 +320,7 @@ func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := &failingWriter{failAt: -1}
 			batches := [][][]byte{{[]byte("{}"), []byte("{}")}, {tc.row}}
-			count, err := writeBatches(t.Context(), w, batches, nil)
+			count, err := writeBatches(t.Context(), w, batches, func(string) {})
 			assert.Zero(t, count)
 			assert.EqualError(t, err, tc.want)
 			exit, ok := errors.AsType[*ExitError](err)
@@ -347,14 +347,14 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	tokens := &TokenSource{Host: server.URL, WorkspaceID: "1", Table: "main.default.events", HTTPClient: server.Client()}
 	endpoint := "https://1.zerobus.region.cloud.databricks.test"
 
-	_, err := IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{[]byte(`{"id":1}`)}, false, nil)
+	_, err := IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{[]byte(`{"id":1}`)}, false, func(string) {})
 	var tokenErr *TokenError
 	require.ErrorAs(t, err, &tokenErr)
 	assert.Equal(t, http.StatusBadRequest, tokenErr.StatusCode)
 	assert.Equal(t, 1, requests)
 
 	large := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes) + `"}`)
-	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false, nil)
+	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false, func(string) {})
 	var exit *ExitError
 	require.ErrorAs(t, err, &exit)
 	assert.Equal(t, ExitInvalidInput, exit.Code)
@@ -363,7 +363,7 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 
 	atLimit := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes-10) + `"}`)
 	require.Equal(t, maxBatchBytes, len(atLimit)+2)
-	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{atLimit}, false, nil)
+	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{atLimit}, false, func(string) {})
 	require.ErrorAs(t, err, &tokenErr)
 	assert.Equal(t, 2, requests)
 }

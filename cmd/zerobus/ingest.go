@@ -140,10 +140,6 @@ Exit codes:
       after retries; the command tries later batches, but a service failure may
       or may not have written that batch, while a token failure was not sent
 
-Codes 13 and 14 stop further batches. Codes 15 and 17 allow later batches.
-After a failure, the command returns 16 if any batch was written, or if no batch
-was written and failed batches had different exit codes.
-
 Examples:
 
   databricks zerobus ingest main.default.events --records '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
@@ -241,8 +237,9 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
-	_, isBatchesError := errors.AsType[*zb.BatchesError](err)
-	if exit, ok := errors.AsType[*zb.ExitError](err); !isBatchesError && (!ok || exit.Code != zb.ExitPartiallyWritten) && zb.IsEndpointUnreachable(err) {
+	// A *zb.BatchesError does not unwrap to its causes, so the endpoint hint is
+	// only added when the whole input was one batch.
+	if zb.IsEndpointUnreachable(err) {
 		return zb.WithHint(err, fmt.Sprintf("Check zerobus_endpoint in the profile %s. %s", profile, zb.EndpointFormatHint()))
 	}
 	if err != nil {
