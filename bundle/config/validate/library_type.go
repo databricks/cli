@@ -70,5 +70,5 @@ func (*libraryType) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics 
 // not suggested in the error: it is deprecated).
 func hasLibraryType(lib compute.Library) bool {
 	return lib.Whl != "" || lib.Jar != "" || lib.Pypi != nil || lib.Maven != nil || lib.Cran != nil ||
-		lib.Requirements != "" || lib.Egg != ""
+		lib.Requirements != "" || lib.Egg != "" //nolint:staticcheck // a deprecated type still sets the library type
 }
