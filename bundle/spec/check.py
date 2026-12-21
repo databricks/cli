@@ -37,7 +37,7 @@ BUILTINS = set(
     valid_glob latest_wheels script_exit defs file_resources parse byte_len content_type is_os_abs os loc path_of""".split()
 )
 MACROS = {"all", "exists", "exists_one", "filter", "map", "flat_map", "closure"}
-NAMES = {"res", "key", "type", "task", "field", "each", "true", "false", "absent", "null"}
+NAMES = {"res", "key", "group", "task", "field", "each", "true", "false", "absent", "null"}
 
 TOKEN_RE = re.compile(
     r"""\s*(?:

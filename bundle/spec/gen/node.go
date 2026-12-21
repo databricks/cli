@@ -194,7 +194,7 @@ func unitOfSegs(segs []pseg) *Unit {
 	return last.field.Unit
 }
 
-// resourceTypeOf is the resource type of a pattern under resources, for the "type" name.
+// resourceTypeOf is the resource type of a pattern under resources, for the "group" name.
 func resourceTypeOf(pattern string) string {
 	parts := strings.Split(pattern, ".")
 	if len(parts) >= 2 && parts[0] == "resources" {

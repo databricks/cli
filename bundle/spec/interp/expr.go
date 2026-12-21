@@ -23,7 +23,7 @@ type ctx struct {
 	// dot is the value of "." (absent when there is none).
 	dot *Value
 	// bind holds the names that are not paths: function parameters, macro variables and the context
-	// names key, type and field.
+	// names key, group and field.
 	bind map[string]*Value
 	// named holds the context names that are paths: res (the enclosing resource) and task (the
 	// enclosing task). res.git_source reads that field of the resource.

@@ -17,7 +17,7 @@ import (
 type scope struct {
 	this      *val           // "."; the node's own field value
 	key       string         // Go expression of type rt.Opt[string] for "key", or ""
-	typ       string         // the resource type for "type", or ""
+	typ       string         // the resource group for "group", or ""
 	parent    *ppath         // the struct the node's field is in, for "..x"
 	vars      map[string]val // macro variables
 	keyArgs   []string       // key slots in scope, passed to helpers
@@ -187,9 +187,9 @@ func (c *compiler) name(n string, sc *scope) (val, error) {
 			return val{}, errors.New("key outside a map entry")
 		}
 		return val{opt: sc.key, ty: "string"}, nil
-	case "type":
+	case "group":
 		if sc.typ == "" {
-			return val{}, errors.New("type outside a resource")
+			return val{}, errors.New("group outside a resource")
 		}
 		return val{opt: fmt.Sprintf("rt.Some(%q)", sc.typ), ty: "string"}, nil
 	case "res":
@@ -395,7 +395,7 @@ func constTypeEq(e dspec.Expr, sc *scope) (bool, bool) {
 		return false, false
 	}
 	n, ok := b.L.(*dspec.Name)
-	if !ok || n.Name != "type" {
+	if !ok || n.Name != "group" {
 		return false, false
 	}
 	lit, ok := b.R.(*dspec.Lit)
@@ -429,7 +429,7 @@ func constString(e dspec.Expr, sc *scope) (string, bool) {
 			return x.Text[1 : len(x.Text)-1], true
 		}
 	case *dspec.Name:
-		if x.Name == "type" && sc.typ != "" {
+		if x.Name == "group" && sc.typ != "" {
 			return sc.typ, true
 		}
 	}

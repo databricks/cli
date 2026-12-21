@@ -44,7 +44,7 @@
 #   ${a.b} in user data is the same edge, found at run time.
 #   Accessors:  F@userconfig  as written by a file: absent once a rule has written the value (no location, as in Go).   F@resolved  after default and resolve, before xform.
 #   Names in expressions:  .  this value     ..x  sibling field x     res  enclosing resource
-#                          key  enclosing map key      type  resource type      task  enclosing task
+#                          key  enclosing map key      group  resource group (jobs, pipelines, ...)      task  enclosing task
 #   Containers: a map or list is final when its children are; its own xform sees final children.
 #   Evaluation is on demand and memoized. No rule order exists in this file.
 #     cycle between rules → a failure of the run that meets it.   cycle through user data (its references) → X4.
@@ -101,7 +101,7 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
       the block (Go config/root.go:601-616, 646-655). Under the old name environments these shapes are left to the
       normalization below: a warning, the value is dropped, and the bundle runs without it (root.go:627-634;
       acceptance validate/targets/scalar_rewrite_diagnostic). An environments section written as one whole
-      reference is no targets section: a reference fits any type, so the normalization lets it through, and the
+      reference is no targets section: a reference fits any group, so the normalization lets it through, and the
       rewrite to targets reads the typed map, which is empty for a reference (environments_compat.go:22-27). No
       target is read from it, the default target is selected (§8 targets), and the reference stays in the tree at
       environments, where it is resolved like any other: a variable that does not exist → X7, a scalar → the
@@ -145,7 +145,7 @@ include[*]
 # resources of that type, with one key in all (targets included). A file with no resource is fine.
 # It is reported at every resource of the file, in the order of their paths (:111-123).
 include : list
-  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.type == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   at sort(file_resources(each).map(r, r.path))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.   detail: The following resources are defined or configured in this file:\n{join(sort(unique(file_resources(each).map(r, "  - " + r.key + " (" + type_singular(r.type) + ")\n"))), "")}
+  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.group == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   at sort(file_resources(each).map(r, r.path))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.   detail: The following resources are defined or configured in this file:\n{join(sort(unique(file_resources(each).map(r, "  - " + r.key + " (" + type_singular(r.group) + ")\n"))), "")}
 # process_include.go:165-173: once per included file that has an include section, at the section
   check     unique(.filter(e, file_of(e) != root_file).map(e, file_of(e)))                       at "include"   W  Include section is defined outside root file   detail: An include section is defined in a file that is not databricks.yml.\nOnly includes defined in databricks.yml are applied.
 # process_root_includes.go:98-121: a matched file that is not YAML or JSON, once per file (each file once: include_files)
@@ -481,7 +481,7 @@ let uc_fields = {
 let target_root_set = is_filled(tgt.workspace.root_path)
 let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_set(j.run_as))
 ### tables of the resource classes
-# Data behind the class rules. Lookups are [type] (the enclosing resource type); a type missing from a map is outside the class.
+# Data behind the class rules. Lookups are [group] (the group of the enclosing resource); a group missing from a map is outside the class.
 # level_score: permission order; the highest score wins when a principal has several entries (best_entry, funcs).
 let level_score = {READ: 1, WRITE: 2, MANAGE: 3, CAN_VIEW: 2, CAN_READ: 3, CAN_VIEW_METADATA: 4, CAN_RUN: 5, CAN_QUERY: 6, CAN_USE: 7, CAN_EDIT: 8, CAN_EDIT_METADATA: 9, CAN_CREATE: 10, CAN_ATTACH_TO: 11, CAN_RESTART: 12, CAN_MONITOR: 13, CAN_MANAGE_RUN: 14, CAN_MANAGE_STAGING_VERSIONS: 15, CAN_MANAGE_PRODUCTION_VERSIONS: 16, CAN_MANAGE: 17, IS_OWNER: 18}
 # named_field / named_kind: class named. The name field of each type, and its prefix kind
@@ -765,7 +765,7 @@ scripts.*.env.* : Raw
 # `bundle run <key>` and `depends_on: {resource: key}` name a resource by its bare key, so a key is one across types.
 # "." and "[" are the syntax of a path and of a reference (ref_seg, LANG "Builtins"); "*" is the syntax of --select.
 resources.*.* : map
-  check     is_set(.)                                                                   E  {type_singular(type)} {key} is not defined   stop: entry
+  check     is_set(.)                                                                   E  {type_singular(group)} {key} is not defined   stop: entry
   check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
   check     !(contains(key, ".") || contains(key, "["))        when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" must not contain "." or "["   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
   check     !contains(key, "*")                                when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" contains "*", which is not allowed   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
@@ -774,7 +774,7 @@ resources.*.* : map
 # cannot stand in a reference (the text ${resources.<type>.<key>} is not one, ref_re) cannot be linked to. One error
 # per link, at the resource: its permissions (a secret scope always has them), its grants, and for a catalog, a
 # schema or a volume every resource that holds the reference to its name (the UC capture writes it, §8 class uc_name).
-  check     matches("${resources." + type + "." + key + "}", "^" + ref_re + "$") ? [] : flatten([(is_list(.permissions) || type == "secret_scopes") ? ["its permissions"] : [], len(.grants ?? []) > 0 ? ["its grants"] : [], type in ["catalogs", "schemas", "volumes"] ? holders("${resources." + type + "." + key + ".name}") : []])   at field   E  resource key {to_json(key)} cannot be referenced, so {each} cannot be deployed   phase: validate   detail: Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
+  check     matches("${resources." + group + "." + key + "}", "^" + ref_re + "$") ? [] : flatten([(is_list(.permissions) || group == "secret_scopes") ? ["its permissions"] : [], len(.grants ?? []) > 0 ? ["its grants"] : [], group in ["catalogs", "schemas", "volumes"] ? holders("${resources." + group + "." + key + ".name}") : []])   at field   E  resource key {to_json(key)} cannot be referenced, so {each} cannot be deployed   phase: validate   detail: Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
 # Go reject_internal_resources.go (the first step of Initialize): the snapshot resources are the CLI's own; a file may
 # not write one (config/resources.go:222-224). The CLI adds them at deploy, outside this spec (§14).
 resources : map
@@ -784,19 +784,19 @@ resources : map
 # (libs/dyn/convert/struct_info.go:147-149, ForceEmpty is false). A map value and a list element are not struct
 # fields, and a required string keeps its "" (jobs.*.tasks[*].task_key, a tag value).
 resources.*.*.** : Str
-  drop      when . == "" && schema(.).optional == true && segments(field)[3] != "lifecycle" && !(type == "apps" && len(segments(field)) == 4 && segments(field)[3] == "description")   (§10 E11)
+  drop      when . == "" && schema(.).optional == true && segments(field)[3] != "lifecycle" && !(group == "apps" && len(segments(field)) == 4 && segments(field)[3] == "description")   (§10 E11)
 # bundle entries are added unless the resource already has that user, group or principal (Go isPermissionOverlap)
-resources.*.*.permissions : list                (type in perm_levels §11)
-  xform     permission_result(., type, permissions, me)                                       (§10 E4)   (§10 E14)
-  check     (.@userconfig ?? []).all(p, is_filled(p.level) && is_set(principal_key(p)))            when !(type in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
-  check     (.@userconfig ?? []).all(p, len([p.user_name, p.service_principal_name, p.group_name].filter(x, is_filled(x))) <= 1)   when !(type in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
-  check     (.).all(p, is_filled(p.level) && is_set(principal_key(p)))                       when type == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go)   phase: plan
+resources.*.*.permissions : list                (group in perm_levels §11)
+  xform     permission_result(., group, permissions, me)                                       (§10 E4)   (§10 E14)
+  check     (.@userconfig ?? []).all(p, is_filled(p.level) && is_set(principal_key(p)))            when !(group in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
+  check     (.@userconfig ?? []).all(p, len([p.user_name, p.service_principal_name, p.group_name].filter(x, is_filled(x))) <= 1)   when !(group in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
+  check     (.).all(p, is_filled(p.level) && is_set(principal_key(p)))                       when group == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go)   phase: plan
 resources.*.*.grants[*]
   check     is_filled(.principal)                                                       E  grant principal is required
   check     len(.privileges ?? []) > 0                                                  E  grant privileges is required
 resources.*.*.lifecycle.depends_on[*].resource
   check     is_set(dep_target(.))                                                       E  invalid lifecycle.depends_on: no such resource: {.}
-  check     !is_set(dep_target(.)) || dep_target(.) != type + "." + key                 E  invalid lifecycle.depends_on: resource "{key}" cannot depend on itself
+  check     !is_set(dep_target(.)) || dep_target(.) != group + "." + key                 E  invalid lifecycle.depends_on: resource "{key}" cannot depend on itself
 resources.** : Raw
   check     refs(.).filter(r, schema(r).tf_only == true)                                         E  "{each}": Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine   path: none
 # schema(r).tf_only: field exists only in the Terraform provider (generated table terraform_dabs_map.TerraformOnlyFields)
@@ -804,15 +804,15 @@ resources.** : Raw
 # class named: name field and prefix kind per type from the lets above. Go apply_presets.go writes prefix + name for
 # every resource of the class, so with a prefix a resource without a name gets the prefix alone (:61, 303)
 resources.*.*.name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)   mutated: skip
+  xform     prefix(named_kind[group], presets.name_prefix ?? "", . ?? "")     when named_field[group] == "name" && (is_set(.) || is_filled(presets.name_prefix)) && !(group == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)   mutated: skip
 resources.*.*.display_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "display_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
+  xform     prefix(named_kind[group], presets.name_prefix ?? "", . ?? "")     when named_field[group] == "display_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
 resources.*.*.title : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "title" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
+  xform     prefix(named_kind[group], presets.name_prefix ?? "", . ?? "")     when named_field[group] == "title" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
 resources.*.*.cluster_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "cluster_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
+  xform     prefix(named_kind[group], presets.name_prefix ?? "", . ?? "")     when named_field[group] == "cluster_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
 resources.*.*.instance_pool_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "instance_pool_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
+  xform     prefix(named_kind[group], presets.name_prefix ?? "", . ?? "")     when named_field[group] == "instance_pool_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
 
 # class tagged: a map (jobs, pipelines) or a list of {key, value} (models, experiments)
 # jobs and pipelines replace an empty tag value with the preset (Go apply_presets.go:69, 121); the others add absent keys only.
@@ -918,22 +918,22 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 # first path that fails. Go reports the two kind errors without a path (translate_paths.go returns them as plain
 # errors): their text names the config path of the field.
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path} : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
-  check     stat(local_abs(.@resolved)) != "absent" || !contains(base(.@resolved), ".") when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {root_rel(.@resolved)} not found   path: none   location: none
-  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || !is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Did you mean {to_json(root_rel(.@resolved) + nb_ext(local_abs(.@resolved)))}?\nLocal notebook references are expected to contain one of the following\nfile extensions: [{join(nb_exts, ", ")}]   path: none   location: none
-  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Local notebook references are expected\nto contain one of the following file extensions: [{join(nb_exts, ", ")}]   path: none   location: none
-  check     stat(local_abs(.@resolved)) in ["absent", "notebook"]   when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E expected a notebook for "{field}" but got a file: file at {local_abs(.@resolved)} is not a notebook   path: none   location: none
-  xform     remote_of(strip_ext(rel(sync.root, local_abs(.))))            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
+  check     stat(local_abs(.@resolved)) != "absent" || !contains(base(.@resolved), ".") when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E notebook {root_rel(.@resolved)} not found   path: none   location: none
+  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || !is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Did you mean {to_json(root_rel(.@resolved) + nb_ext(local_abs(.@resolved)))}?\nLocal notebook references are expected to contain one of the following\nfile extensions: [{join(nb_exts, ", ")}]   path: none   location: none
+  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Local notebook references are expected\nto contain one of the following file extensions: [{join(nb_exts, ", ")}]   path: none   location: none
+  check     stat(local_abs(.@resolved)) in ["absent", "notebook"]   when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E expected a notebook for "{field}" but got a file: file at {local_abs(.@resolved)} is not a notebook   path: none   location: none
+  xform     remote_of(strip_ext(rel(sync.root, local_abs(.))))            when is_local(.) && !(group == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path} : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
-  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {root_rel(.@resolved)} not found   path: none   location: none
-  check     stat(local_abs(.@resolved)) in ["absent", "file"]       when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E expected a file for "{field}" but got a notebook: file at {local_abs(.@resolved)} is a notebook   path: none   location: none
-  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E file {root_rel(.@resolved)} not found   path: none   location: none
+  check     stat(local_abs(.@resolved)) in ["absent", "file"]       when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E expected a file for "{field}" but got a notebook: file at {local_abs(.@resolved)} is a notebook   path: none   location: none
+  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(group == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path} : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
-  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E stat {rel(sync.root, local_abs(.@resolved))}: no such file or directory   path: none   location: none
-  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E {local_abs(.@resolved)} is not a directory   path: none   location: none
-  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E stat {rel(sync.root, local_abs(.@resolved))}: no such file or directory   path: none   location: none
+  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E {local_abs(.@resolved)} is not a directory   path: none   location: none
+  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(group == "jobs" && is_set(res.git_source))   deferred: keep
 {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include : Tmpl
   check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved)   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.)   deferred: keep
@@ -943,7 +943,7 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
   xform     rel(sync.root, local_abs(.))                            when is_local(.)   deferred: keep
 # local outside (no "./"): wheels and jars
 jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
-  xform     rel(sync.root, local_abs(.))                            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  xform     rel(sync.root, local_abs(.))                            when is_local(.) && !(group == "jobs" && is_set(res.git_source))   deferred: keep
 # local outside, dependencies: "./" ensured; a package name or pip-flag entry is not a local path (is_local_dependency, §11)
 # A dependency that is a pip flag with a local path (-r file, -e folder or file; paths/job_libraries_paths_visitor.go:
 # 55-72, translate_paths.go:121-126, 160-190) names the uploaded file or folder: after
@@ -951,10 +951,10 @@ jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
 # Δ59: a path outside the sync root is refused as every other local path is. Go fails to open it under the sync
 # root: "unable to determine if <path> is not a notebook: open <relative path>: invalid argument".
 {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]} : Tmpl
-  check     under(pip_abs(.@resolved), sync.root)                   when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {pip_abs(.@resolved)} is not contained in sync root path   Δ59   path: none   location: none
-  check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) != "absent"                                when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {rel(bundle_root, pip_abs(.@resolved))} not found   path: none   location: none
-  check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) in ["absent", "file"]                      when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E expected a file for "{field}" but got a notebook: file at {pip_abs(.@resolved)} is a notebook   path: none   location: none
-  xform     is_pip_local(.) ? pip_flag(.) + " " + (pip_is_folder(.) ? remote_of(pip_folder(rel(sync.root, pip_abs(.)))) + pip_extras(pip_path(.)) : remote_of(rel(sync.root, pip_abs(.)))) : dot_rel(rel(sync.root, local_abs(.)))                   when (is_pip_local(.) || is_local_dependency(.)) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
+  check     under(pip_abs(.@resolved), sync.root)                   when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E path {pip_abs(.@resolved)} is not contained in sync root path   Δ59   path: none   location: none
+  check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) != "absent"                                when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E file {rel(bundle_root, pip_abs(.@resolved))} not found   path: none   location: none
+  check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) in ["absent", "file"]                      when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_set(res.git_source))   E expected a file for "{field}" but got a notebook: file at {pip_abs(.@resolved)} is a notebook   path: none   location: none
+  xform     is_pip_local(.) ? pip_flag(.) + " " + (pip_is_folder(.) ? remote_of(pip_folder(rel(sync.root, pip_abs(.)))) + pip_extras(pip_path(.)) : remote_of(rel(sync.root, pip_abs(.)))) : dot_rel(rel(sync.root, local_abs(.)))                   when (is_pip_local(.) || is_local_dependency(.)) && !(group == "jobs" && is_set(res.git_source))   deferred: keep
 # kind localdir (artifacts.*.path, §8 artifacts): ! is a directory → E; → absolute local path
 artifacts.*.path : Str
   check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved)                                 E directory {root_rel(.@resolved)} not found   path: none   location: none
@@ -1345,7 +1345,7 @@ E2  K3  pipelines.*.continuous and .development are overridden by presets: no pa
         development is deprecated in favor of bundle.mode
 E3  K8  experimental.use_legacy_run_as: pipelines get an IS_OWNER permission (legacy_owner) instead of run_as; W
 E4  K8  the permission rules leave cluster_policies as written: no bundle level maps to a policy, and Go lists the
-        type in ignoredResources (fix_permissions.go:27-32)
+        group in ignoredResources (fix_permissions.go:27-32)
 E6  K3  workspace.sync_mode "in-place" outside the workspace becomes "overwrite"
 E7  K3  cluster override replaces user-set task compute: that is its purpose
 E8  K11 a value a Python mutator wrote does not get the rules marked `mutated: skip` (§9 Y2)
@@ -1362,7 +1362,7 @@ E13 K3  artifact files: each source is replaced by its glob matches, and wheels 
 E14 K3  permission owner fix: the deploying user's CAN_MANAGE becomes IS_OWNER on jobs, pipelines and sql_warehouses
         (and an owner entry is added when there is none); on other types a missing CAN_MANAGE entry is added (owner_fix)
 E15 K3  jobs.*.format and jobs.*.edit_mode: the CLI's value replaces a written one, silently (Go annotate_jobs.go)
-E16 K8  a drop applies to a whole reference in a field of a pointer type, an xform does not (§0)
+E16 K8  a drop applies to a whole reference in a field of a pointer group, an xform does not (§0)
 
 ## 11  FUNCTIONS   (a body is an expression of LANG.md; the example lines below a function are its tests)
 is_blank(s)                = matches(s, "^[\t\n\x0b\f\r\x{85}\p{Z}]*$")

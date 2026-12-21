@@ -172,7 +172,7 @@ literals    "str"  12  1.5  true  false  absent  ENUM_NAME  [a, b]  {k: v}
 paths       bundle.mode   resources.jobs.*   tasks[*].task_key   targets[k].default
 this        .            the field's own value          .x     field x of this value
 sibling     ..x          field x in the same map
-context     res  key  type  task        enclosing resource, map key, resource type, enclosing task
+context     res  key  group  task       enclosing resource, map key, resource group (jobs, pipelines, ...), enclosing task
 accessors   F@userconfig  F@resolved
 operators   ?:  ??  ||  &&  !  ==  !=  <  <=  >  >=  in  +  -  *  /
 calls       f(a, b)                     f must be a builtin or defined in the FUNCTIONS section
@@ -212,7 +212,7 @@ Meaning where not obvious:
   one more key, whatever the key holds (`path_of("resources.jobs", "a.b")` is `resources.jobs['a.b']`), and
   `segments(p)` is the list of the steps of a path or of a reference, a key as a string and an index as an int
   (`segments("resources.jobs['a.b'].tasks[0]")` is `["resources", "jobs", "a.b", "tasks", 0]`). A literal prefix
-  whose keys are plain may be written as text (`"resources." + type`).
+  whose keys are plain may be written as text (`"resources." + group`).
 
 - `is_set(x)` x is not absent. `lit(raw)` literal text of an as-written string, absent if it has a ref.
 - `under(p, dir)` path p equals dir or is below it. `rel(base, p)`, `abs(p)`, `dir(p)`, `base(p)`.
@@ -292,7 +292,7 @@ Context, references, JSON and effects:
   L7). A rule of a later phase reads the tree with the selected target merged in: a key written in that target's
   section is a place of `<path>` too, as it is a key of the tree for Go (`queue:` with no value in a target,
   testdata/131).
-  `file_resources(file)` list of `{type, key, path}` for resources defined in that file, targets included; `path`
+  `file_resources(file)` list of `{group, key, path}` for resources defined in that file, targets included; `path`
   is where the resource is written (`resources.jobs.a`, `targets.dev.resources.jobs.a`).
 - `list_by_name(kind, name)` ids of workspace objects of that kind with that name (effect).
 

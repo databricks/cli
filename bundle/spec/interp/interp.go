@@ -557,7 +557,7 @@ func matchAny(pats []pattern, p path) bool {
 	return false
 }
 
-// bindings are the context names of a field that are values: key, type and field (LANG §0). key is the
+// bindings are the context names of a field that are values: key, group and field (LANG §0). key is the
 // map key that the rule's last wildcard bound, so for resources.*.* it is the resource key.
 func bindings(r *rule, p path) map[string]*Value {
 	b := map[string]*Value{"field": Str(p.String())}
@@ -570,7 +570,7 @@ func bindings(r *rule, p path) map[string]*Value {
 		}
 	}
 	if len(p) >= 3 && p[0].Key == "resources" && !p[0].IsIdx && !p[1].IsIdx && !p[2].IsIdx {
-		b["type"] = Str(p[1].Key)
+		b["group"] = Str(p[1].Key)
 	}
 	return b
 }
