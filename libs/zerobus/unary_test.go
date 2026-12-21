@@ -314,6 +314,9 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 				assert.ErrorIs(t, got.Err, cause)
 			}
 			assert.Len(t, lines, len(tc.wantFailures))
+			for i, line := range lines {
+				assert.Equal(t, line, batchErr.Failures[i].Message)
+			}
 			for i, parts := range tc.wantLineParts {
 				for _, part := range parts {
 					assert.Contains(t, lines[i], part)
@@ -416,19 +419,19 @@ func TestWriteBatchesReportsProgress(t *testing.T) {
 			name:     "a client-side validation error was not sent",
 			err:      fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationInvalidUTF8, RecordIndex: 1}),
 			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchNotSent},
-			exitCode: ExitInvalidInput,
+			exitCode: ExitPartiallyWritten,
 		},
 		{
 			name:     "a token error on the first batch was not sent",
 			err:      &TokenError{Source: "profile SERVICE_PRINCIPAL", Err: errors.New("no connection")},
 			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchNotSent},
-			exitCode: ExitUnavailable,
+			exitCode: ExitPartiallyWritten,
 		},
 		{
 			name:     "an unavailable first batch has an unknown outcome",
 			err:      status.Error(codes.Unavailable, "down"),
 			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchUnknown},
-			exitCode: ExitUnavailable,
+			exitCode: ExitPartiallyWritten,
 		},
 		{
 			name:     "a rejected second batch keeps the written count",
@@ -471,11 +474,22 @@ func TestWriteBatchesReportsProgress(t *testing.T) {
 				input = tc.batches
 			}
 			w := &failingWriter{failAt: tc.failAt, err: tc.err}
-			_, err := writeBatches(t.Context(), w, input)
+			_, err := writeBatches(t.Context(), w, input, func(string) {})
 			require.Error(t, err)
-			writeErr, ok := errors.AsType[*WriteError](err)
-			require.True(t, ok, "%v", err)
-			assert.Equal(t, tc.want, writeErr.Progress)
+			if len(input) == 1 || tc.err == nil {
+				writeErr, ok := errors.AsType[*WriteError](err)
+				require.True(t, ok, "%v", err)
+				assert.Equal(t, tc.want, writeErr.Progress)
+			} else {
+				batchErr, ok := errors.AsType[*BatchesError](err)
+				require.True(t, ok, "%v", err)
+				require.Len(t, batchErr.Failures, 1)
+				failure := batchErr.Failures[0]
+				assert.Equal(t, tc.want.Written+1, failure.First)
+				assert.Equal(t, tc.want.Written+tc.want.Failed, failure.Last)
+				assert.Equal(t, tc.want.Outcome, failure.Outcome)
+				assert.Equal(t, tc.want.Total, batchErr.TotalRecords)
+			}
 			// The exit code stays readable through the carrier.
 			exitErr, ok := errors.AsType[*ExitError](err)
 			require.True(t, ok)
@@ -506,7 +520,7 @@ func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tokens := &TokenSource{Table: tc.table}
-			_, err := IngestUnary(t.Context(), tc.endpoint, "https://workspace.test", tokens, rows, false)
+			_, err := IngestUnary(t.Context(), tc.endpoint, "https://workspace.test", tokens, rows, false, func(string) {})
 			require.Error(t, err)
 			writeErr, ok := errors.AsType[*WriteError](err)
 			require.True(t, ok)

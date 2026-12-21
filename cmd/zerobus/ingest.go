@@ -56,9 +56,28 @@ const ingestTemplate = `Ingested {{.Records}} record{{if ne .Records 1}}s{{end}}
 // ingestJSONError is the JSON object that --output json prints to stdout for a
 // failure raised inside the command.
 type ingestJSONError struct {
-	ExitCode int                `json:"exit_code"`
-	Message  string             `json:"message"`
-	Records  *ingestJSONRecords `json:"records,omitempty"`
+	ExitCode int               `json:"exit_code"`
+	Message  string            `json:"message"`
+	Records  any               `json:"records,omitempty"`
+	Batches  []ingestJSONBatch `json:"batches,omitempty"`
+}
+
+// ingestJSONBatch describes one failed batch of a multi-batch write.
+type ingestJSONBatch struct {
+	Batch    int         `json:"batch"`
+	Records  ingestRange `json:"records"`
+	ExitCode int         `json:"exit_code"`
+	Outcome  string      `json:"outcome"`
+	Message  string      `json:"message"`
+}
+
+// ingestJSONCounts describes all records in a multi-batch write.
+type ingestJSONCounts struct {
+	Written       int    `json:"written"`
+	Failed        int    `json:"failed"`
+	NotSent       int    `json:"not_sent"`
+	Total         int    `json:"total"`
+	FailedOutcome string `json:"failed_outcome,omitempty"`
 }
 
 type ingestJSONErrorEnvelope struct {
@@ -98,6 +117,32 @@ func recordsFromProgress(p zb.WriteProgress) *ingestJSONRecords {
 		out.NotSent = &ingestRange{First: end + 1, Last: p.Total}
 	}
 	return out
+}
+
+func batchesFromError(e *zb.BatchesError) ([]ingestJSONBatch, ingestJSONCounts) {
+	counts := ingestJSONCounts{Total: e.TotalRecords}
+	if e.NotSent > 0 {
+		counts.NotSent = e.NotSentLast - e.NotSentFirst + 1
+	}
+	batches := make([]ingestJSONBatch, 0, len(e.Failures))
+	for _, failure := range e.Failures {
+		outcome := "unknown"
+		if failure.Rejected {
+			outcome = "rejected"
+		}
+		if len(batches) == 0 {
+			counts.FailedOutcome = outcome
+		} else if counts.FailedOutcome != outcome {
+			counts.FailedOutcome = ""
+		}
+		counts.Failed += failure.Last - failure.First + 1
+		batches = append(batches, ingestJSONBatch{
+			Batch: failure.Batch, Records: ingestRange{First: failure.First, Last: failure.Last},
+			ExitCode: failure.Code, Outcome: outcome, Message: failure.Message,
+		})
+	}
+	counts.Written = counts.Total - counts.Failed - counts.NotSent
+	return batches, counts
 }
 
 // ingestUnary is a variable so tests can replace the write to Zerobus.
@@ -234,16 +279,13 @@ Exit codes:
 
 Exit code 12 means no batch was confirmed written.
 
-With --output json, errors that the command reports, including argument
-errors, are printed to stdout as a JSON object:
-
-  {"error": {"exit_code": 16, "message": "...", "records": {"written": [1, 1000],
-   "failed": [1001, 2000], "failed_outcome": "not_sent", "not_sent": [2001, 2500]}}}
-
-Ranges are 1-based and inclusive, and an empty range is omitted.
-failed_outcome is not_sent, rejected (the server refused the batch, so it was
-not written) or unknown (it may or may not have been written). Unknown flags
-are printed as text, and warnings go to stderr.
+With --output json, errors that the command reports go to stdout as a JSON
+object. For a multi-batch failure, error.batches lists each failed batch with
+its record range, exit code, outcome and message. error.records gives the counts
+written, failed, not_sent and total. failed_outcome is omitted when outcomes
+differ. For a single-batch failure, records contains 1-based inclusive ranges;
+failed_outcome is not_sent, rejected or unknown. Unknown flags are printed as
+text, and warnings and batch error lines go to stderr.
 
 Examples:
 
@@ -376,6 +418,10 @@ func reportError(cmd *cobra.Command, err error) error {
 	object := ingestJSONError{ExitCode: exit, Message: err.Error()}
 	if w, ok := errors.AsType[*zb.WriteError](err); ok {
 		object.Records = recordsFromProgress(w.Progress)
+	} else if e, ok := errors.AsType[*zb.BatchesError](err); ok {
+		var counts ingestJSONCounts
+		object.Batches, counts = batchesFromError(e)
+		object.Records = counts
 	}
 	if rerr := cmdio.Render(cmd.Context(), ingestJSONErrorEnvelope{Error: object}); rerr != nil {
 		return &root.ExitStatusError{Status: exit, Err: errors.Join(err, rerr)}

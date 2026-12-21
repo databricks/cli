@@ -53,6 +53,10 @@ type BatchFailure struct {
 	Code int
 	// Rejected is true when the batch is known not to have been written.
 	Rejected bool
+	// Outcome distinguishes an unsent batch from a server rejection.
+	Outcome BatchOutcome
+	// Message is the line reported for this failure.
+	Message string
 	// Err is the cause of the failure.
 	Err error
 }
@@ -66,6 +70,8 @@ type BatchesError struct {
 	Written int
 	// Total is the number of batches in the input.
 	Total int
+	// TotalRecords is the number of records in the input.
+	TotalRecords int
 	// NotSent is the number of batches after the last failure that were not sent.
 	NotSent int
 	// NotSentFirst and NotSentLast are the 1-based positions of the first and last
