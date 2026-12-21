@@ -10,8 +10,7 @@ JOB_ID=$($CLI jobs create --json '{"name": "2024", "tasks": [{"task_key": "t", "
 add_repl "$JOB_ID" JOB_ID_3
 trace $CLI bundle generate job --existing-job-id $JOB_ID
 trace cat resources/2024.job.yml
-# stdout is dropped: on a load error it lists the include path with OS-specific separators.
-trace musterr $CLI bundle validate -o json > /dev/null
+trace $CLI bundle validate -o json | gron.py | grep -F -e .name -e .description
 rm -rf resources
 
 # A description that YAML reads as null must be read back as the string "null".
