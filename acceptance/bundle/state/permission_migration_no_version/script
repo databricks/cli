@@ -1,0 +1,17 @@
+# State files written before state_version was added have no version (0) and use the v1 format.
+trace $CLI bundle deploy
+read_id.py my_job > /dev/null
+python3 -c '
+import json
+p = ".databricks/bundle/default/resources.json"
+d = json.load(open(p))
+del d["state_version"]
+entry = d["state"]["resources.jobs.my_job.permissions"]["state"]
+entry["permissions"] = [
+    {("permission_level" if k == "level" else k): v for k, v in p.items()} for p in entry.pop("__embed__")
+]
+json.dump(d, open(p, "w"), indent=1)
+'
+
+title "Plan with the same permissions in a v0 state"
+trace $CLI bundle plan
