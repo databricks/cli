@@ -80,6 +80,19 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	}
 }
 
+func (s *FakeWorkspace) SchemasList(req Request) Response {
+	defer s.LockUnlock()()
+
+	catalogName := req.URL.Query().Get("catalog_name")
+	page, nextPageToken, invalid := pageUC(req, s.Schemas, func(schema catalog.SchemaInfo) bool {
+		return strings.EqualFold(schema.CatalogName, catalogName)
+	})
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListSchemasResponse{Schemas: page, NextPageToken: nextPageToken}}
+}
+
 func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -134,10 +147,11 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 	}
 }
 
-// moveSchemaChildren mirrors UC, where the volumes, registered models and secrets of a renamed schema move with it.
+// moveSchemaChildren mirrors UC, where the tables, volumes, functions, connections, registered models and secrets of a renamed schema move with it.
 func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchemaName string) {
+	s.moveConnections(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
 	for key, volume := range s.Volumes {
-		if volume.CatalogName != catalogName || volume.SchemaName != oldSchemaName {
+		if !inUCSchema(volume.CatalogName, volume.SchemaName, catalogName, oldSchemaName) {
 			continue
 		}
 		delete(s.Volumes, key)
@@ -147,15 +161,33 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 		s.Volumes[volumeKey(volume.FullName)] = volume
 		s.moveVolumePaths(oldRoot, volumeRootPath(volume))
 	}
+	for key, table := range s.Tables {
+		if !inUCSchema(table.CatalogName, table.SchemaName, catalogName, oldSchemaName) {
+			continue
+		}
+		delete(s.Tables, key)
+		table.SchemaName = newSchemaName
+		table.FullName = catalogName + "." + newSchemaName + "." + table.Name
+		s.Tables[strings.ToLower(table.FullName)] = table
+	}
+	for key, function := range s.Functions {
+		if !inUCSchema(function.CatalogName, function.SchemaName, catalogName, oldSchemaName) {
+			continue
+		}
+		delete(s.Functions, key)
+		function.SchemaName = newSchemaName
+		function.FullName = catalogName + "." + newSchemaName + "." + function.Name
+		s.Functions[strings.ToLower(function.FullName)] = function
+	}
 	for key, model := range s.RegisteredModels {
-		if model.CatalogName != catalogName || model.SchemaName != oldSchemaName {
+		if !inUCSchema(model.CatalogName, model.SchemaName, catalogName, oldSchemaName) {
 			continue
 		}
 		model.SchemaName = newSchemaName
 		s.moveRegisteredModel(key, model)
 	}
 	for key, secret := range s.UCSecrets {
-		if secret.CatalogName != catalogName || secret.SchemaName != oldSchemaName {
+		if !inUCSchema(secret.CatalogName, secret.SchemaName, catalogName, oldSchemaName) {
 			continue
 		}
 		delete(s.UCSecrets, key)
@@ -165,7 +197,7 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 	}
 }
 
-// SchemasDelete mirrors UC, where deleting a schema with force deletes the volumes, registered models and secrets in it too.
+// SchemasDelete mirrors UC, where deleting a schema with force deletes the tables, volumes, functions, connections, registered models and secrets in it too.
 func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	defer s.LockUnlock()()
 
@@ -176,18 +208,29 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	delete(s.Schemas, fullName)
 	if req.URL.Query().Get("force") == "true" {
 		for key, volume := range s.Volumes {
-			if volume.CatalogName == schema.CatalogName && volume.SchemaName == schema.Name {
+			if inUCSchema(volume.CatalogName, volume.SchemaName, schema.CatalogName, schema.Name) {
 				s.removeVolume(key)
 			}
 		}
+		for key, table := range s.Tables {
+			if inUCSchema(table.CatalogName, table.SchemaName, schema.CatalogName, schema.Name) {
+				delete(s.Tables, key)
+			}
+		}
+		for key, function := range s.Functions {
+			if inUCSchema(function.CatalogName, function.SchemaName, schema.CatalogName, schema.Name) {
+				delete(s.Functions, key)
+			}
+		}
+		s.deleteConnections(fullName + ".")
 		for key, model := range s.RegisteredModels {
-			if model.CatalogName == schema.CatalogName && model.SchemaName == schema.Name {
+			if inUCSchema(model.CatalogName, model.SchemaName, schema.CatalogName, schema.Name) {
 				delete(s.RegisteredModels, key)
 				delete(s.RegisteredModelVersions, key)
 			}
 		}
 		for key, secret := range s.UCSecrets {
-			if secret.CatalogName == schema.CatalogName && secret.SchemaName == schema.Name {
+			if inUCSchema(secret.CatalogName, secret.SchemaName, schema.CatalogName, schema.Name) {
 				delete(s.UCSecrets, key)
 			}
 		}

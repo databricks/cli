@@ -154,6 +154,24 @@ func FieldPatterns() []dyn.Pattern {
 	}
 }
 
+var clusterPolicyLibrariesPattern = dyn.NewPattern(
+	dyn.Key("resources"),
+	dyn.Key("cluster_policies"),
+	dyn.AnyKey(),
+	dyn.Key("libraries"),
+)
+
+// LibraryListPatterns returns the fields that hold lists of compute.Library entries.
+// Cluster policy libraries are not uploaded or expanded, so only validation uses them.
+func LibraryListPatterns() []dyn.Pattern {
+	return []dyn.Pattern{
+		config.TaskLibrariesPattern,
+		config.ForEachTaskLibrariesPattern,
+		config.ClusterLibrariesPattern,
+		clusterPolicyLibrariesPattern,
+	}
+}
+
 func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	expanders := []expandPattern{
 		{

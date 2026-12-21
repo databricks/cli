@@ -581,6 +581,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				}
 			}
 
+			// A plan saved by an older CLI was not checked when it was made.
+			if err := plan.CheckReferencesToDeleted(); err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
+
 			// Check after --select narrows the plan: a value that can't be restored
 			// for a resource the selection drops must not block the deploy.
 			if errs := direct.CheckSensitivePlanValues(ctx, &b.Config, &b.DeploymentBundle.StateDB, plan); len(errs) > 0 {
@@ -595,7 +601,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		// (and well before deploy uploads anything). Deletion targets live only in state,
 		// so this is the earliest point a selector can be checked. Note: for a valid
 		// deletion target whose live dependent makes it unsafe to delete, the predeploy
-		// script still runs before FilterToSelected (in RunPlan) catches the conflict;
+		// script still runs before RunPlan (CheckReferencesToDeleted) catches the conflict;
 		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil),
 		// which FilterToSelected already filtered above; a fresh plan is filtered in RunPlan.
 		if (opts.Deploy || opts.PreDeployChecks) && plan == nil && len(b.Select) > 0 {
@@ -652,6 +658,23 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// the state `bundle deployment bind` records, which deploys nothing.
 	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
 		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
+	// Report a dependency cycle the plan would reject, before deploy uploads anything. It runs
+	// after every step above that changes the config, so it checks what the plan sees (for
+	// example, SecretScopeFixups adds a secret scope's ACL, which refers back to the scope); a
+	// saved plan (--plan) is not planned again, so PreDeployChecks is off for it.
+	if opts.Validate {
+		bundle.ApplyContext(ctx, b, validate.DependencyCycle())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+	if opts.PreDeployChecks {
+		bundle.ApplyContext(ctx, b, validate.DependencyCycleAfterBuild())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}

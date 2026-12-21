@@ -768,3 +768,41 @@ targets:
 	}, values)
 	assert.Zero(t, skipped)
 }
+
+// TestResolveChanges_TargetOverrideOfComplexVariable fences a target override merged into a
+// complex variable's value: the merged fields are located in the variable's default, which
+// every target reads, so a remote edit of them is left unapplied.
+func TestResolveChanges_TargetOverrideOfComplexVariable(t *testing.T) {
+	yamlContent := `bundle:
+  name: complex-variable-override-test
+
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 1
+
+resources:
+  clusters:
+    c: ${var.cluster}
+
+targets:
+  dev:
+    resources:
+      clusters:
+        c:
+          num_workers: 2
+`
+	changes := Changes{
+		"resources.clusters.c": ResourceChanges{
+			"spark_version": &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value:     "16.4.x-scala2.12",
+			},
+		},
+	}
+	values, skipped := syncTaskChanges(t, yamlContent, "dev", changes, nil)
+	assert.Empty(t, values)
+	assert.Equal(t, 1, skipped)
+}
