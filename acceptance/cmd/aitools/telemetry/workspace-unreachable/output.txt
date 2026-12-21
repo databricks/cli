@@ -6,6 +6,7 @@ Installing Databricks skills for Cursor...
 Using skills version test-ref
 Fetching skills manifest...
 Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
+The CLI keeps these up to date from now on. Turn off: databricks aitools auto-install disable
 
 === update: the background auth resolution prints nothing
 

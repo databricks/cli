@@ -411,7 +411,11 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)
 			// Auto-install keeps only the global scope up to date.
 			if scope == installer.ScopeGlobal && anyInstalled(outcomes) {
-				storeInstallConsent(ctx)
+				// A run that fails stays silent, even when it set an agent up
+				// and stored the consent.
+				if storeInstallConsent(ctx) && runErr == nil && !jsonMode {
+					cmdio.LogString(ctx, installConsentNotice)
+				}
 			}
 			for _, s := range deliverySteps(outcomes) {
 				funnel.step(ctx, s)
@@ -1437,12 +1441,18 @@ func pathCommand(goos string, rerun installInvocation) string {
 
 // storeInstallConsent records a global install as the user's consent to
 // installing the tools and keeping them up to date, unless the user answered
-// before: an earlier opt-out stays.
-func storeInstallConsent(ctx context.Context) {
+// before: an earlier opt-out stays. It returns true only when this call
+// stored the consent, so the run can say what it turned on.
+func storeInstallConsent(ctx context.Context) bool {
 	previous, err := autoinstall.GiveConsentIfUnknown(ctx)
 	if err != nil {
 		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
-		return
+		return false
 	}
 	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionInstall, autoinstall.ConsentGiven, previous)
+	return previous == autoinstall.ConsentUnknown
 }
+
+// installConsentNotice is the last line of the global install that stored
+// the consent: what the user turned on and how to turn it off.
+const installConsentNotice = "The CLI keeps these up to date from now on. Turn off: databricks aitools auto-install disable"

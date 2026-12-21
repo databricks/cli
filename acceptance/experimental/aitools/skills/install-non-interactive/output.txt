@@ -7,6 +7,7 @@ Installing Databricks skills for Claude Code, Cursor...
 Using skills version test-ref
 Fetching skills manifest...
 Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
+The CLI keeps these up to date from now on. Turn off: databricks aitools auto-install disable
 Claude Code has skill files
 
 === a plugin installed with Claude Code itself is kept, without skill files next to it

@@ -9,3 +9,4 @@ Using skills version test-ref
 Fetching skills manifest...
 Warn: --experimental was set but the manifest at test-ref exposes no experimental skills. Set DATABRICKS_SKILLS_REF to a release or ref that includes them.
 Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
+The CLI keeps these up to date from now on. Turn off: databricks aitools auto-install disable

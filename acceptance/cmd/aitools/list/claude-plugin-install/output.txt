@@ -5,6 +5,7 @@
 Installing databricks plugin for Claude Code...
   Claude Code  databricks plugin v0.2.10
 Installed the plugin for 1 agent.
+The CLI keeps these up to date from now on. Turn off: databricks aitools auto-install disable
 
 >>> cat agent-calls.log
 claude

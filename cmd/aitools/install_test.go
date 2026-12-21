@@ -2672,54 +2672,104 @@ func TestTopLevelFailureKeepsErrorsOutsideAgents(t *testing.T) {
 }
 
 // A global install that set an agent up is the user's consent to keeping the
-// tools up to date, unless the user answered before.
+// tools up to date, unless the user answered before. The run that stores the
+// consent says so, except in JSON mode or when the run fails.
 func TestInstallStoresTheConsent(t *testing.T) {
 	tests := []struct {
 		name    string
 		consent autoinstall.Consent
 		args    []string
+		// env sets DATABRICKS_AITOOLS_AUTO_INSTALL when not empty.
+		env string
 		// failSkills makes the skills install fail, so no agent is set up.
 		failSkills bool
-		want       autoinstall.Consent
+		// brokenState makes the auto-install state unreadable, so the
+		// consent cannot be stored.
+		brokenState bool
+		want        autoinstall.Consent
 		// wantEvent is set when the run logs the consent event: only a run
 		// that stores the consent does.
 		wantEvent bool
+		// wantNotice is set when the run prints installConsentNotice.
+		wantNotice bool
 	}{
-		{name: "global install", args: []string{"--scope=global"}, want: autoinstall.ConsentGiven, wantEvent: true},
+		{name: "global install", args: []string{"--scope=global"}, want: autoinstall.ConsentGiven, wantEvent: true, wantNotice: true},
+		{name: "global install with auto-install on in the environment", args: []string{"--scope=global"}, env: "true", want: autoinstall.ConsentGiven, wantEvent: true, wantNotice: true},
+		{name: "global install with auto-install off in the environment", args: []string{"--scope=global"}, env: "false", want: autoinstall.ConsentGiven, wantEvent: true, wantNotice: true},
+		{name: "global install with JSON output", args: []string{"--scope=global", "--agents=cursor", "--output", "json"}, want: autoinstall.ConsentGiven, wantEvent: true},
 		{name: "an opt-out stays", consent: autoinstall.ConsentOptedOut, args: []string{"--scope=global"}, want: autoinstall.ConsentOptedOut},
 		{name: "a consent stays", consent: autoinstall.ConsentGiven, args: []string{"--scope=global"}, want: autoinstall.ConsentGiven},
 		{name: "project install", args: []string{"--scope=project"}, want: autoinstall.ConsentUnknown},
 		{name: "a global install that set no agent up", args: []string{"--scope=global"}, failSkills: true, want: autoinstall.ConsentUnknown},
+		{name: "a global install that cannot store the consent", args: []string{"--scope=global"}, brokenState: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateAgents(t, "CURSOR_AGENT", "1")
-			setupTestAgents(t)
+			home := setupTestAgents(t)
 			t.Chdir(t.TempDir())
 			setupInstallMock(t)
+			if tc.env != "" {
+				t.Setenv(autoinstall.EnvVar, tc.env)
+			}
 			if tc.failSkills {
 				installSkillsForAgentsFn = func(context.Context, installer.ManifestSource, []*agents.Agent, installer.InstallOptions) error {
 					return errors.New("download failed")
 				}
 			}
-			ctx := cmdio.MockDiscard(t.Context())
+			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 			if tc.consent != autoinstall.ConsentUnknown {
 				_, err := autoinstall.SetConsent(ctx, tc.consent)
 				require.NoError(t, err)
 			}
+			stateFile := filepath.Join(home, ".databricks", "aitools", "auto-install.json")
+			if tc.brokenState {
+				require.NoError(t, os.MkdirAll(filepath.Dir(stateFile), 0o755))
+				require.NoError(t, os.WriteFile(stateFile, []byte("not json"), 0o600))
+			}
 
 			ctx, err := runInstall(t, ctx, append(tc.args, "--skills-only")...)
 			assert.Equal(t, tc.failSkills, err != nil, "install fails: %v", err)
-			state, err := autoinstall.Load(ctx)
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, state.Consent())
+			if tc.brokenState {
+				data, err := os.ReadFile(stateFile)
+				require.NoError(t, err)
+				assert.Equal(t, "not json", string(data))
+			} else {
+				state, err := autoinstall.Load(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, state.Consent())
+			}
 			var want []protos.DatabricksCliLog
 			if tc.wantEvent {
 				want = append(want, consentEvent(protos.AitoolsConsentOccasionInstall, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentUnknown))
 			}
 			assert.Equal(t, want, consentEvents(ctx))
+			if tc.wantNotice {
+				assert.True(t, strings.HasSuffix(stderr.String(), installConsentNotice+"\n"), "stderr:\n%s", stderr.String())
+			} else {
+				assert.NotContains(t, stderr.String(), installConsentNotice)
+			}
 		})
 	}
+}
+
+// Only the first global install says that the CLI now keeps the tools up to
+// date: a second one finds the consent stored.
+func TestInstallSaysOnceThatItKeepsTheToolsUpToDate(t *testing.T) {
+	isolateAgents(t, "CURSOR_AGENT", "1")
+	setupTestAgents(t)
+	t.Chdir(t.TempDir())
+	setupInstallMock(t)
+
+	ctx, first := cmdio.NewTestContextWithStderr(t.Context())
+	_, err := runInstall(t, ctx, "--scope=global", "--skills-only")
+	require.NoError(t, err)
+	assert.Contains(t, first.String(), installConsentNotice)
+
+	ctx, second := cmdio.NewTestContextWithStderr(t.Context())
+	_, err = runInstall(t, ctx, "--scope=global", "--skills-only")
+	require.NoError(t, err)
+	assert.NotContains(t, second.String(), installConsentNotice)
 }
 
 func TestInstallRejectsProjectScopeInHomeDir(t *testing.T) {

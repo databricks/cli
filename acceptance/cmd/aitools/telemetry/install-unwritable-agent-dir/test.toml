@@ -2,4 +2,5 @@
 GOOS.windows = false
 Ignore = [
     "home2",
+    "home3",
 ]
