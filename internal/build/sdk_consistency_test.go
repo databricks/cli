@@ -137,18 +137,87 @@ func matchesSdkGoRelease(versions map[string]string, modules []module.Version) b
 
 // sdkGoReleaseVersions returns the version of each sdk-go module in the release at
 // commit, keyed by module path. Go resolves a module's versions by its <dir>/vX.Y.Z tags,
-// so the version is the highest semver tag of the module that commit reaches. The tags
+// so the version is the highest release tag of the module that commit reaches. The tags
 // are refs in the clone, so this fetches no blobs.
 func sdkGoReleaseVersions(t *testing.T, repo, commit string) map[string]string {
 	versions := map[string]string{}
 	for tag := range strings.FieldsSeq(runGit(t, repo, "tag", "--merged", commit)) {
-		dir, version := path.Split(tag)
-		modulePath := sdkGoModulePrefix + strings.TrimSuffix(dir, "/")
-		if semver.IsValid(version) && semver.Compare(version, versions[modulePath]) > 0 {
+		modulePath, version, ok := sdkGoTagVersion(tag)
+		if ok && semver.Compare(version, versions[modulePath]) > 0 {
 			versions[modulePath] = version
 		}
 	}
 	return versions
+}
+
+// sdkGoTagVersion returns the module path and release version that an sdk-go tag names,
+// or ok false for a tag that names no release.
+func sdkGoTagVersion(tag string) (modulePath, version string, ok bool) {
+	dir, version := path.Split(tag)
+	// A prerelease, such as a release candidate, would otherwise replace the module's
+	// latest release.
+	if !semver.IsValid(version) || semver.Prerelease(version) != "" {
+		return "", "", false
+	}
+	modulePath = sdkGoModulePrefix + strings.TrimSuffix(dir, "/")
+	// As Go does, take the tags of a module at major version 2 or higher from its
+	// directory without the /vN suffix of its module path.
+	if major := semver.Major(version); major != "v0" && major != "v1" {
+		modulePath += "/" + major
+	}
+	return modulePath, version, true
+}
+
+func TestConsistentSdkGoTagVersion(t *testing.T) {
+	tests := []struct {
+		name       string
+		tag        string
+		modulePath string
+		version    string
+		ok         bool
+	}{
+		{
+			name:       "release",
+			tag:        "clusterpolicies/v0.16.0",
+			modulePath: "github.com/databricks/sdk-go/clusterpolicies",
+			version:    "v0.16.0",
+			ok:         true,
+		},
+		{
+			name:       "nested module",
+			tag:        "uc/credentials/v0.13.0",
+			modulePath: "github.com/databricks/sdk-go/uc/credentials",
+			version:    "v0.13.0",
+			ok:         true,
+		},
+		{
+			name:       "major version 2",
+			tag:        "clusters/v2.0.0",
+			modulePath: "github.com/databricks/sdk-go/clusters/v2",
+			version:    "v2.0.0",
+			ok:         true,
+		},
+		{
+			name: "release candidate",
+			tag:  "postgres/v0.23.0-rc.1",
+		},
+		{
+			name: "dev build",
+			tag:  "auth/v0.0.0-dev",
+		},
+		{
+			name: "not a version",
+			tag:  "clusters/latest",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			modulePath, version, ok := sdkGoTagVersion(tc.tag)
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.modulePath, modulePath)
+			assert.Equal(t, tc.version, version)
+		})
+	}
 }
 
 // runGit runs git in dir and returns its standard output. When git fails, the test fails
