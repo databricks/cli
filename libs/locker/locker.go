@@ -499,21 +499,15 @@ func isRetriableStaleLockError(ctx context.Context, err error) bool {
 	return ok && apiErr.IsRetriable(ctx)
 }
 
-// newDeleteLockOnce returns a function that deletes lockPath with one request. The SDK retries a
-// 504, 503 or 429 on its own, and a replayed delete can remove a lock that another deployer took
-// after the first delete was applied. The SDK retries some connection errors whatever
-// ErrorRetriable says, so a minimal retry window is needed to stop after the first attempt.
+// newDeleteLockOnce returns a function that deletes lockPath with one request. The SDK and the
+// transport both repeat a failed delete, and a repeated delete can remove a lock that another
+// deployer took after the first delete was applied.
 func newDeleteLockOnce(w *databricks.WorkspaceClient, lockPath string) (func(ctx context.Context) error, error) {
 	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
 	if err != nil {
 		return nil, err
 	}
-	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
-	clientCfg.TransientErrors = nil
-	clientCfg.RetryTimeout = time.Nanosecond
-	// The transport repeats a delete after a 5xx as well; a repeat could remove the lock another
-	// deployer wrote in the meantime.
-	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
+	httptransport.DisableRetries(&clientCfg)
 	apiClient, err := client.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 	if err != nil {
 		return nil, err
