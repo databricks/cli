@@ -1,17 +1,17 @@
-# An included file whose sections have everything under them commented out.
+# An included file whose sections have everything under them commented out contributes nothing.
 cat > resources/empty.job.yml <<'YAML'
 resources:
   # jobs:
   #   bar:
   #     name: bar
 YAML
-musterr trace $CLI bundle validate
+trace $CLI bundle validate -o json | jq '.resources.jobs | keys'
 
 cat > resources/empty.job.yml <<'YAML'
 targets:
   # dev:
   #   mode: development
 YAML
-musterr trace $CLI bundle validate
+trace $CLI bundle validate -o json | jq '.resources.jobs | keys'
 
 rm resources/empty.job.yml

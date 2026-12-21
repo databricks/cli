@@ -82,7 +82,8 @@ func (a *applyDefaultTaskSource) Apply(ctx context.Context, b *bundle.Bundle) di
 func setGitTaskSource(task dyn.Value) (dyn.Value, error) {
 	for _, taskType := range sourceAwareTaskTypes {
 		t, err := dyn.Get(task, taskType)
-		if err != nil {
+		// An empty (null) block, e.g. "notebook_task:" with its fields commented out, is not present.
+		if err != nil || t.Kind() == dyn.KindNil {
 			continue
 		}
 		if _, err := dyn.Get(t, "source"); err != nil {

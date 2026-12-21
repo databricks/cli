@@ -1,2 +1,2 @@
-# resources: null is rejected.
-musterr trace $CLI bundle validate
+# An empty (null) resources section is the same as an absent one.
+trace $CLI bundle validate

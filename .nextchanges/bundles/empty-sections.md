@@ -1,0 +1,1 @@
+* An empty `resources:`, `workspace:` or `targets:` section in `databricks.yml` or an included file, or an empty task-type block such as `notebook_task:` in a job with `git_source`, for example one with everything under it commented out, is now the same as an absent one; before, every bundle command failed with `expected a map ..., found nil`.

@@ -1,1 +1,0 @@
-Badness = 'An empty (null) workspace section fails every bundle command with "expected a map to index workspace.host, found nil" and no location; it should be accepted like an absent section.'

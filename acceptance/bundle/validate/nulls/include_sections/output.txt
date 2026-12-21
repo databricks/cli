@@ -1,14 +1,10 @@
 
->>> [CLI] bundle validate
-Error: expected a map at "resources", found nil
+>>> [CLI] bundle validate -o json
+[
+  "foo"
+]
 
-Name: test-bundle
-
-Found 1 error
-
->>> [CLI] bundle validate
-Error: expected a map at "targets", found nil
-
-Name: test-bundle
-
-Found 1 error
+>>> [CLI] bundle validate -o json
+[
+  "foo"
+]

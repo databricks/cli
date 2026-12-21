@@ -1,11 +1,9 @@
 
->>> [CLI] bundle validate
-Error: expected a map to index "notebook_task.source", found nil
-
-Name: test-bundle
-Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
-
-Found 1 error
+>>> [CLI] bundle validate -o json
+{
+  "notebook_task": null,
+  "spark_python_task": {
+    "python_file": "./main.py",
+    "source": "GIT"
+  }
+}
