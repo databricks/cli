@@ -1,1 +1,1 @@
-* Bundles without resources now get the top-level `permissions` and `run_as` checks at `bundle validate`; before, an invalid permission level only failed at deploy. ([#9239](https://github.com/databricks/cli/pull/9239))
+* Bundles without resources now get the top-level `permissions`, `run_as` and `presets.trigger_pause_status` checks; `bundle validate`, `deploy` and `destroy` now report these errors for such bundles. Before, an invalid permission level only failed late in deploy and was not checked by destroy. ([#9239](https://github.com/databricks/cli/pull/9239))
