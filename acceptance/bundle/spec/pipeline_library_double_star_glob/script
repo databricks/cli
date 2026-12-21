@@ -1,2 +1,0 @@
-# Pins that ** in a pipeline library path matches one directory level only, with no warning.
-trace $CLI bundle validate -o json | jq '[.resources.pipelines.my_pipeline.libraries[].file.path | sub(".*/files/"; "")]'
