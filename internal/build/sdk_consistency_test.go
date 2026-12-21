@@ -1,10 +1,8 @@
 package build
 
 import (
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -61,9 +59,6 @@ func TestConsistentDatabricksSdkVersion(t *testing.T) {
 // them aligned, so that .codegen/climod/ describes the sdk-go the CLI builds with.
 func TestConsistentSdkGoVersions(t *testing.T) {
 	marker, err := os.ReadFile("../../.codegen/climod/.codegen/_last_sha")
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip(".codegen/climod/ hasn't been generated from an sdk-go release yet")
-	}
 	require.NoError(t, err)
 
 	b, err := os.ReadFile("../../go.mod")
