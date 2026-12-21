@@ -197,6 +197,11 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
   # Validate the config against the workspace without submitting
   databricks air run -f workload.yaml --dry-run
 
+  # Validate the GPU override and idempotency key before submitting
+  databricks air run -f workload.yaml --dry-run \
+    --override compute.accelerator_type=GPU_1xH100 \
+    --idempotency-key training-v1
+
   # Try a different GPU without editing the file
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100`,
 	}
@@ -213,7 +218,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 	cmd.Flags().StringVarP(&file, "file", "f", "", "Path to the workload YAML config")
 	cmd.Flags().BoolVar(&watch, "watch", false, "Stream logs until the run completes")
 	cmd.Flags().StringArrayVar(&overrides, "override", nil, "Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)")
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Validate the config against the workspace without submitting a run")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Validate the config and supplied run options against the workspace without submitting a run")
 	cmd.Flags().StringVar(&idempotencyKey, "idempotency-key", "", "Return the existing run if this key was already used (max 64 characters)")
 	_ = cmd.MarkFlagRequired("file")
 
