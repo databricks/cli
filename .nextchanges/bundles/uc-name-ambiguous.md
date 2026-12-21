@@ -1,0 +1,1 @@
+* Don't capture a catalog, schema or volume name as a resource reference when several bundle resources define it; `bundle validate` now warns about such names instead of picking one at random. ([#9263](https://github.com/databricks/cli/pull/9263))
