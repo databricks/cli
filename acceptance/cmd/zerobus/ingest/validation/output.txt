@@ -35,7 +35,7 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
 
 The Zerobus endpoint comes from the required profile key zerobus_endpoint.
 Find the workspace ID and region at:
-  https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id
+  https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id
 
 Exit codes:
 
@@ -92,7 +92,7 @@ Exit code: 11
 === an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
-Error: the profile SERVICE_PRINCIPAL has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id
+Error: the profile SERVICE_PRINCIPAL has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id
 
 Exit code: 10
 

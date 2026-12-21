@@ -167,9 +167,9 @@ const tableGrantsHint = "ask the table owner to grant the service principal USE 
 
 // IsRetryable tells the SDK whether to retry the token request. The SDK's headers
 // provider contract retries an error that reports IsRetryable() as true:
-// https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/purego/zerobus/token.go
-// https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/purego/zerobus/unary.go
-// https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/purego/internal/stream/supervisor.go
+// https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/purego/zerobus/token.go
+// https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/purego/zerobus/unary.go
+// https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/purego/internal/stream/supervisor.go
 // A rejected secret or grant fails the same way on every try, so it is final,
 // even when its body could not be read and Err is set. A throttled, failing or
 // unreachable token endpoint may recover.

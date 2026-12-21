@@ -131,8 +131,8 @@ github.com/databricks/sdk-go/uc/volumes v0.13.0 h1:yopaW4XUDxaZ2P8UO6LZZt0jYvb+8
 github.com/databricks/sdk-go/uc/volumes v0.13.0/go.mod h1:PQGLbIVIQNt+NdP6N23ILU1m+mLwIRuDG5Gmq1rLXPs=
 github.com/databricks/sdk-go/usagedashboards v0.12.0 h1:QcfM8K2qcX8YlyIohnWM4D0sw7ugsGs0PG5iC6S0+30=
 github.com/databricks/sdk-go/usagedashboards v0.12.0/go.mod h1:XFq4ua+HT6bIZQ5WQpXRuwMiN5icJ4pSsM8NQAIbep8=
-github.com/databricks/zerobus-sdk/purego v0.1.1-0.20261216180739-2cc9be318979 h1:Vhd3I3+uVGA3u/9/0plUYm3emnBJ646X0ajluBivsWM=
-github.com/databricks/zerobus-sdk/purego v0.1.1-0.20261216180739-2cc9be318979/go.mod h1:dH1YmhnLyLO9wR01GSziUiFIU+h8uQJiAsjAYfo+pA4=
+github.com/databricks/zerobus-sdk/purego v0.2.0 h1:KNkg1PUcUo4dixxDNF0BgjLbcQPh1xYrZs9ovI8xMgc=
+github.com/databricks/zerobus-sdk/purego v0.2.0/go.mod h1:dH1YmhnLyLO9wR01GSziUiFIU+h8uQJiAsjAYfo+pA4=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
