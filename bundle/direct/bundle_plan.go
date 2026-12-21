@@ -692,6 +692,18 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		if err != nil {
 			return err
 		}
+		recreateReason, recreate := findMatchingRuleBidirectional(path, cfg.RecreateOnChanges)
+		if !recreate {
+			recreateReason, recreate = findMatchingRuleBidirectional(
+				path, generatedCfg.RecreateOnChanges)
+		}
+		// An empty immutable object can select a trigger. Empty slices and maps are omitted
+		// from saved state, so their apparent presence changes are skipped.
+		recreateEmptyStructChange := recreate &&
+			(isEmptyStruct(reflect.ValueOf(ch.Old)) || isEmptyStruct(reflect.ValueOf(ch.New))) &&
+			!structdiff.IsEqual(ch.Old, ch.New) &&
+			!cfg.IsBackendDefault(path, ch.New) &&
+			!generatedCfg.IsBackendDefault(path, ch.New)
 
 		// Config never sets the internal ID; the framework records it from the remote state.
 		if adapter.IsInternalIDField(path) {
@@ -709,7 +721,7 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		if structdiff.IsEqual(ch.Remote, ch.New) && !ignoreRemoteChanges(cfg, generatedCfg, path) && !isFieldMissingInRemote(adapter, path) {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonRemoteAlreadySet
-		} else if allEmptyChange(ch) {
+		} else if allEmptyChange(ch) && !recreateEmptyStructChange {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonEmpty
 		} else if reason, ok := shouldSkip(cfg, path, ch); ok {
@@ -755,10 +767,8 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		} else if reason, ok := shouldSkipRemoteAddition(cfg, path, ch, newState); ok {
 			ch.Action = deployplan.Skip
 			ch.Reason = reason
-		} else if reason, ok := findMatchingRuleBidirectional(path, cfg.RecreateOnChanges); ok {
-			ch.Action, ch.Reason = recreateOrBackendDefault(ch, reason)
-		} else if reason, ok := findMatchingRuleBidirectional(path, generatedCfg.RecreateOnChanges); ok {
-			ch.Action, ch.Reason = recreateOrBackendDefault(ch, reason)
+		} else if recreate {
+			ch.Action, ch.Reason = recreateOrBackendDefault(ch, recreateReason)
 		} else {
 			ch.Action = deployplan.Update
 		}
@@ -1428,9 +1438,9 @@ func shouldSkipRemoteAddition(cfg *dresources.ResourceLifecycleConfig, path *str
 // nil) but the backend populated (remote set) is treated as a backend default and
 // left in place: the user does not manage it, and recreating to drop it would be
 // destructive (e.g. dropping an out-of-band UC trace location on an MLflow
-// experiment). This makes the backend default implicit for every optional immutable
-// field, so an explicit backend_defaults entry is only needed for a non-recreate
-// field. Any other change to an immutable field still recreates.
+// experiment). An explicitly configured empty object, such as table_trigger: {},
+// needs a backend_defaults entry to tell the planner it is equivalent to omission.
+// Other changes that reach this classifier recreate the resource.
 func recreateOrBackendDefault(ch *deployplan.ChangeDesc, reason string) (deployplan.ActionType, string) {
 	if ch.Old == nil && ch.New == nil && ch.Remote != nil {
 		return deployplan.Skip, deployplan.ReasonImmutableBackendValue
@@ -1539,8 +1549,7 @@ func isZeroScalar(v any) bool {
 }
 
 func isEmpty(rv reflect.Value) bool {
-	// certain fields can change between "" and null when processed by backend.
-	// in some cases, e.g. model_serving_endpoints.descriptions those fields are also marked as recreate, so we ignore such cases
+	// Certain fields can change between "" and null when processed by the backend.
 	if rv.IsZero() {
 		return true
 	}
