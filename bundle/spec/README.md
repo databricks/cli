@@ -112,7 +112,9 @@ says so in `inputs.json` next to its root file; `corpus/inputs.go` lists the key
    comment that says what it shows. Use one target per case. The rule must fire on it.
 3. Run the bundle through the corpus tool. The old pipeline and the interpreter must agree, or the
    difference is a Δ: give the rule its marker and add the entry to `corpus/expected.go`. A diagnostic
-   is compared by its severity, message, detail and path, and by whether it has a location.
+   is compared by its severity, message, detail and path, and by whether it has a location. A pair
+   whose old side fails is compared by its errors only, unless the rule that failed has a `stop:`
+   point (spec G5): then the tree and every diagnostic are compared.
 4. If the rule needs something the language does not have, add it to `LANG.md`, `check.py`, `dspec/`
    and `interp/` together.
 5. Run `./task generate-spec`. The generator compiles the rule for the typed engine or skips it; a

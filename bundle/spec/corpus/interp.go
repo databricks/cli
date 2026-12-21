@@ -38,18 +38,19 @@ func plainDiags(ds engine.Diagnostics) diag.Diagnostics {
 
 // runInterp runs the reference interpreter to stage, in the working directory dir. It returns the tree
 // as plain data, the fields it left out by reason, the Δ markers of the kernel statements that applied,
-// and its diagnostics in the engine's form, so the diagnostic policies apply.
-func runInterp(specSrc, dir string, st engine.Stage, in engine.Inputs, pyLoad, pyMutate *interp.PythonRun) (any, map[string]int, map[string]int, engine.Diagnostics, error) {
+// its diagnostics in the engine's form, so the diagnostic policies apply, and the stop point Initialize
+// ended at (spec G5; "" when it ran to its end).
+func runInterp(specSrc, dir string, st engine.Stage, in engine.Inputs, pyLoad, pyMutate *interp.PythonRun) (any, map[string]int, map[string]int, engine.Diagnostics, string, error) {
 	it, err := interp.New(specSrc, dir, st, in)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, "", err
 	}
 	if err := it.SetPython(pyLoad, pyMutate); err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, "", err
 	}
 	tree, ds := it.Output()
 	firings.add(it.RuleLines(), it.Fired)
-	return tree, it.Unsupported, it.Marks, fromInterp(ds), nil
+	return tree, it.Unsupported, it.Marks, fromInterp(ds), it.Stop, nil
 }
 
 // firings sums, over the pairs of a run, how often each rule of the spec fired in the interpreter. A

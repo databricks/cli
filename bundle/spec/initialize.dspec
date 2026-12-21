@@ -49,6 +49,7 @@
 #     cycle between rules → a failure of the run that meets it.   cycle through user data (its references) → X4.
 #   A field whose computation fails is poisoned: dependents are skipped and not reported again.
 #   Explicit sequencing exists in three places only: preinit script, the two runs of Python (§9), postinit script.
+#   What the output is after an error is G5 (§13): three stop points, marked `stop:` on the rules of the first steps.
 
 ## 1  TYPES   (how the type of a header reads; no tool checks them)
 #   Raw     as-written string. Ops: has_ref, is_pure_ref, refs, segments, lit (literal text, absent if
@@ -522,7 +523,7 @@ targets.*.resources.*.* : map
 # a bundle without a name gets the warning of the required fields (schema-wide, below), as Go: validate/required.go:74-80
 # validate/no_interpolation_in_bundle_name.go:24-31
 bundle.name : Str
-  check     !has_ref(.@userconfig)                                                            W  Please do not use variable interpolation in the name of your bundle. The name of your bundle\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\nruntime can have unexpected consequences like duplicate deployments or resources not being\ncleaned up during bundle destroy.
+  check     !has_ref(.@userconfig)                                                            W  Please do not use variable interpolation in the name of your bundle. The name of your bundle\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\nruntime can have unexpected consequences like duplicate deployments or resources not being\ncleaned up during bundle destroy.   stop: entry
 # Go select_target.go:25-37: the name is set only when the target exists; a failed selection leaves it unset
 # Δ53: Go names the default targets in the order of a Go map, which differs from run to run
 # (select_default_target.go:34-47 ranges over the targets); here they are sorted (K1)
@@ -536,10 +537,10 @@ bundle.environment : Str
 bundle.mode : enum(development, production)
 bundle.engine : Str
 # Go validate/validate_engine.go:25-50
-  check     !is_set(.) || . == "direct" || . == "terraform"                             E  invalid value "{.}" for bundle.engine (expected "direct")   path: none
-  check     . != "terraform"                                                            E  the Terraform deployment engine has been removed in Databricks CLI v1.20.0   path: none   detail: Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.\nSee https://docs.databricks.com/dev-tools/bundles/direct for details
+  check     !is_set(.) || . == "direct" || . == "terraform"                             E  invalid value "{.}" for bundle.engine (expected "direct")   path: none   stop: entry
+  check     . != "terraform"                                                            E  the Terraform deployment engine has been removed in Databricks CLI v1.20.0   path: none   stop: entry   detail: Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.\nSee https://docs.databricks.com/dev-tools/bundles/direct for details
 bundle.terraform
-  check     !is_set(.)                                                                  W  bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
+  check     !is_set(.)                                                                  W  bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0   stop: entry
 bundle.cluster_id : Str
 # The flag is written into the field (cmd/bundle/deploy.go:59-65, before Initialize). The variable is not: Go sets
 # the typed field in OverrideCompute (override_compute.go:62), inside the step that keeps only the resources it
@@ -570,8 +571,8 @@ sync.paths : list(Str)
   xform     .map(p, rel(sync.root, abs(dir(file_of(p)) + "/" + p)))
 sync.{include, exclude} : list(Str)
   xform     .map(p, slash(rel(sync.root, abs(dir(file_of(p)) + "/" + p))))
-  check     !is_set(.) || inside_base(.)                                                W  matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)   Δ8
-  check     !is_set(.@userconfig) || .@userconfig.all(p, rel(sync.root, dir(file_of(p))) == "." || !(starts_with(p, "!") || ends_with(p, "/") || !contains(p, "/")))   W  pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)   Δ42
+  check     !is_set(.) || inside_base(.)                                                W  matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)   Δ8   stop: entry
+  check     !is_set(.@userconfig) || .@userconfig.all(p, rel(sync.root, dir(file_of(p))) == "." || !(starts_with(p, "!") || ends_with(p, "/") || !contains(p, "/")))   W  pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)   Δ42   stop: entry
 
 ### workspace
 # validate/interpolation_in_auth_config.go:24-48 lists the fields; its entry for the Azure resource id is azure_resource_id,
@@ -580,7 +581,7 @@ sync.{include, exclude} : list(Str)
 workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account,
            azure_use_msi, azure_client_id, azure_tenant_id, azure_environment,
            azure_login_app_id, account_id, workspace_id}
-  check     !has_ref(.@userconfig)                                                            W  Variable interpolation is not supported for fields that configure authentication   detail: Interpolation is not supported for the field {field}. Please set\nthe {auth_env[segments(field)[1]]} environment variable if you wish to configure this field at runtime.
+  check     !has_ref(.@userconfig)                                                            W  Variable interpolation is not supported for fields that configure authentication   stop: entry   detail: Interpolation is not supported for the field {field}. Please set\nthe {auth_env[segments(field)[1]]} environment variable if you wish to configure this field at runtime.
 # Go populate_current_user.go:29-43: the current user is the effect value (copied into the field at init, as the
 # SDK writes a user), and its short names are derived from it.
 # Δ57: the field is read-only in the schema (config/workspace.go:60). A section a file wrote is ignored, with a
@@ -589,7 +590,7 @@ workspace.{host, profile, auth_type, metadata_service_url, client_id, google_ser
 # deploys, which is wrong for a read-only field; a section without userName fails, and development mode panics
 # (apply_presets.go:243). No bundle is known to write the section.
 workspace.current_user : map
-  check     defs(field) == 0                                                            W  workspace.current_user is read-only; the value in the configuration is ignored   Δ57
+  check     defs(field) == 0                                                            W  workspace.current_user is read-only; the value in the configuration is ignored   Δ57   stop: user
 workspace.current_user.short_name : Str
   managed   short_name(user)
 workspace.current_user.domain_friendly_name : Str
@@ -600,9 +601,9 @@ workspace.current_user.domain_friendly_name : Str
 workspace.sync_mode : enum(in-place, overwrite, immutable)
   default   is_filled(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (sync_dep == "in-place" && !in_ws) ? "overwrite" : ((!is_set(sync_dep) || sync_dep == "in-place") && in_ws && dev) ? "in-place" : absent
   xform     is_filled(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (. == "in-place" && !in_ws) ? "overwrite" : .   (§10 E6)
-  check     !is_filled(.@userconfig) || .@userconfig in ["overwrite", "in-place", "immutable"]   E  invalid value {to_json(.@userconfig)} for workspace.sync_mode (expected one of [overwrite in-place immutable])
-  check     !(.@userconfig == "in-place" && !in_ws)                                     W  source-linked deployment is available only in the Databricks Workspace
-  check     !(.@userconfig == "in-place" && in_ws && !dev)                              W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release
+  check     !is_filled(.@userconfig) || .@userconfig in ["overwrite", "in-place", "immutable"]   E  invalid value {to_json(.@userconfig)} for workspace.sync_mode (expected one of [overwrite in-place immutable])   stop: user
+  check     !(.@userconfig == "in-place" && !in_ws)                                     W  source-linked deployment is available only in the Databricks Workspace   stop: user
+  check     !(.@userconfig == "in-place" && in_ws && !dev)                              W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release   stop: user
 # Go runs these steps before any reference is resolved (initialize.go:93-106): the default root, "~/" written out
 # (expand_workspace_root.go:34-37), the default paths under the root (default_workspace_paths.go:29-50), then the
 # /Workspace prefix on each of the five paths whose text starts with "/" (prepend_workspace_prefix.go:42-54). So these
@@ -627,13 +628,13 @@ workspace.root_path : Str
   check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed   path: none   location: none   detail: A common practice is to use a username or principal name in this path, i.e. use\n\n  root_path: /Workspace/Users/{me.userName}/.bundle/${bundle.name}/${bundle.target}
   check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed   path: none   location: none   detail: A common practice is to use a username or principal name in this path, i.e. use\n\n  root_path: /Workspace/Users/{me.userName}/.bundle/${bundle.name}/${bundle.target}
 # expand_workspace_root.go:29-32
-  check     is_filled(me.userName)                                                      E  unable to expand workspace root: current user not set   path: none   location: none
+  check     is_filled(me.userName)                                                      E  unable to expand workspace root: current user not set   path: none   location: none   stop: root
 # default_workspace_root.go:28-35: the default root needs the name of the bundle
-  check     is_filled(.@userconfig) || is_filled(bundle.name@userconfig)                E  unable to define default workspace root: bundle name not defined   path: none   location: none
+  check     is_filled(.@userconfig) || is_filled(bundle.name@userconfig)                E  unable to define default workspace root: bundle name not defined   path: none   location: none   stop: user
 workspace.file_path : Str
   default   sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")
   xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), .)
-  check     !(is_set(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode   detail: In source-linked deployment files are not copied to the destination and resources use source files instead
+  check     !(is_set(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode   stop: user   detail: In source-linked deployment files are not copied to the destination and resources use source files instead
   check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E  workspace.file_path cannot be configured when workspace.sync_mode is immutable   path: none
   check     !starts_with(., "/Volumes/")                                                E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path)   E  file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
@@ -747,25 +748,30 @@ experimental.scripts.postinit : Str
 # validate/scripts.go:36-56, 62-83, 85-110 (Initialize): a script needs content, the content holds no reference, and
 # a value of env refers only to what is resolved before a script runs
 scripts.*.content : Raw
-  check     is_filled(.@userconfig)                                                     E  Script {key} has no content
-  check     !is_filled(.@userconfig) || !has_ref(.@userconfig)                          E  Found {ref_text(refs(.@userconfig)[0])} in script {key}.content. Interpolation syntax ${...} is not supported in script content   detail: The ${...} syntax is not allowed in script content. To use a bundle value,\ndeclare an environment variable in the script's "env:" section and reference it\nfrom "content" with $NAME:\n\n  scripts:\n    {key}:\n      env:\n        MY_VAR: ${var.foo}\n      content: echo "$MY_VAR"
+  check     is_filled(.@userconfig)                                                     E  Script {key} has no content   stop: entry
+  check     !is_filled(.@userconfig) || !has_ref(.@userconfig)                          E  Found {ref_text(refs(.@userconfig)[0])} in script {key}.content. Interpolation syntax ${...} is not supported in script content   stop: entry   detail: The ${...} syntax is not allowed in script content. To use a bundle value,\ndeclare an environment variable in the script's "env:" section and reference it\nfrom "content" with $NAME:\n\n  scripts:\n    {key}:\n      env:\n        MY_VAR: ${var.foo}\n      content: echo "$MY_VAR"
 scripts.*.env.* : Raw
-  check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, !(segments(r)[0] in ["bundle", "workspace", "var", "variables"])) : []   E  {ref_text(each)} cannot be used in scripts.{segments(field)[1]}.env.{key}; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute
+  check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, !(segments(r)[0] in ["bundle", "workspace", "var", "variables"])) : []   E  {ref_text(each)} cannot be used in scripts.{segments(field)[1]}.env.{key}; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute   stop: entry
 
 ### resources: all types
 # L7 counts the key across all types and scripts (unique_resource_keys.go), not per type: jobs.x and pipelines.x clash.
 # `bundle run <key>` and `depends_on: {resource: key}` name a resource by its bare key, so a key is one across types.
 # "." and "[" are the syntax of a path and of a reference (ref_seg, LANG "Builtins"); "*" is the syntax of --select.
 resources.*.* : map
-  check     is_set(.)                                                                   E  {type_singular(type)} {key} is not defined
+  check     is_set(.)                                                                   E  {type_singular(type)} {key} is not defined   stop: entry
   check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
   check     !(contains(key, ".") || contains(key, "["))        when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" must not contain "." or "["   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
   check     !contains(key, "*")                                when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" contains "*", which is not allowed   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
   check     !(contains(key, ".") || contains(key, "["))        when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" must not contain "." or "["   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+# validate/referenceable_resource_keys.go:38-100 (FastValidate, the phase after Initialize): a resource whose key
+# cannot stand in a reference (the text ${resources.<type>.<key>} is not one, ref_re) cannot be linked to. One error
+# per link, at the resource: its permissions (a secret scope always has them), its grants, and for a catalog, a
+# schema or a volume every resource that holds the reference to its name (the UC capture writes it, §8 class uc_name).
+  check     matches("${resources." + type + "." + key + "}", "^" + ref_re + "$") ? [] : flatten([(is_list(.permissions) || type == "secret_scopes") ? ["its permissions"] : [], len(.grants ?? []) > 0 ? ["its grants"] : [], type in ["catalogs", "schemas", "volumes"] ? holders("${resources." + type + "." + key + ".name}") : []])   at field   E  resource key {to_json(key)} cannot be referenced, so {each} cannot be deployed   phase: validate   detail: Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
 # Go reject_internal_resources.go (the first step of Initialize): the snapshot resources are the CLI's own; a file may
 # not write one (config/resources.go:222-224). The CLI adds them at deploy, outside this spec (§14).
 resources : map
-  check     len(.internal_immutable_snapshots@userconfig) == 0                          E  Internal resources cannot be set in bundle configuration
+  check     len(.internal_immutable_snapshots@userconfig) == 0                          E  Internal resources cannot be set in bundle configuration   stop: entry
 # drop_empty_strings.go:38-60: a string field that is optional and holds "" is dropped; lifecycle (any depth) and
 # apps.*.description are exempt. Optional is a schema fact: a struct field whose JSON tag has omitempty or omitzero
 # (libs/dyn/convert/struct_info.go:147-149, ForceEmpty is false). A map value and a list element are not struct
@@ -1134,7 +1140,7 @@ apps.*.config.env[*]                         check is_set(.value) || is_set(.val
 # rejected (:96-112, initialize.go:32). The three checks are about the content the field would hold; Go reports them
 # at the location of thumbnail_path.
 apps.*.thumbnail : Str
-  managed   thumb_ok(..thumbnail_path) ? base64(read(sync.root + "/" + ..thumbnail_path)) : absent   E  thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead   path: none
+  managed   thumb_ok(..thumbnail_path) ? base64(read(sync.root + "/" + ..thumbnail_path)) : absent   E  thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead   path: none   stop: entry
   check     stat(sync.root + "/" + ..thumbnail_path) != "absent"                        when thumb_set(..thumbnail_path)   at path_of(res_path(field), "thumbnail_path")   E  failed to read app thumbnail {..thumbnail_path}: open {..thumbnail_path}: no such file or directory   path: none
   check     thumb_image(sync.root + "/" + ..thumbnail_path)                             when thumb_set(..thumbnail_path) && stat(sync.root + "/" + ..thumbnail_path) != "absent"   at path_of(res_path(field), "thumbnail_path")   E  app thumbnail {..thumbnail_path} must be a PNG or JPEG image, got {thumb_type(sync.root + "/" + ..thumbnail_path)}   path: none
   check     thumb_size(sync.root + "/" + ..thumbnail_path) <= 250000                    when thumb_set(..thumbnail_path) && stat(sync.root + "/" + ..thumbnail_path) != "absent" && thumb_image(sync.root + "/" + ..thumbnail_path)   at path_of(res_path(field), "thumbnail_path")   E  app thumbnail {..thumbnail_path} is {thumb_size(sync.root + "/" + ..thumbnail_path)} bytes, larger than the limit of 250000 bytes   path: none
@@ -1152,10 +1158,10 @@ quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.sched
 # validate_secret_value_is_variable.go:25-104: the checks read the value as written (the field resolves to the secret)
 # :31-41: a secret without a value is reported too (the key is missing)
 secrets.*.value : Raw
-  check     is_kind(.@userconfig, "string")                                             E  Secret value must be a string   detail: The secret value for "{key}" must be a string.
-  check     !is_kind(.@userconfig, "string") || is_pure_ref(.@userconfig)               E  Secret value must be a variable reference   detail: The secret value for "{key}" must be a variable reference (e.g., ${var.my_secret}).\nPlain text secret values are not allowed to prevent leaking secrets in configuration files.\nUse bundle variables to pass secret values at deployment time.
-  check     !is_pure_ref(.@userconfig) || segments(.@userconfig)[0] != "var" || !is_set(variables[segments(.@userconfig)[1]].default)    E  Variable used for secret value must not have a default value   detail: The variable "{segments(.@userconfig)[1]}" used for the secret "{key}" must not have a default value.\nA default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.\nRemove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_{segments(.@userconfig)[1]} environment variable, or a variable overrides file.
-  check     !(is_pure_ref(.@userconfig) && segments(.@userconfig)[0] == "variables" && len(segments(.@userconfig)) >= 3 && segments(.@userconfig)[2] == "value" && is_set(variables[segments(.@userconfig)[1]].default))   W  secret comes from a variable that has a default, so it is written in the config; Go rejects this only for the ${var.X} spelling   Δ7
+  check     is_kind(.@userconfig, "string")                                             E  Secret value must be a string   stop: entry   detail: The secret value for "{key}" must be a string.
+  check     !is_kind(.@userconfig, "string") || is_pure_ref(.@userconfig)               E  Secret value must be a variable reference   stop: entry   detail: The secret value for "{key}" must be a variable reference (e.g., ${var.my_secret}).\nPlain text secret values are not allowed to prevent leaking secrets in configuration files.\nUse bundle variables to pass secret values at deployment time.
+  check     !is_pure_ref(.@userconfig) || segments(.@userconfig)[0] != "var" || !is_set(variables[segments(.@userconfig)[1]].default)    E  Variable used for secret value must not have a default value   stop: entry   detail: The variable "{segments(.@userconfig)[1]}" used for the secret "{key}" must not have a default value.\nA default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.\nRemove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_{segments(.@userconfig)[1]} environment variable, or a variable overrides file.
+  check     !(is_pure_ref(.@userconfig) && segments(.@userconfig)[0] == "variables" && len(segments(.@userconfig)) >= 3 && segments(.@userconfig)[2] == "value" && is_set(variables[segments(.@userconfig)[1]].default))   W  secret comes from a variable that has a default, so it is written in the config; Go rejects this only for the ${var.X} spelling   Δ7   stop: entry
 # Go validate/required.go:213-231 errorForInvalidSecretScopePermissions; the level is checked in the plan phase
 secret_scopes.*.permissions[*]
   check     is_filled(.user_name) || is_filled(.group_name) || is_filled(.service_principal_name)    E  secret scope permission principal is required   detail: Set one of user_name, group_name or service_principal_name
@@ -1256,14 +1262,14 @@ bundle.cluster_id : Str
 # Go apply_sync_mode.go:111-150 warnDeprecatedSyncMode: a deprecated setting names the mode to set, or the setting that
 # overrides it (workspace.sync_mode, then experimental.immutable_folder)
 experimental.immutable_folder
-  check     !(. == true && !is_filled(workspace.sync_mode@userconfig))                  W  experimental.immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead
-  check     !(. == true && is_filled(workspace.sync_mode@userconfig))                   W  experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it
+  check     !(. == true && !is_filled(workspace.sync_mode@userconfig))                  W  experimental.immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead   stop: user
+  check     !(. == true && is_filled(workspace.sync_mode@userconfig))                   W  experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it   stop: user
 presets.source_linked_deployment
-  check     !is_set(.) || is_filled(workspace.sync_mode@userconfig) || experimental.immutable_folder == true   W  presets.source_linked_deployment is deprecated, please set workspace.sync_mode to "{. == true ? "in-place" : "overwrite"}" instead
-  check     !(is_set(.) && is_filled(workspace.sync_mode@userconfig))                   W  presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it
-  check     !(is_set(.) && !is_filled(workspace.sync_mode@userconfig) && experimental.immutable_folder == true)   W  presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it
-  check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && !in_ws)   W  source-linked deployment is available only in the Databricks Workspace
-  check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && in_ws && !dev)   W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release
+  check     !is_set(.) || is_filled(workspace.sync_mode@userconfig) || experimental.immutable_folder == true   W  presets.source_linked_deployment is deprecated, please set workspace.sync_mode to "{. == true ? "in-place" : "overwrite"}" instead   stop: user
+  check     !(is_set(.) && is_filled(workspace.sync_mode@userconfig))                   W  presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it   stop: user
+  check     !(is_set(.) && !is_filled(workspace.sync_mode@userconfig) && experimental.immutable_folder == true)   W  presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it   stop: user
+  check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && !in_ws)   W  source-linked deployment is available only in the Databricks Workspace   stop: user
+  check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && in_ws && !dev)   W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release   stop: user
 # run_as.go:232-240, in SetRunAs: a step of the resources, not run for a bundle without any (testdata/133)
 run_as : map
   check     !(legacy_run_as && is_set(.group_name))                                     when has_resources   E  run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity   path: none   location: none
@@ -1720,6 +1726,11 @@ type_singular(t)   = t == "cluster_policies" ? "cluster_policy" : replace(t, "s$
 file_kind(f)       = resource_types.filter(t, ends_with(f, "." + type_singular(t) + ".yml") || ends_with(f, "." + type_singular(t) + ".yaml"))
 #   file_kind("bundle/resources/x.job.yml") = ["jobs"]    file_kind("config.dev.yml") = []
 
+# referenceable_resource_keys.go:109-127 resourcesContaining: the resources one of whose strings holds the text s,
+# as sorted paths. The JSON text of a resource holds every string of it; s is compared in its JSON form.
+holders(s)         = sort(keys(resources).flat_map(t, keys(resources[t]).filter(k, contains(to_json(resources[t][k]), replace(to_json(s), "^\x22|\x22$", ""))).map(k, "resources." + t + "." + k)))
+#   with volumes.v.schema_name "${resources.schemas.s x.name}":   holders("${resources.schemas.s x.name}") = ["resources.volumes.v"]
+
 # pipeline dependencies, as capture_pipeline_dependencies.go. A node is "resources.T.K", "resources.T.K.grants"
 # or "resources.T.K.permissions": the text of a path, read with segments like a reference.
 # the resource of a path or of a reference below it
@@ -1836,6 +1847,28 @@ G2  W and R never change the tree.   E poisons the field: a rule that reads it i
 G4  message text, detail text, diagnostic paths and whether a diagnostic has a location are Go's, unless a Δ says
     otherwise.   A rule id is the header, the kind and the
     position of the rule among the rules of that kind under the header (jobs.*.name#default#1)
+
+G5  the output after an error. Go applies the steps of Initialize in order and ends at the first step that reports
+    an error (bundle.ApplySeqContext, phases/initialize.go:28-310): what it prints then (`bundle validate`, the
+    summary or `-o json`) is the tree as that step found it, and no later step reports. The rules have no order, so
+    the spec names the three points where the end shows in the output, by the annotation `stop:` of a rule:
+      stop: entry   the steps Go runs before it writes anything (initialize.go:31-58: internal resources, a
+                    written thumbnail, a resource without a value, the auth fields, the bundle name, the engine,
+                    the scripts, the secret values, the sync patterns). After an error of one, the tree is the
+                    tree of the target selection.
+      stop: user    the steps from the current user to the default of the workspace root (:62-90: the sync mode
+                    and its deprecated settings, the default root). The tree is that of the target selection
+                    with workspace.current_user, bundle.git and sync as Initialize gives them.
+      stop: root    the step that writes "~" out (:95, expand_workspace_root.go). The tree is that of `user` with
+                    workspace.root_path as its default gives it (`workspace.root_path@resolved`).
+    The diagnostics after such an error are those of the load and of the target selection and those of the rules
+    marked for that point or an earlier one: a rule past the point does not report. An error of the load or of
+    the target selection ends the run the same way (LANG "Phases").
+    After any other error the tree and the diagnostics are those of every rule. Go's tree then lacks what the
+    steps after the failing one write, and Go does not report what they check: the old pipeline is compared on
+    its errors only there (a pair whose errors the rules also report is clean). Measured: the entry, user and
+    root trees and diagnostics are equal to Go's on every such pair of the two corpora.
+    Not modeled: two rules of one stop point that both fail are both reported; Go reports the first step's.
 
 ## 14  NOT SPECIFIED
 #   auth/profile resolution, state, plan, deploy, telemetry, the bundle bitmap, output formatting.

@@ -91,6 +91,9 @@ type result struct {
 	// InterpOnly marks a pair the old pipeline cannot be driven for (inputs.json lets): the
 	// interpreter's output is compared with the expected file of the bundle.
 	InterpOnly bool `json:"interpOnly,omitempty"`
+	// Stop is the stop point the interpreter's Initialize ended at (spec G5): the tree of such an error
+	// pair is compared too.
+	Stop string `json:"stop,omitempty"`
 }
 
 // diff is one difference of the configs (JSON) or of the diagnostics.
@@ -620,13 +623,15 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	var newDiags engine.Diagnostics
 	// marks are the Δ markers of the kernel statements that applied in the interpreter's run.
 	var marks map[string]int
+	// stop is the stop point the interpreter's Initialize ended at (spec G5).
+	var stop string
 	if side == sideInterp || side == sideVsTyped {
 		interpDir := dir
 		if start != "" {
 			interpDir = start
 		}
-		tree, unsup, m, ds, err := runInterp(specSrc, interpDir, st, inputs, pyLoad, pyMutate)
-		marks = m
+		tree, unsup, m, ds, at, err := runInterp(specSrc, interpDir, st, inputs, pyLoad, pyMutate)
+		marks, stop = m, at
 		if err != nil {
 			res.Status, res.Skip = "skipped", "interp: "+err.Error()
 			return res
@@ -653,9 +658,19 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		dumpPair(res.Name, oldCfg, oldDiags, newCfg, newDiags)
 	}
 	// An error pair (the old side reports an error) compares diagnostics only: the old pipeline stops at
-	// its first failing mutator, so the config it leaves is a partial state, not a contract (P1).
+	// its first failing mutator, so the config it leaves is a partial state, not a contract (P1). An
+	// error at a stop point of the spec is the exception (G5): the tree is defined there, and so are the
+	// diagnostics, which are compared as a set.
 	res.ErrorPair = hasError(oldDiags)
-	if res.ErrorPair {
+	if res.ErrorPair && stop != "" && side == sideInterp {
+		res.Stop = stop
+		res.Diffs, res.Expected = diagDiffs(oldDiags, newDiags, plainTree(newCfg), marks)
+		if encoderMode {
+			res.Diffs = append(res.Diffs, interpEncoderDiffs(oldCfg, newCfg)...)
+		} else {
+			res.Diffs = append(res.Diffs, interpDiffs(oldCfg, newCfg)...)
+		}
+	} else if res.ErrorPair {
 		res.Diffs, res.Expected = errorDiffs(oldDiags, newDiags, plainTree(newCfg), marks)
 	} else {
 		diags, expected := diagDiffs(oldDiags, newDiags, plainTree(newCfg), marks)
@@ -1453,7 +1468,17 @@ func renderText(rep report) string {
 		markers = append(markers, fmt.Sprintf("%s %d", m, n))
 	}
 	slices.Sort(markers)
-	fmt.Fprintf(&b, "expected differences (pairs by marker): %s\n\n", strings.Join(markers, ", "))
+	fmt.Fprintf(&b, "expected differences (pairs by marker): %s\n", strings.Join(markers, ", "))
+	stops := map[string]int{}
+	for _, r := range rep.Results {
+		if r.Stop != "" {
+			stops[r.Stop]++
+		}
+	}
+	if len(stops) > 0 {
+		fmt.Fprintf(&b, "error pairs compared with their tree (ended at a stop point): entry %d, user %d, root %d\n", stops["entry"], stops["user"], stops["root"])
+	}
+	b.WriteString("\n")
 	fmt.Fprintf(&b, "classes (pairs, count, key):\n")
 	for i, c := range rep.Classes {
 		if i == 60 {

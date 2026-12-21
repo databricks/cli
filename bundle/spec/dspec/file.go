@@ -27,6 +27,7 @@ var (
 	bothRE     = regexp.MustCompile(`\s*both:\s*old\b`)
 	noPathRE   = regexp.MustCompile(`\s*path:\s*none\b`)
 	noLocRE    = regexp.MustCompile(`\s*location:\s*none\b`)
+	stopRE     = regexp.MustCompile(`\s*stop:\s*(entry|user|root)\b`)
 	detailRE   = regexp.MustCompile(`\s{2,}detail:(\s|$)`)
 	mutatedRE  = regexp.MustCompile(`\s*mutated:\s*skip\b`)
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
@@ -90,6 +91,7 @@ func splitTail(text string) string {
 	text = bothRE.ReplaceAllString(text, "")
 	text = noPathRE.ReplaceAllString(text, "")
 	text = noLocRE.ReplaceAllString(text, "")
+	text = stopRE.ReplaceAllString(text, "")
 	text = mutatedRE.ReplaceAllString(text, "")
 	text = excRE.ReplaceAllString(text, "")
 	if m := sevRE.FindStringIndex(text); m != nil {
@@ -121,6 +123,7 @@ func message(line string) (sev byte, summary, detail string) {
 	line = bothRE.ReplaceAllString(line, "")
 	line = noPathRE.ReplaceAllString(line, "")
 	line = noLocRE.ReplaceAllString(line, "")
+	line = stopRE.ReplaceAllString(line, "")
 	line = mutatedRE.ReplaceAllString(line, "")
 	line = excRE.ReplaceAllString(line, "")
 	m := sevRE.FindStringSubmatchIndex(line)
@@ -205,6 +208,17 @@ func NoPath(text string) bool {
 // in a file, as Go reports it.
 func NoLocation(text string) bool {
 	return noLocRE.MatchString(text)
+}
+
+// Stop returns the stop point a rule is marked for ("entry", "user" or "root"), or "": the rule is of the
+// steps Go runs before it writes anything, before the workspace root has its default, or before the root
+// is written out. An error of such a rule
+// ends Initialize there (spec G5).
+func Stop(text string) string {
+	if m := stopRE.FindStringSubmatch(text); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // MutatedSkip reports whether a rule has the annotation `mutated: skip`: it is of the steps a resource

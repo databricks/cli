@@ -23,6 +23,7 @@ PHASE_RE = re.compile(r"\s*phase:\s*(plan|validate|deploy)\b")
 BOTH_RE = re.compile(r"\s*both:\s*old\b")
 NOPATH_RE = re.compile(r"\s*path:\s*none\b")
 NOLOC_RE = re.compile(r"\s*location:\s*none\b")
+STOP_RE = re.compile(r"\s*stop:\s*(entry|user|root)\b")
 DETAIL_RE = re.compile(r"\s{2,}detail:(?=\s|$)")
 MUTATED_RE = re.compile(r"\s*mutated:\s*skip\b")
 AT_RE = re.compile(r"\sat\s")
@@ -71,6 +72,10 @@ def split_tail(text):
     if NOLOC_RE.search(text):
         meta["noloc"] = True
         text = NOLOC_RE.sub("", text)
+    m = STOP_RE.search(text)
+    if m:
+        meta["stop"] = m.group(1)
+        text = STOP_RE.sub("", text)
     if MUTATED_RE.search(text):
         meta["mutated"] = True
         text = MUTATED_RE.sub("", text)
@@ -226,6 +231,10 @@ def badges(meta):
     if meta.get("noloc"):
         out.append(
             '<span class="b" title="the diagnostic names no place in a file, as Go reports it">location: none</span>'
+        )
+    if meta.get("stop"):
+        out.append(
+            f'<span class="b" title="an error of this rule ends Initialize at this point (G5)">stop: {meta["stop"]}</span>'
         )
     if meta.get("mutated"):
         out.append(

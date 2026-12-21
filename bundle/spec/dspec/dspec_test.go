@@ -179,5 +179,14 @@ func TestMessageAndDetail(t *testing.T) {
 	assert.Equal(t, []string{"key"}, exprs)
 
 	assert.Empty(t, Detail(`check is_set(.)   E  no detail here`))
+	assert.Equal(t, "entry", Stop(`check is_set(.)   E  a message   stop: entry`))
+	assert.Equal(t, "a message", messageOf(t, `check is_set(.)   E  a message   stop: user`))
+	assert.Empty(t, Stop(`check is_set(.)   E  a message`))
 	assert.False(t, NoLocation(`check is_set(.)   E  a message   path: none`))
+}
+
+func messageOf(t *testing.T, line string) string {
+	t.Helper()
+	_, msg := Severity(line)
+	return msg
 }

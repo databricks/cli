@@ -180,10 +180,14 @@ def lint(path, expected_go=None):
             report(line, f"english: {kind} rule does not run: {why}")
             continue
         # the annotations of a diagnostic stand on a rule that reports one
-        reports = any(check.SEV_RE.search(check.NOLOC_RE.sub("", check.NOPATH_RE.sub("", ln))) for ln in text.split("\n"))
+        reports = any(
+            check.SEV_RE.search(check.STOP_RE.sub("", check.NOLOC_RE.sub("", check.NOPATH_RE.sub("", ln))))
+            for ln in text.split("\n")
+        )
         for name, found in (
             ("path: none", check.NOPATH_RE.search(text)),
             ("location: none", check.NOLOC_RE.search(text)),
+            ("stop:", check.STOP_RE.search(text)),
             ("detail:", re.search(r"\s{2,}detail:(\s|$)", text)),
         ):
             if found and not reports:
