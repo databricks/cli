@@ -15,7 +15,7 @@ Nothing here is part of the shipped CLI. The packages are used by tests and tool
 | `lint.py` | the linter of the spec: every rule is executable, every name is defined and used |
 | `render.py` | renders the spec as one HTML page |
 | `interp/` | the reference interpreter: runs the spec from its text |
-| `corpus/` | runs the old pipeline, the interpreter and the typed engine on bundles and compares them |
+| `corpus/` | runs the interpreter and the typed engine on bundles and compares them with the old pipeline's recorded answers (`testdata/old_pipeline`) |
 | `testdata/` | test bundles, one folder each |
 | `firing.py`, `unfired.txt` | which rules no bundle exercises |
 | `gen/`, `engine/`, `rt/`, `uncovered.txt` | the typed engine generated from the spec, and the rules it does not run yet |
@@ -96,7 +96,9 @@ go run ./bundle/spec/corpus -stage init -side interp -bundles bundle/spec/testda
 - `-stage load|target|init` is where both sides stop: after the files are merged, after the target is
   selected, after initialize.
 - `-side interp` compares the old pipeline with the interpreter, `-side typed` with the typed engine,
-  `-side vs-typed` the interpreter with the typed engine.
+  `-side vs-typed` the interpreter with the typed engine. The old pipeline is deleted: its side is read
+  from the records in `testdata/old_pipeline` (`-old` names another). A bundle added since has no
+  record and is skipped; a bundle changed since is reported as stale (`testdata/old_pipeline/README.md`).
 - `-encoder` compares the JSON that `bundle validate -o json` prints; `-strict` also reports a scalar
   the config types convert; `-error-trees` compares the tree of every pair whose old side fails (by
   default only of those that end at a stop point, spec G5).
@@ -104,9 +106,8 @@ go run ./bundle/spec/corpus -stage init -side interp -bundles bundle/spec/testda
   kind of difference, the expected differences by Δ marker, and the rules that never fired.
 
 Each pair runs in a copy of the bundle, against a local server that serves only the current user.
-A bundle with a `python` section needs `python3` on the machine: the old pipeline runs the Python
-process with the `databricks.bundles` package of this repository, and the interpreter is given the
-files of the two runs (spec section 9). The typed engine is not compared on such a bundle.
+For a bundle with a `python` section the record holds the files of the two runs of the Python
+process, which the interpreter is given (spec section 9). The typed engine is not compared on such a bundle.
 A bundle that needs more (a flag, an environment variable, a CLI version, the exit status of a script)
 says so in `inputs.json` next to its root file; `corpus/inputs.go` lists the keys.
 
