@@ -142,3 +142,20 @@ func TestPutRotated(t *testing.T) {
 		assert.Equal(t, e, got, key)
 	}
 }
+
+func TestPutRotatedEmptyOldTokenOnlyWritesKey(t *testing.T) {
+	c, err := NewFileStore(t.Context(), WithFileLocation(setup(t)))
+	require.NoError(t, err)
+	noRefresh := &oauth2.Token{AccessToken: "b1"}
+	require.NoError(t, c.Put("other-profile", Entry{Token: noRefresh}))
+
+	rotated := &oauth2.Token{AccessToken: "a2", RefreshToken: "r2"}
+	require.NoError(t, PutRotated(c, "profile", Entry{Token: rotated}, ""))
+
+	got, err := c.Lookup("profile")
+	require.NoError(t, err)
+	assert.Equal(t, rotated, got.Token)
+	got, err = c.Lookup("other-profile")
+	require.NoError(t, err)
+	assert.Equal(t, noRefresh, got.Token)
+}
