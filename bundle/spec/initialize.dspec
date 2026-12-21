@@ -996,7 +996,7 @@ sql_warehouses.*.auto_stop_mins              default 120   mutated: skip
 sql_warehouses.*.enable_photon               default true   mutated: skip
 sql_warehouses.*.max_num_clusters            default 1   mutated: skip
 sql_warehouses.*.spot_instance_policy        default COST_OPTIMIZED   mutated: skip
-sql_warehouses.*                             check !is_blank(.name ?? "")                 E  sql_warehouse name is required
+sql_warehouses.*                             check !is_blank(.name)                       E  sql_warehouse name is required
 clusters.*.autotermination_minutes           default 60   mutated: skip
 volumes.*.volume_type                        default MANAGED   mutated: skip
 # init: computed at initialize, as the managed rule below
@@ -1411,7 +1411,8 @@ let presets_prefix_mode = {model_serving_endpoints: "id", registered_models: "id
 
 ## 12  FUNCTIONS   (a body is an expression of LANG.md; the example lines below a function are its tests)
 is_blank(s)                = matches(s, "^[\t\n\x0b\f\r\x{85}\p{Z}]*$")
-snake(s)                   = trim(replace(lower(s), "[^\p{L}\p{Nd}]+", "_"), "_")
+#   is_blank(" ") = true    is_blank("a") = false    is_blank(absent) = true
+snake(s)                  = trim(replace(lower(s), "[^\p{L}\p{Nd}]+", "_"), "_")
 #   snake("New Notebook 12:17") = "new_notebook_12_17"
 # libs/iamutil GetShortUserDomainFriendlyName: combining marks removed, then outside [a-zA-Z0-9] → "-", then lower
 domain_name(s)             = lower(replace(strip_marks(s), "[^a-zA-Z0-9]", "-"))

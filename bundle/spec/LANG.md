@@ -209,11 +209,13 @@ A builtin that reads a list, a map or a string reads an absent one as empty, so 
 | `x.exists(v, e)`, `x.exists_one(v, e)` | `false` |
 | `x.filter(v, e)`, `x.map(v, e)`, `x.flat_map(v, e)` | `[]` |
 | `x.f` (a field of an absent map) | absent |
-| `contains(x, s)`, `starts_with(x, s)`, `ends_with(x, s)`, `matches(x, re)` | `false` |
+| `contains(x, s)`, `starts_with(x, s)`, `ends_with(x, s)` | `false` |
+| `matches(x, re)` | `matches("", re)` |
 
 Reading absent as empty does not make a field: when the empty list of a macro over an absent list is the value of a
 rule (an `xform` of a field that is not written, `sync.include`) or of an entry of a map literal, the field or the
-entry stays absent. A rule that means "absent or empty text" says so: `is_blank(.name ?? "")`. Every other builtin
+entry stays absent. `matches` reads an absent string as the empty text, so a pattern that the empty text matches
+holds for it: `is_blank(.name)` is true for a name that is not written. Every other builtin
 and operator passes absent on (`absent + "x"`, `sort(absent)`), and `a ?? b` is how a rule gives a
 value in its place.
 

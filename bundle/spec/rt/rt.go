@@ -277,9 +277,12 @@ func Trim(s, cutset Opt[string]) Opt[string] {
 	return Some(strings.Trim(s.V, cutset.V))
 }
 
-// Matches is matches(s, re) for a pattern the generated code compiled.
+// Matches is matches(s, re) for a pattern the generated code compiled. An absent s is read as "".
 func Matches(s Opt[string], re *regexp.Regexp) Opt[bool] {
-	return Bool(s.Ok && re.MatchString(s.V))
+	if !s.Ok {
+		return Bool(re.MatchString(""))
+	}
+	return Bool(re.MatchString(s.V))
 }
 
 // ReplaceAll is replace(s, re, with) for a pattern the generated code compiled.

@@ -312,8 +312,11 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		}
 		return Str(runtime.GOOS)
 	case "contains", "starts_with", "ends_with", "matches":
-		// a string test of an absent value does not hold (LANG "Absent")
+		// a string test of an absent value does not hold; matches reads it as "" (LANG "Absent")
 		if arg(0).K == absent {
+			if name == "matches" {
+				return in.stringTest(name, Str(""), arg(1))
+			}
 			return Bool(false)
 		}
 		return in.stringTest(name, arg(0), arg(1))

@@ -3115,7 +3115,7 @@ func (s *state) rule_resources_sql_warehouses_x_spot_instance_policy(k0 rt.Opt[s
 }
 
 func (s *state) rule_resources_sql_warehouses_x(k0 rt.Opt[string], ck0 *resources.SqlWarehouse, mk0 *SqlWarehouseMeta) {
-	if !!rt.Truthy(rt.Matches(rt.Or(s.getResourcesSqlWarehousesNameIn3(ck0, mk0), rt.Some(``)), re33())) {
+	if !!rt.Truthy(rt.Matches(s.getResourcesSqlWarehousesNameIn3(ck0, mk0), re33())) {
 		s.report(Rule{Line: 999, Marker: ""}, diag.Error, "sql_warehouse name is required", Pos{}, "resources", "sql_warehouses", keyText(k0))
 	}
 }
