@@ -187,7 +187,44 @@ bundle.cluster_id : Str
 run_as : map
   input     tgt.run_as ?? .
 #   What a written zero, null or empty block is in the two merges and after them is the presence table (N7, §4).
-L10 targets, environments are dropped from the tree (not an environments section written as one whole reference, L2)
+# L9a and L9b: the target inlines a complex variable into the field it writes, before the merge above. Go
+# MergeTargetOverrides (root.go:458-478) inlines each field of L9 in its order, then merges (select_target.go:54-60),
+# so the merge meets the value of the variable and not the reference. Kernel behavior, not a rule: it recurses over
+# the keys of the target. The input of each field of L9 is inline(B, T) with the rules above applied to it, `.` then
+# being the inlined value. Go: target_variable_overrides.go:35-52 (inlineOverriddenComplexVariables), :56-119 (inlineAt).
+# testdata/151 to 159 and 162; acceptance variables/issue_2436.
+L9a inline(B, T): B the field's input as written (L5), T the target's value at the same path, the path of B.
+      inline(B, T) = B                  when T is neither a map nor a sequence
+      inline(B, T) = inline(V, T)       when X = complex_ref(B) is a variable and B is one whole reference: V is
+                                        select_value(X) (§12), with the location of B; its leaves keep theirs, and V
+                                        is read against the type of the field at the path of B as L2 reads a file, the
+                                        warnings of that reading given without any value (Go normalize OmitValues;
+                                        target_variable_overrides.go:74-77, 123-131). Then inline(V, T) for V's own
+                                        references. complex_ref(B) is the name X when B is exactly ${var.X} or
+                                        ${variables.X.value} and variables.X.type is complex (target_variable_overrides.go:135-151).
+      inline(B, T) = B with inline(B.k, T.k) for each key k of T that B has   when B and T are both maps (B keeps its
+                                        location; a sequence is not descended, it is merged by N2)
+      otherwise B.
+      Before V is read, two checks in Go's order: X is sensitive (inline_sensitive(X), §12), or the bundle may run Python
+      code (may_run_python, §11). Then V is an error when select_value(X) fails (its own reason), when V is absent (a
+      lookup gives it), when V is a string that holds a reference, when V is neither a map nor a sequence, or when V and
+      T are of different kinds (map, sequence). The texts (no value in any of them; <ref> is the reference as written):
+        sensitive:      it is set to <ref>, a sensitive variable
+        Python:         it is set to <ref>, and the bundle may run Python code, which can make that variable sensitive; set targets.<target>.variables.X.default to replace the whole value instead
+        lookup:         it is set to <ref>, which is defined with a lookup
+        reference:      it is set to <ref>, which is defined as <V>; set targets.<target>.variables.X.default to replace the whole value instead
+        scalar:         it is set to <ref>, whose value is not a map or a sequence; set targets.<target>.variables.X.default to replace the whole value instead
+        kind:           it is set to <ref>, whose value is a <kind of V>, and the target sets a <kind of T>
+      Each error is E "failed to perform target override for target=<t>: cannot merge the target override into <path>: <text>",
+      with no path and no location, <path> the path of B with its keys (no index) and <t> the selected target. It ends the
+      selection at its field; the first field of L9 that has one gives it (select_target.go:54-60). The W of a normalization
+      that ran before it stays.
+L9b after the merge of L9, a variable that L9a inlined is an error when a reference to it is in a sensitive field of the merged
+      resources (inline_sensitive's test, on the merged tree): E "failed to perform target override for target=<t>: cannot
+      merge a target override into the value of ${var.X}: the merged configuration makes it a sensitive variable", for the
+      first such X in the order of L9a (select_target.go:136-147, checkInlinedNotSensitive). Path none, location none.
+L10 targets, environments are dropped from the tree (not an environments section written as one whole reference, L2;
+      testdata/160)
 L11 a string that holds the literal "/Workspace/" or "/Workspace" directly before ${workspace.X_path}, X ∈ {root, file,
       artifact, state, resource}, loses that literal, in any string of the config, before any reference is resolved.
       One W per pattern found, the five paths in that order and "/Workspace/" before "/Workspace":
@@ -216,7 +253,8 @@ jobs.*.tasks : list
 N4  classes: merge_class (§11). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
     The fold writes the key into each element: an element without a key has the key "" (a cluster the label "default")
     in the result (Go libs/dyn/merge/elements_by_key.go:54-58), so it is not a missing required field.
-N5  the same classes fold duplicates inside a single list
+N5  the same classes fold duplicates inside a single list: two elements of one key, a privilege written twice in one
+    grant (Go merge_grants.go:47-59; testdata/160)
 N6  locations: result keeps a's and accumulates b's; a scalar keeps b's first
 
 N7  presence: what a written value is once the files are loaded. Decided here, once; L5, L9, N1, K2 and every rule
@@ -266,8 +304,8 @@ N7  presence: what a written value is once the files are loaded. Decided here, o
 
 ## 5  REFERENCES   (contract of the kernel resolver)
 X1  "$${" is an escaped "${": not a ref; unescaped when sent to the API. Other "${" text is literal.
-      Reference grammar: ref_re (§11), Go libs/dyn/dynvar/ref.go.
-# X2: ${var.X} is ${variables.X.value}
+      Reference grammar: ref_re (§11), Go libs/dyn/dynvar/ref.go (testdata/160).
+# X2: ${var.X} is ${variables.X.value} (testdata/160)
 var.*
   alias     variables.*.value
 X3  whole string is one ref → target value with its type. An embedded ref takes the text of a scalar; a map or
@@ -338,11 +376,10 @@ proc script(hook)          needs script_ok(hook)  (funcs);  exit status script_e
 ## 7  DIAGNOSTICS
 G1  a diagnostic is {severity, rule id, summary, detail, paths, location}: E error, W warning, R recommendation. A
     rule with `path: none` gives it no path, one with `location: none` no location, and its `detail:` clause is the
-    detail (LANG).
-G2  W and R never change the tree.   E poisons the field: a rule that reads it is skipped and not reported again (§0)
-G4  message text, detail text, diagnostic paths and whether a diagnostic has a location are Go's, unless a Δ says
-    otherwise.   A rule id is the header, the kind and the
-    position of the rule among the rules of that kind under the header (jobs.*.name#default#1)
+    detail (LANG). Message text, detail text, paths and whether a diagnostic has a location are Go's, unless a Δ
+    says otherwise: the corpus compares each of them with the old pipeline's (README). A rule id is the header, the
+    kind and the position of the rule among the rules of that kind under the header (jobs.*.name#default#1).
+    W and R never change the tree; what an E does to its field is §0.
 
 G5  the output after an error. Go applies the steps of Initialize in order and ends at the first step that reports
     an error (bundle.ApplySeqContext, phases/initialize.go:28-310): what it prints then (`bundle validate`, the
@@ -592,6 +629,9 @@ presets.trigger_pause_status : enum(PAUSED, UNPAUSED)
   default   "PAUSED"                                       when dev
   xform     "PAUSED"                                       when dev && !is_nonempty(.)
   check     !(dev && . == "UNPAUSED")                                                   E  target with 'mode: development' cannot set trigger pause status to UNPAUSED by default   path: none
+# apply_presets.go:41, 371-380 validatePauseStatus, a step of the resources (resource_mutator.go:42): the location
+# is that of the field, there is no path
+  check     !is_nonempty(.) || . in ["PAUSED", "UNPAUSED"]                              when has_resources   E  Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED   path: none
 presets.pipelines_development : bool
   default   true                                           when dev
 
@@ -996,7 +1036,7 @@ sql_warehouses.*.auto_stop_mins              default 120   mutated: skip
 sql_warehouses.*.enable_photon               default true   mutated: skip
 sql_warehouses.*.max_num_clusters            default 1   mutated: skip
 sql_warehouses.*.spot_instance_policy        default COST_OPTIMIZED   mutated: skip
-sql_warehouses.*                             check !is_blank(.name ?? "")                 E  sql_warehouse name is required
+sql_warehouses.*                             check !is_blank(.name)                       E  sql_warehouse name is required
 clusters.*.autotermination_minutes           default 60   mutated: skip
 volumes.*.volume_type                        default MANAGED   mutated: skip
 # init: computed at initialize, as the managed rule below
@@ -1360,6 +1400,9 @@ let python_exe = os() == "windows" ? "python" : "python3"
 let python_section = experimental.python
 let python_on      = is_nonempty(python_section.venv_path) || is_present(python_section.resources) || is_present(python_section.mutators)
 let venv_python    = (is_os_abs(python_section.venv_path) ? python_section.venv_path : bundle_root + "/" + python_section.venv_path) + (os() == "windows" ? "/Scripts/python.exe" : "/bin/python3")
+# L9a: the bundle may run Python code, as the files give it before the target is merged (Go pythonConfigured,
+# select_target.go:154-163): a python section at the root, or under experimental, that is more than an empty map. A reference counts.
+let may_run_python = may_enable_python(python@userconfig) || (is_map(experimental@userconfig) ? may_enable_python(experimental.python@userconfig) : may_enable_python(experimental@userconfig))
 # libs/notebook/ext.go Extensions
 let notebook_exts    = [".py", ".r", ".scala", ".sql", ".ipynb"]
 # bundle/libraries/local_path.go pep440Regex and packageRegex
@@ -1411,13 +1454,25 @@ let presets_prefix_mode = {model_serving_endpoints: "id", registered_models: "id
 
 ## 12  FUNCTIONS   (a body is an expression of LANG.md; the example lines below a function are its tests)
 is_blank(s)                = matches(s, "^[\t\n\x0b\f\r\x{85}\p{Z}]*$")
-snake(s)                   = trim(replace(lower(s), "[^\p{L}\p{Nd}]+", "_"), "_")
+#   is_blank(" ") = true    is_blank("a") = false    is_blank(absent) = true
+snake(s)                  = trim(replace(lower(s), "[^\p{L}\p{Nd}]+", "_"), "_")
 #   snake("New Notebook 12:17") = "new_notebook_12_17"
 # libs/iamutil GetShortUserDomainFriendlyName: combining marks removed, then outside [a-zA-Z0-9] → "-", then lower
 domain_name(s)             = lower(replace(strip_marks(s), "[^a-zA-Z0-9]", "-"))
 #   domain_name("a_b.c") = "a-b-c"    domain_name("Jürgen") = "jurgen"
 id_prefix(p)               = snake(trim(replace(p, "\x5b", ""), " ")) + (ends_with(trim(replace(p, "\x5b", ""), " "), "]") ? "_" : "")
 #   id_prefix("[dev steve]") = "dev_steve_"    (apply_presets.go normalizePrefix, kind "id")
+# L9a: one value of the files for may_run_python (Go mayEnablePython, select_target.go:167-177): a map is a python section when it has a key
+may_enable_python(v)       = is_map(v) ? len(v) > 0 : is_present(v)
+# L9a: a variable that is sensitive before the merge (Go SensitiveVariables, sensitive_variable_references.go:126-141): marked
+# sensitive: true, or a reference to it is in a sensitive field of the files or of the selected target (ref_sites, §11)
+inline_sensitive(k)        = variables[k].sensitive@userconfig == true || ref_sites("variables." + k).exists(f, schema(f).sensitive == true)
+# L9a: the value SetVariables gives the complex variable k at target selection (Go targetVariableValue, select_target.go:95-130,
+# and assignVariable, set_variables.go:44-106, in its order): the overrides file is read first, and its errors come first; then a
+# value the definition has; the environment (an error for a complex variable); a lookup (absent here: it is not run); the overrides
+# file; the default as written (its references resolve with the merged tree, not here). The texts give no value. A file that
+# is not a JSON object fails with the detail of its diagnostic, which is the text Go's diags.Error gives (libs/diag/diagnostic.go:114-128).
+select_value(k)            = is_present(overrides_text) && failed(overrides_json) ? fail("failed to parse variables file " + overrides_path + ": " + reason(overrides_json)) : is_present(overrides_text) && !is_kind(overrides_json, "map") ? fail("Variables file must be a JSON object with the following format:\n{" + to_json("var1") + ": " + to_json("value1") + ", " + to_json("var2") + ": " + to_json("value2") + "}") : is_present(variables[k].value@userconfig) ? variables[k].value@userconfig : is_present(env("BUNDLE_VAR_" + k)) ? fail("setting via environment variables (BUNDLE_VAR_" + k + ") is not supported for complex variable " + k) : is_present(variables[k].lookup) ? absent : is_present(overrides_file[k]) ? (is_kind(overrides_file[k], "map") || is_kind(overrides_file[k], "list") ? overrides_file[k] : fail("variable " + k + " is of type complex, but the value in the variable file is not a complex type")) : is_present(variables[k].default@userconfig) ? variables[k].default@userconfig : fail("no value assigned to required variable " + k + ". Variables are usually assigned in databricks.yml, and they can be overridden using " + to_json("--var") + ", the BUNDLE_VAR_" + k + " environment variable, or .databricks/bundle/<target>/variable-overrides.json")
 nearest_root(d)            = flatten([root_candidates.flat_map(n, ancestors(abs(d) + "/x").filter(a, exists(a + "/" + n))), [abs(d)]])[0]
 #   "x" is a child, so ancestors starts with folder d itself. Names are tried in root_candidates order; abs(d) when none.
 # the name n with the preset prefix, by the mode of its group (presets_prefix_mode; none: the prefix as it is)

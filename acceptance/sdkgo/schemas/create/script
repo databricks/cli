@@ -1,0 +1,28 @@
+$CLI catalogs create mycatalog > LOG.catalog
+$CLI catalogs create optimized > LOG.optimized
+$CLI catalogs update optimized --enable-predictive-optimization DISABLE > LOG.optimized.update
+rm -f "$OUT_REQUESTS"
+
+# The classic enum of effective_predictive_optimization_flag.inherited_from_type lists
+# CATALOG and SCHEMA. A schema of mycatalog inherits the flag from the metastore, a type
+# that the enum doesn't list, and a schema of optimized inherits it from the catalog.
+title "create a schema, with flags, that inherits predictive optimization from the metastore"
+trace $CLI schemas create myschema mycatalog --comment "from flags" --custom-max-retention-hours 240 --storage-root s3://bucket/root
+
+title "a schema that inherits predictive optimization from its catalog"
+trace $CLI schemas create inherits optimized
+
+title "--json"
+trace $CLI schemas create --json '{"name": "fromjson", "catalog_name": "mycatalog", "comment": "from json", "properties": {"k": "v"}}'
+
+title "--json sets its keys over the flags"
+trace $CLI schemas create --comment "from flags" --custom-max-retention-hours 240 --json '{"name": "both", "catalog_name": "mycatalog", "comment": "from json"}'
+
+title "an unknown field in --json warns"
+trace $CLI schemas create --json '{"name": "unknown", "catalog_name": "mycatalog", "not_a_field": true}'
+
+title "a schema that already exists"
+trace musterr $CLI schemas create myschema mycatalog
+
+title "Recorded requests"
+trace print_requests.py //unity-catalog/schemas

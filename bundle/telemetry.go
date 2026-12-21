@@ -169,6 +169,11 @@ type Telemetry struct {
 	// repeated in a mapping. It is a warning for now; this measures how many
 	// deploys an error would break.
 	YAMLDuplicateKeys bool
+
+	// Whether a reference embedded in a longer string resolved to a null value,
+	// which writes the text "<nil>" into the string. This measures how many
+	// deploys a change of that text would affect.
+	EmbeddedReferenceToNull bool
 }
 
 // BoolValues returns the flags that have a metric tag as deploy-event entries, in

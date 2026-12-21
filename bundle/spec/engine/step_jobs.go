@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -229,8 +230,10 @@ func sendNumWorkers(c *compute.ClusterSpec, fm *FieldMeta) {
 
 // stepTriggerPause gives the pause status of the presets to the triggers of the jobs and to the
 // schedules of the alerts that have none (Go ApplyPresets). The schedule, the continuous and the
-// trigger of a job are generated rules.
+// trigger of a job are generated rules. A status that is neither PAUSED nor UNPAUSED is an error
+// first (Go validatePauseStatus), in a bundle that has a resource.
 //
+//spec:claims presets.trigger_pause_status#check#2
 //spec:claims jobs.*.triggers[*].pause_status#default#1
 //spec:claims jobs.*.triggers[*].pause_status#xform#1
 //spec:claims alerts.*.schedule.pause_status#default#1
@@ -238,6 +241,13 @@ func sendNumWorkers(c *compute.ClusterSpec, fm *FieldMeta) {
 //spec:writes resources.jobs.*.triggers[*].pause_status resources.alerts.*.schedule.pause_status
 func (s *state) stepTriggerPause() {
 	status := s.cfg.Presets.TriggerPauseStatus
+	if status != "" && status != config.Paused && status != config.Unpaused && s.hasResources() {
+		var pos Pos
+		if pm := s.root.PresetsMeta; pm != nil {
+			pos = pm.F[fPresets_TriggerPauseStatus].Pos(s.meta)
+		}
+		s.report(stepRule("presets.trigger_pause_status#check#2"), diag.Error, "Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED", pos)
+	}
 	rm := s.root.ResourcesMeta
 	if status == "" || rm == nil {
 		return

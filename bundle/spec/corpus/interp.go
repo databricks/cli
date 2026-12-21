@@ -24,6 +24,8 @@ const (
 	sideTyped   = "typed"
 	sideInterp  = "interp"
 	sideVsTyped = "vs-typed"
+	// sideOld runs the old pipeline only, to write its recordings (-record).
+	sideOld = "old"
 )
 
 // plainDiags is the diagnostics of the engine as the old pipeline's type, for the policies that compare

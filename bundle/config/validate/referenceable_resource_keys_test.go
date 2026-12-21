@@ -35,6 +35,12 @@ resources:
   secret_scopes:
     scope_:
       name: scope
+    empty-scope_:
+      permissions: []
+    acl-scope_:
+      permissions:
+        - level: READ
+          group_name: users
   catalogs:
     cat_:
       name: cat
@@ -71,6 +77,7 @@ resources:
 		// A list of grants written without items is not.
 		`resources.schemas.granted_: resource key "granted_" cannot be referenced, so its grants cannot be deployed`,
 		`resources.schemas.sch_: resource key "sch_" cannot be referenced, so resources.jobs.escaped_ cannot be deployed`,
-		`resources.secret_scopes.scope_: resource key "scope_" cannot be referenced, so its permissions cannot be deployed`,
+		// A secret scope gets an ACL node only for permissions with items.
+		`resources.secret_scopes.acl-scope_: resource key "acl-scope_" cannot be referenced, so its permissions cannot be deployed`,
 	}, got)
 }

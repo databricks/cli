@@ -376,3 +376,13 @@ func TestWithReferencesRewritten(t *testing.T) {
 	text, _ = root.ReferenceAt(structpath.MustParsePath("resources.jobs.a.max_concurrent_runs"))
 	assert.Equal(t, "${resources.jobs.b.max_concurrent_runs}", text)
 }
+
+// A list written without items is set, which the typed configuration does not tell.
+func TestIsSet(t *testing.T) {
+	root, diags := config.LoadFromBytes("set.yml", []byte("resources:\n  schemas:\n    a:\n      name: a\n      grants: []\n"))
+	require.NoError(t, diags.Error())
+	assert.True(t, root.IsSet(structpath.MustParsePath("resources.schemas.a.grants")))
+	assert.True(t, root.IsSet(structpath.MustParsePath("resources.schemas.a")))
+	assert.False(t, root.IsSet(structpath.MustParsePath("resources.schemas.b")))
+	assert.False(t, root.IsSet(structpath.MustParsePath("resources.schemas.a.comment")))
+}

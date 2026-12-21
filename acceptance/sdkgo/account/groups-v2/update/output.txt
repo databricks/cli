@@ -1,0 +1,14 @@
+
+>>> [CLI] account groups-v2 update 1234 --display-name renamed --external-id ext-1
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups/1234",
+  "body": {
+    "displayName": "renamed",
+    "externalId": "ext-1"
+  }
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -441,6 +442,76 @@ func TestRecreateBackendDefault(t *testing.T) {
 			ch:             &deployplan.ChangeDesc{Old: nil, New: nil, Remote: "s3://bucket/vol"},
 			expectedAction: deployplan.Skip,
 			expectedReason: deployplan.ReasonImmutableBackendValue,
+		},
+		{
+			name:     "explicit empty immutable message recreates",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch:             &deployplan.ChangeDesc{New: ml.ExternalTrigger{}},
+			expectedAction: deployplan.Recreate,
+			expectedReason: "immutable",
+		},
+		{
+			name:     "removing an empty immutable message recreates",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch: &deployplan.ChangeDesc{
+				Old: ml.ExternalTrigger{}, Remote: ml.ExternalTrigger{},
+			},
+			expectedAction: deployplan.Recreate,
+			expectedReason: "immutable",
+		},
+		{
+			name:     "unchanged managed empty immutable message is skipped",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch: &deployplan.ChangeDesc{
+				Old: ml.ExternalTrigger{}, New: ml.ExternalTrigger{},
+			},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "undeclared empty immutable message is left in place",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch:             &deployplan.ChangeDesc{Remote: ml.ExternalTrigger{}},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "explicit empty backend default stays skipped",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].table_trigger",
+			ch:             &deployplan.ChangeDesc{New: ml.TableTrigger{}},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "empty immutable list omitted by state stays skipped",
+			resource: "instance_pools",
+			field:    "preloaded_spark_versions",
+			ch: &deployplan.ChangeDesc{
+				Old: []string(nil), New: []string{}, Remote: []string(nil),
+			},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "empty immutable map omitted by state stays skipped",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].tags",
+			ch: &deployplan.ChangeDesc{
+				Old: map[string]string(nil), New: map[string]string{}, Remote: map[string]string(nil),
+			},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
 		},
 	}
 
@@ -1212,6 +1283,84 @@ resources:
 			b := &DeploymentBundle{Adapters: adapters}
 			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{})
 			assert.ErrorContains(t, err, "cannot plan resources.jobs."+key+": resource configuration not found")
+		})
+	}
+}
+
+func TestOtherInternalID(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	adapter := adapters["schemas"]
+
+	for name, tt := range map[string]struct {
+		saved, remote, want string
+	}{
+		"same": {
+			saved:  "uuid-1",
+			remote: "uuid-1",
+		},
+		"different": {
+			saved:  "uuid-1",
+			remote: "uuid-2",
+			want:   "uuid-2",
+		},
+		"not recorded": {
+			remote: "uuid-2",
+		},
+		"not in remote": {
+			saved: "uuid-1",
+		},
+		"neither has internal": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved := &dresources.SchemaState{SchemaId: tt.saved}
+			remote := &catalog.SchemaInfo{SchemaId: tt.remote}
+			got, err := otherInternalID(adapter, saved, remote)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+
+	got, err := otherInternalID(adapter, &dresources.SchemaState{SchemaId: "uuid-1"}, nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestOtherObjectAtRecordedID(t *testing.T) {
+	const key = "resources.schemas.schema1"
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	remote := &catalog.SchemaInfo{FullName: "main.s1", SchemaId: "uuid-1"}
+
+	for name, tc := range map[string]struct {
+		state []byte
+		other bool
+	}{
+		// The deployment metadata service can hold an entry with only an ID.
+		"id-only entry": {},
+		"same internal id": {
+			state: []byte(`{"catalog_name": "main", "name": "s1", "schema_id": "uuid-1"}`),
+		},
+		"internal id unset": {
+			state: []byte(`{"catalog_name": "main", "name": "s1"}`),
+		},
+		"another internal id": {
+			state: []byte(`{"catalog_name": "main", "name": "s1", "schema_id": "uuid-0"}`),
+			other: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := &DeploymentBundle{Adapters: adapters}
+			b.StateDB.OpenWithData("state.json", dstate.Database{State: map[string]dstate.ResourceEntry{
+				key: {ID: "main.s1", State: tc.state},
+			}})
+			message, err := b.otherObjectAtRecordedID(key, adapters["schemas"], "main.s1", remote)
+			require.NoError(t, err)
+			if tc.other {
+				assert.Contains(t, message, `its schema_id is "uuid-1", not "uuid-0" as recorded`)
+			} else {
+				assert.Empty(t, message)
+			}
 		})
 	}
 }

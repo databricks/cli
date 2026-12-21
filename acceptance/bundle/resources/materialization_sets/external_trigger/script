@@ -1,0 +1,41 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >> LOG.cleanup 2>&1 || true
+}
+trap cleanup EXIT
+
+title "YAML preserves the empty external trigger through validation and create"
+trace $CLI bundle validate -o json | jq '.resources.materialization_sets.set1'
+trace $CLI bundle deploy
+replace_ids.py
+trace print_requests.py //feature-engineering/materialization-sets
+
+title "An unchanged external-trigger set deploys without a write"
+trace $CLI bundle deploy
+trace print_requests.py //feature-engineering/materialization-sets
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+
+title "Removing a member updates the set and preserves the remaining external trigger"
+grep -v REMOVE_FEATA databricks.yml > databricks.updated.yml && mv databricks.updated.yml databricks.yml
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+trace $CLI bundle deploy
+trace print_requests.py //feature-engineering/materialization-sets
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+
+title "Replacing an empty external trigger with an empty table trigger recreates the set"
+trace update_file.py databricks.yml 'external_trigger: {}' 'table_trigger: {}'
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+trace $CLI bundle deploy --auto-approve
+replace_ids.py
+trace print_requests.py //feature-engineering/materialization-sets
+
+title "Replacing an empty table trigger with an empty external trigger also recreates the set"
+trace update_file.py databricks.yml 'table_trigger: {}' 'external_trigger: {}'
+trace $CLI bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+trace $CLI bundle deploy --auto-approve
+replace_ids.py
+trace print_requests.py //feature-engineering/materialization-sets
+
+title "Destroy cleans up the set"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //feature-engineering/materialization-sets
+trap - EXIT
