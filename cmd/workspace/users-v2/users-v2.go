@@ -1011,7 +1011,7 @@ Update user details.
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&patchJson, &patchReq, &climodMapping, "scim/v1.PatchUserRequest", "id")
+			diags := sdkgo.UnmarshalJSONFlag(&patchJson, &patchReq, &climodMapping, "scim/v1.PatchUserRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}
@@ -1341,7 +1341,7 @@ Replace a user.
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "scim/v1.UpdateUserRequest", "id")
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "scim/v1.UpdateUserRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}

@@ -1,0 +1,4 @@
+resources:
+  jobs:
+    included_job:
+      name: included-job

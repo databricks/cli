@@ -830,7 +830,7 @@ func newUpdateCustomLlmModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&updateCustomLlmJson, &updateCustomLlmReq, &climodMapping, "customllms/v1.UpdateCustomLlmRequest", "id")
+			diags := sdkgo.UnmarshalJSONFlag(&updateCustomLlmJson, &updateCustomLlmReq, &climodMapping, "customllms/v1.UpdateCustomLlmRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}

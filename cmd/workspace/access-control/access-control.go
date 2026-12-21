@@ -153,7 +153,7 @@ func newCheckPolicyModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&checkPolicyJson, &checkPolicyReq, &climodMapping, "accessmanagement/v1.CheckPolicyRequest", "actor", "authz_identity", "consistency_token", "permission", "resource", "resource_info")
+			diags := sdkgo.UnmarshalJSONFlag(&checkPolicyJson, &checkPolicyReq, &climodMapping, "accessmanagement/v1.CheckPolicyRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}

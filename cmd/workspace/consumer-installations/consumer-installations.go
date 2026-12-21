@@ -176,7 +176,7 @@ func newCreateModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "marketplaces/v1.CreateInstallationRequest", "listing_id")
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "marketplaces/v1.CreateInstallationRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}
@@ -738,7 +738,7 @@ func newUpdateModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "marketplaces/v1.UpdateInstallationRequest", "installation_id", "listing_id")
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "marketplaces/v1.UpdateInstallationRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}

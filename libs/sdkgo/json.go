@@ -6,8 +6,6 @@ import (
 	"fmt"
 
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/jsonloader"
 	"github.com/databricks/cli/libs/flags"
 )
 
@@ -22,11 +20,7 @@ type Message interface {
 // diagnostics, and decodes it with v's UnmarshalJSON. Like Unmarshal, it keeps the
 // fields of v's messages that the input doesn't set, but it takes a list, a map or a
 // Struct from the input whole.
-//
-// urlFields are the fields of v that the request sends in its path or query. The
-// classic request tags them `json:"-"`, so Unmarshal warns about each one in the input
-// as an unknown field and leaves it out, and so does UnmarshalJSONFlag.
-func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string, urlFields ...string) diag.Diagnostics {
+func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string) diag.Diagnostics {
 	raw, err := f.Raw()
 	if err != nil {
 		return diag.FromErr(err)
@@ -35,26 +29,27 @@ func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string, 
 		return nil
 	}
 
-	dv, err := jsonloader.LoadJSON(raw, f.Source())
+	source := &jsonSource{name: f.Source(), data: raw}
+	src, err := parseJSON(source)
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	nv, diags := normalizeMessage(m, schema, dv, urlFields)
+	nv, ok, diags := normalizeMessage(m, schema, source, &src)
 	if diags.HasError() {
 		return diags
 	}
 
-	if !nv.IsValid() {
+	if !ok {
 		return diags.Append(diag.Diagnostic{
 			Severity: diag.Error,
 			Summary:  "Invalid command input",
-			Detail:   fmt.Sprintf("expected JSON object, received %s", dv.Kind()),
+			Detail:   fmt.Sprintf("expected JSON object, received %s", src.kind),
 		})
 	}
 
 	// Unmarshal leaves v as it is for a null input.
-	if nv.Kind() == dyn.KindNil {
+	if nv == nil {
 		return diags
 	}
 
@@ -72,7 +67,7 @@ func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string, 
 		return diags.Extend(diag.FromErr(err))
 	}
 
-	data, err := json.Marshal(mergeMessage(m, schema, currentValue, nv.AsAny()))
+	data, err := json.Marshal(mergeMessage(m, schema, currentValue, nv))
 	if err != nil {
 		return diags.Extend(diag.FromErr(err))
 	}

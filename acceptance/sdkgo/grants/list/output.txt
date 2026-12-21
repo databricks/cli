@@ -1,15 +1,29 @@
 
->>> [CLI] grants list schema main.default --principal someone@example.com --page-size 10
+>>> [CLI] grants list schema main.default --principal someone@example.com --page-size 150
 [
   {
     "principal": "someone@example.com",
     "privileges": [
-      "USE_SCHEMA",
-      "SELECT"
+      "SELECT",
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] grants list schema main.default
+[
+  {
+    "principal": "other@example.com",
+    "privileges": [
+      "USE_SCHEMA"
     ]
   },
   {
-    "principal": "other@example.com"
+    "principal": "someone@example.com",
+    "privileges": [
+      "SELECT",
+      "USE_SCHEMA"
+    ]
   }
 ]
 
@@ -20,7 +34,18 @@
   "method": "GET",
   "path": "/api/2.1/unity-catalog/privilege-assignments/schema/main.default",
   "q": {
-    "page_size": "10",
+    "page_size": "150",
     "principal": "someone@example.com"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/privilege-assignments/schema/main.default"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/privilege-assignments/schema/main.default",
+  "q": {
+    "page_token": "1"
   }
 }

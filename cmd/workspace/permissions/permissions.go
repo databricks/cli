@@ -516,7 +516,7 @@ func newSetModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&setJson, &setReq, &climodMapping, "accessmanagement/v1.SetObjectPermissionsRequest", "request_object_id", "request_object_type")
+			diags := sdkgo.UnmarshalJSONFlag(&setJson, &setReq, &climodMapping, "accessmanagement/v1.SetObjectPermissionsRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}
@@ -697,7 +697,7 @@ func newUpdateModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "accessmanagement/v1.UpdateObjectPermissionsRequest", "request_object_id", "request_object_type")
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "accessmanagement/v1.UpdateObjectPermissionsRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}

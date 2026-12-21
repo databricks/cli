@@ -200,7 +200,7 @@ func newApproveMigrationExecutionModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&approveMigrationExecutionJson, &approveMigrationExecutionReq, &climodMapping, "computemigrations/v1.ApproveMigrationExecutionRequest", "migration_id")
+			diags := sdkgo.UnmarshalJSONFlag(&approveMigrationExecutionJson, &approveMigrationExecutionReq, &climodMapping, "computemigrations/v1.ApproveMigrationExecutionRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}
@@ -378,7 +378,7 @@ func newApproveMigrationTranslationModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&approveMigrationTranslationJson, &approveMigrationTranslationReq, &climodMapping, "computemigrations/v1.ApproveMigrationTranslationRequest", "migration_id")
+			diags := sdkgo.UnmarshalJSONFlag(&approveMigrationTranslationJson, &approveMigrationTranslationReq, &climodMapping, "computemigrations/v1.ApproveMigrationTranslationRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}
@@ -552,7 +552,7 @@ func newCancelMigrationModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&cancelMigrationJson, &cancelMigrationReq, &climodMapping, "computemigrations/v1.CancelMigrationRequest", "migration_id")
+			diags := sdkgo.UnmarshalJSONFlag(&cancelMigrationJson, &cancelMigrationReq, &climodMapping, "computemigrations/v1.CancelMigrationRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}
@@ -1415,7 +1415,7 @@ func newRejectMigrationExecutionModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&rejectMigrationExecutionJson, &rejectMigrationExecutionReq, &climodMapping, "computemigrations/v1.RejectMigrationExecutionRequest", "migration_id")
+			diags := sdkgo.UnmarshalJSONFlag(&rejectMigrationExecutionJson, &rejectMigrationExecutionReq, &climodMapping, "computemigrations/v1.RejectMigrationExecutionRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}
@@ -1616,7 +1616,7 @@ func newRejectMigrationTranslationModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&rejectMigrationTranslationJson, &rejectMigrationTranslationReq, &climodMapping, "computemigrations/v1.RejectMigrationTranslationRequest", "migration_id")
+			diags := sdkgo.UnmarshalJSONFlag(&rejectMigrationTranslationJson, &rejectMigrationTranslationReq, &climodMapping, "computemigrations/v1.RejectMigrationTranslationRequest")
 			if diags.HasError() {
 				return diags.Error()
 			}
