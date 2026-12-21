@@ -146,7 +146,7 @@ func TestEffectsLookupsRunTogether(t *testing.T) {
 	const independent = 5
 	var inFlight, peak atomic.Int32
 	all := make(chan struct{})
-	var once sync.Once
+	closeAll := sync.OnceFunc(func() { close(all) })
 	lookup := func(ctx context.Context, l *variable.Lookup) (string, error) {
 		n := inFlight.Add(1)
 		defer inFlight.Add(-1)
@@ -157,7 +157,7 @@ func TestEffectsLookupsRunTogether(t *testing.T) {
 			}
 		}
 		if n == independent {
-			once.Do(func() { close(all) })
+			closeAll()
 		}
 		if l.ServicePrincipal != "" {
 			return "x", nil
