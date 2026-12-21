@@ -44,14 +44,13 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	}
 
 	oldID := db.GetResourceID(d.ResourceKey)
+	if planEntry.ID != "" {
+		// The plan found the resource through adoption or at its renamed ID.
+		oldID = planEntry.ID
+	}
 	if oldID == "" {
 		return errors.New("state entry not found")
 	}
-	if planEntry.ID != "" {
-		// The plan found the resource at the ID its config gives it: a rename moved it.
-		oldID = planEntry.ID
-	}
-
 	switch actionType {
 	case deployplan.Recreate:
 		return d.Recreate(ctx, db, oldID, newState)
@@ -378,8 +377,9 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 
 // RecordState saves the resource's state at its ID without a backend call, for a state-only update
 // (see PlanEntry.StateOnly). Two cases, which differ in what they keep:
-//   - The saved state lacks an internal ID or holds a stale one (see staleInternalID). newState,
-//     the config-derived state, is saved and the ID is recorded from the remote state.
+//   - An adoption of a resource that already matches the config, or a saved state that lacks an
+//     internal ID or holds a stale one (see staleInternalID). newState, the config-derived state,
+//     is saved and the ID is recorded from the remote state.
 //   - Only the recorded depends_on edges changed. The saved state is kept, since it can hold fields
 //     the config does not, such as a dashboard's etag, and only the edges are saved. A planned
 //     action the deploy lowered to a skip once delayed references resolved is saved this way too.
@@ -403,7 +403,8 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	}
 	// An edge-only update must keep the saved ID used to find moved resources.
 	var planRemote any
-	if stale {
+	// An adoption has no owned state to keep, only at most a pending observation.
+	if stale || planEntry.Import {
 		state = newState
 		planRemote = planEntry.RemoteState
 	}
@@ -446,7 +447,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 			waitAfterDelete = true
 		} else {
 			err = fmt.Errorf("deleting id=%s: %w", oldID, err)
-			db.RecordFailure(d.ResourceKey, oldID, err)
+			db.RecordFailure(d.ResourceKey, oldID, nil, err)
 			return err
 		}
 	}
@@ -529,14 +530,56 @@ func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentSta
 	if err != nil {
 		return fmt.Errorf("recording internal id: %w", err)
 	}
-	compacted, err := dresources.CompactState(d.Adapter.ResourceConfig(), state)
+	compacted, err := d.stateForRecording(state)
 	if err != nil {
-		return fmt.Errorf("compacting state: %w", err)
-	}
-	if err := zeroSensitiveFields(d.Adapter, compacted); err != nil {
-		return fmt.Errorf("redacting state: %w", err)
+		return err
 	}
 	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+}
+
+func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
+	compacted, err := dresources.CompactState(d.Adapter.ResourceConfig(), state)
+	if err != nil {
+		return nil, fmt.Errorf("compacting state: %w", err)
+	}
+	if err := zeroSensitiveFields(d.Adapter, compacted); err != nil {
+		return nil, fmt.Errorf("redacting state: %w", err)
+	}
+	return compacted, nil
+}
+
+// recordFailure records the failed apply in deployment history. For an adoption
+// without owned state, use the plan's pre-update remote snapshot, never desired
+// state. If preparing the snapshot fails, record only the failure status and cause.
+// A failed adoption remains pending: observing assignments does not take ownership of them.
+func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deployplan.PlanEntry, cause error) error {
+	var adoptedState *dstate.ResourceEntry
+	defer func() {
+		// Empty for a create that never got an ID, and for a recreate whose delete step already dropped it.
+		resourceID := db.GetResourceID(d.ResourceKey)
+		db.RecordFailure(d.ResourceKey, resourceID, adoptedState, cause)
+	}()
+	if entry.Import && db.RecordsHistory() {
+		state, err := d.Adapter.RemapState(entry.RemoteState)
+		if err != nil {
+			return err
+		}
+		state, err = d.stateForRecording(state)
+		if err != nil {
+			return err
+		}
+		raw, err := json.Marshal(state)
+		if err != nil {
+			return err
+		}
+		adoptedState = &dstate.ResourceEntry{
+			ID:              entry.ID,
+			State:           raw,
+			DependsOn:       entry.DependsOn,
+			AdoptionPending: true,
+		}
+	}
+	return nil
 }
 
 // isTransientNotPartial is retry.IsTransient, except for an update that was partly applied: its

@@ -1,0 +1,9 @@
+
+=== Update the target schema from a bundle directory
+
+>>> [CLI] pipelines update [UUID] --name p --catalog main --target my_schema
+
+=== The pipeline has the new target schema
+
+>>> [CLI] pipelines get [UUID]
+json.spec.target = "my_schema";
