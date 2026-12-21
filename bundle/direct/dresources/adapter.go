@@ -129,7 +129,6 @@ type IResource interface {
 	WaitAfterDelete(ctx context.Context, id string) error
 
 	// [Optional] KeyedSlices returns a map from path patterns to KeyFunc for comparing slices by key instead of by index.
-	// It is called once per resource type with a nil receiver, and the result is shared by all instances.
 	// Example: func (*ResourcePermissions) KeyedSlices(state *PermissionsState) map[string]any
 	KeyedSlices() map[string]any
 
@@ -171,6 +170,7 @@ type Adapter struct {
 	overrideChangeDesc *calladapt.BoundCaller
 	isGone             *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
+	keyedSlicesCall    *calladapt.BoundCaller
 
 	resourceConfig          *ResourceLifecycleConfig
 	generatedResourceConfig *ResourceLifecycleConfig
@@ -213,7 +213,14 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 	if t.err != nil {
 		return nil, t.err
 	}
-	return t.adapter.bind(receiver), nil
+	adapter := t.adapter.bind(receiver)
+	if adapter.keyedSlicesCall != nil {
+		adapter.keyedSlices, err = loadKeyedSlices(adapter.keyedSlicesCall)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return adapter, nil
 }
 
 type newCallResult struct {
@@ -221,15 +228,20 @@ type newCallResult struct {
 	err  error
 }
 
-// newCalls maps the type of NewAdapter's typedNil to its *newCallResult. The cached caller's
-// receiver is the first typedNil seen and must be rebound before use.
+// newCalls maps the type of NewAdapter's typedNil to its *newCallResult. The cached caller has a
+// typed nil receiver and must be rebound before use.
 var newCalls sync.Map
 
 func getNewCall(typedNil any) (*calladapt.BoundCaller, error) {
 	key := reflect.TypeOf(typedNil)
 	r, ok := newCalls.Load(key)
 	if !ok {
-		call, err := prepareCallRequired(typedNil, "New")
+		// Prepared on a typed nil so the cache doesn't keep the caller's instance alive.
+		var receiver any
+		if key != nil {
+			receiver = reflect.Zero(key).Interface()
+		}
+		call, err := prepareCallRequired(receiver, "New")
 		r, _ = newCalls.LoadOrStore(key, &newCallResult{call: call, err: err})
 	}
 	result := r.(*newCallResult)
@@ -266,7 +278,7 @@ func getAdapterTemplate(implType reflect.Type, resourceType string) *adapterTemp
 
 func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTemplate {
 	// Method lookup and validation only need the implementation's type, so a typed nil stands in
-	// for it. This keeps the template from holding on to a client. A New that returned an
+	// for it. This keeps the template from holding on to a client. A New that returns an
 	// untyped nil leaves implNil nil, and PrepareCall reports it.
 	var implNil any
 	if implType != nil {
@@ -297,6 +309,7 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 		overrideChangeDesc:      nil,
 		isGone:                  nil,
 		idFromState:             nil,
+		keyedSlicesCall:         nil,
 		internalIDPath:          nil,
 		resourceConfig:          GetResourceConfig(resourceType),
 		generatedResourceConfig: GetGeneratedResourceConfig(resourceType),
@@ -313,23 +326,12 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 }
 
 // bind returns a copy of the template adapter whose callers use receiver. The rest (types,
-// lifecycle configs, keyed slices, parsed paths) is read-only and shared between copies.
+// lifecycle configs, parsed paths) is read-only and shared between copies.
 func (a *Adapter) bind(receiver reflect.Value) *Adapter {
 	bound := *a
-	callers := bound.callers()
-	n := 0
-	for _, c := range callers {
+	for _, c := range bound.callers() {
 		if *c != nil {
-			n++
-		}
-	}
-	// One allocation for all copies instead of one per caller.
-	storage := make([]calladapt.BoundCaller, 0, n)
-	for _, c := range callers {
-		if *c != nil {
-			storage = append(storage, **c)
-			storage[len(storage)-1].Receiver = receiver
-			*c = &storage[len(storage)-1]
+			*c = rebind(*c, receiver)
 		}
 	}
 	return &bound
@@ -343,7 +345,7 @@ func rebind(c *calladapt.BoundCaller, receiver reflect.Value) *calladapt.BoundCa
 
 // callers lists every BoundCaller field so bind can rebind them all;
 // TestAdapterBindsAllCallers fails if one is missing.
-func (a *Adapter) callers() [17]**calladapt.BoundCaller {
+func (a *Adapter) callers() [18]**calladapt.BoundCaller {
 	return [...]**calladapt.BoundCaller{
 		&a.prepareState,
 		&a.remapState,
@@ -362,6 +364,7 @@ func (a *Adapter) callers() [17]**calladapt.BoundCaller {
 		&a.overrideChangeDesc,
 		&a.isGone,
 		&a.idFromState,
+		&a.keyedSlicesCall,
 	}
 }
 
@@ -476,15 +479,10 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	keyedSlicesCall, err := calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "KeyedSlices")
+	// Called per instance in NewAdapter, after Configure.
+	a.keyedSlicesCall, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "KeyedSlices")
 	if err != nil {
 		return err
-	}
-	if keyedSlicesCall != nil {
-		a.keyedSlices, err = loadKeyedSlices(keyedSlicesCall)
-		if err != nil {
-			return err
-		}
 	}
 
 	return nil

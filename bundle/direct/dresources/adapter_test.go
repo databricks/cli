@@ -40,14 +40,12 @@ func TestAdapterBindsAllCallers(t *testing.T) {
 	}
 	assert.Equal(t, fields, listed)
 
-	// Every caller of an adapter must use that adapter's own instance.
-	first, err := InitAll(nil)
+	// Every caller of an adapter must use that adapter's own instance, not the template's typed nil.
+	adapters, err := InitAll(nil)
 	require.NoError(t, err)
-	second, err := InitAll(nil)
-	require.NoError(t, err)
-	for resourceType, adapter := range first {
+	for resourceType, adapter := range adapters {
 		want := adapter.prepareState.Receiver.Pointer()
-		assert.NotEqual(t, want, second[resourceType].prepareState.Receiver.Pointer(), resourceType)
+		assert.NotZero(t, want, resourceType)
 		for _, c := range adapter.callers() {
 			if *c != nil {
 				assert.Equal(t, want, (*c).Receiver.Pointer(), "%s.%s", resourceType, (*c).Name)
@@ -57,14 +55,14 @@ func TestAdapterBindsAllCallers(t *testing.T) {
 }
 
 // TestInitAllAllocs guards the per-process caching in NewAdapter: before it, InitAll redid the
-// reflection over every resource type and allocated about 7,000 objects per call.
+// reflection for every resource type, about 95 allocations per type.
 func TestInitAllAllocs(t *testing.T) {
 	_, err := InitAll(nil)
 	require.NoError(t, err)
 	allocs := testing.AllocsPerRun(10, func() {
 		_, _ = InitAll(nil)
 	})
-	assert.Less(t, allocs, 2000.0)
+	assert.Less(t, allocs, 20.0*float64(len(SupportedResources)))
 }
 
 func TestInitAllConcurrent(t *testing.T) {
