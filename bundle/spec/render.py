@@ -23,7 +23,7 @@ PHASE_RE = re.compile(r"\s*phase:\s*(plan|validate|deploy)\b")
 BOTH_RE = re.compile(r"\s*both:\s*old\b")
 NOPATH_RE = re.compile(r"\s*path:\s*none\b")
 NOLOC_RE = re.compile(r"\s*location:\s*none\b")
-STOP_RE = re.compile(r"\s*stop:\s*(entry|user|root)\b")
+STOP_RE = re.compile(r"\s*stop:\s*(entry|user|root|last)\b")
 DETAIL_RE = re.compile(r"\s{2,}detail:(?=\s|$)")
 MUTATED_RE = re.compile(r"\s*mutated:\s*skip\b")
 AT_RE = re.compile(r"\sat\s")
@@ -234,7 +234,7 @@ def badges(meta):
         )
     if meta.get("stop"):
         out.append(
-            f'<span class="b" title="an error of this rule ends Initialize at this point (G5)">stop: {meta["stop"]}</span>'
+            f'<span class="b" title="a stop point of Initialize: what the output is after an error (G5)">stop: {meta["stop"]}</span>'
         )
     if meta.get("mutated"):
         out.append(

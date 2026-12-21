@@ -1012,12 +1012,12 @@ jobs.*.tasks[*]†.sql_task.file.source : enum?
 {jobs,pipelines}.*.deployment.version_id
   check     !is_set(.@userconfig)                                                       E  version_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles
 jobs.*.deployment : map
-  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ6a
+  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ6a   stop: last
 jobs.*.format : enum
-  xform     MULTI_TASK   (§10 E15)
+  xform     MULTI_TASK   (§10 E15)   stop: last
 # Go annotate_jobs.go: EDITABLE only on a Databricks runtime, in /Workspace, in development, with the experimental YAML sync env var set
 jobs.*.edit_mode : enum
-  xform     (in_ws && dev && is_set(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED   (§10 E15)
+  xform     (in_ws && dev && is_set(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED   (§10 E15)   stop: last
 # Go trampoline/python_dbr_warning.go:25-121 (WrapperWarning, initialize.go:268, after the cluster override): without
 # the wheel wrapper, a task with a local library must run on a runtime of 13.1 or later: its new cluster, the job
 # cluster it names, or its existing cluster (funcs dbr_below, existing_dbr). Each offender is reported, a task whose
@@ -1070,7 +1070,7 @@ pipelines.*.libraries : list
 pipelines.*.lifecycle.depends_on : list
   xform     len(pipe_waits(path_of("resources.pipelines", key))) == 0 ? . : flatten([is_set(.) ? . : [], pipe_waits(path_of("resources.pipelines", key)).map(t, {resource: replace(t, "^resources[.]", "")})])   when !contains(key, ".") && !contains(key, "[")   (§10 E10)
 pipelines.*.deployment : map
-  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_pipelines.go)   Δ6a
+  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_pipelines.go)   Δ6a   stop: last
 
 ### resources: other types
 alerts.*.run_as : map                 default run_as        when !is_set(run_as.group_name) && !legacy_run_as   mutated: skip
@@ -1857,7 +1857,7 @@ G4  message text, detail text, diagnostic paths and whether a diagnostic has a l
 G5  the output after an error. Go applies the steps of Initialize in order and ends at the first step that reports
     an error (bundle.ApplySeqContext, phases/initialize.go:28-310): what it prints then (`bundle validate`, the
     summary or `-o json`) is the tree as that step found it, and no later step reports. The rules have no order, so
-    the spec names the three points where the end shows in the output, by the annotation `stop:` of a rule:
+    the spec names the points where the end shows in the output, by the annotation `stop:` of a rule:
       stop: entry   the steps Go runs before it writes anything (initialize.go:31-58: internal resources, a
                     written thumbnail, a resource without a value, the auth fields, the bundle name, the engine,
                     the scripts, the secret values, the sync patterns). After an error of one, the tree is the
@@ -1870,10 +1870,15 @@ G5  the output after an error. Go applies the steps of Initialize in order and e
     The diagnostics after such an error are those of the load and of the target selection and those of the rules
     marked for that point or an earlier one: a rule past the point does not report. An error of the load or of
     the target selection ends the run the same way (LANG "Phases").
-    After any other error the tree and the diagnostics are those of every rule. Go's tree then lacks what the
-    steps after the failing one write, and Go does not report what they check: the old pipeline is compared on
-    its errors only there (a pair whose errors the rules also report is clean). Measured: the entry, user and
-    root trees and diagnostics are equal to Go's on every such pair of the two corpora.
+      stop: last    the steps after Go's last check (:300-305, AnnotateJobs and AnnotatePipelines: jobs.*.deployment,
+                    format and edit_mode, pipelines.*.deployment). After any error they have not run: the field is
+                    as the files wrote it, and the rule reports nothing. (An error of the postinit hook comes
+                    after them.)
+    After any other error the tree and the diagnostics are those of every rule but the last ones. Go's tree then
+    lacks what the steps after the failing one write, and Go does not report what they check: the old pipeline is
+    compared on its errors only there (a pair whose errors the rules also report is clean). Measured: the entry,
+    user and root trees and diagnostics are equal to Go's on every such pair of the two corpora; the trees after
+    another error are compared with `-error-trees` (README).
     Not modeled: two rules of one stop point that both fail are both reported; Go reports the first step's.
 
 ## 14  NOT SPECIFIED

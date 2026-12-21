@@ -187,7 +187,7 @@ def lint(path, expected_go=None):
         for name, found in (
             ("path: none", check.NOPATH_RE.search(text)),
             ("location: none", check.NOLOC_RE.search(text)),
-            ("stop:", check.STOP_RE.search(text)),
+            ("stop:", (m := check.STOP_RE.search(text)) and m.group(1) != "last"),
             ("detail:", re.search(r"\s{2,}detail:(\s|$)", text)),
         ):
             if found and not reports:

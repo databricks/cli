@@ -124,6 +124,7 @@ func main() {
 	bundles := flag.String("bundles", filepath.Join("acceptance", "bundle"), "the folder of the bundles (relative to the root, or absolute): the acceptance corpus, or bundle/spec/testdata")
 	verbose := flag.Bool("v", false, "print every difference of every pair that differs")
 	flag.BoolVar(&updateExpected, "update", false, "write the expected file of every interpreter-only pair (inputs.json lets) from the interpreter's output")
+	flag.BoolVar(&errorTrees, "error-trees", false, "side interp: compare the tree of every error pair too, not only of those that end at a stop point (spec G5): a measure of how far the tree after an error is Go's")
 	flag.BoolVar(&dumpSides, "dump", false, "write the config and the diagnostics of both sides of every pair to the -out folder (use with -filter)")
 	flag.BoolVar(&encoderMode, "encoder", false, "compare the JSON \"bundle validate -o json\" prints, not json.Marshal of the typed trees (old: the typed tree converted through its dynamic value; side typed: the generated encoder; side interp: the interpreter's tree converted the way the old side's is)")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
@@ -677,6 +678,9 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		}
 	} else if res.ErrorPair {
 		res.Diffs, res.Expected = errorDiffs(oldDiags, newDiags, plainTree(newCfg), marks)
+		if errorTrees && side == sideInterp {
+			res.Diffs = append(res.Diffs, interpDiffs(oldCfg, newCfg)...)
+		}
 	} else {
 		diags, expected := diagDiffs(oldDiags, newDiags, plainTree(newCfg), marks)
 		if len(expected) > 0 {
@@ -718,6 +722,9 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	}
 	return res
 }
+
+// errorTrees makes the comparison of an error pair include its tree (-error-trees).
+var errorTrees bool
 
 // updateExpected makes every interpreter-only pair write its expected file (-update).
 var updateExpected bool

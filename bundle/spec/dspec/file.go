@@ -27,7 +27,7 @@ var (
 	bothRE     = regexp.MustCompile(`\s*both:\s*old\b`)
 	noPathRE   = regexp.MustCompile(`\s*path:\s*none\b`)
 	noLocRE    = regexp.MustCompile(`\s*location:\s*none\b`)
-	stopRE     = regexp.MustCompile(`\s*stop:\s*(entry|user|root)\b`)
+	stopRE     = regexp.MustCompile(`\s*stop:\s*(entry|user|root|last)\b`)
 	detailRE   = regexp.MustCompile(`\s{2,}detail:(\s|$)`)
 	mutatedRE  = regexp.MustCompile(`\s*mutated:\s*skip\b`)
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
@@ -210,9 +210,9 @@ func NoLocation(text string) bool {
 	return noLocRE.MatchString(text)
 }
 
-// Stop returns the stop point a rule is marked for ("entry", "user" or "root"), or "": the rule is of the
-// steps Go runs before it writes anything, before the workspace root has its default, or before the root
-// is written out. An error of such a rule
+// Stop returns the stop point a rule is marked for ("entry", "user", "root" or "last"), or "": the rule is
+// of the steps Go runs before it writes anything, before the workspace root has its default, or before
+// the root is written out; "last" is a rule of the steps after Go's last check, which no error lets run. An error of such a rule
 // ends Initialize there (spec G5).
 func Stop(text string) string {
 	if m := stopRE.FindStringSubmatch(text); m != nil {
