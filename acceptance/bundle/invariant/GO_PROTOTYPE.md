@@ -24,7 +24,7 @@ Re-implementation of `acceptance/bundle/invariant/{no_drift,migrate,auto-migrate
 ```sh
 go test ./acceptance -run TestInvariant -count=1
 go test ./acceptance -run TestInvariant -race -count=1
-go test ./acceptance -run TestInvariantVariantsMatchOldSuite -count=1
+go test ./acceptance -run TestInvariantVariants -count=1
 ```
 
 ### Cloud (real workspace)
@@ -53,7 +53,6 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
    - Added `testserver.NewInMemory(t)`, `(*Server).RoundTripper()`, `sync.RWMutex` for token/host lookups, and `CompactJSON` option.
 
 
-No CLI speedups are on this branch: both suites below run the same CLI code. See "Follow-ups".
 
 ## Unavoidable Externals Decisions
 
@@ -63,9 +62,9 @@ No CLI speedups are on this branch: both suites below run the same CLI code. See
 
 ## Measured Results (8-core Arclet, 2026-12-16, same CLI on both sides)
 
-Both suites run this branch's CLI, which includes the CLI speedups from #8933 and #8936. Times are `go test` wall time with a warm build cache, runs interleaved.
+Measured before the bash suite was removed. Both suites ran this branch's CLI, which includes the CLI speedups from #8933 and #8936. Times are `go test` wall time with a warm build cache, runs interleaved.
 
-| | Old (`TestAccept/bundle/invariant`) | New (`TestInvariant`) | Speedup |
+| | Bash (`TestAccept/bundle/invariant`, removed) | New (`TestInvariant`) | Speedup |
 |---|---|---|---|
 | All 743 local variants | 107-109s | 18-23s | about 5-6x |
 | Without `job_pydabs_1000_tasks` (736 variants) | 89-90s | 12.8-13.5s | about 7x |
@@ -77,15 +76,23 @@ Where the time goes:
 - The slowest variants are now the `job_pydabs_1000_tasks` ones at about 8.5s each (28s before the speedups), so they no longer set the wall time on their own.
 - `continue_293` runs the released v0.293.0 binary against a loopback server: 51 variants.
 
-Reaching 20x needs the CLI itself to get faster still; those changes speed up both suites, so they are follow-ups (below).
+Reaching 20x needs the CLI itself to get faster still; those are follow-ups (below).
+
+## Coverage against the bash suite (2026-12-21)
+
+Before removing the bash suite, both suites ran with coverage of the CLI's own packages (the bash one through `CLI_GOCOVERDIR`, `TestInvariant` through `-coverpkg`; the harness, `libs/testserver` and `internal/testutil` left out). The bash suite covered 14,367 statements and `TestInvariant` 14,268; 14,075 (98%) are covered by both. The 292 statements (221 blocks) only the bash suite reached are:
+- process plumbing that an in-process run replaces by design: the network transport and host-metadata disk cache (`libs/httptransport`, `libs/hostmetadata`), telemetry upload, the file cache, aitools auto-install, the global logger, terminal detection, `main.go`, `os.Environ` reads, and the `process.Stub` subprocess path (the pydabs worker answers it);
+- bundle root discovery by walking up from the working directory (`bundle/root.go`): `TestInvariant` sets `DATABRICKS_BUNDLE_ROOT`;
+- `phases.LoadNamedTarget`, which only a bash helper reached (`print_state.py` falls back to `bundle validate -t default`).
+
+None of them is part of an invariant.
 
 Checks on this branch:
-- `go test ./acceptance -run TestInvariant -count=1`: 743 variants pass; it runs the same 743 local variants as the old suite, checked by comparing the variant names both report under `-v` (2026-12-18); `TestInvariantVariantsMatchOldSuite` checks the dirs and that local and cloud (413) variants expand (`auto-migrate` 42, `continue_293` 51, `delete_idempotent` 138, `destroy_idempotent` 137, `migrate` 42, `no_drift` 264, `validate_bitmap` 69).
+- `go test ./acceptance -run TestInvariant -count=1`: 743 variants pass, the same 743 local variants the bash suite ran (compared by name under `-v`, 2026-12-18); `TestInvariantVariants` checks the dirs and that local and cloud (413) variants expand (`auto-migrate` 42, `continue_293` 51, `delete_idempotent` 138, `destroy_idempotent` 137, `migrate` 42, `no_drift` 264, `validate_bitmap` 69).
 - The same with `-race`: passes, no races reported.
-- Fidelity: an injected bug that drops the job name from the remote state fails `no_drift` in both suites on this branch. Two more (404 on delete not tolerated, a bitmap bit flipped) failed both suites on the prototype before the rebase.
+- Fidelity: an injected bug that drops the job name from the remote state failed `no_drift` in both suites before the bash suite was removed. Two more (404 on delete not tolerated, a bitmap bit flipped) failed both suites on the prototype before the rebase.
 
 ## Follow-ups
 
 - In-process support for paths no invariant exercises: account commands, `--log-file stdout`, and file transfers to the fake storage host (`libs/filer.newTransferClient`). Each needs a test that uses it.
-- CLI speedups, each as its own PR with old and new suite measured on the same CLI. Merged: cached struct metadata in `libs/dyn/convert` (#8933) and `libs/structs/structaccess` (#8936). Remaining candidates from the prototype: skipping no-op mutator passes; building only the invoked `bundle` subcommand; initializing only the direct-engine adapters a plan needs; caching the embedded bitmap schema (`bitmap.parseSchema` is 5% of the profile).
-- Retire the bash suite once the Go suite has run on cloud for a while. Its first cloud runs pass everywhere except the `continue_293` job and pipeline configs, which fail the same way in the bash suite on main (fixed by #8834).
+- CLI speedups, each as its own PR measured on the same CLI. Merged: cached struct metadata in `libs/dyn/convert` (#8933) and `libs/structs/structaccess` (#8936). Remaining candidates from the prototype: skipping no-op mutator passes; building only the invoked `bundle` subcommand; initializing only the direct-engine adapters a plan needs; caching the embedded bitmap schema (`bitmap.parseSchema` is 5% of the profile).
