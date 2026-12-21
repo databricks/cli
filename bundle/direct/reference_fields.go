@@ -32,7 +32,7 @@ type UnknownReferenceField struct {
 // target resource. It checks the references the plan resolves (see extractReferences) with the
 // plan's own check (checkReferenceFieldExists), so it finds only references the plan rejects too.
 // It skips what the plan leaves out or reports with another error: empty resources without state
-// in db (nil when the state is not read), targets that are not planned, unsupported resource types,
+// in db (nil when the state is not read) or whose adoption is pending there, targets that are not planned, unsupported resource types,
 // resource keys it cannot read, unparsable references and Terraform-only fields.
 func FindUnknownReferenceFields(configRoot *config.Root, db *dstate.Database) ([]UnknownReferenceField, error) {
 	adapters, err := dresources.InitAll(nil)
@@ -68,7 +68,8 @@ func FindUnknownReferenceFields(configRoot *config.Root, db *dstate.Database) ([
 }
 
 // plannedNodes returns the plan nodes of configRoot (resources and their permissions and grants)
-// that the plan includes: the ones it can read whose state is not empty or that have state in db.
+// that the plan includes: the ones it can read whose state is not empty or that have state in db
+// other than a pending adoption.
 // Without db it treats every node as new, a subset of what the plan includes.
 func plannedNodes(configRoot *config.Root, db *dstate.Database, adapters map[string]*dresources.Adapter) map[string]bool {
 	planned := make(map[string]bool)
@@ -105,7 +106,9 @@ func isPlannedNode(configRoot *config.Root, db *dstate.Database, adapters map[st
 		return false
 	}
 	if db != nil {
-		if _, hasState := db.State[node]; hasState {
+		// As in makePlan: a node in state stays in the plan when emptied, except one whose
+		// adoption is pending, which the plan keeps only when it is not empty.
+		if entry, hasState := db.State[node]; hasState && !entry.AdoptionPending {
 			return true
 		}
 	}

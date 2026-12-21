@@ -193,6 +193,14 @@ resources:
       catalog_name: main
       name: empty_grants_in_state
       grants: []
+    empty_grants_adoption_pending:
+      catalog_name: main
+      name: empty_grants_adoption_pending
+      grants: []
+    full_adoption_pending:
+      catalog_name: main
+      name: full_adoption_pending
+      grants: [{principal: x, privileges: [USE_SCHEMA]}]
   jobs:
     a:
       name: a
@@ -204,8 +212,10 @@ resources:
 	for _, db := range []*dstate.Database{
 		{},
 		{State: map[string]dstate.ResourceEntry{
-			"resources.schemas.empty_grants_in_state.grants": {ID: "main.empty_grants_in_state"},
-			"resources.jobs.b.permissions":                   {ID: "/jobs/1"},
+			"resources.schemas.empty_grants_in_state.grants":         {ID: "main.empty_grants_in_state"},
+			"resources.jobs.b.permissions":                           {ID: "/jobs/1"},
+			"resources.schemas.empty_grants_adoption_pending.grants": {ID: "main.empty_grants_adoption_pending", AdoptionPending: true},
+			"resources.schemas.full_adoption_pending.grants":         {ID: "main.full_adoption_pending", AdoptionPending: true},
 		}},
 	} {
 		root, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
