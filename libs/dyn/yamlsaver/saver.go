@@ -87,7 +87,9 @@ func (s *saver) toYamlNodeWithStyle(v dyn.Value, style yaml.Style) (*yaml.Node, 
 		for _, pair := range pairs {
 			pk := pair.Key
 			pv := pair.Value
-			node := yaml.Node{Kind: yaml.ScalarNode, Value: pk.MustString(), Style: style}
+			// The !!str tag makes the encoder quote a key that YAML would read as another
+			// type (2024, true, null, 2024-01-01); the loader rejects such keys.
+			node := yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: pk.MustString(), Style: style}
 			var nestedNodeStyle yaml.Style
 			if customStyle, ok := s.hasStyle(pk.MustString()); ok {
 				nestedNodeStyle = customStyle
@@ -121,7 +123,9 @@ func (s *saver) toYamlNodeWithStyle(v dyn.Value, style yaml.Style) (*yaml.Node, 
 		if isScalarValueInString(v) {
 			return &yaml.Node{Kind: yaml.ScalarNode, Value: v.MustString(), Style: yaml.DoubleQuotedStyle}, nil
 		}
-		return &yaml.Node{Kind: yaml.ScalarNode, Value: v.MustString(), Style: style}, nil
+		// isScalarValueInString misses other strings YAML reads as another type ("null", "~",
+		// "True", ".inf"); the !!str tag makes the encoder quote those.
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v.MustString(), Style: style}, nil
 	case dyn.KindBool:
 		return &yaml.Node{Kind: yaml.ScalarNode, Value: strconv.FormatBool(v.MustBool()), Style: style}, nil
 	case dyn.KindInt:

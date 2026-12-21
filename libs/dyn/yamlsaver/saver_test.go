@@ -1,10 +1,12 @@
 package yamlsaver
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -272,4 +274,23 @@ func TestCustomStylingWithNestedMap(t *testing.T) {
 	assert.Equal(t, "value4", v.Content[3].Value)
 	assert.Equal(t, yaml.Style(0), v.Content[2].Style)
 	assert.Equal(t, yaml.Style(0), v.Content[3].Style)
+}
+
+func TestEncodeStringsYAMLReadsAsOtherTypes(t *testing.T) {
+	for _, s := range []string{"2024", "1.5", "0x1F", "true", "True", "null", "Null", "~", ".inf", "2024-01-01", "", "plain"} {
+		t.Run(s, func(t *testing.T) {
+			var buf bytes.Buffer
+			require.NoError(t, NewSaver().encode(map[string]dyn.Value{s: dyn.V(s)}, &buf))
+
+			v, err := yamlloader.LoadYAML("test.yml", &buf)
+			require.NoError(t, err)
+			m, ok := v.AsMap()
+			require.True(t, ok)
+			require.Equal(t, 1, m.Len())
+			pair := m.Pairs()[0]
+			assert.Equal(t, s, pair.Key.MustString())
+			assert.Equal(t, dyn.KindString, pair.Value.Kind())
+			assert.Equal(t, s, pair.Value.MustString())
+		})
+	}
 }

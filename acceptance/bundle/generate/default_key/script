@@ -11,7 +11,7 @@ JOB_ID=$($CLI jobs create --json '{"name": "2024", "description": "null", "tasks
 add_repl "$JOB_ID" JOB_ID_3
 trace $CLI bundle generate job --existing-job-id $JOB_ID
 trace grep -E '2024|description' resources/2024.job.yml
-trace musterr $CLI bundle validate -o json
+trace $CLI bundle validate -o json | jq -c '.resources.jobs | map_values({name, description})'
 rm -rf resources
 
 # A name with no letters or digits gives no key: generate asks for --key and writes nothing.

@@ -1,0 +1,1 @@
+* Quote resource keys and string values that YAML reads as a number, bool or null (a job named `2024`, a description `null`) in the configuration `bundle generate` writes, so the next bundle command loads it.

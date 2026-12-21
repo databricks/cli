@@ -9,21 +9,12 @@ Job configuration successfully saved to resources/my_etl_job.job.yml
 Job configuration successfully saved to resources/2024.job.yml
 
 >>> grep -E 2024|description resources/2024.job.yml
-    2024:
+    "2024":
       name: "2024"
-      description: null
+      description: "null"
 
->>> musterr [CLI] bundle validate -o json
-Error: failed to load [TEST_TMP_DIR]/resources/2024.job.yml: yaml ([TEST_TMP_DIR]/resources/2024.job.yml:3:5): invalid key tag: !!int
-
-{
-  "bundle": {
-    "name": "default_key"
-  },
-  "include": [
-    "resources/2024.job.yml"
-  ]
-}
+>>> [CLI] bundle validate -o json
+{"2024":{"name":"2024","description":"null"}}
 
 >>> musterr [CLI] bundle generate job --existing-job-id [JOB_ID_2]
 Error: cannot derive a resource key from the name "🚀"; use --key to set one
