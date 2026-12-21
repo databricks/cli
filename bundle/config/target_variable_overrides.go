@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 
 	"github.com/databricks/cli/bundle/config/variable"
@@ -147,17 +146,13 @@ func (c *complexVariableInliner) inlineAt(r *Root, base, target structvar.View, 
 	if base.Kind() != structvar.KindMap || target.Kind() != structvar.KindMap {
 		return nil, nil
 	}
-	targetItems := map[string]structvar.View{}
-	for k, v := range target.MapItems() {
-		targetItems[k] = v
-	}
 	var out []inlinedVariable
-	for _, k := range slices.Sorted(maps.Keys(targetItems)) {
+	for k, targetChild := range target.MapItems() {
 		child := base.Get(k)
 		if !child.IsValid() {
 			continue
 		}
-		inlined, err := c.inlineAt(r, child, targetItems[k], structpath.NewStringKey(path, k))
+		inlined, err := c.inlineAt(r, child, targetChild, structpath.NewStringKey(path, k))
 		if err != nil {
 			return nil, err
 		}
