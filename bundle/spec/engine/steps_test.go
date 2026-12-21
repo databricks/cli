@@ -213,23 +213,35 @@ func fieldDiffs(want, got map[string]any) []string {
 	return out
 }
 
+// stepRecord is the old pipeline's result of a case of TestStepsThreeWay.
+type stepRecord struct {
+	Diagnostics []engine.OldDiag `json:"diagnostics"`
+	// Fields are the fields of the case, as project gives them, when the pipeline ends without an error.
+	Fields map[string]any `json:"fields,omitempty"`
+}
+
 func TestStepsThreeWay(t *testing.T) {
 	t.Setenv("DATABRICKS_TOKEN", "dapi-offline-test")
 	host := stepWorkspace(t)
 	spec := fixedSpec(t)
+	recorded := map[string]any{}
+	if engine.RecordOldPipeline {
+		t.Cleanup(func() { engine.WriteOldPipeline(t, "TestStepsThreeWay", recorded) })
+	}
 	for _, c := range stepCases {
 		name := c.dir + "/" + c.target
 		t.Run(name, func(t *testing.T) {
 			dir := stepBundle(t, c.dir, host)
 			in := engine.Inputs{Target: c.target, Host: host, User: stepUser}
 
-			ctx := dbr.DetectRuntime(logdiag.InitContext(t.Context()))
-			logdiag.SetCollect(ctx, true)
-			b, err := bundle.Load(ctx, dir)
-			require.NoError(t, err)
-			phases.LoadNamedTarget(ctx, b, c.target)
-			phases.Initialize(ctx, b)
-			oldDiags := logdiag.FlushCollected(ctx)
+			var rec stepRecord
+			if engine.RecordOldPipeline {
+				rec = runOldSteps(t, dir, host, c)
+				recorded[name] = rec
+			} else {
+				engine.ReadOldPipeline(t, "TestStepsThreeWay", name, &rec)
+			}
+			oldDiags := engine.RestoreDiags(t, rec.Diagnostics)
 
 			cfg, _, engineDiags := engine.Load(t.Context(), dir, in)
 			var newDiags diag.Diagnostics
@@ -241,7 +253,8 @@ func TestStepsThreeWay(t *testing.T) {
 			}
 			assert.Equal(t, stepDiags(oldDiags), stepDiags(newDiags), "diagnostics: old pipeline and engine")
 			if !oldDiags.HasError() {
-				assert.Empty(t, fieldDiffs(project(t, &b.Config, c.fields), project(t, cfg, c.fields)), "old pipeline (want) and engine (got)")
+				got := engine.NameRunValue(anyMap(project(t, cfg, c.fields)), dir, host)
+				assert.Empty(t, fieldDiffs(rec.Fields, got.(map[string]any)), "old pipeline (want) and engine (got)")
 			}
 
 			it, err := interp.New(spec, dir, engine.StageInit, in)
@@ -260,11 +273,44 @@ func TestStepsThreeWay(t *testing.T) {
 	}
 }
 
+// runOldSteps runs the old pipeline on a case of TestStepsThreeWay.
+func runOldSteps(t *testing.T, dir, host string, c stepCase) stepRecord {
+	ctx := dbr.DetectRuntime(logdiag.InitContext(t.Context()))
+	logdiag.SetCollect(ctx, true)
+	b, err := bundle.Load(ctx, dir)
+	require.NoError(t, err)
+	phases.LoadNamedTarget(ctx, b, c.target)
+	phases.Initialize(ctx, b)
+	ds := logdiag.FlushCollected(ctx)
+	rec := stepRecord{Diagnostics: engine.OldDiags(ds, dir, host)}
+	if !ds.HasError() {
+		rec.Fields = engine.NameRunValue(anyMap(project(t, &b.Config, c.fields)), dir, host).(map[string]any)
+	}
+	return rec
+}
+
+// anyMap is m as the JSON decoder gives it.
+func anyMap(m map[string]any) any {
+	buf, err := json.Marshal(m)
+	if err != nil {
+		panic(err)
+	}
+	var out any
+	if err := json.Unmarshal(buf, &out); err != nil {
+		panic(err)
+	}
+	return out
+}
+
 // The errors of the artifact step are Go's, and the first artifact with an error is the last one
 // prepared (artifacts/prepare.go, expand_globs.go).
 func TestArtifactErrorsMatchGo(t *testing.T) {
 	t.Setenv("DATABRICKS_TOKEN", "dapi-offline-test")
 	host := stepWorkspace(t)
+	recorded := map[string]any{}
+	if engine.RecordOldPipeline {
+		t.Cleanup(func() { engine.WriteOldPipeline(t, "TestArtifactErrorsMatchGo", recorded) })
+	}
 	for name, artifacts := range map[string]string{
 		"no match":      "  a:\n    files:\n      - source: missing-*.whl\n      - source: here.txt\n  b:\n    type: jar\n",
 		"misconfigured": "  a:\n    type: jar\n",
@@ -278,17 +324,12 @@ func TestArtifactErrorsMatchGo(t *testing.T) {
 			text := "bundle:\n  name: a\nworkspace:\n  host: " + host + "\nartifacts:\n" + artifacts
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "databricks.yml"), []byte(text), 0o644))
 
-			ctx := dbr.DetectRuntime(logdiag.InitContext(t.Context()))
-			logdiag.SetCollect(ctx, true)
-			b, err := bundle.Load(ctx, dir)
-			require.NoError(t, err)
-			phases.LoadNamedTarget(ctx, b, "default")
-			phases.Initialize(ctx, b)
 			var want []string
-			for _, d := range logdiag.FlushCollected(ctx) {
-				if d.Severity == diag.Error {
-					want = append(want, fmt.Sprintf("%s %v", d.Summary, d.Paths))
-				}
+			if engine.RecordOldPipeline {
+				want = runOldArtifactErrors(t, dir, host)
+				recorded[name] = want
+			} else {
+				engine.ReadOldPipeline(t, "TestArtifactErrorsMatchGo", name, &want)
 			}
 			require.NotEmpty(t, want)
 
@@ -296,10 +337,27 @@ func TestArtifactErrorsMatchGo(t *testing.T) {
 			var got []string
 			for _, d := range ds {
 				if d.Severity == diag.Error {
-					got = append(got, fmt.Sprintf("%s %v", d.Summary, d.Paths))
+					got = append(got, engine.NameRun(fmt.Sprintf("%s %v", d.Summary, d.Paths), dir, host))
 				}
 			}
 			assert.Equal(t, want, got)
 		})
 	}
+}
+
+// runOldArtifactErrors runs the old pipeline on a case of TestArtifactErrorsMatchGo: its errors.
+func runOldArtifactErrors(t *testing.T, dir, host string) []string {
+	ctx := dbr.DetectRuntime(logdiag.InitContext(t.Context()))
+	logdiag.SetCollect(ctx, true)
+	b, err := bundle.Load(ctx, dir)
+	require.NoError(t, err)
+	phases.LoadNamedTarget(ctx, b, "default")
+	phases.Initialize(ctx, b)
+	var want []string
+	for _, d := range logdiag.FlushCollected(ctx) {
+		if d.Severity == diag.Error {
+			want = append(want, engine.NameRun(fmt.Sprintf("%s %v", d.Summary, d.Paths), dir, host))
+		}
+	}
+	return want
 }
