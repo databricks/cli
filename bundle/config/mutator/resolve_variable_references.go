@@ -62,6 +62,7 @@ type resolveVariableReferences struct {
 	includeResources bool
 
 	artifactsReferenceUsed   bool
+	embeddedReferenceToNull  bool
 	validateVolumeSchemaRefs bool
 
 	// excludePaths lists variable reference paths (e.g. "workspace.file_path") whose
@@ -219,6 +220,9 @@ func (m *resolveVariableReferences) Apply(ctx context.Context, b *bundle.Bundle)
 	if m.artifactsReferenceUsed {
 		b.Telemetry.ArtifactsReferenceUsed = true
 	}
+	if m.embeddedReferenceToNull {
+		b.Telemetry.EmbeddedReferenceToNull = true
+	}
 
 	return diags
 }
@@ -273,8 +277,12 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 
 		// If the pattern is nil, we resolve references in the entire configuration.
 		root, err := dyn.MapByPattern(root, m.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			embedded := embeddedReferences(v)
+
 			// Resolve variable references in all values.
 			return dynvar.Resolve(v, func(path dyn.Path) (dyn.Value, error) {
+				key := path.String()
+
 				// Rewrite the shorthand path ${var.foo} into ${variables.foo.value}.
 				if path.HasPrefix(varPath) {
 					newPath := dyn.NewPath(
@@ -305,6 +313,9 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 					}
 					value, err := m.lookupFn(normalized, path, b)
 					hasUpdates = hasUpdates || (err == nil && value.IsValid())
+					if err == nil && value.Kind() == dyn.KindNil && embedded[key] {
+						m.embeddedReferenceToNull = true
+					}
 					return value, err
 				}
 
@@ -415,4 +426,20 @@ func isVolumePathReferencePath(path dyn.Path) bool {
 	return path[0].Key() == "resources" &&
 		path[1].Key() == "volumes" &&
 		path[3].Key() == "volume_path"
+}
+
+// embeddedReferences returns the references in v that are part of a longer string,
+// such as "owner=${var.owner}". Such a reference to a null value is written as the
+// text "<nil>"; the telemetry bit set from this measures how often that happens.
+func embeddedReferences(v dyn.Value) map[string]bool {
+	out := map[string]bool{}
+	_ = dyn.WalkReadOnly(v, func(_ dyn.Path, v dyn.Value) error {
+		if ref, ok := dynvar.NewRef(v); ok && !ref.IsPure() {
+			for _, r := range ref.References() {
+				out[r] = true
+			}
+		}
+		return nil
+	})
+	return out
 }
