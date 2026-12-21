@@ -522,6 +522,9 @@ var OwnedRules = map[int]bool{
 	1118: true, // volumes.*.volume_type#default#1
 	1121: true, // volumes.*.volume_path#managed#1
 	1127: true, // apps.*.description#default#1
+	1130: true, // apps.*#check#1
+	1131: true, // apps.*#check#2
+	1132: true, // apps.*#check#3
 	1137: true, // apps.*.config.env[*]#check#1
 	1148: true, // model_serving_endpoints.*.config.served_entities#alias#1
 	1149: true, // model_serving_endpoints.*.config.served_entities#check#1
@@ -646,6 +649,9 @@ var stepRules = map[string]Rule{
 	"alerts.*.schedule.pause_status#default#1":                 {Line: 1071, Marker: ""},
 	"alerts.*#fill#1":                                          {Line: 1076, Marker: ""},
 	"alerts.*.*#check#1":                                       {Line: 1078, Marker: "", Detail: "When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: warehouse_id, display_name, file_path, permissions, lifecycle"},
+	"apps.*#check#1":                                           {Line: 1130, Marker: "", NoPath: true, Detail: "app resource '\x00key\x00' should have either source_code_path or git_source field"},
+	"apps.*#check#2":                                           {Line: 1131, Marker: "", NoPath: true, Detail: "app resource '\x00key\x00' should have either source_code_path or git_source field, not both"},
+	"apps.*#check#3":                                           {Line: 1132, Marker: "Δ21", NoPath: true, Detail: "app resource '\x00key\x00' has the same source code path as app resource '\x00keys(resources.apps).filter(k, k != key && resources.apps[k].source_code_path == .source_code_path)[0]\x00', this will lead to the app configuration being overridden by each other"},
 	"model_serving_endpoints.*.config.served_entities#alias#1": {Line: 1148, Marker: "", NoPath: true, Detail: "The served_models field is deprecated. Please use served_entities instead."},
 	"model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1":    {Line: 1153, Marker: ""},
 	"model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1": {Line: 1155, Marker: ""},

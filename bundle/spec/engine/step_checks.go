@@ -199,3 +199,42 @@ func (s *state) stepPostgresDataApis() {
 		}
 	}
 }
+
+// stepAppSources checks the source of every app (Go apps.Validate): an app has a source code path
+// or a git source, not both, and no two apps have the same path.
+//
+//spec:claims apps.*#check#1
+//spec:claims apps.*#check#2
+//spec:claims apps.*#check#3
+//spec:reads resources.apps.*.source_code_path
+func (s *state) stepAppSources() {
+	all := s.cfg.Resources.Apps
+	keys := slices.Sorted(maps.Keys(all))
+	for _, k := range keys {
+		app := all[k]
+		if app == nil {
+			continue
+		}
+		holes := map[string]string{"key": k}
+		switch {
+		case app.SourceCodePath == "" && app.GitSource == nil:
+			rule := stepRule("apps.*#check#1")
+			s.report(rule, diag.Error, "Missing app source code path or git source", Pos{}, "resources", "apps", k)
+			s.detail(rule.detail(holes))
+		case app.SourceCodePath != "" && app.GitSource != nil:
+			rule := stepRule("apps.*#check#2")
+			s.report(rule, diag.Error, "Both source_code_path and git_source fields are set", Pos{}, "resources", "apps", k)
+			s.detail(rule.detail(holes))
+		case app.SourceCodePath != "":
+			for _, other := range keys {
+				if o := all[other]; other != k && o != nil && o.SourceCodePath == app.SourceCodePath {
+					rule := stepRule("apps.*#check#3")
+					s.report(rule, diag.Error, "Duplicate app source code path", Pos{}, "resources", "apps", k)
+					holes["keys(resources.apps).filter(k, k != key && resources.apps[k].source_code_path == .source_code_path)[0]"] = other
+					s.detail(rule.detail(holes))
+					break
+				}
+			}
+		}
+	}
+}
