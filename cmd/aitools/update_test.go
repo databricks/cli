@@ -288,6 +288,39 @@ func TestUpdatePluginMigrationLeavesTheReleaseToTheSkillsUpdate(t *testing.T) {
 	assert.Equal(t, "0.2.6", st.Plugins[agents.NameClaudeCode].Version)
 }
 
+// A migration that leaves no agent on file skills skips the skills update, so
+// the update records the pinned release itself. Here Claude Code migrates and
+// Codex CLI has the plugin installed outside aitools.
+func TestUpdatePluginMigrationWithoutFileAgentsRecordsTheRelease(t *testing.T) {
+	ctx, dir, releaseAtSkillsUpdate := setupPinnedPluginMigration(t)
+	home := os.Getenv("HOME")
+	// Cursor is the only detected agent without a plugin.
+	require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	hasManagedRawSkillsForAgentFn = func(_ context.Context, a *agents.Agent, _ string) (bool, error) {
+		return a.Name == agents.NameClaudeCode, nil
+	}
+	origAlreadyInstalled := pluginAlreadyInstalledFn
+	t.Cleanup(func() { pluginAlreadyInstalledFn = origAlreadyInstalled })
+	pluginAlreadyInstalledFn = func(context.Context, *agents.Agent, string) bool { return true }
+	require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+		SchemaVersion: 2,
+		Release:       "v0.2.5",
+		Skills:        map[string]string{"databricks": "0.2.5"},
+	}))
+
+	cmd := NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs([]string{"--scope", "global"})
+	require.NoError(t, cmd.Execute())
+
+	assert.Empty(t, *releaseAtSkillsUpdate)
+	st, err := installer.LoadState(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.6", st.Release)
+	assert.Equal(t, "0.2.6", st.Plugins[agents.NameClaudeCode].Version)
+}
+
 // Without recorded skills no skills update follows the migration, so the
 // migration records the pinned release itself.
 func TestUpdatePluginMigrationWithoutRecordedSkillsRecordsTheRelease(t *testing.T) {

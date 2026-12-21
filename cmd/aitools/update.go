@@ -228,6 +228,9 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			firstErr = cmp.Or(firstErr, refErr)
 		}
 
+		// The release the migration left to the skills reconcile below.
+		var pendingRelease string
+
 		// Update plugin agents through their own CLI (check mode and
 		// auto-install skip this).
 		if !f.check && !f.keepModified && refErr == nil {
@@ -260,6 +263,9 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			}
 			if migrated {
 				updatedAnything = true
+				if releaseRef == "" {
+					pendingRelease = ref
+				}
 				state, err = installer.LoadState(dir)
 				if err != nil {
 					return err
@@ -329,6 +335,14 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			if state != nil && len(manifestPlugins)+len(keptPlugins) > 0 && !slices.ContainsFunc(fileAgents, func(a *agents.Agent) bool {
 				return scope != installer.ScopeProject || a.SupportsProjectSkills
 			}) {
+				// No reconcile records the release the migration left to
+				// it, and every agent left has the plugin of that release.
+				if pendingRelease != "" {
+					state.Release = pendingRelease
+					if err := installer.SaveState(dir, state); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 
