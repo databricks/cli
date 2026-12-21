@@ -20,7 +20,7 @@ resources:
     # Backend-set fields of a pipeline and a schema that their updates keep.
     pipeline_creator_ref:
       name: pipeline-creator-ref
-      description: pipeline created by ${resources.pipelines.recreate_to_update.creator_user_name}
+      description: pipeline created by ${resources.pipelines.in_place.creator_user_name}
 
     schema_creator_ref:
       name: schema-creator-ref
@@ -40,6 +40,13 @@ resources:
       job_parameters:
         p: ${resources.jobs.other.creator_user_name}
 
+    # run_as_user_name changes when run_as does, so it is unknown at plan time while other
+    # is updated: the plan shows a recreate that the deploy lowers, without running the job.
+    run_as_ref:
+      job_id: ${resources.jobs.my_job.id}
+      job_parameters:
+        p: ${resources.jobs.other.run_as_user_name}
+
   schemas:
     referent:
       catalog_name: main
@@ -47,7 +54,12 @@ resources:
       comment: first
 
   pipelines:
-    # storage is immutable: a change to it would recreate; the name change is an update.
+    # storage is immutable and run_as_user_name unknown at plan time: the plan shows a
+    # recreate, which the deploy lowers to the update the name change needs.
     recreate_to_update:
       name: pipeline-first
-      storage: /tmp/${resources.jobs.other.creator_user_name}
+      storage: /tmp/${resources.jobs.other.run_as_user_name}
+
+    # Renamed in place: its creator_user_name is kept.
+    in_place:
+      name: in-place-first

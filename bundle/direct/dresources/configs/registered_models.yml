@@ -35,3 +35,7 @@ backend_defaults:
   - field: owner
   - field: full_name
   - field: metastore_id
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: created_at
+  - field: created_by

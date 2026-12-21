@@ -1821,6 +1821,7 @@ var creationFieldNames = []string{
 	"creation_time",
 	"creation_timestamp",
 	"creator",
+	"creator_name",
 	"creator_user_name",
 }
 
@@ -1838,10 +1839,6 @@ func TestCreationFieldsStable(t *testing.T) {
 		for _, name := range creationFieldNames {
 			path := structpath.MustParsePath(name)
 			if structaccess.ValidatePath(adapter.RemoteType(), path) != nil {
-				continue
-			}
-			if structaccess.ValidatePath(adapter.StateType(), path) == nil {
-				// In the config: resolves locally.
 				continue
 			}
 			assert.True(t, adapter.FieldIsStableOutput(path),

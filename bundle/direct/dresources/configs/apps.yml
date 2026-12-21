@@ -39,3 +39,7 @@ ignore_remote_changes:
 # "thumbnail" holds the base64-encoded image, so state keeps only its hash.
 hashed_fields:
   - thumbnail
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: create_time
+  - field: creator

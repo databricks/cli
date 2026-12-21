@@ -27,6 +27,7 @@ rm -f "$OUT_REQUESTS"
 title "Updating other leaves creator_user_name the same; the pipeline's name changes for real"
 update_file.py databricks.yml "description: first" "description: second"
 update_file.py databricks.yml "name: pipeline-first" "name: pipeline-second"
+update_file.py databricks.yml "name: in-place-first" "name: in-place-second"
 trace actions
 deploy
 # The requests an unchanged reference would send: none, since the plan skips them.
