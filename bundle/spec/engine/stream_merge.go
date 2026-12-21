@@ -259,6 +259,8 @@ func (m *merger) maps(t *schemaType, defs []mdef, top bool) {
 	closing := first.c.ev[first.c.ev[first.v].End]
 	shorthand := t != nil && t.kind == skMap && t.flags&stShorthand != 0
 	var slots []slot
+	// the first value of every key is in one array: most keys have one
+	var firsts []mdef
 	var index map[string]int
 	for _, d := range defs {
 		c, mv := d.c, d.v
@@ -300,9 +302,13 @@ func (m *merger) maps(t *schemaType, defs []mdef, top bool) {
 				}
 			}
 			s := &slots[at]
-			if n := len(s.defs); n > 0 && s.defs[n-1].c == c {
+			switch n := len(s.defs); {
+			case n > 0 && s.defs[n-1].c == c:
 				s.defs[n-1].v = vv
-			} else {
+			case n == 0:
+				firsts = append(firsts, mdef{c, vv})
+				s.defs = firsts[len(firsts)-1 : len(firsts) : len(firsts)]
+			default:
 				s.defs = append(s.defs, mdef{c, vv})
 			}
 		}

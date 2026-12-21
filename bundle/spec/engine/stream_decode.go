@@ -27,8 +27,10 @@ type sdec struct {
 	// of each event, an index of Meta.Files, and bufs the buffers of the files by that index.
 	src  []int32
 	bufs [][]byte
-	// seen is the stack of the fields the check of a file has seen in the structs that are open.
+	// seen is the stack of the fields the check of a file has seen in the structs that are open,
+	// and elem the meta the check gives the elements of a list.
 	seen []seenField
+	elem FieldMeta
 	// load is set for the decode of the files of a bundle, merged or not: a set list drops its equal
 	// elements and a written zero follows the presence clause there (refl_sdecode.go). It is not set
 	// for the decode of a value a reference resolved to.
