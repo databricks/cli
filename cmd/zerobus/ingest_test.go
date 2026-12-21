@@ -110,6 +110,8 @@ func TestRunIngestResult(t *testing.T) {
 		json               bool
 		printErr           bool
 		insecureSkipVerify bool
+		batchLines         []string
+		stderrContains     []string
 	}{
 		"not found passes through without a hint": {
 			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
@@ -143,6 +145,18 @@ func TestRunIngestResult(t *testing.T) {
 			exitCode: 1,
 			printErr: true,
 		},
+		"batch lines go to stderr and summary is the returned error": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 2, First: 101, Last: 200, Code: 15, Rejected: true}},
+				Written:  3,
+				Total:    5,
+			}),
+			exitCode: 16,
+			batchLines: []string{
+				"Batch 2 of 5 (records 101-200) failed (exit 15): invalid record; rejected, so those records were not written. Fix the input, then send only records 101-200 again",
+			},
+			stderrContains: []string{"Batch 2 of 5 (records 101-200)", "invalid record", "Fix the input", "3 of 5 batches written; failed: batch 2 (15)"},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := profile
@@ -155,7 +169,7 @@ func TestRunIngestResult(t *testing.T) {
 			original := ingestUnary
 			t.Cleanup(func() { ingestUnary = original })
 			called := false
-			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool) (int, error) {
+			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
 				assert.Equal(t, tc.insecureSkipVerify, insecureSkipVerify)
 				called = true
 				assert.Equal(t, endpoint, gotEndpoint)
@@ -165,14 +179,22 @@ func TestRunIngestResult(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, "tok", token)
 				assert.Equal(t, []json.RawMessage{json.RawMessage(`{"id":1}`)}, rows)
+				for _, line := range tc.batchLines {
+					onBatchError(line)
+				}
 				return 2, tc.writeErr
 			}
 			var out bytes.Buffer
+			var stderr bytes.Buffer
 			cli := root.NewTree(t.Context())
 			cli.Add(Spec)
 			cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
 			cli.SetOut(&out)
-			cli.SetErr(io.Discard)
+			if len(tc.batchLines) > 0 {
+				cli.SetErr(&stderr)
+			} else {
+				cli.SetErr(io.Discard)
+			}
 			if tc.printErr {
 				cli.SetOut(failingOutput{err: printErr})
 			}
@@ -183,6 +205,12 @@ func TestRunIngestResult(t *testing.T) {
 			err := cli.Execute(t.Context(), args)
 			require.True(t, called, "%v", err)
 			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
+			for _, part := range tc.stderrContains {
+				assert.Contains(t, stderr.String(), part)
+			}
+			if len(tc.batchLines) == 0 {
+				assert.Empty(t, stderr.String())
+			}
 			if tc.writeErr != nil {
 				assert.ErrorIs(t, err, tc.writeErr)
 				if tc.hint {
