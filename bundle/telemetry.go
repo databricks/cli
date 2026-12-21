@@ -169,6 +169,10 @@ type Telemetry struct {
 	// deploys an error would break.
 	YAMLDuplicateKeys bool
 
+	// Whether a reference embedded in a longer string resolved to a null value,
+	// which writes the text "<nil>" into the string. This measures how many
+	// deploys a change of that text would affect.
+	EmbeddedReferenceToNull bool
 	// Which API served the current user on this deploy, recorded on every read of the
 	// current user. Both are set, so false means identity/me served it.
 	//   - current_user_from_scim_fallback: the user came from SCIM /Me, because identity/me
