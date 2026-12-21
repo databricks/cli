@@ -187,6 +187,36 @@ func TestMaterializationSetMembershipChangeAction(t *testing.T) {
 	}
 }
 
+// TestMaterializationSetTimezoneChangeAction checks that the override skips a member's trigger
+// timezone changing between unset and UTC, and leaves every other change as the rules planned it.
+func TestMaterializationSetTimezoneChangeAction(t *testing.T) {
+	path, err := structpath.ParsePath(
+		"materialized_features[member='feature_name=main.ns.feat|is_streaming_mode=false'].cron_schedule_trigger.timezone_id")
+	require.NoError(t, err)
+
+	for _, test := range []struct {
+		name   string
+		old    any
+		new    any
+		action deployplan.ActionType
+		reason string
+	}{
+		{"unset to UTC", nil, "UTC", deployplan.Skip, reasonTimezoneDefaultsToUTC},
+		{"UTC to unset", "UTC", nil, deployplan.Skip, reasonTimezoneDefaultsToUTC},
+		{"unset to another timezone", nil, "America/Los_Angeles", deployplan.Recreate, "immutable"},
+		{"UTC to another timezone", "UTC", "America/Los_Angeles", deployplan.Recreate, "immutable"},
+		{"another timezone to unset", "America/Los_Angeles", nil, deployplan.Recreate, "immutable"},
+		{"unset in config and state", nil, nil, deployplan.Recreate, "immutable"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			change := &ChangeDesc{Action: deployplan.Recreate, Reason: "immutable", Old: test.old, New: test.new}
+			require.NoError(t, (&ResourceMaterializationSet{}).OverrideChangeDesc(t.Context(), path, change, nil))
+			assert.Equal(t, test.action, change.Action)
+			assert.Equal(t, test.reason, change.Reason)
+		})
+	}
+}
+
 // TestMaterializationSetDestinationSuppressionStillReachesMemberFields keeps the two blocks of
 // OverrideChangeDesc disjoint: widening the membership carve-out to one segment must not shadow the
 // input-only suppression, which only ever sees a member's destination three segments down.

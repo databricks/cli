@@ -1,0 +1,100 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created features.feata
+Created features.featb
+Created materialization_sets.derived
+Created materialization_sets.manual
+Files: 1 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Each set is created with the timezone as written: unset for derived, UTC for manual
+
+>>> print_requests.py //feature-engineering/materialization-sets
+[
+  {
+    "mode": "DERIVED"
+  },
+  {
+    "cron_expression": "0 0 * * * ?",
+    "mode": "MANUAL",
+    "timezone_id": "UTC"
+  }
+]
+
+=== The service runs an unset timezone in UTC, so adding UTC to derived and removing it from manual is skipped
+
+>>> update_file.py databricks.yml             mode: DERIVED             mode: DERIVED
+            timezone_id: UTC
+
+>>> update_file.py databricks.yml             cron_expression: "0 0 * * * ?"
+            timezone_id: UTC             cron_expression: "0 0 * * * ?"
+
+>>> set_plan
+{
+  "resources.materialization_sets.derived": {
+    "action": "skip",
+    "changes": {
+      "materialized_features[member='feature_name=main.myschema.feata|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+        "action": "skip",
+        "reason": "timezone_defaults_to_utc"
+      }
+    }
+  },
+  "resources.materialization_sets.manual": {
+    "action": "skip",
+    "changes": {
+      "materialized_features[member='feature_name=main.myschema.featb|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+        "action": "skip",
+        "reason": "timezone_defaults_to_utc"
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+=== Any other timezone still recreates the set
+
+>>> update_file.py databricks.yml             cron_expression: "0 0 * * * ?"             cron_expression: "0 0 * * * ?"
+            timezone_id: America/Los_Angeles
+
+>>> set_plan
+{
+  "resources.materialization_sets.derived": {
+    "action": "skip",
+    "changes": {
+      "materialized_features[member='feature_name=main.myschema.feata|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+        "action": "skip",
+        "reason": "timezone_defaults_to_utc"
+      }
+    }
+  },
+  "resources.materialization_sets.manual": {
+    "action": "recreate",
+    "changes": {
+      "materialized_features[member='feature_name=main.myschema.featb|is_streaming_mode=false'].cron_schedule_trigger.timezone_id": {
+        "action": "recreate",
+        "reason": "immutable"
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.features.feata
+  delete resources.features.featb
+  delete resources.materialization_sets.derived
+  delete resources.materialization_sets.manual
+
+This action will result in the deletion of the following Feature Views.
+Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:
+  delete resources.features.feata
+  delete resources.features.featb
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 4 deleted
