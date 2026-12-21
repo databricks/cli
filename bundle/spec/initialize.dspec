@@ -61,13 +61,13 @@
 #           it has a ref), is_present.  Any other string op on Raw is a type error.
 #   Str     resolved string, all string ops.
 #   Tmpl    string that may hold a deferred ${resources.*} ref. Ops: head (literal prefix), p + . , . + s.
-#           Other ops need   deferred: skip | keep | error   on the rule.
+#           Other ops need   deferred: skip | keep   on the rule.
 #   T?      typed value (int, bool, enum, float) or deferred. Compare and arithmetic need the same clause.
 #           No implicit zero.
 #   Fields under resources.** are Tmpl / T?.  All others are Str / T.
 #   deferred: skip on a check = not evaluated now, queued for plan time when the value is known.
 #   deferred: keep on an xform = value passes through unchanged.
-#   phase: plan | validate | deploy on a rule = the rule is of that later phase of the CLI. It is written here because
+#   phase: plan | validate on a rule = the rule is of that later phase of the CLI. It is written here because
 #   it belongs to the field, and is outside load, target selection and initialize: the engines of this spec do not run it.
 
 ## 2  LAWS   (what the rules are written to keep; the exceptions are §10)
@@ -146,7 +146,7 @@ include[*]
 # resources of that type, with one key in all (targets included). A file with no resource is fine.
 # It is reported at every resource of the file, in the order of their paths (:111-123).
 include : list
-  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.group == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   at sort(file_resources(each).map(r, r.path))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.   detail: The following resources are defined or configured in this file:\n{join(sort(unique(file_resources(each).map(r, "  - " + r.key + " (" + type_singular(r.group) + ")\n"))), "")}
+  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.group == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   at sort(file_resources(each).map(r, r.path))   R  define a single {singular_name(file_kind(each)[0])} in a file with the .{singular_name(file_kind(each)[0])}.yml extension.   detail: The following resources are defined or configured in this file:\n{join(sort(unique(file_resources(each).map(r, "  - " + r.key + " (" + singular_name(r.group) + ")\n"))), "")}
 # process_include.go:165-173: once per included file that has an include section, at the section
   check     unique(.filter(e, file_of(e) != root_file).map(e, file_of(e)))                       at "include"   W  Include section is defined outside root file   detail: An include section is defined in a file that is not databricks.yml.\nOnly includes defined in databricks.yml are applied.
 # process_root_includes.go:98-121: a matched file that is not YAML or JSON, once per file (each file once: include_files)
@@ -640,7 +640,7 @@ scripts.*.env.* : Raw
 # `bundle run <key>` and `depends_on: {resource: key}` name a resource by its bare key, so a key is one across types.
 # "." and "[" are the syntax of a path and of a reference (ref_seg, LANG "Builtins"); "*" is the syntax of --select.
 resources.*.* : map
-  check     is_present(.)                                                                   E  {type_singular(group)} {key} is not defined   stop: entry
+  check     is_present(.)                                                                   E  {singular_name(group)} {key} is not defined   stop: entry
   check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
   check     !(contains(key, ".") || contains(key, "["))        when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" must not contain "." or "["   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
   check     !contains(key, "*")                                when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" contains "*", which is not allowed   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
@@ -1287,7 +1287,7 @@ let merge_class     = [
 # Go libs/dbr/detect.go: DATABRICKS_RUNTIME_VERSION non-empty and a /databricks directory (Linux only, implied)
 let in_workspace        = is_nonempty(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
 let dev          = bundle.mode == "development"
-let has_resources = resource_types.exists(t, len(resources[t]) > 0)
+let has_resources = resource_groups.exists(t, len(resources[t]) > 0)
 let auth_env     = {host: "DATABRICKS_HOST", profile: "DATABRICKS_CONFIG_PROFILE", auth_type: "DATABRICKS_AUTH_TYPE", metadata_service_url: "DATABRICKS_METADATA_SERVICE_URL", client_id: "DATABRICKS_CLIENT_ID", google_service_account: "DATABRICKS_GOOGLE_SERVICE_ACCOUNT", azure_use_msi: "ARM_USE_MSI", azure_client_id: "ARM_CLIENT_ID", azure_tenant_id: "ARM_TENANT_ID", azure_environment: "ARM_ENVIRONMENT", azure_login_app_id: "DATABRICKS_AZURE_LOGIN_APP_ID", account_id: "DATABRICKS_ACCOUNT_ID", workspace_id: "DATABRICKS_WORKSPACE_ID"}
 let me           = workspace.current_user
 # the workspace root as written (the default text when none is written); root_shape is that text with a home folder
@@ -1316,12 +1316,12 @@ let cloud        = is_nonempty(workspace.azure_workspace_resource_id) ? "azure" 
 let resources_as_written     = resources@userconfig
 # resource groups with a grants or permissions node: ResourcesTypes has "<group>.grants" for a Grants field and
 # "<group>.permissions" for a Permissions field (bundle/config/resources_types.go); from the resource structs
-let grant_types      = ["catalogs", "schemas", "volumes", "registered_models", "external_locations", "secrets", "feature_specs", "mcp_services", "model_services", "model_provider_services", "vector_search_indexes"]
-let permission_types = ["clusters", "apps", "jobs", "experiments", "alerts", "cluster_policies", "dashboards", "genie_agents", "database_instances", "genie_spaces", "instance_pools", "model_serving_endpoints", "models", "pipelines", "postgres_projects", "secret_scopes", "sql_warehouses", "vector_search_endpoints"]
+let grant_groups      = ["catalogs", "schemas", "volumes", "registered_models", "external_locations", "secrets", "feature_specs", "mcp_services", "model_services", "model_provider_services", "vector_search_indexes"]
+let permission_groups = ["clusters", "apps", "jobs", "experiments", "alerts", "cluster_policies", "dashboards", "genie_agents", "database_instances", "genie_spaces", "instance_pools", "model_serving_endpoints", "models", "pipelines", "postgres_projects", "secret_scopes", "sql_warehouses", "vector_search_endpoints"]
 # bundle/config/mutator/verify_cli_version.go generateConstraintSyntaxRegexp, with its group names removed
 let cli_constraint_re = "^(>=|<=|>|<|!=)? ?(\d+\.\d+\.\d+(\-\w+)?|\d+\.\d+.\*|\d+\.\*)(, (>=|<=|>|<|!=)? (\d+\.\d+\.\d+(\-\w+)?|\d+\.\d+.\*|\d+\.\*))?$"
 # resource types (config.SupportedResources keys); a file *.<singular>.yml belongs to the type (process_include.go)
-let resource_types = ["jobs", "job_runs", "pipelines", "models", "experiments", "features", "materialization_sets", "feature_specs", "instance_pools", "model_serving_endpoints", "model_services", "mcp_services", "model_provider_services", "registered_models", "quality_monitors", "data_quality_monitors", "catalogs", "schemas", "external_locations", "clusters", "dashboards", "genie_spaces", "genie_agents", "volumes", "apps", "secret_scopes", "alerts", "sql_warehouses", "database_instances", "database_catalogs", "synced_database_tables", "postgres_projects", "postgres_branches", "postgres_endpoints", "postgres_catalogs", "postgres_databases", "postgres_roles", "postgres_synced_tables", "postgres_snapshot_schedules", "postgres_data_apis", "vector_search_endpoints", "vector_search_indexes", "internal_immutable_snapshots", "secrets", "cluster_policies"]
+let resource_groups = ["jobs", "job_runs", "pipelines", "models", "experiments", "features", "materialization_sets", "feature_specs", "instance_pools", "model_serving_endpoints", "model_services", "mcp_services", "model_provider_services", "registered_models", "quality_monitors", "data_quality_monitors", "catalogs", "schemas", "external_locations", "clusters", "dashboards", "genie_spaces", "genie_agents", "volumes", "apps", "secret_scopes", "alerts", "sql_warehouses", "database_instances", "database_catalogs", "synced_database_tables", "postgres_projects", "postgres_branches", "postgres_endpoints", "postgres_catalogs", "postgres_databases", "postgres_roles", "postgres_synced_tables", "postgres_snapshot_schedules", "postgres_data_apis", "vector_search_endpoints", "vector_search_indexes", "internal_immutable_snapshots", "secrets", "cluster_policies"]
 # apps.*.resources entry kinds in the order of apps/validate.go appResourceRef, with the ref field of each kind
 let app_ref_kinds  = ["job", "sql_warehouse", "serving_endpoint", "experiment", "postgres", "uc_securable"]
 let app_ref_fields = {job: "id", sql_warehouse: "id", serving_endpoint: "name", experiment: "experiment_id", postgres: "branch", uc_securable: "securable_full_name"}
@@ -1690,7 +1690,7 @@ single_node(conf, tags) = conf["spark.databricks.cluster.profile"] == "singleNod
 # ResolveDependsOn checks ResourcesTypes: "<group>.grants" and "<group>.permissions"); other three-part refs are absent.
 dep_target(r) = len(split(r, ".")) == 1 ? (len(keys(resources_as_written).filter(t, is_present(resources_as_written[t][r]))) == 1 ? keys(resources_as_written).filter(t, is_present(resources_as_written[t][r]))[0] + "." + r : absent)
               : len(split(r, ".")) == 2 ? (is_present(resources_as_written[split(r, ".")[0]][split(r, ".")[1]]) ? r : absent)
-              : (len(split(r, ".")) == 3 && ((split(r, ".")[2] == "grants" && grant_types.exists(t, t == split(r, ".")[0])) || (split(r, ".")[2] == "permissions" && permission_types.exists(t, t == split(r, ".")[0]))) && is_present(resources_as_written[split(r, ".")[0]][split(r, ".")[1]])) ? r : absent
+              : (len(split(r, ".")) == 3 && ((split(r, ".")[2] == "grants" && grant_groups.exists(t, t == split(r, ".")[0])) || (split(r, ".")[2] == "permissions" && permission_groups.exists(t, t == split(r, ".")[0]))) && is_present(resources_as_written[split(r, ".")[0]][split(r, ".")[1]])) ? r : absent
 #   dep_target("foo")          "jobs.foo"        (only jobs has foo)
 #   dep_target("jobs.foo")     "jobs.foo"
 #   dep_target("jobs.nope")    absent
@@ -1722,7 +1722,7 @@ uc_volume_path(p)  = (!starts_with(p, "/Volumes/") || contains(p, "${") || len(s
 #   uc_volume_path("/Volumes/main/sales") = "/Volumes/main/sales"      uc_volume_path("/tmp/x") = "/tmp/x"
 #   uc_pair_ok("main.sch") with one catalog and one schema of that pair: true    uc_pair_ok("a.b.c") = true
 # L7 (unique_resource_keys.go): how many places define key k, under any resource type, plus scripts, before target merge
-key_defs(k)        = sum(resource_types.map(t, defs(path_of("resources." + t, k)))) + defs(path_of("scripts", k))
+key_defs(k)        = sum(resource_groups.map(t, defs(path_of("resources." + t, k)))) + defs(path_of("scripts", k))
 key_paths(k)       = keys(resources).filter(t, is_present(resources[t][k])).map(t, path_of("resources." + t, k)) + (is_present(scripts[k]) ? [path_of("scripts", k)] : [])
 #   a key defined once in jobs and once in pipelines: key_defs = 2
 
@@ -1784,9 +1784,9 @@ sensitive_site(s)  = schema(s).sensitive == true || (segments(s)[0] == "variable
 #   sensitive_site("resources.secrets.s.value") = true    sensitive_site("resources.jobs.j.name") = false
 
 # the resource type of a file name suffix: *.<singular>.yml; cluster_policies is the one irregular plural
-type_singular(t)   = t == "cluster_policies" ? "cluster_policy" : replace(t, "s$", "")
-#   type_singular("jobs") = "job"    type_singular("cluster_policies") = "cluster_policy"
-file_kind(f)       = resource_types.filter(t, ends_with(f, "." + type_singular(t) + ".yml") || ends_with(f, "." + type_singular(t) + ".yaml"))
+singular_name(t)   = t == "cluster_policies" ? "cluster_policy" : replace(t, "s$", "")
+#   singular_name("jobs") = "job"    singular_name("cluster_policies") = "cluster_policy"
+file_kind(f)       = resource_groups.filter(t, ends_with(f, "." + singular_name(t) + ".yml") || ends_with(f, "." + singular_name(t) + ".yaml"))
 #   file_kind("bundle/resources/x.job.yml") = ["jobs"]    file_kind("config.dev.yml") = []
 
 # referenceable_resource_keys.go:109-127 resourcesContaining: the resources one of whose strings holds the text s,
@@ -1848,7 +1848,7 @@ pipe_waits(p)      = unique(pipe_targets(p).filter(t, has_privileges(t) && !dire
 # Worked example 3 (explicit entry, no duplicate). schemas.s: grants [U USE_SCHEMA]. pipelines.p: schema "${resources.schemas.s.name}",
 #   lifecycle.depends_on [{resource: schemas.s.grants}]. Go: deps = [schemas.s, schemas.s.grants] (the depends_on entry comes after
 #   the refs); the candidate schemas.s.grants is in deps, so nothing is appended. Spec: dep_target accepts "schemas.s.grants"
-#   (grant_types has schemas); pipe_waits excludes it (direct_deps(p) has it); the xform returns the user list unchanged.
+#   (grant_groups has schemas); pipe_waits excludes it (direct_deps(p) has it); the xform returns the user list unchanged.
 # Not modeled: the order of the waits follows Go's walk order of fields and of the candidates; refs_in is not ordered in LANG
 #   Set-equal results are the claim; the order of depends_on entries is not.
 

@@ -111,7 +111,7 @@ type Interp struct {
 	rules  []*rule
 	// aliasReports are the reports of old names that wait for their when clause (reportAliases).
 	aliasReports []aliasReport
-	// resourceTypes are the resource types (the let resource_types): a header that starts with one is
+	// resourceTypes are the resource types (the let resource_groups): a header that starts with one is
 	// relative to resources.
 	resourceTypes map[string]bool
 	// aliases are the alias rules: the old names that the load folds into their fields.
@@ -304,7 +304,7 @@ func (in *Interp) parse(src string) (dspec.Expr, error) {
 // deferred skip, or a rule that does not parse.
 func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool) {
 	inInput := inputSection(src)
-	in.resourceTypes = in.stringSet("resource_types")
+	in.resourceTypes = in.stringSet("resource_groups")
 	for _, res := range dspec.Classify(f) {
 		r := res.Rule
 		if r.Kind == "let" {

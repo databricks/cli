@@ -327,8 +327,8 @@ func coveredRule(r dspec.Result) bool {
 	return r.Status == dspec.X && r.Rule.Kind != "let" && r.Rule.Kind != "expand" && r.Rule.Field != "" && dspec.Phase(r.Rule.Text) == ""
 }
 
-// laterPhase counts the executable rules that are marked for a phase after initialize (phase: plan,
-// validate or deploy), by phase. They are outside this engine: not compiled, not claimed by a step
+// laterPhase counts the executable rules that are marked for a phase after initialize (phase: plan
+// or validate), by phase. They are outside this engine: not compiled, not claimed by a step
 // and not in the list of uncovered rules.
 func laterPhase(results []dspec.Result) map[string]int {
 	out := map[string]int{}

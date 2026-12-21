@@ -3390,15 +3390,15 @@ func (s *state) fn_is_local_library(arg0 rt.Opt[string]) rt.Opt[bool] {
 	return rt.Bool((rt.Truthy(rt.IsSet(arg0)) && (rt.Truthy(rt.StartsWith(arg0, rt.Some(`.`))) || (((rt.Truthy(rt.Ne(arg0, rt.Some(``))) && !rt.Truthy(rt.Matches(arg0, re27()))) && !(rt.Truthy(rt.Matches(arg0, re28())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re28()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re25())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`))))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(arg0, re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri165(arg0, rt.ReplaceAll(arg0, re24(), ``))))))))
 }
 
-func (s *state) fn_tag_key(arg0 rt.Opt[string]) rt.Opt[string] {
-	return s.cond170(arg0)
+func (s *state) fn_singular_name(arg0 rt.Opt[string]) rt.Opt[string] {
+	return s.cond168(arg0)
 }
 
-func (s *state) fn_tag_value(arg0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) fn_tag_key(arg0 rt.Opt[string]) rt.Opt[string] {
 	return s.cond171(arg0)
 }
 
-func (s *state) fn_type_singular(arg0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) fn_tag_value(arg0 rt.Opt[string]) rt.Opt[string] {
 	return s.cond172(arg0)
 }
 
@@ -53730,38 +53730,38 @@ func (s *state) fnIsMaven167(arg0 rt.Opt[string], arg1 rt.Opt[string]) rt.Opt[bo
 }
 
 func (s *state) cond168(arg0 rt.Opt[string]) rt.Opt[string] {
+	if rt.Truthy(rt.Eq(arg0, rt.Some(`cluster_policies`))) {
+		return rt.Some(`cluster_policy`)
+	}
+	return rt.ReplaceAll(arg0, re34(), ``)
+}
+
+func (s *state) cond169(arg0 rt.Opt[string]) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(s.let_cloud(), rt.Some(`aws`))) {
 		return rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(arg0), re13(), `_`), re15(), `_`)
 	}
 	return rt.Opt[string]{}
 }
 
-func (s *state) cond169(arg0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) cond170(arg0 rt.Opt[string]) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(s.let_cloud(), rt.Some(`gcp`))) {
 		return rt.Trim(rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(arg0), re13(), `_`), re14(), `_`), rt.Some(`-._`))
-	}
-	return s.cond168(arg0)
-}
-
-func (s *state) cond170(arg0 rt.Opt[string]) rt.Opt[string] {
-	if rt.Truthy(rt.Eq(s.let_cloud(), rt.Some(`azure`))) {
-		return rt.ReplaceAll(rt.ReplaceAll(arg0, re13(), `_`), re17(), `_`)
 	}
 	return s.cond169(arg0)
 }
 
 func (s *state) cond171(arg0 rt.Opt[string]) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(s.let_cloud(), rt.Some(`azure`))) {
-		return rt.ReplaceAll(arg0, re13(), `_`)
+		return rt.ReplaceAll(rt.ReplaceAll(arg0, re13(), `_`), re17(), `_`)
 	}
-	return s.cond169(arg0)
+	return s.cond170(arg0)
 }
 
 func (s *state) cond172(arg0 rt.Opt[string]) rt.Opt[string] {
-	if rt.Truthy(rt.Eq(arg0, rt.Some(`cluster_policies`))) {
-		return rt.Some(`cluster_policy`)
+	if rt.Truthy(rt.Eq(s.let_cloud(), rt.Some(`azure`))) {
+		return rt.ReplaceAll(arg0, re13(), `_`)
 	}
-	return rt.ReplaceAll(arg0, re34(), ``)
+	return s.cond170(arg0)
 }
 
 func (s *state) getBundleName() rt.Opt[string] {

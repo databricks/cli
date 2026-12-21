@@ -21,7 +21,7 @@ let <name> = <expr>
 
 - One-line form is allowed: `<field path> : <type>    default <expr>`.
 - Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
-  `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `both: old` (alias); `path: none`; `location: none`;
+  `deferred: skip|keep`; `phase: plan|validate`; `both: old` (alias); `path: none`; `location: none`;
   `stop: entry|user|root|last`; `mutated: skip`; `Δn`; `(§10 En)`. They are not part of the expression.
 - `path: none` on a `check`, a `managed` rule or an `alias` with a message: the diagnostic is reported without a
   path, as Go reports it. Its location is still that of the field (Go: a diagnostic built with `Locations` and no
@@ -45,7 +45,7 @@ let <name> = <expr>
   enters the tree, before the Python mutators see it (Go `resourcemutator.applyInitializeMutators`). It does not
   apply to a value a Python mutator wrote, nor below one (spec §9, Y2): the name a mutator returns gets no second
   prefix, a field it removed no default. For a bundle without Python the annotation changes nothing.
-- `phase: plan`, `phase: validate` or `phase: deploy` marks a rule of a later phase of the CLI. The rule
+- `phase: plan` or `phase: validate` marks a rule of a later phase of the CLI. The rule
   is stated with its field, and no engine of this spec runs it: the generator does not compile it, no
   step claims it, it is not in `uncovered.txt`, and the generator counts it apart. `deferred: skip` is
   about a value (one that holds a reference to a resource is not known yet), not about a phase.
