@@ -17,6 +17,9 @@ targets:
   top_level:
     permissions:
       - level: CAN_VIEW
+  top_level_empty:
+    permissions:
+      - {}
   secret_scope_no_principal:
     resources:
       secret_scopes:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -292,6 +293,11 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			dyn.AnyKey(),
 			dyn.Key("permissions"),
 		), processPermissions(currentUser, &diags))
+	})
+
+	// Report in path order, independent of the order resources are visited in.
+	slices.SortStableFunc(diags, func(a, b diag.Diagnostic) int {
+		return strings.Compare(a.Paths[0].String(), b.Paths[0].String())
 	})
 
 	return diags.Extend(diag.FromErr(err))
