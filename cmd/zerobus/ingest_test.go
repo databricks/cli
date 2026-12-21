@@ -28,6 +28,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -224,6 +225,7 @@ func TestRunIngestResult(t *testing.T) {
 			called := false
 			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool, logRetry, onBatchError func(string)) (int, []zb.DuplicateRange, error) {
 				assert.Equal(t, tc.insecureSkipVerify, insecureSkipVerify)
+				assert.Contains(t, useragent.FromContext(ctx), "auth/oauth-m2m")
 				called = true
 				assert.Equal(t, endpoint, gotEndpoint)
 				assert.Equal(t, srv.URL, host)
