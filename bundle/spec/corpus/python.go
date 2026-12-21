@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/bundle/spec/interp"
-	"github.com/databricks/cli/libs/env"
 )
 
 // The Python phases (spec §9). The old pipeline runs the Python process of a bundle with a python
@@ -44,7 +42,7 @@ exit $rc
 // the databricks.bundles package is the one of this repository (root/python), as the acceptance tests
 // run it for PYDAB_VERSION=current. It fails on a machine without python3.
 func pythonSetup(root string) error {
-	real, err := exec.LookPath("python3")
+	interpreter, err := exec.LookPath("python3")
 	if err != nil {
 		return err
 	}
@@ -59,19 +57,21 @@ func pythonSetup(root string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "python3"), fmt.Appendf(nil, pythonWrapper, real), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "python3"), fmt.Appendf(nil, pythonWrapper, interpreter), 0o700); err != nil {
 		return err
 	}
-	if err := os.Setenv("PATH", dir+string(os.PathListSeparator)+env.Get(context.Background(), "PATH")); err != nil {
+	path, _ := os.LookupEnv("PATH")
+	if err := os.Setenv("PATH", dir+string(os.PathListSeparator)+path); err != nil {
 		return err
 	}
 	return os.Setenv("PYTHONPATH", pkg)
 }
 
-// pythonOK is nil when the Python phases can run; set once by run.
+// pythonReady prepares the process once, for the first pair that needs it: the folder of the repository
+// is known by then (pythonRoot). It is nil when the Python phases can run.
 var (
-	pythonErr  error
-	pythonOnce sync.Once
+	pythonRoot  string
+	pythonReady = sync.OnceValue(func() error { return pythonSetup(pythonRoot) })
 )
 
 // pythonTmpVar is the variable that names the folder the old pipeline keeps the files of the Python

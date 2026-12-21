@@ -487,43 +487,43 @@ var OwnedRules = map[int]bool{
 	1081: true, // genie_spaces.*.serialized_space#check#2
 	1082: true, // genie_spaces.*.serialized_space#check#3
 	1084: true, // genie_spaces.*#check#1
-	1085: true, // cluster_policies.*.definition#xform#1
-	1086: true, // sql_warehouses.*.auto_stop_mins#default#1
-	1087: true, // sql_warehouses.*.enable_photon#default#1
-	1088: true, // sql_warehouses.*.max_num_clusters#default#1
-	1089: true, // sql_warehouses.*.spot_instance_policy#default#1
-	1090: true, // sql_warehouses.*#check#1
-	1091: true, // clusters.*.autotermination_minutes#default#1
-	1092: true, // volumes.*.volume_type#default#1
-	1095: true, // volumes.*.volume_path#managed#1
-	1101: true, // apps.*.description#default#1
-	1111: true, // apps.*.config.env[*]#check#1
-	1123: true, // model_serving_endpoints.*.config.served_entities#check#1
-	1131: true, // quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule#drop#1
-	1141: true, // secret_scopes.*.permissions[*]#check#1
-	1145: true, // job_runs.*.idempotency_token#managed#1
-	1146: true, // job_runs.*.resolved_job_id#managed#1
-	1181: true, // artifacts#default#1
-	1187: true, // artifacts.*.path#default#1
-	1192: true, // artifacts.*.dynamic_version#xform#1
-	1196: true, // artifacts.*.build#default#1
-	1204: true, // artifacts.*.files#default#1
-	1205: true, // artifacts.*.files#xform#1
-	1206: true, // artifacts.*.files#check#1
-	1207: true, // artifacts.*.files#check#2
-	1215: true, // artifacts.*#check#1
-	1216: true, // artifacts.*#check#2
-	1232: true, // targets.*.cluster_id#alias#1
-	1234: true, // bundle.cluster_id#alias#1
-	1239: true, // experimental.immutable_folder#check#1
-	1240: true, // experimental.immutable_folder#check#2
-	1242: true, // presets.source_linked_deployment#check#1
-	1243: true, // presets.source_linked_deployment#check#2
-	1244: true, // presets.source_linked_deployment#check#3
-	1245: true, // presets.source_linked_deployment#check#4
-	1246: true, // presets.source_linked_deployment#check#5
-	1249: true, // run_as#check#11
-	1252: true, // experimental.use_legacy_run_as#check#1
+	1087: true, // cluster_policies.*.definition#xform#1
+	1091: true, // sql_warehouses.*.auto_stop_mins#default#1
+	1092: true, // sql_warehouses.*.enable_photon#default#1
+	1093: true, // sql_warehouses.*.max_num_clusters#default#1
+	1094: true, // sql_warehouses.*.spot_instance_policy#default#1
+	1095: true, // sql_warehouses.*#check#1
+	1096: true, // clusters.*.autotermination_minutes#default#1
+	1097: true, // volumes.*.volume_type#default#1
+	1100: true, // volumes.*.volume_path#managed#1
+	1106: true, // apps.*.description#default#1
+	1116: true, // apps.*.config.env[*]#check#1
+	1128: true, // model_serving_endpoints.*.config.served_entities#check#1
+	1136: true, // quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule#drop#1
+	1146: true, // secret_scopes.*.permissions[*]#check#1
+	1150: true, // job_runs.*.idempotency_token#managed#1
+	1151: true, // job_runs.*.resolved_job_id#managed#1
+	1186: true, // artifacts#default#1
+	1192: true, // artifacts.*.path#default#1
+	1197: true, // artifacts.*.dynamic_version#xform#1
+	1201: true, // artifacts.*.build#default#1
+	1209: true, // artifacts.*.files#default#1
+	1210: true, // artifacts.*.files#xform#1
+	1211: true, // artifacts.*.files#check#1
+	1212: true, // artifacts.*.files#check#2
+	1220: true, // artifacts.*#check#1
+	1221: true, // artifacts.*#check#2
+	1237: true, // targets.*.cluster_id#alias#1
+	1239: true, // bundle.cluster_id#alias#1
+	1244: true, // experimental.immutable_folder#check#1
+	1245: true, // experimental.immutable_folder#check#2
+	1247: true, // presets.source_linked_deployment#check#1
+	1248: true, // presets.source_linked_deployment#check#2
+	1249: true, // presets.source_linked_deployment#check#3
+	1250: true, // presets.source_linked_deployment#check#4
+	1251: true, // presets.source_linked_deployment#check#5
+	1254: true, // run_as#check#11
+	1257: true, // experimental.use_legacy_run_as#check#1
 }
 
 // stepRules are the rules the steps claim, by rule id: a step reports its diagnostics with them.
@@ -589,17 +589,17 @@ var stepRules = map[string]Rule{
 	"pipelines.*.libraries#expand#1":           {Line: 1030, Marker: ""},
 	"alerts.*.run_as#default#1":                {Line: 1049, Marker: ""},
 	"alerts.*.schedule.pause_status#default#1": {Line: 1050, Marker: ""},
-	"artifacts#default#1":                      {Line: 1181, Marker: ""},
-	"artifacts.*.dynamic_version#xform#1":      {Line: 1192, Marker: ""},
-	"artifacts.*.build#default#1":              {Line: 1196, Marker: ""},
-	"artifacts.*.files#default#1":              {Line: 1204, Marker: "Δ47"},
-	"artifacts.*.files#xform#1":                {Line: 1205, Marker: ""},
-	"artifacts.*.files#check#1":                {Line: 1206, Marker: "", NoPath: true},
-	"artifacts.*.files#check#2":                {Line: 1207, Marker: ""},
-	"artifacts.*#check#1":                      {Line: 1215, Marker: "", NoPath: true},
-	"artifacts.*#check#2":                      {Line: 1216, Marker: "", NoPath: true},
-	"targets.*.cluster_id#alias#1":             {Line: 1232, Marker: ""},
-	"bundle.cluster_id#alias#1":                {Line: 1234, Marker: ""},
-	"run_as#check#11":                          {Line: 1249, Marker: "", NoPath: true},
-	"experimental.use_legacy_run_as#check#1":   {Line: 1252, Marker: ""},
+	"artifacts#default#1":                      {Line: 1186, Marker: ""},
+	"artifacts.*.dynamic_version#xform#1":      {Line: 1197, Marker: ""},
+	"artifacts.*.build#default#1":              {Line: 1201, Marker: ""},
+	"artifacts.*.files#default#1":              {Line: 1209, Marker: "Δ47"},
+	"artifacts.*.files#xform#1":                {Line: 1210, Marker: ""},
+	"artifacts.*.files#check#1":                {Line: 1211, Marker: "", NoPath: true},
+	"artifacts.*.files#check#2":                {Line: 1212, Marker: ""},
+	"artifacts.*#check#1":                      {Line: 1220, Marker: "", NoPath: true},
+	"artifacts.*#check#2":                      {Line: 1221, Marker: "", NoPath: true},
+	"targets.*.cluster_id#alias#1":             {Line: 1237, Marker: ""},
+	"bundle.cluster_id#alias#1":                {Line: 1239, Marker: ""},
+	"run_as#check#11":                          {Line: 1254, Marker: "", NoPath: true},
+	"experimental.use_legacy_run_as#check#1":   {Line: 1257, Marker: ""},
 }

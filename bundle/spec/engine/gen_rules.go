@@ -3068,7 +3068,7 @@ func (s *state) rule_resources_sql_warehouses_x_spot_instance_policy(k0 rt.Opt[s
 
 func (s *state) rule_resources_sql_warehouses_x(k0 rt.Opt[string], ck0 *resources.SqlWarehouse, mk0 *SqlWarehouseMeta) {
 	if !!rt.Truthy(rt.Matches(rt.Or(s.getResourcesSqlWarehousesNameIn3(ck0, mk0), rt.Some(``)), re33())) {
-		s.report(Rule{Line: 1090, Marker: ""}, diag.Error, "sql_warehouse name is required", Pos{}, "resources", "sql_warehouses", keyText(k0))
+		s.report(Rule{Line: 1095, Marker: ""}, diag.Error, "sql_warehouse name is required", Pos{}, "resources", "sql_warehouses", keyText(k0))
 	}
 }
 
@@ -3087,7 +3087,7 @@ func (s *state) rule_resources_volumes_x_volume_type(k0 rt.Opt[string], ck0 *res
 
 func (s *state) rule_resources_volumes_x_volume_path(k0 rt.Opt[string], ck0 *resources.Volume, mk0 *VolumeMeta) {
 	if s.hasUserResourcesVolumesVolumePathIn3(ck0, mk0) {
-		s.report(Rule{Line: 1095, Marker: "", NoPath: true}, diag.Error, "resources.volumes."+rt.Text(k0).V+".volume_path is computed and read-only; remove it from the configuration", Pos{}, "resources", "volumes", keyText(k0), "volume_path")
+		s.report(Rule{Line: 1100, Marker: "", NoPath: true}, diag.Error, "resources.volumes."+rt.Text(k0).V+".volume_path is computed and read-only; remove it from the configuration", Pos{}, "resources", "volumes", keyText(k0), "volume_path")
 	}
 	s.setResourcesVolumesVolumePathIn3(ck0, mk0, rt.Concat(rt.Concat(rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Volumes/`), s.resRef(s.getResourcesVolumesCatalogNameIn3(ck0, mk0))), rt.Some(`/`)), s.resRef(s.getResourcesVolumesSchemaNameIn3(ck0, mk0))), rt.Some(`/`)), s.resRef(s.getResourcesVolumesNameIn3(ck0, mk0))))
 	s.resolveResourcesVolumesVolumePathIn3(ck0, mk0)
@@ -3102,13 +3102,13 @@ func (s *state) rule_resources_apps_x_description(k0 rt.Opt[string], ck0 *resour
 
 func (s *state) rule_resources_apps_x_config_env_each(k0 rt.Opt[string], i0 int, ck0 *resources.App, mk0 *AppMeta, ci0 *resources.AppEnvVar, mi0 *AppEnvVarMeta) {
 	if !(s.hasResourcesAppsConfigEnvEachValueIn6(ci0, mi0) || s.hasResourcesAppsConfigEnvEachValueFromIn6(ci0, mi0)) {
-		s.report(Rule{Line: 1111, Marker: ""}, diag.Error, "app environment variable "+rt.Text(rt.ToJSON(s.getResourcesAppsConfigEnvEachNameIn6(ci0, mi0))).V+" must set value or value_from", Pos{}, "resources", "apps", keyText(k0), "config", "env", i0)
+		s.report(Rule{Line: 1116, Marker: ""}, diag.Error, "app environment variable "+rt.Text(rt.ToJSON(s.getResourcesAppsConfigEnvEachNameIn6(ci0, mi0))).V+" must set value or value_from", Pos{}, "resources", "apps", keyText(k0), "config", "env", i0)
 	}
 }
 
 func (s *state) rule_resources_model_serving_endpoints_x_config_served_entities(k0 rt.Opt[string], ck0 *resources.ModelServingEndpoint, mk0 *ModelServingEndpointMeta) {
 	if !!(s.hasUserResourcesModelServingEndpointsConfigServedEntitiesIn3(ck0, mk0) && s.hasResourcesModelServingEndpointsConfigServedModelsIn3(ck0, mk0)) {
-		s.report(Rule{Line: 1123, Marker: "", NoPath: true}, diag.Error, "Cannot use both served_models and served_entities", Pos{}, "resources", "model_serving_endpoints", keyText(k0), "config", "served_entities")
+		s.report(Rule{Line: 1128, Marker: "", NoPath: true}, diag.Error, "Cannot use both served_models and served_entities", Pos{}, "resources", "model_serving_endpoints", keyText(k0), "config", "served_entities")
 	}
 }
 
@@ -3126,13 +3126,13 @@ func (s *state) rule_resources_data_quality_monitors_x_data_profiling_config_sch
 
 func (s *state) rule_resources_secret_scopes_x_permissions_each(k0 rt.Opt[string], i0 int, ck0 *resources.SecretScope, mk0 *SecretScopeMeta, ci0 *resources.SecretScopePermission, mi0 *SecretScopePermissionMeta) {
 	if !(((s.hasResourcesSecretScopesPermissionsEachUserNameIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesSecretScopesPermissionsEachUserNameIn5(ci0, mi0), rt.Some(``)))) || (s.hasResourcesSecretScopesPermissionsEachGroupNameIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesSecretScopesPermissionsEachGroupNameIn5(ci0, mi0), rt.Some(``))))) || (s.hasResourcesSecretScopesPermissionsEachServicePrincipalNameIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesSecretScopesPermissionsEachServicePrincipalNameIn5(ci0, mi0), rt.Some(``))))) {
-		s.report(Rule{Line: 1141, Marker: ""}, diag.Error, "secret scope permission principal is required", Pos{}, "resources", "secret_scopes", keyText(k0), "permissions", i0)
+		s.report(Rule{Line: 1146, Marker: ""}, diag.Error, "secret scope permission principal is required", Pos{}, "resources", "secret_scopes", keyText(k0), "permissions", i0)
 	}
 }
 
 func (s *state) rule_resources_job_runs_x_idempotency_token(k0 rt.Opt[string], ck0 *resources.JobRun, mk0 *JobRunMeta) {
 	if s.hasUserResourcesJobRunsIdempotencyTokenIn3(ck0, mk0) {
-		s.report(Rule{Line: 1145, Marker: ""}, diag.Error, "idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request", Pos{}, "resources", "job_runs", keyText(k0), "idempotency_token")
+		s.report(Rule{Line: 1150, Marker: ""}, diag.Error, "idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request", Pos{}, "resources", "job_runs", keyText(k0), "idempotency_token")
 	}
 	s.setResourcesJobRunsIdempotencyTokenIn3(ck0, mk0, rt.Opt[string]{})
 	s.resolveResourcesJobRunsIdempotencyTokenIn3(ck0, mk0)
@@ -3148,10 +3148,10 @@ func (s *state) rule_experimental_immutable_folder() {
 	}
 	s.ran[10] = true
 	if !!(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
-		s.report(Rule{Line: 1239, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated, please set workspace.sync_mode to \"immutable\" instead", Pos{}, "experimental", "immutable_folder")
+		s.report(Rule{Line: 1244, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated, please set workspace.sync_mode to \"immutable\" instead", Pos{}, "experimental", "immutable_folder")
 	}
 	if !!(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))) && (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
-		s.report(Rule{Line: 1240, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "experimental", "immutable_folder")
+		s.report(Rule{Line: 1245, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "experimental", "immutable_folder")
 	}
 }
 
@@ -3163,19 +3163,19 @@ func (s *state) rule_presets_source_linked_deployment() {
 	s.rule_experimental_immutable_folder()
 	s.resolveBundleMode()
 	if !((!s.hasPresetsSourceLinkedDeployment() || (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) || rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true)))) {
-		s.report(Rule{Line: 1242, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated, please set workspace.sync_mode to \""+rt.Text(rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Some(`overwrite`))).V+"\" instead", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1247, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated, please set workspace.sync_mode to \""+rt.Text(rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Some(`overwrite`))).V+"\" instead", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!(s.hasPresetsSourceLinkedDeployment() && (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
-		s.report(Rule{Line: 1243, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1248, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!((s.hasPresetsSourceLinkedDeployment() && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true)))) {
-		s.report(Rule{Line: 1244, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1249, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!((rt.Truthy(rt.Eq(s.let_sync_dep(), rt.Some(`in-place`))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && !rt.Truthy(s.let_in_ws())) {
-		s.report(Rule{Line: 1245, Marker: ""}, diag.Warning, "source-linked deployment is available only in the Databricks Workspace", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1250, Marker: ""}, diag.Warning, "source-linked deployment is available only in the Databricks Workspace", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!(((rt.Truthy(rt.Eq(s.let_sync_dep(), rt.Some(`in-place`))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && rt.Truthy(s.let_in_ws())) && !rt.Truthy(s.let_dev())) {
-		s.report(Rule{Line: 1246, Marker: ""}, diag.Warning, "source-linked deployment in non-development mode is deprecated and will not be supported in a future release", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1251, Marker: ""}, diag.Warning, "source-linked deployment in non-development mode is deprecated and will not be supported in a future release", Pos{}, "presets", "source_linked_deployment")
 	}
 }
 
@@ -51147,6 +51147,18 @@ func (s *state) setResourcesClusterPoliciesDefinitionIn3(ac *resources.ClusterPo
 		c0.Definition = nil
 		fm.setPres(Absent)
 	}
+}
+
+func (s *state) hasResourcesClusterPoliciesDefinitionIn3(ac *resources.ClusterPolicy, am *ClusterPolicyMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fClusterPolicy_Definition].Pres() != Set {
+		return false
+	}
+	_ = c0
+	return true
 }
 
 func (s *state) setDResourcesSqlWarehousesAutoStopMinsIn3(ac *resources.SqlWarehouse, am *SqlWarehouseMeta, v rt.Opt[int64]) {

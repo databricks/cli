@@ -501,7 +501,7 @@ func (in *Interp) matching(p path, kind string) []*rule {
 		if r.kind != kind || !in.active(r) {
 			continue
 		}
-		if matchAny(r.pats, p) && !(r.mutatedSkip && in.pythonWrote(p)) {
+		if matchAny(r.pats, p) && (!r.mutatedSkip || !in.pythonWrote(p)) {
 			out = append(out, r)
 		}
 	}

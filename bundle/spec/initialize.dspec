@@ -1082,7 +1082,12 @@ genie_spaces.*.serialized_space : Str
   check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_space must be a string or map, got {kind_name(.@resolved)}   path: none
 genie_spaces.*
   check     !is_set(.etag@userconfig)                                                   E  genie space "{key}" has an etag set. Etags must not be set in bundle configuration
+# configure_cluster_policy_definition.go:14-70: the two JSON fields of a cluster policy (jsonPolicyFields) may be
+# written as a map, which becomes its JSON text; a string is kept as written; any other kind is an error
 cluster_policies.*.definition : Str   xform is_map(.) ? to_json(.) : .
+cluster_policies.*.policy_family_definition_overrides : Str   xform is_map(.) ? to_json(.) : .
+cluster_policies.*.{definition, policy_family_definition_overrides}
+  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  {segments(field)[3]} must be a string or map, got {kind_name(.@resolved)}   path: none
 sql_warehouses.*.auto_stop_mins              default 120   mutated: skip
 sql_warehouses.*.enable_photon               default true   mutated: skip
 sql_warehouses.*.max_num_clusters            default 1   mutated: skip

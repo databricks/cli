@@ -153,6 +153,7 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	if !filepath.IsAbs(bundles) {
 		bundles = filepath.Join(root, bundles)
 	}
+	pythonRoot = root
 	pairs, err := discover(bundles, filter)
 	if err != nil {
 		return err
@@ -178,7 +179,7 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	for range jobs {
 		wg.Go(func() {
 			for i := range ch {
-				results[i] = comparePair(pairs[i], st, root, host, side, specSrc)
+				results[i] = comparePair(pairs[i], st, host, side, specSrc)
 			}
 		})
 	}
@@ -500,7 +501,7 @@ var (
 // those bundles (an effect the comparison does not model).
 var scriptsRe = regexp.MustCompile(`(?m)^\s*scripts:`)
 
-func comparePair(p pair, st engine.Stage, root, host, side, specSrc string) (res result) {
+func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res result) {
 	res.Name = p.rel + "/" + p.target
 	if p.target == "" {
 		res.Name = p.rel
@@ -515,7 +516,7 @@ func comparePair(p pair, st engine.Stage, root, host, side, specSrc string) (res
 			res.Status, res.Skip = "skipped", "python section: the Python phases are compared with -side interp"
 			return res
 		}
-		if pythonOnce.Do(func() { pythonErr = pythonSetup(root) }); pythonErr != nil {
+		if pythonReady() != nil {
 			res.Status, res.Skip = "skipped", "python section: no Python to run the phases with"
 			return res
 		}

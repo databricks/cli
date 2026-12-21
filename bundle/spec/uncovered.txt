@@ -101,3 +101,5 @@ python#check#1
 python#check#2
 python#check#3
 python#check#4
+cluster_policies.*.policy_family_definition_overrides#xform#1
+cluster_policies.*.{definition, policy_family_definition_overrides}#check#1
