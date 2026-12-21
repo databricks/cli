@@ -143,8 +143,9 @@ func (r *startUpdateRecorder) StartUpdate(ctx context.Context, req pipelines.Sta
 	return res, err
 }
 
-// errNoStartedUpdateID is the error of --wait when the response names no update: the wait
-// would poll the update list's path, whose response holds no update.
+// errNoStartedUpdateID is the error of --wait for a response with no update_id. With an
+// empty ID, the wait would filter the events on an empty update_id and GET .../updates/,
+// and neither names the started update.
 var errNoStartedUpdateID = errors.New("cannot wait for the update: the response to start-update has no update_id")
 
 // waitForStartedUpdate waits for the update to end, or until the timeout passes.
