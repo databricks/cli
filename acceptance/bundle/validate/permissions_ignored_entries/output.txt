@@ -87,6 +87,8 @@ Workspace:
 
 Found 1 error
 
+=== top-level entry with an unknown level: the level error, without a principal warning
+
 >>> [CLI] bundle validate -t top_level_unknown_level
 Error: invalid permission level: CAN_USE, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
 
