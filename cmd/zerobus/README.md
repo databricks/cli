@@ -22,7 +22,7 @@ that the Zerobus endpoint belongs to the same workspace.
 
 The Zerobus endpoint is required. Its host starts with the numeric workspace
 ID, then the region. To find the workspace ID and region of your workspace,
-see https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id
+see https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id
 
 The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the
 table. Ask the table owner to grant them.
@@ -268,7 +268,7 @@ Example for exit 10, without the `records` field. The profile has no
 {
   "error": {
     "exit_code": 10,
-    "message": "the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id"
+    "message": "the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id"
   }
 }
 ```
