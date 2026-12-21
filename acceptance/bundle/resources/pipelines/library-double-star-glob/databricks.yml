@@ -10,3 +10,6 @@ resources:
       libraries:
         - file:
             path: src/**/*.py
+        # A remote path is not expanded locally: no warning.
+        - notebook:
+            path: /Workspace/Shared/**/nb

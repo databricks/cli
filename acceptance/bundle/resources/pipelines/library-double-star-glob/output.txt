@@ -4,7 +4,7 @@ Warning: ** in "src/**/*.py" matches a single directory level, like *; files in 
   at resources.pipelines.my_pipeline.libraries[0].file.path
   in databricks.yml:12:19
 
-To include the files under a directory at any depth, use a glob library instead, for example glob: {include: src/**}.
+To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
 
 Name: test-bundle
 Target: default
@@ -19,8 +19,9 @@ Warning: ** in "src/**/*.py" matches a single directory level, like *; files in 
   at resources.pipelines.my_pipeline.libraries[0].file.path
   in databricks.yml:12:19
 
-To include the files under a directory at any depth, use a glob library instead, for example glob: {include: src/**}.
+To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
 
 [
-  "src/a/x.py"
+  "src/a/x.py",
+  "/Workspace/Shared/**/nb"
 ]

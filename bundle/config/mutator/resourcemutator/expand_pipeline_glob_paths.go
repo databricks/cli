@@ -85,9 +85,9 @@ func (m *expandPipelineGlobPaths) expandLibrary(ctx context.Context, dir string,
 func doubleStarWarning(b *bundle.Bundle, key string, i int, lib pipelines.PipelineLibrary) diag.Diagnostics {
 	var field, path string
 	switch {
-	case lib.Notebook != nil:
+	case lib.Notebook != nil && lib.Notebook.Path != "":
 		field, path = "notebook", lib.Notebook.Path
-	case lib.File != nil:
+	case lib.File != nil && lib.File.Path != "":
 		field, path = "file", lib.File.Path
 	}
 	if !strings.Contains(path, "**") || !libraries.IsLocalPath(path) {
@@ -97,7 +97,7 @@ func doubleStarWarning(b *bundle.Bundle, key string, i int, lib pipelines.Pipeli
 	return diag.Diagnostics{{
 		Severity:  diag.Warning,
 		Summary:   fmt.Sprintf("** in %q matches a single directory level, like *; files in deeper directories are not included", path),
-		Detail:    "To include the files under a directory at any depth, use a glob library instead, for example glob: {include: src/**}.",
+		Detail:    "To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.",
 		Locations: b.Config.GetLocationsOf(p),
 		Paths:     []*structpath.PathNode{p},
 	}}
