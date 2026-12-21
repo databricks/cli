@@ -10,7 +10,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	scim "github.com/databricks/sdk-go/scim/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -44,12 +46,12 @@ Groups simplify identity management, making it easier to assign access to
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
-	cmd.AddCommand(newList())
-	cmd.AddCommand(newPatch())
-	cmd.AddCommand(newUpdate())
+	cmd.AddCommand(newCreate(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
+	cmd.AddCommand(newList(ctx))
+	cmd.AddCommand(newPatch(ctx))
+	cmd.AddCommand(newUpdate(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -66,7 +68,19 @@ var createOverrides []func(
 	*iam.CreateGroupRequest,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*scim.CreateGroupRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "groups-v2", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq iam.CreateGroupRequest
@@ -140,6 +154,75 @@ Create a new group.
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq scim.CreateGroupRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createReq.DisplayName, "display-name", `String that represents a human-readable group name.`)
+	flags.PtrVar(cmd.Flags(), &createReq.ExternalId, "external-id", ``)
+	flags.PtrVar(cmd.Flags(), &createReq.Id, "id", `Databricks group ID.`)
+
+	cmd.Use = "create"
+	cmd.Short = `*Public Preview* Create a new group.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Create a new group.
+
+  Creates a group in the Databricks workspace with a unique name, using the
+  supplied group details.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "scim/v1.CreateGroupRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		response, err := c.CreateGroup(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -149,7 +232,19 @@ var deleteOverrides []func(
 	*iam.DeleteGroupRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*scim.DeleteGroupRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "groups-v2", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq iam.DeleteGroupRequest
@@ -200,6 +295,60 @@ Delete a group.
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq scim.DeleteGroupRequest
+
+	cmd.Use = "delete ID"
+	cmd.Short = `*Public Preview* Delete a group.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Delete a group.
+
+  Deletes a group from the Databricks workspace.
+
+  Arguments:
+    ID: Unique ID for a group in the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.Id = &args[0]
+
+		err = c.DeleteGroup(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -209,7 +358,19 @@ var getOverrides []func(
 	*iam.GetGroupRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*scim.GetGroupRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "groups-v2", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq iam.GetGroupRequest
@@ -261,6 +422,60 @@ Get group details.
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq scim.GetGroupRequest
+
+	cmd.Use = "get ID"
+	cmd.Short = `*Public Preview* Get group details.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Get group details.
+
+  Gets the information for a specific group in the Databricks workspace.
+
+  Arguments:
+    ID: Unique ID for a group in the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.Id = &args[0]
+
+		response, err := c.GetGroup(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -270,7 +485,19 @@ var listOverrides []func(
 	*iam.ListGroupsRequest,
 )
 
-func newList() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*scim.ListGroupsRequest,
+)
+
+func newList(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "groups-v2", newListLegacy, newListModular)
+}
+
+func newListLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listReq iam.ListGroupsRequest
@@ -339,6 +566,73 @@ List group details.
 	return cmd
 }
 
+func newListModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listReq scim.ListGroupsRequest
+	var listLimit int
+	flags.PtrVar(cmd.Flags(), &listReq.Attributes, "attributes", `Comma-separated list of attributes to return in response.`)
+	flags.PtrVar(cmd.Flags(), &listReq.ExcludedAttributes, "excluded-attributes", `Comma-separated list of attributes to exclude in response.`)
+	flags.PtrVar(cmd.Flags(), &listReq.Filter, "filter", `Query by which the results have to be filtered.`)
+	flags.PtrVar(cmd.Flags(), &listReq.SortBy, "sort-by", `Attribute to sort the results.`)
+	flags.EnumVar(cmd.Flags(), &listReq.SortOrder, "sort-order", "ListSortOrder", `The order to sort the results. Supported values: [ascending, descending]`, "ascending", "descending")
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listReq.StartIndex, "start-index", `Specifies the index of the first result.`)
+	cmd.Flags().Lookup("start-index").Hidden = true
+	flags.PtrVar(cmd.Flags(), &listReq.Count, "count", `Number of results per API page.`)
+	cmd.Flags().Lookup("count").Hidden = true
+
+	cmd.Use = "list"
+	cmd.Short = `*Public Preview* List group details.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+List group details.
+
+  Gets all details of the groups associated with the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+		}
+		if listLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listLimit)
+		}
+		sdkgo.SCIMFirstPage(&listReq.StartIndex, &listReq.Count)
+		items := c.ListGroupsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModularOverrides {
+		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
 // start patch command
 
 // Slice with functions to override default command behavior.
@@ -348,7 +642,19 @@ var patchOverrides []func(
 	*iam.PatchGroupRequest,
 )
 
-func newPatch() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var patchModularOverrides []func(
+	*cobra.Command,
+	*scim.PatchGroupRequest,
+)
+
+func newPatch(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "groups-v2", newPatchLegacy, newPatchModular)
+}
+
+func newPatchLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var patchReq iam.PatchGroupRequest
@@ -417,6 +723,75 @@ Update group details.
 	return cmd
 }
 
+func newPatchModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var patchReq scim.PatchGroupRequest
+	var patchJson flags.JsonFlag
+
+	cmd.Flags().Var(&patchJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "patch ID"
+	cmd.Short = `*Public Preview* Update group details.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Update group details.
+
+  Partially updates the details of a group.
+
+  Arguments:
+    ID: Unique ID in the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&patchJson, &patchReq, &climodMapping, "scim/v1.PatchGroupRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		patchReq.Id = &args[0]
+
+		err = c.PatchGroup(ctx, patchReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range patchModularOverrides {
+		fn(cmd, &patchReq)
+	}
+
+	return cmd
+}
+
 // start update command
 
 // Slice with functions to override default command behavior.
@@ -426,7 +801,19 @@ var updateOverrides []func(
 	*iam.UpdateGroupRequest,
 )
 
-func newUpdate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*scim.UpdateGroupRequest,
+)
+
+func newUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "groups-v2", newUpdateLegacy, newUpdateModular)
+}
+
+func newUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateReq iam.UpdateGroupRequest
@@ -495,6 +882,77 @@ Replace a group.
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateOverrides {
+		fn(cmd, &updateReq)
+	}
+
+	return cmd
+}
+
+func newUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateReq scim.UpdateGroupRequest
+	var updateJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &updateReq.DisplayName, "display-name", `String that represents a human-readable group name.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.ExternalId, "external-id", ``)
+
+	cmd.Use = "update ID"
+	cmd.Short = `*Public Preview* Replace a group.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Replace a group.
+
+  Updates the details of a group by replacing the entire group entity.
+
+  Arguments:
+    ID: Databricks group ID`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "scim/v1.UpdateGroupRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateReq.Id = &args[0]
+
+		err = c.UpdateGroup(ctx, updateReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateModularOverrides {
 		fn(cmd, &updateReq)
 	}
 

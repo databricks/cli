@@ -1,0 +1,4 @@
+# Browser OAuth callbacks listen on IPv4 localhost:8021, unavailable on serverless DBR.
+RunsOnDbr = false
+Ignore = ["home"]
+RecordRequests = true

@@ -817,6 +817,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- else if $mod.List }}
 
 		{{template "limit-check" .}}
+		{{- if $mod.List.StartIndex }}
+		sdkgo.SCIMFirstPage(&{{$mod.Req}}.{{$mod.List.StartIndex}}, &{{$mod.Req}}.{{$mod.List.Count}})
+		{{- end }}
 		{{- if $mod.List.Iterator }}
 		items := c.{{$mod.List.Iterator}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
 		{{- else }}

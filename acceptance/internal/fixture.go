@@ -43,6 +43,12 @@ type Fixture struct {
 	// Uses matches a script that uses the fixture's artifacts, so that a test that does
 	// without subscribing fails with the line to add rather than with "command not found".
 	Uses *regexp.Regexp
+
+	// Sources are the directories, relative to the repository root and ending in "/", that
+	// the fixture is implemented in or builds. A change under one makes the changed-test
+	// selection (internal/selection) pick the tests that subscribe to the fixture. Tests,
+	// docs and testdata in a source directory don't count: the fixture doesn't build them.
+	Sources []string
 }
 
 // FixtureContext is what the runner passes to a fixture.
@@ -150,6 +156,23 @@ func AddFixtureRepls(repls *testdiff.ReplacementsContext, exports []FixtureExpor
 	}
 }
 
+var registeredFixtures = map[string]Fixture{}
+
+// RegisterFixture makes a fixture available to test.toml under name. Fixture packages call it
+// from init, so a fixture's name and settings live next to its code.
+func RegisterFixture(name string, fixture Fixture) {
+	if _, ok := registeredFixtures[name]; ok {
+		panic("fixture " + name + " is registered twice")
+	}
+	registeredFixtures[name] = fixture
+}
+
+// RegisteredFixtures returns the fixtures registered so far, by name. Import
+// acceptance/fixtures to register all of them.
+func RegisteredFixtures() map[string]Fixture {
+	return registeredFixtures
+}
+
 // Fixtures runs the fixtures of a registry on demand, each one at most once per distinct
 // value of its Vary variables.
 type Fixtures struct {
@@ -159,6 +182,8 @@ type Fixtures struct {
 	env      []string
 
 	wg sync.WaitGroup
+
+	usesCache sync.Map // script -> []string, see usedBy
 
 	mu        sync.Mutex
 	instances map[string]*FixtureInstance
@@ -224,7 +249,7 @@ func (f *Fixtures) Start(ctx context.Context, name string, testEnv []string) (*F
 
 	fixture, ok := f.registry[name]
 	if !ok {
-		return nil, fmt.Errorf("unknown fixture %q (see acceptance/fixtures/fixtures.go)", name)
+		return nil, fmt.Errorf("unknown fixture %q (see acceptance/fixtures)", name)
 	}
 
 	key := name
@@ -268,12 +293,27 @@ func (f *Fixtures) Start(ctx context.Context, name string, testEnv []string) (*F
 // does not enable.
 func (f *Fixtures) Unsubscribed(enabled map[string]bool, script string) []string {
 	var names []string
-	for _, name := range slices.Sorted(maps.Keys(f.registry)) {
-		uses := f.registry[name].Uses
-		if uses != nil && !enabled[name] && uses.MatchString(script) {
+	for _, name := range f.usedBy(script) {
+		if !enabled[name] {
 			names = append(names, name)
 		}
 	}
+	return names
+}
+
+// usedBy returns the fixtures script mentions, sorted. Cached by script: the EnvMatrix variants
+// of a test share one merged script.
+func (f *Fixtures) usedBy(script string) []string {
+	if names, ok := f.usesCache.Load(script); ok {
+		return names.([]string)
+	}
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(f.registry)) {
+		if uses := f.registry[name].Uses; uses != nil && uses.MatchString(script) {
+			names = append(names, name)
+		}
+	}
+	f.usesCache.Store(script, names)
 	return names
 }
 

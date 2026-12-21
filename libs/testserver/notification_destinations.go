@@ -107,23 +107,13 @@ func maskNotificationDestination(destination settings.NotificationDestination) s
 }
 
 func notificationDestinationNotFound(id string) Response {
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    fmt.Sprintf("Notification destination %s does not exist.", id),
-		},
-	}
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Notification destination %s does not exist.", id))
 }
 
 func invalidNotificationDestinationConfig() Response {
-	return Response{
-		StatusCode: http.StatusBadRequest,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    "Config must configure exactly one destination type, with the fields it requires.",
-		},
-	}
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		"Config must configure exactly one destination type, with the fields it requires.")
 }
 
 func (s *FakeWorkspace) NotificationDestinationCreate(req Request) Response {
@@ -204,13 +194,8 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 	_, setsConfig := fields["config"]
 	_, setsDisplayName := fields["display_name"]
 	if !setsConfig && !setsDisplayName {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "An update must set display_name or config.",
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"An update must set display_name or config.")
 	}
 
 	defer s.LockUnlock()()
@@ -226,13 +211,8 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 			return invalidNotificationDestinationConfig()
 		}
 		if destinationType != destination.DestinationType {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    fmt.Sprintf("Cannot change the destination type from %s to %s.", destination.DestinationType, destinationType),
-				},
-			}
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				fmt.Sprintf("Cannot change the destination type from %s to %s.", destination.DestinationType, destinationType))
 		}
 		destination.Config = request.Config
 	}

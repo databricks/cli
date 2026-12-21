@@ -27,9 +27,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 	bundle.ApplySeqContext(ctx, b,
 		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)
-		// Warns and removes any internal resource fields set by the user.
+		// Fails if the user's configuration sets an internal resource type.
 		mutator.RejectInternalResources(),
-		resourcemutator.RejectConfiguredAppThumbnail(),
 
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
@@ -162,6 +161,12 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		//
 		// After PythonMutator, mutators must not change bundle resources, or such changes are not
 		// going to be visible in Python code.
+
+		// Reads (dynamic): resources.*.*
+		// Rejects resource keys containing "." or "[": the direct engine cannot resolve them.
+		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).
+		// Runs after PythonMutator so it also sees resources defined in Python.
+		validate.NoPathSyntaxInResourceKey(),
 
 		// Reads (dynamic and typed): resources.*.** (searches for ${resources.*} references), resources.*.*.{grants,permissions,lifecycle.depends_on}
 		// Updates (typed): resources.pipelines.*.lifecycle.depends_on (adds the grants and permissions of the resources a pipeline depends on)

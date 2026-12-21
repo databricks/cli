@@ -1,0 +1,4 @@
+trace $CLI metastores create mymetastore --region us-west-2 --storage-root s3://bucket/root --external-access-enabled
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/metastores

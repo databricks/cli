@@ -59,7 +59,7 @@ func (p *Plan) CountActions() ActionCounts {
 		switch entry.Action {
 		case Create:
 			c.Create++
-		case Update, UpdateWithID:
+		case Update:
 			if entry.StateOnly {
 				// A re-key changes nothing in the backend.
 				c.Unchanged++
@@ -123,7 +123,7 @@ func (p *Plan) countApplied(deployDurations *sync.Map, topLevelDeletesOnly bool)
 			} else if entry.Attempted {
 				c.Failed++
 			}
-		case Update, UpdateWithID:
+		case Update:
 			switch {
 			case applied && entry.StateOnly:
 				// A re-key changes nothing in the backend.
@@ -193,6 +193,9 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	var plan Plan
 	decoder := json.NewDecoder(file)
 	decoder.DisallowUnknownFields()
+	// Keep numbers exact: InitForApply converts change values back to their field types, and a
+	// float64 loses digits beyond 2^53.
+	decoder.UseNumber()
 	if err := decoder.Decode(&plan); err != nil {
 		return nil, fmt.Errorf("parsing plan JSON: %w", err)
 	}
@@ -211,12 +214,22 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 }
 
 type PlanEntry struct {
-	// ID is set when the resource is at another ID than the one in state: a rename moved it there
-	// (see findMoved), or a parent renamed in this plan moves it before it is recreated (see
-	// addParentMoves). Applying the entry addresses the resource at ID.
+	// ID is set when adopting a resource without owned state (including a pending observation),
+	// or when it is at another ID: a rename moved it there (see findMoved), or a parent renamed
+	// in this plan moves it before it is recreated (see addParentMoves). Applying the entry
+	// addresses the resource at ID.
 	ID        string           `json:"id,omitempty"`
 	DependsOn []DependsOnEntry `json:"depends_on,omitempty"`
 	Action    ActionType       `json:"action,omitempty"`
+	// Import marks an update adopting the resource at its IDFromState ID when state has
+	// no entry or only a pending observation from a failed adoption. A matching resource
+	// uses a state-only update so apply records its adoption without a backend call.
+	Import bool `json:"adopt,omitempty"`
+	// ChangesID is set on an Update that may give the resource a new ID: one of its changes may (see
+	// ChangeDesc.ChangesID), or the plan found it at another ID than the one in state (ID). Applying
+	// it calls DoUpdateWithID, which returns the ID to record (for a rename that only changes case,
+	// the backend can keep the old one), or only re-keys the state if StateOnly is also set.
+	ChangesID bool `json:"changes_id,omitempty"`
 	// Gone is set on Delete entries when the resource no longer exists remotely: planning
 	// confirmed it with a read, or the state entry has an empty ID (left by a recreate in
 	// an older CLI whose create step failed after the delete). Applying such an entry only
@@ -229,7 +242,8 @@ type PlanEntry struct {
 	//     textual plan output and the deleted count — but unlike Gone it is a property of
 	//     the resource type, not of the current remote state, so planning skips the remote
 	//     read that Gone detection needs.
-	//   - an UpdateWithID that only follows a parent's rename (or a rename found by the plan):
+	//   - an Update that changes the ID (see ChangesID) only to follow a parent's rename (or a rename
+	//     found by the plan):
 	//     the backend already moved the resource, so applying it records the state under the
 	//     ID IDFromState gives it. The textual plan shows it marked "(state only)" only with -v,
 	//     and it is counted as unchanged.
@@ -242,6 +256,10 @@ type PlanEntry struct {
 	//   - an Update of an otherwise unchanged resource whose depends_on changed: applying it records
 	//     the edges and keeps the saved state. It is likewise left out of the textual plan and counted
 	//     as unchanged.
+	//   - an Update adopting a resource that already matches the desired config.
+	//   - set at apply, not plan: an Update or Recreate lowered to a skip once delayed references
+	//     resolved to the deployed values. Applying it writes the saved state again with the
+	//     current dependencies, and it is not reported as applied.
 	StateOnly   bool                     `json:"state_only,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
@@ -281,6 +299,17 @@ func (e *PlanEntry) IsStateOnly() bool {
 	return e.Gone || e.StateOnly
 }
 
+// KeepsID reports whether the resource has the same ID after this entry is applied, so a
+// reference to its ID can be resolved before deploy.
+func (e *PlanEntry) KeepsID() bool {
+	switch e.Action {
+	case Create, Recreate, Delete:
+		return false
+	default:
+		return !e.ChangesID
+	}
+}
+
 type DependsOnEntry struct {
 	Node  string `json:"node"`
 	Label string `json:"label,omitempty"`
@@ -290,10 +319,13 @@ type Changes map[string]*ChangeDesc
 
 type ChangeDesc struct {
 	Action ActionType `json:"action"`
-	Reason string     `json:"reason,omitempty"`
-	Old    any        `json:"old,omitempty"`
-	New    any        `json:"new,omitempty"`
-	Remote any        `json:"remote,omitempty"`
+	// ChangesID is set on an Update of a field the resource's ID is made from (updatable_id_fields),
+	// or that follows a parent's rename: applying it may give the resource a new ID.
+	ChangesID bool   `json:"changes_id,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	Old       any    `json:"old,omitempty"`
+	New       any    `json:"new,omitempty"`
+	Remote    any    `json:"remote,omitempty"`
 }
 
 // Possible values for Reason field
@@ -327,6 +359,14 @@ const (
 	// place. The backend moves the resource along with its parent, so it is re-keyed rather
 	// than recreated.
 	ReasonParentRenamed = "parent_renamed"
+
+	// ReasonAuto: a field the CLI stamps on its own, such as deployment.version_id (set by the
+	// configs/*.yml rules under the same name) or a first deployment.deployment_id.
+	ReasonAuto = "auto"
+
+	// ReasonResolvedUnchanged: set at deploy, not plan. The field references a field of another
+	// resource that was unknown at plan time, and it resolved to the value already deployed.
+	ReasonResolvedUnchanged = "resolved_unchanged"
 
 	// Special reason that results in removing this change from the plan
 	ReasonDrop = "!drop"
@@ -374,6 +414,19 @@ func (c *Changes) HasChangeExcept(prefixes ...string) bool {
 	return false
 }
 
+// HasIDChange reports whether a change in c may give the resource a new ID (see ChangeDesc.ChangesID).
+func (c *Changes) HasIDChange() bool {
+	if c == nil {
+		return false
+	}
+	for _, change := range *c {
+		if change.ChangesID {
+			return true
+		}
+	}
+	return false
+}
+
 // HasOnlySingleReason reports whether every actionable change has the given reason. It also holds
 // when no change is actionable.
 func (c *Changes) HasOnlySingleReason(reason string) bool {
@@ -393,6 +446,7 @@ func (p *Plan) GetActions() []Action {
 			ActionType:  entry.Action,
 			Gone:        entry.Gone,
 			StateOnly:   entry.StateOnly,
+			ChangesID:   entry.ChangesID,
 		})
 	}
 

@@ -1,0 +1,1 @@
+Badness = "Elements of a keyed list without their key (tasks without task_key, job_clusters without job_cluster_key, parameters without name, app resources without name) merge into one element with the last values, and validate reports nothing. Expected validate to report each element that lacks its key."
