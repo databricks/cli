@@ -244,6 +244,8 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 		mutator.RecordJobRunValueTriggers(),
 		mutator.ResolveJobRunValueTriggers(),
 		mutator.MarkSelectUsed(),
+		validate.Required(),
+		validate.Enum(),
 		validate.NoStarInResourceKey(),
 		validate.PostgresDataApiSettings(),
 		mutator.ValidateJobRunTriggers(),
