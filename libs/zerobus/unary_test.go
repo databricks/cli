@@ -37,6 +37,8 @@ func TestSplitBatchesFillUpToLimit(t *testing.T) {
 
 // failingWriter captures sent batches and can fail selected calls.
 type failingWriter struct {
+	attempts *attemptTracker
+	retries  int
 	failAt   int
 	err      error
 	errors   map[int]error
@@ -52,20 +54,38 @@ func (w *failingWriter) IngestRecords(ctx context.Context, records [][]byte) (*s
 	}
 	w.calls = append(w.calls, batch)
 	index := len(w.calls) - 1
-	if err := ctx.Err(); err != nil {
+	var err error
+	if w.cancel != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	} else if selected, ok := w.errors[index]; ok {
+		err = selected
+	} else if index == w.failAt {
+		err = w.err
+	}
+	if err != nil {
+		w.attempts.sent.Add(int32(w.retries))
+		if _, token := errors.AsType[*TokenError](err); !token {
+			w.attempts.sent.Add(1)
+		}
+		if code := status.Code(err); code == codes.Unauthenticated || code == codes.PermissionDenied {
+			w.attempts.rejected.Add(1)
+		}
 		return nil, err
 	}
-	if err, ok := w.errors[index]; ok {
-		return nil, err
-	}
-	if index == w.failAt {
-		return nil, w.err
-	}
+	w.attempts.sent.Add(1)
 	if index == w.cancelAt && w.cancel != nil {
 		w.cancel()
 	}
 	return &sdk.UnaryIngestResult{}, nil
 }
+
+func newTestTracker(connected bool) *attemptTracker {
+	a := &attemptTracker{TokenSource: &TokenSource{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Table: "c.s.t"}}
+	a.connected.Store(connected)
+	return a
+}
+
+const testEndpoint = "https://1.zerobus.test"
 
 func TestWriteBatchesCollectsFailures(t *testing.T) {
 	batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3"), []byte("4")}, {[]byte("5")}, {[]byte("6"), []byte("7")}, {[]byte("8")}}
@@ -96,7 +116,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Outcome: BatchRejected}, {Batch: 4, First: 6, Last: 7, Code: ExitUnavailable, Outcome: BatchUnknown}},
 			wantLineParts: [][]string{
 				{"batch 2 of 5", "records 3-4", "bad record", "rejected", "Fix the input"},
-				{"batch 4 of 5", "records 6-7", "service down", "may or may not have been written", "Check the table"},
+				{"batch 4 of 5", "records 6-7", "Zerobus service stayed unavailable", "may or may not have been written", "Check the table"},
 			},
 			wantErrorContains: []string{"3 of 5 batches written", "failed: batch 2 (15), batch 4 (17)"},
 		},
@@ -240,18 +260,15 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			name:          "stop on canceled context after one successful batch",
 			cancelContext: true,
 			wantWritten:   1,
-			wantCode:      ExitPartiallyWritten,
+			wantCode:      ExitInterrupted,
 			wantCalls:     2,
 			wantFailures: []BatchFailure{
-				{Batch: 2, First: 3, Last: 4, Code: 1, Outcome: BatchUnknown},
+				{Batch: 2, First: 3, Last: 4, Code: ExitInterrupted, Outcome: BatchUnknown},
 			},
 			wantNotSent:       3,
 			wantNotSentFirst:  5,
 			wantNotSentLast:   8,
-			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (1)", "not sent: batches 3-5 (records 5-8)"},
-			wantLineParts: [][]string{
-				{"batch 2 of 5 (records 3-4) failed (exit 1): context canceled; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only records 3-8, or records 5-8 if records 3-4 were written."},
-			},
+			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (130)", "not sent: batches 3-5 (records 5-8)"},
 		},
 		{
 			name: "SDK validation error in batch 2 after a written batch",
@@ -290,13 +307,14 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 				input = tc.batches
 			}
 			ctx := t.Context()
-			writer := &failingWriter{failAt: -1, errors: tc.errors, cancelAt: -1}
+			attempts := newTestTracker(true)
+			writer := &failingWriter{attempts: attempts, failAt: -1, errors: tc.errors, cancelAt: -1}
 			if tc.cancelContext {
 				ctx, writer.cancel = context.WithCancel(ctx)
 				writer.cancelAt = 0
 			}
 			var lines []string
-			written, err := writeBatches(ctx, writer, input, func(line string) {
+			written, err := writeBatches(ctx, writer, attempts, testEndpoint, input, func(line string) {
 				lines = append(lines, line)
 			})
 			assert.Equal(t, tc.wantWritten, written)
@@ -322,7 +340,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 				assert.Equal(t, want.Code, got.Code)
 				assert.Equal(t, want.Outcome, got.Outcome)
 				cause, _ := tc.errors[want.Batch-1]
-				if want.Code == 1 && cause == nil {
+				if want.Code == ExitInterrupted && cause == nil {
 					cause = context.Canceled
 				}
 				require.Error(t, cause)
@@ -353,23 +371,24 @@ func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
 		{
 			name: "rejected batch",
 			err:  status.Error(codes.NotFound, "no table"),
-			want: "no records written: rpc error: code = NotFound desc = no table. Check the table name and run again",
+			want: `no records written: Zerobus reports that the table c.s.t doesn't exist (server message: "no table"). Check the table name, then run the command again`,
 		},
 		{
 			name: "unknown outcome",
 			err:  status.Error(codes.Unavailable, "down"),
-			want: "the request failed, so the records may or may not have been written: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice",
+			want: "record 1 failed, so it may or may not have been written: the Zerobus service stayed unavailable. Wait a few minutes. Check the table for record 1 before you run the command again: a new run can write it twice. If it persists, check zerobus_endpoint in profile SERVICE_PRINCIPAL",
 		},
 		{
 			name: "SDK validation error",
 			err:  fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationNotJSONObject}),
-			want: "no records written: record 1 is not a single JSON object. Fix the input and run again",
+			want: "no records written: record 1 is not a single JSON object. Fix record 1, then run the command again",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			writer := &failingWriter{failAt: 0, err: tc.err}
+			attempts := newTestTracker(true)
+			writer := &failingWriter{attempts: attempts, failAt: 0, err: tc.err}
 			var lines []string
-			written, err := writeBatches(t.Context(), writer, [][][]byte{{[]byte("1")}}, func(line string) {
+			written, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{{[]byte("1")}}, func(line string) {
 				lines = append(lines, line)
 			})
 			assert.Zero(t, written)
@@ -395,26 +414,26 @@ func TestWriteBatchesInterrupted(t *testing.T) {
 			name:    "an interrupted second batch may have been written",
 			failAt:  1,
 			outcome: BatchUnknown,
-			want:    "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: the command was interrupted. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written",
+			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only those again if missing.",
 		},
 		{
-			name:         "an interrupt before a connection sent nothing",
+			name:         "an interrupt before a connection reports an unknown outcome",
 			notConnected: true,
-			outcome:      BatchNotSent,
-			want:         "no records written (batch 1 of 3 failed): the command was interrupted. Run the command again",
+			outcome:      BatchUnknown,
+			want:         "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 1-2, then send only those again if missing.",
 		},
 		{
-			name:    "an interrupt after an auth rejection wrote nothing",
+			name:    "an interrupt after an auth rejection reports an unknown outcome",
 			err:     status.Error(codes.Unauthenticated, "token expired"),
-			outcome: BatchNotSent,
-			want:    "no records written (batch 1 of 3 failed): the command was interrupted. Run the command again",
+			outcome: BatchUnknown,
+			want:    "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 1-2, then send only those again if missing.",
 		},
 		{
-			name:    "an interrupt while the second batch waited for its token sent nothing",
+			name:    "an interrupt while the second batch waits for its token",
 			failAt:  1,
 			err:     &TokenError{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Err: context.Canceled},
-			outcome: BatchNotSent,
-			want:    "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: the command was interrupted. Send only records 3-5 again",
+			outcome: BatchUnknown,
+			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only those again if missing.",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -426,15 +445,19 @@ func TestWriteBatchesInterrupted(t *testing.T) {
 				err = status.Error(codes.Canceled, "context canceled")
 			}
 			w := &failingWriter{attempts: attempts, failAt: tc.failAt, err: err}
-			_, err = writeBatches(ctx, w, attempts, testEndpoint, batches)
-			assert.EqualError(t, err, tc.want)
+			var lines []string
+			_, err = writeBatches(ctx, w, attempts, testEndpoint, batches, func(line string) { lines = append(lines, line) })
+			require.Equal(t, []string{tc.want}, lines)
 			exitErr, ok := errors.AsType[*ExitError](err)
 			require.True(t, ok)
 			// An interrupt keeps its exit code, even after a written batch.
 			assert.Equal(t, ExitInterrupted, exitErr.Code)
-			writeErr, ok := errors.AsType[*WriteError](err)
+			batchErr, ok := errors.AsType[*BatchesError](err)
 			require.True(t, ok)
-			assert.Equal(t, tc.outcome, writeErr.Progress.Outcome)
+			require.Len(t, batchErr.Failures, 1)
+			assert.Equal(t, tc.outcome, batchErr.Failures[0].Outcome)
+			assert.Equal(t, tc.want, batchErr.Failures[0].Message)
+			assert.Equal(t, len(batches)-tc.failAt-1, batchErr.NotSent)
 		})
 	}
 }
@@ -512,7 +535,7 @@ func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
 			attempts := newTestTracker(false)
 			w := &failingWriter{attempts: attempts, failAt: -1}
 			batches := [][][]byte{{[]byte("{}"), []byte("{}")}, {tc.row}}
-			count, err := writeBatches(t.Context(), w, batches, func(string) {})
+			count, err := writeBatches(t.Context(), w, attempts, testEndpoint, batches, func(string) {})
 			assert.Zero(t, count)
 			assert.EqualError(t, err, tc.want)
 			exit, ok := errors.AsType[*ExitError](err)
@@ -603,8 +626,9 @@ func TestWriteBatchesReportsProgress(t *testing.T) {
 			if tc.batches != nil {
 				input = tc.batches
 			}
-			w := &failingWriter{failAt: tc.failAt, err: tc.err}
-			_, err := writeBatches(t.Context(), w, input, func(string) {})
+			attempts := newTestTracker(true)
+			w := &failingWriter{attempts: attempts, failAt: tc.failAt, err: tc.err}
+			_, err := writeBatches(t.Context(), w, attempts, testEndpoint, input, func(string) {})
 			require.Error(t, err)
 			if len(input) == 1 || tc.err == nil {
 				writeErr, ok := errors.AsType[*WriteError](err)

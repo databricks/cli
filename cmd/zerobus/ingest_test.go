@@ -121,10 +121,9 @@ func TestRunIngestResult(t *testing.T) {
 			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
 			exitCode: 14,
 		},
-		"unavailable endpoint gets a hint": {
+		"unavailable endpoint preserves its message": {
 			writeErr: zb.WithExit(17, status.Error(codes.Unavailable, "unavailable")),
 			exitCode: 17,
-			hint:     true,
 		},
 		"multi-batch unavailable endpoint gets no hint after a written batch": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
@@ -353,7 +352,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			records:  map[string]any{"written": [][]int{{1, 2}, {5, 5}}, "failed": [][]int{{3, 4}}},
 			batches:  `[{"batch":2,"records":[3,4],"exit_code":17,"outcome":"unknown","message":"batch 2 unknown"}]`,
 		},
-		"a single-batch unknown outcome gets an endpoint hint": {
+		"a single-batch unknown outcome keeps its message": {
 			writeErr: &zb.WriteError{
 				Progress: zb.WriteProgress{Failed: 2, Total: 2, Outcome: zb.BatchUnknown},
 				Err:      zb.WithExit(17, status.Error(codes.Unavailable, "down")),
