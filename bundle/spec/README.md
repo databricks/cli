@@ -74,7 +74,7 @@ its difference:
 
 ```
 ./task spec-lint      # parse and lint the spec (part of ./task checks)
-./task spec-render    # write bundle/spec/initialize.html (not committed)
+./task spec-render    # write bundle/spec/initialize.html (not committed); -- -o FILE for another place
 ./task generate-spec  # regenerate the typed engine; run after every spec edit
 ./task spec-firing    # slow: run all bundles and list the rules that none of them fires
 go test ./bundle/spec/...

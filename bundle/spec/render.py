@@ -513,7 +513,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .tools button { font: 500 12px var(--mono); color: var(--fg); background: var(--panel); border: 1px solid var(--line);
   border-radius: 6px; padding: 5px 10px; cursor: pointer }
 code, pre { font-family: var(--mono) }
-.legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px }
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px }
 .legend button { font: inherit; color: inherit; text-align: left; cursor: pointer; border: 1px solid var(--line);
   background: var(--panel); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0 }
 .legend button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: -2px }
