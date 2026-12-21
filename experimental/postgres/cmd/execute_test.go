@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgproto3"
@@ -146,6 +147,12 @@ func TestExecuteOne_SQLNull(t *testing.T) {
 }
 
 func TestExecuteOne_ValueRendering(t *testing.T) {
+	// pgx decodes timestamptz into time.Local, and text output keeps that zone;
+	// pin it so the timestamptz case doesn't depend on the machine's zone.
+	local := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = local })
+
 	// BUG: rows.Values() decodes numeric, uuid, interval, arrays and json/jsonb
 	// into Go structs, slices and maps, which the renderers print with %v; a
 	// "char" decodes to its code point and a float4 prints its float64 widening.
