@@ -42,10 +42,20 @@ func (kr *killRules) set(token, pattern string, offset, times int) {
 // the server picks.
 func (kr *killRules) check(t testing.TB, method, path, token string, headers http.Header) bool {
 	requestPattern := method + " " + path
+	if !kr.take(token, requestPattern) {
+		return false
+	}
+	killProcess(t, requestPattern, headers)
+	return true
+}
 
+// take reports whether the request should kill the caller, and advances the counters of the rule
+// that matches it. A rule for the exact request wins, so it behaves as it did before wildcards;
+// among wildcard rules that overlap, which one fires is unspecified.
+func (kr *killRules) take(token, requestPattern string) bool {
 	kr.mu.Lock()
-	// A rule for the exact request wins, so it behaves as it did before wildcards; among
-	// wildcard rules that overlap, which one fires is unspecified.
+	defer kr.mu.Unlock()
+
 	key := killRuleKey{token: token, pattern: requestPattern}
 	rule := kr.rules[key]
 	if rule == nil {
@@ -57,26 +67,20 @@ func (kr *killRules) check(t testing.TB, method, path, token string, headers htt
 		}
 	}
 	if rule == nil {
-		kr.mu.Unlock()
 		return false
 	}
 	if rule.offset > 0 {
 		rule.offset--
-		kr.mu.Unlock()
 		return false
 	}
 	if rule.times <= 0 {
 		delete(kr.rules, key)
-		kr.mu.Unlock()
 		return false
 	}
 	rule.times--
 	if rule.times == 0 {
 		delete(kr.rules, key)
 	}
-	kr.mu.Unlock()
-
-	killProcess(t, requestPattern, headers)
 	return true
 }
 

@@ -21,7 +21,7 @@ Exit code: [KILLED]
   }
 }
 
-=== The cluster is recorded, so the next deploy keeps it and does not create another
+=== The cluster is recorded, so the next deploy keeps it and does not create another; Badness: it does not wait for it either
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
