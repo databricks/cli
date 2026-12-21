@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -27,7 +28,10 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
+	"github.com/databricks/databricks-sdk-go/service/networking"
+	"github.com/databricks/databricks-sdk-go/service/oauth2"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
 
@@ -383,6 +387,12 @@ type FakeWorkspace struct {
 	// WorkspaceSettings holds settings written through the settings v2 public API, keyed by name.
 	WorkspaceSettings map[string]settingsv2.Setting
 
+	// Account resources, keyed by name, such as accounts/{account_id}/endpoints/{endpoint_id}.
+	NetworkingEndpoints       map[string]networking.Endpoint
+	AccountFederationPolicies map[string]oauth2.FederationPolicy
+	FailoverGroups            map[string]disasterrecovery.FailoverGroup
+	StableUrls                map[string]disasterrecovery.StableUrl
+
 	NotificationDestinations map[string]settings.NotificationDestination
 
 	// Recipients holds the Delta Sharing recipients, keyed by name.
@@ -586,6 +596,18 @@ func apiError(statusCode int, errorCode, message string) Response {
 	}
 }
 
+// listChildren returns the items of a collection keyed by resource name whose name starts
+// with prefix, such as "accounts/abc/endpoints/", in name order.
+func listChildren[T any](collection map[string]T, prefix string) []T {
+	var items []T
+	for _, name := range slices.Sorted(maps.Keys(collection)) {
+		if strings.HasPrefix(name, prefix) {
+			items = append(items, collection[name])
+		}
+	}
+	return items
+}
+
 // pageByOffset returns the page of items that a list request's page size, read from its
 // pageSizeParam query parameter, and page_token select, with the offset of a page's first
 // item as its token, and the next page's token, which is empty on the last page. An
@@ -756,6 +778,10 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Secrets:                   map[string]map[string]string{},
 		Acls:                      map[string][]workspace.AclItem{},
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
+		NetworkingEndpoints:       map[string]networking.Endpoint{},
+		AccountFederationPolicies: map[string]oauth2.FederationPolicy{},
+		FailoverGroups:            map[string]disasterrecovery.FailoverGroup{},
+		StableUrls:                map[string]disasterrecovery.StableUrl{},
 		NotificationDestinations:  map[string]settings.NotificationDestination{},
 		Recipients:                map[string]sharing.RecipientInfo{},
 		RecipientActivationTokens: map[string]string{},

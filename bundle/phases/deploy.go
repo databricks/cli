@@ -292,11 +292,16 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}()
 
+	stateUpdate := deploy.StateUpdate()
+	if plan != nil {
+		stateUpdate = deploy.StateUpdateForSavedPlan()
+	}
+
 	applied, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
 	missing := map[string]string{}
 	bundle.ApplySeqContext(
 		ctx, b,
-		deploy.StateUpdate(),
+		stateUpdate,
 		deploy.StatePush(),
 		permissions.ApplyWorkspaceRootPermissionsWithFallback(&applied, missing),
 		trackUsedComputeMutator(),
