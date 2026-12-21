@@ -2,7 +2,6 @@
 === one library in a subfolder of root_path
 
 >>> [CLI] bundle generate pipeline --existing-pipeline-id [UUID][0] --key p1 --config-dir . --source-dir src
-File successfully saved to src/load.py
 File successfully saved to src/transformations/bronze/load.py
 File successfully saved to src/transformations/silver/load.py
 Pipeline configuration successfully saved to p1.pipeline.yml
@@ -14,17 +13,41 @@ resources:
       name: p1
       libraries:
         - notebook:
-            path: src/load.py
+            path: src/transformations/bronze/load.py
       root_path: src
 
 >>> find.py ^src/
-src/load.py
 src/transformations/bronze/load.py
 src/transformations/silver/load.py
 
 === two libraries with the same name in different subfolders of root_path
 
->>> musterr [CLI] bundle generate pipeline --existing-pipeline-id [UUID][1] --key p2 --config-dir . --source-dir src
-Error: /Workspace/Users/[USERNAME]/my_pipeline/transformations/bronze/load and /Workspace/Users/[USERNAME]/my_pipeline/transformations/silver/load would both be saved as src/load.py; rename one of them in the workspace and update the task or library that refers to it
+>>> [CLI] bundle generate pipeline --existing-pipeline-id [UUID][1] --key p2 --config-dir . --source-dir src
+File successfully saved to src/transformations/bronze/load.py
+File successfully saved to src/transformations/silver/load.py
+Pipeline configuration successfully saved to p2.pipeline.yml
 
->>> find.py --expect 0 ^src/
+>>> cat p2.pipeline.yml
+resources:
+  pipelines:
+    p2:
+      name: p2
+      libraries:
+        - notebook:
+            path: src/transformations/bronze/load.py
+        - notebook:
+            path: src/transformations/silver/load.py
+      root_path: src
+
+>>> find.py ^src/
+src/transformations/bronze/load.py
+src/transformations/silver/load.py
+
+>>> [CLI] bundle validate
+Name: pipeline_root_path_library
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/pipeline_root_path_library/default
+
+Validation OK!

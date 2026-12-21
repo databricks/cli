@@ -337,19 +337,17 @@ func commonDirPrefix(paths []string) string {
 	return prefix
 }
 
+// relativePath returns where fullPath goes under the source dir: its path below the base path, or
+// only its name when it lies outside the base path (a pipeline library outside root_path).
 func (n *Downloader) relativePath(fullPath string) string {
-	basePath := path.Dir(fullPath)
 	if n.basePath != "" {
-		basePath = n.basePath
+		// A job or pipeline may name one folder both with and without the /Workspace prefix.
+		base := strings.TrimSuffix(ensureWorkspacePrefix(n.basePath), "/") + "/"
+		if rel, ok := strings.CutPrefix(ensureWorkspacePrefix(fullPath), base); ok {
+			return rel
+		}
 	}
-
-	// Remove the base path prefix
-	relPath := strings.TrimPrefix(fullPath, basePath)
-	if relPath[0] == '/' {
-		relPath = relPath[1:]
-	}
-
-	return relPath
+	return path.Base(fullPath)
 }
 
 func (n *Downloader) FlushToDisk(ctx context.Context, force bool) error {
