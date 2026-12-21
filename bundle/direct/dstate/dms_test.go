@@ -45,6 +45,28 @@ func TestApplyDMSState(t *testing.T) {
 			},
 		},
 		{
+			name: "pending adoption preserves the observation and dependencies",
+			recorded: []dms.Resource{
+				{Key: "resources.schemas.foo.grants", ID: "schema/main.foo", State: `{"state":{"full_name":"main.foo"},"depends_on":[{"node":"resources.schemas.foo","label":"${resources.schemas.foo.id}"}],"adoption_pending":true}`},
+			},
+			want: map[string]ResourceEntry{
+				"resources.schemas.foo.grants": {
+					ID:              "schema/main.foo",
+					State:           json.RawMessage(`{"full_name":"main.foo"}`),
+					DependsOn:       []deployplan.DependsOnEntry{{Node: "resources.schemas.foo", Label: "${resources.schemas.foo.id}"}},
+					AdoptionPending: true,
+				},
+			},
+		},
+		{
+			name: "invalid pending marker leaves every resource and ID unchanged",
+			recorded: []dms.Resource{
+				{Key: "resources.jobs.ok", ID: "999", State: `{"state":{"name":"ok"}}`},
+				{Key: "resources.schemas.foo.grants", ID: "schema/main.foo", State: `{"state":{},"adoption_pending":"true"}`},
+			},
+			wantErr: "interpreting state recorded for resources.schemas.foo.grants",
+		},
+		{
 			// Nil is what a list holding nothing returns, and it means a successful deploy of
 			// nothing rather than missing data.
 			name: "nothing recorded leaves the state empty",
@@ -89,6 +111,25 @@ func TestApplyDMSState(t *testing.T) {
 			assert.Equal(t, stateIDsOf(tt.want), db.stateIDs)
 		})
 	}
+}
+
+func TestResourceEntryAdoptionProvenance(test *testing.T) {
+	for _, pending := range []bool{false, true} {
+		entry := ResourceEntry{ID: "schema/main.foo", State: json.RawMessage(`{"full_name":"main.foo"}`), AdoptionPending: pending}
+		raw, err := json.Marshal(entry)
+		require.NoError(test, err)
+		var decoded ResourceEntry
+		require.NoError(test, json.Unmarshal(raw, &decoded))
+		assert.Equal(test, entry, decoded)
+		var fields map[string]json.RawMessage
+		require.NoError(test, json.Unmarshal(raw, &fields))
+		_, hasMarker := fields["adoption_pending"]
+		assert.Equal(test, pending, hasMarker)
+		assert.JSONEq(test, string(entry.State), string(fields["state"]))
+	}
+	var legacy ResourceEntry
+	require.NoError(test, json.Unmarshal([]byte(`{"__id__":"schema/main.foo","state":{}}`), &legacy))
+	assert.False(test, legacy.AdoptionPending)
 }
 
 // stateIDsOf is the id index the state keeps alongside its entries.

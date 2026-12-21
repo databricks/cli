@@ -1,0 +1,8 @@
+bundle:
+  name: test-bundle
+
+artifacts:
+  mine:
+    type: whl
+    path: .
+    build: python3 -c pass
