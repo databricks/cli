@@ -94,6 +94,13 @@ func matchesAllowedValue(remote any, values []json.RawMessage) bool {
 // object's WhenSet field is set. Inside such an object, a field the config never declared
 // coming back set from the remote is an addition by the backend, not drift.
 //
+// When WhenSet is a cluster spec's policy_id, the planner checks such a field against the
+// policy: it is skipped as set_by_policy when the policy or backend_defaults supply every
+// value in it, and reported as an update otherwise, such as a value a removed policy element
+// left behind. It stays remote_addition, unchecked, when the policy cannot be checked: the
+// policy cannot be read, its ID is a reference to a policy this deploy creates, or the field
+// is libraries, which a policy lists outside its definition.
+//
 // Field is a prefix pattern selecting the object (omitted = the resource root); WhenSet is a
 // path within that object, relative to it, whose value gates the rule.
 type RemoteAdditionRule struct {
@@ -157,7 +164,8 @@ type ResourceLifecycleConfig struct {
 
 	// IgnoreRemoteAdditions: objects whose fields the backend may add to when a gate field
 	// is set. A field that is absent from both old and new state but present in the remote
-	// is skipped; a disagreement between config and remote is still an update.
+	// is skipped (for a policy_id gate, only if the policy supplies it; see
+	// RemoteAdditionRule); a disagreement between config and remote is still an update.
 	IgnoreRemoteAdditions []RemoteAdditionRule `yaml:"ignore_remote_additions,omitempty"`
 
 	// BackendDefaults: fields where the backend may set defaults.
