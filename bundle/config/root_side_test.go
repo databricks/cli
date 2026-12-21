@@ -257,6 +257,25 @@ func TestSetLocations(t *testing.T) {
 	assert.Error(t, root.SetLocations(structpath.NewPath(files, 5, "source"), first))
 }
 
+func TestPopulateLocationsAndReferences(t *testing.T) {
+	root := loadSide(t)
+	snapshot := root.SnapshotReferences()
+
+	require.NoError(t, root.PopulateLocations(""))
+	assert.Equal(t, []string{"side.yml"}, root.Locations.Files)
+	assert.Contains(t, root.Locations.Locations, "resources.jobs.a")
+	assert.Contains(t, root.Locations.Locations, "resources.jobs.a.tasks[1]")
+
+	root.PopulateReferences(snapshot, func(path *structpath.PathNode) bool {
+		return path.String() == "resources.jobs.a.name"
+	})
+	expressions := root.References.Expressions
+	assert.Equal(t, "${resources.jobs.b.max_concurrent_runs}", expressions["resources.jobs.a.max_concurrent_runs"])
+	// The expression of a sensitive field is left out, what it references is not.
+	assert.NotContains(t, expressions, "resources.jobs.a.name")
+	assert.Contains(t, root.References.Resources["resources.schemas.s"], "resources.jobs.a.name")
+}
+
 func TestMarkWritten(t *testing.T) {
 	root, diags := config.LoadFromBytes("empty.yml", []byte("bundle:\n  name: x\n"))
 	require.NoError(t, diags.Error())

@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -62,15 +63,29 @@ func (r Root) OutputTree(typed *Root) (any, error) {
 	return v.AsAny(), nil
 }
 
+// PopulateLocations sets [Root.Locations] for the configuration as it is now, with the
+// files relative to bundleRootPath. It lists the top-level fields, the resource groups,
+// the resources, the tasks of the jobs, and the variables with their values.
+func (r *Root) PopulateLocations(bundleRootPath string) error {
+	locs, err := dynloc.Build(r.value, bundleRootPath)
+	if err != nil {
+		return err
+	}
+	r.Locations = &locs
+	return nil
+}
+
 // LocationFileIndex returns the index of file in the files of [Root.Locations], which
 // must be set. The file is given as locations of the configuration have it and is listed
 // relative to bundleRootPath; one that is not listed yet is added at the end, so the
 // indexes in use stay valid.
 func (r *Root) LocationFileIndex(bundleRootPath, file string) (int, error) {
-	rel, err := dynloc.RelativePath(bundleRootPath, file)
+	rel, err := filepath.Rel(bundleRootPath, file)
 	if err != nil {
 		return 0, err
 	}
+	// Forward slashes, to compare the output across platforms.
+	rel = filepath.ToSlash(rel)
 	for i, f := range r.Locations.Files {
 		if f == rel {
 			return i, nil
@@ -80,14 +95,26 @@ func (r *Root) LocationFileIndex(bundleRootPath, file string) (int, error) {
 	return len(r.Locations.Files) - 1, nil
 }
 
-// ReferenceSnapshot is what [Root.SnapshotReferences] keeps of the configuration for the
-// __references output.
-type ReferenceSnapshot = dynref.Snapshot
+// ReferenceSnapshot is what [Root.SnapshotReferences] keeps of the configuration for
+// [Root.PopulateReferences].
+type ReferenceSnapshot struct {
+	expressions dynref.Snapshot
+}
 
 // SnapshotReferences notes which values are written with a ${...} reference. Take it
 // before the initialize phase, which resolves them.
 func (r Root) SnapshotReferences() ReferenceSnapshot {
-	return dynref.NewSnapshot(r.value)
+	return ReferenceSnapshot{expressions: dynref.NewSnapshot(r.value)}
+}
+
+// PopulateReferences sets [Root.References] from a snapshot taken before the references
+// were resolved. The expression of a field for which sensitive returns true is left
+// out, because it may hold literal text.
+func (r *Root) PopulateReferences(snapshot ReferenceSnapshot, sensitive func(path *structpath.PathNode) bool) {
+	refs := dynref.Build(r.value, snapshot.expressions, func(p dyn.Path) bool {
+		return sensitive(dyn.ToStructPath(p))
+	})
+	r.References = &refs
 }
 
 // ResourceNodes returns the keys of the nodes of the deployment graph that the
