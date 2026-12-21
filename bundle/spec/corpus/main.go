@@ -127,6 +127,8 @@ func main() {
 	flag.BoolVar(&errorTrees, "error-trees", false, "side interp: compare the tree of every error pair too, not only of those that end at a stop point (spec G5): a measure of how far the tree after an error is Go's")
 	flag.BoolVar(&dumpSides, "dump", false, "write the config and the diagnostics of both sides of every pair to the -out folder (use with -filter)")
 	flag.BoolVar(&encoderMode, "encoder", false, "compare the JSON \"bundle validate -o json\" prints, not json.Marshal of the typed trees (old: the typed tree converted through its dynamic value; side typed: the generated encoder; side interp: the interpreter's tree converted the way the old side's is)")
+	flag.StringVar(&recordDir, "record", "", "write the old side of every pair to this folder (one file per pair, stage and -encoder), for -replay")
+	flag.StringVar(&replayDir, "replay", "", "read the old side of every pair from this folder (written by -record) instead of running the old pipeline")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
 	if err := run(*root, *stage, *out, *jobs, *filter, *side, *bundles, *verbose); err != nil {
@@ -525,7 +527,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 			res.Status, res.Skip = "skipped", "python section: the Python phases are compared with -side interp"
 			return res
 		}
-		if pythonReady() != nil {
+		if replayDir == "" && pythonReady() != nil {
 			res.Status, res.Skip = "skipped", "python section: no Python to run the phases with"
 			return res
 		}
@@ -605,19 +607,27 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		cfg, _, ds := engine.LoadAt(context.Background(), dir, st, inputs)
 		oldCfg, oldDiags = cfg, plainDiags(ownedDiags(ds))
 	} else {
-		oldIn := inputs
-		if python && st == engine.StageInit {
-			// the old pipeline keeps the files of the Python process under this folder
-			oldIn.Env = maps.Clone(inputs.Env)
-			if oldIn.Env == nil {
-				oldIn.Env = map[string]string{}
+		names := runNames{root: filepath.Dir(top), host: host}
+		if gitInfo != nil {
+			names.commit = gitInfo.Commit
+		}
+		var o oldSide
+		switch {
+		case replayDir != "":
+			var err error
+			o, err = readRecording(recordFile(replayDir, st, res.Name), names)
+			if err != nil {
+				res.Status, res.Skip = "skipped", "replay: "+err.Error()
+				return res
 			}
-			oldIn.Env[pythonTmpVar] = filepath.Join(filepath.Dir(top), "python-tmp")
+		case recordDir != "":
+			o = writeRecording(recordFile(recordDir, st, res.Name), names, func() oldSide {
+				return runOldSide(dir, start, top, st, inputs, python)
+			})
+		default:
+			o = runOldSide(dir, start, top, st, inputs, python)
 		}
-		oldCfg, oldDiags, oldErr = runOld(dir, start, st, oldIn)
-		if python && st == engine.StageInit {
-			pyLoad, pyMutate = pythonRuns(oldIn.Env[pythonTmpVar])
-		}
+		oldCfg, oldDiags, oldErr, pyLoad, pyMutate = o.cfg, o.diags, o.err, o.pyLoad, o.pyMutate
 	}
 	if oldErr == nil && st == engine.StageInit && side != sideVsTyped {
 		if skip := needsWorkspace(oldDiags); skip != "" {
@@ -857,6 +867,25 @@ func lookupAt(host string) engine.LookupFunc {
 		}
 		return l.Resolve(ctx, w)
 	}
+}
+
+// runOldSide runs the old pipeline for a pair, with the runs of its Python phases.
+func runOldSide(dir, start, top string, st engine.Stage, inputs engine.Inputs, python bool) oldSide {
+	oldIn := inputs
+	if python && st == engine.StageInit {
+		// the old pipeline keeps the files of the Python process under this folder
+		oldIn.Env = maps.Clone(inputs.Env)
+		if oldIn.Env == nil {
+			oldIn.Env = map[string]string{}
+		}
+		oldIn.Env[pythonTmpVar] = filepath.Join(filepath.Dir(top), "python-tmp")
+	}
+	var o oldSide
+	o.cfg, o.diags, o.err = runOld(dir, start, st, oldIn)
+	if python && st == engine.StageInit {
+		o.pyLoad, o.pyMutate = pythonRuns(oldIn.Env[pythonTmpVar])
+	}
+	return o
 }
 
 // runOld runs the old pipeline to stage and returns its config as JSON-ready data and its
