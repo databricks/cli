@@ -1,0 +1,22 @@
+
+>>> [CLI] bundle deploy
+Bundle "included_file_paths" path: /Workspace/Users/[USERNAME]/.bundle/included_file_paths/default
+Uploading code.tgz...
+Uploading pkg-1.0-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/included_file_paths/default/files...
+Created clusters.cluster
+Created jobs.job
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Remote paths of the archive and the wheel
+
+>>> print_requests.py --keep //api/2.2/jobs/create
+"/Workspace/foo/bar/artifacts/.internal/code.tgz"
+
+>>> print_requests.py //libraries/install
+[
+  {
+    "whl": "/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl"
+  }
+]
