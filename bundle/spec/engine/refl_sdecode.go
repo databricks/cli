@@ -39,6 +39,10 @@ func (d *sdec) sreflStruct(n int32, st *reflStruct, dst, m reflect.Value) {
 			continue
 		}
 		f := &st.fields[num]
+		if f.internal {
+			d.internalField(k, f.name)
+			continue
+		}
 		fm := reflMeta(metas.Index(int(num)))
 		d.pushKey(f.name)
 		d.sduplicate(k, fm)

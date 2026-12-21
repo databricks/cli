@@ -446,13 +446,14 @@ func (s *state) refText(v, name string) string {
 	if t, ok := fieldText(nv); ok {
 		return t
 	}
+	// A null, a map or a list is not the value of a string: Go's normalizer warns and drops the
+	// value (X8), at the place of the reference. It names an element of a list by its index among the
+	// elements it kept, so the elements dropped before it in the same list are not counted.
+	summary := "expected string, found " + refKind(nv)
 	if nv == nil {
-		return v
+		summary = "expected a string value, found null"
 	}
-	// A map or a list is not the value of a string: Go's normalizer warns and drops the value (X8),
-	// at the place of the reference. It names an element of a list by its index among the elements
-	// it kept, so the elements dropped before it in the same list are not counted.
-	w := diag.Diagnostic{Severity: diag.Warning, Summary: "expected string, found " + refKind(nv), Locations: s.meta.Locate(structPaths(s.refPath)[0])}
+	w := diag.Diagnostic{Severity: diag.Warning, Summary: summary, Locations: s.meta.Locate(structPaths(s.refPath)[0])}
 	path := s.refPath
 	if last := len(path) - 1; last >= 0 && path[last].isIndex {
 		list := structPaths(path[:last])[0].String()
@@ -743,6 +744,15 @@ func anyHasRef(v any) bool {
 // something, the config may hold unresolved references, and a warning says so. An error stops the
 // rounds, and the round that found it changes nothing, as in Go.
 func (s *state) resolveRefs() {
+	s.resolveRefRounds()
+	// Go warns about the internal fields once the references of the resources are resolved, so a
+	// field written through a variable is one too (ProcessStaticResources)
+	if !s.failed() {
+		s.reportInternalFields()
+	}
+}
+
+func (s *state) resolveRefRounds() {
 	if !s.hasRefs() {
 		return
 	}

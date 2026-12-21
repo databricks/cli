@@ -246,6 +246,9 @@ type Meta struct {
 	// nulls are the places of the map entries written with a null, by their path as text: such an
 	// entry has no meta of its own.
 	nulls map[string]Pos
+	// internal are the internal fields the files wrote, which the decoder skipped, in the order it
+	// met them (internal_fields.go).
+	internal []internalHit
 }
 
 // nullAt records the place of the map entry at path, which a file wrote with a null.
