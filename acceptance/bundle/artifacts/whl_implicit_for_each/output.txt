@@ -1,0 +1,12 @@
+
+>>> [CLI] bundle deploy
+Error: no files match pattern: dist/*.whl
+  at resources.jobs.test_job.tasks[0].for_each_task.task.libraries[0].whl
+  in databricks.yml:19:19
+
+
+=== Built wheels and the tasks sent to jobs/create
+
+>>> find.py --expect 0 whl
+
+>>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.tasks [OUTPUT_DIR]/out.requests.txt

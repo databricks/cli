@@ -1,0 +1,2 @@
+Badness = "With no artifacts section and a setup.py in the bundle root, a local wheel used by a top-level task triggers the implicit python_artifact build (see whl_implicit), but one used only by the task inside for_each_task does not: deploy fails with 'no files match pattern: dist/*.whl'. Expected: the wheel is built, uploaded and referenced by its remote path, as for a top-level task."
+RecordRequests = true
