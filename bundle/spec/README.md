@@ -117,3 +117,9 @@ says so in `inputs.json` next to its root file; `corpus/inputs.go` lists the key
 5. Run `./task generate-spec`. The generator compiles the rule for the typed engine or skips it; a
    skipped rule is added to `uncovered.txt`.
 6. Run `./task spec-lint` and `go test ./bundle/spec/...`.
+
+A rule taken from a step that Go runs once on a resource (`resourcemutator.applyInitializeMutators`)
+carries `mutated: skip`: it does not apply to a value a Python mutator wrote (spec section 9).
+
+`.agents/rules/bundle-spec.md` is the reviewer's checklist for a change to the spec and for a change
+to the engine or a step against the spec.

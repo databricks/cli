@@ -220,10 +220,26 @@ def badges(meta):
             '<span class="b" title="not applied to a value a Python mutator wrote (section 9)">mutated: skip</span>'
         )
     for d in meta["deltas"]:
-        out.append(f'<span class="b delta" title="deliberate change from current behavior">Δ{d}</span>')
+        out.append(delta_badge(d))
     for e in meta["exc"]:
         out.append(f'<span class="b">exception {e}</span>')
     return "".join(out)
+
+
+# The compatibility classes of each Δ marker (corpus/expected.go, README "What a Δ is"), read by main.
+DELTA_CLASSES = {}
+EXPECTED_RE = re.compile(r'marker: "Δ(\d+[a-z]?)".*?compat: "(C\d)"')
+
+
+def delta_badge(d):
+    """The badge of a Δ marker, with its compatibility classes when the expected-differences table has it."""
+    classes = DELTA_CLASSES.get(d)
+    if not classes:
+        return f'<span class="b delta" title="deliberate change from current behavior; a note, no test can see it">Δ{d}</span>'
+    return (
+        '<span class="b delta" title="deliberate change from current behavior; compatibility class '
+        f'{", ".join(classes)} (README)">Δ{d} {" ".join(classes)}</span>'
+    )
 
 
 def render(sections, ok, known):
@@ -324,7 +340,7 @@ def render(sections, ok, known):
                 body.append(
                     f'<div class="rule c"><span class="kind">{it["id"]}</span>'
                     f'<div class="expr"><span class="prose">{esc(text)}</span></div>'
-                    f'<div class="bs">{"".join(f"<span class='b delta'>Δ{d}</span>" for d in DELTA_RE.findall(it["text"]))}</div></div>'
+                    f'<div class="bs">{"".join(delta_badge(d) for d in DELTA_RE.findall(it["text"]))}</div></div>'
                 )
             elif t == "let":
                 body.append(
@@ -598,6 +614,13 @@ def main():
     spec = Path(args[0]) if args else Path(__file__).resolve().parent / "initialize.dspec"
     out = out or spec.with_suffix(".html")
     src = spec.read_text(encoding="utf-8")
+    expected = spec.parent / "corpus" / "expected.go"
+    if expected.exists():
+        for marker, compat in EXPECTED_RE.findall(expected.read_text(encoding="utf-8")):
+            if compat not in DELTA_CLASSES.setdefault(marker, []):
+                DELTA_CLASSES[marker].append(compat)
+        for classes in DELTA_CLASSES.values():
+            classes.sort()
     ok, known = check.statuses(src)
     body, nav, counts = render(parse(src), ok, known)
     page = (

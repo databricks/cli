@@ -65,14 +65,16 @@
 #   it belongs to the field, and is outside load, target selection and initialize: the engines of this spec do not run it.
 
 ## 2  LAWS   (what the rules are written to keep; the exceptions are §10)
-K1 deterministic   K2 null = absent (N7 lists what a written null still does)   K3 explicit wins (xform on a user-set value only if listed)
-K5 file-split invariant     K6 target repeating base = no-op
-K7 literal ≡ ${var} holding it      K8 a rule on a class covers the whole class
-K9 diagnostics carry id, path, file:line:col   K10 no panic, all offenders listed in path order
+K1  deterministic: the same files and inputs give the same tree and diagnostics (a list in a fixed order, Δ53)
+K2  null = absent (N7 lists what a written null still does)
+K3  explicit wins: an xform changes a value a file wrote only where §10 lists it
+K8  a rule on a class covers the whole class
 K11 YAML and Python resources get the same rules
+#   The numbers are ids: a law that no rule named and no bundle tested was removed, the others keep theirs.
 
 ## 3  INPUT   (inherently sequential: file order decides merge order)
-#   One list in clause order. A numbered clause is prose that remains; cards are executable rules.
+#   One list in clause order. A numbered clause is the contract of the kernel; the rules under a header below a
+#   clause are its executable part.
 # L1: the bundle root (Go bundle/root.go:20-71 mustGetRoot, bundle/bundle.go:283-315 Load, config/filename.go:20-38).
 # When DATABRICKS_BUNDLE_ROOT (else the older BUNDLE_ROOT) is set, to any value, it names the root: an existing folder
 # that holds exactly one root file; Go's error names DATABRICKS_BUNDLE_ROOT for either variable. Otherwise the root is
@@ -111,8 +113,7 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
       field and a field of any type as its text.  Δ54 (Go holds it as a time, and its typed config cannot write a
       time back into a field of any type: a bundle with one in a complex variable fails with the internal error
       "cannot convert struct field to dynamic type "time"", libs/dyn/convert/from_typed.go fromTypedValue)
-      (not yet formal: needs a stated schema(p) contract for unknown paths, and a W for dropped values)
-# L2 normalization against the schema, scalars only (formal part; wrong-kind and unknown-key drops stay in L2)
+# L2 normalization against the schema, scalars only; the wrong-kind and unknown-key drops are the kernel's (L2)
 ** : any
   input     is_kind(., "string") && has_ref(.) ? . : schema(.).type == "string" && is_scalar(.) ? text(.) : (schema(.).type in ["bool", "int", "float"] && is_kind(., "string")) ? parse(., schema(.).type) : .
 L3  preinit script (experimental.scripts.preinit) runs before includes. Non-zero exit → E  (formal below)
@@ -265,7 +266,7 @@ X3  whole string is one ref → target value with its type. An embedded ref take
 # X3: an explicit null in an embedded ref
 ** : any
   check     !is_string(.@userconfig) || is_pure_ref(.@userconfig) || !refs(.@userconfig).exists(rf, ref_mode(rf) == "resolve" && null_ref(rf))   W  embedded ref to an explicit null renders as "" (Go renders "<nil>")   Δ12
-X4  resolution per ref_mode(path) (§7): resolve | defer | keep (X5, X6 are its table).
+X4  resolution per ref_mode(path) (§11; its table is ref_policy and ref_init, §7): resolve | defer | keep.
       resolve: in rounds, at most 11 (Go resolve_variable_references.go:37, 183-207). A round replaces every reference
       by the value its target had when the round began; a target that is itself a string with references is followed
       in the same round. Without a cycle the result is the order-free value of §0. A cycle shows the rounds:
@@ -295,15 +296,15 @@ X7  a reference to a key that no map has, or to a field the schema does not have
       written as ${var.m}) reads what that reference resolves to, as any read does (§0).  Δ56 (Go looks a
       reference up in the tree as the round found it, where c is still the text of its reference: this error,
       "found string", and the resolution ends; acceptance variables/complex-transitive-deeper)
+X8  a value substituted for a whole reference is read against the type of the field at the reference site, as the
+      value of a file is at load (L2): a value of the wrong kind → W "expected <kind>, found <kind>" + dropped; a key
+      the type does not have → W "unknown field: <key>" + dropped; a scalar is converted to the type of its field.
+      Go normalizes the tree again after each round (resolve_variable_references.go:318-321).   (kernel)
 X9  a block of a resource written as one whole reference to another resource (notebook_task:
       ${resources.jobs.a.tasks[0].notebook_task}) stays that reference: it is resolved at deploy, and no rule of a
       field below it runs here.  Δ55 (Go fails in its path step, which looks for the path field below the text:
       "failed to normalize paths: expected a map to index ..., found string", acceptance
       validate/references/whole_block_in_translated_field)
-X8  a value substituted for a whole reference is read against the type of the field at the reference site, as the
-      value of a file is at load (L2): a value of the wrong kind → W "expected <kind>, found <kind>" + dropped; a key
-      the type does not have → W "unknown field: <key>" + dropped; a scalar is converted to the type of its field.
-      Go normalizes the tree again after each round (resolve_variable_references.go:318-321).   (kernel)
 
 ## 6  EFFECTS   an effect runs only when a demanded value needs it and its inputs are clean
 # Effects return values, and a failed effect is a failure value (LANG "Effects and failure"). The rules below
@@ -315,10 +316,10 @@ net  lookup(l)             needs variables.*.lookup           gives the id, via 
                            except service_principal: the first match (resolve_service_principal.go reads one item)
 net  cluster_get(id)       needs id                           gives spark_version.   Failure is tested by failed(...)
                            where it must be skipped (existing_dbr, §8); not caught by ??
-fs   git                   needs git_ok (§7)                  gives git.{branch, commit, origin_url, worktree}
+fs   git                   needs the bundle root              gives git.{branch, commit, origin_url, worktree}
 in   host                  no effect: the caller gives the resolved host (Inputs.Host, as it gives the user)   gives host (absent when none)
 fs   stat, read, glob      needs local path                   gives kind | bytes | matches
-proc python(phase)         §9
+proc python(phase)         needs python_on (§7)               gives the files of the run (§9)
 proc script(hook)          needs script_ok(hook)  (funcs);  exit status script_exit(hook); non-zero → E (§3, §9)
                            a run while DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set fails (scripts.go executeHook)
 #    Everything not downstream of a `net` effect can be evaluated offline.
@@ -338,7 +339,6 @@ let root_found      = root_candidates.filter(f, stat(bundle_root + "/" + f) != "
 let root_include    = include.filter(e, file_of(e) == root_file)
 let root_file       = len(root_found) > 0 ? bundle_root + "/" + root_found[0] : absent
 let include_files   = unique(root_include.flat_map(e, match_entry(bundle_root, e))).filter(f, !root_candidates.exists(c, bundle_root + "/" + c == f))
-let git_ok          = is_set(bundle_root)
 let ref_policy      = {bundle: "resolve", workspace: "resolve", variables: "resolve", var: "resolve", resources: "defer"}
 let ref_init        = ["^resources[.]volumes[.][^.]+[.]volume_path$"]
 let ref_root        = "_*\p{L}+([-_]*[\p{L}\p{N}]+)*"
@@ -739,8 +739,8 @@ scripts.*.env.* : Raw
 
 ### resources: all types
 # L7 counts the key across all types and scripts (unique_resource_keys.go), not per type: jobs.x and pipelines.x clash.
-# Kept: bare keys in `bundle run <key>` and `depends_on: {resource: key}` need one key across types (outside §14).
-# Kept: "." and "[" are the path syntax of the engine identity and of references (ref_seg); "*" is --select syntax.
+# `bundle run <key>` and `depends_on: {resource: key}` name a resource by its bare key, so a key is one across types.
+# "." and "[" are the syntax of a path and of a reference (ref_seg, LANG "Builtins"); "*" is the syntax of --select.
 resources.*.* : map
   check     is_set(.)                                                                   E  {type_singular(type)} {key} is not defined
   check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed
@@ -787,7 +787,6 @@ resources.*.*.instance_pool_name : Tmpl
   xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "instance_pool_name" && (is_set(.) || is_filled(presets.name_prefix))   (§10 E1)   mutated: skip
 
 # class tagged: a map (jobs, pipelines) or a list of {key, value} (models, experiments)
-# jobs and pipelines replace an empty value with the preset (Go); the others add absent keys only
 # jobs and pipelines replace an empty tag value with the preset (Go apply_presets.go:69, 121); the others add absent keys only.
 # Without a preset tag nothing is written: Go makes the map only when there is a tag to add (:62-66)
 resources.{jobs,pipelines}.*.tags : map
@@ -967,7 +966,7 @@ jobs.*.run_as : map
 jobs.*.tasks[*]†.existing_cluster_id : Tmpl
   xform     cluster_over            when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)       (§10 E7)   mutated: skip
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}
-  drop      when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)   mutated: skip
+  drop      when is_set(cluster_over) && has_compute(task) && !is_set(task.for_each_task@userconfig)   (§10 E16)   mutated: skip
 # A rule runs only where its block is written (LANG Existence), so each rule tests the blocks before its own.
 # source GIT: on the first of these five blocks that is present and has no source (Go: apply_default_task_source.go setGitTaskSource)
 jobs.*.tasks[*]†.dbt_task.source : enum?
@@ -1068,12 +1067,6 @@ dashboards.*.serialized_dashboard : Str
   xform     is_map(.) ? to_json(.) : .
   check     !(is_set(.@userconfig) && is_set(..file_path))                                    E  both file_path and serialized_dashboard are set; specify only one   path: none
   check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_dashboard must be a string or map, got {kind_name(.@resolved)}   path: none
-genie_spaces.*.serialized_space : Str
-  default   read(sync.root + "/" + ..file_path)                                               when stat(sync.root + "/" + ..file_path) != "absent"
-  check     !is_filled(..file_path) || has_ref(..file_path) || is_set(.@userconfig) || stat(sync.root + "/" + ..file_path) != "absent"   E  failed to read serialized genie space from file_path {..file_path}: open {..file_path}: no such file or directory   path: none
-  xform     is_map(.) ? to_json(.) : .
-  check     !(is_set(.@userconfig) && is_set(..file_path))                                    E  both file_path and serialized_space are set; specify only one   path: none
-  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_space must be a string or map, got {kind_name(.@resolved)}   path: none
 dashboards.*.embed_credentials        default false   mutated: skip
 # Go validate/required.go:125-150 (the two dashboard fields) and validate_dashboard_etags.go, validate_genie_space_etags.go:
 # reported at the resource
@@ -1081,10 +1074,14 @@ dashboards.*
   check     is_filled(.display_name)                                                    E  dashboard display_name is required
   check     is_filled(.warehouse_id)                                                    E  dashboard warehouse_id is required
   check     !is_set(.etag@userconfig)                                                   E  dashboard "{key}" has an etag set. Etags must not be set in bundle configuration
+genie_spaces.*.serialized_space : Str
+  default   read(sync.root + "/" + ..file_path)                                               when stat(sync.root + "/" + ..file_path) != "absent"
+  check     !is_filled(..file_path) || has_ref(..file_path) || is_set(.@userconfig) || stat(sync.root + "/" + ..file_path) != "absent"   E  failed to read serialized genie space from file_path {..file_path}: open {..file_path}: no such file or directory   path: none
+  xform     is_map(.) ? to_json(.) : .
+  check     !(is_set(.@userconfig) && is_set(..file_path))                                    E  both file_path and serialized_space are set; specify only one   path: none
+  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_space must be a string or map, got {kind_name(.@resolved)}   path: none
 genie_spaces.*
   check     !is_set(.etag@userconfig)                                                   E  genie space "{key}" has an etag set. Etags must not be set in bundle configuration
-# state is not part of config processing (§14): the tree value is absent, the CLI sets it at deploy
-# dashboards etag is an input: a user value is the update precondition (Go dashboard.go:184)
 cluster_policies.*.definition : Str   xform is_map(.) ? to_json(.) : .
 sql_warehouses.*.auto_stop_mins              default 120   mutated: skip
 sql_warehouses.*.enable_photon               default true   mutated: skip
@@ -1131,7 +1128,7 @@ model_serving_endpoints.*.config.served_entities[*].entity_name
 model_serving_endpoints.*.config.served_entities[*].entity_version
   alias     ..model_version
 quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule
-  drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"   mutated: skip
+  drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"   (§10 E16)   mutated: skip
 # validate_secret_value_is_variable.go:25-104: the checks read the value as written (the field resolves to the secret)
 # :31-41: a secret without a value is reported too (the key is missing)
 secrets.*.value : Raw
@@ -1144,12 +1141,12 @@ secret_scopes.*.permissions[*]
   check     is_filled(.user_name) || is_filled(.group_name) || is_filled(.service_principal_name)    E  secret scope permission principal is required
   check     ["READ", "WRITE", "MANAGE"].exists(l, l == .level)                          E  unknown secret scope permission level (Go secret_scope_fixups.go)   phase: plan
 postgres_data_apis.*                         check keys(.@userconfig).exists(k, !(k in ["parent", "lifecycle"]))    E  postgres_data_apis.{key}: at least one Data API setting besides parent is required, for example db_schemas
-# set at run (§14: not part of config processing), same reading as the dashboards etag
+# set at run, outside config processing (§14)
 job_runs.*.idempotency_token                       managed absent   E  idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request
 job_runs.*.resolved_job_id                         managed absent
 # resolve_job_run_value_triggers.go: key is the as-written expression of a string trigger, else the value text;
 # value is text(resolved). The rule is on triggers_state, which the CLI creates (a rule never creates its parent).
-# Duplicate expressions in one job get an extra self key in Go (not modeled, see report).
+# Duplicate expressions in one job get an extra self key in Go (not modeled).
 job_runs.*.lifecycle.triggers_state : map
   managed   len(value_triggers(res)) == 0 ? absent : {on_value_change: to_map(value_triggers(res).map(t, [is_kind(t.on_value_change@userconfig, "string") ? t.on_value_change@userconfig : text(t.on_value_change), text(t.on_value_change)]))}
 # normalize_paths.go:86-131 (paths/job_run_paths_visitor.go): the pattern is named from the bundle root before it is
@@ -1471,8 +1468,6 @@ var_name(kv)        = split(kv, "=")[0]
 var_flags(k)        = (flag("var") ?? []).filter(kv, contains(kv, "=") && var_name(kv) == k).map(kv, replace(kv, "^[^=]*=", ""))
 var_flag(k)         = var_flags(k)[0]
 #   with --var a=1 --var b=x=y:   var_flag("a") = "1"    var_flag("b") = "x=y"    var_flag("c") = absent
-# permissions
-
 # principal of a permission entry, as resourcemutator readPrincipal: user, then service principal, then group; "" is absent
 principal_key(p) = is_filled(p.user_name) ? "user_name:" + p.user_name : is_filled(p.service_principal_name) ? "service_principal_name:" + p.service_principal_name : is_filled(p.group_name) ? "group_name:" + p.group_name : absent
 #   principal_key({user_name: "a"})          "user_name:a"
@@ -1560,7 +1555,7 @@ match_entry(dir, e) = stat(dir + "/" + e) == "file" ? [abs(dir + "/" + e)] : glo
 # the references of a pipeline's run_as default: the top-level run_as is read as written (Go sees it after defaults)
 pipe_run_as_refs(n) = (segments(n)[1] == "pipelines" && !is_set((node_user(n) ?? {}).run_as)) ? refs_in(run_as@userconfig ?? {}) : []
 
-# a resource is defined on the current resource type with a permission-carrying cluster (has_compute, §8)
+# the task names a compute of its own, which the cluster override replaces (override_compute.go:25-39)
 has_compute(t) = is_set(t.new_cluster@userconfig) || is_set(t.existing_cluster_id@userconfig) || is_set(t.job_cluster_key@userconfig) || is_set(t.environment_key@userconfig)
 #   has_compute({new_cluster: {}})                 true
 #   has_compute({notebook_task: {}})               false
@@ -1579,14 +1574,14 @@ is_local(p) = is_set(p) && !is_abs(p) && !matches(p, "^[A-Za-z][A-Za-z0-9+.-]*:"
 
 # "./" prefix ensured on a relative path (translate_paths.go HasPrefix ".")
 dot_rel(p) = starts_with(p, ".") ? p : "./" + p
+#   dot_rel("src/a.py")      "./src/a.py"
+#   dot_rel("./src/a.py")    "./src/a.py"
 # local_abs(p): a local path made absolute from the file that wrote it (Go translate_paths.go localFullPath,
 # filepath.Join with the file's folder; the root folder for a value from Python)
 local_abs(p)  = abs(dir(file_of(p)) + "/" + p)
 #   with p written in resources/jobs.yml as "../src/a.py" and root /r:   local_abs(p)   "/r/src/a.py"
 # strip_ext(p): the workspace name of a notebook (libs/notebook StripExtension): the extension goes, a designer file keeps its suffix
 strip_ext(p)  = ends_with(p, ".designer.ipynb") ? p : replace(p, "\.[^./]*$", "")
-#   dot_rel("src/a.py")      "./src/a.py"
-#   dot_rel("./src/a.py")    "./src/a.py"
 
 # spark_conf and custom_tags of a cluster are a correctly configured single node cluster (single_node_cluster.go)
 single_node(conf, tags) = conf["spark.databricks.cluster.profile"] == "singleNode" && starts_with(conf["spark.master"] ?? "", "local") && tags["ResourceClass"] == "SingleNode"
@@ -1811,9 +1806,9 @@ app_permission_gap(r, a) = is_set(app_target(r)) ? (len(at(path_of(res_path(app_
 #   Not checked: the types of §1, the guards of several defaults on one field, cycles between rules (a run fails on one)
 
 ## 13  DIAGNOSTICS
-G1  {severity, rule id, summary, detail?, paths, locations}.   Order: path, then rule id
-G2  W and R never change the tree.   E poisons the field; dependents are skipped
-G3  `net` effects run only if no E exists among offline-evaluable fields
+G1  a diagnostic is {severity, rule id, summary, paths, location}: E error, W warning, R recommendation. A rule with
+    `path: none` gives it no path (LANG).
+G2  W and R never change the tree.   E poisons the field: a rule that reads it is skipped and not reported again (§0)
 G4  message text and diagnostic paths are Go's, unless a Δ says otherwise.   A rule id is the header, the kind and the
     position of the rule among the rules of that kind under the header (jobs.*.name#default#1)
 

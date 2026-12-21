@@ -214,7 +214,7 @@ Meaning where not obvious:
 - `is_kind(x, k)` k one of `string bool int float map list`.
 - `first_set(a, b, ...)` first argument that is set.
 
-Added after round 1 (general operations the first conversion round kept asking for):
+Lists, maps and text:
 
 - `at(path)` final value at a path given as a string or as the path of a ref; absent if none.
 - `flatten(list_of_lists)`, `xs.flat_map(v, e)`, `to_map(pairs)` with pairs `[[k, v], ...]`.
@@ -232,7 +232,7 @@ Added after round 1 (general operations the first conversion round kept asking f
   `path` may be `.` for the current field.
 - `merge(a, b)` the kernel merge of §4.
 
-Added after round 2 (accepted by the user):
+Context, references, JSON and effects:
 
 - `field` (context name, like `key`): this field's own path as a string, e.g. `"resources.jobs.j.name"`.
 - `xs.closure(v, e)` transitive closure: start with list `xs`, apply `e` (a list) to every element
@@ -318,7 +318,7 @@ Effects are builtins that do I/O: `list_by_name`, `cluster_get`, `stat`, `read`,
 
 ## Precise definitions
 
-Adopted from the round 3 review, which had to pin these down to verify rules against the Go code.
+What a builtin does where the Go code it stands for leaves no choice.
 
 1. `satisfies(v, c)`: true when the Masterminds semver v3 constraint c (`semver.NewConstraint(c).Check(semver.NewVersion(v))`) accepts v. A prerelease version satisfies a constraint only when the constraint names a prerelease on the same major.minor.patch (Masterminds v3 rule). Syntax of c is checked first (cli_constraint_re), so satisfies is only called on matching text.
 2. `cli_is_dev()`: the prerelease of cli_version() is exactly "dev" (verify_cli_version.go:45 `version.Prerelease() == "dev"`).
@@ -347,7 +347,7 @@ A new function goes into the FUNCTIONS section with a definition. It is acceptab
 
 `run_as_ok(.)`, `validate_app(.)` and the like are prose in disguise and are rejected in review.
 
-## Added in round 4 (owner decisions on glob handling and paths)
+## Globs and paths
 
 - `escape_glob`, `glob_in`, `match_entry`, `path_join`, `first_filled`, `strip_ext` and `lookup` are functions of
   the spec (FUNCTIONS section), not builtins: each has a body in this language. The builtin under them is `glob`.
