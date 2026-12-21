@@ -207,7 +207,7 @@ func TestCheckServerAcceleratorPool(t *testing.T) {
 			}
 			require.ErrorIs(t, err, errServerEnvironmentMismatch)
 			assert.Contains(t, err.Error(), `connection "conn"`)
-			assert.Contains(t, err.Error(), `was started with no accelerator pool, but accelerator pool "pool-b" was requested`)
+			assert.Contains(t, err.Error(), `was started without --accelerator-pool-id, but accelerator pool "pool-b" was requested`)
 			assert.Contains(t, err.Error(), "Connect with a different --name")
 			assert.Contains(t, err.Error(), "or connect without --accelerator-pool-id to use the running server")
 		})

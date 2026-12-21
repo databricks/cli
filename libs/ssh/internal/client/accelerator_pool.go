@@ -30,11 +30,12 @@ func checkServerAcceleratorPool(meta serverMetadata, connectionName, requestedPo
 	if !meta.AcceleratorPoolRecorded {
 		problem = fmt.Sprintf("did not record its accelerator pool, so it cannot be verified as accelerator pool %q", requestedPoolID)
 	} else {
-		running := "no accelerator pool"
+		// Without the flag the backend picks the capacity, so the server's pool is unknown, not empty.
+		running := "without --accelerator-pool-id"
 		if meta.AcceleratorPoolID != "" {
-			running = fmt.Sprintf("accelerator pool %q", meta.AcceleratorPoolID)
+			running = fmt.Sprintf("with accelerator pool %q", meta.AcceleratorPoolID)
 		}
-		problem = fmt.Sprintf("was started with %s, but accelerator pool %q was requested", running, requestedPoolID)
+		problem = fmt.Sprintf("was started %s, but accelerator pool %q was requested", running, requestedPoolID)
 	}
 	return fmt.Errorf("%w: the server for connection %q %s. Connect with a different --name to start a server on the requested pool, or connect without --accelerator-pool-id to use the running server",
 		errServerEnvironmentMismatch, connectionName, problem)
