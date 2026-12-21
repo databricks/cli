@@ -96,7 +96,6 @@ func TestExpressionOperators(t *testing.T) {
 		`dir("/a/b")`:                      Str("/a"),
 		`base("/a/b.py")`:                  Str("b.py"),
 		`is_abs("/a")`:                     Bool(true),
-		`strip_ext("a/b.tar.gz")`:          Str("a/b.tar"),
 		`ancestors("/a/b/x")`:              List(Str("/a/b"), Str("/a"), Str("/")),
 		`failed(fail("boom"))`:             Bool(true),
 		`reason(fail("boom"))`:             Str("boom"),

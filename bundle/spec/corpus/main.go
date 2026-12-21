@@ -55,6 +55,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"go.yaml.in/yaml/v4"
@@ -651,7 +652,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		case encoderMode && side == sideInterp:
 			cfgDiffs = interpEncoderDiffs(oldCfg, newCfg)
 		case encoderMode:
-			walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), "", oldCfg, newCfg, &cfgDiffs)
+			walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), nil, oldCfg, newCfg, &cfgDiffs)
 		case side == sideTyped:
 			cfgDiffs = configDiffs(oldCfg, newCfg.(*config.Root))
 		default:
@@ -956,7 +957,7 @@ func configDiffs(old any, nw *config.Root) []diff {
 		return []diff{{Class: "config: new encode", Message: err.Error()}}
 	}
 	var out []diff
-	walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), "", oj, nj, &out)
+	walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), nil, oj, nj, &out)
 	return out
 }
 
@@ -972,7 +973,7 @@ func toAny(v any) (any, error) {
 
 // walkJSON reports where two JSON values differ. The path pattern names every map key "*" and
 // every array element "[]", using the config types to tell a map key from a struct field.
-func walkJSON(root, t reflect.Type, path string, a, b any, out *[]diff) {
+func walkJSON(root, t reflect.Type, path []pathSeg, a, b any, out *[]diff) {
 	if reflect.DeepEqual(a, b) {
 		return
 	}
@@ -992,7 +993,7 @@ func walkJSON(root, t reflect.Type, path string, a, b any, out *[]diff) {
 			keys[k] = true
 		}
 		for _, k := range sortedKeys(keys) {
-			sub := join(path, k)
+			sub := withSeg(path, pathSeg{key: k})
 			x, inOld := av[k]
 			y, inNew := bv[k]
 			switch {
@@ -1014,7 +1015,7 @@ func walkJSON(root, t reflect.Type, path string, a, b any, out *[]diff) {
 			*out = append(*out, diff{Class: "length of list at " + pat, Old: strconv.Itoa(len(av)), New: strconv.Itoa(len(bv))})
 		}
 		for i := range min(len(av), len(bv)) {
-			walkJSON(root, elemType(t), fmt.Sprintf("%s[%d]", path, i), av[i], bv[i], out)
+			walkJSON(root, elemType(t), withSeg(path, pathSeg{index: true}), av[i], bv[i], out)
 		}
 	default:
 		if jsonKind(a) != jsonKind(b) {
@@ -1026,13 +1027,13 @@ func walkJSON(root, t reflect.Type, path string, a, b any, out *[]diff) {
 }
 
 // pattern is a JSON path with its map keys and list indices replaced by "*" and "[]".
-func pattern(t reflect.Type, path string) string {
-	if path == "" {
+func pattern(t reflect.Type, path []pathSeg) string {
+	if len(path) == 0 {
 		return "(root)"
 	}
 	var parts []string
 	cur := t
-	for _, seg := range splitPath(path) {
+	for _, seg := range path {
 		if seg.index {
 			parts = append(parts, "[]")
 			cur = elemType(cur)
@@ -1048,26 +1049,16 @@ func pattern(t reflect.Type, path string) string {
 	return strings.Join(parts, ".")
 }
 
+// pathSeg is one step of a JSON path: a key, or an index. A path is a list of steps and never text,
+// so a key that holds "." or "[" is one step.
 type pathSeg struct {
 	key   string
 	index bool
 }
 
-// splitPath splits a path made by join: keys are dot-separated, indices are [n].
-func splitPath(path string) []pathSeg {
-	var out []pathSeg
-	for dotted := range strings.SplitSeq(path, ".") {
-		key, idx, _ := strings.Cut(dotted, "[")
-		if key != "" {
-			out = append(out, pathSeg{key: key})
-		}
-		for idx != "" {
-			_, rest, _ := strings.Cut(idx, "]")
-			out = append(out, pathSeg{index: true})
-			idx, _, _ = strings.Cut(rest, "[")
-		}
-	}
-	return out
+// withSeg is path extended by one step; path is not changed.
+func withSeg(path []pathSeg, seg pathSeg) []pathSeg {
+	return append(path[:len(path):len(path)], seg)
 }
 
 // childType is the type of field or key k of t, or nil when t is not known (an any value).
@@ -1131,13 +1122,6 @@ func deref(t reflect.Type) reflect.Type {
 	return t
 }
 
-func join(path, k string) string {
-	if path == "" {
-		return k
-	}
-	return path + "." + k
-}
-
 func jsonKind(v any) string {
 	switch v.(type) {
 	case nil:
@@ -1171,19 +1155,6 @@ func sortedKeys(m map[string]bool) []string {
 	slices.Sort(out)
 	return out
 }
-
-var (
-	idxRe = regexp.MustCompile(`\[\d+\]`)
-	// names under resources, targets and variables are user keys
-	keyRe = []struct {
-		re  *regexp.Regexp
-		rep string
-	}{
-		{regexp.MustCompile(`^resources\.([^.]+)\.[^.]+`), "resources.$1.*"},
-		{regexp.MustCompile(`^targets\.[^.]+`), "targets.*"},
-		{regexp.MustCompile(`^variables\.[^.]+`), "variables.*"},
-	}
-)
 
 // diagDiffs matches the diagnostics of the two sides as a multiset. A diagnostic matches when its
 // severity, its message and its path pattern are equal; a diagnostic the old pipeline reports without
@@ -1269,6 +1240,28 @@ func diagLabel(d diag.Diagnostic) string {
 	return fmt.Sprintf("%s %s: %s", severityName(d.Severity), diagPath(d), d.Summary)
 }
 
+// diagPattern is the path of a diagnostic with its list indices as "[]" and the names that are user
+// keys (of a resource, a target, a variable) as "*".
+func diagPattern(p *structpath.PathNode) string {
+	var b strings.Builder
+	nodes := p.AsSlice()
+	for i, n := range nodes {
+		key, isKey := n.StringKey()
+		root, _ := nodes[0].StringKey()
+		switch {
+		case !isKey:
+			b.WriteString("[]")
+		case (i == 2 && root == "resources") || (i == 1 && (root == "targets" || root == "variables")):
+			b.WriteString(".*")
+		case i == 0:
+			b.WriteString(key)
+		default:
+			b.WriteString("." + key)
+		}
+	}
+	return b.String()
+}
+
 func severityName(s diag.Severity) string {
 	switch s {
 	case diag.Error:
@@ -1284,11 +1277,7 @@ func severityName(s diag.Severity) string {
 func diagPath(d diag.Diagnostic) string {
 	var paths []string
 	for _, p := range d.Paths {
-		s := idxRe.ReplaceAllString(p.String(), "[]")
-		for _, r := range keyRe {
-			s = r.re.ReplaceAllString(s, r.rep)
-		}
-		paths = append(paths, s)
+		paths = append(paths, diagPattern(p))
 	}
 	if len(paths) == 0 {
 		return "(no path)"

@@ -1,7 +1,6 @@
 package interp
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -18,47 +17,83 @@ type seg struct {
 // path is a concrete path of the tree, such as resources.jobs.j.tasks[0].task_key.
 type path []seg
 
-// parsePath reads a concrete path written as the spec and the diagnostics write it. "" is the root.
+// The text of a path is that of libs/structs/structpath, which Go prints in a diagnostic: keys joined by
+// dots, a list index as [n], and a key that holds a character of the syntax (or is empty) as ['key'],
+// a quote in it doubled: resources.jobs['a.b'].tasks[0]. It is the one form a path has as text: the memo
+// keys of the interpreter, `field`, the paths `defs`, `at` and `schema` take, and the paths of an `at`
+// clause. A reference (${a.b[0].c}) is in the same syntax without quoted keys.
+
+// parsePath reads the text of a path. "" is the root. Text that is not a path (a bracket that holds
+// neither an index nor a quoted key) is read up to that point.
 func parsePath(s string) path {
-	if s == "" {
-		return nil
-	}
 	var out path
-	for part := range strings.SplitSeq(s, ".") {
-		name, after, found := strings.Cut(part, "[")
-		idxs := ""
-		if found {
-			idxs = "[" + after
-		}
-		if name != "" {
-			out = append(out, seg{Key: name})
-		}
-		for idxs != "" {
-			j := strings.IndexByte(idxs, ']')
-			n, err := strconv.Atoi(idxs[1:max(j, 1)])
-			if j < 0 || err != nil {
-				// not an index: a key that holds a bracket
-				out = append(out, seg{Key: idxs})
+	for i := 0; i < len(s); {
+		switch {
+		case s[i] == '.':
+			i++
+		case strings.HasPrefix(s[i:], "['"):
+			var key strings.Builder
+			j := i + 2
+			for ; j < len(s); j++ {
+				if s[j] != '\'' {
+					key.WriteByte(s[j])
+					continue
+				}
+				if j+1 < len(s) && s[j+1] == '\'' {
+					key.WriteByte('\'')
+					j++
+					continue
+				}
 				break
 			}
+			if !strings.HasPrefix(s[j:], "']") {
+				return out
+			}
+			out = append(out, seg{Key: key.String()})
+			i = j + 2
+		case s[i] == '[':
+			j := strings.IndexByte(s[i:], ']')
+			if j < 0 {
+				return out
+			}
+			n, err := strconv.Atoi(s[i+1 : i+j])
+			if err != nil {
+				return out
+			}
 			out = append(out, seg{Idx: n, IsIdx: true})
-			idxs = idxs[j+1:]
+			i += j + 1
+		default:
+			j := strings.IndexAny(s[i:], ".[")
+			if j < 0 {
+				j = len(s) - i
+			}
+			out = append(out, seg{Key: s[i : i+j]})
+			i += j
 		}
 	}
 	return out
 }
 
-// String is the dotted form, with list indexes in brackets.
+// quotedKeyChars are the characters a key cannot hold in dot form (structpath isReservedFieldChar).
+const quotedKeyChars = ",\"`.[]' {}"
+
+// String is the text of the path.
 func (p path) String() string {
 	var b strings.Builder
 	for i, s := range p {
 		switch {
 		case s.IsIdx:
-			fmt.Fprintf(&b, "[%d]", s.Idx)
-		case i > 0:
-			b.WriteByte('.')
-			b.WriteString(s.Key)
+			b.WriteByte('[')
+			b.WriteString(strconv.Itoa(s.Idx))
+			b.WriteByte(']')
+		case s.Key == "" || strings.ContainsAny(s.Key, quotedKeyChars):
+			b.WriteString("['")
+			b.WriteString(strings.ReplaceAll(s.Key, "'", "''"))
+			b.WriteString("']")
 		default:
+			if i > 0 {
+				b.WriteByte('.')
+			}
 			b.WriteString(s.Key)
 		}
 	}

@@ -46,11 +46,11 @@
 #                          key  enclosing map key      type  resource type      task  enclosing task
 #   Containers: a map or list is final when its children are; its own xform sees final children.
 #   Evaluation is on demand and memoized. No rule order exists in this file.
-#     cycle between rules → lint error.   cycle through user data (its references) → X4.
+#     cycle between rules → a failure of the run that meets it.   cycle through user data (its references) → X4.
 #   A field whose computation fails is poisoned: dependents are skipped and not reported again.
 #   Explicit sequencing exists in three places only: preinit script, Python epochs (§9), postinit script.
 
-## 1  TYPES   (checked by the linter)
+## 1  TYPES   (how the type of a header reads; no tool checks them)
 #   Raw     as-written string. Ops: has_ref, is_pure_ref, refs, segments, lit (literal text, absent if
 #           it has a ref), is_set.  Any other string op on Raw is a type error.
 #   Str     resolved string, all string ops.
@@ -64,9 +64,9 @@
 #   phase: plan | validate | deploy on a rule = the rule is of that later phase of the CLI. It is written here because
 #   it belongs to the field, and is outside load, target selection and initialize: the engines of this spec do not run it.
 
-## 2  LAWS   (property-tested on generated bundles; deviations listed in §10)
+## 2  LAWS   (what the rules are written to keep; the exceptions are §10)
 K1 deterministic   K2 null = absent (N7 lists what a written null still does)   K3 explicit wins (xform on a user-set value only if listed)
-K4 idempotent      K5 file-split invariant     K6 target repeating base = no-op
+K5 file-split invariant     K6 target repeating base = no-op
 K7 literal ≡ ${var} holding it      K8 a rule on a class covers the whole class
 K9 diagnostics carry id, path, file:line:col   K10 no panic, all offenders listed in path order
 K11 YAML and Python resources get the same rules
@@ -412,11 +412,63 @@ let sync_roots   = ancestors(bundle_root + "/x").filter(a, sync.abs.all(s, under
 # exclude xforms need the root before sync.paths is defaulted and rewritten (the sync.paths node runs after them)
 let sync.root    = !is_set(sync.paths@resolved) ? bundle_root : len(sync_roots) > 0 ? sync_roots[0] : absent
 #   none → E: not reachable while ancestors reach "/"; Go errors per sync path ("invalid sync path")
-## 8  FIELDS
-
-### lets: the root path of the selected target
+### the bundle root, names and patterns, tables of the resource types
+# the bundle root (L1): the folder the environment names, else the nearest folder of the working directory that holds
+# a root file (root_candidates, §7)
+# bundle/env/root.go: the first of the two variables that is set, to any value (an empty one too)
+let root_env     = first_set(env("DATABRICKS_BUNDLE_ROOT"), legacy_root_env)
+let bundle_root  = is_set(root_env) ? abs(root_env) : nearest_root(".")
+# libs/python/detect.go:15-25 GetExecutable: "python" on Windows (runtime.GOOS), else "python3"
+let python_exe = os() == "windows" ? "python" : "python3"
+# libs/notebook/ext.go Extensions
+let nb_exts    = [".py", ".r", ".scala", ".sql", ".ipynb"]
+# bundle/libraries/local_path.go pep440Regex and packageRegex
+let pep440_re  = "(\d+!)?\d+(\.\d+)*([-_.]?(a|b|rc)\d+)?([-_.]?post\d+)?([-_.]?dev\d+)?(\+[a-zA-Z0-9]+([-_.][a-zA-Z0-9]+)*)?"
+let package_re = "^[a-zA-Z0-9\-_]+\s?(\[.*\])?\s?((==|!=|<=|>=|~=|>|<)\s?" + pep440_re + "(\.\*)?,?)*$"
+# perm_levels[type][CAN_MANAGE | CAN_VIEW | CAN_RUN] = level of that type; "–" = type has no such level
+let perm_levels = {
+  jobs: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_MANAGE_RUN"},
+  pipelines: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_RUN"},
+  experiments: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
+  models: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
+  model_serving_endpoints: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_QUERY"},
+  dashboards: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
+  genie_spaces: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
+  genie_agents: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
+  apps: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
+  secret_scopes: {CAN_MANAGE: "MANAGE", CAN_VIEW: "READ", CAN_RUN: "–"},
+  alerts: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "CAN_RUN"},
+  sql_warehouses: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_MONITOR"},
+  database_instances: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
+  postgres_projects: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
+  vector_search_endpoints: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
+  clusters: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_ATTACH_TO", CAN_RUN: "CAN_RESTART"},
+  instance_pools: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_ATTACH_TO", CAN_RUN: "–"}
+  }
+# UC name fields per type (read by uc_refs, §11); inference tables are keyed by their path
+let uc_fields = {
+  volumes: ["catalog_name", "schema_name"],
+  secrets: ["catalog_name", "schema_name"],
+  registered_models: ["catalog_name", "schema_name"],
+  pipelines: ["catalog", "schema", "target"],
+  schemas: ["catalog_name"],
+  quality_monitors: ["output_schema_name"],
+  "model_serving_endpoints.ai_gateway.inference_table_config": ["catalog_name", "schema_name"],
+  "model_serving_endpoints.config.auto_capture_config": ["catalog_name", "schema_name"]
+  }
+### the root path of the selected target
 let target_root_set = is_filled(tgt.workspace.root_path)
 let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_set(j.run_as))
+### tables of the resource classes
+# Data behind the class rules. Lookups are [type] (the enclosing resource type); a type missing from a map is outside the class.
+# level_score: permission order; the highest score wins when a principal has several entries (best_entry, funcs).
+let level_score = {READ: 1, WRITE: 2, MANAGE: 3, CAN_VIEW: 2, CAN_READ: 3, CAN_VIEW_METADATA: 4, CAN_RUN: 5, CAN_QUERY: 6, CAN_USE: 7, CAN_EDIT: 8, CAN_EDIT_METADATA: 9, CAN_CREATE: 10, CAN_ATTACH_TO: 11, CAN_RESTART: 12, CAN_MONITOR: 13, CAN_MANAGE_RUN: 14, CAN_MANAGE_STAGING_VERSIONS: 15, CAN_MANAGE_PRODUCTION_VERSIONS: 16, CAN_MANAGE: 17, IS_OWNER: 18}
+# named_field / named_kind: class named. The name field of each type, and its prefix kind
+# (raw: plain, id: normalized identifier, path: before the last path segment).
+let named_field = {jobs: "name", pipelines: "name", models: "name", clusters: "cluster_name", instance_pools: "instance_pool_name", dashboards: "display_name", genie_spaces: "title", genie_agents: "display_name", alerts: "display_name", sql_warehouses: "name", cluster_policies: "name", model_serving_endpoints: "name", registered_models: "name", schemas: "name", experiments: "name"}
+let named_kind = {jobs: "raw", pipelines: "raw", models: "raw", clusters: "raw", instance_pools: "raw", dashboards: "raw", genie_spaces: "raw", genie_agents: "raw", alerts: "raw", sql_warehouses: "raw", cluster_policies: "raw", model_serving_endpoints: "id", registered_models: "id", schemas: "id", experiments: "path"}
+
+## 8  FIELDS
 
 ### input
 # Go define_default_target.go:20: a configuration with no target gets an empty default target
@@ -534,15 +586,15 @@ workspace.sync_mode : enum(in-place, overwrite, immutable)
 # /Workspace prefix on each of the five paths whose text starts with "/" (prepend_workspace_prefix.go:42-54). So these
 # rules decide on the text as written (root_raw, .@userconfig) and write the resolved value: a path that starts with
 # a reference gets no prefix, whatever it resolves to, and neither do the default paths under such a root.
-# A path written as "" is no value: Go compares the typed field with "" (default_workspace_root.go:28,
-# default_workspace_paths.go:29-50), so the xform gives it the default too (first_filled).
+# A path written as "" is no value (N7: Go compares the typed field with "", default_workspace_root.go:28,
+# default_workspace_paths.go:29-50): the default applies, and the text the prefix is decided on is the default's.
 # messages: Go validate/validate_volume_path.go:28-45, resourcemutator/validate_target_mode.go:57-79, 163-170
 # Development paths (validate_target_mode.go:62-71, 103-133 findNonUserPath, after the references are resolved): the
 # first of root_path, file_path, resource_path, artifact_path, state_path that does not name the user is reported, and
 # only that one, so each check holds while an earlier path fails. An artifact path under /Volumes has its own text.
 workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
-  xform     starts_with(root_raw, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", first_filled(., "~/.bundle/" + bundle.name + "/" + bundle.target)) : ws_path(root_raw, .)
+  xform     starts_with(root_raw, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", .) : ws_path(root_raw, .)
   check     is_abs(.)                                                                   E  workspace.root_path {.} is not an absolute path   Δ9
   check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
@@ -558,24 +610,24 @@ workspace.root_path : Str
   check     is_filled(.@userconfig) || is_filled(bundle.name@userconfig)                E  unable to define default workspace root: bundle name not defined   path: none
 workspace.file_path : Str
   default   sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")
-  xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), first_filled(., sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")))
+  xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), .)
   check     !(is_set(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode
   check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E  workspace.file_path cannot be configured when workspace.sync_mode is immutable   path: none
   check     !starts_with(., "/Volumes/")                                                E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path)   E  file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none
 workspace.artifact_path : Str
   default   sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")
-  xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "artifacts")), first_filled(., sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")))
+  xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "artifacts")), .)
   check     !dev || user_path(.) || starts_with(., "/Volumes")                          when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none
   check     !dev || user_path(.) || !starts_with(., "/Volumes")                         when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'   path: none
 workspace.resource_path : Str
   default   path_join(root_base, "resources")
-  xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "resources")), first_filled(., path_join(root_base, "resources")))
+  xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "resources")), .)
   check     !starts_with(., "/Volumes/")                                                E  workspace.resource_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path)   E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none
 workspace.state_path : Str
   default   path_join(root_base, "state")
-  xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "state")), first_filled(., path_join(root_base, "state")))
+  xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "state")), .)
   check     !starts_with(., "/Volumes/")                                                E  workspace.state_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path) && user_path(workspace.artifact_path)   E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none
 
@@ -622,7 +674,7 @@ variables : map
 presets.name_prefix : Str
   default   "[dev " + me.short_name + "] "                 when dev
   xform     "[dev " + me.short_name + "] "                 when dev && . == ""
-  check     !dev || . == "" || mentions_user_or_domain(.)                                         E  prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'   path: none
+  check     !dev || . == "" || mentions_user(.) || (is_filled(me.domain_friendly_name) && contains(., me.domain_friendly_name))                                         E  prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'   path: none
 presets.tags : map(Str)
   fill      {dev: tag_value(me.short_name)}                when dev
 presets.jobs_max_concurrent_runs : int
@@ -653,7 +705,7 @@ run_as : map
 # a null); with experimental.use_legacy_run_as it does not validate (:232-246). validateRunAs (:57-128): one identity;
 # the deployer may run anything; a group needs a run_as on every alert; the types of runAsUnsupportedResources and the
 # dashboards with embed_credentials do not take another identity, one error per type.
-  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   when is_map(.@userconfig) && !legacy_run_as && has_resources   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name   path: none
+  check     len([.user_name, .service_principal_name, .group_name].filter(x, is_filled(x))) == 1   when is_map(.@userconfig) && !legacy_run_as && has_resources   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name   path: none
   check     legacy_run_as || !is_filled(.group_name) || resources.alerts.*.all(a, is_set(a.run_as@userconfig))    when is_set(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert   path: none
   check     legacy_run_as || is_me(.) || len(resources.model_serving_endpoints ?? {}) == 0   when is_set(.)   E  model_serving_endpoints do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
   check     legacy_run_as || is_me(.) || len(resources.quality_monitors ?? {}) == 0          when is_set(.)   E  quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
@@ -675,15 +727,7 @@ scripts.*.content : Raw
   check     is_filled(.@userconfig)                                                     E  Script {key} has no content
   check     !is_filled(.@userconfig) || !has_ref(.@userconfig)                          E  Found {ref_text(refs(.@userconfig)[0])} in script {key}.content. Interpolation syntax ${...} is not supported in script content
 scripts.*.env.* : Raw
-  check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, !(segments(r)[0] in ["bundle", "workspace", "var", "variables"])) : []   E  {ref_text(each)} cannot be used in scripts.{split(field, ".")[1]}.env.{key}; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute
-### lets: tables of the resource classes
-# Data behind the class rules. Lookups are [type] (the enclosing resource type); a type missing from a map is outside the class.
-# level_score: permission order; the highest score wins when a principal has several entries (best_entry, funcs).
-let level_score = {READ: 1, WRITE: 2, MANAGE: 3, CAN_VIEW: 2, CAN_READ: 3, CAN_VIEW_METADATA: 4, CAN_RUN: 5, CAN_QUERY: 6, CAN_USE: 7, CAN_EDIT: 8, CAN_EDIT_METADATA: 9, CAN_CREATE: 10, CAN_ATTACH_TO: 11, CAN_RESTART: 12, CAN_MONITOR: 13, CAN_MANAGE_RUN: 14, CAN_MANAGE_STAGING_VERSIONS: 15, CAN_MANAGE_PRODUCTION_VERSIONS: 16, CAN_MANAGE: 17, IS_OWNER: 18}
-# named_field / named_kind: class named. The name field of each type, and its prefix kind
-# (raw: plain, id: normalized identifier, path: before the last path segment).
-let named_field = {jobs: "name", pipelines: "name", models: "name", clusters: "cluster_name", instance_pools: "instance_pool_name", dashboards: "display_name", genie_spaces: "title", genie_agents: "display_name", alerts: "display_name", sql_warehouses: "name", cluster_policies: "name", model_serving_endpoints: "name", registered_models: "name", schemas: "name", experiments: "name"}
-let named_kind = {jobs: "raw", pipelines: "raw", models: "raw", clusters: "raw", instance_pools: "raw", dashboards: "raw", genie_spaces: "raw", genie_agents: "raw", alerts: "raw", sql_warehouses: "raw", cluster_policies: "raw", model_serving_endpoints: "id", registered_models: "id", schemas: "id", experiments: "path"}
+  check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, !(segments(r)[0] in ["bundle", "workspace", "var", "variables"])) : []   E  {ref_text(each)} cannot be used in scripts.{segments(field)[1]}.env.{key}; only ${bundle.*}, ${workspace.*}, and ${var.*} are resolved before scripts execute
 
 ### resources: all types
 # L7 counts the key across all types and scripts (unique_resource_keys.go), not per type: jobs.x and pipelines.x clash.
@@ -704,10 +748,10 @@ resources : map
 # (libs/dyn/convert/struct_info.go:147-149, ForceEmpty is false). A map value and a list element are not struct
 # fields, and a required string keeps its "" (jobs.*.tasks[*].task_key, a tag value).
 resources.*.*.** : Str
-  drop      when . == "" && schema(.).optional == true && !matches(field, "^resources[.][^.]+[.][^.]+[.]lifecycle([.]|$)") && !matches(field, "^resources[.]apps[.][^.]+[.]description$")   (§10 E11)
+  drop      when . == "" && schema(.).optional == true && segments(field)[3] != "lifecycle" && !(type == "apps" && len(segments(field)) == 4 && segments(field)[3] == "description")   (§10 E11)
 # bundle entries are added unless the resource already has that user, group or principal (Go isPermissionOverlap)
 resources.*.*.permissions : list                (type in perm_levels §11)
-  xform     permission_result(., type, permissions, me)                                       (§10 E14)
+  xform     permission_result(., type, permissions, me)                                       (§10 E4)   (§10 E14)
   check     (.@userconfig ?? []).all(p, is_filled(p.level) && is_set(principal_key(p)))            when !(type in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
   check     (.@userconfig ?? []).all(p, len([p.user_name, p.service_principal_name, p.group_name].filter(x, is_filled(x))) <= 1)   when !(type in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
   check     (.).all(p, is_filled(p.level) && is_set(principal_key(p)))                       when type == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go)   phase: plan
@@ -956,7 +1000,7 @@ experimental.python_wheel_wrapper : bool
 ### resources.pipelines
 pipelines.*.edition : enum?           default ADVANCED
 pipelines.*.channel : enum?           default CURRENT
-pipelines.*.run_as : map              default run_as        when !legacy_run_as
+pipelines.*.run_as : map              default run_as        when !legacy_run_as   (§10 E3)
 pipelines.*.continuous : bool?
   drop      when presets.trigger_pause_status == "PAUSED" && . == true        (§10 E2)
 #   Go apply_presets.go:110-112 sets the typed bool to false and does not list it in ForceSendFields: a true leaves the
@@ -983,54 +1027,13 @@ pipelines.*.libraries : list
 # permissions lists, which are final (uc_refs, has_privileges): Go reads the tree after those mutators ran.
 # Δ31 Known gap: Go processes pipelines in key order and later pipelines see the waits added to earlier ones (reaches);
 # the spec reads the earlier pipelines as written, so only a multi-pipeline graph can differ.
+# A node is named by its text and read as a path (:42-47). Go skips a pipeline whose key holds "[" (the text does
+# not parse), and finds nothing for one whose key holds "." (the text names another path): no entry is added
+# (testdata/134). Such a key is an error outside destroy, summary and unbind (resources: all types).
 pipelines.*.lifecycle.depends_on : list
-  xform     len(pipe_waits("resources.pipelines." + key)) == 0 ? . : flatten([is_set(.) ? . : [], pipe_depends("resources.pipelines." + key)])   (§10 E10)
+  xform     len(pipe_waits(path_of("resources.pipelines", key))) == 0 ? . : flatten([is_set(.) ? . : [], pipe_waits(path_of("resources.pipelines", key)).map(t, {resource: replace(t, "^resources[.]", "")})])   when !contains(key, ".") && !contains(key, "[")   (§10 E10)
 pipelines.*.deployment : map
   managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_pipelines.go)   Δ6a
-### lets: the bundle root, names and patterns, tables of the resource types
-# the bundle root (L1): the folder the environment names, else the nearest folder of the working directory that holds
-# a root file (root_candidates, §7)
-# bundle/env/root.go: the first of the two variables that is set, to any value (an empty one too)
-let root_env     = first_set(env("DATABRICKS_BUNDLE_ROOT"), legacy_root_env)
-let bundle_root  = is_set(root_env) ? abs(root_env) : nearest_root(".")
-# libs/python/detect.go:15-25 GetExecutable: "python" on Windows (runtime.GOOS), else "python3"
-let python_exe = os() == "windows" ? "python" : "python3"
-# libs/notebook/ext.go Extensions
-let nb_exts    = [".py", ".r", ".scala", ".sql", ".ipynb"]
-# bundle/libraries/local_path.go pep440Regex and packageRegex
-let pep440_re  = "(\d+!)?\d+(\.\d+)*([-_.]?(a|b|rc)\d+)?([-_.]?post\d+)?([-_.]?dev\d+)?(\+[a-zA-Z0-9]+([-_.][a-zA-Z0-9]+)*)?"
-let package_re = "^[a-zA-Z0-9\-_]+\s?(\[.*\])?\s?((==|!=|<=|>=|~=|>|<)\s?" + pep440_re + "(\.\*)?,?)*$"
-# perm_levels[type][CAN_MANAGE | CAN_VIEW | CAN_RUN] = level of that type; "–" = type has no such level
-let perm_levels = {
-  jobs: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_MANAGE_RUN"},
-  pipelines: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_RUN"},
-  experiments: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
-  models: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
-  model_serving_endpoints: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_QUERY"},
-  dashboards: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
-  genie_spaces: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
-  genie_agents: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "–"},
-  apps: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
-  secret_scopes: {CAN_MANAGE: "MANAGE", CAN_VIEW: "READ", CAN_RUN: "–"},
-  alerts: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_READ", CAN_RUN: "CAN_RUN"},
-  sql_warehouses: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_VIEW", CAN_RUN: "CAN_MONITOR"},
-  database_instances: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
-  postgres_projects: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
-  vector_search_endpoints: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_USE", CAN_RUN: "–"},
-  clusters: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_ATTACH_TO", CAN_RUN: "CAN_RESTART"},
-  instance_pools: {CAN_MANAGE: "CAN_MANAGE", CAN_VIEW: "CAN_ATTACH_TO", CAN_RUN: "–"}
-  }
-# UC name fields per type (read by uc_refs, §11); inference tables are keyed by their path
-let uc_fields = {
-  volumes: ["catalog_name", "schema_name"],
-  secrets: ["catalog_name", "schema_name"],
-  registered_models: ["catalog_name", "schema_name"],
-  pipelines: ["catalog", "schema", "target"],
-  schemas: ["catalog_name"],
-  quality_monitors: ["output_schema_name"],
-  "model_serving_endpoints.ai_gateway.inference_table_config": ["catalog_name", "schema_name"],
-  "model_serving_endpoints.config.auto_capture_config": ["catalog_name", "schema_name"]
-  }
 
 ### resources: other types
 alerts.*.run_as : map                 default run_as        when !is_set(run_as.group_name) && !legacy_run_as
@@ -1085,7 +1088,7 @@ volumes.*.volume_path : Tmpl
 # resolve_variable_references.go:228-250 validateVolumeSchemaReferences (before the references are resolved): a
 # reference that starts at schemas lacks the resources prefix
 volumes.*.{schema_name, catalog_name} : Raw
-  check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, segments(r)[0] == "schemas") : []      E  volume "{key}" field "{split(field, ".")[3]}": reference does not exist: {ref_text(each)}
+  check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, segments(r)[0] == "schemas") : []      E  volume "{key}" field "{segments(field)[3]}": reference does not exist: {ref_text(each)}
 # API requires the field
 apps.*.description                           default ""
 apps.*
@@ -1153,7 +1156,7 @@ job_runs.*.lifecycle.triggers[*]
   check     !is_set(.on_file_change) || !is_abs(.on_file_change)                        E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} must be relative to the defining YAML file   path: none
   check     !is_set(.on_file_change) || valid_glob(.on_file_change)                     E  lifecycle.triggers.on_file_change: invalid pattern {to_json(.on_file_change)}: syntax error in pattern   path: none
   check     !is_set(.on_file_change) || is_blank(.on_file_change) || is_abs(.on_file_change) || under(abs(bundle_root + "/" + .on_file_change), sync.root)    E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} is not under the sync root   path: none
-  check     is_kind(.on_value_change@userconfig, "string") ? refs(.on_value_change@userconfig).filter(r, starts_with(r, "resources.") && len(split(r, ".")) >= 3 && schema(r).type in ["map", "list", "object"]) : []    E  lifecycle.triggers.on_value_change cannot watch {ref_text(each)}: it is {schema(each).type == "map" ? "a map" : schema(each).type == "list" ? "a list" : "an object"}; watch one of its fields instead   path: none
+  check     is_kind(.on_value_change@userconfig, "string") ? refs(.on_value_change@userconfig).filter(r, segments(r)[0] == "resources" && len(segments(r)) >= 3 && schema(r).type in ["map", "list", "object"]) : []    E  lifecycle.triggers.on_value_change cannot watch {ref_text(each)}: it is {schema(each).type == "map" ? "a map" : schema(each).type == "list" ? "a list" : "an object"}; watch one of its fields instead   path: none
 
 ### schema-wide
 # Go validate/required.go:38-80: a map of the config is checked for the required fields of its schema type; each one
@@ -1170,7 +1173,7 @@ artifacts : map
   default   {python_artifact: {type: "whl", path: bundle_root}}
               when (resources.jobs.*.tasks[*].libraries[*].exists(l, is_local_library(lib_path(l)))
                     || keys(resources.jobs).exists(k, len(resources.jobs[k].tasks[*]) > 0 && resources.jobs[k].environments[*].spec.dependencies[*].exists(d, is_local_dependency(d))))
-                   && exists(bundle_root / "setup.py")
+                   && exists(bundle_root + "/setup.py")
 # class local_path(localdir), outside. A path written as "" is no path (prepare.go:76-78)
 artifacts.*.path : Str
   default   bundle_root
@@ -1254,14 +1257,14 @@ Y3  any change outside resources.** → E.   Removing an empty map | list | null
 Y4  Python never sees the fields the CLI owns (deployment, edit_mode, format, volume_path, thumbnail, triggers_state)
 Y5  every xform that can run in epoch 2 must be idempotent                    (lint + property test)
 
-## 10  EXCEPTIONS TO LAWS   (complete; lint fails on an unlisted one)
+## 10  EXCEPTIONS TO LAWS   (each is named by the rule it is on)
 E1  K8  class named skips apps, volumes, catalogs, external_locations, secret_scopes, vector_search_*,
         database_instances, postgres_*, quality_monitors: names are shared identifiers or API-constrained
 E2  K3  pipelines.*.continuous and .development are overridden by presets: no pause field exists;
         development is deprecated in favor of bundle.mode
-E3  K8  experimental.use_legacy_run_as: pipelines get an IS_OWNER permission instead of run_as; W
-E4  K8  bundle permissions skip types absent from perm_levels (UC securables use grants)
-E5  K4  rules using "file where written" have no location on a re-serialized tree
+E3  K8  experimental.use_legacy_run_as: pipelines get an IS_OWNER permission (legacy_owner) instead of run_as; W
+E4  K8  the permission rules leave cluster_policies as written: no bundle level maps to a policy, and Go lists the
+        type in ignoredResources (fix_permissions.go:27-32)
 E6  K3  workspace.sync_mode "in-place" outside the workspace becomes "overwrite"
 E7  K3  cluster override replaces user-set task compute: that is its purpose
 E8  K11 epoch 2 skips default, fill and class named for Python-changed resources
@@ -1289,13 +1292,12 @@ domain_name(s)             = lower(replace(strip_marks(s), "[^a-zA-Z0-9]", "-"))
 #   domain_name("a_b.c") = "a-b-c"    domain_name("Jürgen") = "jurgen"
 id_prefix(p)               = snake(trim(replace(p, "\x5b", ""), " ")) + (ends_with(trim(replace(p, "\x5b", ""), " "), "]") ? "_" : "")
 #   id_prefix("[dev steve]") = "dev_steve_"    (apply_presets.go normalizePrefix, kind "id")
-nearest_root(d)            = flatten([root_candidates.flat_map(n, ancestors(abs(d) / "x").filter(a, exists(a / n))), [abs(d)]])[0]
+nearest_root(d)            = flatten([root_candidates.flat_map(n, ancestors(abs(d) + "/x").filter(a, exists(a + "/" + n))), [abs(d)]])[0]
 #   "x" is a child, so ancestors starts with folder d itself. Names are tried in root_candidates order; abs(d) when none.
 prefix(kind, p, n)         = kind == "raw" ? p + n : kind == "id" ? id_prefix(p) + n : (dir(n) == "." || dir(n) == "" ? "" : dir(n) + "/") + p + base(n)
 mentions_user(p)           = contains(p, me.userName) || contains(p, me.short_name)
 # validate_target_mode.go:103-112 isNonUserPath: an empty path and a snapshot path (unique per deployment) pass
 user_path(p)               = !is_filled(p) || starts_with(p, snapshot) || mentions_user(p)
-mentions_user_or_domain(p) = mentions_user(p) || (is_filled(me.domain_friendly_name) && contains(p, me.domain_friendly_name))
 # prepend_workspace_prefix.go:42-54: the text of a path gets the prefix when it starts with "/" and not with one of
 # the two prefixes; ws_path(raw, v) is the value v with the prefix its as-written text raw asks for
 needs_ws(p)                = starts_with(p, "/") && !starts_with(p, "/Workspace/") && !starts_with(p, "/Volumes/")
@@ -1378,7 +1380,7 @@ script_ok(h)       = is_filled(experimental.scripts[h])
   script_ok("preinit") true   (when experimental.scripts.preinit is set and not "")   script_ok("x") false   (when it is not)
 is_glob(p)         = ["*", "?", "["].exists(c, contains(p, c))
   is_glob("a/*.yml") true   is_glob("x]") false   is_glob("sub/a.yml") false
-ref_mode(p)        = ref_init.exists(r, matches(p, r)) ? "resolve" : (ref_policy[split(p, ".")[0]] ?? "keep")
+ref_mode(p)        = ref_init.exists(r, matches(p, r)) ? "resolve" : (ref_policy[segments(p)[0]] ?? "keep")
   ref_mode("bundle.name") "resolve"   ref_mode("resources.jobs.j.name") "defer"
   ref_mode("resources.volumes.v.volume_path") "resolve"   ref_mode("artifacts.a.path") "keep"
 merge_class_of(p)  = len(merge_class.filter(c, matches(p, c[0]))) > 0 ? merge_class.filter(c, matches(p, c[0]))[0][1] : "append"
@@ -1396,9 +1398,6 @@ is_sp_name(s)       = matches(s, "^(\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{
 kind_name(v)        = is_kind(v, "list") ? "sequence" : is_kind(v, "map") ? "map" : is_kind(v, "string") ? "string" : is_kind(v, "bool") ? "bool" : is_kind(v, "int") ? "int" : "float"
 # a reference as it is written
 ref_text(r)         = "${" + r + "}"
-exactly_one(bs)     = len(bs.filter(b, b == true)) == 1
-#   exactly_one([true, false, false]) = true    exactly_one([true, true]) = false    exactly_one([false]) = false
-
 inside_base(ps)     = ps.all(p, p != ".." && !starts_with(p, "../"))
 #   inside_base(["a/b", "."]) = true    inside_base(["../x"]) = false    inside_base([".."]) = false
 
@@ -1509,7 +1508,7 @@ match_entry(dir, e) = stat(dir + "/" + e) == "file" ? [abs(dir + "/" + e)] : glo
 #   the literal path is cleaned as the Go Rel of its match is (process_root_includes.go); a "./" in e is removed
 
 # the references of a pipeline's run_as default: the top-level run_as is read as written (Go sees it after defaults)
-pipe_run_as_refs(n) = (split(n, ".")[1] == "pipelines" && !is_set((node_user(n) ?? {}).run_as)) ? refs_in(run_as@userconfig ?? {}) : []
+pipe_run_as_refs(n) = (segments(n)[1] == "pipelines" && !is_set((node_user(n) ?? {}).run_as)) ? refs_in(run_as@userconfig ?? {}) : []
 
 # a resource is defined on the current resource type with a permission-carrying cluster (has_compute, §8)
 has_compute(t) = is_set(t.new_cluster@userconfig) || is_set(t.existing_cluster_id@userconfig) || is_set(t.job_cluster_key@userconfig) || is_set(t.environment_key@userconfig)
@@ -1582,8 +1581,8 @@ uc_volume_path(p)  = (!starts_with(p, "/Volumes/") || contains(p, "${") || len(s
 #   uc_volume_path("/Volumes/main/sales") = "/Volumes/main/sales"      uc_volume_path("/tmp/x") = "/tmp/x"
 #   uc_pair_ok("main.sch") with one catalog and one schema of that pair: true    uc_pair_ok("a.b.c") = true
 # L7 (unique_resource_keys.go): how many places define key k, under any resource type, plus scripts, before target merge
-key_defs(k)        = sum(resource_types.map(t, defs("resources." + t + "." + k))) + defs("scripts." + k)
-key_paths(k)       = keys(resources).filter(t, is_set(resources[t][k])).map(t, "resources." + t + "." + k) + (is_set(scripts[k]) ? ["scripts." + k] : [])
+key_defs(k)        = sum(resource_types.map(t, defs(path_of("resources." + t, k)))) + defs(path_of("scripts", k))
+key_paths(k)       = keys(resources).filter(t, is_set(resources[t][k])).map(t, path_of("resources." + t, k)) + (is_set(scripts[k]) ? [path_of("scripts", k)] : [])
 #   a key defined once in jobs and once in pipelines: key_defs = 2
 
 # a map as a list of {key, value} entries, in key order (models, experiments, sql_warehouses tags); absent gives []
@@ -1644,7 +1643,7 @@ null_ref(p)        = defs(p) > 0 && !is_set(at(p)) && !is_set(schema(p).zero)
 #   null_ref("variables.v.value") with `value: ~` written in the file: true    null_ref("bundle.name") with no value written: false
 
 # sensitive_variable_references.go IsSensitiveLocation for one reference site
-sensitive_site(s)  = schema(s).sensitive == true || (split(s, ".")[0] == "variables" && variables[split(s, ".")[1]].sensitive == true)
+sensitive_site(s)  = schema(s).sensitive == true || (segments(s)[0] == "variables" && variables[segments(s)[1]].sensitive == true)
 #   sensitive_site("resources.secrets.s.value") = true    sensitive_site("resources.jobs.j.name") = false
 
 # the resource type of a file name suffix: *.<singular>.yml; cluster_policies is the one irregular plural
@@ -1654,29 +1653,28 @@ file_kind(f)       = resource_types.filter(t, ends_with(f, "." + type_singular(t
 #   file_kind("bundle/resources/x.job.yml") = ["jobs"]    file_kind("config.dev.yml") = []
 
 # pipeline dependencies, as capture_pipeline_dependencies.go. A node is "resources.T.K", "resources.T.K.grants"
-# or "resources.T.K.permissions".
-node3(n)           = split(n, ".")[0] + "." + split(n, ".")[1] + "." + split(n, ".")[2]
-#   node3("resources.jobs.j.grants") = "resources.jobs.j"
-base_key(x)        = replace(x, "\[.*$", "")
-#   base_key("grants[0]") = "grants"
-node_of(r)         = !starts_with(r, "resources.") || len(split(r, ".")) < 3 ? absent : len(split(r, ".")) == 3 ? node3(r) : (base_key(split(r, ".")[3]) == "grants" || base_key(split(r, ".")[3]) == "permissions") ? node3(r) + "." + base_key(split(r, ".")[3]) : node3(r)
+# or "resources.T.K.permissions": the text of a path, read with segments like a reference.
+# the resource of a path or of a reference below it
+res_path(p)        = path_of(path_of("resources", segments(p)[1]), segments(p)[2])
+#   res_path("resources.jobs.j.grants") = "resources.jobs.j"    res_path("resources.jobs.j.tasks[0].task_key") = "resources.jobs.j"
+node_of(r)         = segments(r)[0] != "resources" || len(segments(r)) < 3 ? absent : (segments(r)[3] == "grants" || segments(r)[3] == "permissions") ? path_of(res_path(r), segments(r)[3]) : res_path(r)
 #   node_of("resources.jobs.j.grants[0].principal") = "resources.jobs.j.grants"   node_of("resources.jobs.j.name") = "resources.jobs.j"   node_of("var.x") = absent
-node_user(n)       = len(split(n, ".")) == 3 ? res_user[split(n, ".")[1]][split(n, ".")[2]] : res_user[split(n, ".")[1]][split(n, ".")[2]][base_key(split(n, ".")[3])]
+node_user(n)       = len(segments(n)) == 3 ? res_user[segments(n)[1]][segments(n)[2]] : res_user[segments(n)[1]][segments(n)[2]][segments(n)[3]]
 #   node_user("resources.jobs.j.permissions") = the list as written, or absent
 own_fields(m)      = to_map(keys(m).filter(k, k != "grants" && k != "permissions").map(k, [k, m[k]]))
 #   own_fields({a: 1, grants: [], name: "x"}) = {a: 1, name: "x"}
 # the run_as default of a pipeline adds its references (pipe_run_as_refs)
-node_refs(n)       = len(split(n, ".")) == 3 ? flatten([refs_in(own_fields(node_user(n) ?? {})), uc_refs(n), pipe_run_as_refs(n)]) : refs_in(node_user(n) ?? {})
+node_refs(n)       = len(segments(n)) == 3 ? flatten([refs_in(own_fields(node_user(n) ?? {})), uc_refs(n), pipe_run_as_refs(n)]) : refs_in(node_user(n) ?? {})
 #   refs in a resource outside its grants and permissions; refs in a grants or permissions node
 # the references in the UC name fields of a resource as the capture leaves them (final values): a literal catalog
 # or schema name that the capture rewrote is a reference in Go's tree (uc_fields, §8 class uc_name)
-uc_refs(n)         = (uc_fields[split(n, ".")[1]] ?? []).flat_map(f, refs_in(at(n + "." + f) ?? {}))
+uc_refs(n)         = (uc_fields[segments(n)[1]] ?? []).flat_map(f, refs_in(at(path_of(n, f)) ?? {}))
 owners(n)          = node_refs(n).filter(r, is_set(node_of(r))).map(r, node_of(r))
 dep_nodes(n)       = ((node_user(n) ?? {}).lifecycle.depends_on ?? []).filter(d, is_set(d.resource) ? is_set(dep_target(d.resource)) : false).map(d, "resources." + dep_target(d.resource))
 #   the lifecycle.depends_on entries that resolve (dep_target), as nodes
-direct_deps(n)     = flatten([owners(n), len(split(n, ".")) == 3 ? dep_nodes(n) : [node3(n)]])
+direct_deps(n)     = flatten([owners(n), len(segments(n)) == 3 ? dep_nodes(n) : [res_path(n)]])
 #   a grants node also depends on its resource (the planner edge)
-is_top(n, t)       = len(split(n, ".")) == 3 ? (split(n, ".")[0] == "resources" && split(n, ".")[1] == t && split(n, ".")[2] != "") : false
+is_top(n, t)       = len(segments(n)) == 3 && segments(n)[0] == "resources" && segments(n)[1] == t
 #   is_top("resources.schemas.s", "schemas") = true    is_top("resources.schemas.s.grants", "schemas") = false
 uc_up(n)           = (is_top(n, "schemas") || is_top(n, "volumes")) ? uc_refs(n).filter(r, is_set(node_of(r))).map(r, node_of(r)).filter(c, is_top(c, "catalogs") || is_top(c, "schemas")) : []
 #   the catalogs and schemas a schema or volume names in its parent fields (uc_fields, final values: parentNodes reads the tree after the capture)
@@ -1687,11 +1685,10 @@ has_privileges(t)  = is_list(at(t)) ? len(at(t)) > 0 : false
 #   (ApplyBundlePermissions and FixPermissions run in ProcessStaticResources, before this capture; hasPrivileges reads the tree)
 reaches(t, p)      = [t].closure(v, direct_deps(v)).exists(x, x == p)
 #   the cycle guard: t reaches p through direct dependencies (p's own out-edges need not be followed)
-pipe_targets(p)    = flatten([direct_deps(p), direct_deps(p).flat_map(d, uc_parents(d))]).flat_map(c, [c + ".grants", c + ".permissions"])
+pipe_targets(p)    = flatten([direct_deps(p), direct_deps(p).flat_map(d, uc_parents(d))]).flat_map(c, [path_of(c, "grants"), path_of(c, "permissions")])
 pipe_waits(p)      = unique(pipe_targets(p).filter(t, has_privileges(t) && !direct_deps(p).exists(d, d == t) && !reaches(t, p)))
-#   the grants and permissions node names p waits for, deduplicated, in candidate order
-pipe_depends(p)    = pipe_waits(p).map(t, {resource: replace(t, "^resources[.]", "")})
-#   entries as written in lifecycle.depends_on (the resource path without its "resources." prefix)
+#   the grants and permissions node names p waits for, deduplicated, in candidate order. An entry of
+#   lifecycle.depends_on names one without its "resources." prefix
 # Worked example 1 (refs, one parent). catalogs.c: name main, grants [A USE_CATALOG]. schemas.s: catalog_name
 #   "${resources.catalogs.c.name}", name sch, grants [B USE_SCHEMA]. pipelines.p: name pp, schema "${resources.schemas.s.name}".
 #   Go: deps(p) = [schemas.s]; candidates = [schemas.s] + ucParents(schemas.s) = [catalogs.c]; grants nodes in candidate order;
@@ -1751,27 +1748,23 @@ app_ref_value(r, k) = (k == "postgres" && !is_filled(r.postgres.branch)) ? r.pos
 app_ref(r)         = len(app_kinds(r)) == 0 ? absent : app_ref_value(r, app_kinds(r)[0])
 app_target(r)      = is_set(app_ref(r)) ? (matches(app_ref(r), app_ref_re) ? refs(app_ref(r))[0] : absent) : absent
 #   app_target({job: {id: "${resources.jobs.j.id}"}}) = "resources.jobs.j.id"
-res_path(t)        = segments(t)[0] + "." + segments(t)[1] + "." + segments(t)[2]
-app_permission_gap(r, a) = is_set(app_target(r)) ? (len(at(res_path(app_target(r)) + ".permissions") ?? []) > 0 && !(at(res_path(app_target(r)) + ".permissions") ?? []).exists(e, e.service_principal_name == "${resources.apps." + a + ".service_principal_client_id}")) : false
+app_permission_gap(r, a) = is_set(app_target(r)) ? (len(at(path_of(res_path(app_target(r)), "permissions")) ?? []) > 0 && !(at(path_of(res_path(app_target(r)), "permissions")) ?? []).exists(e, e.service_principal_name == "${resources.apps." + a + ".service_principal_client_id}")) : false
 #   true when the referenced resource has permissions and none names the app's service principal
 
-## 12  SPEC LINTER   (rejects these in the spec itself; user configs are checked by the `check` rules)
-#   string op on Raw other than the ref-aware set
-#   op on Tmpl / T? outside the allowed set without a deferred: clause
-#   two xform, or managed together with default | xform | fill, on one field
-#   defaults on one field with overlapping guards
-#   a rule reading its own field's final value; any cycle between rules
-#   reading F@userconfig or F@resolved where F has an xform, without naming the accessor
-#   a class rule that omits a schema field of the class without an entry in §10
-#   an effect whose outputs overlap a field that has rules
-#   an xform reachable in epoch 2 that is not idempotent
-#   a function without an example table; a path absent from the schema
+## 12  SPEC LINTER   (lint.py, part of ./task checks; user configs are checked by the `check` rules)
+#   a rule that does not parse, or that rests on a let or a function that does not
+#   a name that is no let, parameter, macro variable, context name or root of the config
+#   a let or a function that nothing refers to, or that is defined twice
+#   two input, xform, expand or managed rules under one header; managed together with default | xform | fill
+#   a Δ marker of corpus/expected.go that the spec does not have
+#   Not checked: the types of §1, the guards of several defaults on one field, cycles between rules (a run fails on one)
 
 ## 13  DIAGNOSTICS
 G1  {severity, rule id, summary, detail?, paths, locations}.   Order: path, then rule id
 G2  W and R never change the tree.   E poisons the field; dependents are skipped
 G3  `net` effects run only if no E exists among offline-evaluable fields
-G4  message text is not normative; rule ids are
+G4  message text and diagnostic paths are Go's, unless a Δ says otherwise.   A rule id is the header, the kind and the
+    position of the rule among the rules of that kind under the header (jobs.*.name#default#1)
 
 ## 14  NOT SPECIFIED
 #   auth/profile resolution, state, plan, deploy, telemetry, the bundle bitmap, output formatting.
