@@ -49,9 +49,13 @@ func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 	base := structpath.NewPath(nil, "artifacts", e.name, "files")
 
 	var diags diag.Diagnostics
-	var output []config.ArtifactFile
-	// The file that each entry of output was made from.
+	// Not nil: an artifact left without files has an empty list, which the JSON output
+	// shows, not an absent one.
+	output := []config.ArtifactFile{}
+	// The file that each entry of output is, or -1 for an entry made from a match.
 	var from []int
+	// Where the source of an entry made from a match was written: at its pattern.
+	matchLocations := map[int][]diag.Location{}
 	for i, file := range artifact.Files {
 		// A file without a source is not expanded and not kept.
 		if file.Source == "" {
@@ -100,8 +104,9 @@ func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 		}
 
 		for _, match := range matches {
+			matchLocations[len(output)] = b.Config.GetLocationsOf(p)
 			output = append(output, config.ArtifactFile{Source: match})
-			from = append(from, i)
+			from = append(from, -1)
 		}
 	}
 
@@ -112,7 +117,12 @@ func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 	// Set the expanded globs back into the configuration.
 	artifact.Files = output
 	if err := b.Config.MoveListElements(base, from); err != nil {
-		diags = diags.Extend(diag.FromErr(err))
+		return diags.Extend(diag.FromErr(err))
+	}
+	for i, locations := range matchLocations {
+		if err := b.Config.SetLocations(structpath.NewPath(base, i, "source"), locations); err != nil {
+			return diags.Extend(diag.FromErr(err))
+		}
 	}
 
 	return diags

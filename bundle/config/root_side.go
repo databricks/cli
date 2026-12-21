@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/dynloc"
@@ -34,14 +35,18 @@ func (r Root) ReferenceAt(path *structpath.PathNode) (string, bool) {
 }
 
 // ResourceKeyParts splits a key of the plan and the state, "resources.<group>.<name>",
-// into its group and name. It reports false for any other key, such as the one of the
-// permissions or the grants of a resource.
-func ResourceKeyParts(key string) (group, name string, ok bool) {
+// into its group and name. It reports false for any other well-formed key, such as the
+// one of the permissions or the grants of a resource, and an error for text that is not
+// a key at all.
+func ResourceKeyParts(key string) (group, name string, ok bool, err error) {
 	p, err := dyn.NewPathFromString(key)
-	if err != nil || len(p) != 3 || p[0].Key() != "resources" || p[1].Key() == "" || p[2].Key() == "" {
-		return "", "", false
+	if err != nil {
+		return "", "", false, fmt.Errorf("failed to parse %q", key)
 	}
-	return p[1].Key(), p[2].Key(), true
+	if len(p) != 3 || p[0].Key() != "resources" || p[1].Key() == "" || p[2].Key() == "" {
+		return "", "", false, nil
+	}
+	return p[1].Key(), p[2].Key(), true, nil
 }
 
 // OutputTree returns the configuration as "bundle validate -o json" and "bundle summary
@@ -211,6 +216,35 @@ func (r *Root) MoveListElements(path *structpath.PathNode, from []int) error {
 		return err
 	}
 	return r.setReference(nv)
+}
+
+// SetLocations records that the value at path, which must be set in the typed
+// configuration, was written at locations. It is for a value that the code made from
+// one the user wrote, so that a diagnostic about it points at that one.
+func (r *Root) SetLocations(path *structpath.PathNode, locations []diag.Location) error {
+	p, ok := dyn.FromStructPath(path)
+	if !ok {
+		return fmt.Errorf("not a path of keys and indices: %s", path)
+	}
+	// The dynamic value may be behind the typed configuration (inside a mutator), and
+	// the value at path may be new.
+	nv, err := convert.FromTyped(r, r.value)
+	if err != nil {
+		return err
+	}
+	v, err := dyn.GetByPath(nv, p)
+	if err != nil {
+		return err
+	}
+	nv, err = dyn.SetByPath(nv, p, v.WithLocations(locations))
+	if err != nil {
+		return err
+	}
+	if r.depth > 0 {
+		r.value = nv
+		return nil
+	}
+	return r.updateWithDynamicValue(nv)
 }
 
 // setReference replaces the dynamic value by one that differs from it in what it keeps

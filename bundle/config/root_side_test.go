@@ -119,15 +119,20 @@ func TestResourceNodeOf(t *testing.T) {
 }
 
 func TestResourceKeyParts(t *testing.T) {
-	group, name, ok := config.ResourceKeyParts("resources.jobs.a")
+	group, name, ok, err := config.ResourceKeyParts("resources.jobs.a")
+	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, "jobs", group)
 	assert.Equal(t, "a", name)
 
 	for _, key := range []string{"resources.jobs.a.permissions", "resources.jobs", "bundle.name.x", "resources.jobs[0]", ""} {
-		_, _, ok = config.ResourceKeyParts(key)
+		_, _, ok, err = config.ResourceKeyParts(key)
+		require.NoError(t, err, key)
 		assert.False(t, ok, key)
 	}
+
+	_, _, _, err = config.ResourceKeyParts("resources.jobs.a[")
+	assert.EqualError(t, err, `failed to parse "resources.jobs.a["`)
 }
 
 func TestWalkNodeReferences(t *testing.T) {
@@ -230,4 +235,23 @@ func TestMoveListElements(t *testing.T) {
 
 	// A list the configuration does not have is not an error.
 	require.NoError(t, root.MoveListElements(structpath.MustParsePath("artifacts.other.files"), []int{0}))
+}
+
+func TestSetLocations(t *testing.T) {
+	root := loadSide(t)
+	files := structpath.MustParsePath("artifacts.wheels.files")
+	first := root.GetLocationsOf(structpath.NewPath(files, 0, "source"))
+	require.Len(t, first, 1)
+
+	// A value that is new in the typed configuration.
+	artifact := root.Artifacts["wheels"]
+	artifact.Files = append(artifact.Files, config.ArtifactFile{Source: "first/a.whl"})
+	added := structpath.NewPath(files, 2, "source")
+	require.NoError(t, root.SetLocations(added, first))
+
+	assert.Equal(t, first, root.GetLocationsOf(added))
+	assert.Zero(t, root.GetLocationOf(structpath.NewPath(files, 2)))
+	assert.Equal(t, "first/a.whl", root.Artifacts["wheels"].Files[2].Source)
+
+	assert.Error(t, root.SetLocations(structpath.NewPath(files, 5, "source"), first))
 }
