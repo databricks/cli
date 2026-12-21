@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -145,6 +146,10 @@ func TestInvariant(t *testing.T) {
 	if selectChanged && len(changed) == 0 {
 		t.Skip("No invariant test changed (" + selection.EnvVar + ")")
 	}
+
+	// The default GOGC spends a third of the run in GC; 400 keeps peak RSS near 1.2 GB.
+	prevGC := debug.SetGCPercent(400)
+	t.Cleanup(func() { debug.SetGCPercent(prevGC) })
 
 	cwd, err := os.Getwd()
 	require.NoError(t, err)

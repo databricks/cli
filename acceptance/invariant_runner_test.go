@@ -542,6 +542,7 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 	cli.SetOut(&stdout)
 	cli.SetErr(&stderr)
 	err := cli.Execute(vr.ctx, args)
+	clearCobraFlagCompletions()
 	return stdout.String(), stderr.String(), err
 }
 
