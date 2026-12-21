@@ -1058,7 +1058,7 @@ type pathSeg struct {
 
 // withSeg is path extended by one step; path is not changed.
 func withSeg(path []pathSeg, seg pathSeg) []pathSeg {
-	return append(path[:len(path):len(path)], seg)
+	return append(slices.Clip(path), seg)
 }
 
 // childType is the type of field or key k of t, or nil when t is not known (an any value).
