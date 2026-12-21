@@ -23,6 +23,8 @@ type aliasRule struct {
 	selectGuard bool
 	// bothOld is the annotation `both: old`: the old name's value replaces a value of the field.
 	bothOld bool
+	// noPath is the annotation `path: none`: the report of the old name has no path.
+	noPath bool
 }
 
 // compileAlias reads an alias rule. An alias whose field is not a field of the config (var.*, the short
@@ -34,7 +36,7 @@ func (in *Interp) compileAlias(r dspec.Rule) {
 		in.skipped["alias of a reference root: the resolver reads it"]++
 		return
 	}
-	a := &aliasRule{Line: r.Line, Marker: dspec.Marker(r.Text), old: words[0], phase: phaseLoad, bothOld: dspec.BothOld(r.Text)}
+	a := &aliasRule{Line: r.Line, Marker: dspec.Marker(r.Text), old: words[0], phase: phaseLoad, bothOld: dspec.BothOld(r.Text), noPath: dspec.NoPath(r.Text)}
 	if guard = strings.TrimSpace(guard); guard != "" {
 		// The when clause is of the report: the old name is folded in any case.
 		g, err := in.parse(guard)
@@ -82,6 +84,9 @@ func (in *Interp) foldAliases() {
 						sev = diag.Error
 					}
 					d := Diag{Severity: sev, Summary: a.msg, Path: old, Loc: v.Loc, Rule: a.Rule}
+					if a.noPath {
+						d.Path = nil
+					}
 					if a.guard == nil {
 						in.Diags = append(in.Diags, d)
 					} else {

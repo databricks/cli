@@ -21,8 +21,11 @@ let <name> = <expr>
 
 - One-line form is allowed: `<field path> : <type>    default <expr>`.
 - Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
-  `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `both: old` (alias); `Δn`; `(§10 En)`. They are
-  not part of the expression.
+  `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `both: old` (alias); `path: none`; `Δn`;
+  `(§10 En)`. They are not part of the expression.
+- `path: none` on a `check`, a `managed` rule or an `alias` with a message: the diagnostic is reported without a
+  path, as Go reports it (a diagnostic of a Go mutator made with `diag.Errorf` has none). Its location is still
+  that of the field. Without the annotation a diagnostic has the path of its field, or the paths of its `at` clause.
 - `phase: plan`, `phase: validate` or `phase: deploy` marks a rule of a later phase of the CLI. The rule
   is stated with its field, and no engine of this spec runs it: the generator does not compile it, no
   step claims it, it is not in `uncovered.txt`, and the generator counts it apart. `deferred: skip` is
@@ -330,4 +333,4 @@ A new function goes into the FUNCTIONS section with a definition. It is acceptab
 - `path_join(a, b)`: `a + "/" + b` with repeated and trailing slashes removed, as Go `path.Join`. `"." and ".."` segments are not cleaned.
 - `first_filled(a, b)`: `a` if filled, else `b`.
 - `replace(s, regex, with)`: RE2 syntax; `$1` in `with` is the first group. String literals are raw: `"\["` is the regex `\[`, and `"\\"` is the regex `\\` (one backslash).
-- `null_ref(p)`: an explicit null reached by an untyped resolve-mode reference (Precise definitions 11). `ref_value(p)` is the value of a reference: the value when set, else the zero value of the schema field, else `""` for an explicit null, else absent.
+- `null_ref(p)`: an explicit null reached by an untyped resolve-mode reference (Precise definitions 11).

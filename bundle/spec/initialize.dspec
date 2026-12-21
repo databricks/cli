@@ -80,13 +80,12 @@ K11 YAML and Python resources get the same rules
 # databricks.yml further up wins over a bundle.yml nearer. bundle_root is a literal folder: glob characters in it are
 # escaped by glob_in, not refused (Δ40). root_file is the let (§7): the root file of that folder.
 root_file : Str
-  check     !is_set(legacy_root_env) || is_set(env("DATABRICKS_BUNDLE_ROOT"))                     W  BUNDLE_ROOT is deprecated; use DATABRICKS_BUNDLE_ROOT   Δ43
-  check     !is_set(root_env) || (root_env != "" && stat(abs(root_env)) != "absent")             E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": stat {root_env}: no such file or directory
-  check     !is_filled(root_env) || stat(abs(root_env)) in ["absent", "dir"]                     E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": not a directory
-  check     !is_filled(root_env) || stat(abs(root_env)) != "dir" || len(root_found) > 0          E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": databricks.yml not found
-  check     !is_filled(root_env) || len(root_found) < 2                                          E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": multiple bundle root configuration files found in {root_env}
-  check     is_set(root_env) || len(root_found) < 2                                              E  multiple bundle root configuration files found in {bundle_root}
-  check     is_set(root_env) || is_set(.)                                                        E  Unable to locate the bundle root: databricks.yml not found.
+  check     !is_set(root_env) || (root_env != "" && stat(abs(root_env)) != "absent")             E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": stat {root_env}: no such file or directory   path: none
+  check     !is_filled(root_env) || stat(abs(root_env)) in ["absent", "dir"]                     E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": not a directory   path: none
+  check     !is_filled(root_env) || stat(abs(root_env)) != "dir" || len(root_found) > 0          E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": databricks.yml not found   path: none
+  check     !is_filled(root_env) || len(root_found) < 2                                          E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": multiple bundle root configuration files found in {root_env}   path: none
+  check     is_set(root_env) || len(root_found) < 2                                              E  multiple bundle root configuration files found in {bundle_root}   path: none
+  check     is_set(root_env) || is_set(.)                                                        E  Unable to locate the bundle root: databricks.yml not found.   path: none
 L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is one error class:
       E "failed to load <file>: <text>", where the text is the parser's own (not normative): a file that is not YAML,
       a key that is not a scalar, a merge key whose value is not a map or a list of maps, a scalar its tag does not
@@ -117,8 +116,8 @@ L3  preinit script (experimental.scripts.preinit) runs before includes. Non-zero
 # L3, §9: script hooks. The exit status is an effect (§6); a hook that is not configured has no status.
 # scripts.go:35-75: the text is that of the failed command (Go exec: "exit status N"); :92-94 for a run that is not allowed
 experimental.scripts.preinit : Str
-  check     !script_ok("preinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("preinit") == 0      E  failed to execute script: exit status {script_exit("preinit")}
-  check     !script_ok("preinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                    E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set
+  check     !script_ok("preinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("preinit") == 0      E  failed to execute script: exit status {script_exit("preinit")}   path: none
+  check     !script_ok("preinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                    E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set   path: none
 L4  include: root file only; entries of included files are not expanded (formal below). Matches are
       sorted per entry, entries in order, each file once (include_files, §7). An entry that fails a check below
       (E) ends the load of the includes: no included file is read, the root file is the tree (Go
@@ -126,11 +125,11 @@ L4  include: root file only; entries of included files are not expanded (formal 
       once per file.
       `*.<type>.yml` file → R when it holds a resource of another type or more than one key (formal below)
 include[*]
-  check     file_of(.) != root_file || !is_abs(.)                                                E {.}: includes must be relative paths
-  check     file_of(.) != root_file || is_glob(.) || len(match_entry(bundle_root, .)) > 0         E {.} defined in 'include' section does not match any files
+  check     file_of(.) != root_file || !is_abs(.)                                                E {.}: includes must be relative paths   path: none
+  check     file_of(.) != root_file || is_glob(.) || len(match_entry(bundle_root, .)) > 0         E {.} defined in 'include' section does not match any files   path: none
   check     file_of(.) != root_file || !(is_glob(.) && stat(bundle_root + "/" + .) == "file") || glob_in(bundle_root, .) == match_entry(bundle_root, .)   W  a file with this exact name is loaded; Go reads the name as a pattern   Δ41
 # process_root_includes.go:87-90: the error of filepath.Glob
-  check     file_of(.) != root_file || valid_glob(.)                                             E syntax error in pattern
+  check     file_of(.) != root_file || valid_glob(.)                                             E syntax error in pattern   path: none
 # L4 R (Go validateSingleResourceDefined, process_include.go): a file named *.<type>.yml|yaml holds only
 # resources of that type, with one key in all (targets included). A file with no resource is fine.
 # It is reported at every resource of the file, in the order of their paths (:111-123).
@@ -139,7 +138,7 @@ include : list
 # process_include.go:165-173: once per included file that has an include section, at the section
   check     unique(.filter(e, file_of(e) != root_file).map(e, file_of(e)))                       at "include"   W  Include section is defined outside root file
 # process_root_includes.go:98-121: a matched file that is not YAML or JSON, once per file (each file once: include_files)
-  check     include_files.filter(f, !(ends_with(lower(f), ".yml") || ends_with(lower(f), ".yaml") || ends_with(lower(f), ".json")))   E Files in the 'include' configuration section must be YAML or JSON files.   Δ46
+  check     include_files.filter(f, !(ends_with(lower(f), ".yml") || ends_with(lower(f), ".yaml") || ends_with(lower(f), ".json")))   E Files in the 'include' configuration section must be YAML or JSON files.   Δ46   path: none
 L5  tree = merge(root, f1, f2, ...)                                                     (§4)
 L7  ! a key under resources.* ∪ scripts is defined once across types and files  E  (formal below)
 # L7 (Go counts definitions by location before target merge): resources and scripts keys are defined once
@@ -148,18 +147,15 @@ L7  ! a key under resources.* ∪ scripts is defined once across types and files
 scripts.* : map
   check     defs(field) <= 1 || key_defs(key) > defs(field)                     at key_paths(key)       E  multiple resources or scripts have been defined with the same key: {key}
 # L8: shorthand rewrite of each target variable; null is absent (K2), passes through unchanged (Go)
-# The check reads the value after the rewrite, where a shorthand map and a map written under `default` are the same
-# value, so it reports both. Go root.go:689-691 takes either as the default silently.
 targets.*.variables.* : any
   input     is_set(.) ? (is_scalar(.) || is_list(.) ? {default: .} : (full_var_def(.) ? . : {default: .})) : .   Δ4
-  check     !is_map(.default) || .type == "complex" || variables[key].type == "complex"   W  a map is the default of variable {key}, which is not complex   Δ4
 # Δ58: environments is the old name of targets (§8 input) and nothing else: every rule of targets.** holds for a
 # section written under the old name, this rewrite included. Go has a rewrite of its own for the old name
 # (root.go:627-690): a scalar is rewritten, a list or a map only for a complex variable; any other is dropped with
 # a warning of the normalization. The old name is rarely or never used.
 # L8: the selected target (bundle.target) only, as Go validateVariableOverrides; keys are the root variable names
 variables : map
-  check     keys(tgt_vars).filter(v, !(v in keys(.)))                                            E  failed to perform target override for target={bundle.target}: variable {each} is not defined but is assigned a value
+  check     keys(tgt_vars).filter(v, !(v in keys(.)))                                            E  failed to perform target override for target={bundle.target}: variable {each} is not defined but is assigned a value   path: none
 # L8: a target default drops the base lookup, a target lookup drops the base default; lookup wins if both
 variables.*.default : any
   input     is_set(tgt_vars[key].lookup) ? absent : (tgt_vars[key].default ?? .)
@@ -191,18 +187,12 @@ N2  list ⊕ list by class merge_class_of(path) (§7):  keyed(k) | set | append.
     kinds as Go names them (map, sequence, string, bool, int, float). In the merge of the files (L5) the error ends
     the load: no later file is read (Go libs/dyn/merge/merge.go:52-70, config/root.go:323-328). In the merge of
     the target (L9) it is E "failed to perform target override for target=<t>: failed to merge target=<t>
-    field=<f>: cannot merge <kind> with <kind>", f the top-level field, and ends the selection (config/root.go:419,
+    field=<f>: cannot merge <kind> with <kind>", f the top-level field, no path, and ends the selection (config/root.go:419,
     select_target.go:50)
 N3  keyed(k): equal k merged in place at first position, the key compared after its references are resolved (Go folds
     in Initialize, after the references of the resources: resource_mutator.go:149, 163; the load and the target merge append); jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
     set:      elements not deep-equal to an existing one are appended                             Δ3
-# N3: an element of a keyed list needs its key. The Jobs API requires these keys to be non-empty, so a job with a keyless element never deployed
-jobs.*.tasks[*]
-  check     is_filled(.task_key@userconfig)                             E  task has no task_key (the Jobs API rejects it; Go merged all such tasks into one silently)   Δ2
-jobs.*.job_clusters[*]
-  check     is_filled(.job_cluster_key@userconfig)                      E  job cluster has no job_cluster_key (the Jobs API rejects it; Go merged all such clusters into one silently)   Δ2
-jobs.*.parameters[*]
-  check     is_filled(.name@userconfig)                                 E  job parameter has no name (the Jobs API rejects it; Go merged all such parameters into one silently)   Δ2
+# N4: Go merges the elements of a keyed list that have no key into one, silently; for an app resource it is reported
 apps.*.resources[*]
   check     is_filled(.name@userconfig)                                 W  app resource has no name; all such resources are merged into one, as Go does silently   Δ2
 jobs.*.tasks : list
@@ -264,10 +254,11 @@ X1  "$${" is an escaped "${": not a ref; unescaped when sent to the API. Other "
 # X2: ${var.X} is ${variables.X.value}
 var.*
   alias     variables.*.value
-X3  whole string is one ref → target value with its type (kernel).  Embedded refs: formal below.   Δ12
-# X3: an embedded ref in a string resolved here must be a scalar; map | list | absent → E
+X3  whole string is one ref → target value with its type. An embedded ref takes the text of a scalar; a map or
+      a list → E "cannot interpolate non-primitive value of type <kind> into string" (libs/dyn/dynvar/resolve.go:
+      186-194); an explicit null: formal below.   (kernel)
+# X3: an explicit null in an embedded ref
 ** : any
-  check     !is_string(.@userconfig) || is_pure_ref(.@userconfig) || refs(.@userconfig).all(rf, ref_mode(rf) != "resolve" || is_scalar(ref_value(rf)))   E  X3 embedded ref to a non-scalar or absent   Δ12
   check     !is_string(.@userconfig) || is_pure_ref(.@userconfig) || !refs(.@userconfig).exists(rf, ref_mode(rf) == "resolve" && null_ref(rf))   W  embedded ref to an explicit null renders as "" (Go renders "<nil>")   Δ12
 X4  resolution per ref_mode(path) (§7): resolve | defer | keep (X5, X6 are its table).
       resolve: in rounds, at most 11 (Go resolve_variable_references.go:37, 183-207). A round replaces every reference
@@ -282,7 +273,7 @@ X4  resolution per ref_mode(path) (§7): resolve | defer | keep (X5, X6 are its 
       variables/complex-cycle, complex-cycle-self: 2048 levels). A chain without a cycle that needs more than 11
       rounds is cut the same way in Go; here it resolves (not modeled).   (kernel)
 X7  a reference to a key that no map has, or to a field the schema does not have → E "reference does not exist: ${...}"
-      with nearest-name suggestions (Go dynvar.ReferenceError).  A struct field of the schema without a value → its zero value.
+      with nearest-name suggestions, no path (Go dynvar.ReferenceError, resolve_variable_references.go:332-337).  A struct field of the schema without a value → its zero value.
       A reference to a struct of the schema takes it with every field it does not have as its zero value, in the
       structs below it too: ${bundle.deployment} is {deployment_id: "", fail_on_active_runs: false, lock: {enabled:
       false, force: false}, ...}. Go resolves against the tree with the missing fields of every type filled in
@@ -430,20 +421,20 @@ targets : map
   default   {default: {}}  when len(keys(.)) == 0
 # Go environments_compat.go (a step of the load): environments is the old name of targets (Δ58, Δ61); both written is an error
   alias     environments
-  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used: {loc(environments@userconfig)}
+  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used: {loc(environments@userconfig)}   path: none
 # Go initialize_variables.go:24-27: a variable written with no value is an empty definition
 variables.* : map
   default   {}
 # verify_cli_version.go: no constraint skips the check; syntax is checked first, for dev builds too
 bundle.databricks_cli_version : Str
-  check     !is_filled(.) || matches(., cli_constraint_re)                                      E  invalid version constraint {to_json(.)} specified. Please specify the version constraint in the format (>=) 0.0.0(, <= 1.0.0)
-  check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || cli_is_dev()     E  Databricks CLI version constraint not satisfied. Required: {.}, current: {cli_version()}
-  check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || !cli_is_dev()    W  Ignoring Databricks CLI version constraint for development build. Required: {.}, current: {cli_version()}
+  check     !is_filled(.) || matches(., cli_constraint_re)                                      E  invalid version constraint {to_json(.)} specified. Please specify the version constraint in the format (>=) 0.0.0(, <= 1.0.0)   path: none
+  check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || cli_is_dev()     E  Databricks CLI version constraint not satisfied. Required: {.}, current: {cli_version()}   path: none
+  check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || !cli_is_dev()    W  Ignoring Databricks CLI version constraint for development build. Required: {.}, current: {cli_version()}   path: none
 # The walk of that check over resources.*.* stops at a resources section written as null (libs/dyn/pattern.go:108).
 # A null group (resources.jobs) and a null section of a target are passed over (old pipeline, acceptance
 # validate/nulls/resources_container).
 res_user : map
-  check     !(defs("resources") > 0 && !is_set(.))                                      E  expected a map at "resources", found nil
+  check     !(defs("resources") > 0 && !is_set(.))                                      E  expected a map at "resources", found nil   path: none
 # validate/no_variable_reference_in_resource_key.go:42 (mutator.DefaultMutators: the keys of the root and of every target)
 resources.*.* : map
   check     !has_ref(key)                                                               E  resource key "{key}" must not contain variable references
@@ -463,16 +454,16 @@ bundle.name : Str
 # (select_default_target.go:34-47 ranges over the targets); here they are sorted (K1)
 bundle.target : Str
   managed   target_name   when target_name in keys(targets)
-  check     is_set(target_name)                                                         E  please specify target
+  check     is_set(target_name)                                                         E  please specify target   path: none
   check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets are marked as default ({join(sort(default_targets), ", ")})   Δ53
-  check     !is_set(target_name) || target_name in keys(targets)                        E  {target_name}: no such target. Available targets: {join(sort(keys(targets)), ", ")}
+  check     !is_set(target_name) || target_name in keys(targets)                        E  {target_name}: no such target. Available targets: {join(sort(keys(targets)), ", ")}   path: none
 bundle.environment : Str
   managed   bundle.target
 bundle.mode : enum(development, production)
 bundle.engine : Str
 # Go validate/validate_engine.go:25-50
-  check     !is_set(.) || . == "direct" || . == "terraform"                             E  invalid value "{.}" for bundle.engine (expected "direct")
-  check     . != "terraform"                                                            E  the Terraform deployment engine has been removed in Databricks CLI v1.20.0
+  check     !is_set(.) || . == "direct" || . == "terraform"                             E  invalid value "{.}" for bundle.engine (expected "direct")   path: none
+  check     . != "terraform"                                                            E  the Terraform deployment engine has been removed in Databricks CLI v1.20.0   path: none
 bundle.terraform
   check     !is_set(.)                                                                  W  bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
 bundle.cluster_id : Str
@@ -482,8 +473,8 @@ bundle.cluster_id : Str
 # reported and nothing is overridden; that return also drops the production warning, which so is given only without
 # the variable
   xform     cluster_flag            when is_set(flag("cluster-id")) || is_set(flag("compute-id"))
-  check     !(is_filled(env("DATABRICKS_CLUSTER_ID")) && !dev)                           W  The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'
-  check     !(bundle.mode == "production" && is_filled(cluster_flag) && !is_filled(env("DATABRICKS_CLUSTER_ID")))   W  Setting a cluster override for a target that uses 'mode: production' is not recommended
+  check     !(is_filled(env("DATABRICKS_CLUSTER_ID")) && !dev)                           W  The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'   path: none
+  check     !(bundle.mode == "production" && is_filled(cluster_flag) && !is_filled(env("DATABRICKS_CLUSTER_ID")))   W  Setting a cluster override for a target that uses 'mode: production' is not recommended   path: none
 bundle.deployment.lock.enabled : bool
   default   false                                                                       when dev
 # Go load_git_details.go:41-55: a value written as "" is no value (the typed field is compared with "")
@@ -557,36 +548,36 @@ workspace.root_path : Str
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
   check     !dev || is_filled(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
   check     !starts_with(., "/Volumes/")                                                E  workspace.root_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
-  check     !dev || user_path(.)                                                        E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
-  check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W  the bundle root path {.} is writable by all workspace users
-  check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed
-  check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
+  check     !dev || user_path(.)                                                        E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none
+  check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W  the bundle root path {.} is writable by all workspace users   path: none
+  check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed   path: none
+  check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed   path: none
 # expand_workspace_root.go:29-32
-  check     is_filled(me.userName)                                                      E  unable to expand workspace root: current user not set
+  check     is_filled(me.userName)                                                      E  unable to expand workspace root: current user not set   path: none
 # default_workspace_root.go:28-35: the default root needs the name of the bundle
-  check     is_filled(.@userconfig) || is_filled(bundle.name@userconfig)                E  unable to define default workspace root: bundle name not defined
+  check     is_filled(.@userconfig) || is_filled(bundle.name@userconfig)                E  unable to define default workspace root: bundle name not defined   path: none
 workspace.file_path : Str
   default   sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")
   xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), first_filled(., sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")))
   check     !(is_set(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode
-  check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E  workspace.file_path cannot be configured when workspace.sync_mode is immutable
+  check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E  workspace.file_path cannot be configured when workspace.sync_mode is immutable   path: none
   check     !starts_with(., "/Volumes/")                                                E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
-  check     !dev || user_path(.)                                                        when user_path(workspace.root_path)   E  file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
+  check     !dev || user_path(.)                                                        when user_path(workspace.root_path)   E  file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none
 workspace.artifact_path : Str
   default   sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")
   xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "artifacts")), first_filled(., sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")))
-  check     !dev || user_path(.) || starts_with(., "/Volumes")                          when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
-  check     !dev || user_path(.) || !starts_with(., "/Volumes")                         when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'
+  check     !dev || user_path(.) || starts_with(., "/Volumes")                          when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none
+  check     !dev || user_path(.) || !starts_with(., "/Volumes")                         when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'   path: none
 workspace.resource_path : Str
   default   path_join(root_base, "resources")
   xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "resources")), first_filled(., path_join(root_base, "resources")))
   check     !starts_with(., "/Volumes/")                                                E  workspace.resource_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
-  check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path)   E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
+  check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path)   E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none
 workspace.state_path : Str
   default   path_join(root_base, "state")
   xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "state")), first_filled(., path_join(root_base, "state")))
   check     !starts_with(., "/Volumes/")                                                E  workspace.state_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.
-  check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path) && user_path(workspace.artifact_path)   E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'
+  check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path) && user_path(workspace.artifact_path)   E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none
 
 ### variables
 # set_variables.go assignVariable: a value that is already set is kept (:46-48: a file wrote it, or --var did); else
@@ -595,44 +586,43 @@ workspace.state_path : Str
 # :64-68: a variable with a lookup section is left to the lookup, so it is never "required" here
 variables.*.value : any
   default   var_flag(key) ?? env("BUNDLE_VAR_" + key) ?? lookup(..lookup) ?? overrides_file[key] ?? ..default@userconfig ?? ..default
-  check     is_set(.) || is_set(..lookup)                                               E  no value assigned to required variable {key}. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_{key} environment variable, or .databricks/bundle/<target>/variable-overrides.json
+  check     is_set(.) || is_set(..lookup)                                               E  no value assigned to required variable {key}. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_{key} environment variable, or .databricks/bundle/<target>/variable-overrides.json   path: none
 # set_variables.go:51-55, 71-80: the environment cannot give a complex variable its value, and the value of the
 # overrides file must be of the variable's kind. Both are read only when no value is set yet (:46-48), and the file
 # only when the environment and a lookup give none (:51, :66).
-  check     !(..type == "complex" && is_set(env("BUNDLE_VAR_" + key)))                  when !is_set(.@userconfig) && !is_set(var_flag(key))   E  setting via environment variables (BUNDLE_VAR_{key}) is not supported for complex variable {key}
-  check     !(..type == "complex" && !(is_kind(overrides_file[key], "map") || is_kind(overrides_file[key], "list")))   when overrides_used(key)   E  variable {key} is of type complex, but the value in the variable file is not a complex type
-  check     !(..type != "complex" && (is_kind(overrides_file[key], "map") || is_kind(overrides_file[key], "list")))    when overrides_used(key)   E  variable {key} is not of type complex, but the value in the variable file is a complex type
+  check     !(..type == "complex" && is_set(env("BUNDLE_VAR_" + key)))                  when !is_set(.@userconfig) && !is_set(var_flag(key))   E  setting via environment variables (BUNDLE_VAR_{key}) is not supported for complex variable {key}   path: none
+  check     !(..type == "complex" && !(is_kind(overrides_file[key], "map") || is_kind(overrides_file[key], "list")))   when overrides_used(key)   E  variable {key} is of type complex, but the value in the variable file is not a complex type   path: none
+  check     !(..type != "complex" && (is_kind(overrides_file[key], "map") || is_kind(overrides_file[key], "list")))    when overrides_used(key)   E  variable {key} is not of type complex, but the value in the variable file is a complex type   path: none
 variables.*.lookup : map
 # Go resolve_lookup_variables.go:29: a variable without a lookup is skipped
-  check     ["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].exists(k, is_filled(.[k]))   when is_set(.)   E  failed to resolve , err: no valid lookup fields provided
-  check     len(["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].filter(k, is_filled(.[k]))) < 2   when is_set(.)   E  failed to resolve , err: exactly one lookup field must be provided
+  check     ["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].exists(k, is_filled(.[k]))   when is_set(.)   E  failed to resolve , err: no valid lookup fields provided   path: none
+  check     len(["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].filter(k, is_filled(.[k]))) < 2   when is_set(.)   E  failed to resolve , err: exactly one lookup field must be provided   path: none
 # resolve_variable_references.go:152-160
-  check     values(.@userconfig).all(v, refs(v).all(r, !is_set(variables[segments(r)[1]].lookup@userconfig)))   when is_set(.@userconfig)   E  lookup variables cannot contain references to another lookup variables
+  check     values(.@userconfig).all(v, refs(v).all(r, !is_set(variables[segments(r)[1]].lookup@userconfig)))   when is_set(.@userconfig)   E  lookup variables cannot contain references to another lookup variables   path: none
 # Go inferSensitiveVariables (sensitive_variable_references.go) sets true even over an explicit false; it writes
 # nothing for a variable no sensitive field refers to
 variables.*.sensitive : bool
   xform     true                    when ref_sites("variables." + key).exists(f, schema(f).sensitive == true)   (§10 E9)
-  check     !(.@userconfig == false && . == true)                                                      W  set true because a sensitive field refers to it, over an explicit false (Go)   Δ49
   check     . != true || ref_sites("variables." + key).all(f, sensitive_site(f))        E  sensitive variable used in a non-sensitive field
 # set_variables.go:111-138 readVariablesFromFile (in Initialize): an absent file is fine; otherwise the file must be
 # JSON (the text of a failure is the JSON loader's, with the place in the file) and a JSON object
 variables : map
-  check     !is_set(overrides_text) || !failed(overrides_json)                                   E  failed to parse variables file {overrides_path}: {reason(overrides_json)}
-  check     !is_set(overrides_text) || failed(overrides_json) || is_map(overrides_json)          E  failed to parse variables file {overrides_path}: invalid format
+  check     !is_set(overrides_text) || !failed(overrides_json)                                   E  failed to parse variables file {overrides_path}: {reason(overrides_json)}   path: none
+  check     !is_set(overrides_text) || failed(overrides_json) || is_map(overrides_json)          E  failed to parse variables file {overrides_path}: invalid format   path: none
   check     !is_map(overrides_file) || keys(overrides_file).all(k, is_set(.[k]))                W  key not in variables; ignored (Go set_variables.go)   Δ11
 # --var k=v (config/root.go:297-321 InitializeVariables; variable.go:77-80 Set): an assignment has "=", names a
 # defined variable that is not complex, and gives it its value once. Go stops at the first assignment that fails.
 variables : map
-  check     (flag("var") ?? []).filter(kv, !contains(kv, "="))                                   E  unexpected flag value for variable assignment: {each}
-  check     (flag("var") ?? []).filter(kv, contains(kv, "=") && !is_set(.[var_name(kv)]))        E  variable {var_name(each)} has not been defined
-  check     (flag("var") ?? []).filter(kv, contains(kv, "=") && .[var_name(kv)].type == "complex")   E  setting variables of complex type via --var flag is not supported: {var_name(each)}
-  check     unique((flag("var") ?? []).map(kv, var_name(kv))).filter(n, len(var_flags(n)) > 1)   E  failed to assign {var_flags(each)[1]} to {each}: variable has already been assigned value: {var_flags(each)[0]}
+  check     (flag("var") ?? []).filter(kv, !contains(kv, "="))                                   E  unexpected flag value for variable assignment: {each}   path: none
+  check     (flag("var") ?? []).filter(kv, contains(kv, "=") && !is_set(.[var_name(kv)]))        E  variable {var_name(each)} has not been defined   path: none
+  check     (flag("var") ?? []).filter(kv, contains(kv, "=") && .[var_name(kv)].type == "complex")   E  setting variables of complex type via --var flag is not supported: {var_name(each)}   path: none
+  check     unique((flag("var") ?? []).map(kv, var_name(kv))).filter(n, len(var_flags(n)) > 1)   E  failed to assign {var_flags(each)[1]} to {each}: variable has already been assigned value: {var_flags(each)[0]}   path: none
 
 ### presets
 presets.name_prefix : Str
   default   "[dev " + me.short_name + "] "                 when dev
   xform     "[dev " + me.short_name + "] "                 when dev && . == ""
-  check     !dev || . == "" || mentions_user_or_domain(.)                                         E  prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'
+  check     !dev || . == "" || mentions_user_or_domain(.)                                         E  prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'   path: none
 presets.tags : map(Str)
   fill      {dev: tag_value(me.short_name)}                when dev
 presets.jobs_max_concurrent_runs : int
@@ -641,7 +631,7 @@ presets.jobs_max_concurrent_runs : int
 presets.trigger_pause_status : enum(PAUSED, UNPAUSED)
   default   "PAUSED"                                       when dev
   xform     "PAUSED"                                       when dev && !is_filled(.)
-  check     !(dev && . == "UNPAUSED")                                                   E  target with 'mode: development' cannot set trigger pause status to UNPAUSED by default
+  check     !(dev && . == "UNPAUSED")                                                   E  target with 'mode: development' cannot set trigger pause status to UNPAUSED by default   path: none
 presets.pipelines_development : bool
   default   true                                           when dev
 
@@ -650,33 +640,35 @@ presets.pipelines_development : bool
 # any resource does not run those steps (resource_mutator.go:269-271 applyToSelectedResources), so the level is then
 # not checked
 permissions[*].level
-  check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        when has_resources   E  invalid permission level: {.}, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
+  check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        when has_resources   E  invalid permission level: {.}, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]   path: none
 permissions
-  check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R  permissions section should explicitly include the current deployment identity '{me.userName}' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - {is_sp_name(me.userName) ? "service_principal_name" : "user_name"}: {me.userName}\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R  permissions section should explicitly include the current deployment identity '{me.userName}' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - {is_sp_name(me.userName) ? "service_principal_name" : "user_name"}: {me.userName}\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.   path: none
   check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t] ?? {}) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
   check     !(len(.) > 0 && len(resources.cluster_policies ?? {}) > 0)                           W  top-level permissions do not reach cluster_policies (Go: ignored)   Δ51
 run_as : map
+# SetRunAs is a step of the resources: a bundle without any resource does not run it (resource_mutator.go:269-271),
+# so its section is not validated (testdata/130). The warnings about the access of the identity are given in any case.
 # Go run_as.go:224-246: SetRunAs validates a run_as section that is written as a map, an empty one too; a run_as
 # written with no value (null) is no section and is not validated (the old pipeline on run_as: {} and on run_as:)
 # a null); with experimental.use_legacy_run_as it does not validate (:232-246). validateRunAs (:57-128): one identity;
 # the deployer may run anything; a group needs a run_as on every alert; the types of runAsUnsupportedResources and the
 # dashboards with embed_credentials do not take another identity, one error per type.
-  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   when is_map(.@userconfig) && !legacy_run_as   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name
-  check     legacy_run_as || !is_filled(.group_name) || resources.alerts.*.all(a, is_set(a.run_as@userconfig))    when is_set(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert
-  check     legacy_run_as || is_me(.) || len(resources.model_serving_endpoints ?? {}) == 0   when is_set(.)   E  model_serving_endpoints do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
-  check     legacy_run_as || is_me(.) || len(resources.quality_monitors ?? {}) == 0          when is_set(.)   E  quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
-  check     legacy_run_as || is_me(.) || len(resources.data_quality_monitors ?? {}) == 0     when is_set(.)   E  data_quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
-  check     legacy_run_as || is_me(.) || len(resources.apps ?? {}) == 0                      when is_set(.)   E  apps do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
-  check     legacy_run_as || is_me(.) || !resources.dashboards.*.exists(d, d.embed_credentials == true)   when is_set(.)   E  dashboards with embed_credentials set to true do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
+  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   when is_map(.@userconfig) && !legacy_run_as && has_resources   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name   path: none
+  check     legacy_run_as || !is_filled(.group_name) || resources.alerts.*.all(a, is_set(a.run_as@userconfig))    when is_set(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert   path: none
+  check     legacy_run_as || is_me(.) || len(resources.model_serving_endpoints ?? {}) == 0   when is_set(.)   E  model_serving_endpoints do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
+  check     legacy_run_as || is_me(.) || len(resources.quality_monitors ?? {}) == 0          when is_set(.)   E  quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
+  check     legacy_run_as || is_me(.) || len(resources.data_quality_monitors ?? {}) == 0     when is_set(.)   E  data_quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
+  check     legacy_run_as || is_me(.) || len(resources.apps ?? {}) == 0                      when is_set(.)   E  apps do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
+  check     legacy_run_as || is_me(.) || !resources.dashboards.*.exists(d, d.embed_credentials == true)   when is_set(.)   E  dashboards with embed_credentials set to true do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
 # Go permissions/permission_diagnostics.go:68-120 runAsAccessDiagnostics: the first of three warnings that applies. It
 # does not read experimental.use_legacy_run_as.
   check     is_me(.) || sync_mode != "in-place"                                         when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read source-linked files
-  check     is_me(.) || sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read files in /Workspace/Shared
-  check     is_me(.) || sync_mode == "in-place" || starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} is not in bundle top-level permissions
+  check     is_me(.) || sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read files in /Workspace/Shared   path: none
+  check     is_me(.) || sync_mode == "in-place" || starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   when is_set(.)   W  run_as identity {to_json(run_as_id(.))} is not in bundle top-level permissions   path: none
 # §9: the postinit hook runs at the end of Initialize; its status is read as that of the preinit hook is (L3)
 experimental.scripts.postinit : Str
-  check     !script_ok("postinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("postinit") == 0    E  failed to execute script: exit status {script_exit("postinit")}
-  check     !script_ok("postinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                   E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set
+  check     !script_ok("postinit") || is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION")) || script_exit("postinit") == 0    E  failed to execute script: exit status {script_exit("postinit")}   path: none
+  check     !script_ok("postinit") || !is_set(env("DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION"))                                   E  failed to execute script: running scripts is not allowed when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set   path: none
 # validate/scripts.go:36-56, 62-83, 85-110 (Initialize): a script needs content, the content holds no reference, and
 # a value of env refers only to what is resolved before a script runs
 scripts.*.content : Raw
@@ -726,7 +718,7 @@ resources.*.*.lifecycle.depends_on[*].resource
   check     is_set(dep_target(.))                                                       E  invalid lifecycle.depends_on: no such resource: {.}
   check     !is_set(dep_target(.)) || dep_target(.) != type + "." + key                 E  invalid lifecycle.depends_on: resource "{key}" cannot depend on itself
 resources.** : Raw
-  check     refs(.).filter(r, schema(r).tf_only == true)                                         E  "{each}": Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine
+  check     refs(.).filter(r, schema(r).tf_only == true)                                         E  "{each}": Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine   path: none
 # schema(r).tf_only: field exists only in the Terraform provider (generated table terraform_dabs_map.TerraformOnlyFields)
 
 # class named: name field and prefix kind per type from the lets above. Go apply_presets.go writes prefix + name for
@@ -768,7 +760,6 @@ genie_agents.*.parent_path : Tmpl
   default   workspace.resource_path
 alerts.*.parent_path : Tmpl
   default   workspace.resource_path
-  check     under(., "/Workspace")                            W  alert parent_path is sent without /Workspace (Go has no prefix for alerts)   Δ17
 
 # class uc_name (capture_uc_dependencies.go, runs in ProcessStaticResources before the name prefix): a literal UC name
 # equal to the name of a bundle catalog or schema becomes a reference to it. A catalog is found by its name; a schema by
@@ -850,28 +841,28 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 # first path that fails. Go reports the two kind errors without a path (translate_paths.go returns them as plain
 # errors): their text names the config path of the field.
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path} : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
-  check     stat(local_abs(.@resolved)) != "absent" || !contains(base(.@resolved), ".") when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {root_rel(.@resolved)} not found
-  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || !is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Did you mean {to_json(root_rel(.@resolved) + nb_ext(local_abs(.@resolved)))}?\nLocal notebook references are expected to contain one of the following\nfile extensions: [{join(nb_exts, ", ")}]
-  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Local notebook references are expected\nto contain one of the following file extensions: [{join(nb_exts, ", ")}]
-  check     stat(local_abs(.@resolved)) in ["absent", "notebook"]   when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   at []   E expected a notebook for "{field}" but got a file: file at {local_abs(.@resolved)} is not a notebook
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none
+  check     stat(local_abs(.@resolved)) != "absent" || !contains(base(.@resolved), ".") when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {root_rel(.@resolved)} not found   path: none
+  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || !is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Did you mean {to_json(root_rel(.@resolved) + nb_ext(local_abs(.@resolved)))}?\nLocal notebook references are expected to contain one of the following\nfile extensions: [{join(nb_exts, ", ")}]   path: none
+  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Local notebook references are expected\nto contain one of the following file extensions: [{join(nb_exts, ", ")}]   path: none
+  check     stat(local_abs(.@resolved)) in ["absent", "notebook"]   when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E expected a notebook for "{field}" but got a file: file at {local_abs(.@resolved)} is not a notebook   path: none
   xform     remote_of(strip_ext(rel(sync.root, local_abs(.))))            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path} : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
-  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {root_rel(.@resolved)} not found
-  check     stat(local_abs(.@resolved)) in ["absent", "file"]       when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   at []   E expected a file for "{field}" but got a notebook: file at {local_abs(.@resolved)} is a notebook
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {root_rel(.@resolved)} not found   path: none
+  check     stat(local_abs(.@resolved)) in ["absent", "file"]       when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E expected a file for "{field}" but got a notebook: file at {local_abs(.@resolved)} is a notebook   path: none
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path} : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
-  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E stat {rel(sync.root, local_abs(.@resolved))}: no such file or directory
-  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E {local_abs(.@resolved)} is not a directory
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E stat {rel(sync.root, local_abs(.@resolved))}: no such file or directory   path: none
+  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E {local_abs(.@resolved)} is not a directory   path: none
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved)   E path {local_abs(.@resolved)} is not contained in sync root path
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved)   E path {local_abs(.@resolved)} is not contained in sync root path   path: none
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.)   deferred: keep
 # kind local (Go LocalRelative): dashboards, genie spaces and alerts file_path are not uploaded, only made relative
 {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved)   E path {local_abs(.@resolved)} is not contained in sync root path
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved)   E path {local_abs(.@resolved)} is not contained in sync root path   path: none
   xform     rel(sync.root, local_abs(.))                            when is_local(.)   deferred: keep
 # local outside (no "./"): wheels and jars
 jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
@@ -883,20 +874,21 @@ jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
 # Δ59: a path outside the sync root is refused as every other local path is. Go fails to open it under the sync
 # root: "unable to determine if <path> is not a notebook: open <relative path>: invalid argument".
 {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]} : Tmpl
-  check     under(pip_abs(.@resolved), sync.root)                   when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {pip_abs(.@resolved)} is not contained in sync root path   Δ59
-  check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) != "absent"                                when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {rel(bundle_root, pip_abs(.@resolved))} not found
-  check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) in ["absent", "file"]                      when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E expected a file for "{field}" but got a notebook: file at {pip_abs(.@resolved)} is a notebook
+  check     under(pip_abs(.@resolved), sync.root)                   when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {pip_abs(.@resolved)} is not contained in sync root path   Δ59   path: none
+  check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) != "absent"                                when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {rel(bundle_root, pip_abs(.@resolved))} not found   path: none
+  check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) in ["absent", "file"]                      when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E expected a file for "{field}" but got a notebook: file at {pip_abs(.@resolved)} is a notebook   path: none
   xform     is_pip_local(.) ? pip_flag(.) + " " + (pip_is_folder(.) ? remote_of(pip_folder(rel(sync.root, pip_abs(.)))) + pip_extras(pip_path(.)) : remote_of(rel(sync.root, pip_abs(.)))) : dot_rel(rel(sync.root, local_abs(.)))                   when (is_pip_local(.) || is_local_dependency(.)) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 # kind localdir (artifacts.*.path, §8 artifacts): ! is a directory → E; → absolute local path
 artifacts.*.path : Str
-  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved)                                 E directory {root_rel(.@resolved)} not found
-  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved)                                 E expected {root_rel(.@resolved)} to be a directory but found a file
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved)                                 E directory {root_rel(.@resolved)} not found   path: none
+  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved)                                 E expected {root_rel(.@resolved)} to be a directory but found a file   path: none
   xform     is_filled(.) ? local_abs(.) : bundle_root               when is_local(.)                                          deferred: keep
 
 ### resources.jobs
+# Go resource_mutator.go:65 defaults the name after ApplyPresets wrote prefix + name: with a prefix a job without a
+# name is named by the prefix alone (class named, above), without one it is Untitled
 jobs.*.name : Tmpl
-  default   "Untitled"                                                                                                       Δ18
-  # class named (above) then prefixes it: "<prefix>Untitled"
+  default   "Untitled"       when !is_filled(presets.name_prefix)
 # Go apply_presets.go:72-74 copies the preset over a 0, and resource_mutator.go:66 then defaults a field that is
 # still not set to 1: a preset written as 0 (a later file may write it over an earlier value) is no preset
 jobs.*.max_concurrent_runs : int?
@@ -943,10 +935,10 @@ jobs.*.tasks[*]†.sql_task.file.source : enum?
 jobs.*.deployment : map
   managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ6a
 jobs.*.format : enum
-  managed   MULTI_TASK  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ29
+  xform     MULTI_TASK   (§10 E15)
 # Go annotate_jobs.go: EDITABLE only on a Databricks runtime, in /Workspace, in development, with the experimental YAML sync env var set
 jobs.*.edit_mode : enum
-  managed   (in_ws && dev && is_set(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ29
+  xform     (in_ws && dev && is_set(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED   (§10 E15)
 # Go trampoline/python_dbr_warning.go:25-121 (WrapperWarning, initialize.go:268, after the cluster override): without
 # the wheel wrapper, a task with a local library must run on a runtime of 13.1 or later: its new cluster, the job
 # cluster it names, or its existing cluster (funcs dbr_below, existing_dbr). Go scopes this to the tasks with a local
@@ -954,7 +946,7 @@ jobs.*.edit_mode : enum
 # with incompatible DBR version <v>", "job cluster <key> uses incompatible DBR version <v>") and then this advice
 # once; here the header is python_wheel_task only and the advice is the one error (not yet as Go: see the report).
 jobs.*.tasks[*].python_wheel_task
-  check     experimental.python_wheel_wrapper == true || !(dbr_below(task.new_cluster.spark_version) || res.job_clusters.exists(c, c.job_cluster_key == task.job_cluster_key && dbr_below(c.new_cluster.spark_version)) || dbr_below(existing_dbr(task.existing_cluster_id)))     E  Python wheel tasks require compute with DBR 13.3+ to include local libraries. Please change your cluster configuration or use the experimental 'python_wheel_wrapper' setting. See https://docs.databricks.com/dev-tools/bundles/python-wheel.html for more information.   deferred: skip
+  check     experimental.python_wheel_wrapper == true || !(dbr_below(task.new_cluster.spark_version) || res.job_clusters.exists(c, c.job_cluster_key == task.job_cluster_key && dbr_below(c.new_cluster.spark_version)) || dbr_below(existing_dbr(task.existing_cluster_id)))     E  Python wheel tasks require compute with DBR 13.3+ to include local libraries. Please change your cluster configuration or use the experimental 'python_wheel_wrapper' setting. See https://docs.databricks.com/dev-tools/bundles/python-wheel.html for more information.   deferred: skip   path: none
 experimental.python_wheel_wrapper : bool
   check     !(. == true && sync_mode == "in-place")                                     W  Python wheel notebook wrapper is not available when using source-linked deployment mode. You can disable this mode by setting 'workspace.sync_mode: overwrite'
 
@@ -969,9 +961,8 @@ pipelines.*.continuous : bool?
   check     !is_set(.@userconfig) || .@userconfig == .                                              W  continuous set by trigger_pause_status (Go apply_presets.go)   Δ48
 pipelines.*.development : bool?
   xform     true                    when presets.pipelines_development == true           (§10 E2)
-  check     !is_set(.@userconfig) || .@userconfig == .                                              W  development set by the presets (Go apply_presets.go)   Δ48
   check     !is_set(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
-  check     bundle.mode != "production" || . != true                 E  target with 'mode: production' cannot include a pipeline with 'development: true'   deferred: skip
+  check     bundle.mode != "production" || . != true                 E  target with 'mode: production' cannot include a pipeline with 'development: true'   deferred: skip   path: none
 # Go expand_pipeline_glob_paths.go:22-73: a library with a local notebook or file path (the notebook first) is replaced
 # by one library per file its path matches as a pattern, in the order of the matches, wheels of one distribution
 # reduced to the latest; the path of each is the match relative to the folder the path was written in. No match, a
@@ -1056,16 +1047,16 @@ alerts.*.file_path : Tmpl
 # configure_dashboards_serialized_dashboard.go:45-83, configure_genie_space_serialized_space.go:40-82
 dashboards.*.serialized_dashboard : Str
   default   read(sync.root + "/" + ..file_path)                                               when stat(sync.root + "/" + ..file_path) != "absent"
-  check     !is_filled(..file_path) || has_ref(..file_path) || is_set(.@userconfig) || stat(sync.root + "/" + ..file_path) != "absent"   E  failed to read serialized dashboard from file_path {..file_path}: open {..file_path}: no such file or directory
+  check     !is_filled(..file_path) || has_ref(..file_path) || is_set(.@userconfig) || stat(sync.root + "/" + ..file_path) != "absent"   E  failed to read serialized dashboard from file_path {..file_path}: open {..file_path}: no such file or directory   path: none
   xform     is_map(.) ? to_json(.) : .
-  check     !(is_set(.@userconfig) && is_set(..file_path))                                    E  both file_path and serialized_dashboard are set; specify only one
-  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_dashboard must be a string or map, got {kind_name(.@resolved)}
+  check     !(is_set(.@userconfig) && is_set(..file_path))                                    E  both file_path and serialized_dashboard are set; specify only one   path: none
+  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_dashboard must be a string or map, got {kind_name(.@resolved)}   path: none
 genie_spaces.*.serialized_space : Str
   default   read(sync.root + "/" + ..file_path)                                               when stat(sync.root + "/" + ..file_path) != "absent"
-  check     !is_filled(..file_path) || has_ref(..file_path) || is_set(.@userconfig) || stat(sync.root + "/" + ..file_path) != "absent"   E  failed to read serialized genie space from file_path {..file_path}: open {..file_path}: no such file or directory
+  check     !is_filled(..file_path) || has_ref(..file_path) || is_set(.@userconfig) || stat(sync.root + "/" + ..file_path) != "absent"   E  failed to read serialized genie space from file_path {..file_path}: open {..file_path}: no such file or directory   path: none
   xform     is_map(.) ? to_json(.) : .
-  check     !(is_set(.@userconfig) && is_set(..file_path))                                    E  both file_path and serialized_space are set; specify only one
-  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_space must be a string or map, got {kind_name(.@resolved)}
+  check     !(is_set(.@userconfig) && is_set(..file_path))                                    E  both file_path and serialized_space are set; specify only one   path: none
+  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_space must be a string or map, got {kind_name(.@resolved)}   path: none
 dashboards.*.embed_credentials        default false
 # Go validate/required.go:125-150 (the two dashboard fields) and validate_dashboard_etags.go, validate_genie_space_etags.go:
 # reported at the resource
@@ -1087,7 +1078,7 @@ clusters.*.autotermination_minutes           default 60
 volumes.*.volume_type                        default MANAGED
 # init: computed at initialize, as the managed rule below
 volumes.*.volume_path : Tmpl
-  managed   "/Volumes/" + res_ref(..catalog_name) + "/" + res_ref(..schema_name) + "/" + res_ref(..name)   E  resources.volumes.{key}.volume_path is computed and read-only; remove it from the configuration
+  managed   "/Volumes/" + res_ref(..catalog_name) + "/" + res_ref(..schema_name) + "/" + res_ref(..name)   E  resources.volumes.{key}.volume_path is computed and read-only; remove it from the configuration   path: none
 # resolve_variable_references.go:228-250 validateVolumeSchemaReferences (before the references are resolved): a
 # reference that starts at schemas lacks the resources prefix
 volumes.*.{schema_name, catalog_name} : Raw
@@ -1096,9 +1087,9 @@ volumes.*.{schema_name, catalog_name} : Raw
 apps.*.description                           default ""
 apps.*
 # Go bundle/apps/validate.go:24-45 (apps.Validate, initialize.go:283)
-  check     is_filled(.source_code_path) || is_set(.git_source)                         E  Missing app source code path or git source
-  check     !(is_filled(.source_code_path) && is_set(.git_source))                      E  Both source_code_path and git_source fields are set
-  check     !is_set(.source_code_path) || len(resources.apps.*.source_code_path.filter(v, v == .source_code_path)) == 1    E  Duplicate app source code path   Δ21
+  check     is_filled(.source_code_path) || is_set(.git_source)                         E  Missing app source code path or git source   path: none
+  check     !(is_filled(.source_code_path) && is_set(.git_source))                      E  Both source_code_path and git_source fields are set   path: none
+  check     !is_set(.source_code_path) || len(resources.apps.*.source_code_path.filter(v, v == .source_code_path)) == 1    E  Duplicate app source code path   Δ21   path: none
 # bundle/apps/validate.go:137-185 warnForAppResourcePermissions: the app_ref_* tables are its switch and regexp (§7,
 # §11). One warning per entry, at the app.  Δ60: the warning does not depend on the two source checks (Go returns
 # at the first of them that fails, :27-45, so an app that fails one is not looked at)
@@ -1109,13 +1100,13 @@ apps.*.config.env[*]                         check is_set(.value) || is_set(.val
 # rejected (:96-112, initialize.go:32). The three checks are about the content the field would hold; Go reports them
 # at the location of thumbnail_path.
 apps.*.thumbnail : Str
-  managed   thumb_ok(..thumbnail_path) ? base64(read(sync.root + "/" + ..thumbnail_path)) : absent   E  thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead
-  check     stat(sync.root + "/" + ..thumbnail_path) != "absent"                        when thumb_set(..thumbnail_path)   E  failed to read app thumbnail {..thumbnail_path}: open {..thumbnail_path}: no such file or directory
-  check     thumb_image(sync.root + "/" + ..thumbnail_path)                             when thumb_set(..thumbnail_path) && stat(sync.root + "/" + ..thumbnail_path) != "absent"   E  app thumbnail {..thumbnail_path} must be a PNG or JPEG image, got {thumb_type(sync.root + "/" + ..thumbnail_path)}
-  check     thumb_size(sync.root + "/" + ..thumbnail_path) <= 250000                    when thumb_set(..thumbnail_path) && stat(sync.root + "/" + ..thumbnail_path) != "absent" && thumb_image(sync.root + "/" + ..thumbnail_path)   E  app thumbnail {..thumbnail_path} is {thumb_size(sync.root + "/" + ..thumbnail_path)} bytes, larger than the limit of 250000 bytes
+  managed   thumb_ok(..thumbnail_path) ? base64(read(sync.root + "/" + ..thumbnail_path)) : absent   E  thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead   path: none
+  check     stat(sync.root + "/" + ..thumbnail_path) != "absent"                        when thumb_set(..thumbnail_path)   E  failed to read app thumbnail {..thumbnail_path}: open {..thumbnail_path}: no such file or directory   path: none
+  check     thumb_image(sync.root + "/" + ..thumbnail_path)                             when thumb_set(..thumbnail_path) && stat(sync.root + "/" + ..thumbnail_path) != "absent"   E  app thumbnail {..thumbnail_path} must be a PNG or JPEG image, got {thumb_type(sync.root + "/" + ..thumbnail_path)}   path: none
+  check     thumb_size(sync.root + "/" + ..thumbnail_path) <= 250000                    when thumb_set(..thumbnail_path) && stat(sync.root + "/" + ..thumbnail_path) != "absent" && thumb_image(sync.root + "/" + ..thumbnail_path)   E  app thumbnail {..thumbnail_path} is {thumb_size(sync.root + "/" + ..thumbnail_path)} bytes, larger than the limit of 250000 bytes   path: none
 model_serving_endpoints.*.config.served_entities
-  alias     ..served_models                  W Using served_models is deprecated
-  check     !(is_set(.@userconfig) && is_set(..served_models@userconfig))                             E  Cannot use both served_models and served_entities
+  alias     ..served_models                  W Using served_models is deprecated   path: none
+  check     !(is_set(.@userconfig) && is_set(..served_models@userconfig))                             E  Cannot use both served_models and served_entities   path: none
 # model_serving_endpoint_fixups.go:22-42 servedModelToServedEntity: the two fields of a served model that an entity
 # names differently; the others keep their names
 model_serving_endpoints.*.config.served_entities[*].entity_name
@@ -1124,14 +1115,12 @@ model_serving_endpoints.*.config.served_entities[*].entity_version
   alias     ..model_version
 quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule
   drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"
-  check     !(presets.trigger_pause_status == "PAUSED" && is_set(.@userconfig) && .@userconfig.pause_status != "UNPAUSED")   W  schedule dropped by trigger_pause_status (Go apply_presets.go)   Δ50
 # validate_secret_value_is_variable.go:25-104: the checks read the value as written (the field resolves to the secret)
 # :31-41: a secret without a value is reported too (the key is missing)
 secrets.*.value : Raw
   check     is_kind(.@userconfig, "string")                                             E  Secret value must be a string
   check     !is_kind(.@userconfig, "string") || is_pure_ref(.@userconfig)               E  Secret value must be a variable reference
   check     !is_pure_ref(.@userconfig) || segments(.@userconfig)[0] != "var" || !is_set(variables[segments(.@userconfig)[1]].default)    E  Variable used for secret value must not have a default value
-  check     !(is_pure_ref(.@userconfig) && segments(.@userconfig)[0] == "variables" && len(segments(.@userconfig)) == 2)          W  variables.X is the variable definition, not its value: empty (Go: expected string, found map)   Δ7
   check     !(is_pure_ref(.@userconfig) && segments(.@userconfig)[0] == "variables" && len(segments(.@userconfig)) >= 3 && segments(.@userconfig)[2] == "value" && is_set(variables[segments(.@userconfig)[1]].default))   W  secret comes from a variable that has a default, so it is written in the config; Go rejects this only for the ${var.X} spelling   Δ7
 # Go validate/required.go:213-231 errorForInvalidSecretScopePermissions; the level is checked in the plan phase
 secret_scopes.*.permissions[*]
@@ -1153,15 +1142,15 @@ job_runs.*.lifecycle.triggers[*].on_file_change : Str
 # Δ36: Go also warns when no synced file matches a file trigger (needs the sync file list; not modeled)
 # validate_job_run_triggers.go:36-70, 104-126; resolve_job_run_file_triggers.go:150-190
 job_runs.*.lifecycle.triggers[*]
-  check     trigger_kinds(.) > 0                                                        E  lifecycle.triggers entry must set on_bundle_deploy, on_file_change, or on_value_change
-  check     trigger_kinds(.) < 2                                                        E  lifecycle.triggers entry must set only one of on_bundle_deploy, on_file_change, or on_value_change
-  check     !is_set(.on_bundle_deploy) || .on_bundle_deploy == true                     E  lifecycle.triggers.on_bundle_deploy must be true when set
-  check     !is_set(.on_file_change) || !is_blank(.on_file_change)                      E  lifecycle.triggers.on_file_change must be non-empty when set
-  check     !is_set(.on_file_change) || !contains(.on_file_change, "**")                E  lifecycle.triggers.on_file_change: ** in {to_json(.on_file_change)} is not supported; use * for a single directory level
-  check     !is_set(.on_file_change) || !is_abs(.on_file_change)                        E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} must be relative to the defining YAML file
-  check     !is_set(.on_file_change) || valid_glob(.on_file_change)                     E  lifecycle.triggers.on_file_change: invalid pattern {to_json(.on_file_change)}: syntax error in pattern
-  check     !is_set(.on_file_change) || is_blank(.on_file_change) || is_abs(.on_file_change) || under(abs(bundle_root + "/" + .on_file_change), sync.root)    E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} is not under the sync root
-  check     is_kind(.on_value_change@userconfig, "string") ? refs(.on_value_change@userconfig).filter(r, starts_with(r, "resources.") && len(split(r, ".")) >= 3 && schema(r).type in ["map", "list", "object"]) : []    E  lifecycle.triggers.on_value_change cannot watch {ref_text(each)}: it is {schema(each).type == "map" ? "a map" : schema(each).type == "list" ? "a list" : "an object"}; watch one of its fields instead
+  check     trigger_kinds(.) > 0                                                        E  lifecycle.triggers entry must set on_bundle_deploy, on_file_change, or on_value_change   path: none
+  check     trigger_kinds(.) < 2                                                        E  lifecycle.triggers entry must set only one of on_bundle_deploy, on_file_change, or on_value_change   path: none
+  check     !is_set(.on_bundle_deploy) || .on_bundle_deploy == true                     E  lifecycle.triggers.on_bundle_deploy must be true when set   path: none
+  check     !is_set(.on_file_change) || !is_blank(.on_file_change)                      E  lifecycle.triggers.on_file_change must be non-empty when set   path: none
+  check     !is_set(.on_file_change) || !contains(.on_file_change, "**")                E  lifecycle.triggers.on_file_change: ** in {to_json(.on_file_change)} is not supported; use * for a single directory level   path: none
+  check     !is_set(.on_file_change) || !is_abs(.on_file_change)                        E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} must be relative to the defining YAML file   path: none
+  check     !is_set(.on_file_change) || valid_glob(.on_file_change)                     E  lifecycle.triggers.on_file_change: invalid pattern {to_json(.on_file_change)}: syntax error in pattern   path: none
+  check     !is_set(.on_file_change) || is_blank(.on_file_change) || is_abs(.on_file_change) || under(abs(bundle_root + "/" + .on_file_change), sync.root)    E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} is not under the sync root   path: none
+  check     is_kind(.on_value_change@userconfig, "string") ? refs(.on_value_change@userconfig).filter(r, starts_with(r, "resources.") && len(split(r, ".")) >= 3 && schema(r).type in ["map", "list", "object"]) : []    E  lifecycle.triggers.on_value_change cannot watch {ref_text(each)}: it is {schema(each).type == "map" ? "a map" : schema(each).type == "list" ? "a list" : "an object"}; watch one of its fields instead   path: none
 
 ### schema-wide
 # Go validate/required.go:38-80: a map of the config is checked for the required fields of its schema type; each one
@@ -1201,7 +1190,7 @@ artifacts.*.build : Str
 artifacts.*.files : list
   default   [{source: escape_glob(..path) + "/dist/*.whl"}]    when ..type == "whl"   Δ47
   xform     (len(. ?? []) == 0 && ..type == "whl") ? [{source: escape_glob(..path) + "/dist/*.whl"}] : globs_expand(artifacts[key]) ? expand_globs(.map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))) : .map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))   (§10 E13)
-  check     len(. ?? []) > 0 || is_filled(..build)                                       when is_set(artifacts[key])   E  misconfigured artifact: please specify 'build' or 'files' property
+  check     len(. ?? []) > 0 || is_filled(..build)                                       when is_set(artifacts[key])   E  misconfigured artifact: please specify 'build' or 'files' property   path: none
   check     globs_expand(artifacts[key]) ? .map(f, f.source).filter(g, stat(g) == "absent" && (!valid_glob(g) || len(glob(g)) == 0)) : []   E  {rel(dir(file_of(each)), each)}: {valid_glob(each) ? "no matching files" : "syntax error in pattern"}
 # validate/required.go runs before artifacts.Prepare (initialize.go:212, 279): an entry a file wrote without a source
 # is reported as any missing required field is, and then gets the folder as its source
@@ -1210,9 +1199,9 @@ artifacts.*.files[*]
 # prepare.go:38-63: a native tgz takes no build command and needs a files entry naming its output path; an artifact
 # written with no value is not one
 artifacts.*
-  check     !(native_tgz(.) && is_filled(.build))                                        E  artifact "{key}": `build` cannot be combined with `git`/`include`
-  check     !(native_tgz(.) && len(.files ?? []) == 0)                                   E  artifact "{key}": a tgz artifact needs a `files` entry naming the output path
-  check     is_set(.)                                                                    E  Artifact not properly configured
+  check     !(native_tgz(.) && is_filled(.build))                                        E  artifact "{key}": `build` cannot be combined with `git`/`include`   path: none
+  check     !(native_tgz(.) && len(.files ?? []) == 0)                                   E  artifact "{key}": a tgz artifact needs a `files` entry naming the output path   path: none
+  check     is_set(.)                                                                    E  Artifact not properly configured   path: none
 
 ### compatibility
 # Deprecated names, legacy switches and a test hook. Each reads as Go reads it, so a bundle that used it keeps its result.
@@ -1220,8 +1209,6 @@ let legacy_target_env = env("DATABRICKS_BUNDLE_ENV")
 let legacy_root_env   = env("BUNDLE_ROOT")
 let legacy_run_as     = experimental.use_legacy_run_as == true
 # __TEST_DATABRICKS_IMMUTABLE_FOLDER (Go override_immutable_folder.go) is the first branch of workspace.sync_mode
-bundle.environment : Str
-  check     !is_set(legacy_target_env) || is_set(env("DATABRICKS_BUNDLE_TARGET"))       W  DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET   Δ43
 # Go compute_id_compat.go:22-58, 69-98 (a step of the load): compute_id is the old name of cluster_id, in the bundle
 # and in every target. The rewrite sets cluster_id from it, over a cluster_id written next to it (both: old), and the
 # old key leaves the tree (acceptance/bundle/spec/compute_id_and_cluster_id); the target's value then replaces the
@@ -1245,7 +1232,7 @@ presets.source_linked_deployment
   check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && !in_ws)   W  source-linked deployment is available only in the Databricks Workspace
   check     !(sync_dep == "in-place" && !is_filled(workspace.sync_mode@userconfig) && in_ws && !dev)   W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release
 run_as : map
-  check     !(legacy_run_as && is_set(.group_name))                                     E  run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity
+  check     !(legacy_run_as && is_set(.group_name))                                     E  run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity   path: none
 # Go run_as.go:232-246: the legacy mode is reported at its switch, when a run_as section is written
 experimental.use_legacy_run_as : bool
   check     !(. == true && is_map(run_as@userconfig) && !is_set(run_as.group_name))   W  You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
@@ -1261,7 +1248,7 @@ experimental.use_legacy_run_as : bool
 Y1  load_resources: update or delete of an existing resource → E
 Y2  apply_mutators: add or delete of a resource → E
 Y3  any change outside resources.** → E.   Removing an empty map | list | null is ignored
-Y4  Python never sees managed fields (deployment, edit_mode, format, volume_path, thumbnail, triggers_state)
+Y4  Python never sees the fields the CLI owns (deployment, edit_mode, format, volume_path, thumbnail, triggers_state)
 Y5  every xform that can run in epoch 2 must be idempotent                    (lint + property test)
 
 ## 10  EXCEPTIONS TO LAWS   (complete; lint fails on an unlisted one)
@@ -1287,6 +1274,8 @@ E13 K3  artifact files: each source is replaced by its glob matches, and wheels 
         (expandGlobs, patchwheel FilterLatestWheels); a native tgz keeps its files unexpanded
 E14 K3  permission owner fix: the deploying user's CAN_MANAGE becomes IS_OWNER on jobs, pipelines and sql_warehouses
         (and an owner entry is added when there is none); on other types a missing CAN_MANAGE entry is added (owner_fix)
+E15 K3  jobs.*.format and jobs.*.edit_mode: the CLI's value replaces a written one, silently (Go annotate_jobs.go)
+E16 K8  a drop applies to a whole reference in a field of a pointer type, an xform does not (§0)
 
 ## 11  FUNCTIONS   (a body is an expression of LANG.md; the example lines below a function are its tests)
 is_blank(s)                = matches(s, "^[\t\n\x0b\f\r\x{85}\p{Z}]*$")
@@ -1640,9 +1629,6 @@ lookup(l)          = !is_set(l) || len(keys(l).filter(k, is_filled(l[k]))) != 1 
 #   lookup({}) = absent    lookup({job: "a", cluster: "b"}) = absent: nothing is looked up, the checks of the field report it
 #   lookup({service_principal: "sp"}) with two principals named sp: the first one's id, no failure (ToSliceN(ctx, it, 1))
 
-# a value when set, else the zero value of its schema field (X7; for a reference to an unset known field)
-ref_value(p)       = at(p) ?? schema(p).zero ?? (null_ref(p) ? "" : absent)
-#   ref_value("resources.jobs.j.name") = the job's name when set, else ""
 # an explicit null (a key written with no value, so defs counts it, while its value is absent) of an untyped path
 null_ref(p)        = defs(p) > 0 && !is_set(at(p)) && !is_set(schema(p).zero)
 #   null_ref("variables.v.value") with `value: ~` written in the file: true    null_ref("bundle.name") with no value written: false

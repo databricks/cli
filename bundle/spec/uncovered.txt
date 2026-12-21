@@ -12,7 +12,6 @@ experimental.scripts.postinit#check#1
 include[*]#check#3
 include#check#1
 scripts.*#check#1
-targets.*.variables.*#check#1
 bundle.git#input#1
 var.*#alias#1
 **#check#1
@@ -24,7 +23,6 @@ resources.*.*#check#1
 targets.*.resources.*.*#check#1
 variables.*.sensitive#xform#1
 variables.*.sensitive#check#1
-variables.*.sensitive#check#2
 scripts.*.content#check#1
 scripts.*.env.*#check#1
 resources.*.*#check#2
@@ -58,7 +56,6 @@ job_runs.*.lifecycle.triggers[*]#check#6
 job_runs.*.lifecycle.triggers[*]#check#7
 job_runs.*.lifecycle.triggers[*]#check#8
 **#check#3
-**#check#4
 alerts.*#fill#1
 alerts.*.*#check#1
 resources.*.*#check#6
@@ -70,9 +67,7 @@ apps.*.thumbnail#check#3
 root_file#check#4
 root_file#check#5
 root_file#check#6
-root_file#check#7
 resources.*.*#check#7
-secrets.*.value#check#5
 job_runs.*.lifecycle.triggers[*]#check#9
 variables.*.lookup#check#3
 pipelines.*.libraries#check#1

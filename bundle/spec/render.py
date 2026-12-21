@@ -21,6 +21,7 @@ DELTA_RE = re.compile(r"\s*Δ(\d+[a-z]?)")
 DEFER_RE = re.compile(r"\s*deferred:\s*(skip|keep|error)")
 PHASE_RE = re.compile(r"\s*phase:\s*(plan|validate|deploy)\b")
 BOTH_RE = re.compile(r"\s*both:\s*old\b")
+NOPATH_RE = re.compile(r"\s*path:\s*none\b")
 AT_RE = re.compile(r"\sat\s")
 EXC_RE = re.compile(r"\s*\(§10 (E\d+)\)")
 SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
@@ -61,6 +62,9 @@ def split_tail(text):
     if BOTH_RE.search(text):
         meta["both"] = True
         text = BOTH_RE.sub("", text)
+    if NOPATH_RE.search(text):
+        meta["nopath"] = True
+        text = NOPATH_RE.sub("", text)
     meta["exc"] = EXC_RE.findall(text)
     text = EXC_RE.sub("", text)
     m = SEV_RE.search(text)
@@ -203,6 +207,8 @@ def badges(meta):
         )
     if meta["both"]:
         out.append('<span class="b" title="the old name wins when both names are written">both: old</span>')
+    if meta.get("nopath"):
+        out.append('<span class="b" title="the diagnostic is reported without a path, as Go reports it">path: none</span>')
     for d in meta["deltas"]:
         out.append(f'<span class="b delta" title="deliberate change from current behavior">Δ{d}</span>')
     for e in meta["exc"]:
