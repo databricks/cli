@@ -86,10 +86,12 @@ func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
 			}
 			return v, err
 		}
-		// "@userconfig" is the value as written by a file: present, with a location. A leaf is read
-		// through the user accessors; an object keeps its presence (its location is not modeled).
+		// "@userconfig" is the value as written by a file: present, with a location. A leaf and a
+		// struct that is a field are read through the user accessors: a struct a rule dropped is still
+		// written, and one a rule made is not. A map or a list keeps its presence (its location is
+		// not modeled).
 		v, err := c.eval(x.X, sc)
-		if v.path != nil && v.path.leaf != nil {
+		if v.path != nil && (v.path.leaf != nil || endsAtStructField(v.path)) {
 			u := *v.path
 			u.user = true
 			v.path = &u
@@ -282,6 +284,11 @@ func (c *compiler) selectField(base val, name string) (val, error) {
 	}
 	f := fieldByJSON(p.unit, name)
 	if f == nil {
+		if c.severalNodes {
+			// a rule of several nodes names a field that only some of their types have: on the
+			// others it is absent
+			return val{null: true}, nil
+		}
 		return val{}, fmt.Errorf("%s has no field %q in the slice", p.unit.Name, name)
 	}
 	np := &ppath{segs: append(append([]pseg(nil), p.segs...), pseg{field: f, owner: p.unit}), unit: f.Unit, leaf: leafOf(f)}

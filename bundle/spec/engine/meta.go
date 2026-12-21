@@ -174,6 +174,16 @@ func (fm FieldMeta) hasInput(m *Meta) bool {
 	return fm.In() != inWorking || fm.Pres() == Set && fm.Pos(m).Line != 0
 }
 
+// dropped is the meta of a field whose object a rule removed: the working value is absent, and the
+// field still has the input a file gave it, which F@userconfig reads.
+func (fm FieldMeta) dropped(m *Meta) FieldMeta {
+	var out FieldMeta
+	if fm.hasInput(m) {
+		out.setIn(inValue)
+	}
+	return out
+}
+
 // keptList is the input of a list of strings: the list and the metas of its elements.
 type keptList struct {
 	v []string

@@ -834,9 +834,8 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 # Go validate/single_node_cluster.go, the first of the normalize steps of Initialize (resource_mutator.go:141): it reads
 # a num_workers that a file wrote, after the references of the resources are resolved (process_static_resources.go:44)
 # and before any default or fixup, and reports at the cluster. Autoscale is not looked at.
-# Go checks the cluster of a task and of the task of a for_each_task too (:118-121); that header is not here yet
-# (testdata/106 differs).
-{clusters.*, jobs.*.job_clusters[*].new_cluster, pipelines.*.clusters[*]} : map
+# Go checks the cluster of a task and of the task of a for_each_task too (:118-121).
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*]†.new_cluster, pipelines.*.clusters[*]} : map
   check   !(is_set(.num_workers@userconfig) && is_kind(.num_workers@resolved, "int") && .num_workers@resolved <= 0) || .is_single_node@resolved == true || is_filled(.policy_id@resolved) || single_node(.spark_conf@resolved, .custom_tags@resolved)      W  Single node cluster is not correctly configured
 
 # class local_path(kind): the fields the Go path visitors translate (bundle/config/mutator/paths), by kind.

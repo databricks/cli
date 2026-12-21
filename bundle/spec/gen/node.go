@@ -219,6 +219,7 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		}
 	}()
 	text := r.Rule.Text
+	c.severalNodes = strings.Contains(r.Rule.Field, "{")
 	if strings.Contains(text, "merge(.,") && r.Rule.Kind == "input" {
 		// the target merge is an input; an xform that merges pairs into a map is compiled below
 		return c.mergeRule(sc, r)

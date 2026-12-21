@@ -157,6 +157,11 @@ var sliceNodes = []string{
 	"resources.jobs.*.tasks[*].for_each_task.task.existing_cluster_id",
 	"resources.jobs.*.tasks[*].new_cluster",
 	"resources.jobs.*.tasks[*].for_each_task.task.new_cluster",
+	// the single node warning (Go validate/single_node_cluster.go): the clusters of the tasks are
+	// the two new_cluster nodes above
+	"resources.clusters.*",
+	"resources.jobs.*.job_clusters[*].new_cluster",
+	"resources.pipelines.*.clusters[*]",
 	"resources.jobs.*.tasks[*].job_cluster_key",
 	"resources.jobs.*.tasks[*].for_each_task.task.job_cluster_key",
 	"resources.jobs.*.tasks[*].environment_key",
@@ -217,18 +222,20 @@ var handBuiltins = map[string]handBuiltin{
 // compiler turns the rules of the slice into Go. It inlines lets and functions at the AST level, so
 // the output has only accessors (get, has, ref, set, keys) and one helper per macro.
 type compiler struct {
-	schema    *Schema
-	emit      *emitter
-	lets      map[string]dspec.Def
-	funcs     map[string]dspec.Def
-	known     map[string]bool
-	methods   []string
-	getters   map[string]string
-	emitted   map[string]bool
-	usedNames map[string]bool
-	regexps   map[string]string
-	regOrd    []string
-	nextID    int
+	schema *Schema
+	// severalNodes is set while a rule whose header names several nodes is compiled.
+	severalNodes bool
+	emit         *emitter
+	lets         map[string]dspec.Def
+	funcs        map[string]dspec.Def
+	known        map[string]bool
+	methods      []string
+	getters      map[string]string
+	emitted      map[string]bool
+	usedNames    map[string]bool
+	regexps      map[string]string
+	regOrd       []string
+	nextID       int
 	// closedLets are the lets by name, compiled as a method or not (lets.go); letFields are the
 	// fields of state.lets of the ones that are.
 	closedLets map[string]*closedLet
