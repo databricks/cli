@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sync/atomic"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -24,12 +25,16 @@ import (
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/spec/engine"
+	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/diag"
 	envlib "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/tags"
 	"github.com/databricks/cli/libs/vfs"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
 // pythonUnavailable is reported for a bundle that configures Python: its phases run between the
@@ -101,23 +106,10 @@ func specLoad(ctx context.Context, b *bundle.Bundle, sel specSelection) {
 		// broken bundle reads it, and a load without a selection keeps the targets.
 		specLoadFacts(b, se.Result())
 		specBridge(ctx, b, se)
-		if !logdiag.HasError(ctx) {
-			bundle.ApplySeqContext(ctx, b, standInsAfterOpen()...)
-		}
 		return
 	}
 
 	// No Result() before Select: it would decode the resources of every target.
-	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
-		b.Config.Bundle.DatabricksCliVersion = se.Config().Bundle.DatabricksCliVersion
-	})
-	bundle.ApplySeqContext(ctx, b, standInsAfterOpen()...)
-	if logdiag.HasError(ctx) {
-		specLoadFacts(b, se.Result())
-		specBridge(ctx, b, se)
-		return
-	}
-
 	specLog(ctx, se.Select(engine.SelectInputs{Target: sel.name}))
 	res := se.Result()
 	specLoadFacts(b, res)
@@ -156,29 +148,13 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 	if logdiag.HasError(ctx) {
 		return
 	}
-	// The inputs of the engine that come from the workspace.
-	bundle.ApplySeqContext(ctx, b,
-		mutator.InitializeCache(),
-		mutator.PopulateCurrentUser(),
-	)
+	bundle.ApplyContext(ctx, b, mutator.InitializeCache())
 	if logdiag.HasError(ctx) {
 		return
 	}
 	specArtifactFacts(b)
-
-	// As LoadGitDetails: the repository of the bundle root.
-	info, err := git.FetchRepositoryInfo(ctx, b.BundleRoot.Native(), b.WorkspaceClient(ctx))
-	if err != nil {
-		for _, d := range diag.WarningFromErr(err) {
-			logdiag.LogDiag(ctx, d)
-		}
-	} else {
-		b.InGitRepo = new(info.WorktreeRoot != "")
-	}
-	var gitInfo *engine.GitInfo
-	if info != (git.RepositoryInfo{}) {
-		gitInfo = &engine.GitInfo{Worktree: info.WorktreeRoot, Branch: info.CurrentBranch, Commit: info.LatestCommit, OriginURL: info.OriginURL}
-	}
+	// As PopulateCurrentUser, which needs only the client for it.
+	b.Tagging = tags.ForCloud(b.WorkspaceClient(ctx).Config)
 
 	// What the command wrote to the configuration since the target was selected: the profile and the
 	// normalized host, and the values of its flags. The engine's tree is its own.
@@ -191,17 +167,41 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 	cfg.Bundle.Force = b.Config.Bundle.Force
 	cfg.Bundle.Deployment = b.Config.Bundle.Deployment
 
+	// A current user already set wins, as in PopulateCurrentUser.
+	var user *iam.User
+	if b.Config.Workspace.CurrentUser != nil {
+		user = b.Config.Workspace.CurrentUser.User
+	}
+	var readFromSCIM atomic.Bool
 	specLog(ctx, se.Init(engine.InitInputs{
 		Command: st.Command,
 		Vars:    st.Vars,
 		Flags:   flags,
 		Host:    b.WorkspaceClient(ctx).Config.Host,
-		User:    b.Config.Workspace.CurrentUser.User,
-		Git:     gitInfo,
+		User:    user,
+		// The calls of PopulateCurrentUser and LoadGitDetails. They run while the rules do; a rule
+		// that fails before one is read means it is not waited for.
+		CurrentUser: func(ctx context.Context) (*iam.User, error) {
+			w := b.WorkspaceClient(ctx)
+			return cache.GetOrCompute(ctx, b.Cache, b.GetUserFingerprint(ctx), func(ctx context.Context) (*iam.User, error) {
+				// Deploy measures the identity/me shadow call against this read; a read served
+				// from the cache is nothing to measure.
+				readFromSCIM.Store(true)
+				return iamutil.GetCurrentUser(ctx, w)
+			})
+		},
+		GitDetails: func(ctx context.Context) (*engine.GitInfo, error) {
+			info, err := git.FetchRepositoryInfo(ctx, b.BundleRoot.Native(), b.WorkspaceClient(ctx))
+			if err != nil || info == (git.RepositoryInfo{}) {
+				return nil, err
+			}
+			return &engine.GitInfo{Worktree: info.WorktreeRoot, Branch: info.CurrentBranch, Commit: info.LatestCommit, OriginURL: info.OriginURL}, nil
+		},
 		Lookup: func(ctx context.Context, l *variable.Lookup) (string, error) {
 			return l.Resolve(ctx, b.WorkspaceClient(ctx))
 		},
 	}))
+	b.CurrentUserReadFromSCIM = b.CurrentUserReadFromSCIM || readFromSCIM.Load()
 	specBridge(ctx, b, se)
 
 	res := se.Result()
@@ -210,10 +210,14 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 		b.SyncRootPath = res.SyncRootPath
 		b.SyncRoot = vfs.MustNew(res.SyncRootPath)
 	}
-	if info.WorktreeRoot == "" {
+	// As LoadGitDetails; the engine reported an error of the call as warnings.
+	if res.GitErr == nil {
+		b.InGitRepo = new(res.Git != nil && res.Git.Worktree != "")
+	}
+	if res.Git == nil || res.Git.Worktree == "" {
 		b.WorktreeRoot = b.SyncRoot
 	} else {
-		b.WorktreeRoot = vfs.MustNew(info.WorktreeRoot)
+		b.WorktreeRoot = vfs.MustNew(res.Git.Worktree)
 	}
 	// Also after an error: the old mutators that record these ran before the checks that fail.
 	specResourceFacts(b)
@@ -228,9 +232,16 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
-	// In the order of Initialize.
-	after := append([]bundle.Mutator{mutator.ConfigureWSFS()}, standInsAfterInit()...)
-	bundle.ApplySeqContext(ctx, b, append(after, scripts.Execute(config.ScriptPostInit))...)
+	// In the order of Initialize; the engine's checks of the schema stand where validate.Enum was.
+	bundle.ApplySeqContext(ctx, b, append([]bundle.Mutator{mutator.ConfigureWSFS()}, standInsBeforeCheck()...)...)
+	if logdiag.HasError(ctx) {
+		return
+	}
+	specLog(ctx, se.Check())
+	if logdiag.HasError(ctx) {
+		return
+	}
+	bundle.ApplySeqContext(ctx, b, append(standInsAfterCheck(), scripts.Execute(config.ScriptPostInit))...)
 }
 
 // specUsesPython reports whether the bundle loads resources or mutators from Python
