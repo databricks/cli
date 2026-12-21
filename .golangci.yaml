@@ -148,7 +148,6 @@ linters:
             - "!${config-path}/cmd/apps/*.go"
             - "!${config-path}/cmd/bundle/*.go"
             - "!${config-path}/cmd/bundle/generate/*.go"
-            - "!${config-path}/cmd/bundle/utils/*.go"
             - "!${config-path}/cmd/pipelines/*.go"
             - "!${config-path}/libs/flags/*.go"
             - "!${config-path}/libs/sdkgo/*_test.go"

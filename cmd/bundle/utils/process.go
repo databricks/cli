@@ -31,7 +31,6 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dms"
-	"github.com/databricks/cli/libs/dyn/dynref"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/sync"
@@ -221,9 +220,9 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	// Initialization resolves variable references, so note them before it runs.
-	var references dynref.Snapshot
+	var references config.ReferenceSnapshot
 	if opts.IncludeReferences {
-		references = dynref.NewSnapshot(b.Config.Value())
+		references = b.Config.SnapshotReferences()
 	}
 
 	if !opts.SkipInitialize {
