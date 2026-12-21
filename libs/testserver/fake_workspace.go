@@ -495,7 +495,8 @@ func parseUpdateFields(body []byte) (map[string]json.RawMessage, *Response) {
 // Verified against a real workspace for schemas, volumes and catalogs: {} and
 // {"comment": null} are rejected, while {"comment": ""} and
 // {"custom_max_retention_hours": 0} are accepted. Registered models accept {} instead, so
-// they use parseUpdateFields.
+// they use parseUpdateFields. UC's model version update handler rejects {} as well, but no
+// real workspace run checked it.
 func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *Response) {
 	fields, errResponse := parseUpdateFields(body)
 	if errResponse != nil {

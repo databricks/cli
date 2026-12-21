@@ -297,7 +297,8 @@ func (s *FakeWorkspace) ModelVersionsUpdate(req Request, fullName, version strin
 	return Response{Body: *updated}
 }
 
-// ModelVersionsDelete mirrors UC, which deletes the aliases that point at the version with it.
+// ModelVersionsDelete also deletes the aliases that point at the version, which is assumed and not checked
+// against UC.
 func (s *FakeWorkspace) ModelVersionsDelete(fullName, version string) Response {
 	defer s.LockUnlock()()
 

@@ -171,6 +171,14 @@ func TestModelVersionsFollowTheirModel(t *testing.T) {
 
 	_, err = w.RegisteredModels.Update(t.Context(), catalog.UpdateRegisteredModelRequest{FullName: "main.default.model", NewName: "renamed"})
 	require.NoError(t, err)
+
+	// A model created later under the old name starts without versions.
+	_, err = w.RegisteredModels.Create(t.Context(), catalog.CreateRegisteredModelRequest{Name: "model", CatalogName: "main", SchemaName: "default"})
+	require.NoError(t, err)
+	versions, err := w.ModelVersions.ListAll(t.Context(), catalog.ListModelVersionsRequest{FullName: "main.default.model"})
+	require.NoError(t, err)
+	assert.Empty(t, versions)
+
 	_, err = w.Schemas.Update(t.Context(), catalog.UpdateSchema{FullName: "main.default", NewName: "moved"})
 	require.NoError(t, err)
 
@@ -180,11 +188,4 @@ func TestModelVersionsFollowTheirModel(t *testing.T) {
 	assert.Equal(t, "moved", after.SchemaName)
 	assert.Equal(t, before.Id, after.Id)
 	assert.Equal(t, before.StorageLocation, after.StorageLocation)
-
-	// A model created later under the old name starts without versions.
-	_, err = w.RegisteredModels.Create(t.Context(), catalog.CreateRegisteredModelRequest{Name: "model", CatalogName: "main", SchemaName: "moved"})
-	require.NoError(t, err)
-	versions, err := w.ModelVersions.ListAll(t.Context(), catalog.ListModelVersionsRequest{FullName: "main.moved.model"})
-	require.NoError(t, err)
-	assert.Empty(t, versions)
 }
