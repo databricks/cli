@@ -987,20 +987,21 @@ func (db *DeploymentState) Finalize(ctx context.Context) (resourcestate.Exported
 			}
 		}
 	case WritingDeploymentHistoryShadow:
+		// Shadow readers take state from the file, so a rejected history write leaves nothing they
+		// read; a pending observation from this run keeps the fence through adoptionPendingRecorded.
 		recorded = true
 		if db.operationBuffer != nil {
 			// File state is already persisted, so history errors only warn.
 			// The buffer bounds the wait using the staged operation count.
 			if drainErr := db.operationBuffer.Drain(ctx); drainErr != nil {
 				log.Warnf(ctx, "Failed to record deployment history: %s", drainErr)
-				recorded = false
 			}
 		}
 	}
 
-	// Drop the adoption fence only after the service accepted every operation of this run: a
-	// rejected write can leave an earlier pending observation in place. Only this run knows what it
-	// recorded, so a WAL recovered by a later Open keeps the fence.
+	// Drop the adoption fence only after the service accepted every operation of this run: with
+	// service-backed state, a rejected write can leave an earlier pending observation in place. Only
+	// this run knows what it recorded, so a WAL recovered by a later Open keeps the fence.
 	historyMode := db.mode == WritingDeploymentHistoryOnly || db.mode == WritingDeploymentHistoryShadow
 	if err == nil && historyMode && db.settleAdoptionProvenance(recorded) {
 		err = db.unlockedSave()
