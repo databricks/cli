@@ -129,7 +129,7 @@ func TestRunIngestResult(t *testing.T) {
 		},
 		"multi-batch unavailable endpoint gets no hint after a written batch": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
-				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 2, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")}},
+				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 2, Code: 17, Outcome: zb.BatchUnknown, Err: status.Error(codes.Unavailable, "unavailable")}},
 				Written:  1,
 				Total:    2,
 			}),
@@ -138,8 +138,8 @@ func TestRunIngestResult(t *testing.T) {
 		"multi-batch unavailable endpoint gets a hint when no batch was written": {
 			writeErr: zb.WithExit(17, &zb.BatchesError{
 				Failures: []zb.BatchFailure{
-					{Batch: 1, First: 1, Last: 1, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")},
-					{Batch: 2, First: 2, Last: 2, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")},
+					{Batch: 1, First: 1, Last: 1, Code: 17, Outcome: zb.BatchUnknown, Err: status.Error(codes.Unavailable, "unavailable")},
+					{Batch: 2, First: 2, Last: 2, Code: 17, Outcome: zb.BatchUnknown, Err: status.Error(codes.Unavailable, "unavailable")},
 				},
 				Total: 2,
 			}),
@@ -167,7 +167,7 @@ func TestRunIngestResult(t *testing.T) {
 		},
 		"injected batch line is routed to stderr, routing only": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
-				Failures: []zb.BatchFailure{{Batch: 2, First: 101, Last: 200, Code: 15, Rejected: true}},
+				Failures: []zb.BatchFailure{{Batch: 2, First: 101, Last: 200, Code: 15, Outcome: zb.BatchRejected}},
 				Written:  3,
 				Total:    5,
 			}),
@@ -312,7 +312,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 		},
 		"a rejected first batch stops the write": {
 			writeErr: zb.WithExit(14, &zb.BatchesError{
-				Failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 14, Rejected: true, Message: "batch 1 rejected"}},
+				Failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 14, Outcome: zb.BatchRejected, Message: "batch 1 rejected"}},
 				Total:    3, TotalRecords: 5, NotSent: 2, NotSentFirst: 3, NotSentLast: 5,
 			}),
 			exitCode: 14,
@@ -321,16 +321,25 @@ func TestRunIngestJSONErrors(t *testing.T) {
 		},
 		"a partial write reports written, failed and not sent": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
-				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 3, Code: 14, Rejected: true, Message: "batch 2 rejected"}},
+				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 3, Code: 14, Outcome: zb.BatchRejected, Message: "batch 2 rejected"}},
 				Written:  1, Total: 3, TotalRecords: 5, NotSent: 1, NotSentFirst: 4, NotSentLast: 5,
 			}),
 			exitCode: 16,
 			records:  map[string]any{"written": 1, "failed": 2, "not_sent": 2, "total": 5, "failed_outcome": "rejected"},
 			batches:  `[{"batch":2,"records":[2,3],"exit_code":14,"outcome":"rejected","message":"batch 2 rejected"}]`,
 		},
+		"a not-sent batch reports its outcome": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 12, Outcome: zb.BatchNotSent, Message: "batch 2 not sent"}},
+				Written:  2, Total: 3, TotalRecords: 5, NotSent: 1, NotSentFirst: 5, NotSentLast: 5,
+			}),
+			exitCode: 16,
+			records:  map[string]any{"written": 2, "failed": 2, "not_sent": 1, "total": 5, "failed_outcome": "not_sent"},
+			batches:  `[{"batch":2,"records":[3,4],"exit_code":12,"outcome":"not_sent","message":"batch 2 not sent"}]`,
+		},
 		"a partial write of unknown outcome continues": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
-				Failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 17, Message: "batch 2 unknown"}},
+				Failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 17, Outcome: zb.BatchUnknown, Message: "batch 2 unknown"}},
 				Written:  2, Total: 3, TotalRecords: 5,
 			}),
 			exitCode: 16,
@@ -349,8 +358,8 @@ func TestRunIngestJSONErrors(t *testing.T) {
 		"multiple batch failures report counts": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
 				Failures: []zb.BatchFailure{
-					{Batch: 1, First: 1, Last: 2, Code: 15, Rejected: true, Message: "batch 1 rejected"},
-					{Batch: 3, First: 5, Last: 6, Code: 17, Message: "batch 3 unknown"},
+					{Batch: 1, First: 1, Last: 2, Code: 15, Outcome: zb.BatchRejected, Message: "batch 1 rejected"},
+					{Batch: 3, First: 5, Last: 6, Code: 17, Outcome: zb.BatchUnknown, Message: "batch 3 unknown"},
 				},
 				Written: 1, Total: 3, TotalRecords: 6,
 			}),
@@ -420,35 +429,35 @@ func TestBatchesFromError(t *testing.T) {
 	}{
 		{
 			name:     "credentials stop before later batches",
-			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 12, Rejected: true, Message: "credentials failed"}},
+			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 12, Outcome: zb.BatchNotSent, Message: "credentials failed"}},
 			notSent:  5,
-			want:     ingestJSONCounts{Written: 2, Failed: 2, NotSent: 2, Total: 6, FailedOutcome: "rejected"},
+			want:     ingestJSONCounts{Written: 2, Failed: 2, NotSent: 2, Total: 6, FailedOutcome: "not_sent"},
 		},
 		{
 			name:     "authorization stops before later batches",
-			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 13, Rejected: true, Message: "authorization failed"}},
+			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 13, Outcome: zb.BatchRejected, Message: "authorization failed"}},
 			notSent:  3,
 			want:     ingestJSONCounts{Failed: 2, NotSent: 4, Total: 6, FailedOutcome: "rejected"},
 		},
 		{
 			name:     "missing table stops after a write",
-			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 14, Rejected: true, Message: "table missing"}},
+			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 14, Outcome: zb.BatchRejected, Message: "table missing"}},
 			notSent:  5,
 			want:     ingestJSONCounts{Written: 2, Failed: 2, NotSent: 2, Total: 6, FailedOutcome: "rejected"},
 		},
 		{
 			name:     "rejected batches do not stop later writes",
-			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 15, Rejected: true, Message: "bad input"}, {Batch: 3, First: 5, Last: 6, Code: 15, Rejected: true, Message: "bad input again"}},
+			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 15, Outcome: zb.BatchRejected, Message: "bad input"}, {Batch: 3, First: 5, Last: 6, Code: 15, Outcome: zb.BatchRejected, Message: "bad input again"}},
 			want:     ingestJSONCounts{Written: 2, Failed: 4, Total: 6, FailedOutcome: "rejected"},
 		},
 		{
 			name:     "unavailable batches have unknown outcome",
-			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 17, Message: "service unavailable"}},
+			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 17, Outcome: zb.BatchUnknown, Message: "service unavailable"}},
 			want:     ingestJSONCounts{Written: 4, Failed: 2, Total: 6, FailedOutcome: "unknown"},
 		},
 		{
 			name:     "mixed outcomes omit the shared outcome",
-			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 15, Rejected: true, Message: "bad input"}, {Batch: 3, First: 5, Last: 6, Code: 17, Message: "service unavailable"}},
+			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 15, Outcome: zb.BatchRejected, Message: "bad input"}, {Batch: 3, First: 5, Last: 6, Code: 17, Outcome: zb.BatchUnknown, Message: "service unavailable"}},
 			want:     ingestJSONCounts{Written: 2, Failed: 4, Total: 6},
 		},
 	} {
@@ -466,11 +475,7 @@ func TestBatchesFromError(t *testing.T) {
 				assert.Equal(t, ingestRange{First: failure.First, Last: failure.Last}, batches[i].Records)
 				assert.Equal(t, failure.Code, batches[i].ExitCode)
 				assert.Equal(t, failure.Message, batches[i].Message)
-				if failure.Rejected {
-					assert.Equal(t, "rejected", batches[i].Outcome)
-				} else {
-					assert.Equal(t, "unknown", batches[i].Outcome)
-				}
+				assert.Equal(t, string(failure.Outcome), batches[i].Outcome)
 			}
 		})
 	}

@@ -117,8 +117,6 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 					outcome = BatchRejected
 				}
 			}
-			rejected := isTokenErr || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput
-
 			// Keep the original single-batch error text. It is the only report in
 			// this case, so it includes the cause and its next step.
 			if len(batches) == 1 {
@@ -127,20 +125,19 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 						err = WithHint(originalErr, hint)
 					}
 				}
-				if rejected {
+				if outcome != BatchUnknown {
 					return 0, &WriteError{Progress: WriteProgress{Failed: len(batch), Total: totalRecords, Outcome: outcome}, Err: WithExit(code, fmt.Errorf("no records written: %w", err))}
 				}
 				return 0, &WriteError{Progress: WriteProgress{Failed: len(batch), Total: totalRecords, Outcome: outcome}, Err: WithExit(code, fmt.Errorf("the request failed, so the records may or may not have been written: %w", err))}
 			}
 
 			failure := BatchFailure{
-				Batch:    i + 1,
-				First:    firstRecord,
-				Last:     lastRecord,
-				Code:     code,
-				Rejected: rejected,
-				Outcome:  outcome,
-				Err:      err,
+				Batch:   i + 1,
+				First:   firstRecord,
+				Last:    lastRecord,
+				Code:    code,
+				Outcome: outcome,
+				Err:     err,
 			}
 			failure.Message = formatBatchFailure(failure, len(batches), totalRecords, fix)
 			failures = append(failures, failure)
@@ -191,12 +188,16 @@ func formatBatchFailure(failure BatchFailure, totalBatches, totalRecords int, fi
 		resend = recordRange(failure.First, totalRecords)
 		unsent = recordRange(failure.Last+1, totalRecords)
 	}
-	if failure.Rejected {
+	if failure.Outcome == BatchNotSent || failure.Outcome == BatchRejected {
 		outcome := "those records were not written"
 		if failure.First == failure.Last {
 			outcome = "that record was not written"
 		}
-		return fmt.Sprintf("%s; rejected, so %s. %s, then send only %s again.", message, outcome, fix, resend)
+		kind := string(failure.Outcome)
+		if failure.Outcome == BatchNotSent {
+			kind = "not sent"
+		}
+		return fmt.Sprintf("%s; %s, so %s. %s, then send only %s again.", message, kind, outcome, fix, resend)
 	}
 	outcome := "those records may or may not have been written"
 	if failure.First == failure.Last {

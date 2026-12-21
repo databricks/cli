@@ -126,10 +126,7 @@ func batchesFromError(e *zb.BatchesError) ([]ingestJSONBatch, ingestJSONCounts) 
 	}
 	batches := make([]ingestJSONBatch, 0, len(e.Failures))
 	for _, failure := range e.Failures {
-		outcome := "unknown"
-		if failure.Rejected {
-			outcome = "rejected"
-		}
+		outcome := string(failure.Outcome)
 		if len(batches) == 0 {
 			counts.FailedOutcome = outcome
 		} else if counts.FailedOutcome != outcome {
@@ -281,11 +278,12 @@ Exit code 12 means no batch was confirmed written.
 
 With --output json, errors that the command reports go to stdout as a JSON
 object. For a multi-batch failure, error.batches lists each failed batch with
-its record range, exit code, outcome and message. error.records gives the counts
-written, failed, not_sent and total. failed_outcome is omitted when outcomes
-differ. For a single-batch failure, records contains 1-based inclusive ranges;
-failed_outcome is not_sent, rejected or unknown. Unknown flags are printed as
-text, and warnings and batch error lines go to stderr.
+its record range, exit code, outcome and message. The outcome is not_sent,
+rejected or unknown. error.records gives the counts written, failed, not_sent
+and total. failed_outcome is omitted when outcomes differ. For a single-batch
+failure, records contains 1-based inclusive ranges; failed_outcome is not_sent,
+rejected or unknown. Unknown flags are printed as text, and warnings and batch
+error lines go to stderr.
 
 Examples:
 

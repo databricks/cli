@@ -51,9 +51,7 @@ type BatchFailure struct {
 	Last  int
 	// Code is the exit code for this batch.
 	Code int
-	// Rejected is true when the batch is known not to have been written.
-	Rejected bool
-	// Outcome distinguishes an unsent batch from a server rejection.
+	// Outcome says whether the batch was not sent, rejected, or may have been written.
 	Outcome BatchOutcome
 	// Message is the line reported for this failure.
 	Message string
