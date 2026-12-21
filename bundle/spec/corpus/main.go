@@ -128,7 +128,7 @@ func main() {
 	flag.BoolVar(&dumpSides, "dump", false, "write the config and the diagnostics of both sides of every pair to the -out folder (use with -filter)")
 	flag.BoolVar(&encoderMode, "encoder", false, "compare the JSON \"bundle validate -o json\" prints, not json.Marshal of the typed trees (old: the typed tree converted through its dynamic value; side typed: the generated encoder; side interp: the interpreter's tree converted the way the old side's is)")
 	flag.StringVar(&recordDir, "record", "", "write the old side of every pair to this folder (one file per pair, stage and -encoder), for -replay")
-	flag.StringVar(&replayDir, "replay", "", "read the old side of every pair from this folder (written by -record) instead of running the old pipeline")
+	flag.StringVar(&replayDir, "replay", "", "read the old side of every pair from this folder (written by -record), or from a .tar.gz of it, instead of running the old pipeline")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
 	if err := run(*root, *stage, *out, *jobs, *filter, *side, *bundles, *verbose); err != nil {
@@ -611,17 +611,21 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		if gitInfo != nil {
 			names.commit = gitInfo.Commit
 		}
+		source, err := sourceHash(p.dir)
+		if err != nil {
+			res.Status, res.Skip = "skipped", "source: "+err.Error()
+			return res
+		}
 		var o oldSide
 		switch {
 		case replayDir != "":
-			var err error
-			o, err = readRecording(recordFile(replayDir, st, res.Name), names)
+			o, err = readRecording(recordFile(replayDir, st, res.Name), source, names)
 			if err != nil {
 				res.Status, res.Skip = "skipped", "replay: "+err.Error()
 				return res
 			}
 		case recordDir != "":
-			o = writeRecording(recordFile(recordDir, st, res.Name), names, func() oldSide {
+			o = writeRecording(recordFile(recordDir, st, res.Name), source, names, func() oldSide {
 				return runOldSide(dir, start, top, st, inputs, python)
 			})
 		default:

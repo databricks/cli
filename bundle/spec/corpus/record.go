@@ -1,12 +1,19 @@
 package main
 
 import (
+	"archive/tar"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/interp"
@@ -28,6 +35,8 @@ var (
 )
 
 type recording struct {
+	// Source is the hash of the bundle's files the recording was made from (sourceHash).
+	Source      string            `json:"source"`
 	Config      any               `json:"config"`
 	Diagnostics []recordedDiag    `json:"diagnostics,omitempty"`
 	Error       string            `json:"error,omitempty"`
@@ -36,10 +45,12 @@ type recording struct {
 }
 
 type recordedDiag struct {
-	Severity  diag.Severity   `json:"severity"`
-	Summary   string          `json:"summary"`
-	Detail    string          `json:"detail,omitempty"`
-	Paths     []*string       `json:"paths,omitempty"`
+	Severity diag.Severity `json:"severity"`
+	Summary  string        `json:"summary"`
+	Detail   string        `json:"detail,omitempty"`
+	// Paths are the text of each path, or its segments when the text does not parse back to it
+	// (a key such as "*"): pathSegment lists.
+	Paths     []any           `json:"paths,omitempty"`
 	Locations []diag.Location `json:"locations,omitempty"`
 	ID        diag.ID         `json:"id,omitempty"`
 }
@@ -104,8 +115,8 @@ func stageName(st engine.Stage) string {
 }
 
 // writeRecording writes the old side of a pair; a panic of the run is recorded and raised again.
-func writeRecording(file string, names runNames, run func() oldSide) oldSide {
-	var rec recording
+func writeRecording(file, source string, names runNames, run func() oldSide) oldSide {
+	rec := recording{Source: source}
 	var side oldSide
 	func() {
 		defer func() {
@@ -127,12 +138,7 @@ func writeRecording(file string, names runNames, run func() oldSide) oldSide {
 		for _, d := range side.diags {
 			rd := recordedDiag{Severity: d.Severity, Summary: d.Summary, Detail: d.Detail, Locations: d.Locations, ID: d.ID}
 			for _, p := range d.Paths {
-				if p == nil {
-					rd.Paths = append(rd.Paths, nil)
-					continue
-				}
-				s := p.String()
-				rd.Paths = append(rd.Paths, &s)
+				rd.Paths = append(rd.Paths, recordPath(p))
 			}
 			rec.Diagnostics = append(rec.Diagnostics, rd)
 		}
@@ -166,9 +172,12 @@ func writeRecording(file string, names runNames, run func() oldSide) oldSide {
 // errNoRecording is the error of a pair the replay folder has no recording for.
 var errNoRecording = errors.New("no recording of the old pipeline")
 
+// errStaleRecording is the error of a pair whose bundle changed since its recording was made.
+var errStaleRecording = errors.New("the bundle changed since the old pipeline's side was recorded")
+
 // readRecording reads the old side of a pair; a recorded panic is raised again.
-func readRecording(file string, names runNames) (oldSide, error) {
-	buf, err := os.ReadFile(file)
+func readRecording(file, source string, names runNames) (oldSide, error) {
+	buf, err := readReplayFile(file)
 	if errors.Is(err, os.ErrNotExist) {
 		return oldSide{}, errNoRecording
 	}
@@ -179,6 +188,9 @@ func readRecording(file string, names runNames) (oldSide, error) {
 	if err := json.Unmarshal([]byte(names.replacer(false).Replace(string(buf))), &rec); err != nil {
 		return oldSide{}, fmt.Errorf("%s: %w", file, err)
 	}
+	if rec.Source != source {
+		return oldSide{}, errStaleRecording
+	}
 	if rec.Panic != "" {
 		panic(rec.Panic)
 	}
@@ -188,14 +200,10 @@ func readRecording(file string, names runNames) (oldSide, error) {
 	}
 	for _, rd := range rec.Diagnostics {
 		d := diag.Diagnostic{Severity: rd.Severity, Summary: rd.Summary, Detail: rd.Detail, Locations: rd.Locations, ID: rd.ID}
-		for _, s := range rd.Paths {
-			if s == nil {
-				d.Paths = append(d.Paths, nil)
-				continue
-			}
-			p, err := structpath.ParsePath(*s)
+		for _, rp := range rd.Paths {
+			p, err := readPath(rp)
 			if err != nil {
-				return oldSide{}, fmt.Errorf("%s: path %q: %w", file, *s, err)
+				return oldSide{}, fmt.Errorf("%s: path %v: %w", file, rp, err)
 			}
 			d.Paths = append(d.Paths, p)
 		}
@@ -210,6 +218,154 @@ func readRecording(file string, names runNames) (oldSide, error) {
 	return side, nil
 }
 
+// readReplayFile reads a file of the replay folder, or of the archive the replay names (a
+// .tar.gz of such a folder, read once).
+func readReplayFile(file string) ([]byte, error) {
+	if !strings.HasSuffix(replayDir, ".tar.gz") {
+		return os.ReadFile(file)
+	}
+	files, err := replayArchive()
+	if err != nil {
+		return nil, err
+	}
+	rel, err := filepath.Rel(replayDir, file)
+	if err != nil {
+		return nil, err
+	}
+	buf, ok := files[filepath.ToSlash(rel)]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	return buf, nil
+}
+
+var replayArchive = sync.OnceValues(func() (map[string][]byte, error) {
+	f, err := os.Open(replayDir)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return nil, err
+	}
+	files := map[string][]byte{}
+	tr := tar.NewReader(zr)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return files, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if h.Typeflag != tar.TypeReg {
+			continue
+		}
+		buf, err := io.ReadAll(tr)
+		if err != nil {
+			return nil, err
+		}
+		files[path.Clean(h.Name)] = buf
+	}
+})
+
+// sourceHash is a hash of the files of a bundle folder, by their paths and contents, so that a
+// recording of an older version of the bundle is not taken for the bundle as it is.
+func sourceHash(dir string) (string, error) {
+	h := sha256.New()
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s\x00%d\x00", filepath.ToSlash(rel), len(data))
+		h.Write(data)
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil)), err
+}
+
 func (f pyFile) run() *interp.PythonRun {
 	return &interp.PythonRun{Input: []byte(f.Input), Output: []byte(f.Output), Locations: []byte(f.Locations), Diagnostics: []byte(f.Diagnostics)}
+}
+
+// recordPath is a path as a recording holds it: nil, its text, or its segments.
+func recordPath(p *structpath.PathNode) any {
+	if p == nil {
+		return nil
+	}
+	text := p.String()
+	if back, err := structpath.ParsePath(text); err == nil && back.String() == text && sameSegments(back, p) {
+		return text
+	}
+	var segs []any
+	for _, n := range p.AsSlice() {
+		if i, ok := n.Index(); ok {
+			segs = append(segs, map[string]any{"index": i})
+		} else if k, v, ok := n.KeyValue(); ok {
+			segs = append(segs, map[string]any{"key": k, "value": v})
+		} else if s, ok := n.DotString(); ok {
+			segs = append(segs, map[string]any{"dot": s})
+		} else if s, ok := n.BracketString(); ok {
+			segs = append(segs, map[string]any{"bracket": s})
+		}
+	}
+	return segs
+}
+
+func sameSegments(a, b *structpath.PathNode) bool {
+	x, y := a.AsSlice(), b.AsSlice()
+	if len(x) != len(y) {
+		return false
+	}
+	for i := range x {
+		xi, xok := x[i].Index()
+		yi, yok := y[i].Index()
+		xs, _ := x[i].StringKey()
+		ys, _ := y[i].StringKey()
+		if xok != yok || xi != yi || xs != ys || x[i].IsDotString() != y[i].IsDotString() {
+			return false
+		}
+	}
+	return true
+}
+
+// readPath is the path recordPath wrote.
+func readPath(rp any) (*structpath.PathNode, error) {
+	switch x := rp.(type) {
+	case nil:
+		return nil, nil
+	case string:
+		return structpath.ParsePath(x)
+	case []any:
+		var p *structpath.PathNode
+		for _, seg := range x {
+			m, ok := seg.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("segment %v", seg)
+			}
+			switch {
+			case m["index"] != nil:
+				p = structpath.NewIndex(p, int(m["index"].(float64)))
+			case m["value"] != nil:
+				p = structpath.NewKeyValue(p, m["key"].(string), m["value"].(string))
+			case m["dot"] != nil:
+				p = structpath.NewDotString(p, m["dot"].(string))
+			case m["bracket"] != nil:
+				p = structpath.NewBracketString(p, m["bracket"].(string))
+			default:
+				return nil, fmt.Errorf("segment %v", seg)
+			}
+		}
+		return p, nil
+	}
+	return nil, fmt.Errorf("path %v", rp)
 }
