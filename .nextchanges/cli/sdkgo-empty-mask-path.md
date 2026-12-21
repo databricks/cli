@@ -1,1 +1,1 @@
-* `agent-bricks update-custom-llm --json` with `DATABRICKS_CLI_GO_SDK=modular` now skips an empty path in `update_mask`, such as the one after the comma in `"instructions,"`, instead of failing with `invalid field mask path "": path is empty`.
+* `agent-bricks update-custom-llm --json` with `DATABRICKS_CLI_GO_SDK=modular` now skips an empty path in `update_mask`, such as the one after the comma in `"instructions,"`, instead of failing with `invalid field mask path "": path is empty`. ([#9231](https://github.com/databricks/cli/pull/9231))
