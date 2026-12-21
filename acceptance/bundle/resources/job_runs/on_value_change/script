@@ -1,0 +1,89 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f out.requests.txt
+}
+trap cleanup EXIT
+
+changes() {
+    $CLI bundle plan -o json | jq '.plan["resources.job_runs.my_run"].changes'
+}
+
+# Starts from the original databricks.yml and uncomments the given versions.
+cp databricks.yml tmp.databricks.yml
+use() {
+    cp tmp.databricks.yml databricks.yml
+    for version in "$@"; do
+        update_file.py databricks.yml "#$version#" ""
+    done
+}
+
+# Edits a line in databricks.yml and in the original, so later versions keep it.
+edit() {
+    update_file.py tmp.databricks.yml "$1" "$2"
+    update_file.py databricks.yml "$1" "$2"
+}
+
+use V0 C0
+
+title "first deploy triggers a run"
+trace $CLI bundle deploy
+trace read_id.py my_job
+read_id.py my_run > /dev/null
+trace print_requests.py //jobs/run-now
+
+title "resolved values are stored in state under their expressions; a map is stored as JSON"
+trace print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state'
+
+title "redeploy with unchanged values plans nothing"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //jobs/run-now
+
+title "changing one value re-fires"
+edit "default: v1" "default: v2"
+trace changes
+trace $CLI bundle deploy
+read_id.py my_run > /dev/null
+trace print_requests.py --keep //jobs/runs/delete
+trace print_requests.py //jobs/run-now
+
+title "removing a watch through a saved plan does not run"
+update_file.py databricks.yml '- on_value_change: ${var.other}' '# - on_value_change: ${var.other}'
+trace $CLI bundle plan
+$CLI bundle plan -o json > tmp.plan.json
+trace $CLI bundle deploy --plan tmp.plan.json
+trace print_requests.py //jobs/run-now
+
+title "re-adding it with an unchanged value does not re-fire"
+update_file.py databricks.yml '# - on_value_change: ${var.other}' '- on_value_change: ${var.other}'
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //jobs/run-now
+
+title "reordering watches does not re-fire"
+use V1 C0
+trace $CLI bundle plan
+
+title "reordering the keys of a watched map does not re-fire"
+use V1 C1
+trace $CLI bundle plan
+
+title "changing a value inside a watched map re-fires"
+edit "        - y" "        - z"
+trace changes
+trace $CLI bundle deploy
+read_id.py my_run > /dev/null
+trace print_requests.py //jobs/run-now
+
+title "removing the remaining on_value_change entries does not run"
+use C1
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //jobs/run-now
+
+title "file changes still re-fire after value triggers are removed"
+update_file.py watched.txt "v1" "v2"
+trace changes
+trace $CLI bundle deploy
+read_id.py my_run > /dev/null
+trace print_requests.py //jobs/run-now

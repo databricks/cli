@@ -24,7 +24,7 @@ type repositoryInfoOutput struct {
 //
 // It always reads the workspace API, which [git.FetchRepositoryInfo] only does on
 // a Databricks Runtime. That cannot be detected off-cluster, and reading .git is
-// covered by the TestFetchRepositoryInfoDotGit integration tests.
+// covered by acceptance/bundle/git-metadata.
 func NewFetchRepositoryInfoCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:    "fetch-repository-info",

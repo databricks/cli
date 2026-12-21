@@ -1,0 +1,8 @@
+title "list"
+trace $CLI cluster-policies list -o json
+
+title "get"
+trace $CLI cluster-policies get a-policy -o json
+
+title "create"
+trace $CLI cluster-policies create --name empty -o json

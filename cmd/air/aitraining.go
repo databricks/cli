@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -66,6 +67,38 @@ type aiTrainingWorkflow struct {
 	// submit_time is a proto Timestamp, serialized over HTTP as either an RFC3339
 	// string or a {seconds, nanos} object.
 	SubmitTime json.RawMessage `json:"submit_time"`
+
+	// The fields below are set only by the GPU Pool workloads call.
+	TaskRunID  apiID                       `json:"task_run_id"`
+	NotebookID apiID                       `json:"notebook_id"`
+	Metadata   *aiTrainingWorkflowMetadata `json:"metadata"`
+	Spec       *aiTrainingWorkflowSpec     `json:"spec"`
+	Status     *aiTrainingWorkflowStatus   `json:"status"`
+}
+
+type aiTrainingWorkflowMetadata struct {
+	CreatorName string `json:"creator_name"`
+}
+
+type aiTrainingWorkflowSpec struct {
+	Compute *struct {
+		HardwareAcceleratorType string   `json:"hardware_accelerator_type"`
+		AcceleratorCount        apiInt64 `json:"accelerator_count"`
+	} `json:"compute"`
+	PriorityClass string `json:"priority_class"`
+}
+
+type aiTrainingWorkflowStatus struct {
+	State string `json:"state"`
+	// StartTime is when the workload started running on its GPU Pool.
+	StartTime json.RawMessage `json:"start_time"`
+	Job       *struct {
+		RunPageURL string `json:"run_page_url"`
+	} `json:"job"`
+	Mlflow *struct {
+		ExperimentID string `json:"experiment_id"`
+		RunID        string `json:"run_id"`
+	} `json:"mlflow"`
 }
 
 type aiTrainingWorkflowsResponse struct {
@@ -73,23 +106,20 @@ type aiTrainingWorkflowsResponse struct {
 	NextPageToken     string               `json:"next_page_token"`
 }
 
-// The index is an optimization with a Jobs-scan fallback, so a slow or hung
-// index page should fail fast rather than ride the SDK defaults (a 60s request
-// timeout retried for up to 5 minutes). These bound each page request.
+// Optional metadata reads should not wait for the SDK's five-minute retry window.
 const (
-	aiTrainingIndexRequestTimeout = 15 * time.Second
-	aiTrainingIndexRetryTimeout   = 15 * time.Second
+	airMetadataRequestTimeout = 15 * time.Second
+	airMetadataRetryTimeout   = 15 * time.Second
 )
 
-// newAiTrainingIndexClient returns an API client for the index with the shorter
-// per-request timeout and retry window. It leaves w.Config untouched.
-func newAiTrainingIndexClient(w *databricks.WorkspaceClient) (*client.DatabricksClient, error) {
+func newBoundedAirClient(w *databricks.WorkspaceClient) (*client.DatabricksClient, error) {
 	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
 	if err != nil {
 		return nil, err
 	}
-	clientCfg.HTTPTimeout = aiTrainingIndexRequestTimeout
-	clientCfg.RetryTimeout = aiTrainingIndexRetryTimeout
+	clientCfg.HTTPTimeout = airMetadataRequestTimeout
+	clientCfg.RetryTimeout = airMetadataRetryTimeout
+	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
 	return client.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 }
 
@@ -97,7 +127,7 @@ func newAiTrainingIndexClient(w *databricks.WorkspaceClient) (*client.Databricks
 // caller owns. Pagination stops at the end or when a page token repeats, which
 // guards against a stuck or cycling cursor without an arbitrary page cap.
 func listAiTrainingWorkflows(ctx context.Context, w *databricks.WorkspaceClient, activeOnly bool) ([]workflowRef, error) {
-	apiClient, err := newAiTrainingIndexClient(w)
+	apiClient, err := newBoundedAirClient(w)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create API client: %w", err)
 	}

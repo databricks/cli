@@ -1,0 +1,52 @@
+
+=== An absolute URL is sent to the configured host; only its path and query are used
+
+>>> [CLI] api get https://other.test/api/2.0/test/echo?from=url
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "from": "url"
+  }
+}
+
+=== Percent-encoded characters in the query are decoded once by the server
+
+>>> [CLI] api get /api/2.0/test/echo?name=a%20b&path=%2Fx
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "name": "a b",
+    "path": "/x"
+  }
+}
+
+=== A fragment is not sent
+
+>>> [CLI] api get /api/2.0/test/echo?x=1#frag
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "x": "1"
+  }
+}
+
+=== A path without a leading slash is rejected by the server
+Error: 400 Bad Request

@@ -4,6 +4,7 @@ package feature_engineering
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/experimental/api"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/spf13/cobra"
@@ -594,7 +596,6 @@ func newCreateMaterializationSet() *cobra.Command {
 	cmd.Flags().StringVar(&createMaterializationSetReq.RequestId, "request-id", createMaterializationSetReq.RequestId, `Idempotency token for the request.`)
 	cmd.Flags().StringVar(&createMaterializationSetReq.MaterializationSet.MaterializationSetId, "materialization-set-id", createMaterializationSetReq.MaterializationSet.MaterializationSetId, `Server-assigned unique identifier for the materialization set.`)
 	// TODO: array: materialized_features
-	// TODO: complex arg: notifications
 
 	cmd.Use = "create-materialization-set"
 	cmd.Short = `Create a materialization set.`
@@ -2162,6 +2163,8 @@ func newTriggerMaterializationSet() *cobra.Command {
 
 	cmd.Flags().Var(&triggerMaterializationSetJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	var materializationTimeParam string
+	cmd.Flags().StringVar(&materializationTimeParam, "materialization-time", materializationTimeParam, `Time used to evaluate feature values.`)
 	cmd.Flags().StringVar(&triggerMaterializationSetReq.RequestId, "request-id", triggerMaterializationSetReq.RequestId, `Idempotency token in UUID format.`)
 
 	cmd.Use = "trigger-materialization-set MATERIALIZATION_SET_ID"
@@ -2222,6 +2225,16 @@ func newTriggerMaterializationSet() *cobra.Command {
 			}
 		}
 		triggerMaterializationSetReq.MaterializationSetId = args[0]
+
+		if materializationTimeParam != "" {
+			materializationTimeBytes := []byte(fmt.Sprintf("\"%s\"", materializationTimeParam))
+			var materializationTimeField sdktime.Time
+			err = json.Unmarshal(materializationTimeBytes, &materializationTimeField)
+			if err != nil {
+				return fmt.Errorf("invalid MATERIALIZATION_TIME: %s", materializationTimeParam)
+			}
+			triggerMaterializationSetReq.MaterializationTime = &materializationTimeField
+		}
 
 		// Determine which mode to execute based on flags.
 		switch {
@@ -2528,7 +2541,6 @@ func newUpdateMaterializationSet() *cobra.Command {
 	cmd.Flags().StringVar(&updateMaterializationSetReq.RequestId, "request-id", updateMaterializationSetReq.RequestId, `Idempotency token for the request.`)
 	cmd.Flags().StringVar(&updateMaterializationSetReq.MaterializationSet.MaterializationSetId, "materialization-set-id", updateMaterializationSetReq.MaterializationSet.MaterializationSetId, `Server-assigned unique identifier for the materialization set.`)
 	// TODO: array: materialized_features
-	// TODO: complex arg: notifications
 
 	cmd.Use = "update-materialization-set MATERIALIZATION_SET_ID UPDATE_MASK"
 	cmd.Short = `Update a materialization set.`
@@ -2549,17 +2561,32 @@ func newUpdateMaterializationSet() *cobra.Command {
   Arguments:
     MATERIALIZATION_SET_ID: Server-assigned unique identifier for the materialization set.
     UPDATE_MASK: The fields to update, relative to the materialization set. Supported
-      values are materialized_features and *.
+      values are materialized_features, *, and the pause-only paths
+      materialized_features.*.cron_schedule_trigger.paused and
+      materialized_features.*.table_trigger.paused.
 
       The materialized_features mask updates retained members and deletes
       omitted materialized features. The * mask selects all fields of the set
       and follows the same membership rules. Adding members is not supported.
 
-      To change pause settings without changing membership, include every member
-      of the set. An omitted paused is reset to false.
+      Broad masks support changing pause and notifications together. Include
+      every member to preserve membership. An omitted paused is reset to
+      false.
 
-      Fields outside the mask are unchanged. Trigger types and settings other
-      than paused must remain unchanged.`
+      Pause-only paths may be combined with each other, but cannot be mixed with
+      materialized_features or *, whose omitted-member semantics differ.
+      Each supplied member identifies an existing member by feature name, online
+      store name (for online destinations), and streaming mode. Supply its
+      matching cron or table trigger with paused; other settings need not be
+      supplied and are ignored. The wildcard addresses supplied members, not
+      array positions. Omitted members are unchanged, never deleted. Adding
+      members or changing trigger types is not supported. A selected, omitted
+      paused means false. Eligible automatic batch members must have a
+      uniform pause value. Streaming and sawtooth members are unchanged by pause
+      updates.
+
+      Fields outside the mask are unchanged. With broad masks, trigger types and
+      settings other than paused must remain unchanged in the request.`
 
 	// This command is being previewed; hide from help output.
 	cmd.Hidden = true

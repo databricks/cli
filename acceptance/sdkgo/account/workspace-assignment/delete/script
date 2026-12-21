@@ -1,0 +1,4 @@
+trace $CLI account workspace-assignment delete 1234 5678
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

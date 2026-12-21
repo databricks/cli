@@ -53,20 +53,20 @@ type copy struct {
 //
 // The method does not take care of retrying on error; this is considered to
 // be the responsibility of the Filer implementation. If a file copy fails,
-// the error is returned and the other copies are cancelled.
+// the error is returned and the other copies are canceled.
 func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) error {
 	if !c.recursive {
 		return fmt.Errorf("source path %s is a directory. Please specify the --recursive flag", sourceDir)
 	}
 
-	// Create a cancellable context purely for the purpose of having a way to
+	// Create a cancelable context purely for the purpose of having a way to
 	// cancel the goroutines in case of error walking the directory.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	// Pool of workers to process copy operations in parallel. The created
 	// context is the real context for this operation. It is shared by the
-	// walking function and the goroutines and can be cancelled manually
+	// walking function and the goroutines and can be canceled manually
 	// by calling the cancel() function of its parent context.
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(c.concurrency)
@@ -97,12 +97,12 @@ func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) erro
 
 		g.Go(func() error {
 			// Goroutines are queued and may start after the context is already
-			// cancelled (e.g. a prior copy failed). This check aims to avoid
+			// canceled (e.g. a prior copy failed). This check aims to avoid
 			// starting work that will inevitably fail.
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return c.cpFileToFile(ctx, sourcePath, targetPath)
+			return c.cpFileToFile(ctx, sourcePath, targetPath, entrySize(d))
 		})
 		return nil
 	})
@@ -114,14 +114,34 @@ func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) erro
 	return g.Wait()
 }
 
-func (c *copy) cpFileToDir(ctx context.Context, sourcePath, targetDir string) error {
+// entrySize returns the size of the file at d from the directory listing, or
+// -1 if the listing doesn't have it.
+func entrySize(d fs.DirEntry) int64 {
+	info, err := d.Info()
+	if err != nil {
+		return -1
+	}
+	return info.Size()
+}
+
+func (c *copy) cpFileToDir(ctx context.Context, sourcePath, targetDir string, size int64) error {
 	fileName := filepath.Base(sourcePath)
 	targetPath := path.Join(targetDir, fileName)
 
-	return c.cpFileToFile(ctx, sourcePath, targetPath)
+	return c.cpFileToFile(ctx, sourcePath, targetPath, size)
 }
 
-func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) error {
+// cpFileToFile copies the file at sourcePath, of size bytes as the source
+// listed it (-1 if not known), to targetPath.
+func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string, size int64) error {
+	if d, localPath, ok := c.localDownloader(ctx, targetPath); ok {
+		var mode []filer.WriteMode
+		if c.overwrite {
+			mode = append(mode, filer.OverwriteIfExists)
+		}
+		return c.copied(ctx, sourcePath, targetPath, d.DownloadTo(ctx, sourcePath, localPath, size, mode...))
+	}
+
 	// Get reader for file at source path
 	r, err := c.sourceFiler.Read(ctx, sourcePath)
 	if err != nil {
@@ -147,7 +167,12 @@ func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) 
 		writeErr = c.targetFiler.Write(ctx, targetPath, r)
 	}
 	closeProgress()
+	return c.copied(ctx, sourcePath, targetPath, writeErr)
+}
 
+// copied reports the copy of sourcePath to targetPath, which failed with
+// writeErr unless it is nil.
+func (c *copy) copied(ctx context.Context, sourcePath, targetPath string, writeErr error) error {
 	// skip if file already exists
 	if !c.overwrite && writeErr != nil && errors.Is(writeErr, fs.ErrExist) {
 		return c.emitFileSkippedEvent(ctx, sourcePath, targetPath)
@@ -158,8 +183,43 @@ func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) 
 	return c.emitFileCopiedEvent(ctx, sourcePath, targetPath)
 }
 
+// localDownloader returns the source filer as a [filer.LocalDownloader], and
+// the local path of targetPath, when a UC Volume file is copied to the local
+// filesystem with the download engine on. Downloading straight to the file
+// lets the engine resume a broken connection and fetch a large file in
+// parallel ranges.
+func (c *copy) localDownloader(ctx context.Context, targetPath string) (filer.LocalDownloader, string, bool) {
+	if !filer.DownloadEngineEnabled(ctx) {
+		return nil, "", false
+	}
+	d, ok := unwrapFiler(c.sourceFiler).(filer.LocalDownloader)
+	if !ok {
+		return nil, "", false
+	}
+	local, ok := unwrapFiler(c.targetFiler).(*filer.LocalClient)
+	if !ok {
+		return nil, "", false
+	}
+	localPath, err := local.LocalPath(targetPath)
+	if err != nil {
+		// Write reports the error.
+		return nil, "", false
+	}
+	return d, localPath, true
+}
+
+// unwrapFiler returns the filer f wraps, such as a retrying filer, or f.
+func unwrapFiler(f filer.Filer) filer.Filer {
+	for {
+		u, ok := f.(interface{ Unwrap() filer.Filer })
+		if !ok {
+			return f
+		}
+		f = u.Unwrap()
+	}
+}
+
 // TODO: emit these events on stderr
-// TODO: add integration tests for these events
 func (c *copy) emitFileSkippedEvent(ctx context.Context, sourcePath, targetPath string) error {
 	fullSourcePath := sourcePath
 	if c.sourceScheme != "" {
@@ -270,9 +330,10 @@ func newCpCommand(filerForPath PathResolver) *cobra.Command {
 			return c.cpDirToDir(ctx, sourcePath, targetPath)
 		}
 
-		// A single large file copied to a Volume goes through the multipart engine,
-		// which reports progress; render an upload bar for it.
-		c.showProgress = filer.MultipartUploadEnabled(ctx) && strings.HasPrefix(targetPath, "/Volumes/")
+		// A single local file copied to a Volume goes through the multipart engine,
+		// which reports progress; render an upload bar for it. A remote source is
+		// streamed in a single-shot PUT, which reports none.
+		c.showProgress = filer.MultipartUploadEnabled(ctx) && c.sourceScheme == "" && strings.HasPrefix(targetPath, "/Volumes/")
 
 		// If target path has a trailing separator, trim it and let case 2 handle it
 		if hasTrailingDirSeparator(fullTargetPath) {
@@ -282,11 +343,11 @@ func newCpCommand(filerForPath PathResolver) *cobra.Command {
 		// case 2: source path is a file, and target path is a directory. In this case
 		// we copy the file to inside the directory
 		if targetInfo, err := targetFiler.Stat(ctx, targetPath); err == nil && targetInfo.IsDir() {
-			return c.cpFileToDir(ctx, sourcePath, targetPath)
+			return c.cpFileToDir(ctx, sourcePath, targetPath, sourceInfo.Size())
 		}
 
 		// case 3: source path is a file, and target path is a file
-		return c.cpFileToFile(ctx, sourcePath, targetPath)
+		return c.cpFileToFile(ctx, sourcePath, targetPath, sourceInfo.Size())
 	}
 
 	v := newValidArgs()

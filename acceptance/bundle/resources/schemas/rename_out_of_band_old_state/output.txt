@@ -2,6 +2,7 @@
 === Deploy a schema with a volume in it
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created schemas.schema1
 Created volumes.volume1
@@ -118,7 +119,8 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 {
   "resources.schemas.schema1": {
     "id": "main.test-schema-renamed-[UNIQUE_NAME]",
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -162,7 +164,8 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
         "label": "${resources.schemas.schema1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {

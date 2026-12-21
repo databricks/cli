@@ -89,6 +89,78 @@ func TestFinalizeWithoutResourceWrites(t *testing.T) {
 	}
 }
 
+func TestAdoptionProvenanceFeature(test *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		mode    Mode
+		history bool
+		pending bool
+		// noFence skips EnableAdoptionProvenance, as for a matching adoption that needs no fence
+		// up front.
+		noFence bool
+	}{
+		{
+			name: "file-only adoption adds no feature",
+			mode: ReadingFile,
+		},
+		{
+			name:    "shadow WAL drops the fence when nothing is pending",
+			mode:    ReadingFile,
+			history: true,
+		},
+		{
+			name:    "service-only tombstone drops the fence when nothing is pending",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+		},
+		{
+			name:    "service-only tombstone keeps the fence for a pending observation",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+			pending: true,
+		},
+		{
+			name:    "service-only tombstone adds a missing fence for a pending observation",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+			pending: true,
+			noFence: true,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			path := filepath.Join(test.TempDir(), "resources.json")
+			var db DeploymentState
+			require.NoError(test, db.Open(test.Context(), path, testCase.mode, WithRecovery(false), OpenDmsArgs{}))
+			if testCase.history && testCase.mode == ReadingFile {
+				db.Data.Features = map[string]struct{}{FeatureDeploymentHistoryShadow: {}}
+			}
+			if testCase.pending {
+				db.Data.State["resources.schemas.foo.grants"] = ResourceEntry{ID: "schema/main.foo", State: json.RawMessage(`{}`), AdoptionPending: true}
+			}
+			if !testCase.noFence {
+				db.EnableAdoptionProvenance()
+			}
+			_, hasFeature := db.StateFeatures()[FeatureAdoptionProvenance]
+			assert.Equal(test, testCase.history && !testCase.noFence, hasFeature)
+			require.NoError(test, assertNoUnsupportedFeatures(db.StateFeatures()))
+			require.NoError(test, db.UpgradeToWrite())
+			if !testCase.history {
+				require.NoError(test, db.SaveState(test.Context(), "resources.schemas.foo", "main.foo", map[string]string{"name": "foo"}, nil))
+			}
+			mustFinalize(test, &db)
+			raw, err := os.ReadFile(path)
+			require.NoError(test, err)
+			var persisted Database
+			require.NoError(test, json.Unmarshal(raw, &persisted))
+			_, hasFeature = persisted.Features[FeatureAdoptionProvenance]
+			assert.Equal(test, testCase.pending, hasFeature)
+			if testCase.mode == WritingDeploymentHistoryOnly {
+				assert.Empty(test, persisted.State)
+			}
+		})
+	}
+}
+
 func TestDataForFileSerial(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -262,6 +334,15 @@ func TestExportStateFromDataJobRunJobID(t *testing.T) {
 	assert.Equal(t, int64(0), result["resources.job_runs.my_run.permissions"].JobID)
 }
 
+func TestExportStateFromDataPostgresProjectUid(t *testing.T) {
+	data := NewDatabase("lineage", 1)
+	data.State["resources.postgres_projects.my_project"] = ResourceEntry{ID: "projects/my-project", State: json.RawMessage(`{"project_id": "my-project", "uid": "uid-1"}`)}
+	data.State["resources.postgres_projects.my_project.permissions"] = ResourceEntry{ID: "projects/my-project", State: json.RawMessage(`{"uid": "uid-2"}`)}
+	result := ExportStateFromData(data)
+	assert.Equal(t, "uid-1", result["resources.postgres_projects.my_project"].Uid)
+	assert.Empty(t, result["resources.postgres_projects.my_project.permissions"].Uid)
+}
+
 func TestExportStateFromDataDashboardEtag(t *testing.T) {
 	data := Database{
 		State: map[string]ResourceEntry{
@@ -282,6 +363,15 @@ func TestExportStateFromDataDashboardEtag(t *testing.T) {
 
 	assert.Equal(t, "v1", result["resources.dashboards.my_dash"].ETag)
 	assert.Empty(t, result["resources.dashboards.my_dash.permissions"].ETag)
+}
+
+func TestExportStateFromDataGenieAgentEtag(t *testing.T) {
+	data := NewDatabase("lineage", 1)
+	data.State["resources.genie_agents.agent"] = ResourceEntry{ID: "agent-id", State: json.RawMessage(`{"etag": "v1"}`)}
+	data.State["resources.genie_agents.agent.permissions"] = ResourceEntry{ID: "agent-id", State: json.RawMessage(`{"etag": "v2"}`)}
+	result := ExportStateFromData(data)
+	assert.Equal(t, "v1", result["resources.genie_agents.agent"].ETag)
+	assert.Empty(t, result["resources.genie_agents.agent.permissions"].ETag)
 }
 
 func TestPanicOnDoubleOpen(t *testing.T) {

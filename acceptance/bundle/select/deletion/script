@@ -15,7 +15,7 @@ trace $CLI bundle deploy
 replace_ids.py
 
 # Remove 'gone' from config. It is now orphaned in state and planned for deletion.
-envsubst '$UNIQUE_NAME' < databricks.yml.after.tmpl > databricks.yml
+grep -v REMOVE_GONE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 
 # A resource removed from config is selectable by name, like any created or updated
 # one. The plan is filtered to just its deletion.
@@ -36,7 +36,7 @@ title "Redeploy gone, then select it by unqualified name"
 envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
 trace $CLI bundle deploy
 replace_ids.py
-envsubst '$UNIQUE_NAME' < databricks.yml.after.tmpl > databricks.yml
+grep -v REMOVE_GONE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 
 trace $CLI bundle plan --select gone
 

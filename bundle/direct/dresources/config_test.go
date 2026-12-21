@@ -10,7 +10,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 func TestMustLoadConfig(t *testing.T) {
@@ -41,6 +41,12 @@ func TestConfigFiles(t *testing.T) {
 func TestGetResourceConfig(t *testing.T) {
 	assert.NotEmpty(t, GetResourceConfig("volumes").RecreateOnChanges)
 	assert.Empty(t, GetResourceConfig("nonexistent").RecreateOnChanges)
+}
+
+func TestImportOnPlanOptIn(t *testing.T) {
+	for resourceType := range SupportedResources {
+		assert.Equal(t, strings.HasSuffix(resourceType, ".grants"), GetResourceConfig(resourceType).ImportOnPlan, resourceType)
+	}
 }
 
 // TestSubResourceConfig checks that grants.yml and permissions.yml apply to the grants and

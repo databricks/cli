@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -140,6 +141,57 @@ func TestProfileAuthLoadersConflictingEnvAuthMethodErrors(t *testing.T) {
 	require.ErrorContains(t, err, "more than one authorization method configured")
 }
 
+func TestProfileAuthLoadersGroupIDPrecedence(t *testing.T) {
+	tests := []struct {
+		name           string
+		profileGroupID string
+		envGroupID     string
+		codeGroupID    string
+		wantGroupID    string
+	}{
+		{
+			name: "no group",
+		},
+		{
+			name:           "saved group",
+			profileGroupID: "saved-group",
+			wantGroupID:    "saved-group",
+		},
+		{
+			name:        "environment with no saved group",
+			envGroupID:  "env-group",
+			wantGroupID: "env-group",
+		},
+		{
+			name:           "environment overrides saved group",
+			profileGroupID: "saved-group",
+			envGroupID:     "env-group",
+			wantGroupID:    "env-group",
+		},
+		{
+			name:           "code overrides environment and saved group",
+			profileGroupID: "saved-group",
+			envGroupID:     "env-group",
+			codeGroupID:    "code-group",
+			wantGroupID:    "code-group",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("DATABRICKS_GROUP_ID", tt.envGroupID)
+			configPath := writeTestConfigFile(t, "[selected]\nhost = https://workspace.test\ngroup_id = "+tt.profileGroupID+"\n")
+			cfg := config.Config{
+				Loaders:    ProfileAuthLoaders,
+				ConfigFile: configPath,
+				Profile:    "selected",
+				GroupID:    tt.codeGroupID,
+			}
+			require.NoError(t, cfg.EnsureResolved())
+			assert.Equal(t, tt.wantGroupID, cfg.GroupID)
+		})
+	}
+}
+
 // TestEnvAlwaysSkipAttrsCoverSDKInternalEnvAttrs fails when an SDK bump adds an
 // Internal (auth:"-") env-backed attribute that is neither skipped nor listed as
 // a reviewed env-first attribute, forcing a human to classify it (#5096).
@@ -237,6 +289,62 @@ func TestLoaderMatchingHost(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "default", cfg.Token)
 	assert.Equal(t, "DEFAULT", cfg.Profile)
+}
+
+// The loader and profile.WithHost (used by the auth commands) must agree on
+// whether a profile matches a host, including when only one side spells out
+// the scheme's default port. Tie-breaking between several matches differs:
+// the auth commands prefer the profile spelled like the host
+// (profile.PreferSameHostSpelling), the loader reports them all.
+func TestLoaderMatchesHostLikeProfileWithHost(t *testing.T) {
+	cases := []struct {
+		name        string
+		host        string
+		profileHost string
+		want        bool
+	}{
+		{
+			name:        "profile host with default https port",
+			host:        "https://port.test",
+			profileHost: "https://port.test:443",
+			want:        true,
+		},
+		{
+			name:        "config host with default https port",
+			host:        "https://port.test:443",
+			profileHost: "https://port.test",
+			want:        true,
+		},
+		{
+			name:        "config host with default http port",
+			host:        "http://port.test:80",
+			profileHost: "http://port.test",
+			want:        true,
+		},
+		{
+			name:        "non-default port",
+			host:        "https://port.test:8443",
+			profileHost: "https://port.test",
+			want:        false,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			configFile := filepath.Join(t.TempDir(), ".databrickscfg")
+			err := os.WriteFile(configFile, []byte("[p]\nhost = "+c.profileHost+"\ntoken = p\n"), 0o600)
+			require.NoError(t, err)
+
+			cfg := config.Config{
+				Loaders:    []config.Loader{ResolveProfileFromHost},
+				ConfigFile: configFile,
+				Host:       c.host,
+			}
+			require.NoError(t, cfg.EnsureResolved())
+
+			assert.Equal(t, c.want, cfg.Profile == "p", "loader")
+			assert.Equal(t, c.want, profile.WithHost(c.host)(profile.Profile{Host: c.profileHost}), "profile.WithHost")
+		})
+	}
 }
 
 func TestLoaderMatchingHostWithQuery(t *testing.T) {
@@ -482,4 +590,19 @@ func TestStrictProfileLoadersIgnoreEnvHost(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://custom.test", cfg.Host)
 	assert.Equal(t, "env-token", cfg.Token)
+}
+
+func TestIsLoginAttribute(t *testing.T) {
+	byName := map[string]*config.ConfigAttribute{}
+	for i := range config.ConfigAttributes {
+		byName[config.ConfigAttributes[i].Name] = &config.ConfigAttributes[i]
+	}
+	for _, name := range []string{"host", "account_id", "workspace_id", "token", "client_secret", "auth_type", "cloud", "discovery_url"} {
+		require.NotNil(t, byName[name], name)
+		assert.True(t, IsLoginAttribute(byName[name]), name)
+	}
+	for _, name := range []string{"cluster_id", "debug_headers", "rate_limit", "config_file", "profile"} {
+		require.NotNil(t, byName[name], name)
+		assert.False(t, IsLoginAttribute(byName[name]), name)
+	}
 }

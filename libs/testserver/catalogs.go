@@ -28,23 +28,17 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 	// UC rejects an empty name; the fake would otherwise store a catalog under a key
 	// nothing can look up. Message is UC's canned error, which names more than we check.
 	if createRequest.Name == "" {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    `Invalid input: RPC CreateCatalog Field managedcatalog.CatalogInfo.name: name "" is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.`,
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			`Invalid input: RPC CreateCatalog Field managedcatalog.CatalogInfo.name: name "" is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.`)
+	}
+
+	if errResponse := validateCustomMaxRetentionHours(createRequest.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
 	}
 
 	if _, exists := s.Catalogs[createRequest.Name]; exists {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "CATALOG_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Catalog '%s' already exists", createRequest.Name),
-			},
-		}
+		return apiError(http.StatusBadRequest, "CATALOG_ALREADY_EXISTS",
+			fmt.Sprintf("Catalog '%s' already exists", createRequest.Name))
 	}
 
 	// Echo back every field create accepts: a dropped one makes the next plan see a
@@ -115,6 +109,10 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 		}
 	}
 
+	if errResponse := validateCustomMaxRetentionHours(updateRequest.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
+	}
+
 	applyUpdatedFields(&existing, updateRequest, fields)
 	if updateRequest.NewName != "" {
 		existing.Name = updateRequest.NewName
@@ -151,9 +149,11 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 			continue
 		}
 		delete(s.Volumes, key)
+		oldRoot := volumeRootPath(volume)
 		volume.CatalogName = newCatalogName
 		volume.FullName = newCatalogName + "." + volume.SchemaName + "." + volume.Name
 		s.Volumes[volumeKey(volume.FullName)] = volume
+		s.moveVolumePaths(oldRoot, volumeRootPath(volume))
 	}
 	for key, model := range s.RegisteredModels {
 		if model.CatalogName != oldCatalogName {
@@ -189,7 +189,7 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 		}
 		for key, volume := range s.Volumes {
 			if volume.CatalogName == name {
-				delete(s.Volumes, key)
+				s.removeVolume(key)
 			}
 		}
 		for key, model := range s.RegisteredModels {

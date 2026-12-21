@@ -1,1 +1,4 @@
 $CLI sandbox list
+
+trace $CLI sandbox list --json
+trace $CLI sandbox list -o json

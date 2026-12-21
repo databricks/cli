@@ -451,20 +451,24 @@ func TestValidateConfigRequestShape(t *testing.T) {
 }
 
 func TestValidateConfigRequestCarriesPriorityClass(t *testing.T) {
-	var gotReq map[string]any
-	srv := validateServer(t, http.StatusOK, `{}`, &gotReq)
+	for _, priorityClass := range []string{"NORMAL", "HIGH", "PREEMPTABLE"} {
+		t.Run(priorityClass, func(t *testing.T) {
+			var gotReq map[string]any
+			srv := validateServer(t, http.StatusOK, `{}`, &gotReq)
 
-	cfg := baseRunConfig()
-	cfg.Compute.AcceleratorPoolID = new("cap-8xh100-res")
-	cfg.Compute.PriorityClass = new("NORMAL")
-	_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), cfg, "/Workspace/Users/me/cmd.sh", nil, "token")
-	require.NoError(t, err)
+			cfg := baseRunConfig()
+			cfg.Compute.AcceleratorPoolID = new("cap-8xh100-res")
+			cfg.Compute.PriorityClass = new(priorityClass)
+			require.NoError(t, cfg.Compute.validate())
+			_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), cfg, "/Workspace/Users/me/cmd.sh", nil, "token")
+			require.NoError(t, err)
 
-	task := gotReq["task"].(map[string]any)
-	// priority_class is task-level; accelerator_pool_id stays on the compute spec.
-	assert.Equal(t, "NORMAL", task["priority_class"])
-	compute := task["deployments"].([]any)[0].(map[string]any)["compute"].(map[string]any)
-	assert.Equal(t, "cap-8xh100-res", compute["accelerator_pool_id"])
+			task := gotReq["task"].(map[string]any)
+			assert.Equal(t, priorityClass, task["priority_class"])
+			compute := task["deployments"].([]any)[0].(map[string]any)["compute"].(map[string]any)
+			assert.Equal(t, "cap-8xh100-res", compute["accelerator_pool_id"])
+		})
+	}
 }
 
 func TestValidateConfigRequestOmitsUnsetOptions(t *testing.T) {
@@ -478,6 +482,49 @@ func TestValidateConfigRequestOmitsUnsetOptions(t *testing.T) {
 	task := gotReq["task"].(map[string]any)
 	_, hasMlflowRun := task["mlflow_run"]
 	assert.False(t, hasMlflowRun)
+}
+
+// The Training Service validates an interactive session (`air ssh`) by its own rules, with the
+// same command_path as the submit request (its no-op setup script) and a time limit in range.
+// Without `interactive` it validates a batch job.
+func TestValidateConfigRequestCarriesInteractive(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		interactive *interactiveSettings
+		want        map[string]any
+	}{
+		{
+			name:        "time limit",
+			interactive: &interactiveSettings{timeLimitMinutes: 120},
+			want:        map[string]any{"time_limit_minutes": float64(120)},
+		},
+		{
+			name:        "server default",
+			interactive: &interactiveSettings{},
+			want:        map[string]any{},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotReq map[string]any
+			srv := validateServer(t, http.StatusOK, `{}`, &gotReq)
+
+			cfg := baseRunConfig()
+			cfg.Command = new(sshSetupCommand)
+			cfg.interactive = tt.interactive
+			_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), cfg, "/Workspace/cmd.sh", nil, "token")
+			require.NoError(t, err)
+
+			task := gotReq["task"].(map[string]any)
+			assert.Equal(t, tt.want, task["interactive"])
+			deployment := task["deployments"].([]any)[0].(map[string]any)
+			assert.Equal(t, "/Workspace/cmd.sh", deployment["command_path"])
+		})
+	}
+}
+
+func TestValidateConfigRequestOmitsInteractiveForBatchRuns(t *testing.T) {
+	request := validateConfigRequest(t.Context(), baseRunConfig(), "/Workspace/Users/me/cmd.sh", nil, "token")
+	assert.NotContains(t, request["task"], "interactive")
 }
 
 func TestValidateConfigRequestCarriesEnvironment(t *testing.T) {

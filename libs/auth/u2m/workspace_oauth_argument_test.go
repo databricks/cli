@@ -88,6 +88,8 @@ func TestValidateHost(t *testing.T) {
 		{"https://some-host.com", ""},
 		{"http://127.0.0.1", ""},
 		{"http://127.0.0.1:5656", ""},
+		{"http://[::1]", ""},
+		{"http://[::1]:5656", ""},
 
 		// Invalid hosts
 		{"http://some-host.com", "host must start with 'https://': http://some-host.com"},

@@ -1,0 +1,23 @@
+# Flag validation and the flags that do not exist (curl-style flags).
+
+title "--account and --workspace-id are mutually exclusive"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/echo --account --workspace-id 1
+
+title "--workspace-id requires a value"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/echo --workspace-id ""
+
+title "PATH is required"
+musterr $CLI api get
+
+title "An unknown method prints the help and succeeds"
+MSYS_NO_PATHCONV=1 trace $CLI api options /api/2.0/test/echo
+
+# Only the first line; the rest is the usage text pinned under "Help".
+title "curl-style flags are not accepted"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/echo -H "X-Foo: bar" 2>&1 | head -n 1
+MSYS_NO_PATHCONV=1 musterr $CLI api post /api/2.0/test/echo --data '{"a": 1}' 2>&1 | head -n 1
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/echo --query a=b 2>&1 | head -n 1
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/echo -i 2>&1 | head -n 1
+
+title "Help"
+trace $CLI api get --help

@@ -32,10 +32,7 @@ Examples:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			w := cmdctx.WorkspaceClient(ctx)
-			api, err := newSandboxAPI(w)
-			if err != nil {
-				return err
-			}
+			api := newSandboxAPI(w)
 
 			profile := w.Config.Profile
 			if profile == "" {
@@ -47,8 +44,7 @@ Examples:
 				return err
 			}
 
-			// DELETE returns success on 404, so pre-check existence to
-			// surface typos clearly.
+			// Check existence before confirmation so typos remain actionable.
 			entry, err := api.get(ctx, sandboxID)
 			if err != nil {
 				if errors.Is(err, apierr.ErrNotFound) {
@@ -64,11 +60,11 @@ Examples:
 				if !cmdio.IsPromptSupported(ctx) {
 					return errors.New("`databricks sandbox delete` permanently destroys the sandbox; pass --auto-approve to confirm in non-interactive contexts")
 				}
-				question := "Delete sandbox " + cmdio.Bold(ctx, entry.SandboxID)
-				if entry.Name != "" && entry.Name != entry.SandboxID {
-					question += " (name: " + entry.Name + ", status: " + entry.Status + ")"
+				question := "Delete sandbox " + cmdio.Bold(ctx, sandboxResourceID(entry))
+				if sandboxLabel(entry) != "" && sandboxLabel(entry) != sandboxResourceID(entry) {
+					question += " (name: " + sandboxLabel(entry) + ", status: " + sandboxStatus(entry) + ")"
 				} else {
-					question += " (status: " + entry.Status + ")"
+					question += " (status: " + sandboxStatus(entry) + ")"
 				}
 				question += "?"
 				confirmed, err := cmdio.AskYesOrNo(ctx, question)
@@ -76,7 +72,7 @@ Examples:
 					return err
 				}
 				if !confirmed {
-					cmdio.LogString(ctx, "Cancelled.")
+					cmdio.LogString(ctx, "Canceled.")
 					return nil
 				}
 			}
@@ -84,7 +80,7 @@ Examples:
 			s := spin(ctx, "Removing "+sandboxID+"…")
 			defer s.Close()
 
-			if err := api.delete(ctx, sandboxID); err != nil {
+			if err := api.delete(ctx, sandboxID); err != nil && !errors.Is(err, apierr.ErrNotFound) {
 				s.fail("Failed to delete " + sandboxID)
 				return fmt.Errorf("failed to delete sandbox %s: %w", sandboxID, err)
 			}

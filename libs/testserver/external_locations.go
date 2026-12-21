@@ -76,12 +76,6 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 
 	applyUpdatedFields(&existing, updateRequest, fields)
 
-	// These three are always sent, so they track the request whether or not the payload
-	// names them (read_only=false and a dropped key mean the same thing here).
-	existing.ReadOnly = updateRequest.ReadOnly
-	existing.EnableFileEvents = updateRequest.EnableFileEvents
-	existing.Fallback = updateRequest.Fallback
-
 	if updateRequest.NewName != "" {
 		existing.Name = updateRequest.NewName
 

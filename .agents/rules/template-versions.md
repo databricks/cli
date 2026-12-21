@@ -1,11 +1,5 @@
 ---
 description: Version pins in bundle templates (DBR, DB Connect, serverless env, Python)
-globs:
-  - "libs/template/templates/**/library/versions.tmpl"
-  - "libs/template/templates/**/library/template_variables.tmpl"
-  - "libs/template/templates/**/build.sbt.tmpl"
-  - "libs/template/templates/**/resources/*.job.yml.tmpl"
-  - "libs/template/templates/**/pyproject.toml.tmpl"
 paths:
   - "libs/template/templates/**/library/versions.tmpl"
   - "libs/template/templates/**/library/template_variables.tmpl"

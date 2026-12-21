@@ -51,7 +51,9 @@ See https://docs.databricks.com/en/dev-tools/bundles/templates.html for more inf
 		}
 		ctx := cmd.Context()
 		var templatePathOrUrl string
-		if len(args) > 0 {
+		// An empty argument (e.g. an unset variable in `bundle init "$TEMPLATE"`)
+		// means no template was given, so it gets the same prompt as no argument.
+		if len(args) > 0 && args[0] != "" {
 			templatePathOrUrl = args[0]
 		} else {
 			selected, err := template.SelectTemplate(ctx)
@@ -83,22 +85,15 @@ See https://docs.databricks.com/en/dev-tools/bundles/templates.html for more inf
 			Branch:            branch,
 		}
 
-		tmpl, err := r.Resolve(ctx)
+		result, err := r.Initialize(ctx)
 		if err != nil {
 			return err
 		}
-		defer tmpl.Reader.Cleanup(ctx)
-
-		err = tmpl.Writer.Materialize(ctx, tmpl.Reader)
-		if err != nil {
-			return err
-		}
-		tmpl.Writer.LogTelemetry(ctx)
 
 		// Gated on JSON output to keep the text output unchanged: the success
 		// message is already printed by Materialize.
 		if root.OutputType(cmd) == flags.OutputJSON {
-			return cmdio.Render(ctx, tmpl.Writer.InitResult())
+			return cmdio.Render(ctx, result)
 		}
 		return nil
 	}

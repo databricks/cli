@@ -71,7 +71,7 @@ const (
 
 	// The agent's plugin CLI did not answer in time.
 	AitoolsErrorCategoryPluginCLITimeout AitoolsErrorCategory = "PLUGIN_CLI_TIMEOUT"
-	// The command's context was cancelled. SIGINT outside a prompt is not
+	// The command's context was canceled. SIGINT outside a prompt is not
 	// counted here: it ends the process before telemetry is uploaded.
 	AitoolsErrorCategoryCommandInterrupted AitoolsErrorCategory = "COMMAND_INTERRUPTED"
 

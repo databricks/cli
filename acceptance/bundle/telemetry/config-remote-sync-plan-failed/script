@@ -1,0 +1,11 @@
+trace $CLI bundle deploy
+read_id.py foo > LOG.read_id
+
+# Reading the deployed job fails while planning, so the error carries the cause instead of "planning failed".
+fault.py "GET /api/2.2/jobs/get" 403 0 2 PERMISSION_DENIED
+
+trace $CLI bundle config-remote-sync -o json
+
+trace print_telemetry_events '.bundle_config_remote_sync_event | select(. != null) | {error_message, error_category}'
+
+trace musterr $CLI bundle config-remote-sync

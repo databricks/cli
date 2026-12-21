@@ -1,0 +1,11 @@
+bundle:
+  name: generate inplace from subdir
+
+# Shared code next to the bundle makes the parent directory the sync root.
+sync:
+  paths:
+    - .
+    - ../shared
+
+include:
+  - resources/*.yml

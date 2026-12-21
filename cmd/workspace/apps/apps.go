@@ -62,6 +62,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newListAppDeploymentScanFindings())
 	cmd.AddCommand(newListDeployments())
 	cmd.AddCommand(newListSpaces())
+	cmd.AddCommand(newRollback())
 	cmd.AddCommand(newSetPermissions())
 	cmd.AddCommand(newStart())
 	cmd.AddCommand(newStop())
@@ -384,7 +385,10 @@ func newCreateUpdate() *cobra.Command {
     APP_NAME: The name of the app to update.
     UPDATE_MASK: Comma-separated names of the app fields to update, such as description
       or resources. A field named in the mask but absent from app is
-      cleared, except compute_size, which resets to MEDIUM.
+      cleared, except compute_size, which resets to MEDIUM. Sent in the
+      request body together with app. Name custom_domains explicitly to
+      update it; a * mask excludes it. Apps in a space can update
+      description and, when supported by the space, resources.
 
       The field mask must be a single string, with multiple fields separated by
       commas (no spaces). The field path is relative to the resource object,
@@ -551,7 +555,8 @@ func newDeleteAppThumbnail() *cobra.Command {
 	cmd.Short = `Delete an app thumbnail.`
 	cmd.Long = `Delete an app thumbnail.
 
-  Deletes the thumbnail for an app.
+  Deletes the thumbnail for an app. Requires the CAN MANAGE permission on the
+  app.
 
   Arguments:
     NAME: The name of the app.`
@@ -617,7 +622,8 @@ func newDeleteSpace() *cobra.Command {
 
 Delete an app space.
 
-  Deletes an app space.
+  Deletes the app space with the supplied name. Spaces are identified by name,
+  not by id. The workspace's default space can't be deleted.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
@@ -1128,7 +1134,8 @@ func newGetSpace() *cobra.Command {
 
 Get an app space.
 
-  Retrieves information for the app space with the supplied name.
+  Retrieves information for the app space with the supplied name. Spaces are
+  identified by name, not by id.
 
   Arguments:
     NAME: The name of the app space.`
@@ -1586,6 +1593,121 @@ List app spaces.
 	return cmd
 }
 
+// start rollback command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var rollbackOverrides []func(
+	*cobra.Command,
+	*apps.RollbackAppDeploymentRequest,
+)
+
+func newRollback() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var rollbackReq apps.RollbackAppDeploymentRequest
+	var rollbackJson flags.JsonFlag
+
+	var rollbackSkipWait bool
+	var rollbackTimeout time.Duration
+
+	cmd.Flags().BoolVar(&rollbackSkipWait, "no-wait", rollbackSkipWait, `do not wait to reach SUCCEEDED state`)
+	cmd.Flags().DurationVar(&rollbackTimeout, "timeout", 20*time.Minute, `maximum amount of time to reach SUCCEEDED state`)
+
+	cmd.Flags().Var(&rollbackJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "rollback NAME DEPLOYMENT_ID"
+	cmd.Short = `Roll back an app to a previous deployment.`
+	cmd.Long = `Roll back an app to a previous deployment.
+
+  Rolls back an app to a previously succeeded deployment. For scalable/container
+  apps this relaunches the image the target deployment already built, skipping
+  the source download and build phases, so a rollback is significantly faster
+  than a fresh deployment.
+
+  Arguments:
+    NAME: The name of the app to roll back.
+    DEPLOYMENT_ID: The id of the succeeded deployment to roll back to.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(1)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, provide only NAME as positional arguments. Provide 'deployment_id' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := rollbackJson.Unmarshal(&rollbackReq)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		rollbackReq.Name = args[0]
+		if !cmd.Flags().Changed("json") {
+			rollbackReq.DeploymentId = args[1]
+		}
+
+		wait, err := w.Apps.Rollback(ctx, rollbackReq)
+		if err != nil {
+			return err
+		}
+		if rollbackSkipWait {
+			return cmdio.Render(ctx, wait.Response)
+		}
+		sp := cmdio.NewSpinner(ctx)
+		info, err := wait.OnProgress(func(i *apps.AppDeployment) {
+			if i.Status == nil {
+				return
+			}
+			status := i.Status.State
+			statusMessage := fmt.Sprintf("current status: %s", status)
+			if i.Status != nil {
+				statusMessage = i.Status.Message
+			}
+			sp.Update(statusMessage)
+		}).GetWithTimeout(rollbackTimeout)
+		sp.Close()
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(ctx, info)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range rollbackOverrides {
+		fn(cmd, &rollbackReq)
+	}
+
+	return cmd
+}
+
 // start set-permissions command
 
 // Slice with functions to override default command behavior.
@@ -1874,8 +1996,14 @@ func newUpdate() *cobra.Command {
 	cmd.Short = `Update an app.`
 	cmd.Long = `Update an app.
 
-  Updates the app with the supplied name. This is a full replacement: fields
-  omitted from the request are cleared, so send the complete app.
+  Updates the app with the supplied name. Omitted description, resources,
+  user_api_scopes, telemetry_export_destinations, and git_repository are
+  cleared. Include their current values to preserve them. Clearing
+  git_repository also resets the default git source and source code path, and
+  the request is rejected when git-backed apps are enforced for the workspace.
+  Omission behavior for other fields is field-specific. For partial updates, use
+  the Create an app update API (POST /api/2.0/apps/{app_name}/update) with an
+  explicit update_mask.
 
   Arguments:
     NAME: The name of the app. The name must contain only lowercase alphanumeric
@@ -1947,6 +2075,7 @@ func newUpdateAppDeploymentScanFinding() *cobra.Command {
 
 	cmd.Flags().Var(&updateAppDeploymentScanFindingJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	// TODO: array: aliases
 	cmd.Flags().Var(&updateAppDeploymentScanFindingReq.AppDeploymentScanFinding.Status, "status", `The triage status of the finding. Supported values: [SCAN_FINDING_STATUS_IGNORED, SCAN_FINDING_STATUS_IN_PROGRESS, SCAN_FINDING_STATUS_RESOLVED]`)
 
 	cmd.Use = "update-app-deployment-scan-finding NAME UPDATE_MASK"
@@ -2039,7 +2168,9 @@ func newUpdateAppThumbnail() *cobra.Command {
 	cmd.Short = `Update an app thumbnail.`
 	cmd.Long = `Update an app thumbnail.
 
-  Updates the thumbnail for an app.
+  Sets or replaces the thumbnail for an app. Requires the CAN MANAGE permission
+  on the app. The response is an empty object and does not include the stored
+  image.
 
   Arguments:
     NAME: The name of the app.`
@@ -2207,8 +2338,10 @@ func newUpdateSpace() *cobra.Command {
 
 Update an app space.
 
-  Updates an app space. The update process is asynchronous and the status of the
-  update can be checked with the GetSpaceOperation method.
+  Updates the app space with the supplied name. Spaces are identified by name,
+  not by id. The workspace's default space can't be updated. The update process
+  is asynchronous and the status of the update can be checked with the
+  GetSpaceOperation method.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
@@ -2222,7 +2355,7 @@ Update an app space.
       after the space is created.
     UPDATE_MASK: Comma-separated names of the space fields to update, such as
       description or resources. A field named in the mask but absent from
-      space is cleared.`
+      space is cleared. Sent as a query parameter, not in the space body.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"

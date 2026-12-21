@@ -48,10 +48,13 @@ title "Task keys after the sync"
 task_keys my_job $job_id
 task_keys rename_job $rename_job_id
 
-title "Without deploying, remove a and add m remotely in readd_job"
+title "Without deploying, remove a, add m and edit z remotely in readd_job"
 edit_resource.py jobs $readd_job_id <<EOF
 r["tasks"] = [task for task in r["tasks"] if task["task_key"] != "a"]
 r["tasks"].append({"task_key": "m", "notebook_task": {"notebook_path": "/Users/${CURRENT_USER_NAME}/m"}})
+for task in r["tasks"]:
+    if task["task_key"] == "z":
+        task["max_retries"] = 2
 EOF
 
 title "Sync readd_job again"

@@ -5,6 +5,7 @@ create jobs.foo
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted
@@ -18,6 +19,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update jobs.foo
+  ~ trigger.periodic.unit: "DAYS" → "HOURS"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

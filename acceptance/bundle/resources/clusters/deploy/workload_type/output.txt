@@ -1,5 +1,6 @@
 
->>> errcode [CLI] bundle deploy
+>>> [CLI] bundle deploy
+Bundle "test-deploy-cluster-workload-type" path: /Workspace/Users/[USERNAME]/.bundle/test-deploy-cluster-workload-type/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-deploy-cluster-workload-type/default/files...
 Created clusters.cluster1
 Files: 1 uploaded, 0 deleted

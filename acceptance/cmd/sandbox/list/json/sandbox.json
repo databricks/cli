@@ -1,0 +1,15 @@
+{
+  "display_name": "my-project",
+  "spec": {
+    "compute": {
+      "inactivity_timeout": "900s"
+    }
+  },
+  "create_time": "2026-01-01T00:00:00Z",
+  "update_time": "2026-01-02T00:00:00Z",
+  "metadata": {
+    "custom_tags": {
+      "project": "my-project"
+    }
+  }
+}

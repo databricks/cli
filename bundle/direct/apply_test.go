@@ -1,15 +1,30 @@
 package direct
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/common"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -73,6 +88,74 @@ func TestCreateFailsOnEmptyID(t *testing.T) {
 	assert.False(t, ok)
 }
 
+// slowWaitResource is a fake resource whose WaitAfterCreate completes at once without a
+// deadline and otherwise outlasts it, standing in for a wait longer than the max wait.
+type slowWaitResource struct{}
+
+func (*slowWaitResource) New(client *databricks.WorkspaceClient) any {
+	return &slowWaitResource{}
+}
+
+func (*slowWaitResource) PrepareState(input *emptyIDState) *emptyIDState {
+	return input
+}
+
+func (*slowWaitResource) DoRead(ctx context.Context, id string) (*emptyIDState, error) {
+	return &emptyIDState{}, nil
+}
+
+func (*slowWaitResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+	return "new-id", nil, nil
+}
+
+func (*slowWaitResource) DoUpdate(ctx context.Context, id string, newState *emptyIDState, entry *dresources.PlanEntry) (*emptyIDState, error) {
+	return nil, nil
+}
+
+func (*slowWaitResource) WaitAfterCreate(ctx context.Context, id string, newState *emptyIDState) (*emptyIDState, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, nil
+	}
+	_, err := waitForCtx(ctx)
+	return nil, err
+}
+
+func TestCreateRecordsWhetherItWaited(t *testing.T) {
+	tests := []struct {
+		name          string
+		maxWait       time.Duration
+		wantNotWaited bool
+	}{
+		{
+			name:    "no max wait",
+			maxWait: maxWaitUnset,
+		},
+		{
+			name:          "max wait skips the wait",
+			maxWait:       0,
+			wantNotWaited: true,
+		},
+		{
+			name:          "max wait cuts the wait short",
+			maxWait:       time.Millisecond,
+			wantNotWaited: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter, err := dresources.NewAdapter((*slowWaitResource)(nil), "fake", nil)
+			require.NoError(t, err)
+			db := newEmptyIDDeploymentState(t)
+			defer finalizeEmptyIDState(t, db)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: tc.maxWait}
+
+			require.NoError(t, d.Create(t.Context(), db, &emptyIDState{Name: "foo"}))
+			assert.Equal(t, tc.wantNotWaited, d.createNotWaited)
+		})
+	}
+}
+
 func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
 	adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", nil)
 	require.NoError(t, err)
@@ -85,4 +168,492 @@ func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
 	require.EqualError(t, err, "update returned an empty resource id")
 
 	assert.Equal(t, "old-id", db.GetResourceID(d.ResourceKey))
+}
+
+// goneAfterDeleteResource models a delete error followed by a read that can confirm the resource
+// is gone, without establishing who deleted it. On UC secrets, a retry of an applied delete
+// failed with a 400 "Path resolution failed" instead of a NotFound.
+type goneAfterDeleteResource struct {
+	deleteCalls  int
+	deleteErrors []error
+	readState    *emptyIDState
+	readError    error
+	createError  error
+	gone         bool
+	waitCalls    int
+	waitError    error
+}
+
+// New returns the receiver so the test can read deleteCalls.
+func (r *goneAfterDeleteResource) New(client *databricks.WorkspaceClient) any {
+	return r
+}
+
+func (*goneAfterDeleteResource) PrepareState(input *emptyIDState) *emptyIDState {
+	return input
+}
+
+func (r *goneAfterDeleteResource) DoRead(ctx context.Context, id string) (*emptyIDState, error) {
+	return r.readState, r.readError
+}
+
+func (r *goneAfterDeleteResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+	if r.createError != nil {
+		return "", nil, r.createError
+	}
+	return "new-id", nil, nil
+}
+
+func (r *goneAfterDeleteResource) DoDelete(ctx context.Context, id string, _ *emptyIDState) error {
+	err := r.deleteErrors[r.deleteCalls]
+	r.deleteCalls++
+	return err
+}
+
+func (r *goneAfterDeleteResource) IsGone(remote *emptyIDState) bool {
+	return r.gone
+}
+
+func (r *goneAfterDeleteResource) WaitAfterDelete(ctx context.Context, id string) error {
+	r.waitCalls++
+	return r.waitError
+}
+
+func (*goneAfterDeleteResource) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, changedesc *dresources.ChangeDesc, remoteState any) error {
+	return nil
+}
+
+// A single DoDelete call can fail although the resource is gone; that alone says nothing about
+// whether this call or another actor deleted it. Engine-visible retries are covered by
+// acceptance/bundle/resources/secrets/delete_transient_500.
+func TestDeleteGoneDespiteErrorIsNotAWarning(t *testing.T) {
+	var logs bytes.Buffer
+	ctx := log.NewContext(t.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: log.LevelDebug})))
+
+	resource := &goneAfterDeleteResource{
+		deleteErrors: []error{&apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "Path resolution failed"}},
+		readError:    apierr.ErrResourceDoesNotExist,
+	}
+	adapter, err := dresources.NewAdapter(resource, "fake", nil)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+
+	entry := &deployplan.PlanEntry{}
+	require.NoError(t, d.Delete(ctx, db, "old-id", entry))
+	assert.False(t, entry.Unbound)
+	assert.False(t, entry.Deleted)
+	assert.Equal(t, 1, resource.deleteCalls)
+	assert.Equal(t, 1, resource.waitCalls)
+	assert.Contains(t, logs.String(), "level=DEBUG msg=\"Treating resources.fakes.foo id=old-id as already deleted despite delete error: Path resolution failed\"")
+	assert.NotContains(t, logs.String(), "level=WARN msg=\"Treating")
+}
+
+// seedDeploymentState writes a state file at path that holds key saved at id, as an earlier deploy
+// left it.
+func seedDeploymentState(t *testing.T, path, key, id string, state any, dependsOn []deployplan.DependsOnEntry) {
+	t.Helper()
+	db := &dstate.DeploymentState{}
+	require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+	require.NoError(t, db.SaveState(t.Context(), key, id, state, dependsOn))
+	_, err := db.Finalize(t.Context())
+	require.NoError(t, err)
+}
+
+// finalizedStateEntry finalizes db, which was opened on path, and returns what it wrote for key.
+func finalizedStateEntry(t *testing.T, db *dstate.DeploymentState, path, key string) dstate.ResourceEntry {
+	t.Helper()
+	_, err := db.Finalize(t.Context())
+	require.NoError(t, err)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var database dstate.Database
+	require.NoError(t, json.Unmarshal(data, &database))
+	return database.State[key]
+}
+
+// schemaState is the state of the schema main.src with the given backend-assigned fields.
+func schemaState(storageRoot, schemaID string) *dresources.SchemaState {
+	state := &dresources.SchemaState{SchemaId: schemaID}
+	state.CatalogName = "main"
+	state.Name = "src"
+	state.StorageRoot = storageRoot
+	return state
+}
+
+// A state-only update for a changed depends_on keeps the saved state, which can hold fields the config
+// does not (storage_root here, which the backend assigns), and changes only the edges. A saved state
+// that lacks the internal ID takes the config-derived state, as it always did, and records the ID.
+func TestRecordStateStateOnlyUpdate(t *testing.T) {
+	adapter, err := dresources.NewAdapter((*dresources.ResourceSchema)(nil), "schemas", nil)
+	require.NoError(t, err)
+
+	const key = "resources.schemas.src"
+	const id = "main.src"
+	edges := []deployplan.DependsOnEntry{{Node: "resources.jobs.job1", Label: "depends_on"}}
+	remote := &catalog.SchemaInfo{CatalogName: "main", Name: "src", SchemaId: "schema-id-1", StorageRoot: "s3://root/src"}
+	configState := schemaState("", "")
+
+	t.Run("depends_on only keeps the saved state", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "resources.json")
+		saved := schemaState("s3://root/src", "schema-id-1")
+		seedDeploymentState(t, path, key, id, saved, nil)
+
+		db := &dstate.DeploymentState{}
+		require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+		d := &DeploymentUnit{ResourceKey: key, Adapter: adapter, DependsOn: edges}
+		require.NoError(t, d.RecordState(t.Context(), db, id, configState, &deployplan.PlanEntry{RemoteState: remote}))
+
+		entry := finalizedStateEntry(t, db, path, key)
+		assert.Equal(t, edges, entry.DependsOn)
+		var got dresources.SchemaState
+		require.NoError(t, json.Unmarshal(entry.State, &got))
+		assert.Equal(t, "s3://root/src", got.StorageRoot)
+		assert.Equal(t, "schema-id-1", got.SchemaId)
+	})
+
+	t.Run("depends_on only keeps the saved id after replacement", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "resources.json")
+		saved := schemaState("s3://root/src", "schema-id-1")
+		seedDeploymentState(t, path, key, id, saved, nil)
+
+		db := &dstate.DeploymentState{}
+		require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+		d := &DeploymentUnit{ResourceKey: key, Adapter: adapter, DependsOn: edges}
+		replaced := &catalog.SchemaInfo{CatalogName: "main", Name: "src", SchemaId: "schema-id-2"}
+		require.NoError(t, d.RecordState(t.Context(), db, id, configState, &deployplan.PlanEntry{RemoteState: replaced}))
+
+		entry := finalizedStateEntry(t, db, path, key)
+		assert.Equal(t, edges, entry.DependsOn)
+		var got dresources.SchemaState
+		require.NoError(t, json.Unmarshal(entry.State, &got))
+		assert.Equal(t, "s3://root/src", got.StorageRoot)
+		assert.Equal(t, "schema-id-1", got.SchemaId)
+	})
+
+	t.Run("missing internal id saves the config-derived state with the id", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "resources.json")
+		saved := schemaState("s3://root/src", "")
+		seedDeploymentState(t, path, key, id, saved, nil)
+
+		db := &dstate.DeploymentState{}
+		require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+		d := &DeploymentUnit{ResourceKey: key, Adapter: adapter, DependsOn: edges}
+		require.NoError(t, d.RecordState(t.Context(), db, id, configState, &deployplan.PlanEntry{RemoteState: remote}))
+
+		entry := finalizedStateEntry(t, db, path, key)
+		assert.Equal(t, edges, entry.DependsOn)
+		var got dresources.SchemaState
+		require.NoError(t, json.Unmarshal(entry.State, &got))
+		assert.Equal(t, "schema-id-1", got.SchemaId)
+		assert.Empty(t, got.StorageRoot)
+	})
+}
+
+func TestDeletePermissionWarningFollowsStateRemoval(testingT *testing.T) {
+	denied := &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: "PERMISSION_DENIED", Message: "not allowed"}
+	resource := &goneAfterDeleteResource{
+		deleteErrors: []error{denied},
+		waitError:    assert.AnError,
+	}
+	adapter, err := dresources.NewAdapter(resource, "fake", nil)
+	require.NoError(testingT, err)
+	db := newEmptyIDDeploymentState(testingT)
+	defer finalizeEmptyIDState(testingT, db)
+	unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(testingT, db.SaveState(testingT.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+	entry := &deployplan.PlanEntry{}
+	var logs bytes.Buffer
+	warningCount := 0
+	wantMessage := "Removed fakes.foo from state (id=old-id); delete permission denied, remote deletion not confirmed: not allowed"
+	ctx := log.NewContext(testingT.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{
+		Level: slog.LevelWarn,
+		ReplaceAttr: func(_ []string, attribute slog.Attr) slog.Attr {
+			if attribute.Key == slog.MessageKey {
+				warningCount++
+				assert.Equal(testingT, wantMessage, attribute.Value.String())
+				assert.Empty(testingT, db.GetResourceID(unit.ResourceKey))
+				assert.True(testingT, entry.Unbound)
+				assert.False(testingT, entry.UnboundByParent)
+			}
+			return attribute
+		},
+	})))
+
+	require.NoError(testingT, unit.Delete(ctx, db, "old-id", entry))
+	assert.Equal(testingT, 1, warningCount)
+	assert.Equal(testingT, 1, resource.deleteCalls)
+	assert.Zero(testingT, resource.waitCalls)
+	assert.False(testingT, entry.Deleted)
+}
+
+func TestDeleteOutcomes(testingT *testing.T) {
+	missing := &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "NOT_FOUND", Message: "does not exist"}
+	denied := &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: "PERMISSION_DENIED", Message: "not allowed"}
+	managed := apierr.GetAPIError(testingT.Context(), common.ResponseWrapper{
+		Response:   &http.Response{StatusCode: http.StatusBadRequest, Request: httptest.NewRequest(http.MethodDelete, "/resource", nil)},
+		ReadCloser: io.NopCloser(bytes.NewBufferString(`{"error_code":"BAD_REQUEST","message":"managed by parent","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","metadata":{"declarative_context":"MANAGED_BY_PARENT"}}]}`)),
+	})
+	require.True(testingT, isManagedByParent(managed))
+	badRequest := &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "Path resolution failed"}
+	transient := &apierr.APIError{StatusCode: http.StatusGatewayTimeout, ErrorCode: "INJECTED", Message: "transient delete failure"}
+	for _, test := range []struct {
+		name                string
+		deleteErrors        []error
+		readState           *emptyIDState
+		readError           error
+		gone                bool
+		waitErr             error
+		wantErr             error
+		wantStateID         string
+		wantDeleted         bool
+		wantUnbound         bool
+		wantUnboundByParent bool
+		wantWaitCalls       int
+	}{
+		{
+			name:          "successful backend delete",
+			deleteErrors:  []error{nil},
+			wantDeleted:   true,
+			wantWaitCalls: 1,
+		},
+		{
+			name:         "first missing response clears state without waiting",
+			deleteErrors: []error{missing},
+			waitErr:      assert.AnError,
+		},
+		{
+			name:         "permission denial unbinds without waiting",
+			deleteErrors: []error{denied},
+			waitErr:      assert.AnError,
+			wantUnbound:  true,
+		},
+		{
+			name:                "managed parent rejection unbinds without waiting",
+			deleteErrors:        []error{managed},
+			waitErr:             assert.AnError,
+			wantUnbound:         true,
+			wantUnboundByParent: true,
+		},
+		{
+			name:          "first error and missing read wait without attributing deletion",
+			deleteErrors:  []error{badRequest},
+			readError:     missing,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "first error and terminal teardown wait without attributing deletion",
+			deleteErrors:  []error{badRequest},
+			readState:     &emptyIDState{Name: "foo"},
+			gone:          true,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "missing after an engine retry counts deletion",
+			deleteErrors:  []error{transient, missing},
+			wantDeleted:   true,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "exhausted engine retries and missing read count deletion",
+			deleteErrors:  []error{transient, transient, transient},
+			readError:     missing,
+			wantDeleted:   true,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "wait failure does not record a completed delete",
+			deleteErrors:  []error{nil},
+			waitErr:       assert.AnError,
+			wantErr:       assert.AnError,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "uncounted recovery wait failure remains a failure",
+			deleteErrors:  []error{badRequest},
+			readError:     missing,
+			waitErr:       assert.AnError,
+			wantErr:       assert.AnError,
+			wantWaitCalls: 1,
+		},
+		{
+			name:         "unexpected error retains state",
+			deleteErrors: []error{assert.AnError},
+			wantErr:      assert.AnError,
+			wantStateID:  "old-id",
+		},
+		{
+			name:         "present resource preserves error and state",
+			deleteErrors: []error{badRequest},
+			readState:    &emptyIDState{Name: "foo"},
+			wantErr:      badRequest,
+			wantStateID:  "old-id",
+		},
+		{
+			name:         "inconclusive read preserves error and state",
+			deleteErrors: []error{badRequest},
+			readError:    assert.AnError,
+			wantErr:      badRequest,
+			wantStateID:  "old-id",
+		},
+	} {
+		testingT.Run(test.name, func(testingT *testing.T) {
+			ctx := env.Set(testingT.Context(), retry.IntervalMsVariable, "1")
+			require.True(testingT, retry.IsTransient(ctx, transient))
+			resource := &goneAfterDeleteResource{
+				deleteErrors: test.deleteErrors,
+				readState:    test.readState,
+				readError:    test.readError,
+				gone:         test.gone,
+				waitError:    test.waitErr,
+			}
+			adapter, err := dresources.NewAdapter(resource, "fake", nil)
+			require.NoError(testingT, err)
+			db := newEmptyIDDeploymentState(testingT)
+			defer finalizeEmptyIDState(testingT, db)
+			unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+			require.NoError(testingT, db.SaveState(ctx, unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+			entry := &deployplan.PlanEntry{}
+
+			err = unit.Delete(ctx, db, "old-id", entry)
+
+			if test.wantErr != nil {
+				require.ErrorIs(testingT, err, test.wantErr)
+			} else {
+				require.NoError(testingT, err)
+			}
+			assert.Equal(testingT, test.wantDeleted, entry.Deleted)
+			assert.Equal(testingT, test.wantUnbound, entry.Unbound)
+			assert.Equal(testingT, test.wantUnboundByParent, entry.UnboundByParent)
+			assert.Equal(testingT, len(test.deleteErrors), resource.deleteCalls)
+			assert.Equal(testingT, test.wantWaitCalls, resource.waitCalls)
+			assert.Equal(testingT, test.wantStateID, db.GetResourceID(unit.ResourceKey))
+		})
+	}
+}
+
+func TestRecreateDeleteOutcome(t *testing.T) {
+	badRequest := &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "Path resolution failed"}
+	transient := &apierr.APIError{StatusCode: http.StatusGatewayTimeout, ErrorCode: "INJECTED", Message: "transient delete failure"}
+	readError := errors.New("read failed")
+	waitError := errors.New("wait failed")
+	createError := errors.New("create failed")
+	tests := []struct {
+		name          string
+		deleteErrors  []error
+		readState     *emptyIDState
+		readError     error
+		gone          bool
+		waitError     error
+		createError   error
+		wantError     error
+		wantDeleted   bool
+		wantID        string
+		wantWaitCalls int
+	}{
+		{
+			name:          "successful delete",
+			deleteErrors:  []error{nil},
+			wantDeleted:   true,
+			wantID:        "new-id",
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "first missing only cleans up state",
+			deleteErrors:  []error{apierr.ErrResourceDoesNotExist},
+			wantID:        "new-id",
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "first error and missing read do not attribute deletion",
+			deleteErrors:  []error{badRequest},
+			readError:     apierr.ErrResourceDoesNotExist,
+			wantID:        "new-id",
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "first error and terminal teardown do not attribute deletion",
+			deleteErrors:  []error{badRequest},
+			readState:     &emptyIDState{Name: "foo"},
+			gone:          true,
+			wantID:        "new-id",
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "missing after an engine retry counts deletion",
+			deleteErrors:  []error{transient, apierr.ErrResourceDoesNotExist},
+			wantDeleted:   true,
+			wantID:        "new-id",
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "exhausted engine retries and missing read count deletion",
+			deleteErrors:  []error{transient, transient, transient},
+			readError:     apierr.ErrResourceDoesNotExist,
+			wantDeleted:   true,
+			wantID:        "new-id",
+			wantWaitCalls: 1,
+		},
+		{
+			name:         "present resource preserves error and state",
+			deleteErrors: []error{badRequest},
+			readState:    &emptyIDState{Name: "foo"},
+			wantError:    badRequest,
+			wantID:       "old-id",
+		},
+		{
+			name:         "inconclusive read preserves error and state",
+			deleteErrors: []error{badRequest},
+			readError:    readError,
+			wantError:    badRequest,
+			wantID:       "old-id",
+		},
+		{
+			name:          "wait failure leaves deletion incomplete",
+			deleteErrors:  []error{nil},
+			waitError:     waitError,
+			wantError:     waitError,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "replacement failure preserves completed deletion",
+			deleteErrors:  []error{nil},
+			createError:   createError,
+			wantError:     createError,
+			wantDeleted:   true,
+			wantWaitCalls: 1,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			require.True(t, retry.IsTransient(ctx, transient))
+			resource := &goneAfterDeleteResource{
+				deleteErrors: test.deleteErrors,
+				readState:    test.readState,
+				readError:    test.readError,
+				gone:         test.gone,
+				waitError:    test.waitError,
+				createError:  test.createError,
+			}
+			adapter, err := dresources.NewAdapter(resource, "fake", nil)
+			require.NoError(t, err)
+			db := newEmptyIDDeploymentState(t)
+			defer finalizeEmptyIDState(t, db)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+			require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+			err = d.Recreate(ctx, db, "old-id", &emptyIDState{Name: "bar"})
+			if test.wantError != nil {
+				require.ErrorIs(t, err, test.wantError)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, test.wantDeleted, d.recreateDeleted)
+			assert.Equal(t, len(test.deleteErrors), resource.deleteCalls)
+			assert.Equal(t, test.wantWaitCalls, resource.waitCalls)
+			assert.Equal(t, test.wantID, db.GetResourceID(d.ResourceKey))
+		})
+	}
 }

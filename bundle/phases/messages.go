@@ -2,6 +2,9 @@ package phases
 
 // Messages for bundle deploy.
 const (
+	adoptGrantsMessage = `
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:`
+
 	deleteOrRecreateSchemaMessage = `
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:`
 
@@ -49,6 +52,10 @@ index drops all upserted vectors. Both can be expensive to rebuild:`
 	deleteOrRecreateGenieSpaceMessage = `
 This action will result in the deletion or recreation of the following Genie spaces.
 The conversation history attached to a deleted space is permanently lost:`
+
+	deleteOrRecreateGenieAgentMessage = `
+This action will result in the deletion or recreation of the following Genie agents.
+The conversation history attached to a deleted agent is permanently lost:`
 
 	deleteOrRecreateMaterializationSetMessage = `
 This action will result in the deletion or recreation of the following materialization sets.
@@ -115,6 +122,9 @@ For Delta Sync indexes, the source Delta Table is preserved but the embedding pi
 For Direct Access indexes, all upserted vectors are permanently lost:`
 
 	deleteGenieSpaceMessage = `This action will result in the deletion of the following Genie spaces.
+The conversation history attached to them is permanently lost:`
+
+	deleteGenieAgentMessage = `This action will result in the deletion of the following Genie agents.
 The conversation history attached to them is permanently lost:`
 
 	deleteFeatureMessage = `This action will result in the deletion of the following Feature Views.

@@ -1,0 +1,3 @@
+uc_model: main.models.gemma4
+endpoint_name: gemma4
+model_version: 3

@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -35,13 +36,7 @@ func (s *FakeWorkspace) ClustersCreate(req Request) any {
 	// Apply the attached cluster policy before computing defaults, matching the backend:
 	// policy values feed the defaults below (e.g. driver_node_type_id from node_type_id).
 	if msg := s.applyClusterPolicy(&request, request.PolicyId, applyPolicyDefaultValues(req.Body)); msg != "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    msg,
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", msg)
 	}
 	clusterFixUps(&request)
 
@@ -93,10 +88,7 @@ func (s *FakeWorkspace) ClustersResize(req Request) any {
 
 	// Only running clusters can be resized; match the real API behavior.
 	if cluster.State != compute.StateRunning {
-		return Response{
-			StatusCode: 400,
-			Body:       map[string]string{"error_code": "INVALID_STATE", "message": "Cluster is not running"},
-		}
+		return apiError(400, "INVALID_STATE", "Cluster is not running")
 	}
 
 	cluster.NumWorkers = request.NumWorkers
@@ -127,27 +119,31 @@ func (s *FakeWorkspace) ClustersEdit(req Request) any {
 	// Apply the attached cluster policy before computing defaults, matching the backend:
 	// policy values feed the defaults below (e.g. driver_node_type_id from node_type_id).
 	if msg := s.applyClusterPolicy(&request, request.PolicyId, applyPolicyDefaultValues(req.Body)); msg != "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    msg,
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", msg)
 	}
 	clusterFixUps(&request)
 	// Refresh the .spec snapshot from the new settings, matching cloud behavior on edit.
 	request.Spec = specSnapshot(req.Body)
 	s.Clusters[request.ClusterId] = request
+	// A pending enforcement's changes were computed from the settings this edit replaced,
+	// so the fake drops it rather than write them back over the edit. The backend's
+	// behavior here isn't pinned.
+	delete(s.clusterPendingEnforcements, request.ClusterId)
 
 	// Clear venv cache when cluster is edited to match cloud behavior where
 	// cluster edits trigger restarts that clear library caches.
-	if env, ok := s.clusterVenvs[request.ClusterId]; ok {
-		os.RemoveAll(env.dir)
-		delete(s.clusterVenvs, request.ClusterId)
-	}
+	s.dropClusterVenv(request.ClusterId)
 
 	return Response{}
+}
+
+// dropClusterVenv drops the cached Python venv of a cluster. Callers must hold the
+// workspace lock.
+func (s *FakeWorkspace) dropClusterVenv(clusterID string) {
+	if env, ok := s.clusterVenvs[clusterID]; ok {
+		os.RemoveAll(env.dir)
+		delete(s.clusterVenvs, clusterID)
+	}
 }
 
 func setDefault(obj any, path string, value any) {
@@ -208,7 +204,7 @@ func (s *FakeWorkspace) ClustersGet(req Request, clusterId string) any {
 
 	cluster, ok := s.Clusters[clusterId]
 	if !ok {
-		return Response{StatusCode: 404}
+		return clusterDoesNotExist(clusterId)
 	}
 
 	// Simulate cluster startup: transition PENDING → RUNNING so that WaitGetClusterRunning
@@ -241,6 +237,7 @@ func (s *FakeWorkspace) ClustersDelete(req Request) any {
 
 	cluster.State = compute.StateTerminated
 	s.Clusters[request.ClusterId] = cluster
+	s.applyPendingEnforcement(request.ClusterId)
 
 	return Response{}
 }
@@ -260,6 +257,13 @@ func (s *FakeWorkspace) ClustersStart(req Request) any {
 		return Response{StatusCode: 404}
 	}
 
+	// The API rejects starting a running cluster, although its docs say that starting
+	// a cluster that is not TERMINATED does nothing. Other non-terminated states aren't modeled.
+	if cluster.State == compute.StateRunning {
+		return apiError(400, "INVALID_STATE",
+			fmt.Sprintf("Cluster %s is in unexpected state Running.", request.ClusterId))
+	}
+
 	cluster.State = compute.StateRunning
 	s.Clusters[request.ClusterId] = cluster
 
@@ -276,6 +280,17 @@ func (s *FakeWorkspace) ClustersPermanentDelete(req Request) any {
 	}
 
 	defer s.LockUnlock()()
+	if _, ok := s.Clusters[request.ClusterId]; !ok {
+		return clusterDoesNotExist(request.ClusterId)
+	}
 	delete(s.Clusters, request.ClusterId)
+	delete(s.clusterPendingEnforcements, request.ClusterId)
 	return Response{}
+}
+
+// clusterDoesNotExist is how the cloud answers clusters/get, clusters/permanent-delete and
+// libraries/cluster-status for a missing cluster: 400 INVALID_PARAMETER_VALUE rather than 404.
+func clusterDoesNotExist(clusterId string) Response {
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		"Cluster "+clusterId+" does not exist")
 }

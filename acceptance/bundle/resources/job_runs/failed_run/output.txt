@@ -2,6 +2,7 @@
 === a run that finishes FAILED fails the deploy
 
 >>> [CLI] bundle deploy
+Bundle "job-runs-failed-run" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created jobs.my_job
 Output from job_runs.my_run: id=[MY_RUN_ID]: Run URL: [RUN_URL]
@@ -12,6 +13,7 @@ run page: [RUN_URL]
 Error: cannot create resources.jobs.downstream_job: dependency failed: resources.job_runs.my_run
 
 Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
 
 === the failed run is recorded, and not having succeeded is drift
 
@@ -68,6 +70,7 @@ run page: [RUN_URL]
 Error: cannot create resources.jobs.downstream_job: dependency failed: resources.job_runs.my_run
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 2 failed
 
 === run-now was issued once per deploy, and the recreate left the failed run alone
 

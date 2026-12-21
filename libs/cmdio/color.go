@@ -3,12 +3,11 @@ package cmdio
 import (
 	"context"
 	"fmt"
-	"io"
+	"runtime"
 	"strings"
 	"text/template"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"charm.land/lipgloss/v2"
 )
 
 // SGR (Select Graphic Rendition) escapes; see
@@ -39,7 +38,7 @@ func colorEnabled(ctx context.Context) bool {
 	if !ok {
 		return false
 	}
-	return c.capabilities.SupportsStdoutColor()
+	return c.capabilities.termColor && c.capabilities.stdoutIsTTY
 }
 
 func render(ctx context.Context, code, msg string) string {
@@ -141,16 +140,26 @@ func PadLeft(s string, n int) string {
 	return s
 }
 
-// NewRenderer returns a lipgloss renderer targeting w, along with whether w
-// supports color. When it does not (NO_COLOR, TERM=dumb, or w is piped or
-// redirected) the renderer is forced to the Ascii profile so every Style it
-// mints emits no SGR escapes. Callers still write rendered strings to w
-// themselves; the renderer only carries the color profile.
-func NewRenderer(ctx context.Context, w io.Writer) (*lipgloss.Renderer, bool) {
-	color := SupportsColor(ctx, w)
-	r := lipgloss.NewRenderer(w)
-	if !color {
-		r.SetColorProfile(termenv.Ascii)
+// termenvEnv is the environment termenv reads, a map from env.All.
+type termenvEnv map[string]string
+
+func (e termenvEnv) Environ() []string {
+	out := make([]string, 0, len(e))
+	for k, v := range e {
+		out = append(out, k+"="+v)
 	}
-	return r, color
+	return out
+}
+
+func (e termenvEnv) Getenv(key string) string {
+	if v, ok := e[key]; ok || runtime.GOOS != "windows" {
+		return v
+	}
+	// os.Getenv is case-insensitive on Windows, so match names the same way.
+	for k, v := range e {
+		if strings.EqualFold(k, key) {
+			return v
+		}
+	}
+	return ""
 }

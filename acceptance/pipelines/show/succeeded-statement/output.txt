@@ -1,0 +1,25 @@
+
+>>> [CLI] pipelines show system.information_schema.information_schema_catalog_name --output json
+[
+  {
+    "catalog_name": "system"
+  }
+]
+
+=== statement on the wire
+
+>>> print_requests.py //api/2.0/sql/statements
+{"statement":"SELECT * FROM `system`.`information_schema`.`information_schema_catalog_name` LIMIT 10","wait_timeout":"10s","on_wait_timeout":"CONTINUE"}
+
+=== a warehouse accepts row_limit on a query and on a statement without a result set
+
+>>> [CLI] pipelines query SELECT 'system' AS catalog_name FROM range(5) -n 1 --output json
+[
+  {
+    "catalog_name": "system"
+  }
+]
+
+>>> print_requests.py //api/2.0/sql/statements
+{"statement":"SELECT 'system' AS catalog_name FROM range(5)","row_limit":1}
+{"statement":"USE CATALOG system","row_limit":100}

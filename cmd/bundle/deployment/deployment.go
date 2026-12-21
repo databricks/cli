@@ -1,6 +1,7 @@
 package deployment
 
 import (
+	"github.com/databricks/cli/cmd/bundle/deployment/autodeploy"
 	"github.com/spf13/cobra"
 )
 
@@ -28,5 +29,6 @@ After binding, the existing workspace resource will be managed by your bundle.`,
 	cmd.AddCommand(newBindCommand())
 	cmd.AddCommand(newUnbindCommand())
 	cmd.AddCommand(newMigrateCommand())
+	cmd.AddCommand(autodeploy.NewAutoDeployCommand())
 	return cmd
 }

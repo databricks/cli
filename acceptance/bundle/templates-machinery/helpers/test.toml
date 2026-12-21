@@ -1,0 +1,8 @@
+# The helpers read the current user and the workspace host, which differ per cloud and identity.
+Cloud = true
+
+# bundle init does not deploy.
+EnvMatrix.DMS = []
+
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"

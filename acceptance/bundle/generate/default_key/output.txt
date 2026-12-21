@@ -1,0 +1,22 @@
+
+>>> [CLI] bundle generate job --existing-job-id [JOB_ID_1]
+Job configuration successfully saved to resources/my_etl_job.job.yml
+
+>>> [CLI] bundle validate -o json
+["my_etl_job"]
+
+>>> musterr [CLI] bundle generate job --existing-job-id [JOB_ID_2]
+Error: cannot derive a resource key from the name "🚀"; use --key to set one
+
+>>> find.py --expect 0 ^(resources|src)/
+
+>>> musterr [CLI] bundle generate pipeline --existing-pipeline-id [UUID]
+Error: cannot derive a resource key from the name "🚀"; use --key to set one
+
+>>> find.py --expect 0 ^(resources|src)/
+
+>>> musterr [CLI] bundle generate dashboard --existing-id [DASHBOARD_ID]
+Error: cannot derive a resource key from the name "🚀"; use --key to set one
+
+
+>>> find.py --expect 0 ^(resources|src)/

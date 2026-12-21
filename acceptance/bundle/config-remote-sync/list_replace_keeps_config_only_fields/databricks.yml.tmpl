@@ -1,0 +1,29 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+variables:
+  condition:
+    default: ALL_UPDATED
+
+resources:
+  jobs:
+    my_job:
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+      # The Jobs API does not return table_update.condition, so replacing the list would drop
+      # it from every trigger: config-remote-sync edits the triggers one by one instead.
+      triggers:
+        - table_update:
+            table_names:
+              - main.default.first
+            condition: ${var.condition}
+        - table_update:
+            table_names:
+              - main.default.second
+            condition: ALL_UPDATED
+        - table_update:
+            table_names:
+              - main.default.third
+            condition: ${var.condition}

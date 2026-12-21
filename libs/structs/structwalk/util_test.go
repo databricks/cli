@@ -36,7 +36,7 @@ type Types struct {
 	MapPtr    map[string]*Simple
 	MapIntKey map[int]*Simple
 
-	// Fields with omitempty to test ForceSendFields behaviour
+	// Fields with omitempty to test ForceSendFields behavior
 	OmitStr  string `json:"omit_str,omitempty"`
 	OmitInt  int    `json:"omit_int,omitempty"`
 	OmitBool bool   `json:"omit_bool,omitempty"`

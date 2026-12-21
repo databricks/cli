@@ -1,0 +1,452 @@
+
+>>> [CLI] consumer-listings list
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][0]",
+    "summary": {
+      "listingType": "STANDARD",
+      "name": "NYC Taxi Trips",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "nyc_taxi_trips",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][2]",
+    "summary": {
+      "listingType": "STANDARD",
+      "name": "Daily Weather",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "daily_weather",
+        "type": "SAMPLE"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][4]",
+    "summary": {
+      "listingType": "PERSONALIZED",
+      "name": "Retail Sales Forecasts",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][5]",
+    "summary": {
+      "listingType": "PERSONALIZED",
+      "name": "Store Foot Traffic",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "FREE"
+    },
+    "id": "[UUID][6]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Ocean Temperatures",
+      "provider_id": "[UUID][7]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "PAID"
+    },
+    "id": "[UUID][8]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][1],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Partner Prices",
+      "provider_id": "[UUID][7]",
+      "setting": {
+        "visibility": "PRIVATE"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][1],
+      "updated_by": "[USERNAME]"
+    }
+  }
+]
+
+>>> [CLI] consumer-listings list --is-free
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "FREE"
+    },
+    "id": "[UUID][6]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Ocean Temperatures",
+      "provider_id": "[UUID][7]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  }
+]
+
+>>> [CLI] consumer-listings list --is-private-exchange
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "PAID"
+    },
+    "id": "[UUID][8]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][1],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Partner Prices",
+      "provider_id": "[UUID][7]",
+      "setting": {
+        "visibility": "PRIVATE"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][1],
+      "updated_by": "[USERNAME]"
+    }
+  }
+]
+
+>>> [CLI] consumer-listings list --is-staff-pick
+[
+  
+]
+
+>>> [CLI] consumer-listings list --page-size 1 --limit 2
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][0]",
+    "summary": {
+      "listingType": "STANDARD",
+      "name": "NYC Taxi Trips",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "nyc_taxi_trips",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][2]",
+    "summary": {
+      "listingType": "STANDARD",
+      "name": "Daily Weather",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "daily_weather",
+        "type": "SAMPLE"
+      },
+      "status": "PUBLISHED"
+    }
+  }
+]
+
+=== a page token that the API didn't issue
+
+>>> musterr [CLI] consumer-listings list --page-token not-a-token
+Error: Invalid page_token
+
+=== a negative --limit fails before sending a request
+
+>>> musterr [CLI] consumer-listings list --limit -1
+Error: --limit must be a non-negative integer, got -1
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings",
+  "q": {
+    "is_free": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings",
+  "q": {
+    "is_private_exchange": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings",
+  "q": {
+    "is_staff_pick": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings",
+  "q": {
+    "page_size": "1",
+    "page_token": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings",
+  "q": {
+    "page_token": "not-a-token"
+  }
+}
+
+=== --is-free=false
+
+>>> [CLI] consumer-listings list --is-free=false
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][0]",
+    "summary": {
+      "listingType": "STANDARD",
+      "name": "NYC Taxi Trips",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "nyc_taxi_trips",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][2]",
+    "summary": {
+      "listingType": "STANDARD",
+      "name": "Daily Weather",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "daily_weather",
+        "type": "SAMPLE"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][4]",
+    "summary": {
+      "listingType": "PERSONALIZED",
+      "name": "Retail Sales Forecasts",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][5]",
+    "summary": {
+      "listingType": "PERSONALIZED",
+      "name": "Store Foot Traffic",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "FREE"
+    },
+    "id": "[UUID][6]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Ocean Temperatures",
+      "provider_id": "[UUID][7]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "PAID"
+    },
+    "id": "[UUID][8]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][1],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Partner Prices",
+      "provider_id": "[UUID][7]",
+      "setting": {
+        "visibility": "PRIVATE"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][1],
+      "updated_by": "[USERNAME]"
+    }
+  }
+]
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings"
+}

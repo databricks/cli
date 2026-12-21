@@ -1,11 +1,9 @@
 package filer_test
 
 import (
-	"fmt"
 	"io"
 	"io/fs"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/databricks/cli/libs/filer"
@@ -15,25 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newSandboxTestClient(t *testing.T, server *testserver.Server) *databricks.WorkspaceClient {
-	t.Helper()
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{
-		Host:  server.URL,
-		Token: "testtoken",
-		// The SDK's default rate limit would throttle the concurrent writes below.
-		RateLimitPerSecond: 10000,
-	})
-	require.NoError(t, err)
-	return w
-}
-
 // newSandboxTestFiler returns a sandbox filer rooted at "/tmp", backed by the testserver
 // fake of the sandbox file APIs, which reproduces the server semantics the filer works around.
 func newSandboxTestFiler(t *testing.T) filer.Filer {
 	t.Helper()
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
-	f, err := filer.NewSandboxClient(newSandboxTestClient(t, server), testserver.TestDefaultSandboxId, "/tmp")
+	f, err := filer.NewSandboxClient(newTestserverClient(t, server), testserver.TestDefaultSandboxId, "/tmp")
 	require.NoError(t, err)
 	return f
 }
@@ -73,30 +59,7 @@ func TestSandboxClientWriteDoesNotOverwrite(t *testing.T) {
 }
 
 func TestSandboxClientConcurrentExclusiveWrite(t *testing.T) {
-	ctx := t.Context()
-	f := newSandboxTestFiler(t)
-
-	const writers = 8
-	var wg sync.WaitGroup
-	errs := make([]error, writers)
-	for i := range writers {
-		wg.Go(func() {
-			errs[i] = f.Write(ctx, "file", strings.NewReader(fmt.Sprintf("writer-%d", i)))
-		})
-	}
-	wg.Wait()
-
-	winner := -1
-	for i, err := range errs {
-		if err == nil {
-			assert.Equal(t, -1, winner, "more than one writer created the file")
-			winner = i
-			continue
-		}
-		assert.ErrorIs(t, err, fs.ErrExist)
-	}
-	require.NotEqual(t, -1, winner, "no writer created the file")
-	assert.Equal(t, fmt.Sprintf("writer-%d", winner), readString(t, f, "file"))
+	assertConcurrentExclusiveWrite(t, newSandboxTestFiler(t))
 }
 
 func TestSandboxClientWriteMissingParent(t *testing.T) {
@@ -137,9 +100,24 @@ func TestSandboxClientPermissionDenied(t *testing.T) {
 			"error_code": "PERMISSION_DENIED", "message": "Access to the requested operation is denied.",
 		}}
 	})
-	f, err := filer.NewSandboxClient(newSandboxTestClient(t, server), testserver.TestDefaultSandboxId, "/")
+	f, err := filer.NewSandboxClient(newTestserverClient(t, server), testserver.TestDefaultSandboxId, "/")
 	require.NoError(t, err)
 
 	_, err = f.Stat(t.Context(), "/root/x")
 	assert.ErrorIs(t, err, fs.ErrPermission)
+}
+
+func TestSandboxClientStatWithoutFileInResponse(t *testing.T) {
+	// A successful describe response without a file must not panic.
+	server := testserver.New(t)
+	server.Handle("GET", "/api/2.0/sandbox-files/sandboxes/{sandbox_id}/paths:describe", func(req testserver.Request) any {
+		return map[string]any{}
+	})
+	f, err := filer.NewSandboxClient(newTestserverClient(t, server), testserver.TestDefaultSandboxId, "/")
+	require.NoError(t, err)
+
+	_, err = f.Stat(t.Context(), "/tmp/x")
+	assert.ErrorContains(t, err, "no file metadata for /tmp/x")
+	// Write checks the parent and target with stat, so the error must not read as absent.
+	assert.NotErrorIs(t, err, fs.ErrNotExist)
 }

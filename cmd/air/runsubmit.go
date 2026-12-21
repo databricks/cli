@@ -13,11 +13,13 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/usagepolicy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -83,7 +85,8 @@ func buildSubmitPayload(cfg *runConfig, commandPath, dlImage, usagePolicyID stri
 			AcceleratorCount: cfg.Compute.NumAccelerators,
 		},
 	}
-	if len(cfg.Containers) == 0 {
+	// A run with containers has no command of its own; each container carries its command_path.
+	if cfg.Command != nil {
 		deployment.CommandPath = commandPath
 	}
 	task := jobs.AiRuntimeTask{
@@ -120,13 +123,27 @@ func buildSubmitPayload(cfg *runConfig, commandPath, dlImage, usagePolicyID stri
 	// slices, so a no-deps run omits the key.
 	envSpec := buildRunEnvironment(dlImage, deps)
 
+	// Plain env vars ride the inline entry only under jobs_api delivery: the
+	// scheduler reads AI Runtime native ingress only from task env. Jobs-API
+	// delivery suppresses the plain sidecar, so the complete set is sent
+	// (validated at load); secrets keep flowing via secret_env_vars.json.
+	var inlineEnvVars []jobs.JobEnvironmentVariables
+	if cfg.deliversEnvVariablesInline() {
+		st.EnvironmentVariablesKey = aiRuntimeEnvironmentKey
+		inlineEnvVars = []jobs.JobEnvironmentVariables{{
+			EnvironmentVariablesKey: aiRuntimeEnvironmentKey,
+			Spec:                    &jobs.JobEnvironmentVariablesSpec{Variables: cfg.EnvVariables},
+		}}
+	}
+
 	return jobs.SubmitRun{
 		RunName: cfg.ExperimentName,
 		// budget_policy_id matches what the Python CLI and `ssh connect` send;
 		// usage_policy_id is the newer alias for the same thing on SubmitRun.
-		BudgetPolicyId: usagePolicyID,
-		TimeoutSeconds: cfg.timeoutSeconds(),
-		Tasks:          []jobs.SubmitTask{st},
+		BudgetPolicyId:       usagePolicyID,
+		TimeoutSeconds:       cfg.timeoutSeconds(),
+		Tasks:                []jobs.SubmitTask{st},
+		EnvironmentVariables: inlineEnvVars,
 		Environments: []jobs.JobEnvironment{{
 			EnvironmentKey: aiRuntimeEnvironmentKey,
 			Spec:           envSpec,
@@ -141,12 +158,10 @@ type submittedContainer struct {
 	UnityCatalogImagePath string
 }
 
-func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.SubmitRun, poolID, priorityClass, unityCatalogImagePath string, containers []submittedContainer) (int64, error) {
-	// None of these fields are modeled by the SDK's AiRuntimeTask, so a run that
-	// sets any of them has to go through the raw /api/2.2 body. priority_class only
-	// ever appears alongside a pool (validation enforces it), but route on
-	// all of them so none can be silently dropped.
-	if poolID == "" && priorityClass == "" && unityCatalogImagePath == "" && len(containers) == 0 {
+func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.SubmitRun, poolID, priorityClass, unityCatalogImagePath string, containers []submittedContainer, interactive *interactiveSettings) (int64, error) {
+	// Pool selection and other fields need the raw /api/2.2 body. Priority is
+	// also injected there instead of being set on the typed task.
+	if poolID == "" && priorityClass == "" && unityCatalogImagePath == "" && len(containers) == 0 && interactive == nil {
 		wait, err := w.Jobs.Submit(ctx, payload)
 		if err != nil {
 			return 0, err
@@ -178,6 +193,13 @@ func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.
 		if err := injectContainers(body, containers); err != nil {
 			return 0, err
 		}
+	}
+	if interactive != nil {
+		aiRuntimeTask, err := aiRuntimeTaskFromSubmitBody(body)
+		if err != nil {
+			return 0, err
+		}
+		aiRuntimeTask["interactive"] = interactive.body()
 	}
 
 	apiClient, err := client.New(w.Config)
@@ -225,10 +247,10 @@ func injectContainers(body map[string]any, containers []submittedContainer) erro
 	return nil
 }
 
-// injectPoolFields sets the pool-only fields the SDK does not model onto the
-// decoded submit body: priority_class rides directly on the ai_runtime_task,
-// while accelerator_pool_id rides on the deployment's compute spec.
-// Each is set only when non-empty.
+// injectPoolFields sets pool-only fields on the decoded submit body:
+// priority_class rides directly on the ai_runtime_task, while
+// accelerator_pool_id rides on the deployment's compute spec. Each is set only
+// when non-empty.
 func injectPoolFields(body map[string]any, poolID, priorityClass string) error {
 	aiRuntimeTask, err := aiRuntimeTaskFromSubmitBody(body)
 	if err != nil {
@@ -275,10 +297,10 @@ func aiRuntimeTaskFromSubmitBody(body map[string]any) (map[string]any, error) {
 
 // effectiveIdempotencyToken resolves the token sent to validation and submit:
 // the --idempotency-key flag wins, then the config's token, else a generated one.
-func effectiveIdempotencyToken(flag string, cfg *runConfig) string {
+func effectiveIdempotencyToken(flag string, configured *string) string {
 	token := flag
-	if token == "" && cfg.IdempotencyToken != nil {
-		token = *cfg.IdempotencyToken
+	if token == "" && configured != nil {
+		token = *configured
 	}
 	if token == "" {
 		token = uuid.New().String()
@@ -295,17 +317,8 @@ func validateIdempotencyToken(token string) error {
 	return nil
 }
 
-// withSpinner runs fn, showing an stderr spinner labeled msg when show is true.
-// The spinner auto-degrades to nothing on a non-interactive terminal; show is
-// false in JSON mode so the stdout envelope stream stays clean.
 func withSpinner(ctx context.Context, show bool, msg string, fn func() error) error {
-	if !show {
-		return fn()
-	}
-	sp := cmdio.NewSpinner(ctx)
-	sp.Update(msg)
-	defer sp.Close()
-	return fn()
+	return airio.WithSpinner(ctx, show, msg, fn)
 }
 
 // stageRunArtifacts uploads the launch files and optional code snapshot in
@@ -350,7 +363,7 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 		return 0, "", err
 	}
 	containers := submittedContainers(cfg, funcDir)
-	token := effectiveIdempotencyToken(idempotencyKey, cfg)
+	token := effectiveIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
 
 	deps, _ := cfg.inlineDependencies()
 
@@ -422,7 +435,7 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 		usagePolicyID = strings.TrimSpace(*cfg.UsagePolicyID)
 	}
 	if cfg.UsagePolicyName != nil {
-		usagePolicyID, err = resolveUsagePolicyIDByName(ctx, w, *cfg.UsagePolicyName)
+		usagePolicyID, err = usagepolicy.ResolveIDByName(ctx, w, *cfg.UsagePolicyName)
 		if err != nil {
 			return 0, "", err
 		}
@@ -451,7 +464,10 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 	// Submit returns as soon as the run is created; we don't wait for it to finish.
 	// Permissions are granted by the caller, after the submit result is shown, so
 	// the best-effort grant never delays the success line.
-	runID, err = submitRun(ctx, w, payload, poolID, priorityClass, cfg.unityCatalogImagePath(), containers)
+	// The submit request itself isn't interrupted: Jobs may create the run before a canceled
+	// request returns, and then nobody would know its ID to cancel it. Callers without an
+	// interrupt handler are unaffected, since a Ctrl-C ends the process either way.
+	runID, err = submitRun(context.WithoutCancel(ctx), w, payload, poolID, priorityClass, cfg.unityCatalogImagePath(), containers, cfg.interactive)
 	if err != nil {
 		return 0, "", err
 	}

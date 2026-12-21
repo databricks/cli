@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/mcp"
@@ -419,13 +419,13 @@ func defaultPromptLocation() (string, error) {
 		})
 	p := newPicker(huh.NewForm(huh.NewGroup(input)).WithShowHelp(false), nil)
 	err := runPicker(p)
-	return locationAnswer(p.cancelled, location, err)
+	return locationAnswer(p.canceled, location, err)
 }
 
 // locationAnswer is the result of the location prompt. Esc stops listing, as an empty answer does, so that the picks of
 // the pages already shown are kept; Ctrl+C still aborts the add.
-func locationAnswer(cancelled bool, location string, err error) (string, error) {
-	if cancelled {
+func locationAnswer(canceled bool, location string, err error) (string, error) {
+	if canceled {
 		return "", nil
 	}
 	return typedLocation(location), err

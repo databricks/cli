@@ -1085,3 +1085,32 @@ func TestStderrOf(t *testing.T) {
 	assert.Equal(t, "boom", stderrOf(failed))
 	assert.Equal(t, exec.ErrNotFound.Error(), stderrOf(exec.ErrNotFound))
 }
+
+// A failed lookup of the latest release leaves the ref empty. The record keeps
+// the version it holds: turning it unknown would read as a change, and the
+// auto-install notice would report an update after an unrelated command.
+func TestUpdateInstalledPluginsKeepsVersionWhenReleaseUnknown(t *testing.T) {
+	setupTestHome(t)
+	stubAgentLookPath(t, true)
+	ctx, stub := process.WithStub(t.Context())
+	stub.WithCallback(func(*exec.Cmd) error { return nil })
+
+	dir, err := GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, SaveState(dir, &InstallState{
+		SchemaVersion: CurrentSchemaVersion,
+		Release:       "v0.2.56",
+		Plugins: map[string]PluginRecord{
+			agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: "user", Version: "0.2.56"},
+		},
+	}))
+
+	updated, err := UpdateInstalledPlugins(ctx, ScopeGlobal, "")
+	require.NoError(t, err)
+	require.Len(t, updated, 1)
+	require.NoError(t, updated[0].Err)
+	assert.Equal(t, "0.2.56", updated[0].Version)
+	state, err := LoadState(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "0.2.56", state.Plugins[agents.NameClaudeCode].Version)
+}

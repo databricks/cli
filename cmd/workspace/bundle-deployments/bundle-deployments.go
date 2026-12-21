@@ -40,6 +40,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
+	cmd.AddCommand(newCheckEnrollments())
 	cmd.AddCommand(newCompleteVersion())
 	cmd.AddCommand(newCreateDeployment())
 	cmd.AddCommand(newCreateVersion())
@@ -60,6 +61,75 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
+}
+
+// start check-enrollments command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var checkEnrollmentsOverrides []func(
+	*cobra.Command,
+	*bundledeployments.CheckEnrollmentsRequest,
+)
+
+func newCheckEnrollments() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var checkEnrollmentsReq bundledeployments.CheckEnrollmentsRequest
+	var checkEnrollmentsJson flags.JsonFlag
+
+	cmd.Flags().Var(&checkEnrollmentsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "check-enrollments"
+	cmd.Short = `Check enrollments.`
+	cmd.Long = `Check enrollments.
+
+  Reports which of the requested features the calling workspace is enrolled in.
+  If the call fails or the method is not available, treat the workspace as not
+  enrolled in any feature.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := checkEnrollmentsJson.Unmarshal(&checkEnrollmentsReq)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		response, err := w.BundleDeployments.CheckEnrollments(ctx, checkEnrollmentsReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range checkEnrollmentsOverrides {
+		fn(cmd, &checkEnrollmentsReq)
+	}
+
+	return cmd
 }
 
 // start complete-version command
@@ -182,7 +252,7 @@ func newCreateDeployment() *cobra.Command {
 	cmd.Flags().Var(&createDeploymentReq.Deployment.DeploymentMode, "deployment-mode", `Bundle target deployment mode (development or production). Supported values: [DEPLOYMENT_MODE_DEVELOPMENT, DEPLOYMENT_MODE_PRODUCTION]`)
 	cmd.Flags().StringVar(&createDeploymentReq.Deployment.DisplayName, "display-name", createDeploymentReq.Deployment.DisplayName, `Human-readable name for the deployment, up to 256 characters.`)
 	// TODO: complex arg: git_info
-	cmd.Flags().StringVar(&createDeploymentReq.Deployment.InitialParentPath, "initial-parent-path", createDeploymentReq.Deployment.InitialParentPath, `The workspace path of the existing folder where the deployment is initially created.`)
+	cmd.Flags().StringVar(&createDeploymentReq.Deployment.InitialParentPath, "initial-parent-path", createDeploymentReq.Deployment.InitialParentPath, `Absolute path of the existing parent folder.`)
 	cmd.Flags().StringVar(&createDeploymentReq.Deployment.Name, "name", createDeploymentReq.Deployment.Name, `Resource name of the deployment.`)
 	cmd.Flags().StringVar(&createDeploymentReq.Deployment.TargetName, "target-name", createDeploymentReq.Deployment.TargetName, `The bundle target name associated with this deployment.`)
 	// TODO: complex arg: workspace_info
@@ -264,6 +334,7 @@ func newCreateVersion() *cobra.Command {
 	cmd.Flags().StringVar(&createVersionReq.Version.Name, "name", createVersionReq.Version.Name, `Resource name of the version.`)
 	// TODO: array: operations
 	cmd.Flags().StringVar(&createVersionReq.Version.PreviousVersionId, "previous-version-id", createVersionReq.Version.PreviousVersionId, `The version_id this version was created on top of — the deployment's most recent version at creation time.`)
+	// TODO: complex arg: source
 	cmd.Flags().StringVar(&createVersionReq.Version.TargetName, "target-name", createVersionReq.Version.TargetName, `Target name of the deployment, captured at the time of this version.`)
 	// TODO: complex arg: workspace_info
 

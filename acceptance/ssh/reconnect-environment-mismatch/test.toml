@@ -1,0 +1,17 @@
+Cloud = false
+
+# Record requests so we can assert that no new server is started once the CLI refuses the
+# running one.
+RecordRequests = true
+
+# Local runs stage stand-in release archives here; not part of the golden output.
+Ignore = [
+  "releases",
+  "known-hosts",
+  "metadata.json",
+]
+
+# The rest of acceptance/ssh only runs on Linux; nothing here needs another OS.
+GOOS.linux = true
+GOOS.darwin = false
+GOOS.windows = false

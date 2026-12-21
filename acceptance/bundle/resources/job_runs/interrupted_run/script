@@ -10,7 +10,7 @@ trap cleanup EXIT
 fault.py "GET /api/2.2/jobs/runs/get" 403 0 1
 
 title "the deploy stops waiting before the run finishes"
-trace errcode $CLI bundle deploy
+trace musterr $CLI bundle deploy
 
 title "the abandoned run is still tracked"
 trace read_id.py my_job
@@ -26,6 +26,6 @@ trace jq '.plan["resources.job_runs.my_run"]' tmp.plan.json
 title "Badness: the next deploy does not wait for that run"
 trace $CLI bundle deploy --plan tmp.plan.json
 
-title "the same run is still tracked, and nothing was cancelled, deleted or triggered"
+title "the same run is still tracked, and nothing was canceled, deleted or triggered"
 trace read_state.py job_runs my_run id result_state
 trace print_requests.py //jobs

@@ -2,6 +2,7 @@
 === Deploy a registered model with grants
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created registered_models.model1
 Created registered_models.model1.grants
@@ -55,7 +56,8 @@ registered_models model1.grants id='function/main.test-schema-[UNIQUE_NAME].mymo
 >>> [CLI] bundle plan --output json
 {
   "full_name": {
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "reason": "id_changes",
     "old": "main.test-schema-[UNIQUE_NAME].mymodel",
     "new": "",

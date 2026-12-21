@@ -15,4 +15,5 @@ Uninstalled 1 skill.
 
 >>> print_telemetry
 {"command":"aitools_uninstall","exit_code":0,"aitools_command_event":{"command":"UNINSTALL","stage":"STARTED","interactive":false}}
+{"command":"aitools_uninstall","exit_code":0,"aitools_consent_event":{"occasion":"UNINSTALL","answer":"OPTED_OUT","previous":"CONSENTED"}}
 {"command":"aitools_uninstall","exit_code":0,"aitools_command_event":{"command":"UNINSTALL","stage":"FINISHED","outcome":"SUCCESS","interactive":false,"scope":"GLOBAL"}}

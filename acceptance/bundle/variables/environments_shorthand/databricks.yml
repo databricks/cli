@@ -1,0 +1,22 @@
+bundle:
+  name: environments-shorthand
+
+variables:
+  short:
+    default: root_value
+  full:
+    default: root_value
+  complex:
+    type: complex
+    default:
+      key: root_value
+
+# "environments" is the deprecated name of "targets".
+environments:
+  dev:
+    variables:
+      short: target_value
+      full:
+        default: target_value
+      complex:
+        key: target_value

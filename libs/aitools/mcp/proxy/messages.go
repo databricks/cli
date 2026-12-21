@@ -14,7 +14,7 @@ import (
 const (
 	methodInitialize  = "initialize"
 	methodInitialized = "notifications/initialized"
-	methodCancelled   = "notifications/cancelled"
+	methodCanceled    = "notifications/canceled"
 	methodProgress    = "notifications/progress"
 	methodListChanged = "notifications/tools/list_changed"
 	methodPing        = "ping"

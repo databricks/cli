@@ -6,9 +6,11 @@ import (
 	"strings"
 	"time"
 
-	bubblespinner "github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	bubblespinner "charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/databricks-sdk-go/listing"
 )
 
@@ -37,6 +39,9 @@ type pagerModel[T any] struct {
 	iter    listing.Iterator[T]
 	pager   *templatePager
 	spinner bubblespinner.Model
+	// spinnerRenderer renders the spinner's style to the profile lipgloss v1
+	// used, which the program's profile (see teaColorProfile) may exceed.
+	spinnerRenderer *Renderer
 	// fetch is bound at construction with the caller's context captured
 	// so we don't have to stash ctx on the struct (tea.Cmd has no ctx
 	// parameter of its own). It takes the paging state as arguments and
@@ -59,10 +64,19 @@ type pagerModel[T any] struct {
 	// the page's rows are lost or reordered. Keys wait for it.
 	printing    bool
 	quitPending bool
-	drainAll    bool
-	hasPrinted  bool
-	iterDone    bool
-	err         error
+	// quitting is set once Quit is returned. Quitting waits for the
+	// terminal's answer (see NewTeaProgram), so a fetch still in flight can
+	// land in the meantime; its page is dropped and no further fetch starts,
+	// as it was when Quit ended the program at once.
+	quitting   bool
+	drainAll   bool
+	hasPrinted bool
+	iterDone   bool
+	err        error
+
+	// width and height are the terminal's size, zero when unknown. A page is
+	// printed in pieces that fit above the view (see printPage).
+	width, height int
 }
 
 // newPagerModel wires ctx into the fetch closure so nothing on the
@@ -77,10 +91,11 @@ func newPagerModel[T any](
 	m := &pagerModel[T]{
 		iter:     iter,
 		pager:    pager,
-		spinner:  newPagerSpinner(ctx, out),
+		spinner:  newPagerSpinner(),
 		pageSize: pageSize,
 		limit:    limit,
 	}
+	m.spinnerRenderer, _ = NewRenderer(ctx, out)
 	m.fetch = func(pageSize, limit, total int) tea.Cmd {
 		return func() tea.Msg { return m.doFetch(ctx, pageSize, limit, total) }
 	}
@@ -89,14 +104,13 @@ func newPagerModel[T any](
 
 // newPagerSpinner builds a spinner matching the one the cmdio package's
 // NewSpinner uses, so interactive feedback looks the same everywhere.
-func newPagerSpinner(ctx context.Context, out io.Writer) bubblespinner.Model {
+func newPagerSpinner() bubblespinner.Model {
 	s := bubblespinner.New()
 	s.Spinner = bubblespinner.Spinner{
 		Frames: []string{"⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"},
 		FPS:    time.Second / 5,
 	}
-	r, _ := NewRenderer(ctx, out)
-	s.Style = r.NewStyle().Foreground(lipgloss.Color("10"))
+	s.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("10"))
 	return s
 }
 
@@ -158,6 +172,7 @@ func (m *pagerModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.pageSize = max(msg.Height-pagerViewOverhead, pagerMinPageSize)
+		m.width, m.height = msg.Width, msg.Height
 		return m, nil
 
 	case bubblespinner.TickMsg:
@@ -167,30 +182,31 @@ func (m *pagerModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case batchMsg:
 		m.fetching = false
+		if m.quitting {
+			return m, nil
+		}
 		if msg.err != nil {
 			m.err = msg.err
 			return m, tea.Quit
 		}
 		m.total += msg.count
 		m.hasPrinted = true
-		// One Println for the whole batch: tea.Sequence delivers each
-		// cmd's message before running the next, so what follows it in
-		// the same Sequence lands after the page is queued for output.
-		var printCmd tea.Cmd
-		if len(msg.lines) > 0 {
-			printCmd = tea.Println(strings.Join(msg.lines, "\n"))
-		}
+		// tea.Sequence delivers each cmd's message before running the next,
+		// so what follows the prints in the same Sequence lands after the
+		// page is queued for output.
+		cmds := m.printPage(msg.lines)
 		if msg.done {
 			m.iterDone = true
-			return m, tea.Sequence(printCmd, tea.Quit)
+			return m, tea.Sequence(append(cmds, tea.Quit)...)
 		}
 		m.printing = true
-		return m, tea.Sequence(printCmd, func() tea.Msg { return pagePrintedMsg{} })
+		return m, tea.Sequence(append(cmds, func() tea.Msg { return pagePrintedMsg{} })...)
 
 	case pagePrintedMsg:
 		m.printing = false
 		switch {
 		case m.quitPending:
+			m.quitting = true
 			return m, tea.Quit
 		case m.drainAll && !m.iterDone && m.err == nil:
 			m.fetching = true
@@ -198,30 +214,66 @@ func (m *pagerModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case tea.KeyMsg:
+	}
+
+	if in, ok := teainput.Decode(msg); ok && !in.Paste {
 		if m.iterDone {
 			return m, nil
 		}
-		return m.handleKey(msg)
+		return m.handleKey(in.Key)
 	}
 	return m, nil
 }
 
-func (m *pagerModel[T]) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.Type { //nolint:exhaustive // the pager only cares about a few keys
-	case tea.KeyEnter:
-		return m, m.startDrain()
-	case tea.KeyEsc, tea.KeyCtrlC:
-		return m, m.quit()
-	case tea.KeySpace:
-		return m, m.startAdvance()
-	case tea.KeyRunes:
-		switch msg.String() {
-		case " ":
-			return m, m.startAdvance()
-		case "q", "Q":
-			return m, m.quit()
+// printPage returns the prints for a page's lines, split so that none is
+// taller than the screen above the view. Bubble Tea makes room for a print by
+// scrolling it in and then inserting lines above the view, so a print taller
+// than that pushes the view off the screen, where it is not drawn again. The
+// first page is fetched before the terminal's height is known and can be
+// taller. With the height unknown, the page is one print.
+//
+// Bubble Tea 2.3.0 keeps the view whole itself (charmbracelet/bubbletea#1920),
+// so the split and the start size (teaStartSize) can go once the module is on
+// 2.3.0 or later.
+func (m *pagerModel[T]) printPage(lines []string) []tea.Cmd {
+	if len(lines) == 0 {
+		return nil
+	}
+	// The view is the prompt while a page prints, and it wraps on a narrow terminal.
+	room := max(m.height-max(m.screenRows(pagerPromptText), pagerViewOverhead), 1)
+	var cmds []tea.Cmd
+	start, rows := 0, 0
+	for i, line := range lines {
+		n := m.screenRows(line)
+		if m.height > 0 && i > start && rows+n > room {
+			cmds = append(cmds, tea.Println(strings.Join(lines[start:i], "\n")))
+			start, rows = i, 0
 		}
+		rows += n
+	}
+	return append(cmds, tea.Println(strings.Join(lines[start:], "\n")))
+}
+
+// screenRows is the number of screen rows line takes once it wraps. Bubble
+// Tea measures with grapheme widths only once the terminal enables Unicode core
+// mode, and with wcwidth before, so this takes the wider of the two: counting a
+// row too many only splits the page once more.
+func (m *pagerModel[T]) screenRows(line string) int {
+	if m.width <= 0 {
+		return 1
+	}
+	width := max(ansi.StringWidth(line), ansi.StringWidthWc(line))
+	return max((width+m.width-1)/m.width, 1)
+}
+
+func (m *pagerModel[T]) handleKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "enter":
+		return m, m.startDrain()
+	case "esc", "alt+esc", "ctrl+c", "q", "Q": // two quick Esc presses arrive as Alt+Esc
+		return m, m.quit()
+	case "space":
+		return m, m.startAdvance()
 	}
 	return m, nil
 }
@@ -232,6 +284,7 @@ func (m *pagerModel[T]) quit() tea.Cmd {
 		m.quitPending = true
 		return nil
 	}
+	m.quitting = true
 	return tea.Quit
 }
 
@@ -257,12 +310,14 @@ func (m *pagerModel[T]) startDrain() tea.Cmd {
 	return m.fetch(m.pageSize, m.limit, m.total)
 }
 
-func (m *pagerModel[T]) View() string {
+func (m *pagerModel[T]) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *pagerModel[T]) render() string {
 	switch {
 	case m.iterDone || m.err != nil:
 		return ""
 	case m.fetching:
-		return m.spinner.View() + " " + pagerLoadingText
+		return m.spinnerRenderer.Render(m.spinner.View()) + " " + pagerLoadingText
 	case m.drainAll || !m.hasPrinted:
 		return ""
 	default:

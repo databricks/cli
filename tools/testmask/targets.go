@@ -36,7 +36,6 @@ var commonTriggerPatterns = []string{
 var ignoredPatterns = []string{
 	".agents/**",
 	".claude/**",
-	".cursor/**",
 	".github/CODEOWNERS",
 	".github/ISSUE_TEMPLATE/**",
 	".github/PULL_REQUEST_TEMPLATE.md",

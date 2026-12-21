@@ -1,0 +1,46 @@
+id=""
+label="my-project-$UNIQUE_NAME"
+deleted=false
+export RETRY_MAX_ATTEMPTS=150 RETRY_INTERVAL_MS=2000
+
+# The harness's script.cleanup is skipped on failure. Recover a create whose
+# readiness failed by its unique label, and never clean up another test's sandbox.
+cleanup() {
+  local result=$?
+  if [ "$deleted" = false ]; then
+    if [ -z "$id" ]; then
+      $CLI sandbox list --json > LOG.cleanup-list || return 1
+      id=$(created_sandbox_id < LOG.cleanup-list) || return 1
+    fi
+    if [ -n "$id" ]; then
+      if ! $CLI sandbox delete "$id" --auto-approve > LOG.cleanup 2>&1; then
+        cat LOG.cleanup >&2
+        return 1
+      fi
+    fi
+  fi
+  return "$result"
+}
+trap cleanup EXIT
+
+id=$($CLI sandbox create --name "$label" 2> LOG.create)
+add_repl "$id" SANDBOX_ID
+
+trace $CLI sandbox status "sandboxes/$id" --json | sandbox_fields
+trace $CLI sandbox config "$id" --idle-timeout 15m
+trace $CLI sandbox config "$id" --name "renamed-project-$UNIQUE_NAME"
+trace $CLI sandbox config "$id" --no-autostop
+trace $CLI sandbox config "$id" --no-autostop=false
+trace $CLI sandbox stop "$id"
+trace $CLI sandbox start "sandboxes/$id"
+trace $CLI sandbox start "$id"
+trace retry --until "\"sandboxes/$id\"" $CLI sandbox list --json > LOG.list
+owned_sandboxes < LOG.list
+trace $CLI sandbox delete "$id" --auto-approve
+deleted=true
+trace retry --until-not "\"sandboxes/$id\"" $CLI sandbox list --json > LOG.list-after-delete
+owned_sandboxes < LOG.list-after-delete
+trace retry --expect-exit-code 1 $CLI sandbox status "$id" > LOG.deleted-status
+cat LOG.deleted-status
+
+trace print_requests.py //sandboxes

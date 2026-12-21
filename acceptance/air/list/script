@@ -7,6 +7,9 @@ trace $CLI air list -o json
 title "list (json): no matching runs is an empty array"
 trace $CLI air list --filter 'experiment=no-such-experiment' -o json
 
+title "list (json): experiment_name alias matches a case-insensitive glob"
+trace $CLI air list --filter 'experiment_name=QWEN*' -o json
+
 title "list --all-status (text, via AiTrainingService index)"
 trace $CLI air list --all-status
 
@@ -18,3 +21,11 @@ trace musterr $CLI air list --filter bogus=1
 
 title "invalid filter (json)"
 trace musterr $CLI air list --filter bogus=1 -o json
+
+title "invalid experiment_name filter (text)"
+trace musterr $CLI air list --filter 'experiment_name='
+trace musterr $CLI air list --filter 'experiment_name=['
+
+title "invalid experiment_name filter (json)"
+trace musterr $CLI air list --filter 'experiment_name=' -o json
+trace musterr $CLI air list --filter 'experiment_name=[' -o json

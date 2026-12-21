@@ -1,7 +1,7 @@
 package protos
 
 // AitoolsHintKind mirrors AitoolsHintKind.Type in the databricks_cli lumberjack
-// proto: which recommendation to install Databricks AI tools was shown.
+// proto: which Databricks AI tools hint was shown.
 type AitoolsHintKind string
 
 const (
@@ -24,7 +24,7 @@ const (
 	AitoolsHintKindAppsInitPrompt AitoolsHintKind = "APPS_INIT_PROMPT"
 )
 
-// AitoolsHintEvent is emitted once for each install-hint line the CLI prints
+// AitoolsHintEvent is emitted once for each hint line the CLI prints
 // for a coding agent (Claude Code's native and text lines are one event each)
 // and for the `apps init` skills tip or install prompt; other messages that
 // mention `databricks aitools install` log nothing. It carries no
@@ -161,9 +161,8 @@ type AitoolsCommandEvent struct {
 	Scope AitoolsInstallScope `json:"scope,omitempty"`
 }
 
-// AitoolsAutoInstallOutcome mirrors AitoolsAutoInstallOutcome.Type: how the
-// automatic installation of Databricks AI tools on the first run of a new CLI
-// version ended.
+// AitoolsAutoInstallOutcome mirrors AitoolsAutoInstallOutcome.Type: how an
+// automatic installation or update check for Databricks AI tools ended.
 type AitoolsAutoInstallOutcome string
 
 const (
@@ -186,24 +185,24 @@ const (
 	AitoolsAutoInstallOutcomeSkippedCI AitoolsAutoInstallOutcome = "SKIPPED_CI"
 	// The user turned auto-install off: DATABRICKS_AITOOLS_AUTO_INSTALL=false,
 	// `aitools auto-install disable`, a global `aitools uninstall`, "no" at
-	// the prompt of an earlier version, or "no" to the skills prompt of
-	// `apps init`.
+	// the prompt of an earlier CLI, or "no" to the skills prompt of `apps
+	// init`.
 	AitoolsAutoInstallOutcomeSkippedOptOut AitoolsAutoInstallOutcome = "SKIPPED_OPTOUT"
 	// The machine is in the holdout cohort.
 	AitoolsAutoInstallOutcomeSkippedHoldout AitoolsAutoInstallOutcome = "SKIPPED_HOLDOUT"
 	// No supported coding agent has a config directory on the machine.
 	AitoolsAutoInstallOutcomeSkippedNoAgents AitoolsAutoInstallOutcome = "SKIPPED_NO_AGENTS"
 	// The user answered "no" at the install prompt, which also turns
-	// auto-install off.
+	// auto-install off. No longer sent: auto-install no longer asks.
 	AitoolsAutoInstallOutcomeDeclined AitoolsAutoInstallOutcome = "DECLINED"
 	// The install prompt got no answer: stdin was closed, Ctrl+C was pressed,
-	// it timed out, or the answer was neither yes nor no. Nothing is installed
-	// and auto-install stays on, so the next CLI version asks again.
+	// it timed out, or the answer was neither yes nor no. No longer sent:
+	// auto-install no longer asks.
 	AitoolsAutoInstallOutcomeUnanswered AitoolsAutoInstallOutcome = "UNANSWERED"
 	// The attempt failed or timed out; a later run of the same version
 	// retries.
 	AitoolsAutoInstallOutcomeFailed AitoolsAutoInstallOutcome = "FAILED"
-	// The attempt failed and was the last one this CLI version gets.
+	// The attempt failed and exhausted the retry budget for this daily cycle.
 	AitoolsAutoInstallOutcomeRetriesExhausted AitoolsAutoInstallOutcome = "RETRIES_EXHAUSTED"
 )
 
@@ -219,25 +218,111 @@ const (
 	AitoolsHoldoutArmTreatment AitoolsHoldoutArm = "TREATMENT"
 )
 
-// AitoolsAutoInstallEvent is emitted when the CLI decides about installing
-// Databricks AI tools on the first run of a new version: once per version and
-// machine, plus once per retry after a failed attempt. A version whose outcome
-// is settled emits nothing, and so does a run that the remote gate turns off;
-// the CI and opt-out checks come before the gate, so they are emitted either
-// way. A run that has to ask before installing but cannot emits nothing and
-// leaves the version to a later run. An install with no tools installed yet
-// also emits an AitoolsInstallEvent with Trigger AUTO_FIRST_RUN.
+// AitoolsAutoInstallEvent is emitted when the CLI decides about installing or
+// updating Databricks AI tools: at most once per day (or on the first run of a
+// new CLI version), plus once per retry after a failed attempt. Terminal skips
+// for CI and opt-out are settled once per CLI version rather than repeated
+// daily. A settled cycle within the daily cooldown emits nothing, and so does
+// a run that the remote gate turns off; the CI and opt-out checks come before
+// the gate, so they are emitted either way. A run on a machine whose user has
+// not agreed to auto-install emits nothing and leaves the version to a later
+// run. An install with no tools installed yet also emits an
+// AitoolsInstallEvent with Trigger AUTO_FIRST_RUN.
 type AitoolsAutoInstallEvent struct {
 	Outcome    AitoolsAutoInstallOutcome `json:"outcome"`
 	HoldoutArm AitoolsHoldoutArm         `json:"holdout_arm"`
 
 	// Whether a person may be at the terminal (cmdio.HasTerminal and no
-	// coding agent detected). Such a run asks before the first install of a
-	// version, so DECLINED and UNANSWERED come only with true; INSTALLED with
-	// true may still have run without asking (an update, or a retry after an
-	// accepted attempt). A measurable false, so no omitempty.
+	// coding agent detected). A measurable false, so no omitempty.
 	Interactive bool `json:"interactive"`
 
 	// Set for FAILED and RETRIES_EXHAUSTED.
 	ErrorCategory AitoolsErrorCategory `json:"error_category,omitempty"`
+
+	// Skills release that the install state of the global installation
+	// records before the run, as <major>.<minor>.<patch>. Unset for a first
+	// install, for an installation with only plugins, and when the recorded
+	// release is not of that form.
+	FromRelease string `json:"from_release,omitempty"`
+	// Skills release that the install state records after the run, in the
+	// same form. Set for INSTALLED and UP_TO_DATE. It is the recorded
+	// release, not the content: an update that keeps the skills whose files
+	// the user modified records the new release with those skills still at
+	// their older versions.
+	ToRelease string `json:"to_release,omitempty"`
+	// The skills repo's latest release, in the same form, as the install
+	// looked it up while tracking latest (use_latest in the compatibility
+	// manifest). Unset when the run tried no install (a plan that changes
+	// nothing), when a compatibility pin or DATABRICKS_SKILLS_REF chose the
+	// release, when the lookup failed, and for FAILED and RETRIES_EXHAUSTED.
+	LatestRelease string `json:"latest_release,omitempty"`
+}
+
+// AitoolsConsentOccasion mirrors AitoolsConsentOccasion.Type: where the CLI
+// asked for the user's consent to installing Databricks AI tools automatically
+// and keeping them up to date, or changed it.
+type AitoolsConsentOccasion string
+
+const (
+	AitoolsConsentOccasionUnspecified AitoolsConsentOccasion = "TYPE_UNSPECIFIED"
+	// The question that `auth login` asks once per machine after it saved the
+	// profile.
+	AitoolsConsentOccasionAuthLoginQuestion AitoolsConsentOccasion = "AUTH_LOGIN_QUESTION"
+	// The skills prompt of `apps init`.
+	AitoolsConsentOccasionAppsInitQuestion AitoolsConsentOccasion = "APPS_INIT_QUESTION"
+	// A global-scope `aitools install` that set at least one agent up.
+	AitoolsConsentOccasionInstall AitoolsConsentOccasion = "INSTALL"
+	// `aitools auto-install enable`.
+	AitoolsConsentOccasionAutoInstallEnable AitoolsConsentOccasion = "AUTO_INSTALL_ENABLE"
+	// `aitools auto-install disable`.
+	AitoolsConsentOccasionAutoInstallDisable AitoolsConsentOccasion = "AUTO_INSTALL_DISABLE"
+	// A global-scope `aitools uninstall` that removed something.
+	AitoolsConsentOccasionUninstall AitoolsConsentOccasion = "UNINSTALL"
+	// A run that could auto-install found a global installation that the CLI
+	// made, on a machine whose user never answered.
+	AitoolsConsentOccasionExistingInstall AitoolsConsentOccasion = "EXISTING_INSTALL"
+)
+
+// AitoolsConsentAnswer mirrors AitoolsConsentAnswer.Type: the answer of an
+// AitoolsConsentEvent.
+type AitoolsConsentAnswer string
+
+const (
+	AitoolsConsentAnswerUnspecified AitoolsConsentAnswer = "TYPE_UNSPECIFIED"
+	AitoolsConsentAnswerConsented   AitoolsConsentAnswer = "CONSENTED"
+	AitoolsConsentAnswerOptedOut    AitoolsConsentAnswer = "OPTED_OUT"
+	// A question got no answer. At the `auth login` question: it timed out,
+	// stdin was closed, Ctrl+C was pressed, or the reply was neither yes nor
+	// no. At the `apps init` prompt, where any reply but yes is OPTED_OUT and
+	// Ctrl+C ends the CLI unlogged: the reply could not be read. Only the
+	// questions report it.
+	AitoolsConsentAnswerUnanswered AitoolsConsentAnswer = "UNANSWERED"
+)
+
+// AitoolsStoredConsent mirrors AitoolsStoredConsent.Type: the consent stored
+// on the machine.
+type AitoolsStoredConsent string
+
+const (
+	AitoolsStoredConsentUnspecified AitoolsStoredConsent = "TYPE_UNSPECIFIED"
+	// The user never answered.
+	AitoolsStoredConsentUnknown   AitoolsStoredConsent = "UNKNOWN"
+	AitoolsStoredConsentConsented AitoolsStoredConsent = "CONSENTED"
+	AitoolsStoredConsentOptedOut  AitoolsStoredConsent = "OPTED_OUT"
+)
+
+// AitoolsConsentEvent is emitted when the CLI asks the user for the consent to
+// installing Databricks AI tools automatically and keeping them up to date, or
+// changes it. The two questions (`auth login`, `apps init`) emit it whatever
+// the answer. Every other occasion emits it only when it changed the stored
+// consent: an `aitools auto-install enable` on a machine that already
+// consented emits nothing. A "yes" at a question, a global install and an
+// existing installation never replace an opt-out, so a "yes" with Previous
+// OPTED_OUT leaves the machine opted out. Answer is the user's answer, or the
+// consent that the occasion stands for; Previous is the consent stored before.
+// Its fields are enums only.
+type AitoolsConsentEvent struct {
+	Occasion AitoolsConsentOccasion `json:"occasion"`
+	Answer   AitoolsConsentAnswer   `json:"answer"`
+	Previous AitoolsStoredConsent   `json:"previous"`
 }

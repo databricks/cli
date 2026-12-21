@@ -1,0 +1,2 @@
+title "A describe response without file metadata is an error, not a crash"
+musterr trace $CLI sandbox fs rm $SANDBOX_ROOT/file

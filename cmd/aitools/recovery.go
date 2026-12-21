@@ -194,7 +194,7 @@ func installRecovery(ctx context.Context, inv installInvocation, err error) stri
 	// classifyInstallError reports RATE_LIMITED and SKILLS_FETCH_FAILED only for
 	// a FetchError, and STATE_INVALID only for a StateError.
 	ferr, _ := errors.AsType[*installer.FetchError](err)
-	switch classifyInstallError(err) {
+	switch category := classifyInstallError(err); category {
 	case protos.AitoolsErrorCategoryCommandInterrupted:
 		// The user stopped the command; nothing failed that needs a fix.
 		return ""
@@ -213,7 +213,7 @@ func installRecovery(ctx context.Context, inv installInvocation, err error) stri
 		return releaseLookupRecovery(ctx, rerun)
 	case protos.AitoolsErrorCategoryRateLimited:
 		if ferr.Stage == installer.FetchStageRelease {
-			return releaseHost(ctx) + " rate-limited the lookup of the latest Databricks skills release. " + releaseLookupStep(rerun)
+			return skillsHost(ctx) + " rate-limited the lookup of the latest Databricks skills release. " + releaseLookupStep(rerun)
 		}
 		return skillsHost(ctx) + " rate-limited the download (HTTP " + strconv.Itoa(ferr.StatusCode) + "). Wait a few minutes and re-run " + rerun + "."
 	case protos.AitoolsErrorCategoryManifestNotFound:
@@ -244,9 +244,15 @@ func installRecovery(ctx context.Context, inv installInvocation, err error) stri
 	case protos.AitoolsErrorCategoryExperimentalSkill:
 		// The message already names --experimental.
 		return ""
-	case protos.AitoolsErrorCategoryPermissionDenied:
-		return permissionRecovery(inv, err)
-	case protos.AitoolsErrorCategoryFilesystem:
+	case protos.AitoolsErrorCategoryPermissionDenied, protos.AitoolsErrorCategoryFilesystem:
+		// A skill that could not be moved into place reports the category of
+		// the rename error it wraps, but gets its own step.
+		if _, ok := errors.AsType[*installer.MoveIntoPlaceError](err); ok {
+			return moveRecovery(runtime.GOOS, inv, err)
+		}
+		if category == protos.AitoolsErrorCategoryPermissionDenied {
+			return permissionRecovery(inv, err)
+		}
 		return filesystemRecovery(inv, err)
 	default:
 		// A refusal is UNCATEGORIZED and its message names the fix. Checked
@@ -288,7 +294,7 @@ func promptRecovery(inv installInvocation) string {
 // releaseLookupRecovery is the step for a lookup of the latest skills release
 // that failed for any reason but a rate limit.
 func releaseLookupRecovery(ctx context.Context, rerun string) string {
-	return "Could not look up the latest Databricks skills release on " + releaseHost(ctx) + ". " + releaseLookupStep(rerun)
+	return "Could not look up the latest Databricks skills release on " + skillsHost(ctx) + ". " + releaseLookupStep(rerun)
 }
 
 // releaseLookupStep is what to do after a failed lookup of the latest skills
@@ -297,12 +303,8 @@ func releaseLookupStep(rerun string) string {
 	return "Wait a few minutes and re-run " + rerun + ", or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from " + skillsReleasesURL + "."
 }
 
-// releaseHost is the host the latest skills release is looked up on.
-func releaseHost(ctx context.Context) string {
-	return hostOf(versioncheck.GitHubAPIURL(ctx))
-}
-
-// skillsHost is the host the skills manifest and files are downloaded from.
+// skillsHost is the host the skills manifest and files are downloaded from,
+// and the latest skills release is looked up on.
 func skillsHost(ctx context.Context) string {
 	return hostOf(installer.GetSkillsBaseURL(ctx))
 }
@@ -400,6 +402,23 @@ func filesystemRecovery(inv installInvocation, err error) string {
 	return fmt.Sprintf("Check that %s is on a writable filesystem with free space, then re-run %s.", path, rerun)
 }
 
+// moveRecovery is the step for a skill that could not be moved into place. On
+// Windows the usual cause is another program, such as antivirus or search
+// indexing, holding the new files open past the retries.
+func moveRecovery(goos string, inv installInvocation, err error) string {
+	if goos == "windows" {
+		rerun := rerunPhrase(goos, inv)
+		if path := failedPath(err); path != "" {
+			return fmt.Sprintf("Another program, such as antivirus or search indexing, may have had files in %s open. Wait a few seconds, then re-run %s.", path, rerun)
+		}
+		return "Another program, such as antivirus or search indexing, may have had the skill files open. Wait a few seconds, then re-run " + rerun + "."
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return permissionRecovery(inv, err)
+	}
+	return filesystemRecovery(inv, err)
+}
+
 // agentCommandText renders the command that repeats this run for one agent,
 // followed by extra flags. The scope is always spelled out: without it a
 // non-interactive run defaults to global, which is not what a project-scoped
@@ -426,6 +445,15 @@ func agentRerun(inv installInvocation, it agentPlanItem, extra ...string) string
 func skillsOnlyCommand(inv installInvocation, it agentPlanItem) string {
 	inv.skillsOnly = true
 	return installCommand(inv, it)
+}
+
+// skillsAgentRerun is rerun for one agent that gets skill files. An agent
+// whose CLI is missing gets --skills-only: named via --agents, it would get
+// the plugin instead.
+func skillsAgentRerun(inv installInvocation, it agentPlanItem) installInvocation {
+	inv.agents = it.agent.Name
+	inv.skillsOnly = inv.skillsOnly || it.cliMissing
+	return inv
 }
 
 // pluginFailureText returns the one-line reason and the recovery step for a
@@ -471,12 +499,17 @@ func pluginFailureText(ctx context.Context, inv installInvocation, it agentPlanI
 
 // skipRecovery returns the recovery step for an agent the plan skipped. An
 // agent skipped under --skills-only because it has the plugin gets the steps
-// that replace the plugin with skill files. Every other skip is an agent
-// without support for the project scope, so the step is the command that sets
-// up just this agent in the global scope.
+// that replace the plugin with skill files. Every other skip is a project-scoped
+// install the agent cannot take: an agent that reads project skill files was
+// skipped only because its plugin is user-only (see mapAgentScope), so the step
+// is the --skills-only install in the same scope. For any other agent the step
+// is the command that sets up just this agent in the global scope.
 func skipRecovery(inv installInvocation, it agentPlanItem) string {
 	if it.pluginRemoval != "" {
 		return "To use skill files instead, " + it.pluginRemoval + ", then run: " + skillsOnlyCommand(inv, it)
+	}
+	if it.agent.SupportsProjectSkills {
+		return "To install skill files for " + it.agent.DisplayName + " in the project scope instead, run: " + skillsOnlyCommand(inv, it)
 	}
 	inv.scope = installer.ScopeGlobal
 	return "To set up " + it.agent.DisplayName + " in the global scope, run: " + installCommand(inv, it)
@@ -492,17 +525,17 @@ func skipRecovery(inv installInvocation, it agentPlanItem) string {
 // managed settings, which neither CLI can change, so an administrator has to
 // remove it. An agent without a manifest reader (Codex, Copilot) has each
 // databricks plugin its own config records (see configPluginMarketplaces) and
-// the one the record names (see pluginAlreadyInstalled). A plugin of the
-// config that the record does not cover gets the agent's own command; the
-// record's plugin, or the record alone, has to be removed through 'databricks
-// aitools uninstall', which also clears the record. Both need the agent's CLI
-// on PATH.
+// the one the record names. A plugin of the config that the record does not
+// cover gets the agent's own command; the record's plugin, or the record alone,
+// has to be removed through 'databricks aitools uninstall', which also clears
+// the record. Both need the agent's CLI on PATH.
 func pluginRemovalStep(ctx context.Context, a *agents.Agent, scope string) string {
 	uninstall := fmt.Sprintf("databricks aitools uninstall --scope=%s --agents=%s", scope, a.Name)
 	if !a.HasPluginManifestReader() {
 		rec, recorded := installer.RecordedPlugin(ctx, scope, a.Name)
 		var own []string
-		for _, marketplace := range configPluginMarketplaces(ctx, a, scope) {
+		marketplaces, _ := configPluginMarketplaces(ctx, a, scope)
+		for _, marketplace := range marketplaces {
 			if recorded && marketplace == rec.Marketplace {
 				continue
 			}

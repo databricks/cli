@@ -1,0 +1,39 @@
+package filer_test
+
+import (
+	"io/fs"
+	"strings"
+	"testing"
+
+	"github.com/databricks/cli/libs/filer"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// The already-exists error names the path that was written, with its extension,
+// for files and for notebooks, which the workspace stores without the extension.
+func TestWorkspaceFilesClientWriteExistsNamesUploadPath(t *testing.T) {
+	const root = "/Users/tester/exists"
+	f, err := filer.NewWorkspaceFilesClient(newTestserverWorkspaceClient(t), root)
+	require.NoError(t, err)
+
+	jupyter := `{"cells": [{"cell_type": "code", "source": ["print(1)"], "metadata": {}, "outputs": [], "execution_count": null}], "metadata": {"language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 2}`
+	for _, tc := range []struct {
+		name    string
+		content string
+	}{
+		{"file.txt", "hello"},
+		{"pyNb.py", "# Databricks notebook source\nprint(1)"},
+		{"sqlNb.sql", "-- Databricks notebook source\nselect 1"},
+		{"jupyterNb.ipynb", jupyter},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			require.NoError(t, f.Write(ctx, tc.name, strings.NewReader(tc.content), filer.CreateParentDirectories))
+
+			err := f.Write(ctx, tc.name, strings.NewReader(tc.content))
+			assert.ErrorIs(t, err, fs.ErrExist)
+			assert.EqualError(t, err, "file already exists: "+root+"/"+tc.name)
+		})
+	}
+}

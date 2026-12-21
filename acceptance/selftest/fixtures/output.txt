@@ -1,0 +1,15 @@
+
+=== Path exports are replaced with their name
+[SELFTEST_FILE]
+
+=== The fixture ran for this variant
+[SELFTEST_VARIANT]
+
+=== Other exports are passed as is
+plain value
+
+=== Path exports are on PATH
+tool from fixture
+
+=== Repls exports apply
+[FIXTURE_LITERAL]

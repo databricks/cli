@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestWithProcessGroupReapsGrandchild verifies that cancelling the context kills
+// TestWithProcessGroupReapsGrandchild verifies that canceling the context kills
 // the whole process group, not just the direct child. The shell (the group
 // leader) backgrounds a long sleep — a grandchild of the test process — and
 // records its PID; after cancellation that grandchild must be gone.
@@ -26,7 +26,7 @@ func TestWithProcessGroupReapsGrandchild(t *testing.T) {
 
 	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
 	// $1 is pidFile: background a sleep, record its PID, then wait on it so the
-	// shell stays alive as the group leader until the group is signalled.
+	// shell stays alive as the group leader until the group is signaled.
 	script := []string{"sh", "-c", `sleep 300 & echo $! > "$1"; wait`, "sh", pidFile}
 
 	done := make(chan struct{})

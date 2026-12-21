@@ -3,6 +3,7 @@ package migrate
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
@@ -20,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
 
 // SeedState records every terraform-state resource in stateDB, which must be open for write, so
@@ -199,6 +201,7 @@ func BuildStateFromTF(
 			pendingRefs = append(pendingRefs, refEntry{fieldPathStr, refTemplate})
 		}
 
+		clearedUndeployed := false
 		for _, pending := range pendingRefs {
 			fieldPath, err := structpath.ParsePath(pending.fieldPathStr)
 			if err != nil {
@@ -209,24 +212,27 @@ func BuildStateFromTF(
 			// resource cannot have the field set either. Record it as unset: the first direct
 			// plan sees the difference and applies it once the referenced resource exists.
 			if referencesUndeployed(pending.refTemplate, tfIDs) {
-				current, err := structaccess.Get(sv.Value, fieldPath)
-				if err != nil {
-					return warningsSeen, fmt.Errorf("%s: reading field %q: %w", node, pending.fieldPathStr, err)
-				}
-				// A nil value means the field is already unset (e.g. an unresolved ref in a number).
-				if current != nil {
-					zero := reflect.Zero(reflect.TypeOf(current)).Interface()
-					if err := structaccess.Set(sv.Value, fieldPath, zero); err != nil {
-						return warningsSeen, fmt.Errorf("%s: cannot unset field %q: %w", node, pending.fieldPathStr, err)
-					}
+				if err := unsetField(sv.Value, fieldPath); err != nil {
+					return warningsSeen, fmt.Errorf("%s: %w", node, err)
 				}
 				delete(sv.Refs, pending.fieldPathStr)
+				clearedUndeployed = true
 				continue
 			}
 
 			// ResolveFieldRef returns the fully resolved value for this field,
 			// using either Method A (TF state lookup) or Method B (template evaluation).
 			value, warned, err := ResolveFieldRef(ctx, tfAttrs, srcGroup, srcName, fieldPath, pending.refTemplate, warnPrefix)
+			// The deployed resource does not have the field (e.g. a task added since the last
+			// deploy) and the referenced value is not in the terraform state either (e.g. a field
+			// of another new task). Record it as unset, as above: the first direct plan applies it.
+			if errors.Is(err, ErrFieldNotDeployed) {
+				if err := unsetField(sv.Value, fieldPath); err != nil {
+					return warningsSeen, fmt.Errorf("%s: %w", node, err)
+				}
+				delete(sv.Refs, pending.fieldPathStr)
+				continue
+			}
 			if err != nil {
 				return warningsSeen, fmt.Errorf("%s: cannot resolve field %q (template %q): %w", node, pending.fieldPathStr, pending.refTemplate, err)
 			}
@@ -243,6 +249,10 @@ func BuildStateFromTF(
 
 		if len(sv.Refs) > 0 {
 			return warningsSeen, fmt.Errorf("%s: unresolved references: %v", node, sv.Refs)
+		}
+
+		if clearedUndeployed {
+			dropEntriesWithoutPrincipal(sv.Value)
 		}
 
 		// Handle etag for dashboards: read it directly from TF state attributes.
@@ -280,9 +290,15 @@ func BuildStateFromTF(
 			return warningsSeen, fmt.Errorf("%s: reconciling id fields: %w", node, err)
 		}
 
+		// The state comes from the config, which terraform may not have fully applied.
+		state, err := adapter.StateWithoutApply(sv.Value)
+		if err != nil {
+			return warningsSeen, fmt.Errorf("%s: preparing state: %w", node, err)
+		}
+
 		// Compact hashed_fields fields so the migrated state stays small. Not needed for
 		// correctness — the first plan (CalculatePlan) compacts the saved state on read.
-		compacted, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
+		compacted, err := dresources.CompactState(adapter.ResourceConfig(), state)
 		if err != nil {
 			return warningsSeen, fmt.Errorf("%s: compacting state: %w", node, err)
 		}
@@ -293,6 +309,41 @@ func BuildStateFromTF(
 	}
 
 	return warningsSeen, nil
+}
+
+// unsetField sets the field at fieldPath to its type's zero value.
+func unsetField(value any, fieldPath *structpath.PathNode) error {
+	current, err := structaccess.Get(value, fieldPath)
+	if err != nil {
+		return fmt.Errorf("reading field %q: %w", fieldPath, err)
+	}
+	// A nil value means the field is already unset (e.g. an unresolved ref in a number).
+	if current == nil {
+		return nil
+	}
+	zero := reflect.Zero(reflect.TypeOf(current)).Interface()
+	if err := structaccess.Set(value, fieldPath, zero); err != nil {
+		return fmt.Errorf("cannot unset field %q: %w", fieldPath, err)
+	}
+	return nil
+}
+
+// dropEntriesWithoutPrincipal removes the permission and grant entries left with no principal after
+// unsetField cleared one that referenced an undeployed resource. Terraform could not have granted
+// anything to a principal that did not exist yet, so the entry was never deployed; the first direct
+// plan adds it. Keeping it would break planning: entries are diffed by principal, and an empty one
+// yields a path that does not parse.
+func dropEntriesWithoutPrincipal(value any) {
+	switch state := value.(type) {
+	case *dresources.PermissionsState:
+		state.EmbeddedSlice = slices.DeleteFunc(state.EmbeddedSlice, func(p dresources.StatePermission) bool {
+			return p.UserName == "" && p.ServicePrincipalName == "" && p.GroupName == ""
+		})
+	case *dresources.GrantsState:
+		state.EmbeddedSlice = slices.DeleteFunc(state.EmbeddedSlice, func(g catalog.PrivilegeAssignment) bool {
+			return g.Principal == ""
+		})
+	}
 }
 
 // referencesUndeployed reports whether refTemplate references a resource that is not in the terraform state.
@@ -316,6 +367,14 @@ func referencesUndeployed(refTemplate string, tfIDs map[string]string) bool {
 		}
 	}
 	return false
+}
+
+// idFieldTerraformNames names the terraform attribute of an id field whose direct-state name is
+// not its terraform attribute name (a secret scope's state "scope" is "name" in config and in
+// terraform). LookupTFField takes config names, so without an entry the lookup fails and
+// reconcileIDFields skips the field, recording an undeployed rename as already applied.
+var idFieldTerraformNames = map[string]map[string]string{
+	"secret_scopes": {"scope": "name"},
 }
 
 // reconcileIDFields aligns each id-composing field (provided_id_fields, updatable_id_fields)
@@ -352,7 +411,14 @@ func reconcileIDFields(ctx context.Context, adapter *dresources.Adapter, group, 
 			if err != nil {
 				continue
 			}
-			deployedVal, err := LookupTFField(tfAttrs, group, name, path)
+			tfPath := path
+			fieldName := rule.Field.String()
+			tfName, renamed := idFieldTerraformNames[group][fieldName]
+			if renamed {
+				tfPath = structpath.NewStringKey(nil, tfName)
+				fieldName = tfName
+			}
+			deployedVal, err := LookupTFField(tfAttrs, group, name, tfPath)
 			if err != nil {
 				continue
 			}
@@ -362,6 +428,14 @@ func reconcileIDFields(ctx context.Context, adapter *dresources.Adapter, group, 
 			deployedStr, ok2 := deployedVal.(string)
 			if !ok1 || !ok2 {
 				return fmt.Errorf("id field %q: expected string values, got config %T and deployed %T", rule.Field.String(), configVal, deployedVal)
+			}
+
+			// References are extracted by state field name, so one in a renamed field (a secret
+			// scope's name) is never resolved: it stays a literal template here, and the plan
+			// compares that same literal, so there is no config value to reconcile. Other fields
+			// had their references resolved above, and a resolved value may contain "${".
+			if renamed && dynvar.ContainsVariableReference(configStr) {
+				continue
 			}
 
 			// UC identifier names are case-insensitive and UC strips trailing slashes from
@@ -375,7 +449,7 @@ func reconcileIDFields(ctx context.Context, adapter *dresources.Adapter, group, 
 			// migrated state matches the last-applied config, and warn so the recreate/rename in
 			// the plan that follows the migration is not a surprise.
 			log.Warnf(ctx, "%s%s.%s: %s differs between config (%q) and terraform state (%q); this resource will be %s.",
-				warnPrefix, group, name, rule.Field.String(), configStr, deployedStr, kind.action)
+				warnPrefix, group, name, fieldName, configStr, deployedStr, kind.action)
 			if err := structaccess.Set(stateValue, path, deployedVal); err != nil {
 				return fmt.Errorf("setting id field %q: %w", rule.Field.String(), err)
 			}

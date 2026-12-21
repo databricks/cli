@@ -57,6 +57,7 @@ tasks:
     desc: Generate pydabs documentation
     sources:
       - "**/*.py"
+      - ../acceptance/bundle/templates/pydabs/**
       - docs/**
       - pyproject.toml
       - uv.lock
@@ -64,8 +65,18 @@ tasks:
       - LICENSE
     generates:
       - docs/_output/**
+      - docs/_output_legacy/**
+      - docs/_build/doctest/**
     cmds:
-      - "uv run --python 3.12 --frozen sphinx-build docs docs/_output --show-traceback --nitpicky --fresh-env --keep-going -W"
+      - "uv run --python 3.12 --frozen python -m pytest docs/tests"
+      - "uv run --python 3.12 --frozen sphinx-build -d docs/_build/doctrees/html docs docs/_output --show-traceback --fresh-env --keep-going -W"
+      - "uv run --python 3.12 --frozen sphinx-build -b doctest -d docs/_build/doctrees/doctest docs docs/_build/doctest --show-traceback --fresh-env --keep-going -W"
+      # Legacy site for /cli/python/ (see docs/legacy/conf.py). Its source tree is
+      # only the old index and the API pages, so the guides are not part of it.
+      - rm -rf docs/_build/legacy-source docs/_output_legacy
+      - mkdir -p docs/_build/legacy-source
+      - cp docs/legacy/index.rst docs/databricks.bundles.*.rst docs/_build/legacy-source/
+      - "uv run --python 3.12 --frozen sphinx-build -c docs/legacy -d docs/_build/doctrees/legacy docs/_build/legacy-source docs/_output_legacy --show-traceback --fresh-env --keep-going -W"
 
   pydabs-codegen:
     desc: Run pydabs codegen
@@ -76,13 +87,16 @@ tasks:
       - ../bundle/schema/jsonschema.json
     generates:
       - databricks/bundles/**
-      - docs/index.rst
+      - docs/reference.rst
       - docs/databricks.bundles.*.rst
     cmds:
       - |
         find databricks/bundles -type d -mindepth 1 -maxdepth 1 \
           ! -path databricks/bundles/core \
+          ! -path databricks/bundles/_bitmap \
           -exec rm -rf {} \;
+      # _bitmap/ is the bundle bitmap decoder; its schema.deflate comes from
+      # generate-bitmap-schema in the root Taskfile, not from this codegen.
       # core/ is hand-written except for the generated wiring under _generated/.
       - rm -rf databricks/bundles/core/_generated
       # test_resources.py is hand-written except for the generated TestCase data.
@@ -96,7 +110,7 @@ tasks:
       # `check --fix` the F401 and I001 (import sort) fixes overlap, and the sort can
       # run before a statement is trimmed: a long import then gets wrapped with a
       # trailing comma that survives the trim and is never folded back. Which
-      # statements that hits depends on their neighbours, so adding one import could
+      # statements that hits depends on their neighbors, so adding one import could
       # rewrap unrelated ones. With F401 first, wrapping depends only on the final line.
       - uv tool run ruff@0.15.17 check --fix --select F401 databricks databricks_tests || true
       - uv tool run ruff@0.15.17 check --fix databricks databricks_tests || true

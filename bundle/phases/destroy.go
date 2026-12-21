@@ -26,7 +26,7 @@ import (
 func assertRootPathExists(ctx context.Context, b *bundle.Bundle) (bool, error) {
 	w := b.WorkspaceClient(ctx)
 	// The read has no side effects, so a transient failure is safe to replay instead of failing destroy.
-	_, err := retry.With(ctx, retry.IsTransientRead, func() (*workspace.ObjectInfo, error) {
+	_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*workspace.ObjectInfo, error) {
 		return w.Workspace.GetStatusByPath(ctx, b.Config.Workspace.RootPath)
 	})
 
@@ -36,22 +36,6 @@ func assertRootPathExists(ctx context.Context, b *bundle.Bundle) (bool, error) {
 	}
 
 	return true, err
-}
-
-var destroyApprovalGroups = []approvalGroup{
-	{group: "schemas", message: deleteSchemaMessage},
-	// Pipelines are handled separately in approvalForDestroy so the message reflects each
-	// pipeline's cascade_on_destroy setting; see logPipelineDeleteApproval.
-	{group: "volumes", message: deleteVolumeMessage},
-	{group: "database_instances", message: deleteDatabaseInstanceMessage},
-	{group: "synced_database_tables", message: deleteSyncedDatabaseTableMessage},
-	{group: "postgres_projects", message: deletePostgresProjectMessage},
-	{group: "postgres_branches", message: deletePostgresBranchMessage},
-	{group: "postgres_databases", message: deletePostgresDatabaseMessage},
-	{group: "vector_search_indexes", message: deleteVectorSearchIndexMessage},
-	{group: "genie_spaces", message: deleteGenieSpaceMessage},
-	{group: "features", message: deleteFeatureMessage},
-	{group: "feature_specs", message: deleteFeatureSpecMessage},
 }
 
 // logPipelineDeleteApproval prints the pipeline deletions. If cascade_on_destroy is true, we will include
@@ -124,7 +108,7 @@ func approvalForDestroy(ctx context.Context, b *bundle.Bundle, plan *deployplan.
 	}
 
 	if !quiet {
-		logApprovalGroups(ctx, deleteActions, destroyApprovalGroups, true, deployplan.Delete)
+		logApprovalGroups(ctx, deleteActions, destroyApprovalGroups(), true, deployplan.Delete)
 	}
 	// Called even when quiet: the cascade lookup can fail, and that error must surface.
 	if err := logPipelineDeleteApproval(ctx, b, deleteActions, quiet); err != nil {
@@ -143,10 +127,38 @@ func approvalForDestroy(ctx context.Context, b *bundle.Bundle, plan *deployplan.
 	return cmdio.AskYesOrNo(ctx, "Would you like to proceed?")
 }
 
+// logDestroySummary reports deletions, failures, and resources removed only from state.
+// Called even on error, since partial deletions may have succeeded.
+func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
+	if len(plan.Plan) > 0 && logdiag.HasError(ctx) && !plan.HasAttempted() {
+		return
+	}
+
+	if b.Quiet < bundle.QuietAll {
+		// Count top-level resources only, matching the approval list above (which
+		// skips children). Gone resources are excluded to match that list: they were
+		// already deleted remotely, so applying their Delete only cleans up stale
+		// state and is not a destruction to report. Ignored delete errors report state
+		// removal; attempted operations that did not complete count as failed.
+		counts := plan.CountAppliedTopLevelDeletes(&b.DeploymentBundle.DeployDurations)
+		summary := fmt.Sprintf("Destroy: %d deleted", counts.Delete)
+		if counts.Failed > 0 {
+			summary += fmt.Sprintf(", %d failed", counts.Failed)
+		}
+		if counts.Unbound > 0 {
+			summary += fmt.Sprintf(", %d removed from state", counts.Unbound)
+		}
+		cmdio.LogString(ctx, summary)
+	}
+}
+
 func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
+	// Ensure the destroy summary is printed even on error, since partial deletions
+	// may have succeeded.
+	defer logDestroySummary(ctx, b, plan)
 	// Not reported per resource: destroy names them up front for consent and then
 	// reports only a count, so there is no per-resource output to report into.
-	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, false)
+	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, false)
 
 	// Flush WAL to local state file before deleting remote files.
 	// Warn instead of hard-error: resources are already deleted, so proceed
@@ -188,23 +200,6 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 
 	bundle.ApplyContext(ctx, b, files.Delete())
 
-	// Print the summary even on error: resources that were deleted are still worth
-	// reporting (an accurate partial count is a follow-up).
-	if b.Quiet < bundle.QuietAll {
-		// Count top-level resources only, matching the approval list above (which
-		// skips children); this also keeps the count stable across engines. Gone
-		// resources are excluded to match that list: they were already deleted
-		// remotely, so applying their Delete only cleans up stale state and is not
-		// a destruction to report.
-		deleted := 0
-		for _, a := range plan.GetActions() {
-			if a.ActionType == deployplan.Delete && !a.IsChildResource() && !a.IsStateOnly() {
-				deleted++
-			}
-		}
-		cmdio.LogString(ctx, fmt.Sprintf("Destroy: %d deleted", deleted))
-	}
-
 	if logdiag.HasError(ctx) {
 		return
 	}
@@ -218,7 +213,7 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// live terraform.tfstate with no direct state that the next deploy would pick up. Leaving any
 	// local state behind would also let a later fresh deploy (e.g. from another machine with no local
 	// state) mint a mismatched lineage. Log a removal failure but keep going; the destroy already
-	// succeeded and its summary is printed above.
+	// succeeded and its summary will be printed by the defer above.
 	_, localTerraformPath := b.StateFilenameTerraform(ctx)
 	_, localDirectPath := b.StateFilenameDirect(ctx)
 	for _, path := range []string{localTerraformPath, localTerraformPath + ".backup", localDirectPath} {
@@ -301,7 +296,7 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
-	// DMS recording of this destroy: the version is created after approval, so a cancelled
+	// DMS recording of this destroy: the version is created after approval, so a canceled
 	// destroy records nothing. Deferred before lock.Release to hold the lock; a no-op once
 	// destroyCore has completed the version.
 	defer func() {
@@ -390,6 +385,6 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 		if b.MigratingToDirect {
 			log.Warnf(ctx, "Migration not committed, keeping Terraform state")
 		}
-		cmdio.LogString(ctx, "Destroy cancelled!")
+		cmdio.LogString(ctx, "Destroy canceled!")
 	}
 }

@@ -317,6 +317,9 @@ __all__ = [
     "SqlConditionConfiguration",
     "SqlConditionConfigurationDict",
     "SqlConditionConfigurationParam",
+    "SqlConditionFile",
+    "SqlConditionFileDict",
+    "SqlConditionFileParam",
     "SqlConditionTriggerMode",
     "SqlConditionTriggerModeParam",
     "SqlTask",
@@ -380,6 +383,9 @@ __all__ = [
     "TaskRetryModeParam",
     "TriggerConfiguration",
     "TriggerConfigurationDict",
+    "TriggerConfigurationOverrides",
+    "TriggerConfigurationOverridesDict",
+    "TriggerConfigurationOverridesParam",
     "TriggerConfigurationParam",
     "TriggerSettings",
     "TriggerSettingsDict",
@@ -914,6 +920,11 @@ from databricks.bundles.jobs._models.sql_condition_configuration import (
     SqlConditionConfigurationDict,
     SqlConditionConfigurationParam,
 )
+from databricks.bundles.jobs._models.sql_condition_file import (
+    SqlConditionFile,
+    SqlConditionFileDict,
+    SqlConditionFileParam,
+)
 from databricks.bundles.jobs._models.sql_condition_trigger_mode import (
     SqlConditionTriggerMode,
     SqlConditionTriggerModeParam,
@@ -1012,6 +1023,11 @@ from databricks.bundles.jobs._models.trigger_configuration import (
     TriggerConfiguration,
     TriggerConfigurationDict,
     TriggerConfigurationParam,
+)
+from databricks.bundles.jobs._models.trigger_configuration_overrides import (
+    TriggerConfigurationOverrides,
+    TriggerConfigurationOverridesDict,
+    TriggerConfigurationOverridesParam,
 )
 from databricks.bundles.jobs._models.trigger_settings import (
     TriggerSettings,

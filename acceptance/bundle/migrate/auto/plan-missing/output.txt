@@ -5,12 +5,10 @@
 
 === deploy --plan with a missing plan file fails after the migration prepared the direct state
 
->>> DATABRICKS_BUNDLE_ENGINE=direct errcode [CLI] bundle deploy --plan does-not-exist.json
+>>> DATABRICKS_BUNDLE_ENGINE=direct musterr [CLI] bundle deploy --plan does-not-exist.json
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Error: reading plan file: open does-not-exist.json: no such file or directory
 
-
-Exit code: 1
 
 === State is still terraform - the migration was never committed
 
@@ -25,6 +23,7 @@ ID                   Type  Language  Path
 
 >>> [CLI] bundle deploy
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 1 resource to direct deployment engine.
 Files: 1 uploaded, 0 deleted

@@ -1,0 +1,5 @@
+bundle:
+  name: download_collision
+
+include:
+  - resources/*.yml

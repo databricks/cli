@@ -1,0 +1,12 @@
+bundle:
+  name: test-bundle
+
+variables:
+  x:
+    default: base
+
+# "environments" is the deprecated name of "targets".
+environments:
+  dev:
+    variables:
+      x: 2020-01-02

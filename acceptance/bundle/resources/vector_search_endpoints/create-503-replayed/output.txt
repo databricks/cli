@@ -1,0 +1,20 @@
+
+=== The create request is applied but answered with a 503: the SDK repeats it, the repeat fails because the endpoint exists, and deploy takes the endpoint it created
+
+>>> [CLI] bundle deploy
+Bundle "vs-endpoint-503-replayed-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-503-replayed-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-503-replayed-[UNIQUE_NAME]/default/files...
+Created vector_search_endpoints.my_endpoint
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get --summary //vector-search/endpoints
+POST /api/2.0/vector-search/endpoints
+POST /api/2.0/vector-search/endpoints
+GET /api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]
+GET /api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]
+
+=== The endpoint is in the bundle's state
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

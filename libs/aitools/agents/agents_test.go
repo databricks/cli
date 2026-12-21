@@ -40,6 +40,41 @@ func TestClaudeConfigDir(t *testing.T) {
 	}
 }
 
+func TestCodexAndCopilotConfigDirs(t *testing.T) {
+	for _, agentCase := range []struct {
+		name string
+		env  string
+		dir  string
+	}{
+		{name: NameCodex, env: codexHomeEnv, dir: ".codex"},
+		{name: NameCopilot, env: copilotHomeEnv, dir: ".copilot"},
+	} {
+		t.Run(agentCase.name, func(t *testing.T) {
+			ctx, home := clearMCPOverrides(t)
+			for _, tc := range []struct {
+				name     string
+				override string
+				want     string
+			}{
+				{name: "default", want: filepath.Join(home, agentCase.dir)},
+				{name: "absolute", override: home, want: home},
+				{name: "relative", override: "custom-agent", want: "custom-agent"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					ctx := env.Set(ctx, agentCase.env, tc.override)
+					a := ByName(agentCase.name)
+					dir, err := a.ConfigDir(ctx)
+					require.NoError(t, err)
+					assert.Equal(t, tc.want, dir)
+					skills, err := a.SkillsDir(ctx)
+					require.NoError(t, err)
+					assert.Equal(t, filepath.Join(tc.want, "skills"), skills)
+				})
+			}
+		})
+	}
+}
+
 func TestSupportedNamesMatchesRegistry(t *testing.T) {
 	names := SupportedNames()
 	assert.Len(t, names, len(Registry))
@@ -496,5 +531,57 @@ func TestOtherAgentsHaveNoCLIArgs(t *testing.T) {
 		spec := ByName(name).MCP
 		assert.Nil(t, spec.AddArgs, name)
 		assert.Nil(t, spec.RemoveArgs, name)
+	}
+}
+
+func TestLegacySkillsDirs(t *testing.T) {
+	home := t.TempDir()
+	custom := t.TempDir()
+	for _, tc := range []struct {
+		name     string
+		agent    string
+		homeEnv  string
+		override string
+		want     []string
+	}{
+		{
+			name:     "codex home moved",
+			agent:    NameCodex,
+			homeEnv:  codexHomeEnv,
+			override: custom,
+			want:     []string{filepath.Join(home, ".codex", "skills")},
+		},
+		{
+			name:     "copilot home moved",
+			agent:    NameCopilot,
+			homeEnv:  copilotHomeEnv,
+			override: custom,
+			want:     []string{filepath.Join(home, ".copilot", "skills")},
+		},
+		{
+			name:    "codex home not set",
+			agent:   NameCodex,
+			homeEnv: codexHomeEnv,
+		},
+		{
+			name:     "codex home set to the default",
+			agent:    NameCodex,
+			homeEnv:  codexHomeEnv,
+			override: filepath.Join(home, ".codex"),
+		},
+		{
+			name:     "an agent with no home variable",
+			agent:    NameCursor,
+			homeEnv:  codexHomeEnv,
+			override: custom,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.WithUserHomeDir(t.Context(), home)
+			ctx = env.Set(ctx, tc.homeEnv, tc.override)
+			a := ByName(tc.agent)
+			require.NotNil(t, a)
+			assert.Equal(t, tc.want, a.LegacySkillsDirs(ctx))
+		})
 	}
 }

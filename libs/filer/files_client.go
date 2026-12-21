@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,10 +13,13 @@ import (
 	"path"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
-	"github.com/databricks/cli/libs/databrickscfg/profile"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/sdk-go/core/apierr"
@@ -25,7 +27,6 @@ import (
 	"github.com/databricks/sdk-go/core/ops"
 	files "github.com/databricks/sdk-go/files/v2"
 	"github.com/databricks/sdk-go/options/call"
-	"github.com/databricks/sdk-go/options/client"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -106,6 +107,27 @@ func (r *readRetrier) IsRetriable(err error) (time.Duration, bool) {
 		r.serverErrors++
 	}
 	return r.cappedRetrier.IsRetriable(err)
+}
+
+// deleteRetrier is a cappedRetrier that records whether it retried an attempt
+// that may have been applied. A 429 or a refused connection means the backend
+// did not act; after any other retried error (a 5xx or 408 from a gateway, a
+// reset connection) the delete may have gone through, and its retry then gets
+// 404 for a path that is gone as asked. This matches libs/retry, which forgives
+// a 404 after any of its own retries; it does not retry 429 or refused
+// connections.
+type deleteRetrier struct {
+	*cappedRetrier
+	retriedAppliedAttempt bool
+}
+
+func (r *deleteRetrier) IsRetriable(err error) (time.Duration, bool) {
+	delay, ok := r.cappedRetrier.IsRetriable(err)
+	notApplied := httpStatus(err) == http.StatusTooManyRequests || errors.Is(err, syscall.ECONNREFUSED)
+	if ok && !notApplied {
+		r.retriedAppliedAttempt = true
+	}
+	return delay, ok
 }
 
 // As of 19th Feb 2024, the Files API backend has a rate limit of 10 concurrent
@@ -226,10 +248,19 @@ type FilesClient struct {
 
 	// retryBackoff is copied into a fresh retrier for every call.
 	retryBackoff ops.BackoffPolicy
+
+	// downloadPool returns the HTTP client for the presigned GETs of
+	// DownloadTo, shared by all the client's downloads and created on first
+	// use (see connectionPool).
+	downloadPool func() *http.Client
+}
+
+func (w *FilesClient) newCappedRetrier() *cappedRetrier {
+	return &cappedRetrier{Retrier: apiretry.NewRetrier(w.retryBackoff, apiretry.RetrierConfig{StatusCodes: filesRetryStatusCodes})}
 }
 
 func (w *FilesClient) newRetrier() ops.Retrier {
-	return &cappedRetrier{Retrier: apiretry.NewRetrier(w.retryBackoff, apiretry.RetrierConfig{StatusCodes: filesRetryStatusCodes})}
+	return w.newCappedRetrier()
 }
 
 func (w *FilesClient) newReadRetrier() ops.Retrier {
@@ -240,6 +271,13 @@ func (w *FilesClient) newReadRetrier() ops.Retrier {
 // retry is the call option that retries a files/v2 call on throttling.
 func (w *FilesClient) retry() call.Option {
 	return call.WithRetrier(w.newRetrier)
+}
+
+// deleteRetry is retry for deletes. The returned retrier tells whether an
+// attempt that may have been applied was retried.
+func (w *FilesClient) deleteRetry() (call.Option, *deleteRetrier) {
+	r := &deleteRetrier{cappedRetrier: w.newCappedRetrier()}
+	return call.WithRetrier(func() ops.Retrier { return r }), r
 }
 
 // readRetry is retry for read-only calls, which are also retried on 500.
@@ -258,18 +296,10 @@ type filesAPIError struct {
 }
 
 func (e filesAPIError) Error() string {
-	status := e.err.HTTPStatusCode()
-	msg := fmt.Sprintf("%s %s: Files API returned HTTP %d", e.op, e.absPath, status)
-	// Non-standard codes such as 520 have no status text.
-	if text := http.StatusText(status); text != "" {
-		msg += " " + text
-	}
+	msg := fmt.Sprintf("%s %s: Files API returned HTTP %s", e.op, e.absPath, diag.FormatHTTPStatus(e.err.HTTPStatusCode()))
 	// A JSON body can carry an error_code without a message.
-	var body struct {
-		ErrorCode string `json:"error_code"`
-	}
-	if json.Unmarshal(e.err.HTTPBody(), &body) == nil && body.ErrorCode != "" {
-		msg += " (" + body.ErrorCode + ")"
+	if code := sdkgo.APIErrorCode(e.err); code != "" {
+		msg += " (" + code + ")"
 	}
 	return msg
 }
@@ -283,7 +313,7 @@ func (e filesAPIError) Unwrap() error {
 func describeFilesError(err error, op, absPath string) error {
 	// Only a bare error: a wrapped one already has context from its wrapper.
 	aerr, ok := err.(*apierr.APIError) //nolint:errorlint // must not match wrapped errors
-	if !ok || aerr.Message() != "" || aerr.HTTPStatusCode() < 0 {
+	if !ok || sdkgo.HasAPIErrorMessage(aerr) || aerr.HTTPStatusCode() < 0 {
 		return err
 	}
 	return filesAPIError{op: op, absPath: absPath, err: aerr}
@@ -303,6 +333,7 @@ func NewFilesClient(ctx context.Context, w *databricks.WorkspaceClient, root str
 		limiter:        files.NewLimiter(uploadConcurrency),
 		transferClient: newTransferClient(uploadConcurrency),
 		retryBackoff:   filesRetryBackoff,
+		downloadPool:   sync.OnceValue(func() *http.Client { return newDownloadPool(downloadConnections) }),
 	}, nil
 }
 
@@ -325,19 +356,10 @@ func newTransferClient(n int) *http.Client {
 // newFilesAPIClient builds the files/v2 client from the CLI's already resolved
 // config, reusing its auth instead of re-reading a profile. cfg is passed by
 // pointer because config.Config embeds a sync.Mutex and must not be copied.
+// It takes only sdkgo.ConfigOptions because the filer retries its calls itself
+// and relies on the files/v2 call timeouts.
 func newFilesAPIClient(ctx context.Context, cfg *config.Config) (*files.Client, error) {
-	copts := []client.Option{
-		client.WithHost(cfg.Host),
-		client.WithCredentials(configCredentials{cfg: cfg}),
-		client.WithoutConfigFile(),
-		client.WithoutEnv(),
-	}
-	// The workspace routing header is needed on unified ("SPOG") hosts; the CLI's
-	// "none" sentinel means "no workspace ID", so it is not forwarded.
-	if id := cfg.WorkspaceID; id != "" && id != profile.WorkspaceIDNone {
-		copts = append(copts, client.WithWorkspaceID(id))
-	}
-	return files.NewClient(ctx, copts...)
+	return files.NewClient(ctx, sdkgo.ConfigOptions(cfg)...)
 }
 
 func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, mode ...WriteMode) error {
@@ -361,15 +383,15 @@ func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, 
 
 	overwrite := slices.Contains(mode, OverwriteIfExists)
 
-	// When the multipart flag is enabled, seekable uploads go through the files/v2
-	// upload engine, which sends small files in a single PUT and splits large ones
-	// into parts. Non-seekable streams and the flag-off case use the single-shot
-	// UploadFile endpoint below: the former to avoid buffering the whole stream in
-	// memory (uploadFile buffers only small ones, to retry them), the latter to
-	// keep the default behavior a plain PUT. The engine
-	// recovers an io.ReaderAt for concurrent positioned reads when the source
-	// provides one (a local file).
-	if MultipartUploadEnabled(ctx) && isSeekable(reader) {
+	// When the multipart flag is enabled, a seekable reader at its start goes
+	// through the files/v2 upload engine, which sends small files in a single PUT
+	// and splits large ones into parts. Other readers and the flag-off case use
+	// the single-shot UploadFile endpoint below: a non-seekable stream to avoid
+	// buffering it whole in memory (uploadFile buffers only small ones, to retry
+	// them), and the flag-off case to keep the default behavior a plain PUT. The
+	// engine recovers an io.ReaderAt for concurrent positioned reads when the
+	// source provides one (a local file).
+	if useUploadEngine(ctx, reader) {
 		opts := []files.UploadOption{
 			files.WithOverwrite(overwrite),
 			files.WithLimiter(w.limiter),
@@ -491,20 +513,25 @@ func (b *attemptBody) Close() error {
 	return nil
 }
 
-// isSeekable reports whether r can be seeked, without moving it: a no-op
-// Seek(0, io.SeekCurrent) returns the current offset for a working seeker and
-// errors for a broken one. Probing this way (rather than seeking to the end and
-// back) guarantees the reader keeps its position, so a false result never leaves
-// it parked at EOF for the single-shot fallback, which reads from the current
-// offset and would otherwise upload a truncated object. The engine sizes the
-// stream itself once it takes over.
-func isSeekable(r io.Reader) bool {
-	s, ok := r.(io.Seeker)
+// useUploadEngine reports whether Write sends reader through the upload engine:
+// multipart upload is on, and reader is a seeker at its start. The engine sends
+// a seekable reader from its start, while Write sends from the reader's current
+// offset, so a reader past its start takes the single-shot path, as a stream
+// that can't seek does. No caller passes a reader past its start today.
+//
+// The probe is a no-op Seek(0, io.SeekCurrent), not a seek to the end and back,
+// so a reader that takes the single-shot path keeps its position: that path
+// reads from the current offset and would otherwise upload a truncated object.
+func useUploadEngine(ctx context.Context, reader io.Reader) bool {
+	if !MultipartUploadEnabled(ctx) {
+		return false
+	}
+	s, ok := reader.(io.Seeker)
 	if !ok {
 		return false
 	}
-	_, err := s.Seek(0, io.SeekCurrent)
-	return err == nil
+	offset, err := s.Seek(0, io.SeekCurrent)
+	return err == nil && offset == 0
 }
 
 // mapUploadError translates the upload engine's already-exists sentinel into the
@@ -529,19 +556,23 @@ func (w *FilesClient) Read(ctx context.Context, name string) (io.ReadCloser, err
 	if err == nil {
 		return resp.Contents, nil
 	}
+	return nil, w.readError(ctx, name, absPath, err)
+}
 
+// readError describes the failure to read the file at name.
+func (w *FilesClient) readError(ctx context.Context, name, absPath string, err error) error {
 	// This API returns a 404 if the specified path does not exist.
 	if httpStatus(err) == http.StatusNotFound {
 		// Check if the path is a directory. If so, return not a file error.
 		if _, err := w.statDir(ctx, name); err == nil {
-			return nil, notAFile{absPath}
+			return notAFile{absPath}
 		}
 
 		// No file or directory exists at the specified path. Return no such file error.
-		return nil, fileDoesNotExistError{absPath}
+		return fileDoesNotExistError{absPath}
 	}
 
-	return nil, describeFilesError(err, "read", absPath)
+	return describeFilesError(err, "read", absPath)
 }
 
 func (w *FilesClient) deleteFile(ctx context.Context, name string) error {
@@ -555,7 +586,8 @@ func (w *FilesClient) deleteFile(ctx context.Context, name string) error {
 		return cannotDeleteRootError{}
 	}
 
-	_, err = w.client.DeleteFile(ctx, files.DeleteFileRequest{FilePath: &absPath}, w.retry())
+	retryOpt, retrier := w.deleteRetry()
+	_, err = w.client.DeleteFile(ctx, files.DeleteFileRequest{FilePath: &absPath}, retryOpt)
 
 	// Return early on success.
 	if err == nil {
@@ -564,6 +596,12 @@ func (w *FilesClient) deleteFile(ctx context.Context, name string) error {
 
 	// This files delete API returns a 404 if the specified path does not exist.
 	if httpStatus(err) == http.StatusNotFound {
+		// After retrying a possibly applied attempt, the 404 means that attempt
+		// deleted the file.
+		if retrier.retriedAppliedAttempt {
+			log.Debugf(ctx, "%s not found after a retried delete, treating it as deleted", absPath)
+			return nil
+		}
 		return fileDoesNotExistError{absPath}
 	}
 
@@ -581,7 +619,8 @@ func (w *FilesClient) deleteDirectory(ctx context.Context, name string) error {
 		return cannotDeleteRootError{}
 	}
 
-	_, err = w.client.DeleteDirectory(ctx, files.DeleteDirectoryRequest{DirectoryPath: &absPath}, w.retry())
+	retryOpt, retrier := w.deleteRetry()
+	_, err = w.client.DeleteDirectory(ctx, files.DeleteDirectoryRequest{DirectoryPath: &absPath}, retryOpt)
 
 	// Return early on success.
 	if err == nil {
@@ -603,6 +642,12 @@ func (w *FilesClient) deleteDirectory(ctx context.Context, name string) error {
 	// directory; treat it as a not-found error so recursive delete can consider
 	// its goal satisfied.
 	if httpStatus(err) == http.StatusNotFound {
+		// After retrying a possibly applied attempt, the 404 means that attempt
+		// deleted the directory.
+		if retrier.retriedAppliedAttempt {
+			log.Debugf(ctx, "%s not found after a retried delete, treating it as deleted", absPath)
+			return nil
+		}
 		return noSuchDirectoryError{absPath}
 	}
 	return describeFilesError(err, "delete", absPath)
@@ -640,7 +685,7 @@ func (w *FilesClient) recursiveDelete(ctx context.Context, name string) error {
 	group.SetLimit(maxFilesRequestsInFlight)
 
 	for _, file := range filesToDelete {
-		// Skip the file if the context has already been cancelled.
+		// Skip the file if the context has already been canceled.
 		select {
 		case <-groupCtx.Done():
 			continue

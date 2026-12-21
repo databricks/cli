@@ -26,6 +26,7 @@ from databricks.bundles.apps._models.telemetry_export_destination import (
 from databricks.bundles.core._resource import Resource
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
+from databricks.bundles.core._unset import UnsetList
 from databricks.bundles.core._variable import (
     VariableOr,
     VariableOrList,
@@ -70,7 +71,8 @@ class App(Resource):
     compute_size: VariableOrOptional[ComputeSize] = None
     """
     Size of the compute instances the app runs on. Defaults to MEDIUM. Larger sizes provide more
-    CPU and memory at a higher hourly cost. See
+    CPU and memory at a higher hourly cost. Leave unset for an app in a space: apps in a space always
+    run on space compute and reject any other size. See
     https://docs.databricks.com/aws/en/dev-tools/databricks-apps/compute-size.
     """
 
@@ -150,7 +152,7 @@ class App(Resource):
     `budget_policy_id`.
     """
 
-    user_api_scopes: VariableOrList[str] = field(default_factory=list)
+    user_api_scopes: VariableOrList[str] = field(default_factory=UnsetList)
     """
     [Public Preview] API scopes the app requests for user authorization. The user access token that Databricks
     forwards to the app is limited to these scopes plus the default identity scopes, so the app
@@ -196,7 +198,8 @@ class AppDict(TypedDict, total=False):
     compute_size: VariableOrOptional[ComputeSizeParam]
     """
     Size of the compute instances the app runs on. Defaults to MEDIUM. Larger sizes provide more
-    CPU and memory at a higher hourly cost. See
+    CPU and memory at a higher hourly cost. Leave unset for an app in a space: apps in a space always
+    run on space compute and reject any other size. See
     https://docs.databricks.com/aws/en/dev-tools/databricks-apps/compute-size.
     """
 

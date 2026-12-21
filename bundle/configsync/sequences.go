@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -15,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"go.yaml.in/yaml/v4"
 )
 
 // Write-back has to turn a position in the merged configuration into a position in a
@@ -62,14 +65,17 @@ func (b sourceBlock) scopeKey() string {
 type blockResolver struct {
 	// blocks holds one parsed file per contributing file, keyed by block, so a
 	// path relative to a block can be looked up inside it.
-	blocks     map[sourceBlock]dyn.Value
+	blocks map[sourceBlock]dyn.Value
+	// sources holds each parsed file's YAML, which still tells a written key from one
+	// inherited through a merge key.
+	sources    map[string][]byte
 	target     string
 	byLocation map[diag.Location]sourceBlock
 }
 
 // newBlockResolver builds the location -> block mapping for the bundle's resources,
 // returning nil when the source cannot be re-read so callers keep their existing
-// single-block behaviour.
+// single-block behavior.
 //
 // The contributing files are parsed directly rather than reloaded through the mutator
 // pipeline, which would run the bundle's preinit script a second time.
@@ -81,6 +87,7 @@ func newBlockResolver(ctx context.Context, b *bundle.Bundle) *blockResolver {
 
 	r := &blockResolver{
 		blocks:     make(map[sourceBlock]dyn.Value),
+		sources:    make(map[string][]byte),
 		target:     b.Config.Bundle.Target,
 		byLocation: make(map[diag.Location]sourceBlock),
 	}
@@ -97,6 +104,7 @@ func newBlockResolver(ctx context.Context, b *bundle.Bundle) *blockResolver {
 			log.Debugf(ctx, "config-remote-sync: cannot parse %s, treating its sequences as unsplit: %v", file, diags.Error())
 			continue
 		}
+		r.sources[file] = contents
 		r.registerBlock(parsed.Value(), sourceBlock{file: file})
 		if r.target != "" {
 			r.registerBlock(parsed.Value(), sourceBlock{override: true, file: file})
@@ -242,6 +250,90 @@ func (r *blockResolver) winningBlock(value dyn.Value) (sourceBlock, bool) {
 	return sourceBlock{}, false
 }
 
+// overrideSupplies reports whether the selected target's override, in any file, defines
+// the field change addresses, merge keys included. That definition wins the target merge,
+// so writing the field at the top level would leave its value unchanged.
+func (r *blockResolver) overrideSupplies(change resolvedChange) bool {
+	for block, parsed := range r.blocks {
+		if !block.override {
+			continue
+		}
+		path, err := r.pathWithinBlock(block, change)
+		if err != nil {
+			continue
+		}
+		if _, ok := preResolvedValueAt(parsed, r.candidatePath(block, path)); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// replacesKey reports whether change routes to one block that writes the key it
+// addresses, so it can be written there as a replace.
+func (r *blockResolver) replacesKey(change resolvedChange) bool {
+	destinations, err := routeChange(r, change, false)
+	if err != nil || len(destinations) != 1 || destinations[0].block == nil {
+		return false
+	}
+	return r.writesKey(*destinations[0].block, destinations[0].path)
+}
+
+// addReachesWinner reports whether add, for a field the file declares that replace
+// could not replace, lands in the block whose definition wins while neither writes the
+// key itself: the key is inherited through a merge key there, and adding it is what
+// main does. Anywhere else the add would fail on the key or write a copy that does not
+// win.
+func (r *blockResolver) addReachesWinner(add, replace resolvedChange, resourceFile string) bool {
+	adds, wins := r.candidates(add, resourceFile), r.candidates(replace, resourceFile)
+	if len(adds) == 0 || len(adds) != len(wins) {
+		return false
+	}
+	for i := range adds {
+		if adds[i].block == nil || wins[i].block == nil || *adds[i].block != *wins[i].block {
+			return false
+		}
+		if r.keyValue(*adds[i].block, adds[i].path) != nil || r.keyValue(*wins[i].block, wins[i].path) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// candidates returns where change would be written: its route, or for a path with no
+// sequence the block its leaf comes from, else the override newFieldBlock picks, as
+// routeChange does, else the resource file's top-level block, which an unrouted add is
+// tried in first.
+func (r *blockResolver) candidates(change resolvedChange, resourceFile string) []routeDestination {
+	if len(change.steps) > 0 {
+		destinations, err := routeChange(r, change, false)
+		if err != nil {
+			return nil
+		}
+		return destinations
+	}
+	block, ok := r.winningBlock(change.leaf)
+	if !ok {
+		block, ok = r.newFieldBlock(change)
+	}
+	if !ok {
+		block = sourceBlock{file: resourceFile}
+	}
+	return []routeDestination{{block: &block, path: change.path}}
+}
+
+// writesKey reports whether block writes the key at path itself, with no anchor on or
+// inside its value.
+func (r *blockResolver) writesKey(block sourceBlock, path *structpath.PatternNode) bool {
+	value := r.keyValue(block, path)
+	return value != nil && !hasAnchor(value)
+}
+
+// keyValue returns the value block writes for the key at path, or nil.
+func (r *blockResolver) keyValue(block sourceBlock, path *structpath.PatternNode) *yaml.Node {
+	return yamlKeyValue(r.sources[block.file], r.candidatePath(block, path))
+}
+
 // indexWithinBlock returns the position of element inside block, where sequencePath is
 // relative to the block. A block is one parsed file, so the sequence read here holds
 // only that file's entries and a plain index into it is block-local.
@@ -309,7 +401,7 @@ type routeDestination struct {
 
 // scopeKey identifies the destination for index bookkeeping, so operations on one
 // block cannot shift positions recorded for another. An unrouted destination shares
-// one scope, which is the behaviour before blocks were known.
+// one scope, which is the behavior before blocks were known.
 func (d routeDestination) scopeKey() string {
 	if d.block == nil {
 		return ""
@@ -358,12 +450,48 @@ func (r *blockResolver) routeDestinations(change resolvedChange) ([]routeDestina
 // that defines the addressed element, since an element split across blocks has a part in
 // each.
 //
-// Returns no destinations when the change has to be left for a later run, and
-// errAmbiguousBlock when applying it would mean guessing a location.
+// Returns no destinations when the change has to be left for a later run,
+// errAmbiguousBlock when applying it would mean guessing a location, and
+// errTopLevelStillApplies when a removal from the target's override would not take
+// effect.
 func routeChange(blocks *blockResolver, resolved resolvedChange, isRename bool) ([]routeDestination, error) {
 	// Without a resolver, or with no sequence on the path, the resolved path is written
-	// as-is in whichever file the resource was found in.
+	// as-is in whichever file the resource was found in, except for a removal or a new
+	// field that the target's override decides. An edit of a located field still
+	// goes to its winning definition, or a target override that also declares it would
+	// keep the old value. When that definition cannot be replaced safely, writing another
+	// copy would change nothing.
 	if blocks == nil || len(resolved.steps) == 0 {
+		if blocks != nil && resolved.operation == OperationRemove {
+			return blocks.removeDestinations(resolved)
+		}
+		if blocks != nil {
+			block, ok := blocks.winningBlock(resolved.leaf)
+			if !ok {
+				// A field no file defines, new or set by a preset, goes where its resource
+				// is defined, so one defined only in the target's override does not get a
+				// top-level copy that every target deploys.
+				if block, ok := blocks.newFieldBlock(resolved); ok {
+					return []routeDestination{{block: &block, path: resolved.path}}, nil
+				}
+			}
+			if ok {
+				// An alias carries its anchor's location, which can be in the top-level
+				// block while the target's override writes the key, and so wins.
+				override := sourceBlock{override: true, file: block.file}
+				if !block.override && blocks.target != "" && !blocks.writesKey(block, resolved.path) && blocks.writesKey(override, resolved.path) {
+					block = override
+				}
+				// A key inherited through a merge key has no node of its own: writtenDestinations
+				// adds it next to the merge key of the scope that wins.
+				if blocks.keyValue(block, resolved.path) != nil {
+					if !blocks.writesKey(block, resolved.path) {
+						return nil, fmt.Errorf("%w: the winning definition's value holds an anchor", errAmbiguousBlock)
+					}
+					return []routeDestination{{block: &block, path: resolved.path}}, nil
+				}
+			}
+		}
 		return []routeDestination{{path: resolved.path}}, nil
 	}
 
@@ -374,6 +502,104 @@ func routeChange(blocks *blockResolver, resolved resolvedChange, isRename bool) 
 		return nil, nil
 	}
 	return destinations, err
+}
+
+// errTopLevelStillApplies reports a removal of a field the target's override sets
+// that the top-level configuration sets too: removing the override leaves the top-level
+// value in effect, and removing the top-level value changes what other targets deploy.
+var errTopLevelStillApplies = errors.New("the field is also set at the top level, which other targets use")
+
+// removeDestinations returns where a removal of a field outside any sequence is
+// written. A field the selected target's override sets is removed from the override
+// only; when the top level sets it too, the removal is left unapplied. Any other field is
+// not routed, as before blocks were known.
+func (r *blockResolver) removeDestinations(change resolvedChange) ([]routeDestination, error) {
+	// Each block's own file decides, not the value's locations: an alias carries its
+	// anchor's location, which can be anywhere.
+	var overrides []sourceBlock
+	topLevel := false
+	for block := range r.blocks {
+		value, ok := r.valueAt(block, change.path)
+		switch {
+		case !ok:
+		case block.override:
+			overrides = append(overrides, block)
+		case value.Kind() != dyn.KindNil:
+			// A top-level null sets nothing that would apply once the override is gone.
+			topLevel = true
+		}
+	}
+	if len(overrides) == 0 {
+		return []routeDestination{{path: change.path}}, nil
+	}
+	if topLevel {
+		return nil, errTopLevelStillApplies
+	}
+	slices.SortFunc(overrides, compareBlocks)
+	destinations := make([]routeDestination, 0, len(overrides))
+	for _, block := range overrides {
+		destinations = append(destinations, routeDestination{block: &block, path: change.path})
+	}
+	return destinations, nil
+}
+
+// defines reports whether block's file defines the value at path, through an alias or a
+// merge key included.
+func (r *blockResolver) defines(block sourceBlock, path *structpath.PatternNode) bool {
+	_, ok := r.valueAt(block, path)
+	return ok
+}
+
+// valueAt returns the value block's file defines at path.
+func (r *blockResolver) valueAt(block sourceBlock, path *structpath.PatternNode) (dyn.Value, bool) {
+	return preResolvedValueAt(r.blocks[block], r.candidatePath(block, path))
+}
+
+// newFieldBlock returns the target's override block for a field no block defines yet
+// when an override file holds more of the field's path than any top-level block, such
+// as when only the override defines the resource. When several override files hold as
+// much, preferredOver picks one. Otherwise it returns false and the field is
+// added at the top level, as before blocks were known.
+func (r *blockResolver) newFieldBlock(change resolvedChange) (sourceBlock, bool) {
+	var best sourceBlock
+	bestDepth, topLevelDepth := 0, 0
+	for block := range r.blocks {
+		depth := 0
+		for n := change.path.Len(); n > 0; n-- {
+			if r.defines(block, change.path.Prefix(n)) {
+				depth = n
+				break
+			}
+		}
+		switch {
+		case !block.override:
+			topLevelDepth = max(topLevelDepth, depth)
+		case depth > bestDepth, depth == bestDepth && depth > 0 && r.preferredOver(block, best, change.path.Prefix(depth)):
+			best, bestDepth = block, depth
+		}
+	}
+	return best, bestDepth > topLevelDepth
+}
+
+// preferredOver breaks a tie between two override files that hold the same part of a
+// new field's path: the one that writes it itself, not through an anchor or a merge key,
+// then a YAML file over a JSON one, then the first by file path.
+func (r *blockResolver) preferredOver(block, other sourceBlock, path *structpath.PatternNode) bool {
+	if writes, otherWrites := r.writesItself(block, path), r.writesItself(other, path); writes != otherWrites {
+		return writes
+	}
+	// The edit is saved as YAML, which a .json include would not stay.
+	if isJSON, otherIsJSON := strings.EqualFold(filepath.Ext(block.file), ".json"), strings.EqualFold(filepath.Ext(other.file), ".json"); isJSON != otherIsJSON {
+		return !isJSON
+	}
+	return compareBlocks(block, other) < 0
+}
+
+// writesItself reports whether block writes the value at path as its own node: not an
+// alias, not anchored, not inherited through a merge key.
+func (r *blockResolver) writesItself(block sourceBlock, path *structpath.PatternNode) bool {
+	value := r.keyValue(block, path)
+	return value != nil && value.Kind != yaml.AliasNode && !hasAnchor(value)
 }
 
 // writeAddress renders the path to write, plus a fallback to try when the first does not
@@ -537,8 +763,16 @@ func (r *blockResolver) pathWithinBlock(block sourceBlock, change resolvedChange
 	nodes := change.path.AsSlice()
 	indices := make([]int, len(change.steps))
 	for i, step := range change.steps {
+		if _, positional := nodes[step.component].Index(); step.newElement && positional {
+			index, err := r.insertIndexWithinBlock(block, change, step)
+			if err != nil {
+				return nil, err
+			}
+			indices[i] = index
+			continue
+		}
 		if step.newElement {
-			// Keeps the [*] placeholder; the patcher appends to the block's
+			// Keeps the [*] placeholder; the edit appends to the block's
 			// sequence.
 			indices[i] = -1
 			continue
@@ -575,6 +809,34 @@ func (r *blockResolver) pathWithinBlock(block sourceBlock, change resolvedChange
 	return result, nil
 }
 
+// insertIndexWithinBlock returns where in block a new element of a positional sequence goes:
+// at the position of the element it goes before, or at the end of the block's sequence, or -1
+// to append when the block does not write the sequence yet.
+func (r *blockResolver) insertIndexWithinBlock(block sourceBlock, change resolvedChange, step sequenceStep) (int, error) {
+	sequencePath, ok := r.sequencePathWithinBlock(block, change, step.sequencePath)
+	if !ok {
+		return 0, fmt.Errorf("%w: enclosing element has no position in %s", errAmbiguousBlock, block.file)
+	}
+	if step.before.IsValid() {
+		index, ok := r.indexWithinBlock(block, sequencePath, step.before)
+		if !ok {
+			return 0, fmt.Errorf("%w: the element a new one goes before has no position in %s", errAmbiguousBlock, block.file)
+		}
+		return index, nil
+	}
+	// The merged sequence holds the other blocks' elements after this block's, so the end of
+	// this block is not the end of the list.
+	if len(r.blocksDefiningSequence(change, step.sequencePath)) > 1 {
+		return 0, fmt.Errorf("%w: a new element at the end of a sequence several blocks write has no position in %s", errAmbiguousBlock, block.file)
+	}
+	sequence, _ := dyn.GetByPath(r.blocks[block], r.regionPath(block, sequencePath))
+	entries, ok := sequence.AsSequence()
+	if !ok {
+		return -1, nil
+	}
+	return len(entries), nil
+}
+
 // sequenceStep records a sequence element that a change path navigated through.
 // The element's index inside a physical block is only known once the block has
 // been chosen, so the merged position is kept until then.
@@ -586,6 +848,9 @@ type sequenceStep struct {
 	element      dyn.Value
 	// newElement marks an Add whose key is not in the merged sequence yet.
 	newElement bool
+	// before is the element a new element addressed by index goes before; invalid for one
+	// that goes at the end.
+	before dyn.Value
 }
 
 // scopedParent keys index bookkeeping by the sequence a path addresses, per block.

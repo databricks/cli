@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"testing"
 
-	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -91,14 +91,29 @@ func (r *ReplacementsContext) append(pattern *regexp.Regexp, replacement string,
 }
 
 func (r *ReplacementsContext) appendLiteral(old, new string, order int) {
+	// Transform the input strings such that they can be used as literal strings in regular expressions.
+	pattern := regexp.QuoteMeta(old)
+	// A short numeric id (Litebox allocates two-digit ones) would otherwise also match inside a
+	// longer alphanumeric run, such as a UUID segment, and cut it up.
+	if isAllDigits(old) {
+		pattern = `\b` + pattern + `\b`
+	}
 	r.append(
-		// Transform the input strings such that they can be used as literal strings in regular expressions.
-		regexp.MustCompile(regexp.QuoteMeta(old)),
+		regexp.MustCompile(pattern),
 		// Transform the replacement string such that `$` is interpreted as a literal dollar sign.
 		// For more information about how the replacement string is used, see [regexp.Regexp.Expand].
 		strings.ReplaceAll(new, `$`, `$$`),
 		order,
 	)
+}
+
+func isAllDigits(s string) bool {
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return s != ""
 }
 
 func (r *ReplacementsContext) Set(old, new string) {
@@ -175,7 +190,7 @@ func (r *ReplacementsContext) SetPathWithParents(old, new string) {
 	r.SetPath(filepath.Dir(old), new+"_PARENT")
 }
 
-func PrepareReplacementsWorkspaceConfig(t testutil.TestingT, r *ReplacementsContext, cfg *config.Config) {
+func PrepareReplacementsWorkspaceConfig(t testing.TB, r *ReplacementsContext, cfg *config.Config) {
 	t.Helper()
 	// in some clouds (gcp) w.Config.Host includes "https://" prefix in others it's really just a host (azure)
 	host := strings.TrimPrefix(strings.TrimPrefix(cfg.Host, "http://"), "https://")
@@ -198,7 +213,7 @@ func PrepareReplacementsWorkspaceConfig(t testutil.TestingT, r *ReplacementsCont
 	r.SetPath(cfg.DatabricksCliPath, "[DATABRICKS_CLI_PATH]")
 }
 
-func PrepareReplacementsUser(t testutil.TestingT, r *ReplacementsContext, u iam.User) {
+func PrepareReplacementsUser(t testing.TB, r *ReplacementsContext, u iam.User) {
 	t.Helper()
 	// There could be exact matches or overlap between different name fields, so sort them by length
 	// to ensure we match the largest one first and map them all to the same token
@@ -230,17 +245,17 @@ func PrepareReplacementsUser(t testutil.TestingT, r *ReplacementsContext, u iam.
 // PrepareReplacementsUUID registers the UUID replacement. Distinct UUIDs in a single
 // output are numbered ([UUID][0], [UUID][1], ...) so the golden pins which value
 // appears where; a single distinct UUID stays [UUID], even if repeated.
-func PrepareReplacementsUUID(t testutil.TestingT, r *ReplacementsContext) {
+func PrepareReplacementsUUID(t testing.TB, r *ReplacementsContext) {
 	t.Helper()
 	r.Repls = append(r.Repls, Replacement{Old: uuidRegex, New: "[UUID]", Distinct: true})
 }
 
-func PrepareReplacementSdkVersion(t testutil.TestingT, r *ReplacementsContext) {
+func PrepareReplacementSdkVersion(t testing.TB, r *ReplacementsContext) {
 	t.Helper()
 	r.append(sdkVersionRegex, "databricks-sdk-go/[SDK_VERSION]", 0)
 }
 
-func PrepareReplacementTfProviderVersion(t testutil.TestingT, r *ReplacementsContext) {
+func PrepareReplacementTfProviderVersion(t testing.TB, r *ReplacementsContext) {
 	t.Helper()
 	r.append(tfProviderVersionRegex, "databricks-tf-provider/[TF_PROVIDER_VERSION]", 0)
 }
@@ -252,7 +267,7 @@ func goVersion() string {
 	return strings.TrimPrefix(sv, "v")
 }
 
-func PrepareReplacementsGoVersion(t testutil.TestingT, r *ReplacementsContext) {
+func PrepareReplacementsGoVersion(t testing.TB, r *ReplacementsContext) {
 	t.Helper()
 	r.Set(goVersion(), "[GO_VERSION]")
 }

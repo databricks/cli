@@ -167,7 +167,7 @@ func fetchAndDisplayPipelineUpdate(ctx context.Context, w *databricks.WorkspaceC
 		return errors.New("no update ID provided")
 	}
 
-	getUpdateResponse, err := retry.With(ctx, retry.IsTransientRead, func() (*pipelines.GetUpdateResponse, error) {
+	getUpdateResponse, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*pipelines.GetUpdateResponse, error) {
 		return w.Pipelines.GetUpdate(ctx, pipelines.GetUpdateRequest{
 			PipelineId: pipelineId,
 			UpdateId:   updateId,
@@ -184,7 +184,7 @@ func fetchAndDisplayPipelineUpdate(ctx context.Context, w *databricks.WorkspaceC
 	latestUpdate := *getUpdateResponse.Update
 
 	// The public events API rejects event_type filters.
-	events, err := retry.With(ctx, retry.IsTransientRead, func() ([]pipelines.PipelineEvent, error) {
+	events, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]pipelines.PipelineEvent, error) {
 		return w.Pipelines.ListPipelineEventsAll(ctx, pipelines.ListPipelineEventsRequest{
 			PipelineId: pipelineId,
 			Filter:     fmt.Sprintf("update_id='%s'", updateId),
@@ -280,7 +280,11 @@ Refreshes all tables in the pipeline unless otherwise specified.
 				return runOptions.Pipeline.ResolveRefreshSelectors(ctx, b)
 			},
 			ErrorOnEmptyState: true,
-			SkipInitContext:   true,
+			EmptyStateFunc: func(ctx context.Context, b *bundle.Bundle) error {
+				_, err := bundleresources.Lookup(b, key, run.IsRunnable)
+				return err
+			},
+			SkipInitContext: true,
 		})
 		if err != nil {
 			return err
@@ -333,9 +337,10 @@ Refreshes all tables in the pipeline unless otherwise specified.
 		if err != nil {
 			return err
 		}
-		// Only displays the following pipeline run summary if the pipeline completes successfully,
-		// as runner.Run() returns an error if the pipeline doesn't complete successfully.
-		if ref.Description.SingularName == "pipeline" && runOutput != nil {
+		// The summary describes a completed update: runner.Run() returns an error unless the update
+		// completes, but with --no-wait it returns as soon as the update starts. The summary is text only, so that
+		// -o json prints a single document.
+		if ref.Description.SingularName == "pipeline" && runOutput != nil && !noWait && root.OutputType(cmd) == flags.OutputText {
 			if pipelineOutput, ok := runOutput.(*bundlerunoutput.PipelineOutput); ok && pipelineOutput.UpdateId != "" {
 				w := b.WorkspaceClient(ctx)
 				err = fetchAndDisplayPipelineUpdate(ctx, w, ref.Resource.(*resources.Pipeline).ID, pipelineOutput.UpdateId)

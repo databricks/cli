@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // This file implements the `--override KEY=VALUE` flag. Overrides are applied to
@@ -42,48 +43,54 @@ func parseOverrides(overrides []string) ([]overrideEntry, error) {
 type overrideEntry struct {
 	path string
 	raw  string
+	// shell is set by validateOverridePaths when the path names a shell command,
+	// whose value applyOverrides keeps as written.
+	shell bool
 }
 
-// validateOverridePaths checks every dotted path against the runConfig schema
+// validateOverridePaths checks every dotted path against a config schema
 // before mutation, so an error names the exact --override key rather than the
 // re-decode's Go-type language.
-func validateOverridePaths(entries []overrideEntry) error {
-	schema := configSchema()
-	for _, e := range entries {
-		if err := checkOverridePath(strings.Split(e.path, "."), schema, e.path); err != nil {
+func validateOverridePaths(entries []overrideEntry, schema configField) error {
+	for i, e := range entries {
+		field, err := checkOverridePath(strings.Split(e.path, "."), schema, e.path)
+		if err != nil {
 			return err
 		}
+		entries[i].shell = field.shell
 	}
 	return nil
 }
 
-// checkOverridePath validates one dotted path against a resolved schema node.
+// checkOverridePath validates one dotted path against a resolved schema node and
+// returns the field it names, which is empty for a key inside a free-form map.
 // It shares configSchema()'s reflection walk with `-h config.<field>` but keeps
 // the --override error voice, which names the offending flag.
-func checkOverridePath(parts []string, node configField, fullPath string) error {
+func checkOverridePath(parts []string, node configField, fullPath string) (configField, error) {
 	name := parts[0]
 	child, ok := findConfigChild(node.children, name)
 	if !ok {
 		names := visibleConfigChildNames(node)
-		return fmt.Errorf("invalid --override %q: %q is not a known field; available fields are: %s",
+		return configField{}, fmt.Errorf("invalid --override %q: %q is not a known field; available fields are: %s",
 			fullPath, name, strings.Join(names, ", "))
 	}
 	if len(parts) == 1 {
-		return nil
+		return child, nil
 	}
 	// A free-form map's keys are user-defined, so any sub-path into it is valid.
 	if child.freeForm {
-		return nil
+		return configField{}, nil
 	}
 	if len(child.children) == 0 {
-		return fmt.Errorf("invalid --override %q: %q is not a nested object; cannot address sub-field %q",
+		return configField{}, fmt.Errorf("invalid --override %q: %q is not a nested object; cannot address sub-field %q",
 			fullPath, name, strings.Join(parts[1:], "."))
 	}
 	return checkOverridePath(parts[1:], child, fullPath)
 }
 
 // applyOverrides walks each dotted path into the parsed YAML tree and sets the
-// leaf to the RHS parsed as YAML. Intermediate maps are auto-created so
+// leaf to the RHS parsed as YAML, or for a shell command to the RHS as written (see
+// commandOverrideNode). Intermediate maps are auto-created so
 // an override can add a field the YAML omits; the later re-decode rejects paths
 // absent from the schema. Changes are logged to stderr to keep JSON stdout clean.
 func applyOverrides(ctx context.Context, document *yaml.Node, entries []overrideEntry) error {
@@ -92,12 +99,14 @@ func applyOverrides(ctx context.Context, document *yaml.Node, entries []override
 		root = document.Content[0]
 	}
 	if root.Kind != yaml.MappingNode {
-		return errors.New("run config must be a YAML mapping")
+		return errors.New("config must be a YAML mapping")
 	}
 
 	for _, e := range entries {
 		value, err := parseOverrideNode(e.raw)
-		if err != nil {
+		if e.shell {
+			value = commandOverrideNode(e.raw, value, err)
+		} else if err != nil {
 			return fmt.Errorf("invalid --override %q: cannot parse value %q: %w", e.path, e.raw, err)
 		}
 
@@ -145,6 +154,30 @@ func parseOverrideNode(raw string) (*yaml.Node, error) {
 		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"}, nil
 	}
 	return document.Content[0], nil
+}
+
+// commandOverrideNode returns the value of a field that holds a shell command. A
+// command is full of YAML syntax: " #" starts a comment, ": " makes a mapping, and
+// a leading "#", "!", "&" or quote is a comment, a tag, an anchor or the start of
+// a string that has to close. Read as YAML, such a command loses part of its text
+// or is refused. So the parsed node is used only where YAML reads the same text: a
+// quoted or block scalar, a plain scalar that differs at most in its white space,
+// or an explicit null, which unsets the field. Anything else is the text as written.
+func commandOverrideNode(raw string, parsed *yaml.Node, parseErr error) *yaml.Node {
+	text := strings.TrimSpace(raw)
+	if parseErr == nil && parsed.Kind == yaml.ScalarNode {
+		const quotedOrBlock = yaml.SingleQuotedStyle | yaml.DoubleQuotedStyle | yaml.LiteralStyle | yaml.FoldedStyle
+		switch {
+		case parsed.Tag == "!!null":
+			// A value that is only a comment parses as null too, and is text here.
+			if text == "" || text == "~" || strings.EqualFold(text, "null") {
+				return parsed
+			}
+		case parsed.Style&quotedOrBlock != 0, slices.Equal(strings.Fields(parsed.Value), strings.Fields(text)):
+			return parsed
+		}
+	}
+	return newStringNode(text)
 }
 
 func mappingValue(mapping *yaml.Node, key string) (*yaml.Node, int) {

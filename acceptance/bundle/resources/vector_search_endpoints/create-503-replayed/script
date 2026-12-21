@@ -1,0 +1,20 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+ENDPOINT="vs-endpoint-$UNIQUE_NAME"
+
+cleanup() {
+    # Whatever destroy left behind.
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    $CLI vector-search-endpoints delete-endpoint "$ENDPOINT" >> LOG.cleanup 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The SDK repeats a request that is answered with a 503 on its own, so deploy never sees the 503.
+title "The create request is applied but answered with a 503: the SDK repeats it, the repeat fails because the endpoint exists, and deploy takes the endpoint it created"
+fault.py --after-handler "POST /api/2.0/vector-search/endpoints" 503 0 1
+trace $CLI bundle deploy
+trace print_requests.py --get --summary //vector-search/endpoints
+
+title "The endpoint is in the bundle's state"
+trace $CLI bundle plan

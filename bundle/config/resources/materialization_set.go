@@ -40,7 +40,7 @@ func escapeMemberKeyPart(part string) string {
 }
 
 // MaterializedFeatureMemberKey identifies a materialized feature member by content rather than
-// position, as labelled components joined by the separator escapeMemberKeyPart escapes.
+// position, as labeled components joined by the separator escapeMemberKeyPart escapes.
 //
 // online_store_name is omitted rather than left empty when the member has no online destination,
 // which is what keeps an offline member distinct from an online one whose store name is unset.

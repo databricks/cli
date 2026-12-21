@@ -1,0 +1,37 @@
+
+=== GET with --json
+
+>>> [CLI] api get /api/2.0/test/echo --json {"id": 7} --debug
+HH:MM:SS Debug: GET /api/2.0/test/echo?id=7
+< HTTP/1.1 200 OK
+< {
+<   "ok": true
+< } pid=PID sdk=true
+{
+  "ok": true
+}
+
+=== POST with --json
+
+>>> [CLI] api post /api/2.0/test/echo --json {"id": 7} --debug
+HH:MM:SS Debug: POST /api/2.0/test/echo
+> {
+>   "id": 7
+> }
+< HTTP/1.1 200 OK
+< {
+<   "ok": true
+< } pid=PID sdk=true
+{
+  "ok": true
+}
+
+=== Error response
+HH:MM:SS Debug: GET /api/2.0/test/err404
+< HTTP/1.1 404 Not Found
+< {
+<   "error_code": "RESOURCE_DOES_NOT_EXIST",
+<   "message": "Not found"
+< } pid=PID sdk=true
+HH:MM:SS Debug: non-retriable error: Not found pid=PID sdk=true
+Error: Not found

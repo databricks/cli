@@ -1,0 +1,83 @@
+# Claude Code installs the Databricks plugin through its own CLI, which takes
+# longer than the time auto-install has after a command. So a run after a
+# command never runs an agent CLI: an agent without the plugin gets skill
+# files, and an agent that has the plugin is left alone. Only the install after
+# a "yes" to the question of `auth login` installs plugins; auth-login-yes
+# covers it.
+#
+# The stand-ins of the agent CLIs log each call to agent-calls.log and fail any
+# command but the ones `aitools mcp` runs. use_home drops them from PATH, and
+# with_agent_clis puts them back.
+#
+# agent_cli_calls prints the calls of agent CLIs so far.
+agent_cli_calls() {
+    if [ -f agent-calls.log ]; then cat agent-calls.log; else echo "(no agent CLI ran)"; fi
+}
+# use_home drops the PATH entries below, so resolve these first.
+cp_bin=$(command -v cp)
+jq_bin=$(command -v jq)
+mv_bin=$(command -v mv)
+
+use_home home
+install_state="${USERPROFILE:-$HOME}/.databricks/aitools/skills/.state.json"
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude"
+with_agent_clis
+gate true
+trace $CLI aitools auto-install enable
+
+title "first run, Claude Code's CLI on PATH and no plugin: skill files for Claude Code, no agent CLI runs"
+trace $CLI jobs list
+trace print_telemetry
+trace agent_skills .claude
+trace cursor_skills
+trace agent_cli_calls
+# The user did not choose skill files over the plugin, so no such choice is
+# recorded, and `aitools update` can still move Claude Code to the plugin.
+trace jq -c '{plugins, skills_only_agents}' "$install_state"
+
+# A plugin recorded since, as `aitools install` records one, which
+# `aitools update` updates through Claude Code's CLI.
+"$jq_bin" '.plugins = {"claude-code": {"marketplace": "databricks-agent-skills", "plugin": "databricks", "scope": "user", "version": "0.2.6"}}' "$install_state" > state.tmp
+"$mv_bin" state.tmp "$install_state"
+
+title "the next version updates the installation: no agent CLI runs, the recorded plugin is not updated"
+trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 $CLI jobs list
+trace print_telemetry
+trace agent_cli_calls
+trace jq -c '.plugins' "$install_state"
+
+# Claude Code has the Databricks plugin, installed with its own CLI.
+use_home plugin-home
+install_state="${USERPROFILE:-$HOME}/.databricks/aitools/skills/.state.json"
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude/plugins"
+"$cp_bin" installed_plugins.json "${USERPROFILE:-$HOME}/.claude/plugins/"
+with_agent_clis
+trace $CLI aitools auto-install enable
+
+title "first run, Claude Code has the plugin: no skill files next to it, no agent CLI runs, Cursor gets its skills"
+trace $CLI jobs list
+trace print_telemetry
+trace agent_skills .claude
+trace cursor_skills
+trace agent_cli_calls
+
+title "the next version with a new skill: Cursor gets it, Claude Code still gets no skill files next to its plugin"
+trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 DATABRICKS_SKILLS_REF=newer-ref $CLI jobs list
+trace print_telemetry
+trace agent_skills .claude
+trace cursor_skills
+trace agent_cli_calls
+
+# Every agent has the plugin.
+use_home all-plugins-home
+"$rm_bin" -r "${USERPROFILE:-$HOME}/.cursor"
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude/plugins"
+"$cp_bin" installed_plugins.json "${USERPROFILE:-$HOME}/.claude/plugins/"
+with_agent_clis
+trace $CLI aitools auto-install enable
+
+title "first run, the only agent has the plugin: up to date, nothing installed"
+trace $CLI jobs list
+trace print_telemetry
+trace agent_skills .claude
+trace agent_cli_calls

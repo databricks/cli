@@ -1,0 +1,21 @@
+# With python_wheel_wrapper the deployed task runs a generated notebook, which only a
+# successful build produces, so a failed build still fails the sync.
+trap "rm -rf dist" EXIT
+mkdir dist
+cp $TESTDIR/../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl dist/
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "Edit the job remotely"
+edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 5
+EOF2
+
+title "Sync when the wheel is missing"
+rm -rf dist
+cp databricks.yml databricks.yml.backup
+musterr $CLI bundle config-remote-sync --save
+
+title "Configuration changes"
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

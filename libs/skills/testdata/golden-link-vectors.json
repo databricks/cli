@@ -1,0 +1,138 @@
+{
+  "schema_version": "1.0",
+  "canonical_namespace": "databricks.com",
+  "description": "Shared cross-channel golden test vectors for skillsgen/links.py, mcp_emitter, databricks/cli skills read-file, and SEP-2640 ext-skills.",
+  "shipped_skills": [
+    "databricks-apps",
+    "databricks-core"
+  ],
+  "unshipped_skills": [
+    "spark-python-data-source"
+  ],
+  "headings_index": {
+    "databricks-apps/references/appkit/metric-views.md": [
+      "Filtering",
+      "Permissions"
+    ],
+    "databricks-core/manual-data-exploration.md": [
+      "SQL Warehouses"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "root_same_skill_file",
+      "source_skill": "databricks-apps",
+      "source_file": "SKILL.md",
+      "input_markdown": "Read [AppKit overview](references/appkit/overview.md) first.",
+      "canonical_address": "skill://databricks.com/databricks-apps/references/appkit/overview.md",
+      "expected": {
+        "filesystem": "Read [AppKit overview](references/appkit/overview.md) first.",
+        "mcp_tools": "Read [AppKit overview](references/appkit/overview.md) first.",
+        "mcp_extension": "Read [AppKit overview](references/appkit/overview.md) first."
+      }
+    },
+    {
+      "id": "subfolder_sibling_legacy_and_root",
+      "source_skill": "databricks-apps",
+      "source_file": "references/appkit/overview.md",
+      "input_markdown": "See [metric views](references/appkit/metric-views.md) for charts.",
+      "legacy_input_markdown": "See [metric views](metric-views.md) for charts.",
+      "canonical_address": "skill://databricks.com/databricks-apps/references/appkit/metric-views.md",
+      "expected": {
+        "filesystem": "See [metric views](metric-views.md) for charts.",
+        "mcp_tools": "See [metric views](references/appkit/metric-views.md) for charts.",
+        "mcp_extension": "See [metric views](references/appkit/metric-views.md) for charts."
+      }
+    },
+    {
+      "id": "subfolder_parent_dotdot_same_skill",
+      "source_skill": "databricks-apps",
+      "source_file": "references/appkit/overview.md",
+      "legacy_input_markdown": "Back to [App architecture](../architecture.md).",
+      "input_markdown": "Back to [App architecture](references/architecture.md).",
+      "canonical_address": "skill://databricks.com/databricks-apps/references/architecture.md",
+      "expected": {
+        "filesystem": "Back to [App architecture](../architecture.md).",
+        "mcp_tools": "Back to [App architecture](references/architecture.md).",
+        "mcp_extension": "Back to [App architecture](references/architecture.md)."
+      }
+    },
+    {
+      "id": "same_skill_with_valid_anchor",
+      "source_skill": "databricks-apps",
+      "source_file": "references/appkit/overview.md",
+      "input_markdown": "Check [filter controls](references/appkit/metric-views.md#filtering).",
+      "canonical_address": "skill://databricks.com/databricks-apps/references/appkit/metric-views.md#filtering",
+      "expected": {
+        "filesystem": "Check [filter controls](metric-views.md#filtering).",
+        "mcp_tools": "Check [filter controls](references/appkit/metric-views.md) (section \"Filtering\").",
+        "mcp_extension": "Check [filter controls](references/appkit/metric-views.md) (section \"Filtering\")."
+      }
+    },
+    {
+      "id": "cross_skill_file_canonical_uri",
+      "source_skill": "databricks-apps",
+      "source_file": "SKILL.md",
+      "input_markdown": "Follow [manual data exploration](skill://databricks.com/databricks-core/manual-data-exploration.md).",
+      "legacy_input_markdown": "Follow [manual data exploration](../databricks-core/manual-data-exploration.md).",
+      "canonical_address": "skill://databricks.com/databricks-core/manual-data-exploration.md",
+      "expected": {
+        "filesystem": "Follow [manual data exploration](../databricks-core/manual-data-exploration.md) (skill `databricks-core`, file `manual-data-exploration.md`).",
+        "mcp_tools": "Follow manual data exploration (skill `databricks-core`, file `manual-data-exploration.md`).",
+        "mcp_extension": "Follow [manual data exploration](skill://databricks.com/databricks-core/manual-data-exploration.md) (skill `databricks-core`, file `manual-data-exploration.md`)."
+      }
+    },
+    {
+      "id": "cross_skill_whole_skill",
+      "source_skill": "databricks-apps",
+      "source_file": "references/appkit/overview.md",
+      "input_markdown": "Load [Databricks Core](skill://databricks.com/databricks-core/SKILL.md) first.",
+      "legacy_input_markdown": "Load [Databricks Core](../../../databricks-core/SKILL.md) first.",
+      "canonical_address": "skill://databricks.com/databricks-core/SKILL.md",
+      "expected": {
+        "filesystem": "Load [Databricks Core](../../../databricks-core/SKILL.md) (skill `databricks-core`) first.",
+        "mcp_tools": "Load Databricks Core (skill `databricks-core`) first.",
+        "mcp_extension": "Load [Databricks Core](skill://databricks.com/databricks-core/SKILL.md) (skill `databricks-core`) first."
+      }
+    },
+    {
+      "id": "unshipped_skill_graceful_fallback",
+      "source_skill": "databricks-apps",
+      "source_file": "SKILL.md",
+      "channel_excludes": [
+        "databricks-core"
+      ],
+      "input_markdown": "Follow [manual data exploration](skill://databricks.com/databricks-core/manual-data-exploration.md).",
+      "expected": {
+        "filesystem": "Follow manual data exploration (skill `databricks-core`, not included here).",
+        "mcp_tools": "Follow manual data exploration (skill `databricks-core`, not included here).",
+        "mcp_extension": "Follow manual data exploration (skill `databricks-core`, not included here)."
+      }
+    },
+    {
+      "id": "fenced_code_and_inline_code_untouched",
+      "source_skill": "databricks-apps",
+      "source_file": "SKILL.md",
+      "input_markdown": "Inline `[x](../databricks-core/SKILL.md)` stays literal.\n\n```markdown\n[example](../databricks-core/manual-data-exploration.md)\n```",
+      "expected": {
+        "filesystem": "Inline `[x](../databricks-core/SKILL.md)` stays literal.\n\n```markdown\n[example](../databricks-core/manual-data-exploration.md)\n```",
+        "mcp_tools": "Inline `[x](../databricks-core/SKILL.md)` stays literal.\n\n```markdown\n[example](../databricks-core/manual-data-exploration.md)\n```",
+        "mcp_extension": "Inline `[x](../databricks-core/SKILL.md)` stays literal.\n\n```markdown\n[example](../databricks-core/manual-data-exploration.md)\n```"
+      }
+    },
+    {
+      "id": "dangling_anchor_must_fail_lint",
+      "source_skill": "databricks-apps",
+      "source_file": "SKILL.md",
+      "input_markdown": "See [missing](references/appkit/metric-views.md#does-not-exist).",
+      "expected_lint_error": "dangling_anchor"
+    },
+    {
+      "id": "stable_to_experimental_must_fail_lint",
+      "source_skill": "databricks-apps",
+      "source_file": "SKILL.md",
+      "input_markdown": "See [custom source](skill://databricks.com/spark-python-data-source/SKILL.md).",
+      "expected_lint_error": "stable_links_to_experimental"
+    }
+  ]
+}

@@ -29,9 +29,10 @@ type PluginRecordedFunc func(ctx context.Context, agentName string) bool
 // explicit.
 //
 // The hint is gated on the agent's own tooling (Agent.DatabricksTooling, which
-// for Codex and Copilot reads their own config and pluginRecorded). A plugin
-// installed outside `databricks aitools install` in a way that leaves no trace
-// there (e.g. from Cursor itself) gets those users hinted; the throttle bounds
+// for Codex and Copilot reads their own config, and the CLI install record only
+// when that config cannot be read). A plugin the CLI cannot see, such as one
+// installed from Cursor itself (Cursor has no Plugin entry) or in a layout a
+// config reader does not know, gets those users hinted; the throttle bounds
 // that to once per session or per TTL.
 func agentInstallHint(a *Agent, pluginRecorded PluginRecordedFunc) *agentHint {
 	return &agentHint{
@@ -55,9 +56,9 @@ func agentInstallHint(a *Agent, pluginRecorded PluginRecordedFunc) *agentHint {
 // would repeat on every command, so the caller then skips it. A sandbox that
 // can't write the user cache can't run the install either. The same holds with
 // caching turned off (DATABRICKS_CACHE_ENABLED=false): nothing persists, so
-// these agents get no hint.
-func claimHintMarker(ctx context.Context, key string) bool {
-	c := textHintThrottle.markers(ctx)
+// these agents get no hint. throttle is the text's throttle (see message).
+func claimHintMarker(ctx context.Context, throttle hintThrottle, key string) bool {
+	c := throttle.markers(ctx)
 	cache.Put(ctx, c, key, true)
 	_, ok := cache.Get[bool](ctx, c, key)
 	return ok

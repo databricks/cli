@@ -87,7 +87,7 @@ func TestResourceMetadataCoversAllResourceTypes(t *testing.T) {
 	rv := reflect.ValueOf(&r).Elem()
 	rt := rv.Type()
 
-	// Resource fields are all map[string]*T; TestCustomMarshallerIsImplemented in
+	// Resource fields are all map[string]*T; TestCustomMarshalerIsImplemented in
 	// bundle/config enforces that shape.
 	for i := range rt.NumField() {
 		mapType := rt.Field(i).Type

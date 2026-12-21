@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/databricks/databricks-sdk-go/service/provisioning"
@@ -192,7 +194,7 @@ func TestRenderJSONColorGate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			out := &bytes.Buffer{}
 			c := &cmdIO{
-				capabilities: Capabilities{stdoutIsTTY: tt.stdoutIsTTY, noColor: !tt.color},
+				capabilities: withEnv(Capabilities{stdoutIsTTY: tt.stdoutIsTTY}, colorEnviron(tt.color)...),
 				outputFormat: flags.OutputJSON,
 				out:          out,
 				err:          out,
@@ -241,7 +243,7 @@ func TestRenderJSONBytesColorGate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			out := &bytes.Buffer{}
 			c := &cmdIO{
-				capabilities: Capabilities{stdoutIsTTY: tt.stdoutIsTTY, noColor: !tt.color},
+				capabilities: withEnv(Capabilities{stdoutIsTTY: tt.stdoutIsTTY}, colorEnviron(tt.color)...),
 				out:          out,
 				err:          out,
 			}
@@ -281,4 +283,48 @@ func TestRender(t *testing.T) {
 			}
 		})
 	}
+}
+
+// colorEnviron is the environment for a terminal stream that should or
+// should not be colored.
+func colorEnviron(color bool) []string {
+	if color {
+		return []string{"TERM=xterm-256color"}
+	}
+	return []string{"TERM=xterm-256color", "NO_COLOR=1"}
+}
+
+// writeRecorder records each Write call separately.
+type writeRecorder struct {
+	writes []string
+}
+
+func (w *writeRecorder) Write(p []byte) (int, error) {
+	w.writes = append(w.writes, string(p))
+	return len(p), nil
+}
+
+func TestRenderDiagnosticsWritesEachDiagnosticOnce(t *testing.T) {
+	var stderr writeRecorder
+	ctx := InContext(t.Context(), NewTestIOWith(nil, io.Discard, &stderr, TestOptions{}))
+
+	err := RenderDiagnostics(ctx, diag.Diagnostics{
+		{
+			Severity: diag.Error,
+			Summary:  "cannot create resources.clusters.foo",
+			Detail:   "detail",
+		},
+		{
+			Severity: diag.Warning,
+			Summary:  "something to note",
+		},
+	})
+	require.NoError(t, err)
+
+	// Each diagnostic, including its trailing newlines, reaches stderr in one
+	// Write call.
+	assert.Equal(t, []string{
+		"Error: cannot create resources.clusters.foo\n\ndetail\n\n",
+		"Warning: something to note\n\n",
+	}, stderr.writes)
 }

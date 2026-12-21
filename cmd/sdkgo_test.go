@@ -1,0 +1,350 @@
+package cmd
+
+import (
+	"io"
+	"maps"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/sdkgo"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// commandSurface is what a user of a command sees of it without running it.
+type commandSurface struct {
+	Use, Short, Long, Example, GroupID string
+	Aliases, SuggestFor, ValidArgs     []string
+	Hidden, HasValidArgsFunction       bool
+	Annotations                        map[string]string
+	HasArgs                            bool
+	ArgsErrors                         []string
+	Usage                              string
+	Flags, PersistentFlags             []flagSurface
+}
+
+type flagSurface struct {
+	Name, Shorthand, Type, Usage, DefValue, NoOptDefVal, Deprecated string
+	Hidden                                                          bool
+	Annotations                                                     map[string][]string
+}
+
+// buildCommands builds every command with sdk as DATABRICKS_CLI_GO_SDK, and returns
+// them keyed by their path.
+func buildCommands(t *testing.T, sdk string) map[string]*cobra.Command {
+	ctx := env.Set(t.Context(), sdkgo.EnvVar, sdk)
+	commands := map[string]*cobra.Command{}
+	var walk func(cmd *cobra.Command)
+	walk = func(cmd *cobra.Command) {
+		commands[cmd.CommandPath()] = cmd
+		for _, sub := range cmd.Commands() {
+			walk(sub)
+		}
+	}
+	for _, spec := range topLevelSpecs() {
+		walk(root.NewCommand(ctx, spec))
+	}
+	return commands
+}
+
+func surfaceOf(cmd *cobra.Command) commandSurface {
+	return commandSurface{
+		Use:                  cmd.Use,
+		Short:                cmd.Short,
+		Long:                 cmd.Long,
+		Example:              cmd.Example,
+		GroupID:              cmd.GroupID,
+		Aliases:              cmd.Aliases,
+		SuggestFor:           cmd.SuggestFor,
+		ValidArgs:            cmd.ValidArgs,
+		Hidden:               cmd.Hidden,
+		HasValidArgsFunction: cmd.ValidArgsFunction != nil,
+		Annotations:          cmd.Annotations,
+		HasArgs:              cmd.Args != nil,
+		Usage:                cmd.UsageString(),
+		Flags:                flagSurfaces(cmd.Flags()),
+		PersistentFlags:      flagSurfaces(cmd.PersistentFlags()),
+		ArgsErrors:           argsErrors(cmd),
+	}
+}
+
+// argsErrors returns the error of the Args check of cmd on zero, one and two arguments.
+func argsErrors(cmd *cobra.Command) []string {
+	var errs []string
+	for _, args := range [][]string{{}, {"a"}, {"a", "b"}} {
+		errs = append(errs, errorText(cmd.ValidateArgs(args)))
+	}
+	return errs
+}
+
+// jsonArgsErrors builds every command with sdk as DATABRICKS_CLI_GO_SDK, sets the request
+// body flag --json of each command that has one, and returns the argsErrors of these
+// commands, keyed by their path.
+func jsonArgsErrors(t *testing.T, sdk string) map[string][]string {
+	errs := map[string][]string{}
+	for path, cmd := range buildCommands(t, sdk) {
+		// Some hand-written commands have a --json of another type, such as a bool.
+		if f := cmd.Flags().Lookup("json"); f == nil || f.Value.Type() != "JSON" {
+			continue
+		}
+		require.NoError(t, cmd.Flags().Set("json", "{}"), path)
+		errs[path] = argsErrors(cmd)
+	}
+	return errs
+}
+
+func flagSurfaces(flags *pflag.FlagSet) []flagSurface {
+	var surfaces []flagSurface
+	flags.VisitAll(func(f *pflag.Flag) {
+		surfaces = append(surfaces, flagSurface{
+			Name:        f.Name,
+			Shorthand:   f.Shorthand,
+			Type:        f.Value.Type(),
+			Usage:       f.Usage,
+			DefValue:    f.DefValue,
+			NoOptDefVal: f.NoOptDefVal,
+			Deprecated:  f.Deprecated,
+			Hidden:      f.Hidden,
+			Annotations: f.Annotations,
+		})
+	})
+	return surfaces
+}
+
+// preRunError runs only the PreRunE of cmd, with no arguments and no parent hooks, and
+// returns the text of its error.
+func preRunError(t *testing.T, cmd *cobra.Command) string {
+	testIO := cmdio.NewTestIOWith(nil, io.Discard, io.Discard, cmdio.TestOptions{})
+	ctx := cmdio.InContext(t.Context(), testIO)
+	// A bundle found above the working directory would configure the client.
+	cmd.SetContext(root.SkipLoadBundle(ctx))
+	return errorText(cmd.PreRunE(cmd, nil))
+}
+
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// TestModularCommandsMatchLegacy checks that the constructor of each command on the
+// modular Go SDK gives it the surface, the Args check and the PreRunE of its legacy
+// constructor, and that these commands are the only ones that
+// DATABRICKS_CLI_GO_SDK=modular builds differently.
+func TestModularCommandsMatchLegacy(t *testing.T) {
+	// PreRunE resolves credentials from the process environment, which must hold none,
+	// so that it fails the same way on every machine. With an account host,
+	// MustWorkspaceClient, MustAccountClient and no PreRunE each give a different result.
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_HOST", "https://accounts.cloud.databricks.test")
+
+	legacy := buildCommands(t, "legacy")
+	modular := buildCommands(t, "modular")
+	require.ElementsMatch(t, slices.Collect(maps.Keys(legacy)), slices.Collect(maps.Keys(modular)))
+
+	var built []string
+	for path, cmd := range legacy {
+		assert.Equal(t, surfaceOf(cmd), surfaceOf(modular[path]), path)
+		// Each constructor's RunE is its own function literal.
+		legacyRunE := reflect.ValueOf(cmd.RunE).Pointer()
+		modularRunE := reflect.ValueOf(modular[path].RunE).Pointer()
+		if legacyRunE != modularRunE {
+			built = append(built, path)
+			assert.Equal(t, preRunError(t, cmd), preRunError(t, modular[path]), path)
+		}
+	}
+	// Some generated commands, such as delete, check their arguments only once --json
+	// is set.
+	assert.Equal(t, jsonArgsErrors(t, "legacy"), jsonArgsErrors(t, "modular"))
+	assert.ElementsMatch(t, []string{
+		"access-control check-policy",
+		"account network-policies delete-network-policy-rpc",
+		"account o-auth-published-apps list",
+		"account published-app-integration create",
+		"account published-app-integration delete",
+		"account published-app-integration get",
+		"account published-app-integration list",
+		"account published-app-integration update",
+		"account service-principals-v2 create",
+		"account service-principals-v2 delete",
+		"account service-principals-v2 get",
+		"account service-principals-v2 list",
+		"account service-principals-v2 patch",
+		"account service-principals-v2 update",
+		"account settings-v2 get-public-account-setting",
+		"account settings-v2 get-public-account-user-preference",
+		"account settings-v2 list-account-settings-metadata",
+		"account settings-v2 list-account-user-preferences-metadata",
+		"account settings-v2 patch-public-account-setting",
+		"account settings-v2 patch-public-account-user-preference",
+		"account usage-dashboards create",
+		"account usage-dashboards get",
+		"account users-v2 create",
+		"account users-v2 delete",
+		"account users-v2 get",
+		"account users-v2 list",
+		"account users-v2 patch",
+		"account users-v2 update",
+		"account workspace-assignment delete",
+		"account workspace-assignment get",
+		"account workspace-assignment list",
+		"account workspace-assignment update",
+		"account workspace-network-configuration get-workspace-network-option-rpc",
+		"account workspace-network-configuration update-workspace-network-option-rpc",
+		"agent-bricks cancel-optimize",
+		"agent-bricks create-custom-llm",
+		"agent-bricks delete-custom-llm",
+		"agent-bricks get-custom-llm",
+		"agent-bricks start-optimize",
+		"agent-bricks update-custom-llm",
+		"ai-functions ai-classify",
+		"ai-functions ai-decide",
+		"ai-functions ai-extract",
+		"ai-functions ai-parse-document",
+		"ai-functions cancel-batch",
+		"ai-functions create-batch",
+		"ai-functions get-batch",
+		"ai-functions list-batches",
+		"artifact-allowlists get",
+		"artifact-allowlists update",
+		"assume-group create-restricted-sharing-group",
+		"assume-group delete-restricted-sharing-group",
+		"assume-group get-restricted-sharing-group",
+		"assume-group list-restricted-sharing-groups",
+		"clean-room-asset-revisions get",
+		"clean-room-asset-revisions list",
+		"clean-room-task-runs list",
+		"clean-room-task-runs list-clean-room-task-runs-handler",
+		"cluster-policies create",
+		"cluster-policies delete",
+		"cluster-policies edit",
+		"cluster-policies get",
+		"cluster-policies list",
+		"compute-migrations approve-migration-execution",
+		"compute-migrations approve-migration-translation",
+		"compute-migrations cancel-migration",
+		"compute-migrations create",
+		"compute-migrations delete",
+		"compute-migrations get",
+		"compute-migrations list",
+		"compute-migrations reject-migration-execution",
+		"compute-migrations reject-migration-translation",
+		"consumer-fulfillments get",
+		"consumer-fulfillments list",
+		"consumer-installations create",
+		"consumer-installations delete",
+		"consumer-installations list",
+		"consumer-installations list-listing-installations",
+		"consumer-installations update",
+		"consumer-listings batch-get",
+		"consumer-listings get",
+		"consumer-listings list",
+		"consumer-listings search",
+		"consumer-personalization-requests create",
+		"consumer-personalization-requests get",
+		"consumer-personalization-requests list",
+		"consumer-providers batch-get",
+		"consumer-providers get",
+		"consumer-providers list",
+		"credentials-manager exchange-token",
+		"current-user me",
+		"groups-v2 create",
+		"groups-v2 delete",
+		"groups-v2 get",
+		"groups-v2 list",
+		"groups-v2 patch",
+		"groups-v2 update",
+		"lakeview-embedded get-published-dashboard-token-info",
+		"notification-destinations create",
+		"notification-destinations delete",
+		"notification-destinations get",
+		"notification-destinations list",
+		"notification-destinations update",
+		"permission-migration migrate-permissions",
+		"permissions get",
+		"permissions get-permission-levels",
+		"permissions set",
+		"permissions update",
+		"policy-compliance-for-clusters cancel-pending-cluster-enforcement",
+		"policy-compliance-for-clusters enforce-compliance",
+		"policy-compliance-for-clusters get-compliance",
+		"policy-compliance-for-clusters list-compliance",
+		"policy-families get",
+		"policy-families list",
+		"provider-exchange-filters create",
+		"provider-exchange-filters delete",
+		"provider-exchange-filters list",
+		"provider-exchange-filters update",
+		"provider-exchanges add-listing-to-exchange",
+		"provider-exchanges create",
+		"provider-exchanges delete",
+		"provider-exchanges delete-listing-from-exchange",
+		"provider-exchanges get",
+		"provider-exchanges list",
+		"provider-exchanges list-exchanges-for-listing",
+		"provider-exchanges list-listings-for-exchange",
+		"provider-exchanges update",
+		"provider-files create",
+		"provider-files delete",
+		"provider-files get",
+		"provider-files list",
+		"provider-listings create",
+		"provider-listings delete",
+		"provider-listings get",
+		"provider-listings list",
+		"provider-listings update",
+		"provider-personalization-requests list",
+		"provider-personalization-requests update",
+		"provider-provider-analytics-dashboards create",
+		"provider-provider-analytics-dashboards get",
+		"provider-provider-analytics-dashboards get-latest-version",
+		"provider-provider-analytics-dashboards update",
+		"provider-providers create",
+		"provider-providers delete",
+		"provider-providers get",
+		"provider-providers list",
+		"provider-providers update",
+		"recipient-activation get-activation-url-info",
+		"recipient-activation retrieve-token",
+		"recipient-federation-policies create",
+		"recipient-federation-policies delete",
+		"recipient-federation-policies get-federation-policy",
+		"recipient-federation-policies list",
+		"resource-quotas get-quota",
+		"resource-quotas list-quotas",
+		"service-principals-v2 create",
+		"service-principals-v2 delete",
+		"service-principals-v2 get",
+		"service-principals-v2 list",
+		"service-principals-v2 patch",
+		"service-principals-v2 update",
+		"statement-execution-v2 cancel-statement",
+		"statement-execution-v2 execute-statement",
+		"statement-execution-v2 get-result-data",
+		"statement-execution-v2 get-statement-result",
+		"temporary-path-credentials generate-temporary-path-credentials",
+		"temporary-table-credentials generate-temporary-table-credentials",
+		"temporary-volume-credentials generate-temporary-volume-credentials",
+		"users-v2 create",
+		"users-v2 delete",
+		"users-v2 get",
+		"users-v2 get-permission-levels",
+		"users-v2 get-permissions",
+		"users-v2 list",
+		"users-v2 patch",
+		"users-v2 set-permissions",
+		"users-v2 update",
+		"users-v2 update-permissions",
+		"workspace-settings-v2 get-public-workspace-setting",
+		"workspace-settings-v2 list-workspace-settings-metadata",
+		"workspace-settings-v2 patch-public-workspace-setting",
+	}, built)
+}

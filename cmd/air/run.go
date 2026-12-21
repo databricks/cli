@@ -7,11 +7,14 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/databricks/cli/cmd/air/recap2026"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -24,6 +27,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var runClock = time.Now
+
 // dryRunValidationTimeout bounds only the config:validate request.
 const dryRunValidationTimeout = 15 * time.Second
 
@@ -35,9 +40,11 @@ type runResult struct {
 	Status string `json:"status"`
 	DryRun bool   `json:"dry_run,omitempty"`
 	// SnapshotFileCount is set on a dry run whose config has a code_source snapshot.
-	SnapshotFileCount *int   `json:"snapshot_file_count,omitempty"`
-	RunID             string `json:"run_id,omitempty"`
-	DashboardURL      string `json:"dashboard_url,omitempty"`
+	SnapshotFileCount *int `json:"snapshot_file_count,omitempty"`
+	// Note is set on a dry run: what was validated and what was not.
+	Note         string `json:"note,omitempty"`
+	RunID        string `json:"run_id,omitempty"`
+	DashboardURL string `json:"dashboard_url,omitempty"`
 }
 
 const experimentalContainersWarning = `+--------------------------------------------------------------------+
@@ -131,11 +138,41 @@ func renderDryRunCallerError(ctx context.Context, cmd *cobra.Command, err error)
 	return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 }
 
-func newRunCommand() *cobra.Command {
-	return newRunCommandWithValidationTimeout(dryRunValidationTimeout)
+// dryRunSuccessNote states what a --dry-run validated and what it did not do.
+// Text output wraps it in "Dry run: ... Not submitting."; JSON prints it as data.note.
+func dryRunSuccessNote(experimentName, file string, withOverrides bool) string {
+	source := filepath.ToSlash(file)
+	if withOverrides {
+		source += " with overrides"
+	}
+	return fmt.Sprintf("configuration for %q (%s) passed static and workspace validation; dependencies were not installed and code was not run.", experimentName, source)
 }
 
-func newRunCommandWithValidationTimeout(validationTimeout time.Duration) *cobra.Command {
+// runLong is the run help text without the skill pointer. It is used alone when
+// agentSkill is false; otherwise runSkillLong is appended.
+const runLong = `Submit a workload to Databricks serverless GPU compute.
+
+The workload is described by a YAML file (see --file). To look up a YAML
+field, pass its path to -h as a separate argument:
+
+  databricks air run -h config                            all fields
+  databricks air run -h config.compute                    one section
+  databricks air run -h config.compute.accelerator_type   one field
+`
+
+const runSkillLong = `
+To have a coding agent write the YAML and follow the run, install the
+databricks-ai-runtime skill:
+
+  ` + skillInstallCommand
+
+// newRunCommand builds the run command. agentSkill adds the agent skill install
+// pointer to its help and to the config help.
+func newRunCommand(agentSkill bool) *cobra.Command {
+	return newRunCommandWithValidationTimeout(dryRunValidationTimeout, agentSkill)
+}
+
+func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSkill bool) *cobra.Command {
 	var (
 		file           string
 		watch          bool
@@ -144,23 +181,16 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration) *cobra.
 		idempotencyKey string
 	)
 
+	long := runLong
+	if agentSkill {
+		long += runSkillLong
+	}
+
 	cmd := &cobra.Command{
 		Use:   "run",
 		Args:  root.NoArgs,
 		Short: "Submit a workload from a YAML config",
-		Long: `Submit a workload to Databricks serverless GPU compute.
-
-The workload is described by a YAML file (see --file). To look up a YAML
-field, pass its path to -h as a separate argument:
-
-  databricks air run -h config                            all fields
-  databricks air run -h config.compute                    one section
-  databricks air run -h config.compute.accelerator_type   one field
-
-To have a coding agent write the YAML and follow the run, install the
-databricks-ai-runtime skill:
-
-  ` + skillInstallCommand,
+		Long:  long,
 		Example: `  # Submit and stream logs until the run finishes
   databricks air run -f workload.yaml --watch
 
@@ -171,31 +201,12 @@ databricks-ai-runtime skill:
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100`,
 	}
 
-	// cobra passes -h's positional args to the help func before Args/required-flag
-	// validation, so a config path documents a field without needing -f.
-	cmd.SetHelpFunc(func(c *cobra.Command, args []string) {
-		fields := c.Flags().Args()
-		if len(fields) == 0 {
-			// Parent() is nil for a detached command (unit tests).
-			if parent := c.Parent(); parent != nil {
-				parent.HelpFunc()(c, args)
-				return
-			}
-			_ = c.Usage()
-			return
+	cmd.SetHelpFunc(schemaHelp(configSchema, runCommandPath, agentSkill, func(c *cobra.Command, args []string, field configField) []computeOption {
+		if !fieldUsesComputeOptions(field.path) {
+			return nil
 		}
-		field, err := resolveConfigField(fields[0])
-		if err != nil {
-			c.PrintErrln("Error:", err)
-			return
-		}
-
-		var computeOptions []computeOption
-		if field.path == "config.compute" || field.path == "config.compute.accelerator_type" {
-			computeOptions = loadComputeOptionsForHelp(c, args)
-		}
-		renderConfigField(c.OutOrStdout(), field, computeOptions)
-	})
+		return loadComputeOptionsForHelp(c, args)
+	}))
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
@@ -229,6 +240,12 @@ databricks-ai-runtime skill:
 		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
+		if msg := trainerMLflowRunWarning(ctx, cfg, file); msg != "" {
+			cmdio.LogString(ctx, msg)
+		}
+		if msg := envIngressDeliveryWarning(cfg); msg != "" {
+			cmdio.LogString(ctx, msg)
+		}
 
 		if dryRun {
 			// Local and credential-free, so it runs before workspace validation.
@@ -240,7 +257,7 @@ databricks-ai-runtime skill:
 				}
 				snapshotFileCount = &count
 			}
-			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg)
+			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
 			ctx, validationErr := validateDryRunInWorkspace(ctx, cmd, args, cfg, idempotencyToken, validationTimeout)
 			if err := validateIdempotencyToken(idempotencyToken); err != nil {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
@@ -259,14 +276,15 @@ databricks-ai-runtime skill:
 				}
 				return renderError(ctx, cmd, "VALIDATION_UNAVAILABLE", kind, unavailable.retryable, validationErr)
 			}
+			note := dryRunSuccessNote(cfg.ExperimentName, file, len(overrides) > 0)
 			if root.OutputType(cmd) == flags.OutputText {
 				if snapshotFileCount != nil {
 					cmdio.LogString(ctx, fmt.Sprintf("Dry run: code_source snapshot would include %d file(s).", *snapshotFileCount))
 				}
-				cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for %q is valid; not submitting.", cfg.ExperimentName))
+				cmdio.LogString(ctx, "Dry run: "+note+" Not submitting.")
 				return nil
 			}
-			return renderEnvelope(ctx, runResult{Status: "DRY_RUN_OK", DryRun: true, SnapshotFileCount: snapshotFileCount})
+			return renderEnvelope(ctx, runResult{Status: "DRY_RUN_OK", DryRun: true, SnapshotFileCount: snapshotFileCount, Note: note})
 		}
 
 		warnExperimentalContainers(ctx, cfg)
@@ -293,6 +311,7 @@ databricks-ai-runtime skill:
 				printSubmitResult(ctx, out, runIDStr, dashboardURL)
 				printPostSubmitGuidance(out, w.Config.Profile, runIDStr)
 				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+				recap2026.PrintHint(ctx, runClock(), w.Config.Profile)
 				return nil
 			}
 			// PENDING is the submit status, distinct from the --watch JSONL
@@ -309,13 +328,14 @@ databricks-ai-runtime skill:
 		// `air logs <run>` (Bricklens with MLflow fallback).
 		maxRetries := cfg.maxRetries()
 		req := logRequest{
-			runID:        runID,
-			runURL:       dashboardURL,
-			attempt:      -1,
-			tailLines:    -1,
-			jsonOutput:   jsonOut,
-			maxRetries:   &maxRetries,
-			retryTracker: newRetryTracker(logRunStatus{}),
+			runID:             runID,
+			runURL:            dashboardURL,
+			attempt:           -1,
+			tailLines:         -1,
+			jsonOutput:        jsonOut,
+			maxRetries:        &maxRetries,
+			retryTracker:      newRetryTracker(logRunStatus{}),
+			preemptionTracker: newLogPreemptionTracker(w),
 		}
 
 		watchCtx, stop := notifyInterrupt(ctx)
@@ -334,6 +354,7 @@ databricks-ai-runtime skill:
 			// The MLflow links stream in via the logs below, so don't poll here.
 			printSubmitResult(ctx, out, runIDStr, dashboardURL)
 			grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+			recap2026.PrintHint(ctx, runClock(), w.Config.Profile)
 			// Separate the submit summary from the streamed logs.
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, monitoringMessage)
@@ -356,7 +377,7 @@ databricks-ai-runtime skill:
 		// the Bricklens path, so the terminal status must come from the run's
 		// actual state — correct whether Bricklens or the MLflow fallback served
 		// the logs.
-		printTerminalEvent(out, runIDStr, watchTerminalStatus(ctx, w, runID), dashboardURL)
+		printTerminalEvent(out, runIDStr, watchTerminalStatus(ctx, w, req), dashboardURL)
 		return err
 	}
 
@@ -388,15 +409,70 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 }
 
 func airLogsCommand(profile, runID string) string {
-	args := []string{"databricks", "air", "logs", shellquote.BashArg(runID), "--follow"}
-	if profile != "" {
-		args = append(args, "-p", shellquote.BashArg(profile))
-	}
-	return strings.Join(args, " ")
+	return airRunCommand(profile, "logs", shellquote.BashArg(runID), "--follow")
 }
 
 func airGetCommand(profile, runID string) string {
-	args := []string{"databricks", "air", "get", shellquote.BashArg(runID)}
+	return airRunCommand(profile, "get", shellquote.BashArg(runID))
+}
+
+func airCancelCommand(profile, runID string) string {
+	return airRunCommand(profile, "cancel", shellquote.BashArg(runID))
+}
+
+// airHintCLI is how an `air` hint spells this binary.
+func airHintCLI() string {
+	return airHintCLIFor(runtime.GOOS, cliArg0)
+}
+
+// airHintCLIFor keeps a relative argv[0] (./databricks, bin/databricks), which is how a dev build
+// is run, so the hint runs that same build from the same directory. Unlike convert-to-dabs's next
+// steps, which keep any path, an air hint is read later, maybe after an upgrade. Anything else is
+// "databricks", as hints always printed: a full path may come from a shell or a version-manager
+// shim the user never typed, and it goes stale on the next upgrade. So is a path the shell can't
+// run as printed.
+func airHintCLIFor(goos, arg0 string) string {
+	if !relativeCLIPath(goos, arg0) {
+		return "databricks"
+	}
+	spelled, ok := cliInvocationFor(goos, arg0)
+	if !ok {
+		return "databricks"
+	}
+	return spelled
+}
+
+// relativeCLIPath reports whether arg0 names a path relative to the working directory, such as
+// ./databricks or bin/databricks: a path by cliInvocationFor's rule that isn't absolute on goos.
+// A bare name is a PATH lookup, not a path.
+func relativeCLIPath(goos, arg0 string) bool {
+	if !strings.ContainsAny(arg0, cliPathSeparators(goos)) {
+		return false
+	}
+	if goos != "windows" {
+		return !strings.HasPrefix(arg0, "/")
+	}
+	// Rooted (\x, /x) or with a drive letter (C:x, C:\x), which a relative path never has.
+	return !strings.ContainsAny(arg0[:1], `/\`) && (len(arg0) < 2 || arg0[1] != ':')
+}
+
+// airRunCommand is a `databricks air` command line for a hint, with the profile the run was
+// submitted with, so it reaches the same workspace. It names the bare `databricks`: a released CLI
+// runs these commands, and a scripted reader of `air logs -o json` gets a hint that doesn't
+// depend on the current directory.
+func airRunCommand(profile string, args ...string) string {
+	return airCommand("databricks", profile, args...)
+}
+
+// airSSHCommand is airRunCommand for `air ssh`, with the binary spelled as it was invoked, so a
+// build run by a relative path (./databricks) prints a command that runs that same build: a
+// session needs the build that started it.
+func airSSHCommand(profile string, args ...string) string {
+	return airCommand(airHintCLI(), profile, append([]string{"ssh"}, args...)...)
+}
+
+func airCommand(cli, profile string, args ...string) string {
+	args = append([]string{cli, "air"}, args...)
 	if profile != "" {
 		args = append(args, "-p", shellquote.BashArg(profile))
 	}
@@ -410,20 +486,22 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 	fmt.Fprintln(out, "  "+airLogsCommand(profile, runID))
 }
 
-// notifyInterrupt returns a context cancelled on the first interrupt (Ctrl-C),
-// which lets the log stream unwind and print resume guidance via
-// handleWatchResult; the CLI root installs no signal handler of its own. The
-// caller must defer the returned stop.
+// notifyInterrupt returns a context canceled on the first interrupt (Ctrl-C), or
+// on the first of the extra signals, which lets the log stream unwind and print
+// resume guidance via handleWatchResult; the CLI root installs no signal handler
+// of its own. `air ssh` also passes SIGHUP and SIGTERM, as client.Run catches
+// them, so a closed terminal or a kill still deletes the session's scope and
+// cancels a run nobody connected to. The caller must defer the returned stop.
 //
 // signal.Notify disables the default SIGINT disposition process-wide for as long
 // as the channel stays registered, so a second Ctrl-C would merely be buffered
 // and dropped, leaving no way to abort a hung teardown. Calling signal.Stop
 // before cancel restores SIG_DFL first, so the cancellation is only observable
 // once a second signal is guaranteed to terminate the process.
-func notifyInterrupt(parent context.Context) (context.Context, context.CancelFunc) {
+func notifyInterrupt(parent context.Context, extra ...os.Signal) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt)
+	signal.Notify(sigCh, append([]os.Signal{os.Interrupt}, extra...)...)
 	go func() {
 		// Selecting on ctx.Done() too lets the goroutine exit on the normal (no
 		// signal) path rather than parking on sigCh for the life of the process.
@@ -458,11 +536,10 @@ func handleWatchResult(out io.Writer, profile, runID string, err error) error {
 // styled (blue, underlined) and clickable, matching the `air get` view, and
 // degrades to plain text on non-rich terminals.
 func printSubmitResult(ctx context.Context, out io.Writer, runIDStr, dashboardURL string) {
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, colorOn := newPalette(ctx, out)
 
-	fmt.Fprintln(out, p.green.Render("Submitted workload with Job Run ID: "+runIDStr))
-	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, dashboardURL, dashboardURL))
+	fmt.Fprintln(out, p.Green.Render("Submitted workload with Job Run ID: "+runIDStr))
+	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.Blue, dashboardURL, dashboardURL))
 }
 
 // logsDividerWidth is the total display width of the --watch logs divider.
@@ -472,20 +549,19 @@ const logsDividerWidth = 60
 // --watch logs begin, separating them from the submit summary. The dim color is
 // dropped on non-rich terminals; the rule characters are always printed.
 func printLogsDivider(ctx context.Context, out io.Writer) {
-	renderer, _ := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, _ := newPalette(ctx, out)
 
 	const label = " Logs "
 	side := max((logsDividerWidth-utf8.RuneCountInString(label))/2, 0)
 	rule := strings.Repeat("─", side) + label + strings.Repeat("─", side)
-	fmt.Fprintln(out, p.n7.Render(rule))
+	fmt.Fprintln(out, p.N7.Render(rule))
 }
 
 // watchTerminalStatus resolves a watched run's final display state for the
 // closing --watch envelope. The run is terminal once streaming returns; if the
 // status can't be re-fetched, "UNKNOWN" is reported rather than guessing.
-func watchTerminalStatus(ctx context.Context, w *databricks.WorkspaceClient, runID int64) string {
-	status, err := resolveRunStatus(ctx, w, runID)
+func watchTerminalStatus(ctx context.Context, w *databricks.WorkspaceClient, req logRequest) string {
+	status, err := req.resolveStatus(ctx, w)
 	if err != nil {
 		return "UNKNOWN"
 	}

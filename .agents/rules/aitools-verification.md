@@ -1,9 +1,5 @@
 ---
 description: Fast and full verification commands for the aitools command group
-globs:
-  - "cmd/aitools/**"
-  - "libs/aitools/**"
-  - "experimental/aitools/**"
 paths:
   - "cmd/aitools/**"
   - "libs/aitools/**"
