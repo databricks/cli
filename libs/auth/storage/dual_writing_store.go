@@ -46,33 +46,16 @@ func (s *DualWritingStore) Put(key string, e Entry) error {
 	if err := s.inner.Put(key, e); err != nil {
 		return err
 	}
-	s.mirrorToHostKey(key, e)
-	return nil
-}
-
-// putRotated implements rotatingStore. The inner store rotates only entries
-// that still hold oldRefreshToken, so the host key is still mirrored like Put
-// does when it is missing or holds a different token.
-func (s *DualWritingStore) putRotated(key string, e Entry, oldRefreshToken string) error {
-	if err := PutRotated(s.inner, key, e, oldRefreshToken); err != nil {
-		return err
-	}
-	s.mirrorToHostKey(key, e)
-	return nil
-}
-
-// mirrorToHostKey writes e under the host key after a write under the primary
-// key, on the best-effort policy described on Put.
-func (s *DualWritingStore) mirrorToHostKey(key string, e Entry) {
 	primaryKey := s.arg.GetCacheKey()
 	if key != primaryKey {
-		return
+		return nil
 	}
 	hostKey := hostCacheKey(s.arg)
 	if hostKey == "" || hostKey == primaryKey {
-		return
+		return nil
 	}
 	_ = s.inner.Put(hostKey, e)
+	return nil
 }
 
 // Lookup implements [Store]; delegates to the inner store.
