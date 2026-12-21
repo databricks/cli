@@ -1,0 +1,92 @@
+
+=== The create request succeeds, waiting for its operation fails
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created postgres_branches.production
+Created postgres_databases.my_database
+Created postgres_projects.my_project
+Created postgres_roles.owner
+Error: cannot create resources.postgres_data_apis.my_data_api: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/postgres/projects/test-pg-proj/branches/production/databases/my-database/data-api/operations/[UUID]?
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //data-api
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects/test-pg-proj/branches/production/databases/my-database/data-api",
+  "body": {
+    "spec": {
+      "db_max_rows": 100,
+      "db_schemas": [
+        "public"
+      ]
+    }
+  }
+}
+
+=== Badness: nothing records the Data API, so the next deploy creates it again
+
+>>> read_state.py postgres_data_apis my_data_api id
+State not found for postgres_data_apis.my_data_api in .databricks/bundle/default/resources.json
+
+>>> [CLI] bundle plan
+create postgres_data_apis.my_data_api
+
+Plan: 1 to add, 0 to change, 0 to delete, 4 unchanged
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot create resources.postgres_data_apis.my_data_api: Data API is already enabled for this database (409 ALREADY_EXISTS)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/postgres/projects/test-pg-proj/branches/production/databases/my-database/data-api
+HTTP Status: 409 Conflict
+API error_code: ALREADY_EXISTS
+API message: Data API is already enabled for this database
+
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged, 1 failed
+
+>>> print_requests.py //data-api
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects/test-pg-proj/branches/production/databases/my-database/data-api",
+  "body": {
+    "spec": {
+      "db_max_rows": 100,
+      "db_schemas": [
+        "public"
+      ]
+    }
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_branches.production
+  delete resources.postgres_databases.my_database
+  delete resources.postgres_projects.my_project
+  delete resources.postgres_roles.owner
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.production
+
+This action will result in the deletion of the following Lakebase databases.
+All data stored in them will be permanently lost:
+  delete resources.postgres_databases.my_database
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 4 deleted

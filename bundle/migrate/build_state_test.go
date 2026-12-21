@@ -540,3 +540,34 @@ resources:
 	assert.Contains(t, err.Error(), "dst_secret")
 	assert.Equal(t, "jobs.*: cannot resolve field %q (template %q): jobs.%s field %s: method A: %q: key not found; method B: cannot look up %q: %q: key not found", safeerr.SafeError(err))
 }
+
+// A secret scope ACL whose principal references a resource terraform deployed gets the
+// referenced value from the terraform state.
+func TestBuildStateFromTFSecretScopeAclPrincipalResolvesFromDeployedApp(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  apps:
+    app:
+      name: my-app
+  secret_scopes:
+    s:
+      name: my-scope
+      permissions:
+        - level: READ
+          service_principal_name: ${resources.apps.app.service_principal_client_id}
+`,
+		migrate.TFStateAttrs{
+			"databricks_app":          {"app": json.RawMessage(`{"id": "my-app", "name": "my-app", "service_principal_client_id": "11111111-2222-3333-4444-555555555555"}`)},
+			"databricks_secret_scope": {"s": json.RawMessage(`{"id": "my-scope", "name": "my-scope", "backend_type": "DATABRICKS"}`)},
+		},
+		map[string]string{
+			"resources.apps.app":                    "my-app",
+			"resources.secret_scopes.s":             "my-scope",
+			"resources.secret_scopes.s.permissions": "my-scope",
+		},
+	)
+
+	entry, ok := state["resources.secret_scopes.s.permissions"]
+	require.True(t, ok)
+	assert.JSONEq(t, `{"scope_name": "my-scope", "acls": [{"permission": "READ", "principal": "11111111-2222-3333-4444-555555555555"}]}`, string(entry.State))
+}

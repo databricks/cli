@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -126,11 +127,16 @@ func (r *downloadRetrier) IsRetriable(err error) (time.Duration, bool) {
 // it, the file is kept and the download fails with an error matching
 // fs.ErrExist. An existing file, with OverwriteIfExists,
 // keeps its mode, and a symlink keeps pointing at its target, which is
-// replaced; other links to the old file keep the old contents, and its owner
-// and extended attributes are not carried over. A file the process can't
-// write fails, as LocalClient.Write does. A file in a directory where no temp
-// file can be created, a pipe, a device and a symlink that points nowhere are
-// written in place, as LocalClient.Write does.
+// replaced; other links to the old file keep the old contents, unless it is
+// written in place, and its owner and extended attributes are not carried
+// over. A file the process can't write fails, as LocalClient.Write does.
+//
+// A file in a directory where no temp file can be created, a pipe, a device
+// and a symlink that points nowhere are written in place, as LocalClient.Write
+// does. So, on Windows, is an existing file that the rename isn't allowed to
+// replace, such as one another process holds open: the complete temp file is
+// copied into it. A file written in place keeps its identity, so other links
+// to it get the new contents.
 //
 // A file rewritten in the same second as the HEAD that started its download
 // isn't detected as changed: files/v2 guards ranges and resumes only with
@@ -163,7 +169,7 @@ func (w *FilesClient) DownloadTo(ctx context.Context, name, localPath string, si
 // which fails if a file appeared there meanwhile, as an O_EXCL open would.
 // With overwrite, the temp file is renamed over that file, or over whatever is
 // at localPath where hard links aren't supported, as LocalClient.Write
-// replaces a file with OverwriteIfExists. Without it, where hard links aren't
+// replaces a file with OverwriteIfExists (see renameOrCopy). Without it, where hard links aren't
 // supported, the temp file is renamed over a file claimed at localPath with
 // O_EXCL first, so that a file that appeared meanwhile isn't replaced.
 func (w *FilesClient) downloadToNew(ctx context.Context, absPath, localPath string, overwrite, parallel bool) error {
@@ -183,7 +189,7 @@ func (w *FilesClient) downloadToNew(ctx context.Context, absPath, localPath stri
 		return nil
 	}
 	if overwrite {
-		return os.Rename(temp, localPath)
+		return renameOrCopy(temp, localPath)
 	}
 	if errors.Is(err, fs.ErrExist) {
 		return fileAlreadyExistsError{path: localPath}
@@ -249,9 +255,39 @@ func (w *FilesClient) downloadOver(ctx context.Context, absPath, localPath strin
 	if err := w.downloadToTemp(ctx, absPath, temp, parallel); err != nil {
 		return err
 	}
-	// On Windows, the rename replaces an existing file too (MoveFileEx with
-	// MOVEFILE_REPLACE_EXISTING), unless another process has it open.
-	return os.Rename(temp, target)
+	return renameOrCopy(temp, target)
+}
+
+// renameOrCopy moves the complete temp file over target. On Windows, the
+// rename replaces an existing file too (MoveFileEx with
+// MOVEFILE_REPLACE_EXISTING), unless it isn't allowed to (see renameBlocked).
+// The file is then written in place from temp, as LocalClient.Write does, which
+// fails if target can't be written either.
+func renameOrCopy(temp, target string) error {
+	err := os.Rename(temp, target)
+	if err != nil && renameBlocked(err) {
+		return copyInPlace(temp, target)
+	}
+	return err
+}
+
+// copyInPlace writes the contents of temp over the existing file at target,
+// which keeps its identity: a failure can leave it with partial contents.
+func copyInPlace(temp, target string) error {
+	src, err := os.Open(temp)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(target, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+		return err
+	}
+	return dst.Close()
 }
 
 // downloadToTemp downloads absPath into the empty temp file.
