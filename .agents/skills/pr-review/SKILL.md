@@ -325,6 +325,22 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      types or files, run a scratch positive control to see the check fire, and
      compare the check with the walker or helper the repo already uses for
      that traversal.
+   - When the change adds or enables a lint rule, edits a linter config, or
+     adds, narrows or removes an allowlist entry, prove the rule still fires.
+     Put one violation in a scratch copy and run the linter that owns it:
+     `task lint-go-root` for golangci-lint, `task lint-python` for ruff. Then
+     run it on the clean tree and expect a pass. A clean run cannot tell a
+     rule that is on from one that never fires.
+   - For a depguard entry, add a file the entry should reject, at a path its
+     `files` globs match, and run that linter alone. The globs match absolute
+     paths, so a probe they miss passes without a report.
+   - For an import ban, put the probe outside the banned package's own
+     imports, and read the whole lint output, not only the exit code. A
+     compile error in the probe can end the run before the ban is reported.
+   - For a linter version bump, run the old and new versions on the same tree
+     with `//nolint` directives removed, and diff the findings. A green run
+     shows no new findings, not that the old ones are still reported. Probe
+     the rules that take patterns, such as depguard lists and revive excludes.
    - When the change adds a branch, guard or wrapped return, or a new
      mechanism (batching, a lookup by index), break each one in turn in a
      scratch copy and rerun the package and the nearest acceptance
