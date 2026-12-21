@@ -16,8 +16,9 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/patchwheel"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // PlanLocalLibraryPaths returns the local files to upload when applying a saved plan.
@@ -231,19 +232,23 @@ func newUploadOwners(ctx context.Context, b *bundle.Bundle, uploadPath string) u
 		wrapperWheels: make(map[string][]string),
 	}
 	if libs, err := collectLocalLibraries(b); err == nil {
-		root := b.Config.Value()
 		for _, source := range slices.Sorted(maps.Keys(libs)) {
 			pattern := filepath.Base(source)
 			for _, loc := range libs[source] {
-				p := loc.configPath
-				if len(p) < 4 || p[0].Key() != "resources" {
+				p := loc.configPath.AsSlice()
+				if len(p) < 4 {
 					continue
 				}
-				key := "resources." + p[1].Key() + "." + p[2].Key()
+				if k, _ := p[0].StringKey(); k != "resources" {
+					continue
+				}
+				group, _ := p[1].StringKey()
+				name, _ := p[2].StringKey()
+				key := "resources." + group + "." + name
 				if owners.libraries[key] == nil {
 					owners.libraries[key] = make(map[string][]string)
 				}
-				field := configLocation(root, p[:3], p[3:])
+				field := configLocation(&b.Config, p[3:])
 				owners.libraries[key][field] = append(owners.libraries[key][field], pattern)
 			}
 		}
@@ -351,26 +356,36 @@ func (o uploadOwners) isArtifactOutput(name string) bool {
 // position, so that a location in the configuration and in a resource's state agree.
 var listElementKeys = []string{"task_key", "environment_key"}
 
-// configLocation returns the location of the configuration value at prefix+rel in
-// the form forEachField reports for a resource's state (see locationOf).
-func configLocation(root dyn.Value, prefix, rel dyn.Path) string {
+// configLocation returns the location of the configuration value at the last node of
+// rel, a path inside a resource, in the form forEachField reports for a resource's
+// state (see locationOf).
+func configLocation(root *config.Root, rel []*structpath.PathNode) string {
 	var parts []string
-	current := slices.Clone(prefix)
-	for _, c := range rel {
-		current = append(current, c)
-		if k := c.Key(); k != "" {
+	for _, node := range rel {
+		if k, ok := node.StringKey(); ok {
 			parts = append(parts, k)
 			continue
 		}
-		v, err := dyn.GetByPath(root, current)
-		if err != nil {
-			continue
-		}
-		if id := elementID(v.AsAny()); id != "" && len(parts) > 0 {
+		if id := configElementID(root, node); id != "" && len(parts) > 0 {
 			parts[len(parts)-1] += "[" + id + "]"
 		}
 	}
 	return strings.Join(parts, ".")
+}
+
+// configElementID returns the identifying key of the list element at path (see
+// listElementKeys).
+func configElementID(root *config.Root, path *structpath.PathNode) string {
+	for _, k := range listElementKeys {
+		v, err := structaccess.Get(root, structpath.NewDotString(path, k))
+		if err != nil {
+			continue
+		}
+		if s, ok := v.(string); ok && s != "" {
+			return k + "=" + s
+		}
+	}
+	return ""
 }
 
 // elementID returns the identifying key of a list element (see listElementKeys).
