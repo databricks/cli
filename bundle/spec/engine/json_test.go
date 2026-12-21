@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/variable"
@@ -229,7 +230,7 @@ resources:
 	require.Empty(t, se.Select(SelectInputs{}))
 
 	projects := se.Config().Resources.PostgresProjects
-	assert.Equal(t, 604800.0, projects["p"].HistoryRetentionDuration.AsDuration().Seconds())
+	assert.Equal(t, 604800*time.Second, projects["p"].HistoryRetentionDuration.AsDuration())
 	assert.Nil(t, projects["q"].HistoryRetentionDuration)
 	assert.Nil(t, projects["r"].HistoryRetentionDuration)
 	raw, err := AppendJSON(nil, se.Config(), se.Result().Meta, false)
@@ -241,7 +242,7 @@ resources:
 
 	se.Init(InitInputs{User: testUser})
 	require.False(t, se.Failed())
-	assert.Equal(t, 3600.0, se.Config().Resources.PostgresProjects["q"].HistoryRetentionDuration.AsDuration().Seconds())
+	assert.Equal(t, time.Hour, se.Config().Resources.PostgresProjects["q"].HistoryRetentionDuration.AsDuration())
 	raw, err = AppendJSON(nil, se.Config(), se.Result().Meta, false)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"history_retention_duration":"3600s"`)

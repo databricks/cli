@@ -16,7 +16,7 @@ var flatKind = map[Kind]string{
 	KString: "skString", KBool: "skBool", KInt: "skInt", KFloat: "skFloat", KAny: "skAny",
 	// a file writes a value of an SDK type with its own JSON as a string
 	KText: "skString",
-	KObj: "skObj", KList: "skList", KMap: "skMap",
+	KObj:  "skObj", KList: "skList", KMap: "skMap",
 }
 
 // unitPathPrefix is the path of a unit's fields relative to the config root, for merge classes.
