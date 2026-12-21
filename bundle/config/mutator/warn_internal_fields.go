@@ -19,9 +19,13 @@ import (
 type warnInternalFields struct{}
 
 // WarnInternalFields warns about, and removes, every field tagged `bundle:"internal"` that the
-// user's configuration sets. The CLI fills these fields in itself, so a value written by hand is
-// either overwritten or reaches the state and the API without the checks the CLI applies when it
-// sets them. They are treated like unknown fields: a warning, and the value is ignored.
+// user's configuration sets, and rejects every resource field tagged `bundle:"readonly"` (a
+// resource's id).
+// The CLI fills these fields in itself, so a value written by hand is either overwritten or reaches
+// the state and the API without the checks the CLI applies when it sets them; a user-set id is
+// taken for the deployed resource's id by commands that run before the first deploy, such as
+// bundle run and bundle summary. Internal fields are treated like unknown fields: a warning, and
+// the value is ignored.
 // It runs in ProcessStaticResources, after resources' variables are resolved and before the
 // Python mutators, whose models don't declare internal fields.
 func WarnInternalFields() bundle.Mutator {
@@ -32,12 +36,19 @@ func (m *warnInternalFields) Name() string {
 	return "WarnInternalFields"
 }
 
-// internalField is a field tagged `bundle:"internal"`: the key under every map whose path matches
-// parent, where "*" matches any key.
+// internalField is a field tagged `bundle:"internal"`, or a resource field tagged
+// `bundle:"readonly"`: the key under every map whose path matches parent, where "*" matches any key.
 type internalField struct {
-	parent []string
-	key    string
-	hint   string
+	parent   []string
+	key      string
+	hint     string
+	readOnly bool
+}
+
+// readOnlyFieldsSkipped are read-only resource fields that have their own check:
+// InitializeVolumePaths rejects a user-set volume_path with an error.
+var readOnlyFieldsSkipped = map[string]bool{
+	"resources.volumes.*.volume_path": true,
 }
 
 // internalFieldHints names what to set instead, for internal fields the CLI fills in from a
@@ -58,7 +69,10 @@ var internalFields = sync.OnceValues(func() ([]internalField, error) {
 		if skipInternalFieldWalk(p) {
 			return false
 		}
-		if !structtag.BundleTag(field.Tag.Get("bundle")).Internal() {
+		tag := structtag.BundleTag(field.Tag.Get("bundle"))
+		// Read-only fields outside resources, such as bundle.target, are set from flags and targets.
+		readOnly := tag.ReadOnly() && strings.HasPrefix(p, "resources.") && !readOnlyFieldsSkipped[p]
+		if !tag.Internal() && !readOnly {
 			return true
 		}
 		// A field can be reached twice: directly and through an embedded struct it shadows.
@@ -72,9 +86,10 @@ var internalFields = sync.OnceValues(func() ([]internalField, error) {
 		}
 		components := strings.Split(p, ".")
 		fields = append(fields, internalField{
-			parent: components[:len(components)-1],
-			key:    components[len(components)-1],
-			hint:   internalFieldHints[p],
+			parent:   components[:len(components)-1],
+			key:      components[len(components)-1],
+			hint:     internalFieldHints[p],
+			readOnly: readOnly && !tag.Internal(),
 		})
 		return false
 	})
@@ -114,11 +129,21 @@ func matchesParent(path dyn.Path, parent []string) bool {
 	return true
 }
 
+// bindHint tells how to deploy to an existing resource, which is what a user-set id usually means.
+func bindHint(target, key string, id dyn.Value) string {
+	s, ok := id.AsString()
+	if !ok || s == "" {
+		s = "RESOURCE_ID"
+	}
+	return fmt.Sprintf(" To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t %s %s %s", target, key, s)
+}
+
 func (m *warnInternalFields) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	fields, err := internalFields()
 	if err != nil {
 		return diag.FromErr(err)
 	}
+	target := b.Config.Bundle.Target
 
 	var diags diag.Diagnostics
 	err = b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
@@ -141,13 +166,23 @@ func (m *warnInternalFields) Apply(_ context.Context, b *bundle.Bundle) diag.Dia
 				if !ok {
 					continue
 				}
+				severity := diag.Warning
 				detail := "The CLI sets this field. The value in the configuration is ignored."
 				if f.hint != "" {
 					detail += " " + f.hint
 				}
+				summary := "internal field: " + f.key
+				if f.readOnly {
+					severity = diag.Error
+					summary = "read-only field: " + f.key
+					detail = "The CLI sets this field."
+					if f.key == "id" {
+						detail += bindHint(target, p[len(p)-1].Key(), pair.Value)
+					}
+				}
 				diags = diags.Append(diag.Diagnostic{
-					Severity:  diag.Warning,
-					Summary:   "internal field: " + f.key,
+					Severity:  severity,
+					Summary:   summary,
 					Detail:    detail,
 					Locations: pair.Key.Locations(),
 					Paths:     dyn.ToStructPaths(p.Append(dyn.Key(f.key))),

@@ -67,6 +67,50 @@ resources:
 	assert.Equal(t, map[string]string{"team": "data"}, b.Config.Resources.Jobs["my_job"].Tags)
 }
 
+func TestRejectReadOnlyFields(t *testing.T) {
+	root, loadDiags := config.LoadFromBytes("databricks.yml", []byte(`bundle:
+  target: dev
+  mode: development
+
+resources:
+  jobs:
+    my_job:
+      name: my_job
+      id: "123"
+  pipelines:
+    my_pipeline:
+      name: my_pipeline
+      id: abc
+  volumes:
+    my_volume:
+      name: my_volume
+      volume_path: /Volumes/main/default/my_volume
+`))
+	require.NoError(t, loadDiags.Error())
+	b := &bundle.Bundle{Config: *root}
+
+	diags := bundle.Apply(t.Context(), b, WarnInternalFields())
+
+	got := map[string]string{}
+	for _, d := range diags {
+		assert.Equal(t, diag.Error, d.Severity)
+		assert.Equal(t, "read-only field: id", d.Summary)
+		require.Len(t, d.Paths, 1)
+		got[d.Paths[0].String()] = d.Detail
+	}
+	assert.Equal(t, map[string]string{
+		"resources.jobs.my_job.id":           "The CLI sets this field. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev my_job 123",
+		"resources.pipelines.my_pipeline.id": "The CLI sets this field. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev my_pipeline abc",
+	}, got)
+
+	assert.Empty(t, b.Config.Resources.Jobs["my_job"].ID)
+	assert.Empty(t, b.Config.Resources.Pipelines["my_pipeline"].ID)
+	// volume_path and fields outside resources have their own handling.
+	assert.Equal(t, "/Volumes/main/default/my_volume", b.Config.Resources.Volumes["my_volume"].VolumePath)
+	assert.Equal(t, "dev", b.Config.Bundle.Target)
+	assert.Equal(t, config.Development, b.Config.Bundle.Mode)
+}
+
 func TestWarnInternalFieldsNone(t *testing.T) {
 	root, loadDiags := config.LoadFromBytes("databricks.yml", []byte(`resources:
   jobs:

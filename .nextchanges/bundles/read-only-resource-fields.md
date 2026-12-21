@@ -1,0 +1,1 @@
+* Reject a resource's `id` set in the bundle configuration; it was ignored by deploy, and `bundle run` and `bundle summary` used it before the resource was deployed. ([#8458](https://github.com/databricks/cli/pull/8458))

@@ -4,5 +4,5 @@ bundle:
 resources:
   jobs:
     foo:
-      # This should not be allowed, id is bundle:readonly field
+      # id is a read-only field: every command rejects it.
       id: 123
