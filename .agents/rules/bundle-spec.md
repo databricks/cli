@@ -16,6 +16,8 @@ paths:
 
 **RULE: Every new or changed rule has a test bundle under `bundle/spec/testdata/` that fires it, and Go evidence: a comment with `file.go:line`, or a Δ.** A difference from the Go pipeline carries a `Δn` marker, says what Go does, and has an entry with a compatibility class (C0 to C4, README) in `bundle/spec/corpus/expected.go`. Message text, detail text and diagnostic paths are Go's: `detail:` where Go's diagnostic has a detail, `path: none` where it has no path, `location: none` where it has no location. A rule of the steps Go runs before the workspace root is written out carries its `stop:` point (spec G5).
 
+**RULE: A rule that exists only so that another rule can run is a finding.** A `fill` with an entry to add creates the blocks above its field (`LANG.md`, "Existence"): no `default {}` on the parent. Go's first-match order over several fields is one helper that names the match, not a guard that repeats the earlier cases in every rule.
+
 **RULE: A rule taken from a step of `resourcemutator.applyInitializeMutators` carries `mutated: skip`.** Such a rule does not apply to a value a Python mutator wrote (spec section 9).
 
 **RULE: Do not rename, remove or reorder a rule that a step claims or a test names without changing the step in the same PR.** A rule id is header, kind and position (`jobs.*.name#default#1`): a new rule goes after the rules of its kind under its header. `grep -rn 'spec:claims\|stepRule(' bundle/spec/engine` lists the claimed ids.

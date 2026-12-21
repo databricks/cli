@@ -94,7 +94,7 @@ func (c *compiler) fillScalarMap(sc *scope, ml *dspec.MapLit) (string, error) {
 	return sb.String(), nil
 }
 
-// mapPresentOf is the presence accessor of a map path (is_set of a map). A map is set when a file wrote
+// mapPresentOf is the presence accessor of a map path (is_present of a map). A map is set when a file wrote
 // it, even as {}, which is its F entry, or when a rule put entries in it: Go's map is non-nil then.
 func (c *compiler) mapPresentOf(p *ppath) (string, error) {
 	n := len(p.segs)

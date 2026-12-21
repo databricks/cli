@@ -80,10 +80,10 @@ func strArg(v *Value) (string, bool) {
 func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	args := make([]*Value, len(argExprs))
 	// The first-set and path-of arguments are not evaluated eagerly; every other builtin is strict.
-	if name != "first_set" && name != "is_set" && name != "failed" && name != "reason" && name != "fail" {
+	if name != "first_present" && name != "is_present" && name != "failed" && name != "reason" && name != "fail" {
 		for i, a := range argExprs {
 			args[i] = c.eval(a)
-			if args[i].IsFail() && name != "first_set" {
+			if args[i].IsFail() && name != "first_present" {
 				return args[i]
 			}
 		}
@@ -95,7 +95,7 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		return Abs
 	}
 	switch name {
-	case "is_set":
+	case "is_present":
 		v := c.eval(argExprs[0])
 		if v.IsFail() {
 			return v
@@ -112,7 +112,7 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	case "fail":
 		msg, _ := strArg(c.eval(argExprs[0]))
 		return Fail(msg)
-	case "first_set":
+	case "first_present":
 		for _, a := range argExprs {
 			v := c.eval(a)
 			if v.IsFail() {
@@ -311,22 +311,12 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 			return Str("windows")
 		}
 		return Str(runtime.GOOS)
-	case "contains":
-		s, ok := strArg(arg(0))
-		if !ok {
-			return Abs
+	case "contains", "starts_with", "ends_with", "matches":
+		// a string test of an absent value does not hold (LANG "Absent")
+		if arg(0).K == absent {
+			return Bool(false)
 		}
-		return Bool(strings.Contains(s, strOf(arg(1))))
-	case "starts_with":
-		return Bool(strings.HasPrefix(strOf(arg(0)), strOf(arg(1))))
-	case "ends_with":
-		return Bool(strings.HasSuffix(strOf(arg(0)), strOf(arg(1))))
-	case "matches":
-		re, err := regexp.Compile(strOf(arg(1)))
-		if err != nil {
-			return Fail(err.Error())
-		}
-		return Bool(re.MatchString(strOf(arg(0))))
+		return in.stringTest(name, arg(0), arg(1))
 	case "replace":
 		re, err := regexp.Compile(strOf(arg(1)))
 		if err != nil {
@@ -866,4 +856,25 @@ func (in *Interp) mergeClassOf(p path) string {
 		}
 	}
 	return "append"
+}
+
+// stringTest is contains, starts_with, ends_with or matches of a value that is not absent.
+func (in *Interp) stringTest(name string, v, arg *Value) *Value {
+	switch name {
+	case "contains":
+		s, ok := strArg(v)
+		if !ok {
+			return Abs
+		}
+		return Bool(strings.Contains(s, strOf(arg)))
+	case "starts_with":
+		return Bool(strings.HasPrefix(strOf(v), strOf(arg)))
+	case "ends_with":
+		return Bool(strings.HasSuffix(strOf(v), strOf(arg)))
+	}
+	re, err := regexp.Compile(strOf(arg))
+	if err != nil {
+		return Fail(err.Error())
+	}
+	return Bool(re.MatchString(strOf(v)))
 }

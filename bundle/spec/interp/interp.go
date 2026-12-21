@@ -557,7 +557,7 @@ func matchAny(pats []pattern, p path) bool {
 	return false
 }
 
-// bindings are the context names of a field that are values: key, type and field (LANG §0). key is the
+// bindings are the context names of a field that are values: key, group and field (LANG §0). key is the
 // map key that the rule's last wildcard bound, so for resources.*.* it is the resource key.
 func bindings(r *rule, p path) map[string]*Value {
 	b := map[string]*Value{"field": Str(p.String())}
@@ -570,7 +570,7 @@ func bindings(r *rule, p path) map[string]*Value {
 		}
 	}
 	if len(p) >= 3 && p[0].Key == "resources" && !p[0].IsIdx && !p[1].IsIdx && !p[2].IsIdx {
-		b["type"] = Str(p[1].Key)
+		b["group"] = Str(p[1].Key)
 	}
 	return b
 }
@@ -727,10 +727,11 @@ func (in *Interp) inputOf(p path) *Value {
 }
 
 // layerOf is the input layer of a field: its managed value, or else its input rule, its default and
-// its fill keys. A rule of a field runs only when the parent of the field exists (LANG "Existence"): a
-// rule never creates its parent. A managed field has no input, so it does not wait for the layer of its
-// parent; for the others the layer of the parent comes first, since it gives the field its input. A
-// layer is computed once; the children of the result are given to them as their inputs.
+// its fill keys. A rule of a field runs only when the parent of the field exists (LANG "Existence"):
+// only a fill with an entry to add creates it (fillBelow). A managed field has no input, so it does
+// not wait for the layer of its parent; for the others the layer of the parent comes first, since it
+// gives the field its input. A layer is computed once; the children of the result are given to them
+// as their inputs.
 func (in *Interp) layerOf(p path) layerRes {
 	key := p.String()
 	if l, ok := in.layers[key]; ok {
@@ -797,6 +798,9 @@ func (in *Interp) layerOf(p path) layerRes {
 		in.giveChildren(p, inp)
 		if !inp.IsFail() && parentExists && !underTargets(p) {
 			res.v = in.defaultAndFill(p, raw, inp)
+			if !res.v.IsSet() && !isPureRef(raw) && in.fillBelow(p) {
+				res.v = &Value{K: mapv, Fields: map[string]*Value{}}
+			}
 		}
 	}
 	delete(in.lbusy, key)
@@ -933,6 +937,44 @@ func (in *Interp) defaultAndFill(p path, raw, inp *Value) *Value {
 		}
 	}
 	return inp
+}
+
+// fillBelow reports whether a fill of a field below the absent field p has an entry to add, so that p
+// is made for it (LANG "Existence"): the header of the fill names p and every step from p down to its
+// own field by a literal key. A map key or a list element that a * stands for is never made.
+func (in *Interp) fillBelow(p path) bool {
+	for _, r := range in.rules {
+		if r.kind != "fill" || !in.active(r) {
+			continue
+		}
+		for _, pt := range r.pats {
+			if len(pt) <= len(p) || len(p) == 0 || !matchFrom(pt[:len(p)], p) {
+				continue
+			}
+			f := p
+			literal := true
+			for _, t := range pt[len(p)-1:] {
+				if t.kind != tokKey || strings.ContainsAny(t.name, "[]") {
+					literal = false
+					break
+				}
+			}
+			if !literal {
+				continue
+			}
+			for _, t := range pt[len(p):] {
+				f = f.with(seg{Key: t.name})
+			}
+			if (r.mutatedSkip && in.pythonWrote(f)) || !in.guardOK(r, f, Abs) {
+				continue
+			}
+			m := in.ctxFor(r, f, Abs, false).eval(r.body)
+			if (m.K == mapv && len(m.Keys) > 0) || (m.K == list && len(m.Elems) > 0) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // fillList is fill for a keyed list: the elements of m whose key no element of the list has are
@@ -1111,7 +1153,7 @@ func (in *Interp) runValue(r *rule, p path, dot *Value, input bool) *Value {
 	if r.Marker != "" {
 		in.Marks[r.Marker]++
 	}
-	return in.ctxFor(r, p, dot, input).eval(r.body)
+	return in.ctxFor(r, p, dot, input).eval(r.body).settled()
 }
 
 // managedDiag reports a user value of a managed field: E, or W when the rule says so.

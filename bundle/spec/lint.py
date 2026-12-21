@@ -5,7 +5,8 @@
 
 Checks, each reported as `FILE:LINE: text`:
 
-  english      a rule that does not parse (check.py), or rests on a let or function that does not
+  executable   a rule, a let or a function that does not parse (check.py), or that rests on a let or
+               a function that does not: every rule of the spec is executable
   undefined    a name in an expression that is no let, no parameter, no macro variable, no context
                name and no root of the config
   unused       a let or a function that no rule, let, function or clause of the kernel refers to
@@ -177,7 +178,7 @@ def lint(path, expected_go=None):
         n_rules += 1
         st, why = check.rule_status(kind, text, ok, known)
         if st != "X":
-            report(line, f"english: {kind} rule does not run: {why}")
+            report(line, f"executable: {kind} rule is not executable: {why}")
             continue
         # the annotations of a diagnostic stand on a rule that reports one
         reports = any(
@@ -199,7 +200,7 @@ def lint(path, expected_go=None):
                 report(line, f"undefined: {r} is no let, parameter, macro variable or root of the config")
     for name, line, params, body, what in defs:
         if not ok.get(name, True):
-            report(line, f"english: {what} {name} does not parse")
+            report(line, f"executable: {what} {name} does not parse, or rests on a let or a function that does not")
         roots, calls = names(body)
         used |= {x for x in roots | calls if x != name}
         for r in sorted(roots - allowed - set(params)):

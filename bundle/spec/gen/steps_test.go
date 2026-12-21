@@ -13,7 +13,7 @@ import (
 const stepSpec = `## 8 RULES
 a.b : Str
   default   "x"
-  check     is_set(.)                E
+  check     is_present(.)                E
   check     . != "y"                 E
 a.b : Str   (again)
   check     . != "z"                 E

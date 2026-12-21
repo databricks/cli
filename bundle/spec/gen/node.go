@@ -194,7 +194,7 @@ func unitOfSegs(segs []pseg) *Unit {
 	return last.field.Unit
 }
 
-// resourceTypeOf is the resource type of a pattern under resources, for the "type" name.
+// resourceTypeOf is the resource type of a pattern under resources, for the "group" name.
 func resourceTypeOf(pattern string) string {
 	parts := strings.Split(pattern, ".")
 	if len(parts) >= 2 && parts[0] == "resources" {
@@ -284,7 +284,7 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 			if msg == "" {
 				msg = fmt.Sprintf("spec line %d", r.Rule.Line)
 			}
-			userSet, err := c.parseAndEval("is_set(.@userconfig)", sc)
+			userSet, err := c.parseAndEval("is_present(.@userconfig)", sc)
 			if err != nil {
 				return "", err
 			}

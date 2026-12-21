@@ -62,6 +62,17 @@ func TestExpressionOperators(t *testing.T) {
 		`absent + "x"`:                     Abs,
 		`absent in ["a"]`:                  Bool(false),
 		`len(absent)`:                      Int(0),
+		`"a" in absent`:                    Bool(false),
+		`len(keys(absent))`:                Int(0),
+		`len(absent.filter(x, true))`:      Int(0),
+		`len(absent.map(x, x))`:            Int(0),
+		`absent.all(x, false)`:             Bool(true),
+		`absent.exists(x, true)`:           Bool(false),
+		`starts_with(absent, "a")`:         Bool(false),
+		`contains(absent, "")`:             Bool(false),
+		`matches(absent, "^$")`:            Bool(false),
+		`sort(absent)`:                     Abs,
+		`{a: absent.map(x, x)}.a`:          Abs,
 		`len("héllo")`:                     Int(5),
 		`version("13.3.x-scala2.12")`:      List(Int(13), Int(3)),
 		`version("12.2-scala2.12")`:        List(Int(12)),
@@ -86,7 +97,7 @@ func TestExpressionOperators(t *testing.T) {
 		`satisfies("12.0.0", ">= 13.0.0")`: Bool(false),
 		`flatten([[1], [2, 3]])`:           List(Int(1), Int(2), Int(3)),
 		`to_map([["k", "v"]])`:             mapOf("k", Str("v")),
-		`first_set(absent, "x")`:           Str("x"),
+		`first_present(absent, "x")`:       Str("x"),
 		`is_kind("a", "string")`:           Bool(true),
 		`is_kind(1, "string")`:             Bool(false),
 		`is_kind(1, "int")`:                Bool(true),
@@ -99,8 +110,8 @@ func TestExpressionOperators(t *testing.T) {
 		`ancestors("/a/b/x")`:              List(Str("/a/b"), Str("/a"), Str("/")),
 		`failed(fail("boom"))`:             Bool(true),
 		`reason(fail("boom"))`:             Str("boom"),
-		`is_set(absent)`:                   Bool(false),
-		`first_set(absent, absent)`:        Abs,
+		`is_present(absent)`:               Bool(false),
+		`first_present(absent, absent)`:    Abs,
 	}
 	for src, want := range cases {
 		got := eval(t, it, src)
@@ -129,7 +140,7 @@ func mapOf(k string, v *Value) *Value {
 func TestFailureAndAbsentPropagation(t *testing.T) {
 	it := emptyInterp(t, "")
 	// An operation on a failure is that failure (LANG "Effects and failure").
-	for _, src := range []string{`fail("x") + 1`, `fail("x") == "a"`, `!fail("x")`, `len(fail("x"))`, `"a" in fail("x")`, `is_set(fail("x"))`} {
+	for _, src := range []string{`fail("x") + 1`, `fail("x") == "a"`, `!fail("x")`, `len(fail("x"))`, `"a" in fail("x")`, `is_present(fail("x"))`} {
 		got := eval(t, it, src)
 		assert.True(t, got.IsFail(), "%s should be a failure, got %s", src, got)
 		assert.Equal(t, "x", got.Msg, src)
@@ -250,9 +261,9 @@ d : Str
 e : Str
   drop      when . == "gone"
 f : Str
-  check     is_set(.)   E  f must be set
+  check     is_present(.)   E  f must be set
 g : Str
-  default   "g" when is_set(.) == false
+  default   "g" when is_present(.) == false
   check     . != "bad"   W  g is bad: {.}
 `
 	out, diags := specRules(t, spec, `
@@ -275,6 +286,59 @@ g: bad
 	assert.Equal(t, diag.Warning, summaries["user value of d is replaced"], "a managed rule reports a user value with its message")
 	assert.Equal(t, diag.Error, summaries["f must be set"])
 	assert.Equal(t, diag.Warning, summaries["g is bad: bad"], "a message hole is the text of its value")
+}
+
+// typedRules is specRules with the files read against the schema of the bundle config, so that a
+// field of a pointer type exists only with a value (LANG "Existence").
+func typedRules(t *testing.T, spec, bundle string) map[string]any {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, dir, "databricks.yml", bundle)
+	it, err := newInterp(spec, dir, engine.StageInit, engine.Inputs{Env: map[string]string{}}, true, nil)
+	require.NoError(t, err)
+	out, _ := it.Output()
+	return out.(map[string]any)
+}
+
+func TestFillCreatesTheFieldsAboveIt(t *testing.T) {
+	bundle := `
+bundle:
+  name: b
+resources:
+  sql_warehouses:
+    w:
+      name: w
+    n:
+  clusters:
+    c:
+      cluster_name: c
+`
+	warehouses := func(out map[string]any) map[string]any {
+		return out["resources"].(map[string]any)["sql_warehouses"].(map[string]any)
+	}
+	// A fill with an entry to add makes the block above its field; a resource written with no value
+	// is a map key the header names by *, and is not made.
+	out := typedRules(t, `
+resources.sql_warehouses.*.tags.custom_tags : list
+  fill      [{key: "k", value: "v"}]
+`, bundle)
+	pair := map[string]any{"key": "k", "value": "v"}
+	assert.Equal(t, map[string]any{"custom_tags": []any{pair}}, warehouses(out)["w"].(map[string]any)["tags"])
+	assert.Nil(t, warehouses(out)["n"])
+
+	// A fill with nothing to add, or whose guard does not hold, makes nothing; neither does a default.
+	out = typedRules(t, `
+resources.sql_warehouses.*.tags.custom_tags : list
+  fill      []
+resources.clusters.*.workload_type.clients : map
+  fill      {jobs: true}   when is_present(.)
+resources.clusters.*.autoscale.min_workers : int
+  default   1
+`, bundle)
+	assert.NotContains(t, warehouses(out)["w"], "tags")
+	cluster := out["resources"].(map[string]any)["clusters"].(map[string]any)["c"]
+	assert.NotContains(t, cluster, "workload_type")
+	assert.NotContains(t, cluster, "autoscale")
 }
 
 func TestDefaultAndWholeRef(t *testing.T) {

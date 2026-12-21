@@ -164,7 +164,7 @@ func (in *Interp) fileDefs(file string, p path, v *Value) {
 		// resources.T.K, at the root or in a target
 		if n := len(cp); n >= 3 && cp[n-3].Key == "resources" && (n == 3 || (n == 5 && (cp[0].Key == "targets" || cp[0].Key == "environments"))) {
 			r := NewMap()
-			r.Set("type", Str(cp[n-2].Key))
+			r.Set("group", Str(cp[n-2].Key))
 			r.Set("key", Str(k))
 			r.Set("path", Str(cp.String()))
 			in.fileResources[file] = append(in.fileResources[file], r)

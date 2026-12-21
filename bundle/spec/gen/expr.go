@@ -17,7 +17,7 @@ import (
 type scope struct {
 	this      *val           // "."; the node's own field value
 	key       string         // Go expression of type rt.Opt[string] for "key", or ""
-	typ       string         // the resource type for "type", or ""
+	typ       string         // the resource group for "group", or ""
 	parent    *ppath         // the struct the node's field is in, for "..x"
 	vars      map[string]val // macro variables
 	keyArgs   []string       // key slots in scope, passed to helpers
@@ -187,9 +187,9 @@ func (c *compiler) name(n string, sc *scope) (val, error) {
 			return val{}, errors.New("key outside a map entry")
 		}
 		return val{opt: sc.key, ty: "string"}, nil
-	case "type":
+	case "group":
 		if sc.typ == "" {
-			return val{}, errors.New("type outside a resource")
+			return val{}, errors.New("group outside a resource")
 		}
 		return val{opt: fmt.Sprintf("rt.Some(%q)", sc.typ), ty: "string"}, nil
 	case "res":
@@ -395,7 +395,7 @@ func constTypeEq(e dspec.Expr, sc *scope) (bool, bool) {
 		return false, false
 	}
 	n, ok := b.L.(*dspec.Name)
-	if !ok || n.Name != "type" {
+	if !ok || n.Name != "group" {
 		return false, false
 	}
 	lit, ok := b.R.(*dspec.Lit)
@@ -429,7 +429,7 @@ func constString(e dspec.Expr, sc *scope) (string, bool) {
 			return x.Text[1 : len(x.Text)-1], true
 		}
 	case *dspec.Name:
-		if x.Name == "type" && sc.typ != "" {
+		if x.Name == "group" && sc.typ != "" {
 			return sc.typ, true
 		}
 	}
@@ -742,7 +742,7 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 			return val{}, err
 		}
 		return val{opt: "rt.Opt[string]{}", ty: "string"}, nil
-	case "is_set":
+	case "is_present":
 		if err := need(1); err != nil {
 			return val{}, err
 		}
@@ -838,10 +838,10 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 			return val{opt: fmt.Sprintf("rt.Len(%s)", k.opt), ty: "int64"}, nil
 		}
 		return val{opt: fmt.Sprintf("rt.Len(%s)", opt(0)), ty: "int64"}, nil
-	case "first_set":
-		// first_set(a, b, ...) is a ?? b ?? ...
+	case "first_present":
+		// first_present(a, b, ...) is a ?? b ?? ...
 		if len(args) == 0 {
-			return val{}, errors.New("first_set needs arguments")
+			return val{}, errors.New("first_present needs arguments")
 		}
 		ty := args[0].ty
 		e := c.convTo(args[0], ty)

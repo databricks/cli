@@ -28,16 +28,16 @@ EXC_RE = re.compile(r"\s*\(§10 E\d+\)")
 SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
 
 BUILTINS = set(
-    """is_set has_ref is_pure_ref refs segments lit len keys values flag env under is_abs rel abs dir
+    """is_present has_ref is_pure_ref refs segments lit len keys values flag env under is_abs rel abs dir
     base slash read exists stat glob to_json is_map is_list is_string contains starts_with
     ends_with matches lower upper split join base64 satisfies min max sort unique cluster_get
-    type_of first_set count sum is_kind
+    type_of first_present count sum is_kind
     at flatten replace trim ancestors file_of to_map version command schema merge
     fail failed reason list_by_name cli_version cli_is_dev from_json ref_sites refs_in strip_marks text
     valid_glob latest_wheels script_exit defs file_resources parse byte_len content_type is_os_abs os loc path_of""".split()
 )
 MACROS = {"all", "exists", "exists_one", "filter", "map", "flat_map", "closure"}
-NAMES = {"res", "key", "type", "task", "field", "each", "true", "false", "absent", "null"}
+NAMES = {"res", "key", "group", "task", "field", "each", "true", "false", "absent", "null"}
 
 TOKEN_RE = re.compile(
     r"""\s*(?:
