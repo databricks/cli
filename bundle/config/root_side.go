@@ -192,11 +192,8 @@ func (r *Root) MoveListElements(path *structpath.PathNode, from []int) error {
 	if !ok {
 		return fmt.Errorf("not a path of keys and indices: %s", path)
 	}
-	list, err := dyn.GetByPath(r.value, p)
-	if err != nil {
-		// Nothing is kept about a list that was not there.
-		return nil
-	}
+	// Nothing is kept about a list that was not there.
+	list, _ := dyn.GetByPath(r.value, p)
 	old, ok := list.AsSequence()
 	if !ok {
 		return nil
