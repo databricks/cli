@@ -362,8 +362,8 @@ type FakeWorkspace struct {
 	DeletedComputeMigrations map[string]computemigrations.Migration
 	ComputeMigrationRequests map[string]string
 
-	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
-	RegisteredModelVersions map[string]int
+	// RegisteredModelVersions holds the versions registered on each model, keyed by its modelKey.
+	RegisteredModelVersions map[string]registeredModelVersions
 
 	Features              map[string]ml.Feature
 	ServingEndpoints      map[string]serving.ServingEndpointDetailed
@@ -496,7 +496,8 @@ func parseUpdateFields(body []byte) (map[string]json.RawMessage, *Response) {
 // Verified against a real workspace for schemas, volumes and catalogs: {} and
 // {"comment": null} are rejected, while {"comment": ""} and
 // {"custom_max_retention_hours": 0} are accepted. Registered models accept {} instead, so
-// they use parseUpdateFields.
+// they use parseUpdateFields. UC's model version update handler rejects {} as well, but no
+// real workspace run checked it.
 func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *Response) {
 	fields, errResponse := parseUpdateFields(body)
 	if errResponse != nil {
@@ -889,7 +890,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 			"9876": {PolicyId: "9876", Name: "some-test-cluster-policy"},
 		},
 		VectorSearchIndexesPendingDeletion: map[string]int{},
-		RegisteredModelVersions:            map[string]int{},
+		RegisteredModelVersions:            map[string]registeredModelVersions{},
 		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 		MarketplaceProviders:               map[string]marketplace.ProviderInfo{},
