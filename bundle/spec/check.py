@@ -21,6 +21,8 @@ DEFER_RE = re.compile(r"\s*deferred:\s*(skip|keep|error)")
 PHASE_RE = re.compile(r"\s*phase:\s*(plan|validate|deploy)\b")
 BOTH_RE = re.compile(r"\s*both:\s*old\b")
 NOPATH_RE = re.compile(r"\s*path:\s*none\b")
+NOLOC_RE = re.compile(r"\s*location:\s*none\b")
+STOP_RE = re.compile(r"\s*stop:\s*(entry|user|root)\b")
 MUTATED_RE = re.compile(r"\s*mutated:\s*skip\b")
 EXC_RE = re.compile(r"\s*\(§10 E\d+\)")
 SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
@@ -236,6 +238,8 @@ def split_tail(text):
     text = PHASE_RE.sub("", text)
     text = BOTH_RE.sub("", text)
     text = NOPATH_RE.sub("", text)
+    text = NOLOC_RE.sub("", text)
+    text = STOP_RE.sub("", text)
     text = MUTATED_RE.sub("", text)
     text = EXC_RE.sub("", text)
     m = SEV_RE.search(text)
@@ -244,16 +248,17 @@ def split_tail(text):
     return text.strip()
 
 
-HOLE_RE = re.compile(r"\$\{[^{}]*\}|\{([^{}]*)\}")  # "${...}" is text, as in Go's messages
+# "${...}" is text, as in Go's messages; "\{" and "\}" are the braces themselves
+HOLE_RE = re.compile(r"\\[{}]|\$\{[^{}]*\}|\{([^{}]*)\}")
 
 
 def message_holes(text):
-    """The {expr} holes of a rule's message: the text after its severity letter, on any line."""
+    """The {expr} holes of a rule's message and of its detail clause: the text after its severity letter, on any line."""
     holes = []
     for ln in text.split("\n"):
-        m = SEV_RE.search(
-            MUTATED_RE.sub("", NOPATH_RE.sub("", BOTH_RE.sub("", PHASE_RE.sub("", DELTA_RE.sub("", ln)))))
-        )
+        for annotation in (DELTA_RE, PHASE_RE, BOTH_RE, NOPATH_RE, NOLOC_RE, STOP_RE, MUTATED_RE):
+            ln = annotation.sub("", ln)
+        m = SEV_RE.search(ln)
         if m:
             holes += [h for h in HOLE_RE.findall(m.group(2)) if h]
     return holes

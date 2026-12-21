@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dagrun"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
@@ -211,10 +212,10 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
 			entry.RecreateDeleted = d.recreateDeleted
 			if err != nil {
-				// Empty for a create that never got an ID, and for a recreate whose delete
-				// step already dropped it.
-				failedID := b.StateDB.GetResourceID(resourceKey)
-				b.StateDB.RecordFailure(resourceKey, failedID, err)
+				if recordErr := d.recordFailure(&b.StateDB, entry, err); recordErr != nil {
+					warning := diag.Warningf("%s: recording failure: %s", errorPrefix, recordErr)
+					logdiag.LogDiag(ctx, warning[0])
+				}
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}

@@ -131,3 +131,14 @@ func typeAt(p path) (t reflect.Type, isField bool) {
 
 // nilType is the type of a path that is not in the config: an interface, which is no struct.
 var nilType = reflect.TypeFor[any]()
+
+// structKeys are the JSON names of the fields of a struct, in the order of the struct.
+func structKeys(t reflect.Type) []string {
+	var out []string
+	for _, f := range promoted(t) {
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" && name != "-" {
+			out = append(out, name)
+		}
+	}
+	return out
+}

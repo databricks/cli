@@ -35,7 +35,9 @@ type Rule struct {
 type Diag struct {
 	Severity diag.Severity
 	Summary  string
-	Path     path
+	// Detail is the detail paragraph of the diagnostic (the detail clause of its rule); "" for none.
+	Detail string
+	Path   path
 	// More are the further paths of a diagnostic that is reported at several (a check with an at clause).
 	More []path
 	// AtRoot says that an empty Path is the root of the config; without it an empty Path is no path.
@@ -66,6 +68,8 @@ type rule struct {
 	guard  dspec.Expr // nil when the rule has no when clause
 	at     dspec.Expr // the at clause of a check: the paths it reports at; nil when it has none
 	noPath bool       // the annotation `path: none`: the diagnostic has no path
+	noLoc  bool       // the annotation `location: none`: the diagnostic names no place in a file
+	stop   string     // the annotation `stop: entry|user|root`: an error of the rule ends Initialize there (G5)
 	// mutatedSkip is the annotation `mutated: skip`: not applied to a value a Python mutator wrote (§9)
 	mutatedSkip bool
 	body        dspec.Expr // nil for a drop with no body (it is true)
@@ -73,6 +77,9 @@ type rule struct {
 	// msgParts and msgExprs are the message: its literal parts and the holes between them.
 	msgParts []string
 	msgExprs []dspec.Expr
+	// detParts and detExprs are the detail clause, in the same form; nil when the rule has none.
+	detParts []string
+	detExprs []dspec.Expr
 	phase    phase
 	// deferredSkip is set for a check with deferred: skip; it is queued for plan time, not run here.
 	deferredSkip bool
@@ -80,6 +87,8 @@ type rule struct {
 
 // Interp runs the spec on one bundle.
 type Interp struct {
+	// Stop is the stop point Initialize ended at ("entry" or "user", spec G5), "" when it ran to its end.
+	Stop   string
 	inputs engine.Inputs
 	// typed is false when the files are not read against the schema (see newInterp).
 	typed bool
@@ -326,6 +335,8 @@ func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool)
 	ru := &rule{
 		Line: r.Line, Marker: dspec.Marker(r.Text),
 		noPath:      dspec.NoPath(r.Text),
+		noLoc:       dspec.NoLocation(r.Text),
+		stop:        dspec.Stop(r.Text),
 		mutatedSkip: dspec.MutatedSkip(r.Text),
 		kind:        r.Kind,
 		header:      r.Field,
@@ -352,19 +363,13 @@ func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool)
 	}
 	var guard string
 	text := strings.TrimSpace(strings.Join(body, " "))
-	if msg := messageOf(lines); msg != "" {
-		parts, exprs, err := dspec.Template(msg)
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range exprs {
-			ex, err := dspec.ParseExpr(e, known)
-			if err != nil {
-				return nil, fmt.Errorf("message hole %q: %w", e, err)
-			}
-			ru.msgExprs = append(ru.msgExprs, ex)
-		}
-		ru.msgParts = parts
+	msg, detail := messageOf(lines)
+	var err error
+	if ru.msgParts, ru.msgExprs, err = compileTemplate(msg, known); err != nil {
+		return nil, err
+	}
+	if ru.detParts, ru.detExprs, err = compileTemplate(detail, known); err != nil {
+		return nil, err
 	}
 	// The at clause of a check: the paths it reports at.
 	text, at := dspec.SplitAt(r.Kind, text)
@@ -403,15 +408,34 @@ func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool)
 	return ru, nil
 }
 
-// messageOf is the message of a rule: the text after its severity letter, on the line that has one.
-// A check's message follows E, W or R; a rule with no severity has none.
-func messageOf(lines []string) string {
+// messageOf is the message of a rule and its detail clause: the text after its severity letter, on the
+// line that has one. A check's message follows E, W or R; a rule with no severity has none.
+func messageOf(lines []string) (msg, detail string) {
 	for _, l := range lines {
 		if s, m := dspec.Severity(l); s != 0 {
-			return m
+			return m, dspec.Detail(l)
 		}
 	}
-	return ""
+	return "", ""
+}
+
+// compileTemplate parses a message or a detail: its literal parts and the expressions of its holes.
+func compileTemplate(text string, known map[string]bool) (parts []string, exprs []dspec.Expr, err error) {
+	if text == "" {
+		return nil, nil, nil
+	}
+	parts, holes, err := dspec.Template(text)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, e := range holes {
+		ex, err := dspec.ParseExpr(e, known)
+		if err != nil {
+			return nil, nil, fmt.Errorf("message hole %q: %w", e, err)
+		}
+		exprs = append(exprs, ex)
+	}
+	return parts, exprs, nil
 }
 
 // parseIn parses an expression with the known names of the spec.
@@ -1097,14 +1121,12 @@ func (in *Interp) managedDiag(r *rule, p path, raw *Value) {
 		sev = diag.Warning
 	}
 	summary := "managed by the CLI: " + p.String()
+	c := in.ctxFor(r, p, raw, false)
 	if len(r.msgParts) > 0 {
-		summary = in.message(in.ctxFor(r, p, raw, false), r)
+		summary = in.message(c, r)
 	}
 	d := Diag{Severity: sev, Summary: summary, Path: p, Loc: raw.Loc, Rule: r.Rule}
-	if r.noPath {
-		d.Path = nil
-	}
-	in.Diags = append(in.Diags, d)
+	in.report(c, r, d)
 }
 
 // resolveLayer is resolve (spec §5) for a leaf, and the children of a container: each child is its
@@ -1112,7 +1134,7 @@ func (in *Interp) managedDiag(r *rule, p path, raw *Value) {
 func (in *Interp) resolveLayer(p path, v *Value) *Value {
 	switch v.K {
 	case mapv:
-		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, Null: v.Null}
+		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, Null: v.Null, KeyLoc: v.KeyLoc}
 		for _, k := range in.childKeys(p, v) {
 			in.emitChild(out, p.with(seg{Key: k}))
 		}
@@ -1194,8 +1216,14 @@ func (in *Interp) literalChildren(p path) []string {
 // checkPass runs the checks of one phase: every active check whose header matches a path of the output
 // is evaluated on the final value, and the ones that fail are reported (LANG check).
 func (in *Interp) checkPass(out *Value, phaseAt phase) {
+	in.checkPassAt(out, phaseAt, "")
+}
+
+// checkPassAt runs the checks of a phase that are marked for the stop point stop ("" for the checks
+// without a mark).
+func (in *Interp) checkPassAt(out *Value, phaseAt phase, stop string) {
 	for _, r := range in.rules {
-		if r.kind != "check" || r.phase != phaseAt || !in.active(r) {
+		if r.kind != "check" || r.phase != phaseAt || r.stop != stop || !in.active(r) {
 			continue
 		}
 		for _, pt := range r.pats {
@@ -1277,16 +1305,13 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 			ec := c.with(map[string]*Value{"each": e})
 			in.Fired[r.Line]++
 			// an element that is a value of the field is reported at its own path
-			at, loc := p, dot.Loc
+			at, loc := p, in.placeOf(p, dot)
 			if sub, ok := pathOf(dot, e, p); ok {
 				at, loc = sub, e.Loc
 			}
 			d := Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: at, Loc: loc, Rule: r.Rule, elem: i + 1}
 			in.reportAt(ec, r, &d)
-			if r.noPath {
-				d.Path, d.More = nil, nil
-			}
-			in.Diags = append(in.Diags, d)
+			in.report(ec, r, d)
 		}
 		return
 	}
@@ -1295,13 +1320,38 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 		return
 	}
 	in.Fired[r.Line]++
-	d := Diag{Severity: severityOf(r.sev), Summary: in.message(c, r), Path: p, Loc: dot.Loc, Rule: r.Rule}
+	d := Diag{Severity: severityOf(r.sev), Summary: in.message(c, r), Path: p, Loc: in.placeOf(p, dot), Rule: r.Rule}
 
 	in.reportAt(c, r, &d)
+	in.report(c, r, d)
+}
+
+// report gives a diagnostic of a rule: with the rule's detail, without a path for `path: none` and
+// without a location for `location: none`.
+func (in *Interp) report(c *ctx, r *rule, d Diag) {
+	d.Detail = in.text(c, r.detParts, r.detExprs)
 	if r.noPath {
 		d.Path, d.More = nil, nil
 	}
+	if r.noLoc {
+		d.Loc = Loc{}
+	}
 	in.Diags = append(in.Diags, d)
+}
+
+// placeOf is the location of a diagnostic at the field p, whose final value is v: the place of the value,
+// else the place a file wrote the field at. Go keeps the location of a path through the writes of its
+// mutators (convert.FromTyped copies the location of the value that was there), so a field a rule
+// rewrote, or took out of the tree, is still reported where the file has it.
+func (in *Interp) placeOf(p path, v *Value) Loc {
+	if v.Loc.File != "" || in.stage == engine.StageLoad {
+		return v.Loc
+	}
+	if u := in.userValue(p); u.Loc.File != "" {
+		return u.Loc
+	}
+	// a key written with no value is a place too
+	return in.written(p).Loc
 }
 
 // reportAt gives a diagnostic the paths of the rule's at clause: a path as text, or a list of them.
@@ -1326,6 +1376,11 @@ func (in *Interp) reportAt(c *ctx, r *rule, d *Diag) {
 	d.Path, d.More = paths[0], paths[1:]
 	if w := in.written(paths[0]); w.Loc.File != "" {
 		d.Loc = w.Loc
+	} else if in.stage != engine.StageLoad {
+		// a value only the selected target writes
+		if u := in.userValue(paths[0]); u.Loc.File != "" {
+			d.Loc = u.Loc
+		}
 	}
 }
 
@@ -1386,11 +1441,16 @@ func severityOf(letter byte) diag.Severity {
 // message fills the holes of a message with the text of their values (LANG: a string as it is, a
 // bool or a number as its literal).
 func (in *Interp) message(c *ctx, r *rule) string {
+	return in.text(c, r.msgParts, r.msgExprs)
+}
+
+// text is a message or a detail with its holes filled in.
+func (in *Interp) text(c *ctx, parts []string, exprs []dspec.Expr) string {
 	var b strings.Builder
-	for i, part := range r.msgParts {
+	for i, part := range parts {
 		b.WriteString(part)
-		if i < len(r.msgExprs) {
-			v := c.eval(r.msgExprs[i])
+		if i < len(exprs) {
+			v := c.eval(exprs[i])
 			if s, ok := v.Text(); ok {
 				b.WriteString(s)
 			} else {
@@ -1459,6 +1519,18 @@ func (in *Interp) Output() (any, []Diag) {
 	if !in.stopped(kernel) {
 		in.checkPass(out, phaseSelect)
 	}
+	// G5: an error of the entry steps, or of the steps before the workspace root, ends Initialize there
+	selected := in.stage == engine.StageInit && !hasError(in.Diags[kernel:])
+	for _, stop := range stopPoints {
+		if !in.stopped(kernel) {
+			in.checkPassAt(out, phasePost, stop)
+		}
+		if selected {
+			if tree, ok := in.stopTree(out, stop); ok {
+				return tree, in.Diags
+			}
+		}
+	}
 	if !in.stopped(kernel) {
 		in.checkPass(out, phasePost)
 	}
@@ -1467,6 +1539,76 @@ func (in *Interp) Output() (any, []Diag) {
 		in.nativePaths(out)
 	}
 	return toPlain(out), in.Diags
+}
+
+// stopPoints are the stop points of Initialize in their order (G5).
+var stopPoints = []string{"entry", "user", "root"}
+
+// stopTree is the output after an error of a rule marked with the stop point stop (G5): Go ends
+// Initialize at that step, so the tree is that of the target selection (from `user` on: with the
+// current user, the git details and the sync section, which the steps before it wrote; at `root`: with
+// the default of the workspace root), and the diagnostics are those of the selection and of the rules
+// up to the stop point. ok is false when no such rule reported an error.
+func (in *Interp) stopTree(out *Value, stop string) (tree any, ok bool) {
+	at := map[int]string{}
+	for _, r := range in.rules {
+		at[r.Line] = r.stop
+	}
+	upTo := func(d Diag) bool {
+		s, isRule := at[d.Rule.Line]
+		return isRule && s != "" && slices.Index(stopPoints, s) <= slices.Index(stopPoints, stop)
+	}
+	failed := false
+	for _, d := range in.Diags {
+		if d.Severity == diag.Error && upTo(d) {
+			failed = true
+		}
+	}
+	if !failed {
+		return nil, false
+	}
+	sub, err := newInterp(in.specSrc, in.cwd, engine.StageTarget, in.inputs, in.typed, in.given)
+	if err != nil {
+		return nil, false
+	}
+	tree, ds := sub.Output()
+	if m, isMap := tree.(map[string]any); isMap && stop != "entry" {
+		fields := []string{"workspace.current_user", "bundle.git", "sync"}
+		if stop == "root" {
+			fields = append(fields, "workspace.root_path")
+		}
+		for _, f := range fields {
+			p := parsePath(f)
+			v := out
+			for _, s := range p {
+				v = v.Get(s.Key)
+			}
+			if f == "workspace.root_path" {
+				// the root as its default gives it, before "~" is written out
+				v = in.resolved(p)
+			}
+			if !v.IsSet() {
+				continue
+			}
+			parent := m
+			for _, s := range p[:len(p)-1] {
+				next, isMap := parent[s.Key].(map[string]any)
+				if !isMap {
+					next = map[string]any{}
+					parent[s.Key] = next
+				}
+				parent = next
+			}
+			parent[p[len(p)-1].Key] = toPlain(v)
+		}
+	}
+	for _, d := range in.Diags {
+		if upTo(d) {
+			ds = append(ds, d)
+		}
+	}
+	in.Diags, in.Stop = dedupe(ds), stop
+	return tree, true
 }
 
 // loadChecks runs the checks of the load phase. A check reads the values at the end of its own phase,

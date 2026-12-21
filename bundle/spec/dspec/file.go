@@ -26,6 +26,9 @@ var (
 	phaseRE    = regexp.MustCompile(`\s*phase:\s*(plan|validate|deploy)\b`)
 	bothRE     = regexp.MustCompile(`\s*both:\s*old\b`)
 	noPathRE   = regexp.MustCompile(`\s*path:\s*none\b`)
+	noLocRE    = regexp.MustCompile(`\s*location:\s*none\b`)
+	stopRE     = regexp.MustCompile(`\s*stop:\s*(entry|user|root)\b`)
+	detailRE   = regexp.MustCompile(`\s{2,}detail:(\s|$)`)
 	mutatedRE  = regexp.MustCompile(`\s*mutated:\s*skip\b`)
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
 	sevRE      = regexp.MustCompile(`\s{2,}([EWR])(\s|$)`)
@@ -87,6 +90,8 @@ func splitTail(text string) string {
 	text = phaseRE.ReplaceAllString(text, "")
 	text = bothRE.ReplaceAllString(text, "")
 	text = noPathRE.ReplaceAllString(text, "")
+	text = noLocRE.ReplaceAllString(text, "")
+	text = stopRE.ReplaceAllString(text, "")
 	text = mutatedRE.ReplaceAllString(text, "")
 	text = excRE.ReplaceAllString(text, "")
 	if m := sevRE.FindStringIndex(text); m != nil {
@@ -96,25 +101,46 @@ func splitTail(text string) string {
 }
 
 // Severity returns the severity letter and message of one rule line, with the annotations
-// removed first. It is 0 when the line has no severity.
+// removed first. It is 0 when the line has no severity. The message is the summary of the
+// diagnostic: a detail clause is not part of it (Detail).
 func Severity(line string) (sev byte, msg string) {
+	sev, msg, _ = message(line)
+	return sev, msg
+}
+
+// Detail returns the text of the detail clause of one rule line (`detail: <text>` after the message),
+// or "" when it has none. Like the message it may hold {expr} holes and "\n".
+func Detail(line string) string {
+	_, _, detail := message(line)
+	return detail
+}
+
+// message splits the text after the severity letter of a rule line into the summary and the detail.
+func message(line string) (sev byte, summary, detail string) {
 	line = deltaRE.ReplaceAllString(line, "")
 	line = deferRE.ReplaceAllString(line, "")
 	line = phaseRE.ReplaceAllString(line, "")
 	line = bothRE.ReplaceAllString(line, "")
 	line = noPathRE.ReplaceAllString(line, "")
+	line = noLocRE.ReplaceAllString(line, "")
+	line = stopRE.ReplaceAllString(line, "")
 	line = mutatedRE.ReplaceAllString(line, "")
 	line = excRE.ReplaceAllString(line, "")
 	m := sevRE.FindStringSubmatchIndex(line)
 	if m == nil {
-		return 0, ""
+		return 0, "", ""
 	}
-	return line[m[2]], strings.TrimSpace(line[m[3]:])
+	sev, summary = line[m[2]], line[m[3]:]
+	if d := detailRE.FindStringIndex(summary); d != nil {
+		summary, detail = summary[:d[0]], strings.TrimSpace(summary[d[1]:])
+	}
+	return sev, strings.TrimSpace(summary), detail
 }
 
 // Template splits a message into its literal parts and the expressions of its {expr} holes. parts has
 // one element more than exprs: the text before each hole and the text after the last one. A "${...}"
-// is text, as Go writes it in its messages, not a hole. A "\n" in the message is a newline.
+// is text, as Go writes it in its messages, not a hole. A "\n" in the message is a newline, and "\{"
+// and "\}" are braces.
 func Template(msg string) (parts, exprs []string, err error) {
 	var buf strings.Builder
 	for i := 0; i < len(msg); i++ {
@@ -138,9 +164,15 @@ func Template(msg string) (parts, exprs []string, err error) {
 		case '}':
 			return nil, nil, fmt.Errorf("message %q: } without {", msg)
 		case '\\':
-			// "\n" is a newline: a Go message of several lines is written on the rule's one line
+			// "\n" is a newline: a Go message of several lines is written on the rule's one line.
+			// "\{" and "\}" are the braces themselves, not a hole.
 			if i+1 < len(msg) && msg[i+1] == 'n' {
 				buf.WriteByte('\n')
+				i++
+				continue
+			}
+			if i+1 < len(msg) && (msg[i+1] == '{' || msg[i+1] == '}') {
+				buf.WriteByte(msg[i+1])
 				i++
 				continue
 			}
@@ -170,6 +202,23 @@ func Phase(text string) string {
 // path, as Go reports it.
 func NoPath(text string) bool {
 	return noPathRE.MatchString(text)
+}
+
+// NoLocation reports whether a rule has the annotation `location: none`: its diagnostic names no place
+// in a file, as Go reports it.
+func NoLocation(text string) bool {
+	return noLocRE.MatchString(text)
+}
+
+// Stop returns the stop point a rule is marked for ("entry", "user" or "root"), or "": the rule is of the
+// steps Go runs before it writes anything, before the workspace root has its default, or before the root
+// is written out. An error of such a rule
+// ends Initialize there (spec G5).
+func Stop(text string) string {
+	if m := stopRE.FindStringSubmatch(text); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // MutatedSkip reports whether a rule has the annotation `mutated: skip`: it is of the steps a resource

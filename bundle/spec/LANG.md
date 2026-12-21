@@ -13,7 +13,7 @@
   xform     <expr>   [when <expr>]      `.` is the resolved value
   drop               when <expr>
   managed   <expr>   [when <expr>]  [W note]   a user value is E-managed, or W with the W tail (the CLI value wins)
-  check     <expr>   [when <expr>]  [at <expr>]   E|W|R note      the clauses stand before the severity
+  check     <expr>   [when <expr>]  [at <expr>]   E|W|R note  [detail: text]     the clauses stand before the severity
   expand    <expr>   [when <expr>]      list only: the list that replaces `.` before the rules of its elements run
 
 let <name> = <expr>
@@ -21,11 +21,24 @@ let <name> = <expr>
 
 - One-line form is allowed: `<field path> : <type>    default <expr>`.
 - Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
-  `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `both: old` (alias); `path: none`; `mutated: skip`; `Δn`;
-  `(§10 En)`. They are not part of the expression.
+  `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `both: old` (alias); `path: none`; `location: none`;
+  `stop: entry|user|root`; `mutated: skip`; `Δn`; `(§10 En)`. They are not part of the expression.
 - `path: none` on a `check`, a `managed` rule or an `alias` with a message: the diagnostic is reported without a
-  path, as Go reports it (a diagnostic of a Go mutator made with `diag.Errorf` has none). Its location is still
-  that of the field. Without the annotation a diagnostic has the path of its field, or the paths of its `at` clause.
+  path, as Go reports it. Its location is still that of the field (Go: a diagnostic built with `Locations` and no
+  `Paths`). Without the annotation a diagnostic has the path of its field, or the paths of its `at` clause.
+- `location: none` on the same rules: the diagnostic names no place in a file, as Go reports it. A diagnostic of a
+  Go mutator made with `diag.Errorf`, `diag.Warningf` or `diag.FromErr` has neither a path nor a location, so
+  its rule carries both annotations. Without the annotation the location is that of the field, or of the value
+  at the first path of the `at` clause; a value no file wrote has none.
+- `stop: entry`, `stop: user` or `stop: root` on a `check` or a `managed` rule with a message: the rule is of the
+  first steps of Go's Initialize, which run before the others in this order. An error of such a rule ends
+  Initialize at that point: the output tree is the tree of the target selection (with the current user, the git
+  details and the sync section from `user` on, and the default workspace root at `root`), and no rule past the
+  point reports (spec §13, G5). A warning so marked is of those steps: it is still reported after the error.
+- `detail: <text>` after the message of a `check`, a `managed` rule or an `alias`: the detail of the diagnostic,
+  the paragraph Go prints below the summary and the location (`diag.Diagnostic.Detail`). The message ends where
+  the clause starts (two or more spaces, then `detail:`). The text has the form of a message: `{expr}` holes,
+  `\n`. A rule without the clause gives a diagnostic without a detail.
 - `mutated: skip` on a `default`, `fill`, `xform` or `drop`: the rule is of the steps a resource gets once, when it
   enters the tree, before the Python mutators see it (Go `resourcemutator.applyInitializeMutators`). It does not
   apply to a value a Python mutator wrote, nor below one (spec §9, Y2): the name a mutator returns gets no second
@@ -53,7 +66,9 @@ let <name> = <expr>
 - `alias <old> [when <expr>]  [both: old]  [W message]`: the when clause is of the report, the old name is folded in
   any case. `both: old` says what the value is when the field and its old name are both written: the old name's
   (Go's rewrite sets the new key from the old one). Without it both stay, and a check of the field reports them.
-- In a message `\n` is a newline: a Go message of several lines is written on the one line of its rule.
+- In a message `\n` is a newline: a Go message of several lines is written on the one line of its rule. `\{` and
+  `\}` are the braces themselves, where `{` would start a hole (`$\{resources.apps.{key}.id\}`). The spaces at the
+  end of a line are not part of a message; a text that ends in spaces writes them as a hole (`{"  "}`).
 - A string literal is raw: a backslash is a backslash (`"\["` is the regex `\[`). The one escape is `\n`, a newline,
   as in a message (`l + "\n"`); in a regex it matches the same character either way.
 - A `default` whose value is absent writes nothing: the field stays as it was (a job gets no `run_as` key from a
