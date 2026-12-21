@@ -457,17 +457,23 @@ func TestUnityCatalogCascadesMatchParentsCaseInsensitively(t *testing.T) {
 	assert.Empty(t, volumes)
 }
 
-func TestSecretSharesCatalogMetastore(t *testing.T) {
+func TestSecretAndItsParentsUseWorkspaceMetastore(t *testing.T) {
 	w := newUCWorkspace(t)
 	ctx := t.Context()
+	assignment, err := w.Metastores.Current(ctx)
+	require.NoError(t, err)
+	require.NotEmpty(t, assignment.MetastoreId)
+
 	cat, err := w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "main"})
 	require.NoError(t, err)
-	require.NotEmpty(t, cat.MetastoreId)
+	assert.Equal(t, assignment.MetastoreId, cat.MetastoreId)
+
 	schema, err := w.Schemas.Create(ctx, catalog.CreateSchema{
 		CatalogName: cat.Name,
 		Name:        "default",
 	})
 	require.NoError(t, err)
+	assert.Equal(t, assignment.MetastoreId, schema.MetastoreId)
 
 	secret, err := w.SecretsUc.CreateSecret(ctx, catalog.CreateSecretRequest{
 		Secret: catalog.Secret{
@@ -478,7 +484,7 @@ func TestSecretSharesCatalogMetastore(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, cat.MetastoreId, secret.MetastoreId)
+	assert.Equal(t, assignment.MetastoreId, secret.MetastoreId)
 }
 
 func TestSchemaChildrenFollowTheirParents(t *testing.T) {
