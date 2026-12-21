@@ -38,6 +38,23 @@ func loadReferenceVectors(t *testing.T) []referenceVector {
 	return file.Vectors
 }
 
+// TestReferenceVectorsMatchDynvar keeps the vectors in step with the copy that
+// libs/dyn/dynvar and the Python tests read, so that a change of the ${...} grammar
+// reaches both parsers.
+func TestReferenceVectorsMatchDynvar(t *testing.T) {
+	read := func(path string) any {
+		b, err := os.ReadFile(path)
+		require.NoError(t, err)
+		var file struct {
+			Vectors any `json:"vectors"`
+		}
+		require.NoError(t, json.Unmarshal(b, &file))
+		return file.Vectors
+	}
+	dynvar := filepath.Join("..", "..", "dyn", "dynvar", "testdata", "reference_vectors.json")
+	assert.Equal(t, read(dynvar), read(filepath.Join("testdata", "reference_vectors.json")))
+}
+
 func TestReferenceVectors(t *testing.T) {
 	for _, v := range loadReferenceVectors(t) {
 		t.Run(v.ID, func(t *testing.T) {
