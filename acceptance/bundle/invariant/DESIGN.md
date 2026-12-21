@@ -1,6 +1,6 @@
-# In-Memory Go Invariant Tests (Prototype)
+# Invariant tests: design
 
-Re-implementation of `acceptance/bundle/invariant/{no_drift,migrate,auto-migrate,continue_293,delete_idempotent,destroy_idempotent,validate_bitmap}` as parallel, in-process Go tests in `acceptance/invariant_go_test.go` (`TestInvariant`, `TestInvariantVariantsMatchOldSuite`).
+How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`, `delete_idempotent`, `destroy_idempotent`, `validate_bitmap`) run as parallel, in-process Go tests in `acceptance/invariant_test.go` (`TestInvariant`, `TestInvariantVariants`), and the numbers that motivated moving them off bash. For how to run them and add a config, see README.md.
 
 ## Design
 
@@ -90,9 +90,9 @@ None of them is part of an invariant.
 Checks on this branch:
 - `go test ./acceptance -run TestInvariant -count=1`: 743 variants pass, the same 743 local variants the bash suite ran (compared by name under `-v`, 2026-12-18); `TestInvariantVariants` checks the dirs and that local and cloud (413) variants expand (`auto-migrate` 42, `continue_293` 51, `delete_idempotent` 138, `destroy_idempotent` 137, `migrate` 42, `no_drift` 264, `validate_bitmap` 69).
 - The same with `-race`: passes, no races reported.
-- Fidelity: an injected bug that drops the job name from the remote state failed `no_drift` in both suites before the bash suite was removed. Two more (404 on delete not tolerated, a bitmap bit flipped) failed both suites on the prototype before the rebase.
+- Fidelity: an injected bug that drops the job name from the remote state failed `no_drift` in both suites before the bash suite was removed. Two more (404 on delete not tolerated, a bitmap bit flipped) failed both suites before the bash suite was removed.
 
 ## Follow-ups
 
 - In-process support for paths no invariant exercises: account commands, `--log-file stdout`, and file transfers to the fake storage host (`libs/filer.newTransferClient`). Each needs a test that uses it.
-- CLI speedups, each as its own PR measured on the same CLI. Merged: cached struct metadata in `libs/dyn/convert` (#8933) and `libs/structs/structaccess` (#8936). Remaining candidates from the prototype: skipping no-op mutator passes; building only the invoked `bundle` subcommand; initializing only the direct-engine adapters a plan needs; caching the embedded bitmap schema (`bitmap.parseSchema` is 5% of the profile).
+- CLI speedups, each as its own PR measured on the same CLI. Merged: cached struct metadata in `libs/dyn/convert` (#8933) and `libs/structs/structaccess` (#8936). Remaining candidates: skipping no-op mutator passes; building only the invoked `bundle` subcommand; initializing only the direct-engine adapters a plan needs; caching the embedded bitmap schema (`bitmap.parseSchema` is 5% of the profile).
