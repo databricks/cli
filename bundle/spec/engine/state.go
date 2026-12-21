@@ -139,13 +139,17 @@ func (s *state) failed() bool {
 	return false
 }
 
-// report adds a diagnostic for a rule. The location is the value's, when it was written.
+// report adds a diagnostic for a rule. The location is pos, or without one the place of the value
+// at the path, when a file wrote one there: the old mutators ask the tree for the location of the
+// path they report.
 func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, parts ...any) {
 	node := pathOf(parts)
 	d := Diagnostic{Severity: sev, Summary: summary, Paths: []*structpath.PathNode{node}, Rule: rule}
 	if pos.Line > 0 {
 		file, line, col := s.meta.Loc(pos)
 		d.Locations = []diag.Location{{File: file, Line: line, Column: col}}
+	} else if locs := s.meta.Locate(node); len(locs) > 0 {
+		d.Locations = locs[:1]
 	}
 	s.diags = append(s.diags, d)
 }

@@ -269,6 +269,7 @@ func TestStepRunAsRejectsTwoIdentities(t *testing.T) {
 		root: &RootMeta{ResourcesMeta: &ResourcesMeta{JobsMeta: map[string]*JobMeta{"a": {}}}},
 		in:   Inputs{User: &iam.User{UserName: permUser}},
 	}
+	s.meta = &Meta{Root: s.root}
 	s.root.F[fRoot_RunAs].setPres(Set)
 	s.cfg.Resources.Jobs = map[string]*resources.Job{"a": {}}
 	s.stepRunAsJobs()
