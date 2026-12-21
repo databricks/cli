@@ -1,5 +1,5 @@
-# Δ61: an environments section written as one reference is an error, as a targets section so written is (L2). Go
-# leaves it to the normalization (a reference fits any type), selects a default target and fails later.
+# An environments section written as one reference is no targets section (L2): Go reads no target from it, selects
+# the default target and resolves the reference in place, so the value of the variable is in the output at environments.
 bundle:
   name: environments-reference
 workspace:

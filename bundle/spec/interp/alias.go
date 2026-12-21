@@ -74,7 +74,7 @@ func (in *Interp) foldAliases() {
 					old = f[:len(f)-1].with(seg{Key: name})
 				}
 				v := in.written(old)
-				if !v.IsSet() {
+				if !v.IsSet() || referenceForTargets(old, v) {
 					continue
 				}
 				in.Fired[a.Line]++
@@ -101,6 +101,13 @@ func (in *Interp) foldAliases() {
 			}
 		}
 	}
+}
+
+// referenceForTargets reports whether v is an environments section written as one whole reference. Go
+// reads no target from it: its typed map is empty for a reference, so the rewrite to targets does not
+// see it (environments_compat.go), and the reference stays in the tree as the value of environments.
+func referenceForTargets(old path, v *Value) bool {
+	return len(old) == 1 && old[0].Key == "environments" && v.K == scalar && isPureRef(v)
 }
 
 // setWritten sets the value the files wrote at p, or removes it when v is nil. The maps on the way

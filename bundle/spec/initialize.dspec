@@ -99,10 +99,12 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
       the block (Go config/root.go:601-616, 646-655). Under the old name environments these shapes are left to the
       normalization below: a warning, the value is dropped, and the bundle runs without it (root.go:627-634;
       acceptance validate/targets/scalar_rewrite_diagnostic). An environments section written as one whole
-      reference → E "expected map, found string", at environments.  Δ61 (a reference fits any type, so Go's
-      normalization lets it through: no target is read from it, a default target is selected, and the bundle fails
-      with "reference does not exist" or runs without the targets the variable holds; acceptance
-      validate/environments_reference, testdata/132)
+      reference is no targets section: a reference fits any type, so the normalization lets it through, and the
+      rewrite to targets reads the typed map, which is empty for a reference (environments_compat.go:22-27). No
+      target is read from it, the default target is selected (§8 targets), and the reference stays in the tree at
+      environments, where it is resolved like any other: a variable that does not exist → X7, a scalar → the
+      warning of X8, a map stays in the output (old pipeline: acceptance validate/environments_reference,
+      testdata/132).
       An error of the loader ends the load: no rule runs.
       Duplicate key → W "duplicate key "k" (first defined at line L, column C); the last value is used", at the later
       key; last wins (yamlloader/duplicates.go). Normalize against schema (formal: `**` input below), per file, before
@@ -179,7 +181,7 @@ bundle.cluster_id : Str
 run_as : map
   input     tgt.run_as ?? .
 #   What a written zero, null or empty block is in the two merges and after them is the presence table (N7, §4).
-L10 targets, environments are dropped from the tree
+L10 targets, environments are dropped from the tree (not an environments section written as one whole reference, L2)
 L11 a string that holds the literal "/Workspace/" or "/Workspace" directly before ${workspace.X_path}, X ∈ {root, file,
       artifact, state, resource}, loses that literal, in any string of the config, before any reference is resolved.
       One W per pattern found, the five paths in that order and "/Workspace/" before "/Workspace":

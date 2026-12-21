@@ -1423,7 +1423,9 @@ func (in *Interp) Output() (any, []Diag) {
 	// L10: once a target is selected, the targets and environments leave the tree.
 	if in.stage != engine.StageLoad && in.final(parsePath("bundle.target")).IsSet() {
 		out.Delete("targets")
-		out.Delete("environments")
+		if e := in.tree.Get("environments"); !referenceForTargets(path{{Key: "environments"}}, e) {
+			out.Delete("environments")
+		}
 	}
 	// Failures at fields the output reads: E-effect, reported at the field that made them.
 	for key, v := range in.memoF {
