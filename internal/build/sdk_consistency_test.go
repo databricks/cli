@@ -254,7 +254,16 @@ func TestConsistentSdkGoTagVersion(t *testing.T) {
 // runGit runs git in dir and returns its standard output. When git fails, the test fails
 // with git's standard error.
 func runGit(t *testing.T, dir string, args ...string) string {
-	out, err := process.Background(t.Context(), append([]string{"git"}, args...), process.WithDir(dir))
+	opts := []process.ExecOption{process.WithDir(dir)}
+	// A git hook sets these to its own repository, which git would then use instead of
+	// dir, so drop them as isolateGit in libs/git/clone_test.go does.
+	for _, key := range []string{
+		"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+		"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR",
+	} {
+		opts = append(opts, process.WithoutEnv(key))
+	}
+	out, err := process.Background(t.Context(), append([]string{"git"}, args...), opts...)
 	stderr := ""
 	if processErr, ok := errors.AsType[*process.ProcessError](err); ok {
 		stderr = processErr.Stderr
