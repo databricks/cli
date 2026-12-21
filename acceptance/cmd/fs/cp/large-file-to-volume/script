@@ -1,0 +1,22 @@
+VOLUME="fs-cp-large-${UNIQUE_NAME}"
+DIR="dbfs:/Volumes/main/default/${VOLUME}"
+
+cleanup() {
+  $CLI volumes delete "main.default.${VOLUME}" >>LOG.cleanup 2>&1 || true
+}
+trap cleanup EXIT
+$CLI volumes create main default "${VOLUME}" MANAGED > LOG.volume
+
+# 60 MiB is over the 50 MiB at which the default upload switches to multipart.
+# Each MiB holds a byte value of its own (0x80 plus its index), so cmp catches
+# a part stored in the wrong place or twice.
+for i in $(seq 0 59); do
+	head -c $((1024 * 1024)) /dev/zero | tr '\0' "$(printf '\\%03o' $((128 + i)))"
+done > big.bin
+
+title "A large file is uploaded and reads back the same"
+trace $CLI fs cp big.bin ${DIR}/big.bin
+$CLI fs cat ${DIR}/big.bin | cmp - big.bin
+
+title "Copying it again without --overwrite skips it"
+trace $CLI fs cp big.bin ${DIR}/big.bin
