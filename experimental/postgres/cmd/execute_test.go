@@ -175,8 +175,10 @@ func TestExecuteOne_ValueRendering(t *testing.T) {
 	// into Go structs, slices and maps, which the renderers print with %v; a
 	// "char" decodes to its code point and a float4 prints its float64 widening.
 	// A value pgx can't decode fails the row. Each of these should print the
-	// text Postgres sent (json and jsonb as raw JSON in the JSON output). The
-	// int4, text, bool and timestamptz cases show what renders right today.
+	// text Postgres sent (json and jsonb as raw JSON in the JSON output).
+	// The integer, float8, text, bool, bytea, date and time cases are not bugs:
+	// they print as the renderers document (dates and timestamps in RFC 3339,
+	// bytea as base64 in JSON), and the fix leaves them as they are.
 	tests := []struct {
 		name  string
 		oid   uint32
