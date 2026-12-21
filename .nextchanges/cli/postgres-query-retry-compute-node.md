@@ -1,0 +1,1 @@
+* `databricks experimental postgres query` now retries connecting while the endpoint's compute is still starting ("Couldn't connect to compute node") ([#9218](https://github.com/databricks/cli/pull/9218)). ([#9218](https://github.com/databricks/cli/pull/9218))
