@@ -17,6 +17,7 @@ import (
 // Mark, MarkChanges and ResolveVariables do nothing on a nil Builder: loading
 // creates it, and a bundle that was not loaded has no bitmap.
 type Builder struct {
+	// index is read-only: NewEmbeddedBuilder shares it between Builders.
 	index map[string]int
 	bits  []bool
 
@@ -41,6 +42,16 @@ var (
 func NewBuilder(schema []string) *Builder {
 	return &Builder{
 		index: indexSchema(schema),
+		bits:  make([]bool, len(schema)),
+		refs:  map[varRef]struct{}{},
+	}
+}
+
+// NewEmbeddedBuilder returns a Builder for the embedded schema with no bits set.
+func NewEmbeddedBuilder() *Builder {
+	schema, index := embeddedSchema()
+	return &Builder{
+		index: index,
 		bits:  make([]bool, len(schema)),
 		refs:  map[varRef]struct{}{},
 	}
