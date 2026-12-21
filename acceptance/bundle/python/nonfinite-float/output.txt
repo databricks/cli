@@ -1,6 +1,8 @@
 
 >>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
-Error: failed to write input file: failed to marshal input: json: unsupported value: +Inf
+Error: +Inf is not supported: numbers must be finite
+  at resources.jobs.j.job_clusters[0].new_cluster.azure_attributes.spot_bid_max_price
+  in resources.py:7:1
 
 Name: my_project
 Target: default
@@ -11,10 +13,51 @@ Workspace:
 Found 1 error
 
 >>> musterr uv run [UV_ARGS] -q [CLI] bundle validate -o json
-Error: failed to write input file: failed to marshal input: json: unsupported value: +Inf
+Error: +Inf is not supported: numbers must be finite
+  at resources.jobs.j.job_clusters[0].new_cluster.azure_attributes.spot_bid_max_price
+  in resources.py:7:1
 
-Error: json: unsupported value: +Inf
+{
+  "bundle": {
+    "environment": "default",
+    "git": {
+      "bundle_root_path": "."
+    },
+    "name": "my_project",
+    "target": "default"
+  },
+  "experimental": {
+    "python": {
+      "resources": [
+        "resources:load_resources"
+      ]
+    }
+  },
+  "python": {
+    "resources": [
+      "resources:load_resources"
+    ]
+  },
+  "sync": {
+    "paths": []
+  },
+  "workspace": {
+    "artifact_path": "/Workspace/Users/[USERNAME]/.bundle/my_project/default/artifacts",
+    "current_user": {
+      "domain_friendly_name": "[USERNAME]",
+      "id": "[USERID]",
+      "short_name": "[USERNAME]",
+      "userName": "[USERNAME]"
+    },
+    "file_path": "/Workspace/Users/[USERNAME]/.bundle/my_project/default/files",
+    "resource_path": "/Workspace/Users/[USERNAME]/.bundle/my_project/default/resources",
+    "root_path": "/Workspace/Users/[USERNAME]/.bundle/my_project/default",
+    "state_path": "/Workspace/Users/[USERNAME]/.bundle/my_project/default/state"
+  }
+}
 
 >>> musterr uv run [UV_ARGS] -q [CLI] bundle plan
-Error: failed to write input file: failed to marshal input: json: unsupported value: +Inf
+Error: +Inf is not supported: numbers must be finite
+  at resources.jobs.j.job_clusters[0].new_cluster.azure_attributes.spot_bid_max_price
+  in resources.py:7:1
 

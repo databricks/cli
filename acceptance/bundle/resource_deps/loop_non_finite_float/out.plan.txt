@@ -1,8 +1,0 @@
-Error: cycle detected: resources.jobs.b refers to resources.jobs.a via ${resources.jobs.a.id} which refers to resources.jobs.b via ${resources.jobs.b.id}
-  at resources.jobs.b
-  in databricks.yml:14:8
-
-Error: cannot resolve "${resources.jobs.a.no_such_field}": resource type "jobs" has no field "no_such_field"
-  at resources.jobs.b.name
-  in databricks.yml:14:15
-

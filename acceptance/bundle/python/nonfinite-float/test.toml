@@ -1,4 +1,2 @@
-Badness = "Python code that sets a float field to float(\"inf\") makes every bundle command fail, plain bundle validate included, with an internal error, \"failed to write input file: failed to marshal input: json: unsupported value: +Inf\", that names neither the resource nor the field. The CLI should reject a non-finite number from Python with an error pointing at the field."
-
-# The bug is in the CLI, not in databricks-bundles: one wheel is enough.
+# The check is in the CLI, not in databricks-bundles: one wheel is enough.
 EnvMatrix.PYDAB_VERSION = ["current"]
