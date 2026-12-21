@@ -8,7 +8,6 @@ Installing Databricks skills for Claude Code...
 Using skills version test-ref
 Fetching skills manifest...
 Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
-The CLI keeps these up to date from now on. Turn off: databricks aitools auto-install disable
 
 === re-run with --experimental installs the experimental one too
 

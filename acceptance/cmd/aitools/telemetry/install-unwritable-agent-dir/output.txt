@@ -56,7 +56,6 @@ Warn: Failed to install for Cursor: mkdir [TEST_TMP_DIR]/home2/.cursor/skills/da
 Installed 1 skill in [TEST_TMP_DIR]/home2/.databricks/aitools/skills.
 Skipped Cursor: could not install 1 skill: mkdir [TEST_TMP_DIR]/home2/.cursor/skills/databricks-test: permission denied
   Check that you own [TEST_TMP_DIR]/home2/.cursor/skills/databricks-test and can write to it (an earlier run with sudo can leave it owned by root), then re-run 'databricks aitools install --scope=global --agents=cursor --skills-only'.
-The CLI keeps these up to date from now on. Turn off: databricks aitools auto-install disable
 
 >>> print_telemetry
 {"command":"aitools_install","exit_code":0,"aitools_command_event":{"command":"INSTALL","stage":"STARTED","interactive":false,"install_mode":"SKILLS_ONLY"}}
@@ -72,7 +71,7 @@ The CLI keeps these up to date from now on. Turn off: databricks aitools auto-in
 >>> ls [TEST_TMP_DIR]/home2/.config/opencode/skills
 databricks-test
 
-=== a named agent that gets no skills fails the run while another one gets them, and the run says nothing about keeping them up to date
+=== a named agent that gets no skills fails the run while another one gets them, and the run does not turn automatic updates on
 
 >>> [CLI] aitools install --skills-only --scope=global --agents=cursor,opencode
 Installing Databricks skills for Cursor, OpenCode...
@@ -90,7 +89,6 @@ Error: Cursor: could not install 1 skill: mkdir [TEST_TMP_DIR]/home3/.cursor/ski
 {"command":"aitools_install","exit_code":1,"aitools_command_event":{"command":"INSTALL","stage":"STEP_COMPLETED","step":"SCOPE_RESOLVED","interactive":false,"install_mode":"SKILLS_ONLY","scope":"GLOBAL"}}
 {"command":"aitools_install","exit_code":1,"aitools_command_event":{"command":"INSTALL","stage":"STEP_COMPLETED","step":"AGENTS_SELECTED","interactive":false,"install_mode":"SKILLS_ONLY","scope":"GLOBAL"}}
 {"command":"aitools_install","exit_code":1,"aitools_command_event":{"command":"INSTALL","stage":"STEP_COMPLETED","step":"PLAN_CONFIRMED","interactive":false,"install_mode":"SKILLS_ONLY","scope":"GLOBAL"}}
-{"command":"aitools_install","exit_code":1,"aitools_consent_event":{"occasion":"INSTALL","answer":"CONSENTED","previous":"UNKNOWN"}}
 {"command":"aitools_install","exit_code":1,"aitools_command_event":{"command":"INSTALL","stage":"STEP_COMPLETED","step":"SKILLS_INSTALLED","interactive":false,"install_mode":"SKILLS_ONLY","scope":"GLOBAL"}}
 {"command":"aitools_install","exit_code":1,"aitools_command_event":{"command":"INSTALL","stage":"FINISHED","outcome":"FAILURE","error_category":"PERMISSION_DENIED","interactive":false,"install_mode":"SKILLS_ONLY","agents":["CURSOR","OPENCODE"],"scope":"GLOBAL"}}
 {"command":"aitools_install","exit_code":1,"aitools_install_event":{"agents":["CURSOR","OPENCODE"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","agent_results":[{"agent":"CURSOR","error_category":"PERMISSION_DENIED"}]}}

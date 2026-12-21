@@ -1,1 +1,1 @@
-* `databricks aitools install` now says, after the first global install, that the CLI keeps the installed tools up to date and how to turn that off.
+* `databricks aitools install` now says, after the first global install, that automatic skill updates are on and how to turn them off, or how to update the installed plugins. A global install that fails no longer turns automatic updates on. ([#9223](https://github.com/databricks/cli/pull/9223))

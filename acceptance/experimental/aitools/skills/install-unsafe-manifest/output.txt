@@ -26,7 +26,6 @@ Using skills version unportable-ref
 Fetching skills manifest...
 Warn: Skipping skill "Test_Unportable": the name must be at most 64 lowercase letters and digits, with single hyphens only between them
 Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
-The CLI keeps these up to date from now on. Turn off: databricks aitools auto-install disable
 test-stable
 
 === naming the unportable skill with --skills fails
