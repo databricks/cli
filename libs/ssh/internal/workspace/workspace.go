@@ -42,7 +42,10 @@ type WorkspaceMetadata struct {
 	// EnvironmentRecorded is set by serverless servers that record BaseEnvironment,
 	// EnvironmentVersion and Accelerator. Metadata written before these fields existed lacks
 	// it, so a reconnect can tell an unrecorded environment from an empty value such as CPU.
-	EnvironmentRecorded bool `json:"environment_recorded,omitempty"`
+	EnvironmentRecorded bool   `json:"environment_recorded,omitempty"`
+	AcceleratorPoolID   string `json:"accelerator_pool_id,omitempty"`
+	// Set by serverless servers; metadata from before it lacks the field.
+	AcceleratorPoolRecorded bool `json:"accelerator_pool_recorded,omitempty"`
 }
 
 // MetadataNotFoundError reports that the session's metadata file does not exist in the
