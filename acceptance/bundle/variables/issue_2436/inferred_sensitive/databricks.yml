@@ -1,0 +1,28 @@
+bundle:
+  name: inferred-sensitive
+
+variables:
+  creds:
+    description: Sensitive because a secret's value refers to it; set in the variables file
+    type: complex
+
+resources:
+  secrets:
+    token:
+      name: token
+      catalog_name: main
+      schema_name: default
+      value: ${var.creds.TOKEN}
+  clusters:
+    with_creds:
+      spark_version: 15.4.x-scala2.12
+      custom_tags: ${var.creds}
+
+targets:
+  # The secret that makes creds sensitive is defined in the base configuration.
+  dev:
+    resources:
+      clusters:
+        with_creds:
+          custom_tags:
+            team: data

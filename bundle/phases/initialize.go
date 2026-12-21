@@ -27,9 +27,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 	bundle.ApplySeqContext(ctx, b,
 		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)
-		// Warns and removes any internal resource fields set by the user.
+		// Fails if the user's configuration sets an internal resource type.
 		mutator.RejectInternalResources(),
-		resourcemutator.RejectConfiguredAppThumbnail(),
 
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
@@ -235,6 +234,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resources.postgres_data_apis.*
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
 		validate.PostgresDataApiSettings(),
+
+		// Reads (dynamic): libraries.LibraryListPatterns() (cluster, cluster policy and job task libraries)
+		// Rejects a library entry that sets no library type (e.g. "wheel:" instead of "whl:").
+		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).
+		validate.LibraryType(),
 
 		// Reject invalid job_runs.lifecycle.triggers (empty, false, prevent_destroy).
 		mutator.ValidateJobRunTriggers(),

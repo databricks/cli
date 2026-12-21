@@ -1,0 +1,34 @@
+
+>>> [CLI] account endpoints get-endpoint accounts/abc-123/endpoints/endpoint-1
+{
+  "display_name": "endpoint",
+  "name": "accounts/abc-123/endpoints/endpoint-1",
+  "region": "us-west-2"
+}
+
+>>> DATABRICKS_WORKSPACE_ID=1234 [CLI] account endpoints get-endpoint accounts/abc-123/endpoints/endpoint-1
+{
+  "display_name": "endpoint",
+  "name": "accounts/abc-123/endpoints/endpoint-1",
+  "region": "us-west-2"
+}
+
+>>> DATABRICKS_WORKSPACE_ID=1234 [CLI] account endpoints list-endpoints accounts/abc-123
+[
+  {
+    "display_name": "endpoint",
+    "name": "accounts/abc-123/endpoints/endpoint-1",
+    "region": "us-west-2"
+  }
+]
+
+>>> DATABRICKS_WORKSPACE_ID=1234 [CLI] account endpoints create-endpoint accounts/abc-123 endpoint us-west-2
+{
+  "display_name": "endpoint",
+  "name": "accounts/abc-123/endpoints/endpoint-1",
+  "region": "us-west-2"
+}
+
+>>> DATABRICKS_WORKSPACE_ID=1234 [CLI] account endpoints delete-endpoint accounts/abc-123/endpoints/endpoint-1
+
+=== Recorded requests

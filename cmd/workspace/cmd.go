@@ -64,6 +64,7 @@ import (
 	instance_profiles "github.com/databricks/cli/cmd/workspace/instance-profiles"
 	ip_access_lists "github.com/databricks/cli/cmd/workspace/ip-access-lists"
 	jobs "github.com/databricks/cli/cmd/workspace/jobs"
+	knowledge "github.com/databricks/cli/cmd/workspace/knowledge"
 	knowledge_assistants "github.com/databricks/cli/cmd/workspace/knowledge-assistants"
 	lakeview "github.com/databricks/cli/cmd/workspace/lakeview"
 	lakeview_embedded "github.com/databricks/cli/cmd/workspace/lakeview-embedded"
@@ -212,6 +213,7 @@ func All() []root.CommandSpec {
 	out = append(out, instance_profiles.Spec)
 	out = append(out, ip_access_lists.Spec)
 	out = append(out, jobs.Spec)
+	out = append(out, knowledge.Spec)
 	out = append(out, knowledge_assistants.Spec)
 	out = append(out, lakeview.Spec)
 	out = append(out, lakeview_embedded.Spec)

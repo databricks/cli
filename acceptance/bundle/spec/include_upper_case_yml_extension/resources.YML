@@ -1,0 +1,4 @@
+resources:
+  jobs:
+    upper_job:
+      name: upper-job

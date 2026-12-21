@@ -2,6 +2,7 @@ package httptransport
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -268,6 +270,23 @@ func TestWithoutReadRetries(t *testing.T) {
 	assert.Equal(t, 500, status)
 	assert.Equal(t, []string{"GET"}, *received)
 	assert.Same(t, HealthChecked(false), WithoutReadRetries(HealthChecked(false)))
+}
+
+func TestDisableRetries(t *testing.T) {
+	base, received := scriptedTransport(t, statuses(500)...)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	clientCfg := httpclient.ClientConfig{Transport: cfg.HTTPTransport}
+	DisableRetries(&clientCfg)
+
+	status, _, err := roundTrip(t, t.Context(), clientCfg.Transport, http.MethodGet, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 500, status)
+	assert.Equal(t, []string{"GET"}, *received)
+	assert.False(t, clientCfg.ErrorRetriable(t.Context(), errors.New("retry")))
+	assert.Empty(t, clientCfg.TransientErrors)
+	assert.Equal(t, time.Nanosecond, clientCfg.RetryTimeout)
 }
 
 func TestRetryReadsLeavesWellKnownReadsAlone(t *testing.T) {
