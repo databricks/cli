@@ -1,0 +1,10 @@
+
+>>> [CLI] bundle validate
+Name: empty-dependencies
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/empty-dependencies/default
+
+Validation OK!
+Panic Payload: expected kind sequence, got nil

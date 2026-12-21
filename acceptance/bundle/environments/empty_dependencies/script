@@ -1,0 +1,3 @@
+trace $CLI bundle validate
+# The stack trace differs between builds, so only the panic message is recorded.
+trace musterr $CLI bundle deploy 2>&1 | grep "^Panic Payload"

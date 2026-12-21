@@ -1,0 +1,25 @@
+bundle:
+  name: empty-dependencies
+
+resources:
+  jobs:
+    test_job:
+      name: "Test Job"
+      tasks:
+        - task_key: "serverless"
+          spark_python_task:
+            python_file: "./main.py"
+          environment_key: "test_env"
+        - task_key: "classic"
+          spark_python_task:
+            python_file: "./main.py"
+          existing_cluster_id: "0717-132531-5opeqon1"
+          # Every entry commented out leaves the key with no value.
+          libraries:
+            # - whl: ./dist/*.whl
+      environments:
+        - environment_key: "test_env"
+          spec:
+            client: "1"
+            dependencies:
+              # - ./dist/*.whl
