@@ -58,7 +58,7 @@ func TestUseMaximumLevelWarnsAboutIgnoredEntries(t *testing.T) {
 		"user_name":  dyn.V("viewer@example.com"),
 		"group_name": dyn.V("users"),
 	}, loc)
-	// Copied from top-level permissions: no location, reported by ApplyBundlePermissions.
+	// Copied from top-level permissions: no location, reported by WarnIgnoredBundlePermissions.
 	copied := dyn.V(map[string]dyn.Value{"level": dyn.V("CAN_VIEW")})
 
 	path := dyn.MustPathFromString("resources.jobs.my_job.permissions")
