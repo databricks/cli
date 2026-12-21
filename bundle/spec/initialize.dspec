@@ -928,9 +928,11 @@ pipelines.*.development : bool?
 # then get the rules of an element (path translation, checks).
 pipelines.*.libraries : list
   expand    .flat_map(l, lib_expand(l))
-# Δ44 is about the path as written: after the expansion no element holds the pattern
+# expand_pipeline_glob_paths.go:59-62, 92-100: ** in the path of a local library matches one directory level. The
+# warning is about the path before the expansion, with its references resolved (.@resolved; after the expansion no
+# element holds the pattern), at that path
 pipelines.*.libraries : list
-  check     !.@userconfig.exists(l, is_present(lib_field(l)) && contains(l[lib_field(l)].path, "**") && lib_is_local(l[lib_field(l)].path))   W  ** matches one directory level only (Go filepath.Glob)   Δ44
+  check     .@resolved.filter(l, is_present(lib_field(l)) && contains(l[lib_field(l)].path, "**") && lib_is_local(l[lib_field(l)].path)).map(l, l[lib_field(l)].path)   W  ** in a library path matches exactly one directory level, like *; files at other depths are not included   detail: To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
 # capture_pipeline_dependencies.go (ProcessStaticResources, after CaptureUCDependencies). depends_on is an append-class
 # list (no merge class), so fill does not apply; the user entries are kept and the waits are appended (§10 E10).
 # Reads: references and depends_on entries as written (resources_as_written, §11), except the UC name fields and the grants or

@@ -132,8 +132,11 @@ type Interp struct {
 	// (F@userconfig after the load, and "." of a default).
 	pre map[string]*Value
 	// unexpanded is the input of a list an expand rule replaced: what F@userconfig of the list reads.
-	unexpanded map[string]*Value
-	busy       map[string]bool
+	// unexpandedResolved is that list with its references resolved, the "." of the expand rule: what
+	// F@resolved of the list reads.
+	unexpanded         map[string]*Value
+	unexpandedResolved map[string]*Value
+	busy               map[string]bool
 	// cyclic are the fields on a cycle of references (X4); stringCycle is set when one runs through
 	// strings only (an error), warnedDeep when the warning of the last round is given.
 	cyclic      map[string]bool
@@ -210,34 +213,35 @@ func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed 
 	f := dspec.Parse(specSrc)
 	_, known := dspec.Statuses(f)
 	it := &Interp{
-		inputs:        in,
-		typed:         typed,
-		dir:           rt.SlashPath(dir),
-		cwd:           dir,
-		windows:       runtime.GOOS == "windows",
-		specSrc:       specSrc,
-		given:         given,
-		Marks:         map[string]int{},
-		stage:         stage,
-		lets:          map[string]dspec.Def{},
-		funcs:         map[string]dspec.Def{},
-		parsed:        map[string]dspec.Expr{},
-		memoF:         map[string]*Value{},
-		memoR:         map[string]*Value{},
-		pre:           map[string]*Value{},
-		unexpanded:    map[string]*Value{},
-		busy:          map[string]bool{},
-		cyclic:        map[string]bool{},
-		roundMemo:     map[string]*Value{},
-		layers:        map[string]layerRes{},
-		lbusy:         map[string]bool{},
-		overlay:       map[string]*Value{},
-		Fired:         map[int]int{},
-		Unsupported:   map[string]int{},
-		skipped:       map[string]int{},
-		modes:         map[string]string{},
-		defs:          map[string]int{},
-		fileResources: map[string][]*Value{},
+		inputs:             in,
+		typed:              typed,
+		dir:                rt.SlashPath(dir),
+		cwd:                dir,
+		windows:            runtime.GOOS == "windows",
+		specSrc:            specSrc,
+		given:              given,
+		Marks:              map[string]int{},
+		stage:              stage,
+		lets:               map[string]dspec.Def{},
+		funcs:              map[string]dspec.Def{},
+		parsed:             map[string]dspec.Expr{},
+		memoF:              map[string]*Value{},
+		memoR:              map[string]*Value{},
+		pre:                map[string]*Value{},
+		unexpanded:         map[string]*Value{},
+		unexpandedResolved: map[string]*Value{},
+		busy:               map[string]bool{},
+		cyclic:             map[string]bool{},
+		roundMemo:          map[string]*Value{},
+		layers:             map[string]layerRes{},
+		lbusy:              map[string]bool{},
+		overlay:            map[string]*Value{},
+		Fired:              map[int]int{},
+		Unsupported:        map[string]int{},
+		skipped:            map[string]int{},
+		modes:              map[string]string{},
+		defs:               map[string]int{},
+		fileResources:      map[string][]*Value{},
 	}
 	for _, d := range f.Lets {
 		it.lets[d.Name] = d
@@ -696,10 +700,17 @@ func (in *Interp) final(p path) *Value {
 func (in *Interp) resolved(p path) *Value {
 	// The xform of a field may read its own resolved value (it is "."), so the value is kept as soon
 	// as it is known, before the xform runs.
+	// of a list an expand rule replaced: the list the rule read
+	if v, ok := in.unexpandedResolved[p.String()]; ok {
+		return v
+	}
 	if v, ok := in.memoR[p.String()]; ok {
 		return v
 	}
 	in.final(p)
+	if v, ok := in.unexpandedResolved[p.String()]; ok {
+		return v
+	}
 	if v, ok := in.memoR[p.String()]; ok {
 		return v
 	}
@@ -777,8 +788,10 @@ func (in *Interp) layerOf(p path) layerRes {
 			// expand: the elements are replaced by generated ones before any rule of an element runs.
 			// "." is the list with its references resolved.
 			if r := in.pick(p, "expand", inp); r != nil {
-				if out := in.runValue(r, p, in.resolveDeep(p, inp), false); out.K == list || out.IsFail() {
+				before := in.resolveDeep(p, inp)
+				if out := in.runValue(r, p, before, false); out.K == list || out.IsFail() {
 					in.unexpanded[key] = inp
+					in.unexpandedResolved[key] = before
 					inp = out
 				}
 			}
@@ -1346,10 +1359,14 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 		for i, e := range v.Elems {
 			ec := c.with(map[string]*Value{"each": e})
 			in.Fired[r.Line]++
-			// an element that is a value of the field is reported at its own path
+			// an element that is a value of the field is reported at its own path: of the final value, or
+			// of the value the check read through an accessor (a list before its expansion)
 			at, loc := p, in.placeOf(p, dot)
-			if sub, ok := pathOf(dot, e, p); ok {
-				at, loc = sub, e.Loc
+			for _, of := range []func() *Value{func() *Value { return dot }, func() *Value { return in.resolved(p) }, func() *Value { return in.userValue(p) }} {
+				if sub, ok := pathOf(of(), e, p); ok {
+					at, loc = sub, e.Loc
+					break
+				}
 			}
 			d := Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: at, Loc: loc, Rule: r.Rule, elem: i + 1}
 			in.reportAt(ec, r, &d)

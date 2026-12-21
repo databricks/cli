@@ -58,7 +58,8 @@ let <name> = <expr>
 - A `check` whose expression is a list reports once per element; `each` is the element in the
   message. An empty list holds. An element that is a value of the field (one of its elements or
   fields, at any depth: `.map(f, f.source).filter(...)`) is reported at its own path, as Go reports
-  the value it visits; any other element (a name, a computed value) at the field of the rule. The required fields of a map are reported this way,
+  the value it visits; so is a value of `.@resolved` or `.@userconfig` (an element of a list before its
+  expansion); any other element (a name, a computed value) at the field of the rule. The required fields of a map are reported this way,
   at the map, as Go does: `check ...filter(f, ...)   W  required field "{each}" is not set`.
 - `check ... at <expr>`: the check is reported at the paths the expression gives, a path as text or a list of
   them, where it would be reported at its field (or at an element, for a list check; `each` is known in the
@@ -160,6 +161,8 @@ writes is not seen by a load check.
   computes that no file wrote (a literal, the value of a let) has no location, like the value of any other rule,
   and `absent` leaves the field without an input.
   Of a list that an `expand` rule replaced it is the list before the expansion: the elements as the files wrote them.
+  `F@resolved` of such a list is the list before the expansion with the references of its strings resolved: the
+  `.` of the `expand` rule. A check of what a file asked for reads it (the `**` warning of a pipeline library).
 - `res` and `task` are paths: `res.git_source` is that field of the enclosing resource, read as any
   path is. `task` is the innermost task (the task of a `for_each_task`, when the field is in one).
 
