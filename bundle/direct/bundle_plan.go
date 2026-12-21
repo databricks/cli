@@ -1168,7 +1168,8 @@ func isParentIDField(adapter *dresources.Adapter, path *structpath.PathNode) boo
 // found there inside the bundle's parent, which stays. Otherwise, under a parent that is deleted, it
 // is marked WithParent, found or not (a 404 cannot tell a resource renamed too from one deleted): no
 // delete is sent for it, but approval and lifecycle.prevent_destroy see that the parent's delete
-// takes it along. Under a parent that stays, it stays Gone.
+// takes it along. One that cannot be renamed by itself (a secret) and is missing there was deleted:
+// it stays Gone. Under a parent that stays, it stays Gone.
 func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployplan.Plan) error {
 	parents, err := b.movedParents(plan)
 	if err != nil || len(parents) == 0 {
@@ -1212,7 +1213,7 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 		if parent == nil {
 			continue
 		}
-		remote, verified, err := b.readUnderMovedParent(ctx, adapter, dbentry, id)
+		remote, verified, missing, err := b.readUnderMovedParent(ctx, adapter, dbentry, id)
 		if err != nil {
 			return fmt.Errorf("%s: %w", resourceKey, err)
 		}
@@ -1229,6 +1230,10 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 			if verified && adapter.HasIDFromState() {
 				parents = append(parents, &movedParent{key: resourceKey, recordedID: dbentry.ID, id: id, deleted: true})
 			}
+		case missing && len(adapter.ResourceConfig().UpdatableIDFields) == 0:
+			// It cannot be renamed by itself (a secret): missing at the name the parent's rename gave
+			// it, it was deleted, and the parent's delete takes nothing of it along.
+			continue
 		case parent.deleted:
 			// Not verified, or not found: a 404 cannot tell a resource renamed too (or moved by the
 			// parent's rename and then renamed) from one deleted, with or without an internal ID. The
@@ -1295,19 +1300,19 @@ func underMovedParent(parents []*movedParent, id string) (*movedParent, string) 
 }
 
 // readUnderMovedParent reads the resource recorded in dbentry at id, under its parent's new ID. It
-// returns what it read there (nil if nothing, or if the read is forbidden), and whether that is
-// verified: it has the recorded internal ID. Something else there (another internal ID) is not
-// returned. A read that fails other than with a missing resource or a permission error fails the
-// plan.
-func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dresources.Adapter, dbentry dstate.ResourceEntry, id string) (remote any, verified bool, err error) {
+// returns what it read there (nil if nothing, or if the read is forbidden), whether that is
+// verified (it has the recorded internal ID), and whether the read found nothing there (missing).
+// Something else there (another internal ID) is not returned. A read that fails other than with a
+// missing resource or a permission error fails the plan.
+func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dresources.Adapter, dbentry dstate.ResourceEntry, id string) (remote any, verified, missing bool, err error) {
 	savedInternalID := ""
 	if hasRecordedInternalID(adapter, dbentry) {
 		state, err := parseState(adapter.StateType(), dbentry.State)
 		if err != nil {
-			return nil, false, fmt.Errorf("interpreting state: %w", err)
+			return nil, false, false, fmt.Errorf("interpreting state: %w", err)
 		}
 		if savedInternalID, err = adapter.InternalID(state); err != nil {
-			return nil, false, err
+			return nil, false, false, err
 		}
 	}
 	remote, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
@@ -1315,18 +1320,18 @@ func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dr
 	})
 	if err != nil {
 		if apierr.IsMissing(err) {
-			return nil, false, nil
+			return nil, false, true, nil
 		}
-		return nil, false, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("reading id=%q under its renamed parent", id))
+		return nil, false, false, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("reading id=%q under its renamed parent", id))
 	}
 	if savedInternalID == "" {
-		return remote, false, nil
+		return remote, false, false, nil
 	}
 	ok, err := hasInternalIDOf(adapter, remote, savedInternalID)
 	if err != nil || !ok {
-		return nil, false, err
+		return nil, false, false, err
 	}
-	return remote, true, nil
+	return remote, true, false, nil
 }
 
 // hasRecordedInternalID reports whether the state in dbentry has the resource's internal ID.

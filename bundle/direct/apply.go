@@ -36,7 +36,43 @@ func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState
 		return nil
 	}
 
+	if entry.ID != "" && !strings.EqualFold(entry.ID, id) {
+		if err := d.checkMovedDeleteTarget(ctx, db, entry.ID); err != nil {
+			return err
+		}
+	}
 	return d.Delete(ctx, db, cmp.Or(entry.ID, id), entry)
+}
+
+// checkMovedDeleteTarget fails a delete at movedID, where the plan found the resource after a rename
+// out of band, if another object is there now: a saved plan can be applied after the resource moved
+// again and something else took that name. Nothing there is fine: the delete finds it gone.
+func (d *DeploymentUnit) checkMovedDeleteTarget(ctx context.Context, db *dstate.DeploymentState, movedID string) error {
+	savedState, err := d.loadPersistedState(db)
+	if err != nil {
+		return err
+	}
+	savedInternalID, err := d.Adapter.InternalID(savedState)
+	if err != nil || savedInternalID == "" {
+		return err
+	}
+	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+		return d.Adapter.DoRead(ctx, movedID)
+	})
+	if apierr.IsMissing(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("checking id=%q before deleting it: %w", movedID, err)
+	}
+	ok, err := hasInternalIDOf(d.Adapter, remote, savedInternalID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("id=%q, where the plan found this resource, now holds another object; plan again", movedID)
+	}
+	return nil
 }
 
 func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState, newState any, actionType deployplan.ActionType, planEntry *deployplan.PlanEntry) error {
