@@ -1,0 +1,26 @@
+# Each set's action, and the plan entry for its member's trigger timezone.
+set_plan() {
+    $CLI bundle plan -o json | jq '.plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values({action, changes: (.changes // {} | with_entries(select(.key | endswith("timezone_id"))) | map_values({action, reason}))})'
+}
+
+trace $CLI bundle deploy
+
+title "Each set is created with the timezone as written: unset for derived, UTC for manual"
+trace print_requests.py //feature-engineering/materialization-sets | jq -s 'map(.body.materialized_features[0].cron_schedule_trigger) | sort_by(.mode)'
+
+title "The service runs an unset timezone in UTC, so adding UTC to derived and removing it from manual is skipped"
+trace update_file.py databricks.yml "            mode: DERIVED" "            mode: DERIVED
+            timezone_id: UTC"
+trace update_file.py databricks.yml "            cron_expression: \"0 0 * * * ?\"
+            timezone_id: UTC" "            cron_expression: \"0 0 * * * ?\""
+trace set_plan
+trace $CLI bundle plan
+
+title "Any other timezone still recreates the set"
+trace update_file.py databricks.yml "            cron_expression: \"0 0 * * * ?\"" "            cron_expression: \"0 0 * * * ?\"
+            timezone_id: America/Los_Angeles"
+trace set_plan
+
+trace $CLI bundle destroy --auto-approve
+
+rm -f out.requests.txt

@@ -41,6 +41,11 @@ var (
 
 	materializedFeatureMemberFeatureName = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
 
+	materializedFeatureMemberTimezoneID = structpath.NewPatternDotString(
+		structpath.NewPatternDotString(materializedFeatureMember, "cron_schedule_trigger"),
+		"timezone_id",
+	)
+
 	// The destination fields the server accepts on write and never returns on read. The whole
 	// offline block is input-only; online_store_name is returned, so it is deliberately absent.
 	redactedDestinationPatterns = []*structpath.PatternNode{
@@ -82,9 +87,20 @@ const reasonMemberAdded = "member_added"
 // one only in case.
 const reasonFeatureNameCaseOnly = "feature_name_case_only"
 
+// reasonTimezoneDefaultsToUTC marks a skip of a member's trigger timezone that changes only between
+// unset and UTC.
+const reasonTimezoneDefaultsToUTC = "timezone_defaults_to_utc"
+
+// isUTCOrUnset reports whether a trigger runs in UTC, which the service uses for an omitted
+// timezone.
+func isUTCOrUnset(timezoneID any) bool {
+	return timezoneID == nil || timezoneID == "UTC"
+}
+
 // OverrideChangeDesc plans a member removed from the set as an update and a member the deployed
-// set lacks as a recreate, skips a member's feature name that differs only in case, and suppresses
-// the drift left behind by an ignore_remote_changes rule that cannot fire.
+// set lacks as a recreate, skips a member's feature name that differs only in case and a trigger
+// timezone that changes only between unset and UTC, and suppresses the drift left behind by an
+// ignore_remote_changes rule that cannot fire.
 func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.MaterializationSet) error {
 	// The immutable field rules also match a whole member, materialized_features[member=...], and
 	// the whole list, materialized_features, because the matcher truncates a longer pattern. The
@@ -111,6 +127,14 @@ func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path 
 	if path.HasPatternPrefix(materializedFeatureMemberFeatureName) {
 		change.Action = deployplan.Skip
 		change.Reason = reasonFeatureNameCaseOnly
+		return nil
+	}
+
+	// remote_already_set cannot match the remote UTC, because the remote lookup resolves no member key.
+	if path.HasPatternPrefix(materializedFeatureMemberTimezoneID) && change.Old != change.New &&
+		isUTCOrUnset(change.Old) && isUTCOrUnset(change.New) {
+		change.Action = deployplan.Skip
+		change.Reason = reasonTimezoneDefaultsToUTC
 		return nil
 	}
 

@@ -1,0 +1,61 @@
+bundle:
+  name: test-bundle
+
+resources:
+  features:
+    feata:
+      full_name: main.myschema.feata
+      source:
+        delta_table_source:
+          full_name: main.myschema.mysource
+      function:
+        aggregation_function:
+          count_function:
+            input: amount
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+      entities:
+        - name: account_id
+      timeseries_column:
+        name: event_ts
+    featb:
+      full_name: main.myschema.featb
+      source:
+        delta_table_source:
+          full_name: main.myschema.mysource
+      function:
+        aggregation_function:
+          count_function:
+            input: amount
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+      entities:
+        - name: account_id
+      timeseries_column:
+        name: event_ts
+
+  materialization_sets:
+    derived:
+      materialized_features:
+        - feature_name: ${resources.features.feata.full_name}
+          offline_store_config:
+            catalog_name: main
+            schema_name: myschema
+            table_name_prefix: derived
+          cron_schedule_trigger:
+            mode: DERIVED
+    manual:
+      materialized_features:
+        - feature_name: ${resources.features.featb.full_name}
+          offline_store_config:
+            catalog_name: main
+            schema_name: myschema
+            table_name_prefix: manual
+          cron_schedule_trigger:
+            mode: MANUAL
+            cron_expression: "0 0 * * * ?"
+            timezone_id: UTC
