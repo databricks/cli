@@ -2,3 +2,5 @@ Cloud = false # tests don't interact with APIs
 
 # data_quality_monitors are only supported in the current version of the wheel
 EnvMatrix.PYDAB_VERSION = ["current"]
+
+Badness = "resources.py sets snapshot: {} on my_data_quality_monitor_2, but Python drops an empty object, so the output has no snapshot and the monitor has no profile type."
