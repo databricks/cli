@@ -424,54 +424,61 @@ targets:
 // where the alias is, so the order differs for such a value, and the bundles where it does are
 // logged.
 func TestLoadWarningsAreTheChecksOfTheFiles(t *testing.T) {
-	bundles, warnings := 0, 0
+	var dirs []string
 	for _, top := range []string{"../../../acceptance/bundle", "../testdata"} {
 		err := filepath.WalkDir(top, func(p string, e fs.DirEntry, err error) error {
-			if err != nil || !e.IsDir() {
-				return err
+			if err == nil && e.IsDir() {
+				dirs = append(dirs, p)
 			}
-			rootPath, err := findRoot(p)
-			if err != nil {
-				return nil
-			}
-			root, err := readStream(rootPath)
-			if err != nil {
-				return nil
-			}
-			paths := includeFiles(p, includePatterns(root))
-			if len(paths) == 0 {
-				return nil
-			}
-			files := append([]string{"", rootPath}, paths...)
-			var want diag.Diagnostics
-			for i, f := range files[1:] {
-				s, err := readStream(f)
-				if err != nil {
-					return nil
-				}
-				c := newCheck(files, int32(i+1), s)
-				c.check()
-				want = append(want, c.diags...)
-			}
-			l, err := loadFiles(p)
-			if err != nil {
-				return nil
-			}
-			bundles++
-			warnings += len(want)
-			if !assert.Equal(t, diagTexts(want), diagTexts(l.diags), p) {
-				return nil
-			}
-			for i := range want {
-				if want[i].Summary != l.diags[i].Summary || want[i].Locations[0] != l.diags[i].Locations[0] || want[i].Paths[0].String() != l.diags[i].Paths[0].String() {
-					t.Logf("%s: the order of the warnings differs from the check's", p)
-					break
-				}
-			}
-			return nil
+			return err
 		})
 		require.NoError(t, err)
 	}
+	bundles, warnings := 0, 0
+	for _, p := range dirs {
+		want, ok := checkedFiles(p)
+		l, err := loadFiles(p)
+		if !ok || err != nil {
+			continue
+		}
+		bundles++
+		warnings += len(want)
+		if !assert.Equal(t, diagTexts(want), diagTexts(l.diags), p) {
+			continue
+		}
+		for i := range want {
+			if want[i].Summary != l.diags[i].Summary || want[i].Locations[0] != l.diags[i].Locations[0] || want[i].Paths[0].String() != l.diags[i].Paths[0].String() {
+				t.Logf("%s: the order of the warnings differs from the check's", p)
+				break
+			}
+		}
+	}
 	t.Logf("%d bundles with included files, %d warnings", bundles, warnings)
 	assert.Greater(t, bundles, 40)
+}
+
+// checkedFiles are the warnings of the check of each file of the bundle in dir, in the order of the
+// load. It is false for a folder that is not a bundle with included files that can be read.
+func checkedFiles(dir string) (diag.Diagnostics, bool) {
+	rootPath, err := findRoot(dir)
+	if err != nil {
+		return nil, false
+	}
+	root, err := readStream(rootPath)
+	if err != nil {
+		return nil, false
+	}
+	paths := includeFiles(dir, includePatterns(root))
+	files := append([]string{"", rootPath}, paths...)
+	var out diag.Diagnostics
+	for i, f := range files[1:] {
+		s, err := readStream(f)
+		if err != nil {
+			return nil, false
+		}
+		c := newCheck(files, int32(i+1), s)
+		c.check()
+		out = append(out, c.diags...)
+	}
+	return out, len(paths) > 0
 }

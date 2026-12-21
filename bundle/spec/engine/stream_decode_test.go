@@ -68,7 +68,7 @@ func FuzzDecode(f *testing.F) {
 				files = append(files, c)
 			}
 			if n == 1 {
-				require.Equal(t, d.diags, want)
+				require.Equal(t, want, d.diags)
 			}
 			if l.decodeMerged(files) != nil {
 				continue
