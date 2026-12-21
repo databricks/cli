@@ -78,6 +78,9 @@ func TestPipelineDeletionCascades(t *testing.T) {
 func TestCheckPreventDestroyForAllResources(t *testing.T) {
 	for resourceType := range config.SupportedResources() {
 		t.Run(resourceType, func(t *testing.T) {
+			if resourceType == "internal_immutable_snapshots" {
+				t.Skip("the snapshot is created by the CLI; its lifecycle is not a field of the configuration")
+			}
 			b := &bundle.Bundle{}
 
 			err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {

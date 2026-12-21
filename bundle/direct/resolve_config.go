@@ -1,11 +1,14 @@
 package direct
 
 import (
+	"fmt"
+
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/dyn/jsonloader"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 var resourcesPrefix = dyn.MustPathFromString("resources")
@@ -24,7 +27,11 @@ var resourcesPrefix = dyn.MustPathFromString("resources")
 //
 // The state DB holds fields like the immutable snapshot's full_path that never reach the
 // config, so it must be open.
-func (b *DeploymentBundle) ResolveConfigAgainstState(cfg *config.Root, target dyn.Path) error {
+func (b *DeploymentBundle) ResolveConfigAgainstState(cfg *config.Root, targetPath *structpath.PathNode) error {
+	target, ok := dyn.FromStructPath(targetPath)
+	if !ok {
+		return fmt.Errorf("not a path of keys and indices: %s", targetPath)
+	}
 	return cfg.Mutate(func(root dyn.Value) (dyn.Value, error) {
 		// Fall back to the fully-normalized config so references to fields that are
 		// implied (not explicitly set) still resolve.

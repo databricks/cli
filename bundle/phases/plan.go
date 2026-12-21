@@ -7,13 +7,14 @@ import (
 	"fmt"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/deploy"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/statemgmt"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // PreDeployChecks is common set of mutators between "bundle plan" and "bundle deploy".
@@ -53,30 +54,26 @@ func pipelineDeletionCascades(b *bundle.Bundle, action deployplan.Action) (bool,
 // checkForPreventDestroy checks if the resource has lifecycle.prevent_destroy set, but the plan calls for this resource to be recreated or destroyed.
 // If it does, it returns an error.
 func checkForPreventDestroy(b *bundle.Bundle, actions []deployplan.Action) error {
-	root := b.Config.Value()
 	var errs []error
 	for _, action := range actions {
 		if action.ActionType != deployplan.Recreate && action.ActionType != deployplan.Delete {
 			continue
 		}
 
-		path, err := dyn.NewPathFromString(action.ResourceKey)
-		if err != nil {
-			return fmt.Errorf("failed to parse %q", action.ResourceKey)
+		// Only a resource has a lifecycle, its permissions and grants have none.
+		group, name, ok := config.ResourceKeyParts(action.ResourceKey)
+		if !ok {
+			continue
 		}
-
-		path = append(path, dyn.Key("lifecycle"), dyn.Key("prevent_destroy"))
-
-		preventDestroyV, err := dyn.GetByPath(root, path)
+		resource, _, err := b.Config.Resources.ResolveKey(group + "." + name)
 		if err != nil {
 			continue
 		}
 
-		preventDestroy, ok := preventDestroyV.AsBool()
-		if !ok {
+		if _, ok := b.Config.ReferenceAt(structpath.NewPath(nil, "resources", group, name, "lifecycle", "prevent_destroy")); ok {
 			return fmt.Errorf("internal error: prevent_destroy is not a boolean for %s", action.ResourceKey)
 		}
-		if preventDestroy {
+		if resource.GetLifecycle().HasPreventDestroy() {
 			errs = append(errs, fmt.Errorf("%s has lifecycle.prevent_destroy set, but the plan calls for this resource to be recreated or destroyed. To avoid this error, disable lifecycle.prevent_destroy for %s", action.ResourceKey, action.ResourceKey))
 		}
 	}

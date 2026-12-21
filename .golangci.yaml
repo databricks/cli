@@ -143,7 +143,6 @@ linters:
             - "!${config-path}/bundle/libraries/*.go"
             - "!${config-path}/bundle/migrate/*.go"
             - "!${config-path}/bundle/phases/*.go"
-            - "!${config-path}/bundle/run/*.go"
             - "!${config-path}/bundle/statemgmt/*.go"
             - "!${config-path}/cmd/air/*.go"
             - "!${config-path}/cmd/apps/*.go"
