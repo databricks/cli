@@ -146,9 +146,10 @@ Exit codes:
       the command stops and does not send later batches
   14  the table does not exist (after the token was issued); the command stops
       and does not send later batches
-  15  input is not valid (including an unknown file extension or --format), or
-      the server rejected a batch; the rejected batch was not written, and the
-      command tries later batches
+  15  invalid input found before sending (parse error, unknown extension or
+      --format, size or UTF-8 pre-check) stops the command with no records
+      written; a batch rejected by the server for its records was not written,
+      and the command tries later batches
   16  at least one batch was written and at least one failed or was not sent, or
       no batch was written and failed batches had different exit codes
   17  the service or token endpoint stayed unavailable, throttled or unreachable
