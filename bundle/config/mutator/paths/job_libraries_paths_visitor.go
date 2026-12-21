@@ -17,6 +17,12 @@ func jobTaskLibrariesRewritePatterns(base dyn.Pattern) []jobRewritePattern {
 			TranslateModeLocalRelative,
 			noSkipRewrite,
 		},
+		{
+			// The AI Runtime task's archive is uploaded like a wheel or jar library.
+			base.Append(dyn.Key("ai_runtime_task"), dyn.Key("code_source_path")),
+			TranslateModeLocalRelative,
+			noSkipRewrite,
+		},
 	}
 }
 
