@@ -55,10 +55,6 @@ func rowValues(rows pgx.Rows) ([]any, error) {
 				return nil, err
 			}
 			values[i] = v
-			// 'infinity' timestamps decode to an InfinityModifier.
-			if _, ok := v.(time.Time); !ok && isTimeOID(f.DataTypeOID) {
-				values[i] = string(raw[i])
-			}
 		default:
 			values[i] = string(raw[i])
 		}
@@ -67,17 +63,16 @@ func rowValues(rows pgx.Rows) ([]any, error) {
 }
 
 // decodesNatively reports whether textValue and jsonValue have a case for
-// pgx's Go value of the column type oid, so rowValues decodes it.
+// pgx's Go value of the column type oid, so rowValues decodes it. An
+// 'infinity' date or timestamp decodes to a pgtype.InfinityModifier, whose
+// String() prints it.
 func decodesNatively(oid uint32) bool {
 	switch oid {
-	case pgtype.BoolOID, pgtype.Int2OID, pgtype.Int4OID, pgtype.Int8OID, pgtype.Float8OID, pgtype.ByteaOID:
+	case pgtype.BoolOID, pgtype.Int2OID, pgtype.Int4OID, pgtype.Int8OID, pgtype.Float8OID, pgtype.ByteaOID,
+		pgtype.DateOID, pgtype.TimestampOID, pgtype.TimestamptzOID:
 		return true
 	}
-	return isTimeOID(oid)
-}
-
-func isTimeOID(oid uint32) bool {
-	return oid == pgtype.DateOID || oid == pgtype.TimestampOID || oid == pgtype.TimestamptzOID
+	return false
 }
 
 // textValue renders a Go value (as decoded by pgx) to its canonical Postgres
@@ -141,8 +136,6 @@ func floatTextForm(f float64) string {
 // silently lose information (e.g. NaN, oversized integers).
 //
 // The mapping intentionally favors machine-friendly output:
-//   - jsonb / json bytes round-trip as raw JSON (preserves bigint precision
-//     inside JSON values, e.g. {"id": 9007199254740993}).
 //   - bytea encodes as base64.
 //   - timestamps render in RFC3339 with subsecond precision.
 //   - Postgres NaN / +Inf / -Inf become JSON strings (JSON has no IEEE-special).
@@ -204,7 +197,8 @@ func jsonFloat(f float64) any {
 
 // jsonValueWithOID applies oid-aware overrides on top of jsonValue: json and
 // jsonb, which rowValues hands over as the text Postgres sent, pass through
-// as raw JSON instead of a JSON string.
+// as raw JSON instead of a JSON string (which keeps bigint precision inside
+// JSON values, e.g. {"id": 9007199254740993}).
 func jsonValueWithOID(v any, oid uint32) any {
 	if v == nil {
 		return nil
