@@ -7,6 +7,9 @@ import "github.com/databricks/cli/libs/diag"
 type Rule struct {
 	Line   int
 	Marker string
+	// NoPath is the rule's annotation `path: none`: Go reports the diagnostic without a path. Its
+	// location is still that of the field of the rule.
+	NoPath bool
 }
 
 // Diagnostic is a diagnostic of the engine with the rule that emitted it, so that a difference from

@@ -14,7 +14,9 @@ import (
 // flatKind is the kind of a type record, in the order of engine.schemaKind.
 var flatKind = map[Kind]string{
 	KString: "skString", KBool: "skBool", KInt: "skInt", KFloat: "skFloat", KAny: "skAny",
-	KObj: "skObj", KList: "skList", KMap: "skMap",
+	// a file writes a value of an SDK type with its own JSON as a string
+	KText: "skString",
+	KObj:  "skObj", KList: "skList", KMap: "skMap",
 }
 
 // unitPathPrefix is the path of a unit's fields relative to the config root, for merge classes.
@@ -69,7 +71,7 @@ func (s *flatSchema) nameRef(name string) (string, error) {
 // struct is added before its fields are, so a recursive type refers to itself by index.
 func (s *flatSchema) typeOf(f *Field) (int, error) {
 	switch f.Kind {
-	case KString, KBool, KInt, KFloat, KAny:
+	case KString, KBool, KInt, KFloat, KAny, KText:
 		return s.add(flatType{kind: flatKind[f.Kind]}), nil
 	case KObj:
 		return s.unit(f.Unit)

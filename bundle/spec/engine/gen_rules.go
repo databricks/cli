@@ -15,8 +15,6 @@ import (
 	variable "github.com/databricks/cli/bundle/config/variable"
 	exec "github.com/databricks/cli/libs/exec"
 	snapshot "github.com/databricks/cli/libs/snapshot"
-	duration "github.com/databricks/databricks-sdk-go/common/types/duration"
-	time "github.com/databricks/databricks-sdk-go/common/types/time"
 	apps "github.com/databricks/databricks-sdk-go/service/apps"
 	catalog "github.com/databricks/databricks-sdk-go/service/catalog"
 	compute "github.com/databricks/databricks-sdk-go/service/compute"
@@ -1041,10 +1039,10 @@ func (s *state) runAliases() {
 
 func (s *state) rule_load_include_each(i0 int) {
 	if !(rt.Truthy(rt.Ne(s.fileOf(s.metaIncludeEach(i0)), s.let_root_file())) || !rt.Truthy(rt.IsAbs(s.getIncludeEach(i0)))) {
-		s.report(Rule{Line: 131, Marker: ""}, diag.Error, rt.Text(s.getIncludeEach(i0)).V+": includes must be relative paths", Pos{}, "include", i0)
+		s.report(Rule{Line: 131, Marker: "", NoPath: true}, diag.Error, rt.Text(s.getIncludeEach(i0)).V+": includes must be relative paths", Pos{}, "include", i0)
 	}
 	if !((rt.Truthy(rt.Ne(s.fileOf(s.metaIncludeEach(i0)), s.let_root_file())) || rt.Truthy(s.macroExists1(i0, rt.Some([]string{rt.Some(`*`).V, rt.Some(`?`).V, rt.Some(`[`).V})))) || rt.Truthy(rt.Gt(rt.Len(s.cond2(i0)), rt.Some(int64(0))))) {
-		s.report(Rule{Line: 132, Marker: ""}, diag.Error, rt.Text(s.getIncludeEach(i0)).V+" defined in 'include' section does not match any files", Pos{}, "include", i0)
+		s.report(Rule{Line: 132, Marker: "", NoPath: true}, diag.Error, rt.Text(s.getIncludeEach(i0)).V+" defined in 'include' section does not match any files", Pos{}, "include", i0)
 	}
 }
 
@@ -1108,10 +1106,10 @@ func (s *state) rule_select_bundle_cluster_id() {
 		s.resolveBundleClusterId()
 	}
 	if !!((rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``)))) && !rt.Truthy(s.let_dev())) {
-		s.report(Rule{Line: 531, Marker: ""}, diag.Warning, "The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'", Pos{}, "bundle", "cluster_id")
+		s.report(Rule{Line: 531, Marker: "", NoPath: true}, diag.Warning, "The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'", Pos{}, "bundle", "cluster_id")
 	}
 	if !!((rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`production`))) && (rt.Truthy(rt.IsSet(s.let_cluster_flag())) && rt.Truthy(rt.Ne(s.let_cluster_flag(), rt.Some(``))))) && !(rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``))))) {
-		s.report(Rule{Line: 532, Marker: ""}, diag.Warning, "Setting a cluster override for a target that uses 'mode: production' is not recommended", Pos{}, "bundle", "cluster_id")
+		s.report(Rule{Line: 532, Marker: "", NoPath: true}, diag.Warning, "Setting a cluster override for a target that uses 'mode: production' is not recommended", Pos{}, "bundle", "cluster_id")
 	}
 }
 
@@ -1148,13 +1146,13 @@ func (s *state) rule_select_bundle_target() {
 		s.resolveBundleTarget()
 	}
 	if !rt.Truthy(rt.IsSet(s.let_target_name())) {
-		s.report(Rule{Line: 512, Marker: ""}, diag.Error, "please specify target", Pos{}, "bundle", "target")
+		s.report(Rule{Line: 512, Marker: "", NoPath: true}, diag.Error, "please specify target", Pos{}, "bundle", "target")
 	}
 	if !(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))) || rt.Truthy(rt.Le(rt.Len(s.let_default_targets()), rt.Some(int64(1))))) {
 		s.report(Rule{Line: 513, Marker: "Δ53"}, diag.Error, "multiple targets are marked as default ("+rt.Text(rt.Join(rt.Sort(s.let_default_targets()), rt.Some(`, `))).V+")", Pos{}, "bundle", "target")
 	}
 	if !(!rt.Truthy(rt.IsSet(s.let_target_name())) || rt.Truthy(rt.In(s.let_target_name(), s.keysTargets()))) {
-		s.report(Rule{Line: 514, Marker: ""}, diag.Error, rt.Text(s.let_target_name()).V+": no such target. Available targets: "+rt.Text(rt.Join(rt.Sort(s.keysTargets()), rt.Some(`, `))).V, Pos{}, "bundle", "target")
+		s.report(Rule{Line: 514, Marker: "", NoPath: true}, diag.Error, rt.Text(s.let_target_name()).V+": no such target. Available targets: "+rt.Text(rt.Join(rt.Sort(s.keysTargets()), rt.Some(`, `))).V, Pos{}, "bundle", "target")
 	}
 }
 
@@ -1170,10 +1168,10 @@ func (s *state) rule_bundle_engine() {
 	s.ran[1] = true
 	s.resolveBundleEngine()
 	if !((!s.hasBundleEngine() || rt.Truthy(rt.Eq(s.getBundleEngine(), rt.Some(`direct`)))) || rt.Truthy(rt.Eq(s.getBundleEngine(), rt.Some(`terraform`)))) {
-		s.report(Rule{Line: 520, Marker: ""}, diag.Error, "invalid value \""+rt.Text(s.getBundleEngine()).V+"\" for bundle.engine (expected \"direct\")", Pos{}, "bundle", "engine")
+		s.report(Rule{Line: 520, Marker: "", NoPath: true}, diag.Error, "invalid value \""+rt.Text(s.getBundleEngine()).V+"\" for bundle.engine (expected \"direct\")", Pos{}, "bundle", "engine")
 	}
 	if !rt.Truthy(rt.Ne(s.getBundleEngine(), rt.Some(`terraform`))) {
-		s.report(Rule{Line: 521, Marker: ""}, diag.Error, "the Terraform deployment engine has been removed in Databricks CLI v1.20.0", Pos{}, "bundle", "engine")
+		s.report(Rule{Line: 521, Marker: "", NoPath: true}, diag.Error, "the Terraform deployment engine has been removed in Databricks CLI v1.20.0", Pos{}, "bundle", "engine")
 	}
 }
 
@@ -1505,19 +1503,19 @@ func (s *state) rule_workspace_root_path() {
 		s.report(Rule{Line: 602, Marker: ""}, diag.Error, "workspace.root_path "+rt.Text(s.getWorkspaceRootPath()).V+" starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", Pos{}, "workspace", "root_path")
 	}
 	if !(!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName()))))) {
-		s.report(Rule{Line: 603, Marker: ""}, diag.Error, "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 603, Marker: "", NoPath: true}, diag.Error, "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "root_path")
 	}
 	if !((rt.Truthy(rt.Ne(s.getBundleMode(), rt.Some(`production`))) || rt.Truthy(s.let_target_root_set())) || rt.Truthy(s.let_prod_root_soft())) {
-		s.report(Rule{Line: 605, Marker: ""}, diag.Error, "target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 605, Marker: "", NoPath: true}, diag.Error, "target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed", Pos{}, "workspace", "root_path")
 	}
 	if !((rt.Truthy(rt.Ne(s.getBundleMode(), rt.Some(`production`))) || rt.Truthy(s.let_target_root_set())) || !rt.Truthy(s.let_prod_root_soft())) {
-		s.report(Rule{Line: 606, Marker: ""}, diag.Recommendation, "target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 606, Marker: "", NoPath: true}, diag.Recommendation, "target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed", Pos{}, "workspace", "root_path")
 	}
 	if !(s.hasWorkspaceCurrentUserUserName() && rt.Truthy(rt.Ne(s.getWorkspaceCurrentUserUserName(), rt.Some(``)))) {
-		s.report(Rule{Line: 608, Marker: ""}, diag.Error, "unable to expand workspace root: current user not set", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 608, Marker: "", NoPath: true}, diag.Error, "unable to expand workspace root: current user not set", Pos{}, "workspace", "root_path")
 	}
 	if !((s.hasUserWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getUserWorkspaceRootPath(), rt.Some(``)))) || (s.hasUserBundleName() && rt.Truthy(rt.Ne(s.getUserBundleName(), rt.Some(``))))) {
-		s.report(Rule{Line: 610, Marker: ""}, diag.Error, "unable to define default workspace root: bundle name not defined", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 610, Marker: "", NoPath: true}, diag.Error, "unable to define default workspace root: bundle name not defined", Pos{}, "workspace", "root_path")
 	}
 }
 
@@ -1543,14 +1541,14 @@ func (s *state) rule_workspace_file_path() {
 		s.report(Rule{Line: 614, Marker: ""}, diag.Warning, "workspace.file_path setting will be ignored in source-linked deployment mode", Pos{}, "workspace", "file_path")
 	}
 	if !!(s.hasUserWorkspaceFilePath() && rt.Truthy(rt.Eq(s.let_sync_mode(), rt.Some(`immutable`)))) {
-		s.report(Rule{Line: 615, Marker: ""}, diag.Error, "workspace.file_path cannot be configured when workspace.sync_mode is immutable", Pos{}, "workspace", "file_path")
+		s.report(Rule{Line: 615, Marker: "", NoPath: true}, diag.Error, "workspace.file_path cannot be configured when workspace.sync_mode is immutable", Pos{}, "workspace", "file_path")
 	}
 	if !!rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`/Volumes/`))) {
 		s.report(Rule{Line: 616, Marker: ""}, diag.Error, "workspace.file_path "+rt.Text(s.getWorkspaceFilePath()).V+" starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", Pos{}, "workspace", "file_path")
 	}
 	if (!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName()))) {
 		if !(!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceFilePath() && rt.Truthy(rt.Ne(s.getWorkspaceFilePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserShortName()))))) {
-			s.report(Rule{Line: 617, Marker: ""}, diag.Error, "file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "file_path")
+			s.report(Rule{Line: 617, Marker: "", NoPath: true}, diag.Error, "file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "file_path")
 		}
 	}
 }
@@ -1577,12 +1575,12 @@ func (s *state) rule_workspace_artifact_path() {
 	s.resolveWorkspaceArtifactPath()
 	if (((!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) && ((!(s.hasWorkspaceFilePath() && rt.Truthy(rt.Ne(s.getWorkspaceFilePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserShortName()))))) && ((!(s.hasWorkspaceResourcePath() && rt.Truthy(rt.Ne(s.getWorkspaceResourcePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceResourcePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName())))) {
 		if !((!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceArtifactPath() && rt.Truthy(rt.Ne(s.getWorkspaceArtifactPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceArtifactPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserShortName()))))) || rt.Truthy(rt.StartsWith(s.getWorkspaceArtifactPath(), rt.Some(`/Volumes`)))) {
-			s.report(Rule{Line: 621, Marker: ""}, diag.Error, "artifact_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "artifact_path")
+			s.report(Rule{Line: 621, Marker: "", NoPath: true}, diag.Error, "artifact_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "artifact_path")
 		}
 	}
 	if (((!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) && ((!(s.hasWorkspaceFilePath() && rt.Truthy(rt.Ne(s.getWorkspaceFilePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserShortName()))))) && ((!(s.hasWorkspaceResourcePath() && rt.Truthy(rt.Ne(s.getWorkspaceResourcePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceResourcePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName())))) {
 		if !((!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceArtifactPath() && rt.Truthy(rt.Ne(s.getWorkspaceArtifactPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceArtifactPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserShortName()))))) || !rt.Truthy(rt.StartsWith(s.getWorkspaceArtifactPath(), rt.Some(`/Volumes`)))) {
-			s.report(Rule{Line: 622, Marker: ""}, diag.Error, "artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "artifact_path")
+			s.report(Rule{Line: 622, Marker: "", NoPath: true}, diag.Error, "artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "artifact_path")
 		}
 	}
 }
@@ -1608,7 +1606,7 @@ func (s *state) rule_workspace_resource_path() {
 	}
 	if ((!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) && ((!(s.hasWorkspaceFilePath() && rt.Truthy(rt.Ne(s.getWorkspaceFilePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserShortName())))) {
 		if !(!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceResourcePath() && rt.Truthy(rt.Ne(s.getWorkspaceResourcePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceResourcePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName()))))) {
-			s.report(Rule{Line: 627, Marker: ""}, diag.Error, "resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "resource_path")
+			s.report(Rule{Line: 627, Marker: "", NoPath: true}, diag.Error, "resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "resource_path")
 		}
 	}
 }
@@ -1636,7 +1634,7 @@ func (s *state) rule_workspace_state_path() {
 	}
 	if ((((!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) && ((!(s.hasWorkspaceFilePath() && rt.Truthy(rt.Ne(s.getWorkspaceFilePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserShortName()))))) && ((!(s.hasWorkspaceResourcePath() && rt.Truthy(rt.Ne(s.getWorkspaceResourcePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceResourcePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName()))))) && ((!(s.hasWorkspaceArtifactPath() && rt.Truthy(rt.Ne(s.getWorkspaceArtifactPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceArtifactPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserShortName())))) {
 		if !(!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceStatePath() && rt.Truthy(rt.Ne(s.getWorkspaceStatePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceStatePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserShortName()))))) {
-			s.report(Rule{Line: 632, Marker: ""}, diag.Error, "state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "state_path")
+			s.report(Rule{Line: 632, Marker: "", NoPath: true}, diag.Error, "state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "state_path")
 		}
 	}
 }
@@ -1646,21 +1644,21 @@ func (s *state) rule_variables_x_value(k0 rt.Opt[string], ck0 *variable.Variable
 		s.setVariablesValueIn2(ck0, mk0, rt.Or(rt.Or(rt.Or(rt.Or(rt.Or(s.varFlag(k0), rt.ToAny(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V))), s.lookup(k0)), rt.IndexAny(s.overridesFile(), k0)), s.getUserVariablesDefaultIn2(ck0, mk0)), s.getVariablesDefaultIn2(ck0, mk0)))
 	}
 	if !(s.hasVariablesValueIn2(ck0, mk0) || s.hasVariablesLookupIn2(ck0, mk0)) {
-		s.report(Rule{Line: 641, Marker: ""}, diag.Error, "no value assigned to required variable "+rt.Text(k0).V+". Variables are usually assigned in databricks.yml, and they can be overridden using \"--var\", the BUNDLE_VAR_"+rt.Text(k0).V+" environment variable, or .databricks/bundle/<target>/variable-overrides.json", Pos{}, "variables", keyText(k0), "value")
+		s.report(Rule{Line: 641, Marker: "", NoPath: true}, diag.Error, "no value assigned to required variable "+rt.Text(k0).V+". Variables are usually assigned in databricks.yml, and they can be overridden using \"--var\", the BUNDLE_VAR_"+rt.Text(k0).V+" environment variable, or .databricks/bundle/<target>/variable-overrides.json", Pos{}, "variables", keyText(k0), "value")
 	}
 	if !s.hasUserVariablesValueIn2(ck0, mk0) && !rt.Truthy(rt.IsSet(s.varFlag(k0))) {
 		if !!(rt.Truthy(rt.Eq(s.getVariablesTypeIn2(ck0, mk0), rt.Some(`complex`))) && rt.Truthy(rt.IsSet(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V)))) {
-			s.report(Rule{Line: 645, Marker: ""}, diag.Error, "setting via environment variables (BUNDLE_VAR_"+rt.Text(k0).V+") is not supported for complex variable "+rt.Text(k0).V, Pos{}, "variables", keyText(k0), "value")
+			s.report(Rule{Line: 645, Marker: "", NoPath: true}, diag.Error, "setting via environment variables (BUNDLE_VAR_"+rt.Text(k0).V+") is not supported for complex variable "+rt.Text(k0).V, Pos{}, "variables", keyText(k0), "value")
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.IndexAny(s.overridesFile(), k0))) && !s.hasUserVariablesValueIn2(ck0, mk0)) && !rt.Truthy(rt.IsSet(s.varFlag(k0)))) && !rt.Truthy(rt.IsSet(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V)))) && !s.hasVariablesLookupIn2(ck0, mk0) {
 		if !!(rt.Truthy(rt.Eq(s.getVariablesTypeIn2(ck0, mk0), rt.Some(`complex`))) && !(rt.Truthy(rt.Bool(rt.IsKind(rt.IndexAny(s.overridesFile(), k0), "map"))) || rt.Truthy(rt.Bool(rt.IsKind(rt.IndexAny(s.overridesFile(), k0), "list"))))) {
-			s.report(Rule{Line: 646, Marker: ""}, diag.Error, "variable "+rt.Text(k0).V+" is of type complex, but the value in the variable file is not a complex type", Pos{}, "variables", keyText(k0), "value")
+			s.report(Rule{Line: 646, Marker: "", NoPath: true}, diag.Error, "variable "+rt.Text(k0).V+" is of type complex, but the value in the variable file is not a complex type", Pos{}, "variables", keyText(k0), "value")
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.IndexAny(s.overridesFile(), k0))) && !s.hasUserVariablesValueIn2(ck0, mk0)) && !rt.Truthy(rt.IsSet(s.varFlag(k0)))) && !rt.Truthy(rt.IsSet(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V)))) && !s.hasVariablesLookupIn2(ck0, mk0) {
 		if !!(rt.Truthy(rt.Ne(s.getVariablesTypeIn2(ck0, mk0), rt.Some(`complex`))) && (rt.Truthy(rt.Bool(rt.IsKind(rt.IndexAny(s.overridesFile(), k0), "map"))) || rt.Truthy(rt.Bool(rt.IsKind(rt.IndexAny(s.overridesFile(), k0), "list"))))) {
-			s.report(Rule{Line: 647, Marker: ""}, diag.Error, "variable "+rt.Text(k0).V+" is not of type complex, but the value in the variable file is a complex type", Pos{}, "variables", keyText(k0), "value")
+			s.report(Rule{Line: 647, Marker: "", NoPath: true}, diag.Error, "variable "+rt.Text(k0).V+" is not of type complex, but the value in the variable file is a complex type", Pos{}, "variables", keyText(k0), "value")
 		}
 	}
 }
@@ -1677,7 +1675,7 @@ func (s *state) rule_presets_name_prefix() {
 		s.resolvePresetsNamePrefix()
 	}
 	if !(((!rt.Truthy(s.let_dev()) || rt.Truthy(rt.Eq(s.getPresetsNamePrefix(), rt.Some(``)))) || (rt.Truthy(rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserShortName())))) || ((s.hasWorkspaceCurrentUserDomainFriendlyName() && rt.Truthy(rt.Ne(s.getWorkspaceCurrentUserDomainFriendlyName(), rt.Some(``)))) && rt.Truthy(rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserDomainFriendlyName())))) {
-		s.report(Rule{Line: 677, Marker: ""}, diag.Error, "prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'", Pos{}, "presets", "name_prefix")
+		s.report(Rule{Line: 677, Marker: "", NoPath: true}, diag.Error, "prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'", Pos{}, "presets", "name_prefix")
 	}
 }
 
@@ -1712,7 +1710,7 @@ func (s *state) rule_presets_trigger_pause_status() {
 		s.resolvePresetsTriggerPauseStatus()
 	}
 	if !!(rt.Truthy(s.let_dev()) && rt.Truthy(rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`)))) {
-		s.report(Rule{Line: 686, Marker: ""}, diag.Error, "target with 'mode: development' cannot set trigger pause status to UNPAUSED by default", Pos{}, "presets", "trigger_pause_status")
+		s.report(Rule{Line: 686, Marker: "", NoPath: true}, diag.Error, "target with 'mode: development' cannot set trigger pause status to UNPAUSED by default", Pos{}, "presets", "trigger_pause_status")
 	}
 }
 
@@ -2103,27 +2101,27 @@ func (s *state) rule_resources_pipelines_x_clusters_each(k0 rt.Opt[string], i0 i
 func (s *state) rule_resources_jobs_x_tasks_each_notebook_task_notebook_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 888, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
+			s.report(Rule{Line: 888, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !(rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || !rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) {
-			s.report(Rule{Line: 889, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
+			s.report(Rule{Line: 889, Marker: "", NoPath: true}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || !rt.Truthy(rt.IsSet(rt.At(s.macroFilter139(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 890, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter139(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
+			s.report(Rule{Line: 890, Marker: "", NoPath: true}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter139(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || rt.Truthy(rt.IsSet(rt.At(s.macroFilter139(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 891, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
+			s.report(Rule{Line: 891, Marker: "", NoPath: true}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`notebook`).V}))) {
-			s.report(Rule{Line: 892, Marker: ""}, diag.Error, "expected a notebook for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path"))).V+"\" but got a file: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
+			s.report(Rule{Line: 892, Marker: "", NoPath: true}, diag.Error, "expected a notebook for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path"))).V+"\" but got a file: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2135,27 +2133,27 @@ func (s *state) rule_resources_jobs_x_tasks_each_notebook_task_notebook_path(k0 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_notebook_task_notebook_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 888, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
+			s.report(Rule{Line: 888, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !(rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || !rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) {
-			s.report(Rule{Line: 889, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
+			s.report(Rule{Line: 889, Marker: "", NoPath: true}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || !rt.Truthy(rt.IsSet(rt.At(s.macroFilter143(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 890, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter143(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
+			s.report(Rule{Line: 890, Marker: "", NoPath: true}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter143(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || rt.Truthy(rt.IsSet(rt.At(s.macroFilter143(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 891, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
+			s.report(Rule{Line: 891, Marker: "", NoPath: true}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`notebook`).V}))) {
-			s.report(Rule{Line: 892, Marker: ""}, diag.Error, "expected a notebook for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path"))).V+"\" but got a file: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
+			s.report(Rule{Line: 892, Marker: "", NoPath: true}, diag.Error, "expected a notebook for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path"))).V+"\" but got a file: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2167,27 +2165,27 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_notebook_tas
 func (s *state) rule_resources_pipelines_x_libraries_each_notebook_path(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, ci0 *pipelines.PipelineLibrary, mi0 *PipelineLibraryMeta) {
 	if (((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 888, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
+			s.report(Rule{Line: 888, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !(rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || !rt.Truthy(rt.Contains(rt.Base(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) {
-			s.report(Rule{Line: 889, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
+			s.report(Rule{Line: 889, Marker: "", NoPath: true}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || !rt.Truthy(rt.IsSet(rt.At(s.macroFilter144(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 890, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter144(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
+			s.report(Rule{Line: 890, Marker: "", NoPath: true}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter144(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || rt.Truthy(rt.IsSet(rt.At(s.macroFilter144(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 891, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
+			s.report(Rule{Line: 891, Marker: "", NoPath: true}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`notebook`).V}))) {
-			s.report(Rule{Line: 892, Marker: ""}, diag.Error, "expected a notebook for \""+rt.Text(rt.Some(fieldPath("resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path"))).V+"\" but got a file: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))).V+" is not a notebook", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
+			s.report(Rule{Line: 892, Marker: "", NoPath: true}, diag.Error, "expected a notebook for \""+rt.Text(rt.Some(fieldPath("resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path"))).V+"\" but got a file: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))).V+" is not a notebook", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
 		}
 	}
 	if ((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.Truthy(rt.Bool(false)) {
@@ -2199,17 +2197,17 @@ func (s *state) rule_resources_pipelines_x_libraries_each_notebook_path(k0 rt.Op
 func (s *state) rule_resources_jobs_x_tasks_each_spark_python_task_python_file(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 895, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
+			s.report(Rule{Line: 895, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 896, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
+			s.report(Rule{Line: 896, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 897, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
+			s.report(Rule{Line: 897, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2221,17 +2219,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_spark_python_task_python_file(k
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_spark_python_task_python_file(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 895, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
+			s.report(Rule{Line: 895, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 896, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
+			s.report(Rule{Line: 896, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 897, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
+			s.report(Rule{Line: 897, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2243,17 +2241,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_spark_python
 func (s *state) rule_resources_jobs_x_tasks_each_sql_task_file_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 895, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
+			s.report(Rule{Line: 895, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 896, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
+			s.report(Rule{Line: 896, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 897, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
+			s.report(Rule{Line: 897, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2265,17 +2263,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_sql_task_file_path(k0 rt.Opt[st
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_sql_task_file_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 895, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
+			s.report(Rule{Line: 895, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 896, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
+			s.report(Rule{Line: 896, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 897, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
+			s.report(Rule{Line: 897, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2287,17 +2285,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_sql_task_fil
 func (s *state) rule_resources_jobs_x_tasks_each_alert_task_workspace_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 895, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
+			s.report(Rule{Line: 895, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 896, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
+			s.report(Rule{Line: 896, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 897, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
+			s.report(Rule{Line: 897, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2309,17 +2307,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_alert_task_workspace_path(k0 rt
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_alert_task_workspace_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 895, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
+			s.report(Rule{Line: 895, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 896, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
+			s.report(Rule{Line: 896, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 897, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
+			s.report(Rule{Line: 897, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2331,17 +2329,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_alert_task_w
 func (s *state) rule_resources_jobs_x_tasks_each_libraries_each_requirements(k0 rt.Opt[string], i0 int, i1 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta, ci1 *compute.Library, mi1 *LibraryMeta) {
 	if (((s.hasResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), s.let_sync_root())) {
-			s.report(Rule{Line: 895, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
+			s.report(Rule{Line: 895, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 896, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
+			s.report(Rule{Line: 896, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 897, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
+			s.report(Rule{Line: 897, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2353,17 +2351,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_libraries_each_requirements(k0 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_libraries_each_requirements(k0 rt.Opt[string], i0 int, i1 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta, ci1 *compute.Library, mi1 *LibraryMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), s.let_sync_root())) {
-			s.report(Rule{Line: 895, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
+			s.report(Rule{Line: 895, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 896, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
+			s.report(Rule{Line: 896, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 897, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
+			s.report(Rule{Line: 897, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2375,17 +2373,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_libraries_ea
 func (s *state) rule_resources_jobs_x_environments_each_spec_project_environment(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.JobEnvironment, mi0 *JobEnvironmentMeta) {
 	if (((s.hasResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 895, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
+			s.report(Rule{Line: 895, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
 		}
 	}
 	if (((s.hasResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 896, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
+			s.report(Rule{Line: 896, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
 		}
 	}
 	if (((s.hasResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 897, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
+			s.report(Rule{Line: 897, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
 		}
 	}
 	if ((s.hasResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2397,17 +2395,17 @@ func (s *state) rule_resources_jobs_x_environments_each_spec_project_environment
 func (s *state) rule_resources_pipelines_x_libraries_each_file_path(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, ci0 *pipelines.PipelineLibrary, mi0 *PipelineLibraryMeta) {
 	if (((s.hasResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 895, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
+			s.report(Rule{Line: 895, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 896, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
+			s.report(Rule{Line: 896, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 897, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "pipelines", keyText(k0), "libraries", i0, "file", "path"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
+			s.report(Rule{Line: 897, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "pipelines", keyText(k0), "libraries", i0, "file", "path"))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))).V+" is a notebook", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
 		}
 	}
 	if ((s.hasResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0), re18()))) && !rt.Truthy(rt.Bool(false)) {
@@ -2419,17 +2417,17 @@ func (s *state) rule_resources_pipelines_x_libraries_each_file_path(k0 rt.Opt[st
 func (s *state) rule_resources_jobs_x_tasks_each_dbt_task_project_directory(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 900, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
+			s.report(Rule{Line: 900, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 901, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))))).V+": no such file or directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
+			s.report(Rule{Line: 901, Marker: "", NoPath: true}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))))).V+": no such file or directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`dir`).V}))) {
-			s.report(Rule{Line: 902, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not a directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
+			s.report(Rule{Line: 902, Marker: "", NoPath: true}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not a directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2441,17 +2439,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_dbt_task_project_directory(k0 r
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_dbt_task_project_directory(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 900, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
+			s.report(Rule{Line: 900, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 901, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))))).V+": no such file or directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
+			s.report(Rule{Line: 901, Marker: "", NoPath: true}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))))).V+": no such file or directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`dir`).V}))) {
-			s.report(Rule{Line: 902, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not a directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
+			s.report(Rule{Line: 902, Marker: "", NoPath: true}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not a directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2463,17 +2461,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_dbt_task_pro
 func (s *state) rule_resources_pipelines_x_root_path(k0 rt.Opt[string], ck0 *resources.Pipeline, mk0 *PipelineMeta) {
 	if (((s.hasResourcesPipelinesRootPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesRootPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesRootPathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesRootPathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0))), s.let_sync_root())) {
-			s.report(Rule{Line: 900, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
+			s.report(Rule{Line: 900, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
 		}
 	}
 	if (((s.hasResourcesPipelinesRootPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesRootPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesRootPathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesRootPathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 901, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0))))).V+": no such file or directory", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
+			s.report(Rule{Line: 901, Marker: "", NoPath: true}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0))))).V+": no such file or directory", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
 		}
 	}
 	if (((s.hasResourcesPipelinesRootPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesRootPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesRootPathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesRootPathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`dir`).V}))) {
-			s.report(Rule{Line: 902, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))).V+" is not a directory", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
+			s.report(Rule{Line: 902, Marker: "", NoPath: true}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))).V+" is not a directory", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
 		}
 	}
 	if ((s.hasResourcesPipelinesRootPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesRootPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesRootPathIn3(ck0, mk0), re18()))) && !rt.Truthy(rt.Bool(false)) {
@@ -2485,17 +2483,17 @@ func (s *state) rule_resources_pipelines_x_root_path(k0 rt.Opt[string], ck0 *res
 func (s *state) rule_resources_apps_x_source_code_path(k0 rt.Opt[string], ck0 *resources.App, mk0 *AppMeta) {
 	if (((s.hasResourcesAppsSourceCodePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsSourceCodePathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesAppsSourceCodePathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0))), s.let_sync_root())) {
-			s.report(Rule{Line: 900, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
+			s.report(Rule{Line: 900, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
 		}
 	}
 	if (((s.hasResourcesAppsSourceCodePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsSourceCodePathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesAppsSourceCodePathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 901, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0))))).V+": no such file or directory", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
+			s.report(Rule{Line: 901, Marker: "", NoPath: true}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0))))).V+": no such file or directory", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
 		}
 	}
 	if (((s.hasResourcesAppsSourceCodePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsSourceCodePathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesAppsSourceCodePathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`dir`).V}))) {
-			s.report(Rule{Line: 902, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))).V+" is not a directory", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
+			s.report(Rule{Line: 902, Marker: "", NoPath: true}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))).V+" is not a directory", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
 		}
 	}
 	if ((s.hasResourcesAppsSourceCodePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsSourceCodePathIn3(ck0, mk0), re18()))) && !rt.Truthy(rt.Bool(false)) {
@@ -2507,7 +2505,7 @@ func (s *state) rule_resources_apps_x_source_code_path(k0 rt.Opt[string], ck0 *r
 func (s *state) rule_resources_pipelines_x_libraries_each_glob_include(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, ci0 *pipelines.PipelineLibrary, mi0 *PipelineLibraryMeta) {
 	if ((s.hasResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0).V) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 905, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "glob", "include")
+			s.report(Rule{Line: 905, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "glob", "include")
 		}
 	}
 	if (s.hasResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0), re18())) {
@@ -2519,7 +2517,7 @@ func (s *state) rule_resources_pipelines_x_libraries_each_glob_include(k0 rt.Opt
 func (s *state) rule_resources_pipelines_x_testing_sources_each_glob_include(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, ci0 *pipelines.PipelineTestSource, mi0 *PipelineTestSourceMeta) {
 	if ((s.hasResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0).V) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 905, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "testing", "sources", i0, "glob", "include")
+			s.report(Rule{Line: 905, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "testing", "sources", i0, "glob", "include")
 		}
 	}
 	if (s.hasResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0), re18())) {
@@ -2531,7 +2529,7 @@ func (s *state) rule_resources_pipelines_x_testing_sources_each_glob_include(k0 
 func (s *state) rule_resources_dashboards_x_file_path(k0 rt.Opt[string], ck0 *resources.Dashboard, mk0 *DashboardMeta) {
 	if ((s.hasResourcesDashboardsFilePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesDashboardsFilePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesDashboardsFilePathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesDashboardsFilePathIn3(ck0, mk0).V) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesDashboardsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0))), s.let_sync_root())) {
-			s.report(Rule{Line: 909, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesDashboardsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "dashboards", keyText(k0), "file_path")
+			s.report(Rule{Line: 909, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesDashboardsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "dashboards", keyText(k0), "file_path")
 		}
 	}
 	if (s.hasResourcesDashboardsFilePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesDashboardsFilePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesDashboardsFilePathIn3(ck0, mk0), re18())) {
@@ -2543,7 +2541,7 @@ func (s *state) rule_resources_dashboards_x_file_path(k0 rt.Opt[string], ck0 *re
 func (s *state) rule_resources_apps_x_thumbnail_path(k0 rt.Opt[string], ck0 *resources.App, mk0 *AppMeta) {
 	if ((s.hasResourcesAppsThumbnailPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsThumbnailPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsThumbnailPathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesAppsThumbnailPathIn3(ck0, mk0).V) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsThumbnailPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsThumbnailPathIn3(ck0, mk0))), s.let_sync_root())) {
-			s.report(Rule{Line: 909, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsThumbnailPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsThumbnailPathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "apps", keyText(k0), "thumbnail_path")
+			s.report(Rule{Line: 909, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsThumbnailPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsThumbnailPathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "apps", keyText(k0), "thumbnail_path")
 		}
 	}
 	if (s.hasResourcesAppsThumbnailPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsThumbnailPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsThumbnailPathIn3(ck0, mk0), re18())) {
@@ -2555,7 +2553,7 @@ func (s *state) rule_resources_apps_x_thumbnail_path(k0 rt.Opt[string], ck0 *res
 func (s *state) rule_resources_alerts_x_file_path(k0 rt.Opt[string], ck0 *resources.Alert, mk0 *AlertMeta) {
 	if ((s.hasResourcesAlertsFilePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAlertsFilePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAlertsFilePathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesAlertsFilePathIn3(ck0, mk0).V) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAlertsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAlertsFilePathIn3(ck0, mk0))), s.let_sync_root())) {
-			s.report(Rule{Line: 909, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAlertsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAlertsFilePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "alerts", keyText(k0), "file_path")
+			s.report(Rule{Line: 909, Marker: "", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAlertsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAlertsFilePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "alerts", keyText(k0), "file_path")
 		}
 	}
 	if (s.hasResourcesAlertsFilePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAlertsFilePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAlertsFilePathIn3(ck0, mk0), re18())) {
@@ -2600,17 +2598,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_libraries_ea
 func (s *state) rule_resources_jobs_x_environments_each_spec_dependencies_each(k0 rt.Opt[string], i0 int, i1 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.JobEnvironment, mi0 *JobEnvironmentMeta) {
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter153(k0, i0, i1, ck0, mk0, ci0, mi0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal155(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal156(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))) && !rt.HasRefText(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``))), s.let_sync_root())) {
-			s.report(Rule{Line: 921, Marker: "Δ59"}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "dependencies", i1)
+			s.report(Rule{Line: 921, Marker: "Δ59", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "dependencies", i1)
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter153(k0, i0, i1, ck0, mk0, ci0, mi0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal155(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal156(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))) && !rt.HasRefText(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !((rt.Truthy(rt.Ne(rt.At(s.macroFilter153(k0, i0, i1, ck0, mk0, ci0, mi0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0), rt.Some(`-r`))) && rt.Truthy(rt.Eq(s.stat(rt.ReplaceAll(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``))), re26(), `$1`)), rt.Some(`dir`)))) || rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))), rt.Some(`absent`)))) {
-			s.report(Rule{Line: 922, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "dependencies", i1)
+			s.report(Rule{Line: 922, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "dependencies", i1)
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter153(k0, i0, i1, ck0, mk0, ci0, mi0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal155(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal156(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))) && !rt.HasRefText(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !((rt.Truthy(rt.Ne(rt.At(s.macroFilter153(k0, i0, i1, ck0, mk0, ci0, mi0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0), rt.Some(`-r`))) && rt.Truthy(rt.Eq(s.stat(rt.ReplaceAll(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``))), re26(), `$1`)), rt.Some(`dir`)))) || rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V})))) {
-			s.report(Rule{Line: 923, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "environments", i0, "spec", "dependencies", i1))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "dependencies", i1)
+			s.report(Rule{Line: 923, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "jobs", keyText(k0), "environments", i0, "spec", "dependencies", i1))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))).V+" is a notebook", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "dependencies", i1)
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter153(k0, i0, i1, ck0, mk0, ci0, mi0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal155(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal156(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21(), ``), re22(), ``), re23(), ``)))) || (((s.hasResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1) && (rt.Truthy(rt.StartsWith(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(`.`))) || (((rt.Truthy(rt.Ne(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(``))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re27()))) && !(rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re28())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(` @ `)), 0), re28()))) && rt.Truthy(s.fnIsRemoteUri157(k0, i0, i1, ck0, mk0, ci0, mi0, rt.At(rt.Split(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(` @ `)), 1)))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri157(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re24(), ``))))))) && !rt.Truthy(s.fnIsPackage158(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re22(), ``), re23(), ``)))) && !rt.Truthy(s.fnIsMaven159(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re22(), ``), re23(), ``))))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2622,17 +2620,17 @@ func (s *state) rule_resources_jobs_x_environments_each_spec_dependencies_each(k
 func (s *state) rule_resources_pipelines_x_environment_dependencies_each(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta) {
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter166(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal168(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal169(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && !rt.HasRefText(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``))), s.let_sync_root())) {
-			s.report(Rule{Line: 921, Marker: "Δ59"}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "environment", "dependencies", i0)
+			s.report(Rule{Line: 921, Marker: "Δ59", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "environment", "dependencies", i0)
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter166(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal168(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal169(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && !rt.HasRefText(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !((rt.Truthy(rt.Ne(rt.At(s.macroFilter166(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0), rt.Some(`-r`))) && rt.Truthy(rt.Eq(s.stat(rt.ReplaceAll(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``))), re26(), `$1`)), rt.Some(`dir`)))) || rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))), rt.Some(`absent`)))) {
-			s.report(Rule{Line: 922, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "environment", "dependencies", i0)
+			s.report(Rule{Line: 922, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "environment", "dependencies", i0)
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter166(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal168(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal169(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && !rt.HasRefText(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !((rt.Truthy(rt.Ne(rt.At(s.macroFilter166(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0), rt.Some(`-r`))) && rt.Truthy(rt.Eq(s.stat(rt.ReplaceAll(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``))), re26(), `$1`)), rt.Some(`dir`)))) || rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V})))) {
-			s.report(Rule{Line: 923, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "pipelines", keyText(k0), "environment", "dependencies", i0))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))).V+" is a notebook", Pos{}, "resources", "pipelines", keyText(k0), "environment", "dependencies", i0)
+			s.report(Rule{Line: 923, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "pipelines", keyText(k0), "environment", "dependencies", i0))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))).V+" is a notebook", Pos{}, "resources", "pipelines", keyText(k0), "environment", "dependencies", i0)
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter166(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal168(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal169(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) || (((s.hasResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0) && (rt.Truthy(rt.StartsWith(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(`.`))) || (((rt.Truthy(rt.Ne(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(``))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re27()))) && !(rt.Truthy(rt.Matches(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re28())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 0), re28()))) && rt.Truthy(s.fnIsRemoteUri170(k0, i0, ck0, mk0, rt.At(rt.Split(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 1)))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri170(k0, i0, ck0, mk0, rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``))))))) && !rt.Truthy(s.fnIsPackage171(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re22(), ``), re23(), ``)))) && !rt.Truthy(s.fnIsMaven172(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re22(), ``), re23(), ``))))) && !rt.Truthy(rt.Bool(false)) {
@@ -2644,17 +2642,17 @@ func (s *state) rule_resources_pipelines_x_environment_dependencies_each(k0 rt.O
 func (s *state) rule_resources_pipelines_x_testing_environment_dependencies_each(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta) {
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter179(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal168(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal169(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && !rt.HasRefText(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``))), s.let_sync_root())) {
-			s.report(Rule{Line: 921, Marker: "Δ59"}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "testing", "environment", "dependencies", i0)
+			s.report(Rule{Line: 921, Marker: "Δ59", NoPath: true}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "testing", "environment", "dependencies", i0)
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter179(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal168(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal169(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && !rt.HasRefText(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !((rt.Truthy(rt.Ne(rt.At(s.macroFilter179(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0), rt.Some(`-r`))) && rt.Truthy(rt.Eq(s.stat(rt.ReplaceAll(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``))), re26(), `$1`)), rt.Some(`dir`)))) || rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))), rt.Some(`absent`)))) {
-			s.report(Rule{Line: 922, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "testing", "environment", "dependencies", i0)
+			s.report(Rule{Line: 922, Marker: "", NoPath: true}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "testing", "environment", "dependencies", i0)
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter179(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal168(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal169(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && !rt.HasRefText(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !((rt.Truthy(rt.Ne(rt.At(s.macroFilter179(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0), rt.Some(`-r`))) && rt.Truthy(rt.Eq(s.stat(rt.ReplaceAll(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``))), re26(), `$1`)), rt.Some(`dir`)))) || rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V})))) {
-			s.report(Rule{Line: 923, Marker: ""}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "pipelines", keyText(k0), "testing", "environment", "dependencies", i0))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))).V+" is a notebook", Pos{}, "resources", "pipelines", keyText(k0), "testing", "environment", "dependencies", i0)
+			s.report(Rule{Line: 923, Marker: "", NoPath: true}, diag.Error, "expected a file for \""+rt.Text(rt.Some(fieldPath("resources", "pipelines", keyText(k0), "testing", "environment", "dependencies", i0))).V+"\" but got a notebook: file at "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))).V+" is a notebook", Pos{}, "resources", "pipelines", keyText(k0), "testing", "environment", "dependencies", i0)
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.At(s.macroFilter179(k0, i0, ck0, mk0, rt.Some([]string{rt.Some(`-r`).V, rt.Some(`-e`).V, rt.Some(`--editable`).V})), 0))) && rt.Truthy(s.fnLibIsLocal168(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) && rt.Truthy(s.fnIsLocal169(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21(), ``), re22(), ``), re23(), ``)))) || (((s.hasResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0) && (rt.Truthy(rt.StartsWith(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(`.`))) || (((rt.Truthy(rt.Ne(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(``))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re27()))) && !(rt.Truthy(rt.Matches(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re28())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 0), re28()))) && rt.Truthy(s.fnIsRemoteUri170(k0, i0, ck0, mk0, rt.At(rt.Split(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 1)))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri170(k0, i0, ck0, mk0, rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``))))))) && !rt.Truthy(s.fnIsPackage171(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re22(), ``), re23(), ``)))) && !rt.Truthy(s.fnIsMaven172(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re22(), ``), re23(), ``))))) && !rt.Truthy(rt.Bool(false)) {
@@ -2666,12 +2664,12 @@ func (s *state) rule_resources_pipelines_x_testing_environment_dependencies_each
 func (s *state) rule_artifacts_x_path(k0 rt.Opt[string], ck0 *config.Artifact, mk0 *ArtifactMeta) {
 	if (s.hasArtifactsPathIn2(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getArtifactsPathIn2(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getArtifactsPathIn2(ck0, mk0), re18())) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 927, Marker: ""}, diag.Error, "directory "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0))))).V+" not found", Pos{}, "artifacts", keyText(k0), "path")
+			s.report(Rule{Line: 927, Marker: "", NoPath: true}, diag.Error, "directory "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0))))).V+" not found", Pos{}, "artifacts", keyText(k0), "path")
 		}
 	}
 	if (s.hasArtifactsPathIn2(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getArtifactsPathIn2(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getArtifactsPathIn2(ck0, mk0), re18())) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`dir`).V}))) {
-			s.report(Rule{Line: 928, Marker: ""}, diag.Error, "expected "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0))))).V+" to be a directory but found a file", Pos{}, "artifacts", keyText(k0), "path")
+			s.report(Rule{Line: 928, Marker: "", NoPath: true}, diag.Error, "expected "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0))))).V+" to be a directory but found a file", Pos{}, "artifacts", keyText(k0), "path")
 		}
 	}
 	if (s.hasArtifactsPathIn2(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getArtifactsPathIn2(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getArtifactsPathIn2(ck0, mk0), re18())) {
@@ -2956,7 +2954,7 @@ func (s *state) rule_resources_pipelines_x_development(k0 rt.Opt[string], ck0 *r
 		s.report(Rule{Line: 1011, Marker: ""}, diag.Warning, "The \"development\" property of pipelines is deprecated. Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 	if !(rt.Truthy(rt.Ne(s.getBundleMode(), rt.Some(`production`))) || rt.Truthy(rt.Ne(s.getResourcesPipelinesDevelopmentIn3(ck0, mk0), rt.Bool(true)))) {
-		s.report(Rule{Line: 1012, Marker: ""}, diag.Error, "target with 'mode: production' cannot include a pipeline with 'development: true'", Pos{}, "resources", "pipelines", keyText(k0), "development")
+		s.report(Rule{Line: 1012, Marker: "", NoPath: true}, diag.Error, "target with 'mode: production' cannot include a pipeline with 'development: true'", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 }
 
@@ -2983,14 +2981,14 @@ func (s *state) rule_resources_dashboards_x_serialized_dashboard(k0 rt.Opt[strin
 		}
 	}
 	if !(((!(s.hasResourcesDashboardsFilePathIn3(ck0, mk0) && rt.Truthy(rt.Ne(s.getResourcesDashboardsFilePathIn3(ck0, mk0), rt.Some(``)))) || rt.HasRefText(s.getResourcesDashboardsFilePathIn3(ck0, mk0).V)) || s.hasUserResourcesDashboardsSerializedDashboardIn3(ck0, mk0)) || rt.Truthy(rt.Ne(s.stat(rt.Concat(rt.Concat(s.let_sync_root(), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0))), rt.Some(`absent`)))) {
-		s.report(Rule{Line: 1056, Marker: ""}, diag.Error, "failed to read serialized dashboard from file_path "+rt.Text(s.getResourcesDashboardsFilePathIn3(ck0, mk0)).V+": open "+rt.Text(s.getResourcesDashboardsFilePathIn3(ck0, mk0)).V+": no such file or directory", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
+		s.report(Rule{Line: 1056, Marker: "", NoPath: true}, diag.Error, "failed to read serialized dashboard from file_path "+rt.Text(s.getResourcesDashboardsFilePathIn3(ck0, mk0)).V+": open "+rt.Text(s.getResourcesDashboardsFilePathIn3(ck0, mk0)).V+": no such file or directory", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
 	}
 	s.setResourcesDashboardsSerializedDashboardIn3(ck0, mk0, rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "map"))), rt.ToAny(rt.ToJSON(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0))), s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0)))
 	if !!(s.hasUserResourcesDashboardsSerializedDashboardIn3(ck0, mk0) && s.hasResourcesDashboardsFilePathIn3(ck0, mk0)) {
-		s.report(Rule{Line: 1058, Marker: ""}, diag.Error, "both file_path and serialized_dashboard are set; specify only one", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
+		s.report(Rule{Line: 1058, Marker: "", NoPath: true}, diag.Error, "both file_path and serialized_dashboard are set; specify only one", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
 	}
 	if !((!s.hasResourcesDashboardsSerializedDashboardIn3(ck0, mk0) || rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "string")))) || rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "map")))) {
-		s.report(Rule{Line: 1059, Marker: ""}, diag.Error, "serialized_dashboard must be a string or map, got "+rt.Text(rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "list"))), rt.Some(`sequence`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "map"))), rt.Some(`map`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "string"))), rt.Some(`string`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "bool"))), rt.Some(`bool`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "int"))), rt.Some(`int`), rt.Some(`float`))))))).V, Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
+		s.report(Rule{Line: 1059, Marker: "", NoPath: true}, diag.Error, "serialized_dashboard must be a string or map, got "+rt.Text(rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "list"))), rt.Some(`sequence`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "map"))), rt.Some(`map`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "string"))), rt.Some(`string`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "bool"))), rt.Some(`bool`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "int"))), rt.Some(`int`), rt.Some(`float`))))))).V, Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
 	}
 }
 
@@ -3001,14 +2999,14 @@ func (s *state) rule_resources_genie_spaces_x_serialized_space(k0 rt.Opt[string]
 		}
 	}
 	if !(((!(s.hasResourcesGenieSpacesFilePathIn3(ck0, mk0) && rt.Truthy(rt.Ne(s.getResourcesGenieSpacesFilePathIn3(ck0, mk0), rt.Some(``)))) || rt.HasRefText(s.getResourcesGenieSpacesFilePathIn3(ck0, mk0).V)) || s.hasUserResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0)) || rt.Truthy(rt.Ne(s.stat(rt.Concat(rt.Concat(s.let_sync_root(), rt.Some(`/`)), s.getResourcesGenieSpacesFilePathIn3(ck0, mk0))), rt.Some(`absent`)))) {
-		s.report(Rule{Line: 1062, Marker: ""}, diag.Error, "failed to read serialized genie space from file_path "+rt.Text(s.getResourcesGenieSpacesFilePathIn3(ck0, mk0)).V+": open "+rt.Text(s.getResourcesGenieSpacesFilePathIn3(ck0, mk0)).V+": no such file or directory", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
+		s.report(Rule{Line: 1062, Marker: "", NoPath: true}, diag.Error, "failed to read serialized genie space from file_path "+rt.Text(s.getResourcesGenieSpacesFilePathIn3(ck0, mk0)).V+": open "+rt.Text(s.getResourcesGenieSpacesFilePathIn3(ck0, mk0)).V+": no such file or directory", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
 	}
 	s.setResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0, rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "map"))), rt.ToAny(rt.ToJSON(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0))), s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0)))
 	if !!(s.hasUserResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0) && s.hasResourcesGenieSpacesFilePathIn3(ck0, mk0)) {
-		s.report(Rule{Line: 1064, Marker: ""}, diag.Error, "both file_path and serialized_space are set; specify only one", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
+		s.report(Rule{Line: 1064, Marker: "", NoPath: true}, diag.Error, "both file_path and serialized_space are set; specify only one", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
 	}
 	if !((!s.hasResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0) || rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "string")))) || rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "map")))) {
-		s.report(Rule{Line: 1065, Marker: ""}, diag.Error, "serialized_space must be a string or map, got "+rt.Text(rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "list"))), rt.Some(`sequence`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "map"))), rt.Some(`map`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "string"))), rt.Some(`string`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "bool"))), rt.Some(`bool`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "int"))), rt.Some(`int`), rt.Some(`float`))))))).V, Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
+		s.report(Rule{Line: 1065, Marker: "", NoPath: true}, diag.Error, "serialized_space must be a string or map, got "+rt.Text(rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "list"))), rt.Some(`sequence`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "map"))), rt.Some(`map`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "string"))), rt.Some(`string`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "bool"))), rt.Some(`bool`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "int"))), rt.Some(`int`), rt.Some(`float`))))))).V, Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
 	}
 }
 
@@ -3086,7 +3084,7 @@ func (s *state) rule_resources_volumes_x_volume_type(k0 rt.Opt[string], ck0 *res
 
 func (s *state) rule_resources_volumes_x_volume_path(k0 rt.Opt[string], ck0 *resources.Volume, mk0 *VolumeMeta) {
 	if s.hasUserResourcesVolumesVolumePathIn3(ck0, mk0) {
-		s.report(Rule{Line: 1087, Marker: ""}, diag.Error, "resources.volumes."+rt.Text(k0).V+".volume_path is computed and read-only; remove it from the configuration", Pos{}, "resources", "volumes", keyText(k0), "volume_path")
+		s.report(Rule{Line: 1087, Marker: "", NoPath: true}, diag.Error, "resources.volumes."+rt.Text(k0).V+".volume_path is computed and read-only; remove it from the configuration", Pos{}, "resources", "volumes", keyText(k0), "volume_path")
 	}
 	s.setResourcesVolumesVolumePathIn3(ck0, mk0, rt.Concat(rt.Concat(rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Volumes/`), s.resRef(s.getResourcesVolumesCatalogNameIn3(ck0, mk0))), rt.Some(`/`)), s.resRef(s.getResourcesVolumesSchemaNameIn3(ck0, mk0))), rt.Some(`/`)), s.resRef(s.getResourcesVolumesNameIn3(ck0, mk0))))
 	s.resolveResourcesVolumesVolumePathIn3(ck0, mk0)
@@ -3107,7 +3105,7 @@ func (s *state) rule_resources_apps_x_config_env_each(k0 rt.Opt[string], i0 int,
 
 func (s *state) rule_resources_model_serving_endpoints_x_config_served_entities(k0 rt.Opt[string], ck0 *resources.ModelServingEndpoint, mk0 *ModelServingEndpointMeta) {
 	if !!(s.hasUserResourcesModelServingEndpointsConfigServedEntitiesIn3(ck0, mk0) && s.hasResourcesModelServingEndpointsConfigServedModelsIn3(ck0, mk0)) {
-		s.report(Rule{Line: 1115, Marker: ""}, diag.Error, "Cannot use both served_models and served_entities", Pos{}, "resources", "model_serving_endpoints", keyText(k0), "config", "served_entities")
+		s.report(Rule{Line: 1115, Marker: "", NoPath: true}, diag.Error, "Cannot use both served_models and served_entities", Pos{}, "resources", "model_serving_endpoints", keyText(k0), "config", "served_entities")
 	}
 }
 
@@ -3646,15 +3644,6 @@ func (s *state) refsOfAppHealthCheck(o *apps.AppHealthCheck, m *AppHealthCheckMe
 	}
 	if nv := s.refText(o.Path, "path"); nv != o.Path {
 		s.refUpd = append(s.refUpd, func() { o.Path = refKept(nv) })
-	}
-	if o.Timeout != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.TimeoutMeta
-		}
-		s.refPush("timeout")
-		s.refsOfDuration(o.Timeout, cm)
-		s.refPop()
 	}
 }
 
@@ -10343,9 +10332,6 @@ func (s *state) refsOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig, m *TimeS
 	}
 }
 
-func (s *state) refsOfDuration(o *duration.Duration, m *DurationMeta) {
-}
-
 func (s *state) refsOfGenieAgentBenchmarkAnswer(o *genieagents.GenieAgentBenchmarkAnswer, m *GenieAgentBenchmarkAnswerMeta) {
 	if nv := s.refText(o.Content, "content"); nv != o.Content {
 		s.refUpd = append(s.refUpd, func() { o.Content = refKept(nv) })
@@ -16387,15 +16373,6 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 			s.refUpd = append(s.refUpd, func() { o.FeatureNames = refCompact(o.FeatureNames, lm) })
 		}
 	}
-	if o.LookbackWindow != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.LookbackWindowMeta
-		}
-		s.refPush("lookback_window")
-		s.refsOfDuration(o.LookbackWindow, cm)
-		s.refPop()
-	}
 	if len(o.LookupKeys) > 0 {
 		var lm *[]FieldMeta
 		if m != nil {
@@ -17188,12 +17165,6 @@ func (s *state) refsOfMaterializationDurationWarningNotification(o *ml.Materiali
 			s.refUpd = append(s.refUpd, func() { o.EmailAddresses = refCompact(o.EmailAddresses, lm) })
 		}
 	}
-	if m != nil && m.ThresholdMeta != nil {
-		cm := m.ThresholdMeta
-		s.refPush("threshold")
-		s.refsOfDuration(&o.Threshold, cm)
-		s.refPop()
-	}
 }
 
 var refPendingMaterializationFailureNotification = [...]string{
@@ -17756,24 +17727,6 @@ func (s *state) refsOfRollingWindow(o *ml.RollingWindow, m *RollingWindowMeta) {
 			}
 		}
 	}
-	if o.Delay != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.DelayMeta
-		}
-		s.refPush("delay")
-		s.refsOfDuration(o.Delay, cm)
-		s.refPop()
-	}
-	if o.WindowDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.WindowDurationMeta
-		}
-		s.refPush("window_duration")
-		s.refsOfDuration(o.WindowDuration, cm)
-		s.refPop()
-	}
 }
 
 var refPendingSawtoothWindow = [...]string{
@@ -17802,53 +17755,8 @@ func (s *state) refsOfSawtoothWindow(o *ml.SawtoothWindow, m *SawtoothWindowMeta
 			}
 		}
 	}
-	if o.Delay != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.DelayMeta
-		}
-		s.refPush("delay")
-		s.refsOfDuration(o.Delay, cm)
-		s.refPop()
-	}
-	if o.EffectiveStepDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.EffectiveStepDurationMeta
-		}
-		s.refPush("effective_step_duration")
-		s.refsOfDuration(o.EffectiveStepDuration, cm)
-		s.refPop()
-	}
-	if o.RefreshCutoffOffset != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.RefreshCutoffOffsetMeta
-		}
-		s.refPush("refresh_cutoff_offset")
-		s.refsOfDuration(o.RefreshCutoffOffset, cm)
-		s.refPop()
-	}
-	if o.StepDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.StepDurationMeta
-		}
-		s.refPush("step_duration")
-		s.refsOfDuration(o.StepDuration, cm)
-		s.refPop()
-	}
 	if nv := s.refText(string(o.StepPolicy), "step_policy"); nv != string(o.StepPolicy) {
 		s.refUpd = append(s.refUpd, func() { o.StepPolicy = ml.SawtoothWindowStepPolicy(refKept(nv)) })
-	}
-	if o.WindowDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.WindowDurationMeta
-		}
-		s.refPush("window_duration")
-		s.refsOfDuration(o.WindowDuration, cm)
-		s.refPop()
 	}
 }
 
@@ -17980,24 +17888,6 @@ func (s *state) refsOfSlidingWindow(o *ml.SlidingWindow, m *SlidingWindowMeta) {
 			}
 		}
 	}
-	if o.Delay != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.DelayMeta
-		}
-		s.refPush("delay")
-		s.refsOfDuration(o.Delay, cm)
-		s.refPop()
-	}
-	if o.Offset != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.OffsetMeta
-		}
-		s.refPush("offset")
-		s.refsOfDuration(o.Offset, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.SlideDuration, "slide_duration"); nv != o.SlideDuration {
 		s.refUpd = append(s.refUpd, func() { o.SlideDuration = refKept(nv) })
 	}
@@ -18027,15 +17917,6 @@ func (s *state) refsOfSourceLateness(o *ml.SourceLateness, m *SourceLatenessMeta
 				})
 			}
 		}
-	}
-	if o.SettlingDelay != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.SettlingDelayMeta
-		}
-		s.refPush("settling_delay")
-		s.refsOfDuration(o.SettlingDelay, cm)
-		s.refPop()
 	}
 }
 
@@ -18160,24 +18041,6 @@ func (s *state) refsOfTableTrigger(o *ml.TableTrigger, m *TableTriggerMeta) {
 	if nv := s.refText(string(o.Condition), "condition"); nv != string(o.Condition) {
 		s.refUpd = append(s.refUpd, func() { o.Condition = ml.TableTriggerTableTriggerCondition(refKept(nv)) })
 	}
-	if o.MinTimeBetweenTriggers != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.MinTimeBetweenTriggersMeta
-		}
-		s.refPush("min_time_between_triggers")
-		s.refsOfDuration(o.MinTimeBetweenTriggers, cm)
-		s.refPop()
-	}
-	if o.WaitAfterLastChange != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.WaitAfterLastChangeMeta
-		}
-		s.refPush("wait_after_last_change")
-		s.refsOfDuration(o.WaitAfterLastChange, cm)
-		s.refPop()
-	}
 }
 
 var refPendingTimeWindow = [...]string{
@@ -18243,15 +18106,6 @@ func (s *state) refsOfTimeWindow(o *ml.TimeWindow, m *TimeWindowMeta) {
 		s.refsOfSlidingWindow(o.Sliding, cm)
 		s.refPop()
 	}
-	if o.StartTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.StartTimeMeta
-		}
-		s.refPush("start_time")
-		s.refsOfTime(o.StartTime, cm)
-		s.refPop()
-	}
 	if o.Tumbling != nil {
 		var cm *TumblingWindowMeta
 		if m != nil {
@@ -18291,24 +18145,6 @@ func (s *state) refsOfTumblingWindow(o *ml.TumblingWindow, m *TumblingWindowMeta
 				})
 			}
 		}
-	}
-	if o.Delay != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.DelayMeta
-		}
-		s.refPush("delay")
-		s.refsOfDuration(o.Delay, cm)
-		s.refPop()
-	}
-	if o.Offset != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.OffsetMeta
-		}
-		s.refPush("offset")
-		s.refsOfDuration(o.Offset, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.WindowDuration, "window_duration"); nv != o.WindowDuration {
 		s.refUpd = append(s.refUpd, func() { o.WindowDuration = refKept(nv) })
@@ -22261,15 +22097,6 @@ func (s *state) refsOfProjectDefaultEndpointSettings(o *postgres.ProjectDefaultE
 		}
 		s.refPop()
 	}
-	if o.SuspendTimeoutDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.SuspendTimeoutDurationMeta
-		}
-		s.refPush("suspend_timeout_duration")
-		s.refsOfDuration(o.SuspendTimeoutDuration, cm)
-		s.refPop()
-	}
 }
 
 var refPendingRoleAttributes = [...]string{
@@ -22339,12 +22166,6 @@ func (s *state) refsOfScheduleCadence(o *postgres.ScheduleCadence, m *ScheduleCa
 		}
 		s.refPush("monthly_schedule")
 		s.refsOfMonthlySchedule(o.MonthlySchedule, cm)
-		s.refPop()
-	}
-	if m != nil && m.RetentionMeta != nil {
-		cm := m.RetentionMeta
-		s.refPush("retention")
-		s.refsOfDuration(&o.Retention, cm)
 		s.refPop()
 	}
 	if o.WeeklySchedule != nil {
@@ -24102,15 +23923,6 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 	if nv := s.refText(o.Feature.CatalogName, "catalog_name"); nv != o.Feature.CatalogName {
 		s.refUpd = append(s.refUpd, func() { o.Feature.CatalogName = refKept(nv) })
 	}
-	if o.Feature.CreatedAt != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.CreatedAtMeta
-		}
-		s.refPush("created_at")
-		s.refsOfTime(o.Feature.CreatedAt, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.Feature.CreatedBy, "created_by"); nv != o.Feature.CreatedBy {
 		s.refUpd = append(s.refUpd, func() { o.Feature.CreatedBy = refKept(nv) })
 	}
@@ -24358,15 +24170,6 @@ func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
 		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
-	if o.GenieAgentConfig.GenieAgent.CreateTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.CreateTimeMeta
-		}
-		s.refPush("create_time")
-		s.refsOfTime(o.GenieAgentConfig.GenieAgent.CreateTime, cm)
-		s.refPop()
-	}
 	if m != nil && m.DefinitionMeta != nil {
 		cm := m.DefinitionMeta
 		s.refPush("definition")
@@ -24390,15 +24193,6 @@ func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.ParentPath, "parent_path"); nv != o.GenieAgentConfig.GenieAgent.ParentPath {
 		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.ParentPath = refKept(nv) })
-	}
-	if o.GenieAgentConfig.GenieAgent.UpdateTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.UpdateTimeMeta
-		}
-		s.refPush("update_time")
-		s.refsOfTime(o.GenieAgentConfig.GenieAgent.UpdateTime, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.WarehouseId, "warehouse_id"); nv != o.GenieAgentConfig.GenieAgent.WarehouseId {
 		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.WarehouseId = refKept(nv) })
@@ -26655,41 +26449,14 @@ func (s *state) refsOfPostgresBranch(o *resources.PostgresBranch, m *PostgresBra
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
 		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
-	if o.PostgresBranchConfig.BranchSpec.ExpireTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.ExpireTimeMeta
-		}
-		s.refPush("expire_time")
-		s.refsOfTime(o.PostgresBranchConfig.BranchSpec.ExpireTime, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceBranch, "source_branch"); nv != o.PostgresBranchConfig.BranchSpec.SourceBranch {
 		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceBranch = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceBranchLsn, "source_branch_lsn"); nv != o.PostgresBranchConfig.BranchSpec.SourceBranchLsn {
 		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceBranchLsn = refKept(nv) })
 	}
-	if o.PostgresBranchConfig.BranchSpec.SourceBranchTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.SourceBranchTimeMeta
-		}
-		s.refPush("source_branch_time")
-		s.refsOfTime(o.PostgresBranchConfig.BranchSpec.SourceBranchTime, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceSnapshot, "source_snapshot"); nv != o.PostgresBranchConfig.BranchSpec.SourceSnapshot {
 		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceSnapshot = refKept(nv) })
-	}
-	if o.PostgresBranchConfig.BranchSpec.Ttl != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.TtlMeta
-		}
-		s.refPush("ttl")
-		s.refsOfDuration(o.PostgresBranchConfig.BranchSpec.Ttl, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchId, "branch_id"); nv != o.PostgresBranchConfig.BranchId {
 		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchId = refKept(nv) })
@@ -26833,15 +26600,6 @@ func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi, m *PostgresD
 				o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas = refCompact(o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas, lm)
 			})
 		}
-	}
-	if o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.JwtCacheMaxLifetimeMeta
-		}
-		s.refPush("jwt_cache_max_lifetime")
-		s.refsOfDuration(o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey, "jwt_role_claim_key"); nv != o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey {
 		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey = refKept(nv) })
@@ -26993,15 +26751,6 @@ func (s *state) refsOfPostgresEndpoint(o *resources.PostgresEndpoint, m *Postgre
 		s.refsOfEndpointSettings(o.PostgresEndpointConfig.EndpointSpec.Settings, cm)
 		s.refPop()
 	}
-	if o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.SuspendTimeoutDurationMeta
-		}
-		s.refPush("suspend_timeout_duration")
-		s.refsOfDuration(o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.PostgresEndpointConfig.EndpointId, "endpoint_id"); nv != o.PostgresEndpointConfig.EndpointId {
 		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.EndpointId = refKept(nv) })
 	}
@@ -27088,15 +26837,6 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 	}
 	if nv := s.refText(o.PostgresProjectConfig.ProjectSpec.DisplayName, "display_name"); nv != o.PostgresProjectConfig.ProjectSpec.DisplayName {
 		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.DisplayName = refKept(nv) })
-	}
-	if o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.HistoryRetentionDurationMeta
-		}
-		s.refPush("history_retention_duration")
-		s.refsOfDuration(o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.PostgresProjectConfig.ProjectId, "project_id"); nv != o.PostgresProjectConfig.ProjectId {
 		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectId = refKept(nv) })
@@ -27816,15 +27556,6 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 	if nv := s.refText(o.Secret.Comment, "comment"); nv != o.Secret.Comment {
 		s.refUpd = append(s.refUpd, func() { o.Secret.Comment = refKept(nv) })
 	}
-	if o.Secret.CreateTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.CreateTimeMeta
-		}
-		s.refPush("create_time")
-		s.refsOfTime(o.Secret.CreateTime, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.Secret.CreatedBy, "created_by"); nv != o.Secret.CreatedBy {
 		s.refUpd = append(s.refUpd, func() { o.Secret.CreatedBy = refKept(nv) })
 	}
@@ -27833,15 +27564,6 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 	}
 	if nv := s.refText(o.Secret.EffectiveValue, "effective_value"); nv != o.Secret.EffectiveValue {
 		s.refUpd = append(s.refUpd, func() { o.Secret.EffectiveValue = refKept(nv) })
-	}
-	if o.Secret.ExpireTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.ExpireTimeMeta
-		}
-		s.refPush("expire_time")
-		s.refsOfTime(o.Secret.ExpireTime, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.Secret.FullName, "full_name"); nv != o.Secret.FullName {
 		s.refUpd = append(s.refUpd, func() { o.Secret.FullName = refKept(nv) })
@@ -27857,15 +27579,6 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 	}
 	if nv := s.refText(o.Secret.SchemaName, "schema_name"); nv != o.Secret.SchemaName {
 		s.refUpd = append(s.refUpd, func() { o.Secret.SchemaName = refKept(nv) })
-	}
-	if o.Secret.UpdateTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.UpdateTimeMeta
-		}
-		s.refPush("update_time")
-		s.refsOfTime(o.Secret.UpdateTime, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.Secret.UpdatedBy, "updated_by"); nv != o.Secret.UpdatedBy {
 		s.refUpd = append(s.refUpd, func() { o.Secret.UpdatedBy = refKept(nv) })
@@ -30010,9 +29723,6 @@ func (s *state) refsOfEndpointTags(o *sql.EndpointTags, m *EndpointTagsMeta) {
 	}
 }
 
-func (s *state) refsOfTime(o *time.Time, m *TimeMeta) {
-}
-
 func (s *state) refsOfvariable_Lookup(o *variable.Lookup, m *variable_LookupMeta) {
 	if nv := s.refText(o.Alert, "alert"); nv != o.Alert {
 		s.refUpd = append(s.refUpd, func() { o.Alert = refKept(nv) })
@@ -30426,9 +30136,6 @@ func dropEmptyOfAppDeploymentStatus(o *apps.AppDeploymentStatus) {
 func dropEmptyOfAppHealthCheck(o *apps.AppHealthCheck) {
 	if o.Path == "" {
 		rt.RemoveForceSend(&o.ForceSendFields, "Path")
-	}
-	if o.Timeout != nil {
-		dropEmptyOfDuration(&(*o.Timeout))
 	}
 }
 
@@ -32005,9 +31712,6 @@ func dropEmptyOfSnapshotConfig(o *dataquality.SnapshotConfig) {
 func dropEmptyOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig) {
 }
 
-func dropEmptyOfDuration(o *duration.Duration) {
-}
-
 func dropEmptyOfGenieAgentBenchmarkAnswer(o *genieagents.GenieAgentBenchmarkAnswer) {
 }
 
@@ -33254,9 +32958,6 @@ func dropEmptyOfFeatureLookup(o *ml.FeatureLookup) {
 	for i0 := range o.DefaultValues {
 		dropEmptyOfDefaultValue(&o.DefaultValues[i0])
 	}
-	if o.LookbackWindow != nil {
-		dropEmptyOfDuration(&(*o.LookbackWindow))
-	}
 	for i0 := range o.RenameOutputs {
 		dropEmptyOfRenameOutput(&o.RenameOutputs[i0])
 	}
@@ -33387,7 +33088,6 @@ func dropEmptyOfLookup(o *ml.Lookup) {
 }
 
 func dropEmptyOfMaterializationDurationWarningNotification(o *ml.MaterializationDurationWarningNotification) {
-	dropEmptyOfDuration(&o.Threshold)
 }
 
 func dropEmptyOfMaterializationFailureNotification(o *ml.MaterializationFailureNotification) {
@@ -33511,32 +33211,11 @@ func dropEmptyOfRequestSource(o *ml.RequestSource) {
 }
 
 func dropEmptyOfRollingWindow(o *ml.RollingWindow) {
-	if o.Delay != nil {
-		dropEmptyOfDuration(&(*o.Delay))
-	}
-	if o.WindowDuration != nil {
-		dropEmptyOfDuration(&(*o.WindowDuration))
-	}
 }
 
 func dropEmptyOfSawtoothWindow(o *ml.SawtoothWindow) {
-	if o.Delay != nil {
-		dropEmptyOfDuration(&(*o.Delay))
-	}
-	if o.EffectiveStepDuration != nil {
-		dropEmptyOfDuration(&(*o.EffectiveStepDuration))
-	}
-	if o.RefreshCutoffOffset != nil {
-		dropEmptyOfDuration(&(*o.RefreshCutoffOffset))
-	}
-	if o.StepDuration != nil {
-		dropEmptyOfDuration(&(*o.StepDuration))
-	}
 	if o.StepPolicy == "" {
 		rt.RemoveForceSend(&o.ForceSendFields, "StepPolicy")
-	}
-	if o.WindowDuration != nil {
-		dropEmptyOfDuration(&(*o.WindowDuration))
 	}
 }
 
@@ -33569,21 +33248,12 @@ func dropEmptyOfSecondaryKeys(o *ml.SecondaryKeys) {
 }
 
 func dropEmptyOfSlidingWindow(o *ml.SlidingWindow) {
-	if o.Delay != nil {
-		dropEmptyOfDuration(&(*o.Delay))
-	}
-	if o.Offset != nil {
-		dropEmptyOfDuration(&(*o.Offset))
-	}
 	if o.WindowDuration == "" {
 		rt.RemoveForceSend(&o.ForceSendFields, "WindowDuration")
 	}
 }
 
 func dropEmptyOfSourceLateness(o *ml.SourceLateness) {
-	if o.SettlingDelay != nil {
-		dropEmptyOfDuration(&(*o.SettlingDelay))
-	}
 }
 
 func dropEmptyOfStddevPopFunction(o *ml.StddevPopFunction) {
@@ -33623,12 +33293,6 @@ func dropEmptyOfTableTrigger(o *ml.TableTrigger) {
 	if o.Condition == "" {
 		rt.RemoveForceSend(&o.ForceSendFields, "Condition")
 	}
-	if o.MinTimeBetweenTriggers != nil {
-		dropEmptyOfDuration(&(*o.MinTimeBetweenTriggers))
-	}
-	if o.WaitAfterLastChange != nil {
-		dropEmptyOfDuration(&(*o.WaitAfterLastChange))
-	}
 }
 
 func dropEmptyOfTimeWindow(o *ml.TimeWindow) {
@@ -33644,9 +33308,6 @@ func dropEmptyOfTimeWindow(o *ml.TimeWindow) {
 	if o.Sliding != nil {
 		dropEmptyOfSlidingWindow(&(*o.Sliding))
 	}
-	if o.StartTime != nil {
-		dropEmptyOfTime(&(*o.StartTime))
-	}
 	if o.Tumbling != nil {
 		dropEmptyOfTumblingWindow(&(*o.Tumbling))
 	}
@@ -33656,12 +33317,6 @@ func dropEmptyOfTimeseriesColumn(o *ml.TimeseriesColumn) {
 }
 
 func dropEmptyOfTumblingWindow(o *ml.TumblingWindow) {
-	if o.Delay != nil {
-		dropEmptyOfDuration(&(*o.Delay))
-	}
-	if o.Offset != nil {
-		dropEmptyOfDuration(&(*o.Offset))
-	}
 }
 
 func dropEmptyOfUcTraceLocation(o *ml.UcTraceLocation) {
@@ -34476,9 +34131,6 @@ func dropEmptyOfProjectCustomTag(o *postgres.ProjectCustomTag) {
 }
 
 func dropEmptyOfProjectDefaultEndpointSettings(o *postgres.ProjectDefaultEndpointSettings) {
-	if o.SuspendTimeoutDuration != nil {
-		dropEmptyOfDuration(&(*o.SuspendTimeoutDuration))
-	}
 }
 
 func dropEmptyOfRoleAttributes(o *postgres.RoleAttributes) {
@@ -34491,7 +34143,6 @@ func dropEmptyOfScheduleCadence(o *postgres.ScheduleCadence) {
 	if o.MonthlySchedule != nil {
 		dropEmptyOfMonthlySchedule(&(*o.MonthlySchedule))
 	}
-	dropEmptyOfDuration(&o.Retention)
 	if o.WeeklySchedule != nil {
 		dropEmptyOfWeeklySchedule(&(*o.WeeklySchedule))
 	}
@@ -34911,9 +34562,6 @@ func dropEmptyOfFeature(o *resources.Feature) {
 	if o.Feature.CatalogName == "" {
 		rt.RemoveForceSend(&o.Feature.ForceSendFields, "CatalogName")
 	}
-	if o.Feature.CreatedAt != nil {
-		dropEmptyOfTime(&(*o.Feature.CreatedAt))
-	}
 	if o.Feature.CreatedBy == "" {
 		rt.RemoveForceSend(&o.Feature.ForceSendFields, "CreatedBy")
 	}
@@ -34961,9 +34609,6 @@ func dropEmptyOfFeatureSpec(o *resources.FeatureSpec) {
 }
 
 func dropEmptyOfGenieAgent(o *resources.GenieAgent) {
-	if o.GenieAgentConfig.GenieAgent.CreateTime != nil {
-		dropEmptyOfTime(&(*o.GenieAgentConfig.GenieAgent.CreateTime))
-	}
 	dropEmptyOfGenieAgentDefinition(&o.GenieAgentConfig.GenieAgent.Definition)
 	if o.GenieAgentConfig.GenieAgent.Description == "" {
 		rt.RemoveForceSend(&o.GenieAgentConfig.GenieAgent.ForceSendFields, "Description")
@@ -34979,9 +34624,6 @@ func dropEmptyOfGenieAgent(o *resources.GenieAgent) {
 	}
 	if o.GenieAgentConfig.GenieAgent.ParentPath == "" {
 		rt.RemoveForceSend(&o.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath")
-	}
-	if o.GenieAgentConfig.GenieAgent.UpdateTime != nil {
-		dropEmptyOfTime(&(*o.GenieAgentConfig.GenieAgent.UpdateTime))
 	}
 	for i0 := range o.Permissions {
 		dropEmptyOfPermission(&o.Permissions[i0])
@@ -35370,23 +35012,14 @@ func dropEmptyOfPipelinePermission(o *resources.PipelinePermission) {
 }
 
 func dropEmptyOfPostgresBranch(o *resources.PostgresBranch) {
-	if o.PostgresBranchConfig.BranchSpec.ExpireTime != nil {
-		dropEmptyOfTime(&(*o.PostgresBranchConfig.BranchSpec.ExpireTime))
-	}
 	if o.PostgresBranchConfig.BranchSpec.SourceBranch == "" {
 		rt.RemoveForceSend(&o.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranch")
 	}
 	if o.PostgresBranchConfig.BranchSpec.SourceBranchLsn == "" {
 		rt.RemoveForceSend(&o.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranchLsn")
 	}
-	if o.PostgresBranchConfig.BranchSpec.SourceBranchTime != nil {
-		dropEmptyOfTime(&(*o.PostgresBranchConfig.BranchSpec.SourceBranchTime))
-	}
 	if o.PostgresBranchConfig.BranchSpec.SourceSnapshot == "" {
 		rt.RemoveForceSend(&o.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceSnapshot")
-	}
-	if o.PostgresBranchConfig.BranchSpec.Ttl != nil {
-		dropEmptyOfDuration(&(*o.PostgresBranchConfig.BranchSpec.Ttl))
 	}
 }
 
@@ -35397,9 +35030,6 @@ func dropEmptyOfPostgresCatalog(o *resources.PostgresCatalog) {
 }
 
 func dropEmptyOfPostgresDataApi(o *resources.PostgresDataApi) {
-	if o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime != nil {
-		dropEmptyOfDuration(&(*o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime))
-	}
 	if o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey == "" {
 		rt.RemoveForceSend(&o.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "JwtRoleClaimKey")
 	}
@@ -35421,9 +35051,6 @@ func dropEmptyOfPostgresEndpoint(o *resources.PostgresEndpoint) {
 	if o.PostgresEndpointConfig.EndpointSpec.Settings != nil {
 		dropEmptyOfEndpointSettings(&(*o.PostgresEndpointConfig.EndpointSpec.Settings))
 	}
-	if o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration != nil {
-		dropEmptyOfDuration(&(*o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration))
-	}
 }
 
 func dropEmptyOfPostgresProject(o *resources.PostgresProject) {
@@ -35441,9 +35068,6 @@ func dropEmptyOfPostgresProject(o *resources.PostgresProject) {
 	}
 	if o.PostgresProjectConfig.ProjectSpec.DisplayName == "" {
 		rt.RemoveForceSend(&o.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DisplayName")
-	}
-	if o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration != nil {
-		dropEmptyOfDuration(&(*o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration))
 	}
 	for i0 := range o.Permissions {
 		dropEmptyOfPermission(&o.Permissions[i0])
@@ -35592,9 +35216,6 @@ func dropEmptyOfSecret(o *resources.Secret) {
 	if o.Secret.Comment == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "Comment")
 	}
-	if o.Secret.CreateTime != nil {
-		dropEmptyOfTime(&(*o.Secret.CreateTime))
-	}
 	if o.Secret.CreatedBy == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "CreatedBy")
 	}
@@ -35604,9 +35225,6 @@ func dropEmptyOfSecret(o *resources.Secret) {
 	if o.Secret.EffectiveValue == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "EffectiveValue")
 	}
-	if o.Secret.ExpireTime != nil {
-		dropEmptyOfTime(&(*o.Secret.ExpireTime))
-	}
 	if o.Secret.FullName == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "FullName")
 	}
@@ -35615,9 +35233,6 @@ func dropEmptyOfSecret(o *resources.Secret) {
 	}
 	if o.Secret.Owner == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "Owner")
-	}
-	if o.Secret.UpdateTime != nil {
-		dropEmptyOfTime(&(*o.Secret.UpdateTime))
 	}
 	if o.Secret.UpdatedBy == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "UpdatedBy")
@@ -36214,9 +35829,6 @@ func dropEmptyOfEndpointTags(o *sql.EndpointTags) {
 	for i0 := range o.CustomTags {
 		dropEmptyOfEndpointTagPair(&o.CustomTags[i0])
 	}
-}
-
-func dropEmptyOfTime(o *time.Time) {
 }
 
 func dropEmptyOfvariable_Lookup(o *variable.Lookup) {

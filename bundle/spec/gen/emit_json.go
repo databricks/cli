@@ -76,6 +76,8 @@ func scalarCall(f *Field, x string) string {
 		return "e.integer(int64(" + x + "))"
 	case KFloat:
 		return "e.float(float64(" + x + "))"
+	case KText:
+		return "e.native(" + x + ")"
 	default:
 		return "e.any(" + x + ")"
 	}
@@ -96,6 +98,9 @@ func (j *jsonEmitter) field(u *Unit, f *Field) string {
 	sent := f.ForceSend != ""
 	var w strings.Builder
 	switch {
+	case f.Kind == KText && !f.Ptr:
+		// a zero is not written, as the old conversion leaves it out; a pending reference is
+		fmt.Fprintf(&w, "\tif !e.nativeField(%s, %s) {\n\t\te.absent(%s, %s, %t, %t)\n\t}\n", key, acc, key, fm, forceEmpty, sent)
 	case isScalar(f) && f.Kind != KAny && !f.Ptr:
 		// a zero is written when the struct lists the field as sent, or a file wrote a field that has
 		// no omitempty; a reference that is pending in a field that is not a string is written as text

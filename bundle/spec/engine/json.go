@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"unicode/utf8"
@@ -218,6 +219,27 @@ func (e *jsonEncoder) absent(quoted string, fm FieldMeta, forceEmpty, sent bool)
 		e.key(quoted)
 		e.raw("null")
 	}
+}
+
+// native writes a value of an SDK type that is one string in JSON: a duration, a time, a field mask.
+func (e *jsonEncoder) native(v json.Marshaler) {
+	text, err := v.MarshalJSON()
+	if err != nil {
+		e.fail(err)
+		return
+	}
+	e.buf = append(e.buf, text...)
+}
+
+// nativeField writes the member of such a value that is not a pointer, and reports whether it did:
+// a zero is left out, as the old conversion leaves it out (libs/dyn/convert fromTypedSDKNative).
+func (e *jsonEncoder) nativeField(quoted string, v json.Marshaler) bool {
+	if reflect.ValueOf(v).IsZero() {
+		return false
+	}
+	e.key(quoted)
+	e.native(v)
+	return true
 }
 
 func (e *jsonEncoder) boolean(b bool) {

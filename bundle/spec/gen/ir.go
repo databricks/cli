@@ -199,7 +199,7 @@ func (ir *irPath) validate() error {
 // isScalar reports whether a field is a scalar leaf.
 func isScalar(f *Field) bool {
 	switch f.Kind {
-	case KString, KBool, KInt, KFloat, KAny:
+	case KString, KBool, KInt, KFloat, KAny, KText:
 		return true
 	default:
 		// other kinds need no action here

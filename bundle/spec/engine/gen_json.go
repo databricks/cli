@@ -9,8 +9,6 @@ import (
 	resources "github.com/databricks/cli/bundle/config/resources"
 	variable "github.com/databricks/cli/bundle/config/variable"
 	snapshot "github.com/databricks/cli/libs/snapshot"
-	duration "github.com/databricks/databricks-sdk-go/common/types/duration"
-	time "github.com/databricks/databricks-sdk-go/common/types/time"
 	apps "github.com/databricks/databricks-sdk-go/service/apps"
 	catalog "github.com/databricks/databricks-sdk-go/service/catalog"
 	compute "github.com/databricks/databricks-sdk-go/service/compute"
@@ -189,9 +187,7 @@ func (e *jsonEncoder) jsonAppHealthCheck(v *apps.AppHealthCheck, m *AppHealthChe
 	}
 	if v.Timeout != nil {
 		e.key("\"timeout\":")
-		e.open('{')
-		e.jsonDuration(v.Timeout, m.TimeoutMeta)
-		e.shut('}')
+		e.native(*v.Timeout)
 	} else if m.F[fAppHealthCheck_Timeout].Pres() != Absent {
 		e.absent("\"timeout\":", m.F[fAppHealthCheck_Timeout], false, true)
 	}
@@ -5883,9 +5879,6 @@ func (e *jsonEncoder) jsonTimeSeriesConfig(v *dataquality.TimeSeriesConfig, m *T
 	}
 }
 
-func (e *jsonEncoder) jsonDuration(v *duration.Duration, m *DurationMeta) {
-}
-
 func (e *jsonEncoder) jsonGenieAgentBenchmarkAnswer(v *genieagents.GenieAgentBenchmarkAnswer, m *GenieAgentBenchmarkAnswerMeta) {
 	if m == nil {
 		var none GenieAgentBenchmarkAnswerMeta
@@ -10464,9 +10457,7 @@ func (e *jsonEncoder) jsonFeatureLookup(v *ml.FeatureLookup, m *FeatureLookupMet
 	}
 	if v.LookbackWindow != nil {
 		e.key("\"lookback_window\":")
-		e.open('{')
-		e.jsonDuration(v.LookbackWindow, m.LookbackWindowMeta)
-		e.shut('}')
+		e.native(*v.LookbackWindow)
 	} else if m.F[fFeatureLookup_LookbackWindow].Pres() != Absent {
 		e.absent("\"lookback_window\":", m.F[fFeatureLookup_LookbackWindow], false, true)
 	}
@@ -11046,10 +11037,8 @@ func (e *jsonEncoder) jsonMaterializationDurationWarningNotification(v *ml.Mater
 	} else if m.F[fMaterializationDurationWarningNotification_EmailAddresses].Ref(e.meta) != 0 {
 		e.absent("\"email_addresses\":", m.F[fMaterializationDurationWarningNotification_EmailAddresses], false, false)
 	}
-	{
-		at := e.begin("\"threshold\":")
-		e.jsonDuration(&v.Threshold, m.ThresholdMeta)
-		e.end(at, m.F[fMaterializationDurationWarningNotification_Threshold], false)
+	if !e.nativeField("\"threshold\":", v.Threshold) {
+		e.absent("\"threshold\":", m.F[fMaterializationDurationWarningNotification_Threshold], true, false)
 	}
 }
 
@@ -11466,17 +11455,13 @@ func (e *jsonEncoder) jsonRollingWindow(v *ml.RollingWindow, m *RollingWindowMet
 	}
 	if v.Delay != nil {
 		e.key("\"delay\":")
-		e.open('{')
-		e.jsonDuration(v.Delay, m.DelayMeta)
-		e.shut('}')
+		e.native(*v.Delay)
 	} else if m.F[fRollingWindow_Delay].Pres() != Absent {
 		e.absent("\"delay\":", m.F[fRollingWindow_Delay], false, true)
 	}
 	if v.WindowDuration != nil {
 		e.key("\"window_duration\":")
-		e.open('{')
-		e.jsonDuration(v.WindowDuration, m.WindowDurationMeta)
-		e.shut('}')
+		e.native(*v.WindowDuration)
 	} else if m.F[fRollingWindow_WindowDuration].Pres() != Absent {
 		e.absent("\"window_duration\":", m.F[fRollingWindow_WindowDuration], false, true)
 	}
@@ -11489,33 +11474,25 @@ func (e *jsonEncoder) jsonSawtoothWindow(v *ml.SawtoothWindow, m *SawtoothWindow
 	}
 	if v.Delay != nil {
 		e.key("\"delay\":")
-		e.open('{')
-		e.jsonDuration(v.Delay, m.DelayMeta)
-		e.shut('}')
+		e.native(*v.Delay)
 	} else if m.F[fSawtoothWindow_Delay].Pres() != Absent {
 		e.absent("\"delay\":", m.F[fSawtoothWindow_Delay], false, true)
 	}
 	if v.EffectiveStepDuration != nil {
 		e.key("\"effective_step_duration\":")
-		e.open('{')
-		e.jsonDuration(v.EffectiveStepDuration, m.EffectiveStepDurationMeta)
-		e.shut('}')
+		e.native(*v.EffectiveStepDuration)
 	} else if m.F[fSawtoothWindow_EffectiveStepDuration].Pres() != Absent {
 		e.absent("\"effective_step_duration\":", m.F[fSawtoothWindow_EffectiveStepDuration], false, true)
 	}
 	if v.RefreshCutoffOffset != nil {
 		e.key("\"refresh_cutoff_offset\":")
-		e.open('{')
-		e.jsonDuration(v.RefreshCutoffOffset, m.RefreshCutoffOffsetMeta)
-		e.shut('}')
+		e.native(*v.RefreshCutoffOffset)
 	} else if m.F[fSawtoothWindow_RefreshCutoffOffset].Pres() != Absent {
 		e.absent("\"refresh_cutoff_offset\":", m.F[fSawtoothWindow_RefreshCutoffOffset], false, true)
 	}
 	if v.StepDuration != nil {
 		e.key("\"step_duration\":")
-		e.open('{')
-		e.jsonDuration(v.StepDuration, m.StepDurationMeta)
-		e.shut('}')
+		e.native(*v.StepDuration)
 	} else if m.F[fSawtoothWindow_StepDuration].Pres() != Absent {
 		e.absent("\"step_duration\":", m.F[fSawtoothWindow_StepDuration], false, true)
 	}
@@ -11527,9 +11504,7 @@ func (e *jsonEncoder) jsonSawtoothWindow(v *ml.SawtoothWindow, m *SawtoothWindow
 	}
 	if v.WindowDuration != nil {
 		e.key("\"window_duration\":")
-		e.open('{')
-		e.jsonDuration(v.WindowDuration, m.WindowDurationMeta)
-		e.shut('}')
+		e.native(*v.WindowDuration)
 	} else if m.F[fSawtoothWindow_WindowDuration].Pres() != Absent {
 		e.absent("\"window_duration\":", m.F[fSawtoothWindow_WindowDuration], false, true)
 	}
@@ -11623,17 +11598,13 @@ func (e *jsonEncoder) jsonSlidingWindow(v *ml.SlidingWindow, m *SlidingWindowMet
 	}
 	if v.Delay != nil {
 		e.key("\"delay\":")
-		e.open('{')
-		e.jsonDuration(v.Delay, m.DelayMeta)
-		e.shut('}')
+		e.native(*v.Delay)
 	} else if m.F[fSlidingWindow_Delay].Pres() != Absent {
 		e.absent("\"delay\":", m.F[fSlidingWindow_Delay], false, true)
 	}
 	if v.Offset != nil {
 		e.key("\"offset\":")
-		e.open('{')
-		e.jsonDuration(v.Offset, m.OffsetMeta)
-		e.shut('}')
+		e.native(*v.Offset)
 	} else if m.F[fSlidingWindow_Offset].Pres() != Absent {
 		e.absent("\"offset\":", m.F[fSlidingWindow_Offset], false, true)
 	}
@@ -11658,9 +11629,7 @@ func (e *jsonEncoder) jsonSourceLateness(v *ml.SourceLateness, m *SourceLateness
 	}
 	if v.SettlingDelay != nil {
 		e.key("\"settling_delay\":")
-		e.open('{')
-		e.jsonDuration(v.SettlingDelay, m.SettlingDelayMeta)
-		e.shut('}')
+		e.native(*v.SettlingDelay)
 	} else if m.F[fSourceLateness_SettlingDelay].Pres() != Absent {
 		e.absent("\"settling_delay\":", m.F[fSourceLateness_SettlingDelay], false, true)
 	}
@@ -11788,9 +11757,7 @@ func (e *jsonEncoder) jsonTableTrigger(v *ml.TableTrigger, m *TableTriggerMeta) 
 	}
 	if v.MinTimeBetweenTriggers != nil {
 		e.key("\"min_time_between_triggers\":")
-		e.open('{')
-		e.jsonDuration(v.MinTimeBetweenTriggers, m.MinTimeBetweenTriggersMeta)
-		e.shut('}')
+		e.native(*v.MinTimeBetweenTriggers)
 	} else if m.F[fTableTrigger_MinTimeBetweenTriggers].Pres() != Absent {
 		e.absent("\"min_time_between_triggers\":", m.F[fTableTrigger_MinTimeBetweenTriggers], false, true)
 	}
@@ -11802,9 +11769,7 @@ func (e *jsonEncoder) jsonTableTrigger(v *ml.TableTrigger, m *TableTriggerMeta) 
 	}
 	if v.WaitAfterLastChange != nil {
 		e.key("\"wait_after_last_change\":")
-		e.open('{')
-		e.jsonDuration(v.WaitAfterLastChange, m.WaitAfterLastChangeMeta)
-		e.shut('}')
+		e.native(*v.WaitAfterLastChange)
 	} else if m.F[fTableTrigger_WaitAfterLastChange].Pres() != Absent {
 		e.absent("\"wait_after_last_change\":", m.F[fTableTrigger_WaitAfterLastChange], false, true)
 	}
@@ -11849,9 +11814,7 @@ func (e *jsonEncoder) jsonTimeWindow(v *ml.TimeWindow, m *TimeWindowMeta) {
 	}
 	if v.StartTime != nil {
 		e.key("\"start_time\":")
-		e.open('{')
-		e.jsonTime(v.StartTime, m.StartTimeMeta)
-		e.shut('}')
+		e.native(*v.StartTime)
 	} else if m.F[fTimeWindow_StartTime].Pres() != Absent {
 		e.absent("\"start_time\":", m.F[fTimeWindow_StartTime], false, true)
 	}
@@ -11885,17 +11848,13 @@ func (e *jsonEncoder) jsonTumblingWindow(v *ml.TumblingWindow, m *TumblingWindow
 	}
 	if v.Delay != nil {
 		e.key("\"delay\":")
-		e.open('{')
-		e.jsonDuration(v.Delay, m.DelayMeta)
-		e.shut('}')
+		e.native(*v.Delay)
 	} else if m.F[fTumblingWindow_Delay].Pres() != Absent {
 		e.absent("\"delay\":", m.F[fTumblingWindow_Delay], false, true)
 	}
 	if v.Offset != nil {
 		e.key("\"offset\":")
-		e.open('{')
-		e.jsonDuration(v.Offset, m.OffsetMeta)
-		e.shut('}')
+		e.native(*v.Offset)
 	} else if m.F[fTumblingWindow_Offset].Pres() != Absent {
 		e.absent("\"offset\":", m.F[fTumblingWindow_Offset], false, true)
 	}
@@ -14552,9 +14511,7 @@ func (e *jsonEncoder) jsonProjectDefaultEndpointSettings(v *postgres.ProjectDefa
 	}
 	if v.SuspendTimeoutDuration != nil {
 		e.key("\"suspend_timeout_duration\":")
-		e.open('{')
-		e.jsonDuration(v.SuspendTimeoutDuration, m.SuspendTimeoutDurationMeta)
-		e.shut('}')
+		e.native(*v.SuspendTimeoutDuration)
 	} else if m.F[fProjectDefaultEndpointSettings_SuspendTimeoutDuration].Pres() != Absent {
 		e.absent("\"suspend_timeout_duration\":", m.F[fProjectDefaultEndpointSettings_SuspendTimeoutDuration], false, true)
 	}
@@ -14606,10 +14563,8 @@ func (e *jsonEncoder) jsonScheduleCadence(v *postgres.ScheduleCadence, m *Schedu
 	} else if m.F[fScheduleCadence_MonthlySchedule].Ref(e.meta) != 0 {
 		e.absent("\"monthly_schedule\":", m.F[fScheduleCadence_MonthlySchedule], false, false)
 	}
-	{
-		at := e.begin("\"retention\":")
-		e.jsonDuration(&v.Retention, m.RetentionMeta)
-		e.end(at, m.F[fScheduleCadence_Retention], false)
+	if !e.nativeField("\"retention\":", v.Retention) {
+		e.absent("\"retention\":", m.F[fScheduleCadence_Retention], true, false)
 	}
 	if v.WeeklySchedule != nil {
 		e.key("\"weekly_schedule\":")
@@ -16406,9 +16361,7 @@ func (e *jsonEncoder) jsonFeature(v *resources.Feature, m *FeatureMeta) {
 	}
 	if v.Feature.CreatedAt != nil {
 		e.key("\"created_at\":")
-		e.open('{')
-		e.jsonTime(v.Feature.CreatedAt, m.CreatedAtMeta)
-		e.shut('}')
+		e.native(*v.Feature.CreatedAt)
 	} else if m.F[fFeature_CreatedAt].Pres() != Absent {
 		e.absent("\"created_at\":", m.F[fFeature_CreatedAt], false, true)
 	}
@@ -16615,9 +16568,7 @@ func (e *jsonEncoder) jsonGenieAgent(v *resources.GenieAgent, m *GenieAgentMeta)
 	}
 	if v.GenieAgentConfig.GenieAgent.CreateTime != nil {
 		e.key("\"create_time\":")
-		e.open('{')
-		e.jsonTime(v.GenieAgentConfig.GenieAgent.CreateTime, m.CreateTimeMeta)
-		e.shut('}')
+		e.native(*v.GenieAgentConfig.GenieAgent.CreateTime)
 	} else if m.F[fGenieAgent_CreateTime].Pres() != Absent {
 		e.absent("\"create_time\":", m.F[fGenieAgent_CreateTime], false, true)
 	}
@@ -16698,9 +16649,7 @@ func (e *jsonEncoder) jsonGenieAgent(v *resources.GenieAgent, m *GenieAgentMeta)
 	}
 	if v.GenieAgentConfig.GenieAgent.UpdateTime != nil {
 		e.key("\"update_time\":")
-		e.open('{')
-		e.jsonTime(v.GenieAgentConfig.GenieAgent.UpdateTime, m.UpdateTimeMeta)
-		e.shut('}')
+		e.native(*v.GenieAgentConfig.GenieAgent.UpdateTime)
 	} else if m.F[fGenieAgent_UpdateTime].Pres() != Absent {
 		e.absent("\"update_time\":", m.F[fGenieAgent_UpdateTime], false, true)
 	}
@@ -18573,9 +18522,7 @@ func (e *jsonEncoder) jsonPostgresBranch(v *resources.PostgresBranch, m *Postgre
 	}
 	if v.PostgresBranchConfig.BranchSpec.ExpireTime != nil {
 		e.key("\"expire_time\":")
-		e.open('{')
-		e.jsonTime(v.PostgresBranchConfig.BranchSpec.ExpireTime, m.ExpireTimeMeta)
-		e.shut('}')
+		e.native(*v.PostgresBranchConfig.BranchSpec.ExpireTime)
 	} else if m.F[fPostgresBranch_ExpireTime].Pres() != Absent {
 		e.absent("\"expire_time\":", m.F[fPostgresBranch_ExpireTime], false, true)
 	}
@@ -18636,9 +18583,7 @@ func (e *jsonEncoder) jsonPostgresBranch(v *resources.PostgresBranch, m *Postgre
 	}
 	if v.PostgresBranchConfig.BranchSpec.SourceBranchTime != nil {
 		e.key("\"source_branch_time\":")
-		e.open('{')
-		e.jsonTime(v.PostgresBranchConfig.BranchSpec.SourceBranchTime, m.SourceBranchTimeMeta)
-		e.shut('}')
+		e.native(*v.PostgresBranchConfig.BranchSpec.SourceBranchTime)
 	} else if m.F[fPostgresBranch_SourceBranchTime].Pres() != Absent {
 		e.absent("\"source_branch_time\":", m.F[fPostgresBranch_SourceBranchTime], false, true)
 	}
@@ -18650,9 +18595,7 @@ func (e *jsonEncoder) jsonPostgresBranch(v *resources.PostgresBranch, m *Postgre
 	}
 	if v.PostgresBranchConfig.BranchSpec.Ttl != nil {
 		e.key("\"ttl\":")
-		e.open('{')
-		e.jsonDuration(v.PostgresBranchConfig.BranchSpec.Ttl, m.TtlMeta)
-		e.shut('}')
+		e.native(*v.PostgresBranchConfig.BranchSpec.Ttl)
 	} else if m.F[fPostgresBranch_Ttl].Pres() != Absent {
 		e.absent("\"ttl\":", m.F[fPostgresBranch_Ttl], false, true)
 	}
@@ -18745,9 +18688,7 @@ func (e *jsonEncoder) jsonPostgresDataApi(v *resources.PostgresDataApi, m *Postg
 	}
 	if v.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime != nil {
 		e.key("\"jwt_cache_max_lifetime\":")
-		e.open('{')
-		e.jsonDuration(v.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime, m.JwtCacheMaxLifetimeMeta)
-		e.shut('}')
+		e.native(*v.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime)
 	} else if m.F[fPostgresDataApi_JwtCacheMaxLifetime].Pres() != Absent {
 		e.absent("\"jwt_cache_max_lifetime\":", m.F[fPostgresDataApi_JwtCacheMaxLifetime], false, true)
 	}
@@ -18934,9 +18875,7 @@ func (e *jsonEncoder) jsonPostgresEndpoint(v *resources.PostgresEndpoint, m *Pos
 	}
 	if v.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration != nil {
 		e.key("\"suspend_timeout_duration\":")
-		e.open('{')
-		e.jsonDuration(v.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration, m.SuspendTimeoutDurationMeta)
-		e.shut('}')
+		e.native(*v.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration)
 	} else if m.F[fPostgresEndpoint_SuspendTimeoutDuration].Pres() != Absent {
 		e.absent("\"suspend_timeout_duration\":", m.F[fPostgresEndpoint_SuspendTimeoutDuration], false, true)
 	}
@@ -19002,9 +18941,7 @@ func (e *jsonEncoder) jsonPostgresProject(v *resources.PostgresProject, m *Postg
 	}
 	if v.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration != nil {
 		e.key("\"history_retention_duration\":")
-		e.open('{')
-		e.jsonDuration(v.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration, m.HistoryRetentionDurationMeta)
-		e.shut('}')
+		e.native(*v.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration)
 	} else if m.F[fPostgresProject_HistoryRetentionDuration].Pres() != Absent {
 		e.absent("\"history_retention_duration\":", m.F[fPostgresProject_HistoryRetentionDuration], false, true)
 	}
@@ -19690,9 +19627,7 @@ func (e *jsonEncoder) jsonSecret(v *resources.Secret, m *SecretMeta) {
 	}
 	if v.Secret.CreateTime != nil {
 		e.key("\"create_time\":")
-		e.open('{')
-		e.jsonTime(v.Secret.CreateTime, m.CreateTimeMeta)
-		e.shut('}')
+		e.native(*v.Secret.CreateTime)
 	} else if m.F[fSecret_CreateTime].Pres() != Absent {
 		e.absent("\"create_time\":", m.F[fSecret_CreateTime], false, true)
 	}
@@ -19716,9 +19651,7 @@ func (e *jsonEncoder) jsonSecret(v *resources.Secret, m *SecretMeta) {
 	}
 	if v.Secret.ExpireTime != nil {
 		e.key("\"expire_time\":")
-		e.open('{')
-		e.jsonTime(v.Secret.ExpireTime, m.ExpireTimeMeta)
-		e.shut('}')
+		e.native(*v.Secret.ExpireTime)
 	} else if m.F[fSecret_ExpireTime].Pres() != Absent {
 		e.absent("\"expire_time\":", m.F[fSecret_ExpireTime], false, true)
 	}
@@ -19784,9 +19717,7 @@ func (e *jsonEncoder) jsonSecret(v *resources.Secret, m *SecretMeta) {
 	}
 	if v.Secret.UpdateTime != nil {
 		e.key("\"update_time\":")
-		e.open('{')
-		e.jsonTime(v.Secret.UpdateTime, m.UpdateTimeMeta)
-		e.shut('}')
+		e.native(*v.Secret.UpdateTime)
 	} else if m.F[fSecret_UpdateTime].Pres() != Absent {
 		e.absent("\"update_time\":", m.F[fSecret_UpdateTime], false, true)
 	}
@@ -21953,9 +21884,6 @@ func (e *jsonEncoder) jsonEndpointTags(v *sql.EndpointTags, m *EndpointTagsMeta)
 	} else if m.F[fEndpointTags_CustomTags].Ref(e.meta) != 0 {
 		e.absent("\"custom_tags\":", m.F[fEndpointTags_CustomTags], false, false)
 	}
-}
-
-func (e *jsonEncoder) jsonTime(v *time.Time, m *TimeMeta) {
 }
 
 func (e *jsonEncoder) jsonvariable_Lookup(v *variable.Lookup, m *variable_LookupMeta) {

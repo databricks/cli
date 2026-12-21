@@ -7,8 +7,9 @@ import (
 
 // Locate returns the places the value at path was written, the one it is reported at first: what
 // config.Root.GetLocationsOf gives for the old pipeline's tree. path is a path of a diagnostic:
-// field names, map keys and list indices from the root. The result is nil for a value no file
-// wrote (a default, a value a rule set) and for a path that leads nowhere.
+// field names, map keys and list indices from the root. The result is nil for a path no file wrote
+// (a default, a value a rule set where there was none) and for a path that leads nowhere. A value a
+// rule wrote where a file wrote one has the place of the file's.
 //
 // One place is the rule: the meta of a field has one position. A value that several files wrote, or
 // a file and a target, has the others in a table the merge fills only then, in the order the old
@@ -32,12 +33,12 @@ func (m *Meta) Locate(path *structpath.PathNode) []diag.Location {
 		}
 	}
 	fm, ok := m.Root.locate(parts)
-	if !ok || fm.Pos(m).Line == 0 {
+	if !ok || fm.At(m).Line == 0 {
 		return nil
 	}
-	others := m.more[fm.Pos(m)]
+	others := m.more[fm.At(m)]
 	out := make([]diag.Location, 0, 1+len(others))
-	out = append(out, m.location(fm.Pos(m)))
+	out = append(out, m.location(fm.At(m)))
 	for _, p := range others {
 		out = append(out, m.location(p))
 	}

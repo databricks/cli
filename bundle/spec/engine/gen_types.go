@@ -55,9 +55,8 @@ const (
 )
 
 type AppHealthCheckMeta struct {
-	Self        FieldMeta
-	F           [2]FieldMeta
-	TimeoutMeta *DurationMeta // timeout
+	Self FieldMeta
+	F    [2]FieldMeta
 }
 
 const (
@@ -2042,11 +2041,6 @@ const (
 	fTimeSeriesConfig_TimestampColumn
 )
 
-type DurationMeta struct {
-	Self FieldMeta
-	F    [0]FieldMeta
-}
-
 type GenieAgentBenchmarkAnswerMeta struct {
 	Self FieldMeta
 	F    [2]FieldMeta
@@ -3845,7 +3839,6 @@ type FeatureLookupMeta struct {
 	F                       [7]FieldMeta
 	DefaultValuesMeta       []DefaultValueMeta // default_values
 	FeatureNamesMeta        []FieldMeta        // feature_names
-	LookbackWindowMeta      *DurationMeta      // lookback_window
 	LookupKeysMeta          []FieldMeta        // lookup_keys
 	RenameOutputsMeta       []RenameOutputMeta // rename_outputs
 	TimestampLookupKeysMeta []FieldMeta        // timestamp_lookup_keys
@@ -4093,9 +4086,8 @@ const (
 type MaterializationDurationWarningNotificationMeta struct {
 	Self               FieldMeta
 	F                  [3]FieldMeta
-	DestinationIdsMeta []FieldMeta   // destination_ids
-	EmailAddressesMeta []FieldMeta   // email_addresses
-	ThresholdMeta      *DurationMeta // threshold
+	DestinationIdsMeta []FieldMeta // destination_ids
+	EmailAddressesMeta []FieldMeta // email_addresses
 }
 
 const (
@@ -4283,10 +4275,8 @@ const (
 )
 
 type RollingWindowMeta struct {
-	Self               FieldMeta
-	F                  [2]FieldMeta
-	DelayMeta          *DurationMeta // delay
-	WindowDurationMeta *DurationMeta // window_duration
+	Self FieldMeta
+	F    [2]FieldMeta
 }
 
 const (
@@ -4295,13 +4285,8 @@ const (
 )
 
 type SawtoothWindowMeta struct {
-	Self                      FieldMeta
-	F                         [6]FieldMeta
-	DelayMeta                 *DurationMeta // delay
-	EffectiveStepDurationMeta *DurationMeta // effective_step_duration
-	RefreshCutoffOffsetMeta   *DurationMeta // refresh_cutoff_offset
-	StepDurationMeta          *DurationMeta // step_duration
-	WindowDurationMeta        *DurationMeta // window_duration
+	Self FieldMeta
+	F    [6]FieldMeta
 }
 
 const (
@@ -4344,10 +4329,8 @@ const (
 )
 
 type SlidingWindowMeta struct {
-	Self       FieldMeta
-	F          [4]FieldMeta
-	DelayMeta  *DurationMeta // delay
-	OffsetMeta *DurationMeta // offset
+	Self FieldMeta
+	F    [4]FieldMeta
 }
 
 const (
@@ -4358,9 +4341,8 @@ const (
 )
 
 type SourceLatenessMeta struct {
-	Self              FieldMeta
-	F                 [1]FieldMeta
-	SettlingDelayMeta *DurationMeta // settling_delay
+	Self FieldMeta
+	F    [1]FieldMeta
 }
 
 const (
@@ -4421,10 +4403,8 @@ const (
 )
 
 type TableTriggerMeta struct {
-	Self                       FieldMeta
-	F                          [4]FieldMeta
-	MinTimeBetweenTriggersMeta *DurationMeta // min_time_between_triggers
-	WaitAfterLastChangeMeta    *DurationMeta // wait_after_last_change
+	Self FieldMeta
+	F    [4]FieldMeta
 }
 
 const (
@@ -4441,7 +4421,6 @@ type TimeWindowMeta struct {
 	RollingMeta    *RollingWindowMeta    // rolling
 	SawtoothMeta   *SawtoothWindowMeta   // sawtooth
 	SlidingMeta    *SlidingWindowMeta    // sliding
-	StartTimeMeta  *TimeMeta             // start_time
 	TumblingMeta   *TumblingWindowMeta   // tumbling
 }
 
@@ -4464,10 +4443,8 @@ const (
 )
 
 type TumblingWindowMeta struct {
-	Self       FieldMeta
-	F          [3]FieldMeta
-	DelayMeta  *DurationMeta // delay
-	OffsetMeta *DurationMeta // offset
+	Self FieldMeta
+	F    [3]FieldMeta
 }
 
 const (
@@ -5566,10 +5543,9 @@ const (
 )
 
 type ProjectDefaultEndpointSettingsMeta struct {
-	Self                       FieldMeta
-	F                          [5]FieldMeta
-	PgSettingsMeta             map[string]FieldMeta // pg_settings
-	SuspendTimeoutDurationMeta *DurationMeta        // suspend_timeout_duration
+	Self           FieldMeta
+	F              [5]FieldMeta
+	PgSettingsMeta map[string]FieldMeta // pg_settings
 }
 
 const (
@@ -5596,7 +5572,6 @@ type ScheduleCadenceMeta struct {
 	F                   [4]FieldMeta
 	DailyScheduleMeta   *DailyScheduleMeta   // daily_schedule
 	MonthlyScheduleMeta *MonthlyScheduleMeta // monthly_schedule
-	RetentionMeta       *DurationMeta        // retention
 	WeeklyScheduleMeta  *WeeklyScheduleMeta  // weekly_schedule
 }
 
@@ -6075,7 +6050,6 @@ type FeatureMeta struct {
 	Self                 FieldMeta
 	F                    [20]FieldMeta
 	LifecycleMeta        *LifecycleMeta        // lifecycle
-	CreatedAtMeta        *TimeMeta             // created_at
 	EntitiesMeta         []EntityColumnMeta    // entities
 	FunctionMeta         *FunctionMeta         // function
 	InputsMeta           []FieldMeta           // inputs
@@ -6134,9 +6108,7 @@ type GenieAgentMeta struct {
 	Self            FieldMeta
 	F               [16]FieldMeta
 	LifecycleMeta   *LifecycleMeta            // lifecycle
-	CreateTimeMeta  *TimeMeta                 // create_time
 	DefinitionMeta  *GenieAgentDefinitionMeta // definition
-	UpdateTimeMeta  *TimeMeta                 // update_time
 	PermissionsMeta []PermissionMeta          // permissions
 }
 
@@ -6682,12 +6654,9 @@ const (
 )
 
 type PostgresBranchMeta struct {
-	Self                 FieldMeta
-	F                    [16]FieldMeta
-	LifecycleMeta        *LifecycleMeta // lifecycle
-	ExpireTimeMeta       *TimeMeta      // expire_time
-	SourceBranchTimeMeta *TimeMeta      // source_branch_time
-	TtlMeta              *DurationMeta  // ttl
+	Self          FieldMeta
+	F             [16]FieldMeta
+	LifecycleMeta *LifecycleMeta // lifecycle
 }
 
 const (
@@ -6732,7 +6701,6 @@ type PostgresDataApiMeta struct {
 	LifecycleMeta                *LifecycleMeta // lifecycle
 	DbExtraSearchPathMeta        []FieldMeta    // db_extra_search_path
 	DbSchemasMeta                []FieldMeta    // db_schemas
-	JwtCacheMaxLifetimeMeta      *DurationMeta  // jwt_cache_max_lifetime
 	ServerCorsAllowedOriginsMeta []FieldMeta    // server_cors_allowed_origins
 }
 
@@ -6772,12 +6740,11 @@ const (
 )
 
 type PostgresEndpointMeta struct {
-	Self                       FieldMeta
-	F                          [15]FieldMeta
-	LifecycleMeta              *LifecycleMeta         // lifecycle
-	GroupMeta                  *EndpointGroupSpecMeta // group
-	SettingsMeta               *EndpointSettingsMeta  // settings
-	SuspendTimeoutDurationMeta *DurationMeta          // suspend_timeout_duration
+	Self          FieldMeta
+	F             [15]FieldMeta
+	LifecycleMeta *LifecycleMeta         // lifecycle
+	GroupMeta     *EndpointGroupSpecMeta // group
+	SettingsMeta  *EndpointSettingsMeta  // settings
 }
 
 const (
@@ -6799,13 +6766,12 @@ const (
 )
 
 type PostgresProjectMeta struct {
-	Self                         FieldMeta
-	F                            [16]FieldMeta
-	LifecycleMeta                *LifecycleMeta                      // lifecycle
-	CustomTagsMeta               []ProjectCustomTagMeta              // custom_tags
-	DefaultEndpointSettingsMeta  *ProjectDefaultEndpointSettingsMeta // default_endpoint_settings
-	HistoryRetentionDurationMeta *DurationMeta                       // history_retention_duration
-	PermissionsMeta              []PermissionMeta                    // permissions
+	Self                        FieldMeta
+	F                           [16]FieldMeta
+	LifecycleMeta               *LifecycleMeta                      // lifecycle
+	CustomTagsMeta              []ProjectCustomTagMeta              // custom_tags
+	DefaultEndpointSettingsMeta *ProjectDefaultEndpointSettingsMeta // default_endpoint_settings
+	PermissionsMeta             []PermissionMeta                    // permissions
 }
 
 const (
@@ -6986,13 +6952,10 @@ const (
 )
 
 type SecretMeta struct {
-	Self           FieldMeta
-	F              [20]FieldMeta
-	LifecycleMeta  *LifecycleMeta            // lifecycle
-	CreateTimeMeta *TimeMeta                 // create_time
-	ExpireTimeMeta *TimeMeta                 // expire_time
-	UpdateTimeMeta *TimeMeta                 // update_time
-	GrantsMeta     []PrivilegeAssignmentMeta // grants
+	Self          FieldMeta
+	F             [20]FieldMeta
+	LifecycleMeta *LifecycleMeta            // lifecycle
+	GrantsMeta    []PrivilegeAssignmentMeta // grants
 }
 
 const (
@@ -7796,11 +7759,6 @@ type EndpointTagsMeta struct {
 const (
 	fEndpointTags_CustomTags = iota
 )
-
-type TimeMeta struct {
-	Self FieldMeta
-	F    [0]FieldMeta
-}
 
 type variable_LookupMeta struct {
 	Self FieldMeta

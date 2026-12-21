@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"reflect"
 	"slices"
 
@@ -182,6 +183,20 @@ func (d *sdec) sreflScalar(v int32, t *reflType, dst reflect.Value, fm *FieldMet
 	}
 	var ok, zero bool
 	switch t.kind {
+	case rText:
+		// The text is parsed by the type's own JSON, as the old conversion does (libs/dyn/convert
+		// toTypedSDKNative). A reference stays pending in the meta, as in a number.
+		var x string
+		if x, ok = d.sstr(v, fm); ok {
+			if ok = !fm.hasRef(); ok {
+				quoted, _ := json.Marshal(x)
+				if err := json.Unmarshal(quoted, to.Addr().Interface()); err != nil {
+					n := d.node(d.at(v))
+					d.warn(&n, err.Error())
+					*fm, ok = FieldMeta{}, false
+				}
+			}
+		}
 	case rString:
 		var x string
 		if x, ok = d.sstr(v, fm); ok {
