@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -486,5 +489,167 @@ func TestAgeText(t *testing.T) {
 		48*3600 + 59*60:    "2d",
 	} {
 		assert.Equal(t, want, ageText(seconds), seconds)
+	}
+}
+
+// stubPools serves the pool calls from routes, path to status and body; any
+// other API path answers 404.
+func stubPools(t *testing.T, routes map[string]string) *poolsClient {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		route, ok := routes[r.URL.Path]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code":"RESOURCE_DOES_NOT_EXIST","message":"no such pool"}`))
+			return
+		}
+		status, body, _ := strings.Cut(route, " ")
+		code, _ := strconv.Atoi(status)
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	api, err := newPoolsClient(newTestWorkspaceClient(t, srv.URL))
+	require.NoError(t, err)
+	return api
+}
+
+const (
+	stubPoolList     = `200 {"accelerator_pools":[{"name":"accelerator-pools/a"},{"name":"accelerator-pools/b"},{"name":"accelerator-pools/c"}]}`
+	stubPoolGet      = `200 {"spec":{"accelerator_type":"GPU_8xH100","accelerator_count":8}}`
+	stubWorkloadsOne = `200 {"accelerator_pool_workloads":[{"job_run_id":"1","status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING"}}]}`
+	stubViewOff      = `404 {"error_code":"ENDPOINT_NOT_FOUND","message":"no route"}`
+	stubDenied       = `403 {"error_code":"PERMISSION_DENIED","message":"no access"}`
+)
+
+func TestLoadAllPools(t *testing.T) {
+	// The interactive view's reload runs these loaders, so they are tested on
+	// their own: a later pool without the view, no access and an unknown pool
+	// each get a note, and only a first pool without the view turns it off.
+	api := stubPools(t, map[string]string{
+		poolsAPIPath:                  stubPoolList,
+		poolsAPIPath + "/a":           stubPoolGet,
+		poolsAPIPath + "/b":           stubPoolGet,
+		poolsAPIPath + "/c":           stubPoolGet,
+		poolsAPIPath + "/a/workloads": stubWorkloadsOne,
+		poolsAPIPath + "/b/workloads": stubDenied,
+		poolsAPIPath + "/c/workloads": stubViewOff,
+	})
+	data, viewOff, err := loadAllPools(t.Context(), api)
+	require.NoError(t, err)
+	assert.False(t, viewOff)
+	require.Len(t, data, 3)
+	assert.Len(t, data[0].Workloads, 1)
+	assert.Equal(t, "PERMISSION_DENIED", data[1].WorkloadsErrorCode)
+	assert.True(t, data[2].viewOff)
+	assert.Equal(t, "Workloads are not available for this GPU Pool yet.", poolNoteText(data[2]))
+
+	// Not found is a note too.
+	api = stubPools(t, map[string]string{poolsAPIPath: stubPoolList, poolsAPIPath + "/a/workloads": stubWorkloadsOne})
+	data, _, err = loadAllPools(t.Context(), api)
+	require.NoError(t, err)
+	assert.Equal(t, "NOT_FOUND", data[1].WorkloadsErrorCode)
+
+	// The first pool without the view turns it off for every pool.
+	api = stubPools(t, map[string]string{poolsAPIPath: stubPoolList, poolsAPIPath + "/a/workloads": stubViewOff})
+	data, viewOff, err = loadAllPools(t.Context(), api)
+	require.NoError(t, err)
+	assert.True(t, viewOff)
+	for _, p := range data {
+		assert.True(t, p.viewOff, p.ID)
+	}
+}
+
+func TestLoadAllPoolsFailures(t *testing.T) {
+	// A failing list call and a workspace without pools fail the load, with
+	// the error the command reports.
+	for _, tc := range []struct {
+		name   string
+		routes map[string]string
+		want   string
+	}{
+		{
+			name:   "list fails",
+			routes: map[string]string{poolsAPIPath: `500 {"error_code":"INTERNAL_ERROR","message":"boom"}`},
+			want:   "boom",
+		},
+		{
+			name:   "no pools",
+			routes: map[string]string{poolsAPIPath: `200 {"accelerator_pools":[]}`},
+			want:   "no GPU Pools found in this workspace",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := loadAllPools(t.Context(), stubPools(t, tc.routes))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+			_, ok := errors.AsType[*poolsFailure](err)
+			assert.True(t, ok)
+		})
+	}
+}
+
+func TestLoadNamedPool(t *testing.T) {
+	api := stubPools(t, map[string]string{poolsAPIPath + "/a": stubPoolGet, poolsAPIPath + "/a/workloads": stubWorkloadsOne})
+	data, err := loadNamedPool(t.Context(), api, "a")
+	require.NoError(t, err)
+	require.Len(t, data, 1)
+	assert.Len(t, data[0].Workloads, 1)
+
+	// Without the view the load says so; the command then shows the pool as
+	// before the view, and a reload keeps its rows and shows the error.
+	api = stubPools(t, map[string]string{poolsAPIPath + "/a/workloads": stubViewOff})
+	_, err = loadNamedPool(t.Context(), api, "a")
+	assert.ErrorIs(t, err, errViewOff)
+
+	// No access fails the load with the error the command reports.
+	api = stubPools(t, map[string]string{poolsAPIPath + "/a/workloads": stubDenied})
+	_, err = loadNamedPool(t.Context(), api, "a")
+	_, ok := errors.AsType[*poolsFailure](err)
+	assert.True(t, ok)
+	assert.ErrorIs(t, err, apierr.ErrPermissionDenied)
+}
+
+func TestShowsPoolsTable(t *testing.T) {
+	reload := func(context.Context) ([]poolWorkloadsData, error) { return nil, nil }
+	for _, tc := range []struct {
+		name     string
+		terminal bool
+		color    bool
+		reload   func(context.Context) ([]poolWorkloadsData, error)
+		want     bool
+	}{
+		{
+			name:     "color terminal",
+			terminal: true,
+			color:    true,
+			reload:   reload,
+			want:     true,
+		},
+		{
+			name:     "NO_COLOR",
+			terminal: true,
+			reload:   reload,
+		},
+		{
+			name:   "piped",
+			color:  true,
+			reload: reload,
+		},
+		{
+			name:     "no reload",
+			terminal: true,
+			color:    true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &out, &out, cmdio.TestOptions{PromptSupported: tc.terminal}))
+			assert.Equal(t, tc.want, showsPoolsTable(ctx, tc.color, tc.reload))
+		})
 	}
 }

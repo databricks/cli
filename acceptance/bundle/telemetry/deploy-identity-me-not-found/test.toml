@@ -1,0 +1,10 @@
+# The global suppression of "Warn: retrying" lines is disabled here: the second
+# deploy must record the first 500 answer, so a retry would show up as a Warn
+# line and as identity_me.ok in the golden.
+SuppressLines.warn_retry = ""
+
+# The lineage hash of the deployment state varies, but the identity/me call of
+# the second deploy must carry it.
+[[Repls]]
+Old = 'lineage/[0-9A-Za-z]{11}'
+New = 'lineage/[HASH]'

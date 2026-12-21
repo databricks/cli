@@ -1,0 +1,2 @@
+# Pins that an unrecognized cloud (DATABRICKS_CLOUD=bogus) makes the CLI panic in tags.ForCloud. The goroutine trace after the panic payload has file paths and line numbers, so it stays in LOG.validate.
+trace DATABRICKS_CLOUD=bogus musterr $CLI bundle validate 2>&1 | tee LOG.validate | sed '/^goroutine /,$d'

@@ -61,7 +61,7 @@ require (
 	golang.org/x/net v0.64.0 // BSD-3-Clause
 	golang.org/x/oauth2 v0.38.0 // BSD-3-Clause
 	golang.org/x/sync v0.25.0 // BSD-3-Clause
-	golang.org/x/sys v0.50.0 // BSD-3-Clause
+	golang.org/x/sys v0.51.0 // BSD-3-Clause
 	golang.org/x/term v0.48.0 // BSD-3-Clause
 	golang.org/x/text v0.44.0 // BSD-3-Clause
 	google.golang.org/grpc v1.84.1 // Apache-2.0

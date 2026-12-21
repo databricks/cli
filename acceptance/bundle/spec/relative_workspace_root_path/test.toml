@@ -1,0 +1,1 @@
+Badness = "validate sends a relative workspace.root_path to the workspace and fails with the server's error. Expected validate to reject a relative root_path itself, without a request."

@@ -171,6 +171,9 @@ type tableModel[R any, C tableCols] struct {
 	source  tableSource[R, C]
 	loading bool
 	loadErr error
+	// reloadErr is the error of the last reload, shown above the rows it kept;
+	// the next reload clears it.
+	reloadErr error
 
 	cursor int
 	offset int // index of the first visible row
@@ -254,11 +257,24 @@ func (m tableModel[R, C]) visibleCount() int {
 	return max(1, n)
 }
 
-func (m tableModel[R, C]) headingLines() int {
+func (m tableModel[R, C]) headingLines() int { return len(m.headingRows()) }
+
+// headingRows are the source's heading and the last reload's error, cut to
+// the terminal width so neither wraps.
+func (m tableModel[R, C]) headingRows() []string {
+	var lines []string
 	if h := m.source.heading(); h != "" {
-		return strings.Count(strings.TrimRight(h, "\n"), "\n") + 1
+		lines = strings.Split(strings.TrimRight(h, "\n"), "\n")
 	}
-	return 0
+	if m.reloadErr != nil {
+		lines = append(lines, m.styles.r.NewStyle().Foreground(colRed).Render(fmt.Sprintf("Could not reload: %v", m.reloadErr)))
+	}
+	if m.width > 0 {
+		for i, line := range lines {
+			lines[i] = truncate(line, m.width)
+		}
+	}
+	return lines
 }
 
 func (m tableModel[R, C]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -293,8 +309,9 @@ func (m tableModel[R, C]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case reloadMsg[R, C]:
 		m.loading = false
+		m.reloadErr = msg.err
 		if msg.err != nil {
-			m.loadErr = msg.err
+			m.offset = m.clampedOffset()
 			return m, nil
 		}
 		m.loadErr = nil
@@ -432,10 +449,7 @@ func (m tableModel[R, C]) render() string {
 		return strings.Join(lines, "\n")
 	}
 
-	var lines []string
-	if h := m.source.heading(); h != "" {
-		lines = append(lines, strings.TrimRight(h, "\n"))
-	}
+	lines := m.headingRows()
 	if len(m.rows) == 0 {
 		// The empty text only once no page is still on its way.
 		text := m.source.emptyText()

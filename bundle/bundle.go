@@ -77,7 +77,8 @@ type Metrics struct {
 	TargetCount            int64
 	DeploymentId           uuid.UUID
 	// BoolValues holds bool keys that are not fields of Telemetry: the dynamic
-	// has_<task_type> keys and the local.cache.* keys written by libs/cache.
+	// has_<task_type> keys, the local.cache.* keys written by libs/cache, and
+	// the identity_me.* keys written by the current-user shadow call.
 	BoolValues               []protos.BoolMapEntry
 	ExecutionTimes           []protos.IntMapEntry
 	LocalCacheMeasurementsMs []protos.IntMapEntry // Local cache measurements stored as milliseconds
