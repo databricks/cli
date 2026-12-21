@@ -53,7 +53,7 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 					Summary:  fmt.Sprintf("resource key %q cannot be referenced, so %s cannot be deployed", key, linked),
 					Detail: "Permissions and grants are linked to their resource, resources to the bundle catalog " +
 						"or schema they are in, and genie agents to the bundle volumes they list, with a " +
-						"${resources...} reference. Every secret scope has permissions for the deploying identity. " +
+						"${resources...} reference. " +
 						"Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, " +
 						"digit or underscore and ending with a letter or a digit. If the resource is already deployed, " +
 						"keep it: before the rename, in every target it is deployed to (-t TARGET), run " +
@@ -83,11 +83,14 @@ func linkedByReference(root *config.Root, group, key string, v structvar.View) [
 	// The direct engine plans a permissions list even when it is empty. Only on a
 	// cluster policy does an empty list get this far: ApplyBundlePermissions drops it
 	// and FixPermissions fills it for every other group, but both skip cluster policies.
-	// SecretScopeFixups, which runs after this check, adds a MANAGE permission for
-	// the deploying identity to every secret scope.
+	// SecretScopeFixups, which runs after this check, drops an empty list on a secret
+	// scope, so only a scope with permissions gets an ACL node.
 	permissions := v.Get("permissions")
 	hasPermissions := permissions.IsValid() && permissions.Kind() != structvar.KindString
-	if hasPermissions || group == "secret_scopes" {
+	if group == "secret_scopes" {
+		hasPermissions = hasItems(v, "permissions")
+	}
+	if hasPermissions {
 		linked = append(linked, "its permissions")
 	}
 	if hasItems(v, "grants") {
