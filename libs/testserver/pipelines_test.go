@@ -140,6 +140,166 @@ func TestPipelineGetUpdatePreservesRefreshSelections(t *testing.T) {
 	}
 }
 
+func listPipelineEvents(workspace *FakeWorkspace, pipelineId string, query url.Values) Response {
+	return workspace.PipelineEvents(Request{URL: &url.URL{RawQuery: query.Encode()}}, pipelineId)
+}
+
+func TestPipelineEventsLogsEachUpdate(t *testing.T) {
+	workspace := NewFakeWorkspace("http://workspace.test", "dbapi123")
+	pipelineId := createTestPipeline(t, workspace, "Test Pipeline")
+
+	response := listPipelineEvents(workspace, pipelineId, nil)
+	require.Zero(t, response.StatusCode)
+	assert.Equal(t, []pipelines.PipelineEvent{}, response.Body.(map[string]any)["events"])
+
+	var updateIds []string
+	for _, body := range []string{`{}`, `{"cause": "USER_ACTION"}`} {
+		response := workspace.PipelineStartUpdate(Request{Body: []byte(body)}, pipelineId)
+		require.Zero(t, response.StatusCode)
+		updateIds = append(updateIds, response.Body.(pipelines.StartUpdateResponse).UpdateId)
+	}
+
+	response = listPipelineEvents(workspace, pipelineId, nil)
+	require.Zero(t, response.StatusCode)
+	events := response.Body.(map[string]any)["events"].([]pipelines.PipelineEvent)
+	require.Len(t, events, 2)
+	assert.Equal(t, "create_update", events[0].EventType)
+	assert.Equal(t, &pipelines.Origin{PipelineId: pipelineId, UpdateId: updateIds[1]}, events[0].Origin)
+	assert.Equal(t, "Update "+updateIds[1]+" started by USER_ACTION.", events[0].Message)
+	assert.Equal(t, "Update "+updateIds[0]+" started by API_CALL.", events[1].Message)
+	assert.NotEqual(t, events[0].Id, events[1].Id)
+}
+
+func TestPipelineEventsQuery(t *testing.T) {
+	workspace := NewFakeWorkspace("http://workspace.test", "dbapi123")
+	pipelineId := createTestPipeline(t, workspace, "Test Pipeline")
+	var updateIds []string
+	for range 2 {
+		response := workspace.PipelineStartUpdate(Request{Body: []byte(`{}`)}, pipelineId)
+		require.Zero(t, response.StatusCode)
+		updateIds = append(updateIds, response.Body.(pipelines.StartUpdateResponse).UpdateId)
+	}
+	firstTimestamp := workspace.PipelineEventLog[pipelineId][0].Timestamp
+
+	tests := []struct {
+		name          string
+		query         url.Values
+		wantUpdateIds []string
+		wantNextToken string
+		wantStatus    int
+	}{
+		{
+			name:          "no query lists the most recent first",
+			wantUpdateIds: []string{updateIds[1], updateIds[0]},
+		},
+		{
+			name:  "a level that no event has",
+			query: url.Values{"filter": {"level='ERROR'"}},
+		},
+		{
+			name:          "terms joined by AND, with = and in",
+			query:         url.Values{"filter": {"update_id = '" + updateIds[0] + "' AND level in ('INFO', 'WARN')"}},
+			wantUpdateIds: []string{updateIds[0]},
+		},
+		{
+			name:          "a timestamp after the first event",
+			query:         url.Values{"filter": {"timestamp > '" + firstTimestamp + "'"}},
+			wantUpdateIds: []string{updateIds[1]},
+		},
+		{
+			name:          "order_by timestamp asc lists the oldest first",
+			query:         url.Values{"order_by": {"timestamp asc"}},
+			wantUpdateIds: []string{updateIds[0], updateIds[1]},
+		},
+		{
+			name:          "max_results pages the events",
+			query:         url.Values{"max_results": {"1"}},
+			wantUpdateIds: []string{updateIds[1]},
+			wantNextToken: "offset=1",
+		},
+		{
+			name:          "the next page",
+			query:         url.Values{"max_results": {"1"}, "page_token": {"offset=1"}},
+			wantUpdateIds: []string{updateIds[0]},
+		},
+		{
+			name: "the next page's token carries the filter and order_by",
+			query: url.Values{
+				"filter":      {"level='INFO'"},
+				"order_by":    {"timestamp asc"},
+				"max_results": {"1"},
+			},
+			wantUpdateIds: []string{updateIds[0]},
+			wantNextToken: "filter=level%3D%27INFO%27&offset=1&order_by=timestamp+asc",
+		},
+		{
+			name: "a page reads its order_by from the token",
+			query: url.Values{
+				"page_token": {url.Values{"offset": {"1"}, "order_by": {"timestamp asc"}}.Encode()},
+			},
+			wantUpdateIds: []string{updateIds[1]},
+		},
+		{
+			name: "a page reads its filter from the token",
+			query: url.Values{
+				"page_token": {url.Values{
+					"offset": {"0"},
+					"filter": {"update_id = '" + updateIds[0] + "'"},
+				}.Encode()},
+			},
+			wantUpdateIds: []string{updateIds[0]},
+		},
+		{
+			name:       "page_token with filter",
+			query:      url.Values{"page_token": {"offset=1"}, "filter": {"level='INFO'"}},
+			wantStatus: 400,
+		},
+		{
+			name:       "page_token with order_by",
+			query:      url.Values{"page_token": {"offset=1"}, "order_by": {"timestamp asc"}},
+			wantStatus: 400,
+		},
+		{
+			name:       "a page_token that the fake didn't return",
+			query:      url.Values{"page_token": {"1"}},
+			wantStatus: 400,
+		},
+		{
+			name:       "a filter field that the fake doesn't model",
+			query:      url.Values{"filter": {"notebook='x'"}},
+			wantStatus: 400,
+		},
+		{
+			name:       "a comparison other than = or in for level",
+			query:      url.Values{"filter": {"level > 'INFO'"}},
+			wantStatus: 400,
+		},
+		{
+			name:       "an order_by that the fake doesn't model",
+			query:      url.Values{"order_by": {"level asc"}},
+			wantStatus: 400,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			response := listPipelineEvents(workspace, pipelineId, tt.query)
+			if tt.wantStatus != 0 {
+				assert.Equal(t, tt.wantStatus, response.StatusCode)
+				return
+			}
+			require.Zero(t, response.StatusCode)
+			body := response.Body.(map[string]any)
+			var gotUpdateIds []string
+			for _, event := range body["events"].([]pipelines.PipelineEvent) {
+				gotUpdateIds = append(gotUpdateIds, event.Origin.UpdateId)
+			}
+			assert.Equal(t, tt.wantUpdateIds, gotUpdateIds)
+			nextToken, _ := body["next_page_token"].(string)
+			assert.Equal(t, tt.wantNextToken, nextToken)
+		})
+	}
+}
+
 func TestPipelineCreate_RejectsDuplicateName(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	require.Equal(t, 0, workspace.PipelineCreate(Request{Body: []byte(`{"name": "p"}`)}).StatusCode)
