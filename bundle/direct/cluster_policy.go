@@ -10,8 +10,6 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -67,7 +65,7 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 		return deployplan.ReasonRemoteAddition, true
 	}
 	// A policy this deploy creates has no ID yet: the reference is resolved at apply time.
-	if _, isRef := dynvar.NewRef(dyn.V(policyID)); isRef {
+	if structpath.IsPureReference(policyID) {
 		return deployplan.ReasonRemoteAddition, true
 	}
 	definition, ok := p.get(ctx, policyID)

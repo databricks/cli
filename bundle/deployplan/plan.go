@@ -342,7 +342,9 @@ const (
 	// in the remote) inside an object whose gate is set. The backend may extend such an object
 	// beyond what the bundle declares, so the addition is not treated as drift. We do not
 	// attribute the value to any particular source: on a cluster with a policy_id it is the
-	// reason only when the policy cannot be read.
+	// reason only when the value cannot be checked against the policy: the policy cannot be
+	// read, its ID is still an unresolved ${...} reference, or the field is libraries, which a
+	// policy lists outside its definition.
 	ReasonRemoteAddition = "remote_addition"
 	// ReasonSetByPolicy: a remote-only value inside a cluster spec that the spec's cluster
 	// policy supplies: a "fixed" element, or a "defaultValue" one with
