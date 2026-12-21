@@ -1,2 +1,1 @@
-Badness = "A workspace.artifact_path that does not start with / (dbfs:/my/artifacts, my/artifacts) is not rejected: deploy glues /Workspace onto it, uploads the wheel to /Workspacedbfs:/my/artifacts/.internal/source.whl and points the job at that path. Expected validate and deploy to fail with an error saying artifact_path must be an absolute workspace or /Volumes path, without uploading anything."
 EnvMatrix.DMS = []
