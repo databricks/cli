@@ -1,0 +1,1 @@
+* An `include` entry whose pattern matches no file now loads the file with exactly that name, such as `res[1].yml`; such a file was skipped without a warning. ([#9243](https://github.com/databricks/cli/pull/9243))
