@@ -80,7 +80,7 @@ type pair struct {
 // result is the comparison of one pair at one stage.
 type result struct {
 	Name      string `json:"name"`
-	Status    string `json:"status"` // clean, differ, skipped, panic
+	Status    string `json:"status"` // clean, differ, skipped, panic, stale
 	Skip      string `json:"skip,omitempty"`
 	ErrorPair bool   `json:"errorPair,omitempty"` // the old side reports an error: diagnostics only
 	Diffs     []diff `json:"-"`
@@ -236,6 +236,9 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	}
 	fmt.Print(text[:min(len(text), 1200)])
 	fmt.Printf("\nreport: %s\n", filepath.Join(out, "report.txt"))
+	if rep.Stale > 0 {
+		return fmt.Errorf("%d pairs have a stale recording of the old pipeline: see bundle/spec/testdata/old_pipeline/README.md", rep.Stale)
+	}
 	return nil
 }
 
@@ -621,6 +624,12 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		case replayDir != "":
 			o, err = readRecording(recordFile(replayDir, st, res.Name), source, names)
 			if err != nil {
+				if errors.Is(err, errStaleRecording) {
+					// a difference of its own: the comparison of the pair is not made
+					res.Status = "stale"
+					res.Diffs = []diff{{Class: "stale recording: the bundle changed since the old side was recorded", Message: res.Name}}
+					return res
+				}
 				res.Status, res.Skip = "skipped", "replay: "+err.Error()
 				return res
 			}
@@ -1403,14 +1412,16 @@ func diagPath(d diag.Diagnostic) string {
 // report is the whole comparison at one stage. Clean and Differ count the pairs compared in full;
 // ErrClean and ErrDiffer count the error pairs, compared by their diagnostics (P1).
 type report struct {
-	Stage     string         `json:"stage"`
-	Pairs     int            `json:"pairs"`
-	Clean     int            `json:"clean"`
-	Differ    int            `json:"differ"`
-	ErrClean  int            `json:"errClean"`
-	ErrDiffer int            `json:"errDiffer"`
-	Panics    int            `json:"panics"`
-	Skipped   map[string]int `json:"skipped"`
+	Stage     string `json:"stage"`
+	Pairs     int    `json:"pairs"`
+	Clean     int    `json:"clean"`
+	Differ    int    `json:"differ"`
+	ErrClean  int    `json:"errClean"`
+	ErrDiffer int    `json:"errDiffer"`
+	Panics    int    `json:"panics"`
+	// Stale counts the pairs whose recording of the old pipeline is of another version of the bundle.
+	Stale   int            `json:"stale,omitempty"`
+	Skipped map[string]int `json:"skipped"`
 	// InterpOnly counts the pairs the old pipeline cannot be driven for (they are in Clean or Differ).
 	InterpOnly int `json:"interpOnly,omitempty"`
 	// Expected counts the pairs with each expected difference (expected.go), by marker.
@@ -1447,6 +1458,8 @@ func summarize(stage string, pairs []pair, results []result) report {
 			rep.Differ++
 		case r.Status == "panic":
 			rep.Panics++
+		case r.Status == "stale":
+			rep.Stale++
 		case r.Status == "skipped":
 			rep.Skipped[r.Skip]++
 		}
@@ -1491,6 +1504,9 @@ func renderText(rep report) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "stage %s: %d pairs, %d clean, %d differ, %d error pairs clean, %d error pairs differ, %d panics\n",
 		rep.Stage, rep.Pairs, rep.Clean, rep.Differ, rep.ErrClean, rep.ErrDiffer, rep.Panics)
+	if rep.Stale > 0 {
+		fmt.Fprintf(&b, "STALE %d: the old pipeline's side was recorded for another version of these bundles (bundle/spec/testdata/old_pipeline/README.md)\n", rep.Stale)
+	}
 	var reasons []string
 	for r, n := range rep.Skipped {
 		reasons = append(reasons, fmt.Sprintf("%d %s", n, r))
