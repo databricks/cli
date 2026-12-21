@@ -854,6 +854,13 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path : Tmpl
   check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved)   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
   xform     rel(sync.root, local_abs(.))                            when is_local(.)   deferred: keep
+# validate/library_type.go:17-66 (initialize.go, after the Python mutators): a library entry that sets none of the
+# library types is an error at the entry, a warning under destroy, summary and unbind. An entry that is still one
+# whole reference (to a library of a resource) is checked where that library is defined (:46-49); the detail does not
+# name egg (deprecated). testdata/163
+{jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]} : map
+  check     is_kind(., "string") || ["whl", "jar", "pypi", "maven", "cran", "requirements", "egg"].exists(f, is_present(.[f]) && .[f] != "")   when !(command() in ["destroy", "summary", "unbind"])   E  library type is required   detail: Set one of whl, jar, pypi, maven, cran or requirements
+  check     is_kind(., "string") || ["whl", "jar", "pypi", "maven", "cran", "requirements", "egg"].exists(f, is_present(.[f]) && .[f] != "")   when command() in ["destroy", "summary", "unbind"]      W  library type is required   detail: Set one of whl, jar, pypi, maven, cran or requirements
 # local outside (no "./"): wheels and jars
 jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
   xform     rel(sync.root, local_abs(.))                            when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
