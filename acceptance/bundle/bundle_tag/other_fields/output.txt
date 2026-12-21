@@ -1,0 +1,21 @@
+
+>>> [CLI] bundle validate -t dev
+Warning: read-only field: id
+  at resources.jobs.j.id
+  in databricks.yml:33:11
+
+The CLI sets this field. The value in the configuration is ignored. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev j 456
+
+Warning: read-only field: id
+  at resources.pipelines.p.id
+  in databricks.yml:13:7
+
+The CLI sets this field. The value in the configuration is ignored. To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev p abc
+
+Name: test-bundle
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
+
+Found 2 warnings

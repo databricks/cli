@@ -1,0 +1,33 @@
+bundle:
+  name: test-bundle
+
+variables:
+  pipeline_id:
+    default: abc
+
+resources:
+  pipelines:
+    p:
+      name: p
+      # A read-only field set through a variable is still reported.
+      id: ${var.pipeline_id}
+  volumes:
+    # volume_path is read-only too, but it has its own error and is not reported here.
+    v:
+      catalog_name: main
+      schema_name: default
+      name: v
+  external_locations:
+    # url is a real field of external locations, not the internal one.
+    loc:
+      name: loc
+      url: s3://bucket/path
+      credential_name: cred
+
+targets:
+  dev:
+    resources:
+      jobs:
+        j:
+          name: j
+          id: 456
