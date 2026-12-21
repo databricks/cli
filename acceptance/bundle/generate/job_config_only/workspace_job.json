@@ -1,0 +1,17 @@
+{
+  "name": "Daily Orders",
+  "tasks": [
+    {
+      "task_key": "notebook",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/report"
+      }
+    },
+    {
+      "task_key": "python",
+      "spark_python_task": {
+        "python_file": "/Workspace/Shared/orders/daily.py"
+      }
+    }
+  ]
+}

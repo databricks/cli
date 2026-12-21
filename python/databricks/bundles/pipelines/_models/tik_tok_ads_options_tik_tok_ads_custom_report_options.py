@@ -29,42 +29,32 @@ class TikTokAdsOptionsTikTokAdsCustomReportOptions:
 
     data_level: VariableOrOptional[TikTokAdsOptionsTikTokDataLevel] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] (Optional) Data level for the report.
+    [Public Preview] (Optional) Data level for the report.
     If not specified, defaults to AUCTION_CAMPAIGN.
     """
 
     dimensions: VariableOrList[str] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] (Optional) Dimensions to include in the report (e.g. "campaign_id",
+    [Public Preview] (Optional) Dimensions to include in the report (e.g. "campaign_id",
     "adgroup_id", "ad_id", "stat_time_day", "stat_time_hour").
     """
 
     metrics: VariableOrList[str] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] (Optional) Metrics to include in the report (e.g. "spend", "impressions",
+    [Public Preview] (Optional) Metrics to include in the report (e.g. "spend", "impressions",
     "clicks", "conversion", "cpc").
     """
 
     query_lifetime: VariableOrOptional[bool] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] (Optional) Whether to request lifetime metrics (all-time aggregated data).
+    [Public Preview] (Optional) Whether to request lifetime metrics (all-time aggregated data).
     When true, the report returns all-time data.
     If not specified, defaults to false.
     """
 
     report_type: VariableOrOptional[TikTokAdsOptionsTikTokReportType] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] (Optional) Report type for the TikTok Ads API.
+    [Public Preview] (Optional) Report type for the TikTok Ads API.
     If not specified, defaults to BASIC.
     """
 
@@ -83,42 +73,32 @@ class TikTokAdsOptionsTikTokAdsCustomReportOptionsDict(TypedDict, total=False):
 
     data_level: VariableOrOptional[TikTokAdsOptionsTikTokDataLevelParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] (Optional) Data level for the report.
+    [Public Preview] (Optional) Data level for the report.
     If not specified, defaults to AUCTION_CAMPAIGN.
     """
 
     dimensions: VariableOrList[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] (Optional) Dimensions to include in the report (e.g. "campaign_id",
+    [Public Preview] (Optional) Dimensions to include in the report (e.g. "campaign_id",
     "adgroup_id", "ad_id", "stat_time_day", "stat_time_hour").
     """
 
     metrics: VariableOrList[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] (Optional) Metrics to include in the report (e.g. "spend", "impressions",
+    [Public Preview] (Optional) Metrics to include in the report (e.g. "spend", "impressions",
     "clicks", "conversion", "cpc").
     """
 
     query_lifetime: VariableOrOptional[bool]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] (Optional) Whether to request lifetime metrics (all-time aggregated data).
+    [Public Preview] (Optional) Whether to request lifetime metrics (all-time aggregated data).
     When true, the report returns all-time data.
     If not specified, defaults to false.
     """
 
     report_type: VariableOrOptional[TikTokAdsOptionsTikTokReportTypeParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] (Optional) Report type for the TikTok Ads API.
+    [Public Preview] (Optional) Report type for the TikTok Ads API.
     If not specified, defaults to BASIC.
     """
 

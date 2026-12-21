@@ -1,0 +1,38 @@
+title "Flags that need source files are rejected before anything is read or written"
+trace musterr $CLI bundle generate job --existing-job-id 1 --config-only --bind
+trace musterr $CLI bundle generate job --existing-job-id 1 --config-only --download-spark-python-files
+trace musterr $CLI bundle generate job --existing-job-id 1 --config-only --source-dir src
+trace find.py --expect 0 '^(resources|src)/'
+
+title "Workspace sources keep their paths, and only the job is read"
+WORKSPACE_JOB_ID=$($CLI jobs create --json @workspace_job.json | jq -r .job_id)
+add_repl "$WORKSPACE_JOB_ID" WORKSPACE_JOB_ID
+trace $CLI bundle generate job --existing-job-id $WORKSPACE_JOB_ID --key workspace_job --config-only
+trace cat resources/workspace_job.job.yml
+trace print_requests.py --get --oneline //api ^//api/2.2/jobs/create
+
+title "An existing file is overwritten only with --force"
+trace musterr $CLI bundle generate job --existing-job-id $WORKSPACE_JOB_ID --key workspace_job --config-only
+trace $CLI bundle generate job --existing-job-id $WORKSPACE_JOB_ID --key workspace_job --config-only --force
+trace print_requests.py --get --oneline //api
+
+title "A Git-backed job keeps its Git and workspace paths"
+GIT_JOB_ID=$($CLI jobs create --json @git_job.json | jq -r .job_id)
+add_repl "$GIT_JOB_ID" GIT_JOB_ID
+trace $CLI bundle generate job --existing-job-id $GIT_JOB_ID --key git_job --config-only
+trace cat resources/git_job.job.yml
+trace print_requests.py --get --oneline //api ^//api/2.2/jobs/create
+
+title "A job with more than 100 tasks is read page by page"
+MANY_TASKS_JOB_ID=$($CLI jobs create --json @many_tasks.json | jq -r .job_id)
+add_repl "$MANY_TASKS_JOB_ID" MANY_TASKS_JOB_ID
+trace $CLI bundle generate job --existing-job-id $MANY_TASKS_JOB_ID --key many_tasks --config-only
+trace print_requests.py --get --oneline //api ^//api/2.2/jobs/create
+trace grep -c 'task_key:' resources/many_tasks.job.yml
+
+title "A file with the old generated name is left in place, with a warning"
+mv resources/workspace_job.job.yml resources/workspace_job.yml
+trace $CLI bundle generate job --existing-job-id $WORKSPACE_JOB_ID --key workspace_job --config-only
+trace find.py '^(resources|src)/'
+
+rm -r resources
