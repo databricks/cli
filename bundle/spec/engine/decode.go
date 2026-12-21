@@ -359,7 +359,12 @@ func (d *decoder) duplicate(k *yaml.Node, fm *FieldMeta) {
 	if fm.Pres() == Absent {
 		return
 	}
+	n := len(d.diags)
 	d.warn(k, fmt.Sprintf("duplicate key %q (first defined at line %d, column %d)", k.Value, fm.Pos(d.meta).Line, fm.Pos(d.meta).Col))
+	if len(d.diags) > n {
+		// the telemetry of a load counts the bundles with a duplicate key by this id
+		d.diags[n].ID = diag.YAMLDuplicateKey
+	}
 }
 
 // anyValue converts a node to the untyped value of a field of type any: a map, a list or a scalar.

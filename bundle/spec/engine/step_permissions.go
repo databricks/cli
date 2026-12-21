@@ -525,7 +525,7 @@ func (s *state) stepRunAs() {
 			"run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name", pos, "run_as")
 		return
 	}
-	if !s.runAsIsMe(runAs) && !s.runAsSupported(runAs, pos) {
+	if !s.runAsIsMe(runAs) && !s.runAsSupported(runAs) {
 		return
 	}
 
@@ -589,7 +589,7 @@ func (s *state) runAsForJobs(runAs *jobs.JobRunAs, all map[string]*resources.Job
 
 // runAsSupported reports the resources that cannot run as an identity other than the deploying
 // user (Go validateRunAs), and whether there are none.
-func (s *state) runAsSupported(runAs *jobs.JobRunAs, pos Pos) bool {
+func (s *state) runAsSupported(runAs *jobs.JobRunAs) bool {
 	res := &s.cfg.Resources
 	identity := runAs.ServicePrincipalName
 	if identity == "" {
@@ -599,12 +599,15 @@ func (s *state) runAsSupported(runAs *jobs.JobRunAs, pos Pos) bool {
 		identity = fmt.Sprintf("group %q", runAs.GroupName)
 		for _, a := range res.Alerts {
 			if a.RunAs == nil {
-				s.report(stepRule("run_as#check#2"), diag.Error,
-					"alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert", pos, "run_as")
+				// Go's error has no location
+				s.reportAt(stepRule("run_as#check#2"), diag.Error,
+					"alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert", nil, "run_as")
 				return false
 			}
 		}
 	}
+	// The errors are in the order of the resource types (Go Resources.AllResources), each at the
+	// place of the resources it is about: the section of the type, or the dashboard.
 	n := len(s.diags)
 	unsupported := [...]struct {
 		typ, rule string
@@ -613,16 +616,19 @@ func (s *state) runAsSupported(runAs *jobs.JobRunAs, pos Pos) bool {
 		{"model_serving_endpoints", "run_as#check#3", len(res.ModelServingEndpoints)},
 		{"quality_monitors", "run_as#check#4", len(res.QualityMonitors)},
 		{"data_quality_monitors", "run_as#check#5", len(res.DataQualityMonitors)},
+		{"dashboards", "run_as#check#7", len(res.Dashboards)},
 		{"apps", "run_as#check#6", len(res.Apps)},
 	}
 	for _, u := range unsupported {
-		if u.count > 0 {
-			s.report(stepRule(u.rule), diag.Error, s.runAsNotSupported(u.typ, identity), pos, "run_as")
-		}
-	}
-	for _, k := range slices.Sorted(maps.Keys(res.Dashboards)) {
-		if res.Dashboards[k].EmbedCredentials {
-			s.report(stepRule("run_as#check#7"), diag.Error, s.runAsNotSupported("dashboards with embed_credentials set to true", identity), pos, "run_as")
+		switch {
+		case u.typ == "dashboards":
+			for _, k := range slices.Sorted(maps.Keys(res.Dashboards)) {
+				if res.Dashboards[k].EmbedCredentials {
+					s.reportAt(stepRule(u.rule), diag.Error, s.runAsNotSupported("dashboards with embed_credentials set to true", identity), []any{"resources", "dashboards", k}, "run_as")
+				}
+			}
+		case u.count > 0:
+			s.reportAt(stepRule(u.rule), diag.Error, s.runAsNotSupported(u.typ, identity), []any{"resources", u.typ}, "run_as")
 		}
 	}
 	return len(s.diags) == n

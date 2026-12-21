@@ -413,9 +413,9 @@ targets:
 	require.Len(t, j.Tasks, 2)
 	require.Nil(t, se.targets["prod"].Resources)
 
+	// the tree of Result is whole
 	se, _ = Open(t.Context(), dir, OpenInputs{})
-	se.DecodeTargets()
-	require.Equal(t, "more", se.Config().Targets["prod"].Resources.Jobs["k"].Name)
+	require.Equal(t, "more", se.Result().Config.Targets["prod"].Resources.Jobs["k"].Name)
 	require.Len(t, se.Config().Targets["dev"].Resources.Jobs["j"].Tasks, 2)
 }
 
