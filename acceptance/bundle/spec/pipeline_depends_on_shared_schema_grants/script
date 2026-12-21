@@ -1,0 +1,2 @@
+# Pins the waits added to two pipelines that share a schema with grants: each gets a wait on the grants, and a_pipe keeps its explicit wait on b_pipe.
+trace $CLI bundle validate -o json | jq '{a: .resources.pipelines.a_pipe.lifecycle.depends_on, b: .resources.pipelines.b_pipe.lifecycle.depends_on}'

@@ -1,0 +1,10 @@
+
+>>> [CLI] bundle validate -o json
+{
+  "cluster": {
+    "instance_pool_id": "pool-1",
+    "node_type_id": null,
+    "driver_node_type_id": null
+  },
+  "monitor_schedule": null
+}

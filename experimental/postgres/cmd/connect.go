@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -136,6 +137,12 @@ func connectWithRetry(ctx context.Context, cfg *pgx.ConnConfig, rc retryConfig, 
 	return nil, fmt.Errorf("failed to connect after %d attempts: %w", rc.MaxAttempts, lastErr)
 }
 
+// computeNodeUnavailableMessage is what the Lakebase proxy sends, with SQLSTATE
+// XX000, while the endpoint's compute is still starting. XX000 is the generic
+// internal_error code and there is no more specific one, so the message is the
+// only way to tell this transient case from real internal errors.
+const computeNodeUnavailableMessage = "Couldn't connect to compute node"
+
 // isRetryableConnectError classifies whether an error from the connect path
 // is a transient "endpoint asleep / cold-starting" failure.
 //
@@ -149,6 +156,7 @@ func connectWithRetry(ctx context.Context, cfg *pgx.ConnConfig, rc retryConfig, 
 //     server startup ("the database system is starting up"). Plausibly emitted
 //     during the wake-up handshake window. We do NOT broaden to all of class 57:
 //     57P01/57P02 are admin shutdowns (debatable) and 57014 is query_canceled.
+//   - internal_error (XX000) with computeNodeUnavailableMessage.
 //
 // Not retryable: auth errors (28xxx), permission errors (42501),
 // context cancellation/deadlines, anything after Query has been issued
@@ -164,6 +172,8 @@ func isRetryableConnectError(err error) bool {
 		case len(pgErr.Code) == 5 && pgErr.Code[:2] == "08":
 			return true
 		case pgErr.Code == "57P03":
+			return true
+		case pgErr.Code == "XX000" && strings.HasPrefix(pgErr.Message, computeNodeUnavailableMessage):
 			return true
 		default:
 			return false
