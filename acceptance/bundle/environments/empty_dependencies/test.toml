@@ -1,0 +1,3 @@
+Badness = "A task libraries or environment dependencies key with no value (every entry commented out) makes bundle plan and deploy panic with \"expected kind sequence, got nil\", though validate passes. It should be read as an empty list and deploy should succeed."
+EnvMatrix.DMS = []
+RecordRequests = true
