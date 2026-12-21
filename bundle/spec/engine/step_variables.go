@@ -290,12 +290,26 @@ func (s *state) lookup(key rt.Opt[string]) rt.Opt[any] {
 //spec:reads variables.*.value
 //spec:writes variables.*.value
 func (s *state) stepLookupVariables() {
-	for _, k := range slices.Sorted(maps.Keys(s.cfg.Variables)) {
+	keys := slices.Sorted(maps.Keys(s.cfg.Variables))
+	// The second pass of the launch: the lookups whose names are resolved now (effects.go). A
+	// failed check is reported in the pass that awaits, so the errors keep the order of the keys.
+	failed := map[string]func(){}
+	for _, k := range keys {
 		v := s.cfg.Variables[k]
 		if v == nil || v.Lookup == nil || v.Value != nil {
 			continue
 		}
-		if !s.resolveLookup(k, v.Lookup) {
+		if _, started := s.eff.lookups[k]; started {
+			continue
+		}
+		n := len(s.diags)
+		ok := s.resolveLookup(k, v.Lookup)
+		if len(s.diags) > n {
+			reported := slices.Clone(s.diags[n:])
+			s.diags = s.diags[:n]
+			failed[k] = func() { s.diags = append(s.diags, reported...) }
+		}
+		if !ok {
 			continue
 		}
 		if n := lookupFields(v.Lookup); n != 1 {
@@ -303,13 +317,28 @@ func (s *state) stepLookupVariables() {
 			if n == 0 {
 				reason = "no valid lookup fields provided"
 			}
-			s.lookupFailed(k, v.Lookup, "variables.*.lookup#check#1", reason)
+			l, prev := v.Lookup, failed[k]
+			failed[k] = func() {
+				if prev != nil {
+					prev()
+				}
+				s.lookupFailed(k, l, "variables.*.lookup#check#1", reason)
+			}
 			continue
 		}
-		if s.in.Lookup == nil {
+		s.launchLookup(k)
+	}
+	wait := !s.configErrorBeforeEffects()
+	for _, k := range keys {
+		if report, ok := failed[k]; ok {
+			report()
+		}
+		f, ok := s.eff.lookups[k]
+		if !ok || !wait {
 			continue
 		}
-		id, err := s.in.Lookup(s.ctx, v.Lookup)
+		v := s.cfg.Variables[k]
+		id, err := f.await()
 		if err != nil {
 			s.lookupFailed(k, v.Lookup, "variables.*.lookup#check#1", err.Error())
 			continue

@@ -71,9 +71,14 @@ type InitInputs struct {
 	Vars    []string
 	Flags   map[string]string
 	Host    string
-	User    *iam.User
-	Git     *GitInfo
-	Lookup  LookupFunc
+	// User and Git are the results of the effects user and git when the caller has them already;
+	// CurrentUser and GitDetails are the calls that get them, which run in parallel with the rules
+	// (effects.go). A value given wins over its call.
+	User        *iam.User
+	Git         *GitInfo
+	CurrentUser CurrentUserFunc
+	GitDetails  GitFunc
+	Lookup      LookupFunc
 }
 
 // Result is what a load gives besides its diagnostics: the tree, its meta, and the values the old
@@ -105,6 +110,11 @@ type Result struct {
 
 	// Facts are what the rules of Init found that the telemetry of a command reports.
 	Facts Facts
+
+	// Git is the repository of the bundle root the effect git gave, nil when it gave none, and
+	// GitErr the error of its call (Init). The command keeps the worktree on bundle.Bundle.
+	Git    *GitInfo
+	GitErr error
 
 	// SyncRootPath is the folder the sync paths are relative to, with the separators of this
 	// machine; "" when the sync paths have no common root (Init; bundle.Bundle.SyncRootPath).
@@ -264,20 +274,31 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 	// resolve it.
 	written := s.cfg.Workspace.RootPath
 	se.res.RootPathIsNameTargetScoped = written == "" || strings.HasSuffix(strings.TrimSuffix(written, "/"), nameTargetSuffix)
-	// the old pipeline sets the current user just before Initialize, not during the load
-	s.setCurrentUser()
 	if se.dropped {
 		s.cfg.Targets, s.cfg.Environments = se.targets, se.environments
 	}
+	// the old pipeline sets the current user just before Initialize, not during the load: the calls
+	// start here, and the tree takes the user where a rule first reads it
+	s.startEffects(in)
+	defer s.stopEffects()
 	s.foldKeyedLists()
 	s.runRules()
 	if !s.failed() {
 		s.resolveVolumePathRefs()
 	}
+	s.ensureUser()
+	s.ensureGit()
+	se.res.Git, se.res.GitErr = s.in.Git, s.eff.gitErr
 	if se.dropped {
 		se.dropTargets()
 	}
 	se.res.Facts = s.facts
+	if at := s.eff.abortAt; at > 0 {
+		// an error before the current user was needed: Go has stopped there
+		s.diags = s.diags[:at]
+		se.stopAt(StopEntry, at)
+		return se.since(mark)
+	}
 	if point := stopPoint(s.diags[mark:]); point != StopNone {
 		se.stopAt(point, mark)
 		return se.since(mark)

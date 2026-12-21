@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
@@ -51,16 +52,20 @@ resources:
 // A variable with a lookup is not a variable without a value: it gets the id the effect gives
 // for its lookup, whose name is resolved first, and it does not take its default.
 func TestLookupVariable(t *testing.T) {
+	// the lookups run in parallel (effects.go): the fake is called from several goroutines
+	var mu sync.Mutex
 	var asked []variable.Lookup
 	fake := func(_ context.Context, l *variable.Lookup) (string, error) {
+		mu.Lock()
 		asked = append(asked, *l)
+		mu.Unlock()
 		if l.Job != "" {
 			return "", errors.New("no job named " + l.Job)
 		}
 		return "0123-abc", nil
 	}
 	cfg, ds := loadWith(t, lookupBundle, Inputs{Lookup: fake}, nil)
-	assert.Equal(t, []variable.Lookup{{Cluster: "shared-prod"}, {Job: "nightly"}}, asked)
+	assert.ElementsMatch(t, []variable.Lookup{{Cluster: "shared-prod"}, {Job: "nightly"}}, asked)
 	assert.Equal(t, "0123-abc", cfg.Variables["cluster"].Value)
 	assert.Equal(t, "0123-abc", cfg.Resources.Jobs["j"].Name)
 	assert.Nil(t, cfg.Variables["job_id"].Value, "a failed lookup leaves no value, and the default is not used")

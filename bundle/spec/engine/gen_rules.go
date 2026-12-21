@@ -38209,6 +38209,7 @@ func (s *state) getUserWorkspaceWorkspaceId() rt.Opt[string] {
 }
 
 func (s *state) setWorkspaceCurrentUserShortName(v rt.Opt[string]) {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	if m0.WorkspaceMeta == nil {
@@ -38238,6 +38239,7 @@ func (s *state) setWorkspaceCurrentUserShortName(v rt.Opt[string]) {
 }
 
 func (s *state) resolveWorkspaceCurrentUserShortName() {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -38262,6 +38264,7 @@ func (s *state) resolveWorkspaceCurrentUserShortName() {
 }
 
 func (s *state) setWorkspaceCurrentUserDomainFriendlyName(v rt.Opt[string]) {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	if m0.WorkspaceMeta == nil {
@@ -38291,6 +38294,7 @@ func (s *state) setWorkspaceCurrentUserDomainFriendlyName(v rt.Opt[string]) {
 }
 
 func (s *state) resolveWorkspaceCurrentUserDomainFriendlyName() {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -38549,6 +38553,7 @@ func (s *state) let_root_as_written() rt.Opt[string] {
 }
 
 func (s *state) getWorkspaceCurrentUserUserName() rt.Opt[string] {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -38577,6 +38582,7 @@ func (s *state) cond17() rt.Opt[string] {
 }
 
 func (s *state) getWorkspaceCurrentUserShortName() rt.Opt[string] {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -38610,6 +38616,7 @@ func (s *state) macroExists18(xs rt.Opt[[]string]) rt.Opt[bool] {
 }
 
 func (s *state) hasWorkspaceCurrentUserShortName() bool {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -38793,6 +38800,7 @@ func (s *state) let_prod_root_optional() rt.Opt[bool] {
 }
 
 func (s *state) hasWorkspaceCurrentUserUserName() bool {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -39527,6 +39535,7 @@ func (s *state) setPresetsNamePrefix(v rt.Opt[string]) {
 }
 
 func (s *state) hasWorkspaceCurrentUserDomainFriendlyName() bool {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -39549,6 +39558,7 @@ func (s *state) hasWorkspaceCurrentUserDomainFriendlyName() bool {
 }
 
 func (s *state) getWorkspaceCurrentUserDomainFriendlyName() rt.Opt[string] {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -52260,6 +52270,7 @@ func (s *state) resolveWorkspaceWorkspaceId() {
 }
 
 func (s *state) resolveWorkspaceCurrentUserUserName() {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -54679,6 +54690,7 @@ func (s *state) getWorkspaceWorkspaceId() rt.Opt[string] {
 }
 
 func (s *state) getWorkspaceCurrentUserActive() rt.Opt[bool] {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -54700,6 +54712,7 @@ func (s *state) getWorkspaceCurrentUserActive() rt.Opt[bool] {
 }
 
 func (s *state) getWorkspaceCurrentUserDisplayName() rt.Opt[string] {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -54721,6 +54734,7 @@ func (s *state) getWorkspaceCurrentUserDisplayName() rt.Opt[string] {
 }
 
 func (s *state) getWorkspaceCurrentUserExternalId() rt.Opt[string] {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -54742,6 +54756,7 @@ func (s *state) getWorkspaceCurrentUserExternalId() rt.Opt[string] {
 }
 
 func (s *state) getWorkspaceCurrentUserId() rt.Opt[string] {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -54763,6 +54778,7 @@ func (s *state) getWorkspaceCurrentUserId() rt.Opt[string] {
 }
 
 func (s *state) getWorkspaceCurrentUserNameFamilyName() rt.Opt[string] {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
@@ -54792,6 +54808,7 @@ func (s *state) getWorkspaceCurrentUserNameFamilyName() rt.Opt[string] {
 }
 
 func (s *state) getWorkspaceCurrentUserNameGivenName() rt.Opt[string] {
+	s.ensureUser()
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta

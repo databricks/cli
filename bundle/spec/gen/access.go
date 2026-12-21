@@ -375,6 +375,10 @@ func (w *walker) walkTo(ir *irPath) *Field {
 		w.line("if c0 == nil || m0 == nil {\n\t\t%s\n\t}", w.fail)
 		steps = steps[ir.anchored:]
 	} else {
+		if readsCurrentUser(steps) {
+			// the current user is an effect: the tree has it once the call has returned
+			w.line("s.ensureUser()")
+		}
 		w.line("c0, m0 := s.cfg, s.root")
 	}
 	var leaf *Field
@@ -941,4 +945,11 @@ func (c *compiler) resolveFunc(p *ppath) string {
 	w.line("if r := s.resolveText(rt.Some(string(%s))); r.V != string(%s) {\n\t\t%s = %s(r.V)\n\t\t%s\n\t}", lv, lv, lv, valType(leaf), c.touch(p))
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n%s}\n\n", name, keyParams(p), w.sb.String()))
 	return "s." + name
+}
+
+// readsCurrentUser reports whether a walk from the root goes through workspace.current_user, which
+// the effect user fills in (engine/effects.go).
+func readsCurrentUser(steps []irStep) bool {
+	return len(steps) >= 2 && steps[0].kind == stepField && steps[0].field.JSON == "workspace" &&
+		steps[1].kind == stepField && steps[1].field.JSON == "current_user"
 }
