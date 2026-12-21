@@ -408,6 +408,9 @@ func newGetEndpoint() *cobra.Command {
 
 	var getEndpointReq aisearch.GetEndpointRequest
 
+	cmd.Flags().BoolVar(&getEndpointReq.IncludeTargetQpsRecommendation, "include-target-qps-recommendation", getEndpointReq.IncludeTargetQpsRecommendation, `Whether to add Target QPS recommendations (guidance.target_qps_recommendation and guidance.target_qps_increase) to the endpoint's guidance.`)
+	cmd.Flags().BoolVar(&getEndpointReq.IncludeWarnings, "include-warnings", getEndpointReq.IncludeWarnings, `Whether to compute and return the endpoint's warnings; see Endpoint.warnings for when they are returned.`)
+
 	cmd.Use = "get-endpoint NAME"
 	cmd.Short = `Get an AI Search endpoint.`
 	cmd.Long = `Get an AI Search endpoint.

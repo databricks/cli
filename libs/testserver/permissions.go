@@ -253,11 +253,18 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	permissions, exists := s.Permissions[responseObjectID]
 
 	if !exists {
-		// Return empty permissions structure if not found
+		// A job or a pipeline whose permissions were never set lists the ACL that a PATCH
+		// starts from. Dogfood lists the same (read 2026-12-17), and also a pipeline's
+		// admins entry inherited from /pipelines/, which PUT and PATCH don't model either.
+		// Other objects, such as a job that doesn't exist and so has no creator, list an
+		// empty ACL, while a PATCH of them starts from the type's default entries.
 		permissions = iam.ObjectPermissions{
 			ObjectId:          responseObjectID,
 			ObjectType:        objectType,
 			AccessControlList: []iam.AccessControlResponse{},
+		}
+		if s.creatorOwner(requestObjectType, objectId) != nil {
+			permissions.AccessControlList = s.neverSetACL(requestObjectType, objectId)
 		}
 	}
 
@@ -617,8 +624,7 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 	permissions := s.permissions(update)
 	permissions.AccessControlList = slices.Clone(permissions.AccessControlList)
 	if _, stored := s.Permissions[update.objectKey()]; !stored {
-		permissions.AccessControlList = append(permissions.AccessControlList, s.creatorOwner(update)...)
-		permissions.AccessControlList = append(permissions.AccessControlList, defaultPermissions(update.requestObjectType)...)
+		permissions.AccessControlList = append(permissions.AccessControlList, s.neverSetACL(update.requestObjectType, update.objectId)...)
 	}
 	minOwners := 0
 	if aclOwner(permissions) != "" {
@@ -634,10 +640,18 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 	return Response{Body: s.permissionsResponse(update, permissions)}
 }
 
+// neverSetACL returns the ACL that a PATCH of an object whose permissions were never set
+// starts from: a job's or pipeline's creator as owner, then the type's default entries.
+// Call with s.mu held.
+func (s *FakeWorkspace) neverSetACL(requestObjectType, objectId string) []iam.AccessControlResponse {
+	return append(s.creatorOwner(requestObjectType, objectId), defaultPermissions(requestObjectType)...)
+}
+
 // creatorOwner returns the IS_OWNER entry of a job's or pipeline's creator, who owns it
-// until its permissions are set. Call with s.mu held.
-func (s *FakeWorkspace) creatorOwner(update permissionsUpdate) []iam.AccessControlResponse {
-	creator := s.objectCreator(update.requestObjectType, update.objectId)
+// until its permissions are set, and nil for an object that has no creator. Call with
+// s.mu held.
+func (s *FakeWorkspace) creatorOwner(requestObjectType, objectId string) []iam.AccessControlResponse {
+	creator := s.objectCreator(requestObjectType, objectId)
 	if creator == "" {
 		return nil
 	}

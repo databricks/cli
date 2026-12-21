@@ -26,7 +26,7 @@ json.plan.resources.dashboards.dashboard1.changes.serialized_dashboard.reason = 
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-publish-failure-stale-content/default/files...
-Error: cannot update resources.dashboards.dashboard1: updating id=[DASHBOARD1_ID]: Fault injected by test. (400 INJECTED)
+Error: updated resources.dashboards.dashboard1, but publishing it failed: Fault injected by test. (400 INJECTED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/lakeview/dashboards/[DASHBOARD1_ID]/published
 HTTP Status: 400 Bad Request

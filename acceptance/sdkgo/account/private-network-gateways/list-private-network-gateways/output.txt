@@ -1,0 +1,51 @@
+
+>>> [CLI] account private-network-gateways list-private-network-gateways accounts/abc-123/network-connectivity-configs/ncc-1
+[
+  {
+    "azure_cloud_connection": {
+      "gateway_subnet": {
+        "resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/gw"
+      }
+    },
+    "create_time": "1999-01-02T03:04:05Z",
+    "display_name": "gateway",
+    "name": "accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1",
+    "state": "ESTABLISHED",
+    "traffic_mode": "ALL_TRAFFIC"
+  },
+  {
+    "display_name": "failed",
+    "error_message": "subnet not found",
+    "name": "accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-2",
+    "state": "FAILED",
+    "traffic_mode": "SPECIFIC_DESTINATIONS"
+  }
+]
+
+>>> [CLI] account private-network-gateways list-private-network-gateways accounts/abc-123/network-connectivity-configs/ncc-1 --limit 1
+[
+  {
+    "azure_cloud_connection": {
+      "gateway_subnet": {
+        "resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/gw"
+      }
+    },
+    "create_time": "1999-01-02T03:04:05Z",
+    "display_name": "gateway",
+    "name": "accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1",
+    "state": "ESTABLISHED",
+    "traffic_mode": "ALL_TRAFFIC"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways"
+}
+{
+  "method": "GET",
+  "path": "/api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways"
+}

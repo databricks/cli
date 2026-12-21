@@ -86,9 +86,10 @@ func newCreateZeroOpsAgent() *cobra.Command {
 	cmd.Flags().StringVar(&createZeroOpsAgentReq.ZeroOpsAgent.Description, "description", createZeroOpsAgentReq.ZeroOpsAgent.Description, `User-provided description of the agent, at most 1,024 Unicode characters.`)
 	cmd.Flags().StringVar(&createZeroOpsAgentReq.ZeroOpsAgent.Name, "name", createZeroOpsAgentReq.ZeroOpsAgent.Name, `The agent's immutable resource name, in the format agents/{zero_ops_agent_id}.`)
 	cmd.Flags().Var(&createZeroOpsAgentReq.ZeroOpsAgent.PauseStatus, "pause-status", `Controls whether the agent investigates new issues. Supported values: [PAUSED, UNPAUSED]`)
+	// TODO: complex arg: run_as
 	// TODO: complex arg: scope
 
-	cmd.Use = "create-zero-ops-agent DISPLAY_NAME RUN_AS"
+	cmd.Use = "create-zero-ops-agent DISPLAY_NAME"
 	cmd.Short = `Create a ZeroOps Agent.`
 	cmd.Long = `Create a ZeroOps Agent.
 
@@ -105,14 +106,7 @@ func newCreateZeroOpsAgent() *cobra.Command {
   Arguments:
     DISPLAY_NAME: User-provided display name for the agent, between 1 and 63 Unicode
       characters. Must not be blank. Does not need to be unique. May be unset on
-      existing agents.
-    RUN_AS: The identity used to investigate issues. Create requests and update
-      requests that change this field must set it to the caller or to a service
-      principal for which the caller has the CAN_USE permission. Update
-      requests that resend the unchanged identity don't require this permission.
-
-      The agent can monitor assets and query data only if the run_as identity
-      can access them.`
+      existing agents.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
@@ -122,11 +116,11 @@ func newCreateZeroOpsAgent() *cobra.Command {
 		if cmd.Flags().Changed("json") {
 			err := root.ExactArgs(0)(cmd, args)
 			if err != nil {
-				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'display_name', 'run_as' in your JSON input")
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'display_name' in your JSON input")
 			}
 			return nil
 		}
-		check := root.ExactArgs(2)
+		check := root.ExactArgs(1)
 		return check(cmd, args)
 	}
 
@@ -149,13 +143,6 @@ func newCreateZeroOpsAgent() *cobra.Command {
 		}
 		if !cmd.Flags().Changed("json") {
 			createZeroOpsAgentReq.ZeroOpsAgent.DisplayName = args[0]
-		}
-		if !cmd.Flags().Changed("json") {
-			_, err = fmt.Sscan(args[1], &createZeroOpsAgentReq.ZeroOpsAgent.RunAs)
-			if err != nil {
-				return fmt.Errorf("invalid RUN_AS: %s", args[1])
-			}
-
 		}
 
 		response, err := w.ZeroOps.CreateZeroOpsAgent(ctx, createZeroOpsAgentReq)
@@ -733,9 +720,10 @@ func newUpdateZeroOpsAgent() *cobra.Command {
 	cmd.Flags().StringVar(&updateZeroOpsAgentReq.ZeroOpsAgent.Description, "description", updateZeroOpsAgentReq.ZeroOpsAgent.Description, `User-provided description of the agent, at most 1,024 Unicode characters.`)
 	cmd.Flags().StringVar(&updateZeroOpsAgentReq.ZeroOpsAgent.Name, "name", updateZeroOpsAgentReq.ZeroOpsAgent.Name, `The agent's immutable resource name, in the format agents/{zero_ops_agent_id}.`)
 	cmd.Flags().Var(&updateZeroOpsAgentReq.ZeroOpsAgent.PauseStatus, "pause-status", `Controls whether the agent investigates new issues. Supported values: [PAUSED, UNPAUSED]`)
+	// TODO: complex arg: run_as
 	// TODO: complex arg: scope
 
-	cmd.Use = "update-zero-ops-agent NAME UPDATE_MASK DISPLAY_NAME RUN_AS"
+	cmd.Use = "update-zero-ops-agent NAME UPDATE_MASK DISPLAY_NAME"
 	cmd.Short = `Update a ZeroOps Agent.`
 	cmd.Long = `Update a ZeroOps Agent.
 
@@ -768,14 +756,7 @@ func newUpdateZeroOpsAgent() *cobra.Command {
       asset, even if it remains in scope.
     DISPLAY_NAME: User-provided display name for the agent, between 1 and 63 Unicode
       characters. Must not be blank. Does not need to be unique. May be unset on
-      existing agents.
-    RUN_AS: The identity used to investigate issues. Create requests and update
-      requests that change this field must set it to the caller or to a service
-      principal for which the caller has the CAN_USE permission. Update
-      requests that resend the unchanged identity don't require this permission.
-
-      The agent can monitor assets and query data only if the run_as identity
-      can access them.`
+      existing agents.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
@@ -785,11 +766,11 @@ func newUpdateZeroOpsAgent() *cobra.Command {
 		if cmd.Flags().Changed("json") {
 			err := root.ExactArgs(2)(cmd, args)
 			if err != nil {
-				return errors.New("when --json flag is specified, provide only NAME, UPDATE_MASK as positional arguments. Provide 'display_name', 'run_as' in your JSON input")
+				return errors.New("when --json flag is specified, provide only NAME, UPDATE_MASK as positional arguments. Provide 'display_name' in your JSON input")
 			}
 			return nil
 		}
-		check := root.ExactArgs(4)
+		check := root.ExactArgs(3)
 		return check(cmd, args)
 	}
 
@@ -817,13 +798,6 @@ func newUpdateZeroOpsAgent() *cobra.Command {
 		}
 		if !cmd.Flags().Changed("json") {
 			updateZeroOpsAgentReq.ZeroOpsAgent.DisplayName = args[2]
-		}
-		if !cmd.Flags().Changed("json") {
-			_, err = fmt.Sscan(args[3], &updateZeroOpsAgentReq.ZeroOpsAgent.RunAs)
-			if err != nil {
-				return fmt.Errorf("invalid RUN_AS: %s", args[3])
-			}
-
 		}
 
 		response, err := w.ZeroOps.UpdateZeroOpsAgent(ctx, updateZeroOpsAgentReq)
