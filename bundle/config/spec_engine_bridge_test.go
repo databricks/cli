@@ -157,3 +157,26 @@ func TestSetSpecEngineResultRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+// The bridge keeps the file of a location as the engine gives it. The engine names a file as the
+// old loader does, with the separators of the machine it runs on; the names below are those of a
+// Windows and of a Unix machine, so the test does not depend on where it runs.
+func TestSetSpecEngineResultKeepsFileNames(t *testing.T) {
+	for _, file := range []string{
+		`C:\Users\steve\bundle\databricks.yml`,
+		`C:/Users/steve/bundle/databricks.yml`,
+		`/home/steve/bundle/databricks.yml`,
+		`resources\a.yml`,
+	} {
+		var b bundle.Bundle
+		locate := func(path *structpath.PathNode) []diag.Location {
+			if path.String() != "bundle.name" {
+				return nil
+			}
+			return []diag.Location{{File: file, Line: 2, Column: 9}}
+		}
+		require.NoError(t, b.Config.SetSpecEngineResult([]byte(`{"bundle": {"name": "x"}}`), locate))
+		assert.Equal(t, "x", b.Config.Bundle.Name)
+		assert.Equal(t, []diag.Location{{File: file, Line: 2, Column: 9}}, b.Config.GetLocations("bundle.name"))
+	}
+}

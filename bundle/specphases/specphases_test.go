@@ -151,7 +151,10 @@ func TestSpecLoadReportsDiagnostics(t *testing.T) {
 	diags := logdiag.FlushCollected(ctx)
 	require.NotEmpty(t, diags)
 	assert.Equal(t, diag.Warning, diags[0].Severity)
-	assert.Equal(t, filepath.Join(b.BundleRootPath, "databricks.yml"), diags[0].Locations[0].File)
+	// The engine names a file as the old loader does, with the separators of the machine
+	// (TestSpecLoadSideState reads one from the configuration). A logged diagnostic has
+	// slashes on every machine: logdiag rewrites the file of every location it logs.
+	assert.Equal(t, filepath.ToSlash(filepath.Join(b.BundleRootPath, "databricks.yml")), diags[0].Locations[0].File)
 	assert.Equal(t, 3, diags[0].Locations[0].Line)
 	assert.Equal(t, diag.Error, diags[len(diags)-1].Severity)
 }
