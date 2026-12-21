@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"reflect"
+	"slices"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -214,6 +216,72 @@ func (r *Root) ResolveResourceReferencesAt(target *structpath.PathNode, lookup f
 	})
 }
 
+// ResolveResourceReferencesFromConfig resolves the ${resources.*} references in every
+// resource to the values the configuration has for them. A reference stays as written
+// when skip returns true for its path, and when the field it names is not set: no
+// zero value is implied. A resource in which a reference fails to resolve, or whose
+// resolved values do not fit its type, is left as it was and reported to skipped with
+// its key and the reason.
+func (r *Root) ResolveResourceReferencesFromConfig(skip func(reference *structpath.PathNode) bool, skipped func(resource, reason string)) error {
+	resourcesPrefix := dyn.NewPath(dyn.Key("resources"))
+	return r.Mutate(func(root dyn.Value) (dyn.Value, error) {
+		lookup := func(path dyn.Path) (dyn.Value, error) {
+			if !path.HasPrefix(resourcesPrefix) || skip(dyn.ToStructPath(path)) {
+				return dyn.InvalidValue, dynvar.ErrSkipResolution
+			}
+			v, err := dyn.GetByPath(root, path)
+			if err != nil || !v.IsValid() || v.Kind() == dyn.KindNil {
+				return dyn.InvalidValue, dynvar.ErrSkipResolution
+			}
+			return v, nil
+		}
+
+		pattern := dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey())
+		resolved, err := dyn.MapByPattern(root, pattern, func(p dyn.Path, resource dyn.Value) (dyn.Value, error) {
+			// A resolved id is a string; normalize so it gets the field's type (e.g. int job_id).
+			v, err := dynvar.Resolve(resource, lookup)
+			if err != nil {
+				skipped(p.String(), err.Error())
+				return resource, nil
+			}
+			normalized, ok := normalizeResource(p[1].Key(), v)
+			if !ok {
+				skipped(p.String(), "resolved values do not match the resource type")
+				return resource, nil
+			}
+			return normalized, nil
+		})
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+
+		// Mutate leaves the typed config half-written if conversion fails, so check first.
+		var check Root
+		if err := convert.ToTyped(&check, resolved); err != nil {
+			return dyn.InvalidValue, err
+		}
+		return resolved, nil
+	})
+}
+
+// normalizeResource normalizes v, a resource of the given group, to the resource's Go type
+// and reports whether it converts to that type without errors.
+func normalizeResource(group string, v dyn.Value) (dyn.Value, bool) {
+	typ, ok := ResourcesTypes()[group]
+	if !ok {
+		return dyn.InvalidValue, false
+	}
+	typed := reflect.New(typ).Interface()
+	normalized, diags := convert.Normalize(typed, v)
+	if len(diags) > 0 {
+		return dyn.InvalidValue, false
+	}
+	if err := convert.ToTyped(typed, normalized); err != nil {
+		return dyn.InvalidValue, false
+	}
+	return normalized, true
+}
+
 // WithReferencesRewritten returns a copy of the configuration in which every ${...}
 // reference that rewrite knows is replaced by the text rewrite returns for its path,
 // which may be another reference. A reference in a field that is not a string is
@@ -270,28 +338,93 @@ func (r *Root) MoveListElements(path *structpath.PathNode, from []int) error {
 	return r.setReference(nv)
 }
 
+// LocatedPath is a path of the configuration and where its value was written.
+type LocatedPath struct {
+	Path      *structpath.PathNode
+	Locations []diag.Location
+}
+
 // SetLocations records that the value at path, which must be set in the typed
 // configuration, was written at locations. It is for a value that the code made from
 // one the user wrote, so that a diagnostic about it points at that one.
 func (r *Root) SetLocations(path *structpath.PathNode, locations []diag.Location) error {
-	p, ok := dyn.FromStructPath(path)
-	if !ok {
-		return fmt.Errorf("not a path of keys and indices: %s", path)
+	return r.SetLocationsBatch([]LocatedPath{{Path: path, Locations: locations}})
+}
+
+// SetLocationsBatch is [Root.SetLocations] for several values. The cost of a call does
+// not depend on their number, so code that makes many values calls it once.
+func (r *Root) SetLocationsBatch(values []LocatedPath) error {
+	if len(values) == 0 {
+		return nil
 	}
-	// The value at path may be new in the typed configuration.
+	// A value may be new in the typed configuration.
 	nv, err := r.syncedValue()
 	if err != nil {
 		return err
 	}
-	v, err := dyn.GetByPath(nv, p)
-	if err != nil {
-		return err
-	}
-	nv, err = dyn.SetByPath(nv, p, v.WithLocations(locations))
-	if err != nil {
-		return err
+	for _, value := range values {
+		p, ok := dyn.FromStructPath(value.Path)
+		if !ok {
+			return fmt.Errorf("not a path of keys and indices: %s", value.Path)
+		}
+		v, err := dyn.GetByPath(nv, p)
+		if err != nil {
+			return err
+		}
+		nv, err = dyn.SetByPath(nv, p, v.WithLocations(value.Locations))
+		if err != nil {
+			return err
+		}
 	}
 	return r.storeValue(nv)
+}
+
+// WalkStrings calls fn for every string under path as the configuration was last
+// converted (on entry to the running mutator, or by the last call that changed it
+// outside of one): the string fields that are set, and the text of a pending ${...}
+// reference in a field of another type. field is the path from the root.
+func (r Root) WalkStrings(path *structpath.PathNode, fn func(field *structpath.PathNode, text string)) {
+	v, ok := r.valueOf(path)
+	if !ok {
+		return
+	}
+	prefix, _ := dyn.FromStructPath(path)
+	// The callback returns no error.
+	_ = dyn.WalkReadOnly(v, func(p dyn.Path, v dyn.Value) error {
+		if s, ok := v.AsString(); ok {
+			fn(dyn.ToStructPath(append(slices.Clone(prefix), p...)), s)
+		}
+		return nil
+	})
+}
+
+// ListLength returns the length of the list at path as the configuration was last
+// converted (see [Root.WalkStrings]). It reports false when there is no list at path;
+// a list written without items is one, of length 0, which the typed configuration
+// does not tell from a list that is not there.
+func (r Root) ListLength(path *structpath.PathNode) (int, bool) {
+	v, ok := r.valueOf(path)
+	if !ok {
+		return 0, false
+	}
+	items, ok := v.AsSequence()
+	return len(items), ok
+}
+
+// Checkpoint is a state of the configuration that [Root.Restore] returns to.
+type Checkpoint struct {
+	value dyn.Value
+}
+
+// Checkpoint returns the configuration as it was last converted (see
+// [Root.WalkStrings]), to return to with [Root.Restore].
+func (r Root) Checkpoint() Checkpoint {
+	return Checkpoint{value: r.value}
+}
+
+// Restore makes the configuration what it was when the checkpoint was taken.
+func (r *Root) Restore(c Checkpoint) error {
+	return r.updateWithDynamicValue(c.value)
 }
 
 // MarkWritten records that the block at path is part of the configuration even when

@@ -7,28 +7,10 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type checkForSameNameLibraries struct{}
-
-type libraryPattern struct {
-	pattern dyn.Pattern
-	isLocal func(string) bool
-}
-
-var patterns = []libraryPattern{
-	{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{envDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-	{pipelineEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-	{pipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-}
 
 type libData struct {
 	fullPath   string
@@ -41,50 +23,25 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 	var diags diag.Diagnostics
 	libs := make(map[string]*libData)
 
-	err := b.Config.Mutate(func(rootConfig dyn.Value) (dyn.Value, error) {
-		var err error
-		for _, p := range patterns {
-			rootConfig, err = dyn.MapByPattern(rootConfig, p.pattern, func(dp dyn.Path, libraryValue dyn.Value) (dyn.Value, error) {
-				libPath, ok := libraryValue.AsString()
-				if !ok {
-					return libraryValue, nil
-				}
-
-				// If not local library, skip the check
-				if !p.isLocal(libPath) {
-					return libraryValue, nil
-				}
-
-				lib := filepath.Base(libPath)
-				// If the same basename was seen already but full path is different
-				// then it's a duplicate. Add the location to the location list.
-				lp, ok := libs[lib]
-				if !ok {
-					libs[lib] = &libData{
-						fullPath:   libPath,
-						locations:  []diag.Location{libraryValue.Location()},
-						paths:      dyn.ToStructPaths(dp),
-						otherPaths: []string{},
-					}
-				} else if lp.fullPath != libPath {
-					lp.locations = append(lp.locations, libraryValue.Location())
-					lp.paths = append(lp.paths, dyn.ToStructPath(dp))
-					lp.otherPaths = append(lp.otherPaths, libPath)
-				}
-
-				return libraryValue, nil
-			})
-			if err != nil {
-				return dyn.InvalidValue, err
+	for _, field := range localLibraryFields(&b.Config.Resources) {
+		libPath := *field.value
+		lib := filepath.Base(libPath)
+		// If the same basename was seen already but full path is different
+		// then it's a duplicate. Add the location to the location list.
+		lp, ok := libs[lib]
+		if !ok {
+			libs[lib] = &libData{
+				fullPath:   libPath,
+				locations:  []diag.Location{b.Config.GetLocationOf(field.path)},
+				paths:      []*structpath.PathNode{field.path},
+				otherPaths: []string{},
 			}
+		} else if lp.fullPath != libPath {
+			lp.locations = append(lp.locations, b.Config.GetLocationOf(field.path))
+			lp.paths = append(lp.paths, field.path)
+			lp.otherPaths = append(lp.otherPaths, libPath)
 		}
-
-		if err != nil {
-			return dyn.InvalidValue, err
-		}
-
-		return rootConfig, nil
-	})
+	}
 
 	// Iterate over all the libraries and check if there are any duplicates.
 	// Duplicates will have more than one location.
@@ -99,9 +56,6 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 				Paths:     lv.paths,
 			})
 		}
-	}
-	if err != nil {
-		diags = diags.Extend(diag.FromErr(err))
 	}
 
 	return diags

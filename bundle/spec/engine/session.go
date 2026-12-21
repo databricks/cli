@@ -292,7 +292,7 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 func stopPoint(diags Diagnostics) Stop {
 	point := StopNone
 	for _, d := range diags {
-		if d.Severity == diag.Error && d.Rule.Stop != StopNone && (point == StopNone || d.Rule.Stop < point) {
+		if d.Severity == diag.Error && d.Rule.Stop != StopNone && d.Rule.Stop != StopLast && (point == StopNone || d.Rule.Stop < point) {
 			point = d.Rule.Stop
 		}
 	}

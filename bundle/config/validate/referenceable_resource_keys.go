@@ -9,8 +9,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type referenceableResourceKeys struct{ bundle.RO }
@@ -32,21 +31,17 @@ func (*referenceableResourceKeys) Name() string {
 	return "validate:referenceable_resource_keys"
 }
 
-var resourcePattern = dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey())
-
 func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	root := b.Config.Value()
-	_, err := dyn.MapByPattern(root, resourcePattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		if dynvar.IsPureVariableReference("${" + p.String() + "}") {
-			return v, nil
+	for _, resource := range resourcePaths(b) {
+		if structpath.IsPureReference("${resources." + resource.group + "." + resource.key + "}") {
+			continue
 		}
-		group, key := p[1].Key(), p[2].Key()
-		for _, linked := range linkedByReference(root, group, key, v) {
+		for _, linked := range linkedByReference(b, resource) {
 			diags = diags.Append(diag.Diagnostic{
 				Severity: diag.Error,
-				Summary:  fmt.Sprintf("resource key %q cannot be referenced, so %s cannot be deployed", key, linked),
+				Summary:  fmt.Sprintf("resource key %q cannot be referenced, so %s cannot be deployed", resource.key, linked),
 				Detail: "Permissions and grants are linked to their resource, resources to the bundle catalog " +
 					"or schema they are in, and genie agents to the bundle volumes they list, with a " +
 					"${resources...} reference. Every secret scope has permissions for the deploying identity. " +
@@ -58,14 +53,10 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 					"\"databricks bundle deployment unbind KEY\" (\"unbind -- KEY\" for a key that starts with a " +
 					"hyphen). After the rename, run \"databricks bundle deployment bind NEW_KEY RESOURCE_ID\" in " +
 					"each of those targets. Otherwise the next deploy deletes the resource and creates a new one.",
-				Locations: v.Locations(),
-				Paths:     dyn.ToStructPaths(p),
+				Locations: b.Config.GetLocationsOf(resource.path),
+				Paths:     []*structpath.PathNode{resource.path},
 			})
 		}
-		return v, nil
-	})
-	if err != nil {
-		return diags.Extend(diag.FromErr(err))
 	}
 
 	// Resources are visited in random order.
@@ -75,53 +66,61 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 	return diags
 }
 
-// linkedByReference returns what the CLI links to resources.<group>.<key> with a
-// reference to it.
-func linkedByReference(root dyn.Value, group, key string, v dyn.Value) []string {
+type resourcePath struct {
+	group, key string
+	path       *structpath.PathNode
+}
+
+// resourcePaths returns the resources of the configuration, in no particular order.
+func resourcePaths(b *bundle.Bundle) []resourcePath {
+	var out []resourcePath
+	for _, group := range b.Config.Resources.AllResources() {
+		name := group.Description.PluralName
+		for key := range group.Resources {
+			out = append(out, resourcePath{name, key, structpath.NewPath(nil, "resources", name, key)})
+		}
+	}
+	return out
+}
+
+// linkedByReference returns what the CLI links to a resource with a reference to it.
+func linkedByReference(b *bundle.Bundle, resource resourcePath) []string {
 	var linked []string
 	// The direct engine plans a permissions list even when it is empty. Only on a
 	// cluster policy does an empty list get this far: ApplyBundlePermissions drops it
 	// and FixPermissions fills it for every other group, but both skip cluster policies.
 	// SecretScopeFixups, which runs after this check, adds a MANAGE permission for
 	// the deploying identity to every secret scope.
-	_, hasPermissions := v.Get("permissions").AsSequence()
-	if hasPermissions || group == "secret_scopes" {
+	_, hasPermissions := b.Config.ListLength(structpath.NewDotString(resource.path, "permissions"))
+	if hasPermissions || resource.group == "secret_scopes" {
 		linked = append(linked, "its permissions")
 	}
-	if hasItems(v, "grants") {
+	// The direct engine skips a new grants node with an empty list
+	// (ResourceGrants.IsEmptyState), so it needs no reference.
+	if grants, _ := b.Config.ListLength(structpath.NewDotString(resource.path, "grants")); grants > 0 {
 		linked = append(linked, "its grants")
 	}
-	if group == "catalogs" || group == "schemas" || group == "volumes" {
+	if resource.group == "catalogs" || resource.group == "schemas" || resource.group == "volumes" {
 		// CaptureUCDependencies writes this reference into the resources in the catalog or
 		// schema, and into the genie agent volume paths that list the volume.
-		linked = append(linked, resourcesContaining(root, fmt.Sprintf("${resources.%s.%s.name}", group, key))...)
+		linked = append(linked, resourcesContaining(b, fmt.Sprintf("${resources.%s.%s.name}", resource.group, resource.key))...)
 	}
 	return linked
 }
 
-// hasItems reports whether field is a non-empty list. The direct engine skips a new
-// grants node with an empty list (ResourceGrants.IsEmptyState), so it needs no reference.
-func hasItems(v dyn.Value, field string) bool {
-	items, ok := v.Get(field).AsSequence()
-	return ok && len(items) > 0
-}
-
 // resourcesContaining returns the sorted paths of the resources with a string value
 // that contains s.
-func resourcesContaining(root dyn.Value, s string) []string {
+func resourcesContaining(b *bundle.Bundle, s string) []string {
 	var paths []string
-	_, _ = dyn.MapByPattern(root, resourcePattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+	for _, resource := range resourcePaths(b) {
 		found := false
-		_ = dyn.WalkReadOnly(v, func(_ dyn.Path, v dyn.Value) error {
-			str, ok := v.AsString()
-			found = found || (ok && strings.Contains(str, s))
-			return nil
+		b.Config.WalkStrings(resource.path, func(_ *structpath.PathNode, str string) {
+			found = found || strings.Contains(str, s)
 		})
 		if found {
-			paths = append(paths, p.String())
+			paths = append(paths, "resources."+resource.group+"."+resource.key)
 		}
-		return v, nil
-	})
+	}
 	slices.Sort(paths)
 	return paths
 }

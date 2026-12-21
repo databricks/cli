@@ -122,7 +122,6 @@ linters:
           files:
             - "**"
             - "!${config-path}/libs/dyn/**"
-            - "!${config-path}/acceptance/*_test.go"
             - "!${config-path}/bundle/*.go"
             - "!${config-path}/bundle/bitmap/*.go"
             - "!${config-path}/bundle/config/*.go"
@@ -134,7 +133,6 @@ linters:
             - "!${config-path}/bundle/config/validate/*.go"
             - "!${config-path}/bundle/config/variable/*.go"
             - "!${config-path}/bundle/configsync/*.go"
-            - "!${config-path}/bundle/direct/dresources/*.go"
             - "!${config-path}/bundle/generate/*.go"
             - "!${config-path}/bundle/internal/bundletest/*.go"
             - "!${config-path}/bundle/internal/schema/*.go"

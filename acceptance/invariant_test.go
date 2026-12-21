@@ -9,10 +9,9 @@ import (
 
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 )
 
 const (
@@ -131,31 +130,31 @@ func scanInvariantConfigs(t *testing.T) (present, withPermissions, withGrants ma
 		contents, err := os.ReadFile(path)
 		require.NoError(t, err)
 
-		v, err := yamlloader.LoadYAML(path, strings.NewReader(string(contents)))
-		require.NoError(t, err, "failed to parse %s", path)
+		var v map[string]any
+		require.NoError(t, yaml.Unmarshal(contents, &v), "failed to parse %s", path)
 
-		resources := v.Get("resources")
-		if resources.Kind() != dyn.KindMap {
+		resources, ok := v["resources"].(map[string]any)
+		if !ok {
 			// Some configs (e.g. PyDABs) declare resources outside of YAML.
 			continue
 		}
 
-		for _, group := range resources.MustMap().Pairs() {
-			groupName := group.Key.MustString()
+		for groupName, group := range resources {
 			present[groupName] = true
 
-			if group.Value.Kind() != dyn.KindMap {
+			group, ok := group.(map[string]any)
+			if !ok {
 				continue
 			}
-			for _, resource := range group.Value.MustMap().Pairs() {
-				cfg := resource.Value
-				if cfg.Kind() != dyn.KindMap {
+			for _, resource := range group {
+				cfg, ok := resource.(map[string]any)
+				if !ok {
 					continue
 				}
-				if cfg.Get("permissions").Kind() != dyn.KindInvalid {
+				if _, ok := cfg["permissions"]; ok {
 					withPermissions[groupName] = true
 				}
-				if cfg.Get("grants").Kind() != dyn.KindInvalid {
+				if _, ok := cfg["grants"]; ok {
 					withGrants[groupName] = true
 				}
 			}

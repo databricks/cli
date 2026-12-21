@@ -1,0 +1,18 @@
+# cmd/root/bundle.go targetFlagValue: the command line has --target prod, but the command defines a --target of its own
+# (as "pipelines update" does for a schema): the value is the command's, not the bundle target, and the default target
+# is selected.
+bundle:
+  name: own-target-flag
+workspace:
+  host: https://acme.test
+targets:
+  dev:
+    default: true
+    variables:
+      where: in dev
+  prod:
+    variables:
+      where: in prod
+variables:
+  where:
+    default: nowhere

@@ -729,7 +729,21 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 	sb.WriteString("func (s *state) runRules() {\n\ts.epoch++\n")
 	writeRuleCalls(&sb, c, early, false)
 	sb.WriteString("\ts.resolveRefs()\n\ts.mergeResolvedKeys()\n\ts.epoch++\n")
-	writeRuleCalls(&sb, c, late, false)
+	// The nodes of the rules marked `stop: last` are of the steps after Go's last check: they run
+	// when every other node has, and not at all after an error (spec G5).
+	var rest, last []*nodeRules
+	for _, n := range late {
+		if slices.ContainsFunc(n.rules, func(r dspec.Result) bool { return dspec.Stop(r.Rule.Text) == "last" }) {
+			last = append(last, n)
+		} else {
+			rest = append(rest, n)
+		}
+	}
+	writeRuleCalls(&sb, c, rest, false)
+	if len(last) > 0 {
+		sb.WriteString("\tif s.failed() {\n\t\treturn\n\t}\n")
+		writeRuleCalls(&sb, c, last, false)
+	}
 	sb.WriteString("}\n\n")
 	sb.WriteString(c.ensureFunc(early))
 	sb.WriteString(c.preTypes())

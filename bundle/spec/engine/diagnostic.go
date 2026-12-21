@@ -51,6 +51,9 @@ const (
 	StopUser
 	// StopRoot: the step that writes "~" out in the workspace root.
 	StopRoot
+	// StopLast is the other end: a rule of the steps after Go's last check, which has not run
+	// after any error. It is no point an error ends the phase at.
+	StopLast
 )
 
 // Diagnostic is a diagnostic of the engine with the rule that emitted it, so that a difference from

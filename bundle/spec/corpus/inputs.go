@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/spf13/cobra"
 )
 
 // inputsFile is the file a test bundle declares its inputs in, next to the bundle.
@@ -17,9 +19,15 @@ const inputsFile = "inputs.json"
 // bundleInputs are the inputs of a test bundle besides its files: what the command line and the
 // environment give a run. Both sides of the comparison get the same ones.
 type bundleInputs struct {
-	// Target is --target. When it is given the bundle is one pair, run with this flag ("" is a run
-	// without the flag: the environment or the default target decides).
+	// Target is --target on the command line. When it is given the bundle is one pair, run with this
+	// flag ("" is a run without the flag: the environment or the default target decides).
 	Target *string `json:"target"`
+	// Environment is --environment on the command line, the deprecated name of --target.
+	Environment string `json:"environment"`
+	// OwnFlags are the flags the command defines itself, by name. A command's own --target (the schema
+	// of "pipelines update", the instance of "experimental postgres query") takes the value from the
+	// command line, and the bundle target flag is then not given (targetFlag).
+	OwnFlags []string `json:"own_flags"`
 	// Env is the environment of the run. "$DIR" in a value is the folder of the test bundle.
 	Env map[string]string `json:"env"`
 	// Vars are the --var k=v flags.
@@ -68,6 +76,39 @@ func readInputs(dir string) (*bundleInputs, error) {
 		return nil, fmt.Errorf("%s: %w", filepath.Join(dir, inputsFile), err)
 	}
 	return &in, nil
+}
+
+// targetFlag is the bundle target the command line gives: the value of the root command's persistent
+// --target flag, else of its deprecated --environment flag, as cmd/root/bundle.go targetFlagValue
+// reads them. The command line is parsed by a command tree of the same shape as the CLI's: the two
+// persistent flags of the root, and a command with the flags it defines itself, which shadow them.
+func (in *bundleInputs) targetFlag() (string, error) {
+	root := &cobra.Command{Use: "databricks", SilenceUsage: true, SilenceErrors: true}
+	root.PersistentFlags().StringP("target", "t", "", "")
+	root.PersistentFlags().StringP("environment", "e", "", "")
+	sub := &cobra.Command{Use: "command", Run: func(*cobra.Command, []string) {}}
+	for _, name := range in.OwnFlags {
+		sub.Flags().String(name, "", "")
+	}
+	root.AddCommand(sub)
+	args := []string{"command"}
+	if in.Target != nil && *in.Target != "" {
+		args = append(args, "--target", *in.Target)
+	}
+	if in.Environment != "" {
+		args = append(args, "--environment", in.Environment)
+	}
+	root.SetArgs(args)
+	if err := root.Execute(); err != nil {
+		return "", err
+	}
+	flags := sub.Root().PersistentFlags()
+	for _, name := range []string{"target", "environment"} {
+		if v := flags.Lookup(name).Value.String(); v != "" {
+			return v, nil
+		}
+	}
+	return "", nil
 }
 
 // discovers reports whether the run finds its bundle root itself (from the working directory or the
