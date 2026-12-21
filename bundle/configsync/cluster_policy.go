@@ -26,9 +26,11 @@ const clusterPolicyGate = "policy_id"
 // and selected changes. The plan and input changes are read-only. A resource whose
 // policy cannot be read is left out entirely and reported as skipped: its changes may
 // pair with each other (e.g. autoscale -> num_workers), so a partial result is unsafe.
-func FilterClusterPolicyValues(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, changes Changes) (Changes, []SkippedChange, error) {
+//
+// policies is the loader the plan read policies with, so both see the same definitions.
+func FilterClusterPolicyValues(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, policies *clusterpolicy.Loader, changes Changes) (Changes, []SkippedChange, error) {
 	lookupPolicy := func(id string) (clusterpolicy.Definition, error) {
-		return b.DeploymentBundle.ClusterPolicies.Get(ctx, id)
+		return policies.Get(ctx, id)
 	}
 	filtered := make(Changes, len(changes))
 	var skipped []SkippedChange

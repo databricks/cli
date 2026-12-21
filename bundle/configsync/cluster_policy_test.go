@@ -713,11 +713,8 @@ func filterPolicyTestChanges(t *testing.T, b *bundle.Bundle, plan *deployplan.Pl
 	}
 	before, err := json.Marshal(inputs)
 	require.NoError(t, err)
-	if b.DeploymentBundle.ClusterPolicies == nil {
-		// CalculatePlan installs the loader in the command; these tests build the plan by hand.
-		b.DeploymentBundle.ClusterPolicies = clusterpolicy.NewLoader(b.WorkspaceClient(t.Context()).ClusterPolicies)
-	}
-	filtered, skipped, filterErr := configsync.FilterClusterPolicyValues(t.Context(), b, plan, changes)
+	policies := clusterpolicy.NewLoader(b.WorkspaceClient(t.Context()).ClusterPolicies)
+	filtered, skipped, filterErr := configsync.FilterClusterPolicyValues(t.Context(), b, plan, policies, changes)
 	after, err := json.Marshal(inputs)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after), "policy filtering must not mutate the plan or input changes")

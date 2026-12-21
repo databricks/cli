@@ -236,7 +236,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)
-	policies := newClusterPolicies(b.ClusterPolicies)
+	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings)
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
 	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {

@@ -22,21 +22,25 @@ import (
 const clusterPolicyGate = "policy_id"
 
 // clusterPolicies reads the policies a plan checks remote-only cluster values against, and
-// reports a failed read once per policy.
+// warns about a failed read once per policy when warn is set.
 type clusterPolicies struct {
 	loader   *clusterpolicy.Loader
+	warn     bool
 	mu       sync.Mutex
 	reported map[string]bool
 }
 
-func newClusterPolicies(loader *clusterpolicy.Loader) *clusterPolicies {
-	return &clusterPolicies{loader: loader, reported: make(map[string]bool)}
+func newClusterPolicies(loader *clusterpolicy.Loader, warn bool) *clusterPolicies {
+	return &clusterPolicies{loader: loader, warn: warn, reported: make(map[string]bool)}
 }
 
 func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpolicy.Definition, bool) {
 	definition, err := p.loader.Get(ctx, policyID)
 	if err == nil {
 		return definition, true
+	}
+	if !p.warn {
+		return nil, false
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

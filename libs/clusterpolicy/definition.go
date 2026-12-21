@@ -97,6 +97,12 @@ func (d Definition) IsPolicyValue(path *structpath.PathNode, value any, applyDef
 	if !ok {
 		element = d[wildcard]
 	}
+	// The backend resolves a spark_version such as auto:latest-lts to a concrete version
+	// and stores that, so any value can be the one the policy supplied.
+	// https://docs.databricks.com/aws/en/admin/clusters/policy-definition#spark-version
+	if version, ok := element.EffectiveValue(applyDefaults).(string); ok && indexed == "spark_version" && strings.HasPrefix(version, "auto:") {
+		return true
+	}
 	return element.isPolicyValue(value, applyDefaults)
 }
 
@@ -105,12 +111,6 @@ func (e Element) isPolicyValue(value any, applyDefaults bool) bool {
 		return true
 	}
 	expected := e.EffectiveValue(applyDefaults)
-	// The backend resolves a spark_version such as auto:latest-lts to a concrete version
-	// and stores that, so any value can be the one the policy supplied.
-	// https://docs.databricks.com/aws/en/admin/clusters/policy-definition#spark-version
-	if s, ok := expected.(string); ok && strings.HasPrefix(s, "auto:") {
-		return true
-	}
 	return expected != nil && ValueEquals(expected, value)
 }
 

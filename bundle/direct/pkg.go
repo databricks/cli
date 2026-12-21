@@ -60,6 +60,10 @@ type DeploymentBundle struct {
 	// the same command (config-remote-sync) see the same definitions without reading again.
 	ClusterPolicies *clusterpolicy.Loader
 
+	// SkipClusterPolicyWarnings stops CalculatePlan from warning about a cluster policy it
+	// cannot read, for a caller that reports the failure itself.
+	SkipClusterPolicyWarnings bool
+
 	// refTypes maps a resource key to the type of the resource each of its pure-reference
 	// fields references, recorded before resolveReferences drops them (see addParentMoves).
 	refTypes sync.Map
