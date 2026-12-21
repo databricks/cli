@@ -2,6 +2,15 @@
 
 How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`, `delete_idempotent`, `destroy_idempotent`, `validate_bitmap`) run as parallel, in-process Go tests in `acceptance/invariant_test.go` (`TestInvariant`, `TestInvariantVariants`), and the numbers that motivated moving them off bash. For how to run them and add a config, see README.md.
 
+## Layout
+
+- `acceptance/invariant_test.go`: suite discovery, `TestInvariantVariants`, `TestInvariant` and its scheduling.
+- `invariant_runner_test.go`: shared setup, the per-variant environment, CLI calls, config rendering and per-config init/cleanup hooks.
+- `invariant_suites_test.go`: the seven suites and the plan checks.
+- `invariant_tfstate_test.go`: the Terraform state replay `migrate` starts from.
+- `invariant_python_test.go`: the bitmap and PyDABs Python workers and the PyDABs cache; the workers themselves are `workers/*.py`, embedded.
+- `invariant_util_test.go`: envsubst and env helpers. `invariant_configs_test.go` checks that every resource type has a config and every config runs.
+
 ## Design
 
 - **In-process CLI**: Every CLI invocation builds `cmd.New(ctx)` and calls `cli.Execute(ctx, args)` directly in memory with mutex-guarded `syncBuffer` streams for `stdin`, `stdout`, and `stderr`. No compiled `databricks` subprocess or `bash` driver is spawned for the CLI under test.
