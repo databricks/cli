@@ -117,6 +117,23 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			reason:        deployplan.ReasonSetByPolicy,
 		},
 		{
+			// Only spark_version resolves: other fields under the same policy still drift.
+			name:          "other field under an auto: default",
+			field:         "custom_tags",
+			remote:        map[string]string{"Owner": "someone"},
+			definition:    `{"spark_version": {"type": "unlimited", "defaultValue": "auto:latest-lts"}}`,
+			applyDefaults: true,
+			action:        deployplan.Update,
+		},
+		{
+			name:          "version other than a literal default",
+			field:         "spark_version",
+			remote:        "18.x-scala2.13",
+			definition:    `{"spark_version": {"type": "unlimited", "defaultValue": "15.4.x-scala2.12"}}`,
+			applyDefaults: true,
+			action:        deployplan.Update,
+		},
+		{
 			// The policy's libraries are not part of its definition.
 			name:   "library",
 			field:  "libraries[whl='/Workspace/policy/lib.whl']",
