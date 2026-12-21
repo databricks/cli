@@ -554,3 +554,34 @@ func TestResolveVolumePath(t *testing.T) {
 		})
 	}
 }
+
+func TestCaptureUCDependenciesSkipsDuplicateNames(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Catalogs: map[string]*resources.Catalog{
+					"cat_a": {CreateCatalog: catalog.CreateCatalog{Name: "cat"}},
+					"cat_b": {CreateCatalog: catalog.CreateCatalog{Name: "cat"}},
+				},
+				Schemas: map[string]*resources.Schema{
+					"schema_a": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
+					"schema_b": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
+				},
+				Volumes: map[string]*resources.Volume{
+					"vol_a": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "x", Name: "v"}},
+					"vol_b": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "x", Name: "v"}},
+				},
+			},
+		},
+	}
+
+	assert.Equal(t, "cat", resolveCatalog(b, "cat"))
+	assert.Equal(t, "s", resolveSchema(b, "main", "s"))
+	assert.Equal(t, "/Volumes/main/x/v/f", resolveVolumePath(b, "/Volumes/main/x/v/f"))
+
+	diags := duplicateUCNames(b)
+	require.Len(t, diags, 3)
+	assert.Equal(t, "catalog cat is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b", diags[0].Summary)
+	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[1].Summary)
+	assert.Equal(t, "volume main.x.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b", diags[2].Summary)
+}

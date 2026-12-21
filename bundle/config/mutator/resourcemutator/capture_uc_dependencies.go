@@ -3,12 +3,14 @@ package resourcemutator
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type captureUCDependencies struct{}
@@ -39,30 +41,105 @@ func catalogNameRef(key string) string {
 	return fmt.Sprintf("${resources.catalogs.%s.name}", key)
 }
 
-func findSchema(b *bundle.Bundle, catalogName, schemaName string) (string, *resources.Schema) {
-	if catalogName == "" || schemaName == "" {
-		return "", nil
+// matchedKey returns the key of the only bundle resource that matched a UC name.
+// When several resources match, none is captured: picking one would depend on Go
+// map order, and Apply reports the duplicates in a warning.
+func matchedKey(keys []string) string {
+	if len(keys) != 1 {
+		return ""
 	}
-
-	for k, s := range b.Config.Resources.Schemas {
-		if s != nil && s.CatalogName == catalogName && s.Name == schemaName {
-			return k, s
-		}
-	}
-	return "", nil
+	return keys[0]
 }
 
-func findCatalog(b *bundle.Bundle, catalogName string) (string, *resources.Catalog) {
-	if catalogName == "" {
-		return "", nil
-	}
-
-	for k, c := range b.Config.Resources.Catalogs {
-		if c != nil && c.Name == catalogName {
-			return k, c
+func schemaKeys(b *bundle.Bundle, catalogName, schemaName string) []string {
+	var keys []string
+	for k, s := range b.Config.Resources.Schemas {
+		if s != nil && s.CatalogName == catalogName && s.Name == schemaName {
+			keys = append(keys, k)
 		}
 	}
-	return "", nil
+	return keys
+}
+
+func catalogKeys(b *bundle.Bundle, catalogName string) []string {
+	var keys []string
+	for k, c := range b.Config.Resources.Catalogs {
+		if c != nil && c.Name == catalogName {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+func volumeKeys(b *bundle.Bundle, catalogName, schemaName, volumeName string) []string {
+	var keys []string
+	for k, v := range b.Config.Resources.Volumes {
+		if v != nil && v.CatalogName == catalogName && v.SchemaName == schemaName && v.Name == volumeName {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+func findSchema(b *bundle.Bundle, catalogName, schemaName string) string {
+	if catalogName == "" || schemaName == "" {
+		return ""
+	}
+	return matchedKey(schemaKeys(b, catalogName, schemaName))
+}
+
+func findCatalog(b *bundle.Bundle, catalogName string) string {
+	if catalogName == "" {
+		return ""
+	}
+	return matchedKey(catalogKeys(b, catalogName))
+}
+
+// duplicateUCNames warns about every UC name that several bundle resources of one
+// type define. Such names are not captured as references (see matchedKey).
+func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
+	type resourceKey struct{ kind, key string }
+	groups := map[string][]resourceKey{}
+	add := func(group, kind, key string) {
+		groups[group] = append(groups[group], resourceKey{kind, key})
+	}
+	for k, c := range b.Config.Resources.Catalogs {
+		if c != nil && c.Name != "" && !dynvar.ContainsVariableReference(c.Name) {
+			add("catalog "+c.Name, "catalogs", k)
+		}
+	}
+	for k, s := range b.Config.Resources.Schemas {
+		if s != nil && s.CatalogName != "" && s.Name != "" && !dynvar.ContainsVariableReference(s.CatalogName+s.Name) {
+			add("schema "+s.CatalogName+"."+s.Name, "schemas", k)
+		}
+	}
+	for k, v := range b.Config.Resources.Volumes {
+		if v != nil && v.CatalogName != "" && v.SchemaName != "" && v.Name != "" && !dynvar.ContainsVariableReference(v.CatalogName+v.SchemaName+v.Name) {
+			add("volume "+v.CatalogName+"."+v.SchemaName+"."+v.Name, "volumes", k)
+		}
+	}
+
+	var diags diag.Diagnostics
+	for _, group := range slices.Sorted(maps.Keys(groups)) {
+		keys := groups[group]
+		if len(keys) < 2 {
+			continue
+		}
+		slices.SortFunc(keys, func(a, b resourceKey) int { return strings.Compare(a.key, b.key) })
+		var names []string
+		var d diag.Diagnostic
+		for _, rk := range keys {
+			p := structpath.NewPath(nil, "resources", rk.kind, rk.key)
+			names = append(names, p.String())
+			d.Paths = append(d.Paths, p)
+			d.Locations = append(d.Locations, b.Config.GetLocations(p.String())...)
+		}
+		d.Severity = diag.Warning
+		d.Summary = fmt.Sprintf("%s is defined by several resources: %s", group, strings.Join(names, ", "))
+		d.Detail = "Other resources that use this name do not get a deploy-time dependency on any of them."
+		diags = append(diags, d)
+	}
+	return diags
 }
 
 // resolveSchema returns the explicit schema reference if the given catalogName
@@ -70,8 +147,7 @@ func findCatalog(b *bundle.Bundle, catalogName string) (string, *resources.Catal
 // unchanged. Must be called before resolveCatalog on the same resource since
 // findSchema needs the original (unmutated) catalogName.
 func resolveSchema(b *bundle.Bundle, catalogName, schemaName string) string {
-	k, s := findSchema(b, catalogName, schemaName)
-	if s != nil {
+	if k := findSchema(b, catalogName, schemaName); k != "" {
 		return schemaNameRef(k)
 	}
 	return schemaName
@@ -80,8 +156,7 @@ func resolveSchema(b *bundle.Bundle, catalogName, schemaName string) string {
 // resolveCatalog returns the explicit catalog reference if catalogName matches
 // a catalog defined in the bundle. Otherwise returns catalogName unchanged.
 func resolveCatalog(b *bundle.Bundle, catalogName string) string {
-	k, c := findCatalog(b, catalogName)
-	if c != nil {
+	if k := findCatalog(b, catalogName); k != "" {
 		return catalogNameRef(k)
 	}
 	return catalogName
@@ -143,11 +218,8 @@ func resolveVolumePath(b *bundle.Bundle, path string) string {
 		return path
 	}
 	catalogName, schemaName, volumeName := parts[2], parts[3], parts[4]
-	for key, volume := range b.Config.Resources.Volumes {
-		if volume != nil && volume.CatalogName == catalogName && volume.SchemaName == schemaName && volume.Name == volumeName {
-			parts[4] = fmt.Sprintf("${resources.volumes.%s.name}", key)
-			break
-		}
+	if key := matchedKey(volumeKeys(b, catalogName, schemaName, volumeName)); key != "" {
+		parts[4] = fmt.Sprintf("${resources.volumes.%s.name}", key)
 	}
 	parts[2] = resolveCatalog(b, catalogName)
 	parts[3] = resolveSchema(b, catalogName, schemaName)
@@ -155,6 +227,9 @@ func resolveVolumePath(b *bundle.Bundle, path string) string {
 }
 
 func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	// Report duplicates before schemas lose their original catalog names below.
+	diags := duplicateUCNames(b)
+
 	// Match volume paths before volumes and schemas lose their original names.
 	for _, agent := range b.Config.Resources.GenieAgents {
 		if agent == nil {
@@ -317,5 +392,5 @@ func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) dia
 		}
 		s.CatalogName = resolveCatalog(b, s.CatalogName)
 	}
-	return nil
+	return diags
 }
