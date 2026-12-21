@@ -412,6 +412,8 @@ let app_ref_kinds  = ["job", "sql_warehouse", "serving_endpoint", "experiment", 
 let app_ref_fields = {job: "id", sql_warehouse: "id", serving_endpoint: "name", experiment: "experiment_id", postgres: "branch", uc_securable: "securable_full_name"}
 # validate.go resourceReferencePattern (an unanchored match; the first ref of the value is used)
 let app_ref_re    = "\$\{resources\.(\w+)\.([^.]+)\.\w+\}"
+# the kinds of object a lookup variable names (config/variable/lookup.go: the fields of Lookup)
+let lookup_kinds   = ["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"]
 # variable-overrides.json of the selected target (set_variables.go readVariablesFromFile); absent when the file is missing
 # A file whose text is JSON null is not absent for Go: readVariablesFromFile rejects any top-level value that is not an object.
 let overrides_path = bundle_root + "/.databricks/bundle/" + bundle.target + "/variable-overrides.json"
@@ -678,8 +680,8 @@ variables.*.value : any
   check     !(..type != "complex" && (is_kind(overrides_file[key], "map") || is_kind(overrides_file[key], "list")))    when overrides_used(key)   E  variable {key} is not of type complex, but the value in the variable file is a complex type   path: none   location: none
 variables.*.lookup : map
 # Go resolve_lookup_variables.go:29: a variable without a lookup is skipped
-  check     ["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].exists(k, is_nonempty(.[k]))   when is_present(.)   E  failed to resolve , err: no valid lookup fields provided   path: none   location: none
-  check     len(["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].filter(k, is_nonempty(.[k]))) < 2   when is_present(.)   E  failed to resolve , err: exactly one lookup field must be provided   path: none   location: none
+  check     lookup_kinds.exists(k, is_nonempty(.[k]))   when is_present(.)   E  failed to resolve , err: no valid lookup fields provided   path: none   location: none
+  check     len(lookup_kinds.filter(k, is_nonempty(.[k]))) < 2   when is_present(.)   E  failed to resolve , err: exactly one lookup field must be provided   path: none   location: none
 # resolve_variable_references.go:152-160
   check     values(.@userconfig).all(v, refs(v).all(r, !is_present(variables[segments(r)[1]].lookup@userconfig)))   when is_present(.@userconfig)   E  lookup variables cannot contain references to another lookup variables   path: none   location: none
 # Go inferSensitiveVariables (sensitive_variable_references.go) sets true even over an explicit false; it writes
@@ -737,7 +739,7 @@ run_as : map
 # a null); with experimental.use_legacy_run_as it does not validate (:232-246). validateRunAs (:57-128): one identity;
 # the deployer may run anything; a group needs a run_as on every alert; the types of runAsUnsupportedResources and the
 # dashboards with embed_credentials do not take another identity, one error per type.
-  check     len([.user_name, .service_principal_name, .group_name].filter(x, is_nonempty(x))) == 1   when is_map(.@userconfig) && !legacy_run_as && has_resources   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name   path: none
+  check     count_nonempty(.user_name, .service_principal_name, .group_name) == 1   when is_map(.@userconfig) && !legacy_run_as && has_resources   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name   path: none
   check     legacy_run_as || !is_nonempty(.group_name) || resources.alerts.*.all(a, is_present(a.run_as@userconfig))    when is_present(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert   path: none   location: none
   check     legacy_run_as || is_me(.) || len(resources.model_serving_endpoints) == 0   when is_present(.)   at "resources.model_serving_endpoints"   E  model_serving_endpoints do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
   check     legacy_run_as || is_me(.) || len(resources.quality_monitors) == 0          when is_present(.)   at "resources.quality_monitors"   E  quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
@@ -790,7 +792,7 @@ resources.*.*.** : Str
 resources.*.*.permissions : list                (group in perm_levels §11)
   xform     permission_result(., group, permissions, me)                                       (§10 E4)   (§10 E14)
   check     .@userconfig.all(p, is_nonempty(p.level) && is_present(principal_key(p)))            when !(group in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
-  check     .@userconfig.all(p, len([p.user_name, p.service_principal_name, p.group_name].filter(x, is_nonempty(x))) <= 1)   when !(group in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
+  check     .@userconfig.all(p, count_nonempty(p.user_name, p.service_principal_name, p.group_name) <= 1)   when !(group in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
   check     (.).all(p, is_nonempty(p.level) && is_present(principal_key(p)))                       when group == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go)   phase: plan
 resources.*.*.grants[*]
   check     is_nonempty(.principal)                                                       E  grant principal is required
@@ -1480,6 +1482,10 @@ is_nonempty(v)        = is_present(v) && v != ""
 is_sp_name(s)       = matches(s, "^(\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}|(urn:uuid:)?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$")
 #   is_sp_name("3f2504e0-4f89-11d3-9a0c-0305e82c3301") = true    is_sp_name("3f2504e04f8911d39a0c0305e82c3301") = true
 #   is_sp_name("{3f2504e0-4f89-11d3-9a0c-0305e82c3301}") = true   is_sp_name("steve@example.com") = false
+
+# how many of three strings are set and not "" (the user, service principal and group name of an identity)
+count_nonempty(a, b, c) = (is_nonempty(a) ? 1 : 0) + (is_nonempty(b) ? 1 : 0) + (is_nonempty(c) ? 1 : 0)
+#   count_nonempty("a", "", absent) = 1    count_nonempty("a", "b", absent) = 2    count_nonempty(absent, absent, absent) = 0
 
 # the kind of a value as Go's messages name it (libs/dyn Kind.String)
 kind_name(v)        = is_kind(v, "list") ? "sequence" : is_kind(v, "map") ? "map" : is_kind(v, "string") ? "string" : is_kind(v, "bool") ? "bool" : is_kind(v, "int") ? "int" : "float"
