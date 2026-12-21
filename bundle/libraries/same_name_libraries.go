@@ -2,12 +2,15 @@ package libraries
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -28,6 +31,11 @@ var patterns = []libraryPattern{
 	{envDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
 	{pipelineEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
 	{pipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
+	// The AI Runtime task's code_source_path is a local archive (typically an
+	// artifact-built .tar.gz) that must be uploaded and referenced by its remote
+	// path, exactly like a wheel or jar library.
+	{aiRuntimeCodeSourcePattern, IsLibraryLocal},
+	{forEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
 }
 
 type libData struct {
@@ -55,6 +63,9 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 					return libraryValue, nil
 				}
 
+				// The upload drops pip extras, so wheels that differ only in their
+				// extras are the same file and wheels with different extras can collide.
+				libPath, _ = patchwheel.SplitWheelExtras(libPath)
 				lib := filepath.Base(libPath)
 				// If the same basename was seen already but full path is different
 				// then it's a duplicate. Add the location to the location list.
@@ -89,7 +100,8 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 	// Iterate over all the libraries and check if there are any duplicates.
 	// Duplicates will have more than one location.
 	// If there are duplicates, add a diagnostic.
-	for lib, lv := range libs {
+	for _, lib := range slices.Sorted(maps.Keys(libs)) {
+		lv := libs[lib]
 		if len(lv.locations) > 1 {
 			diags = append(diags, diag.Diagnostic{
 				Severity:  diag.Error,
