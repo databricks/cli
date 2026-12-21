@@ -1,0 +1,8 @@
+# Pins that a bundle-level CAN_RUN is mapped to CAN_MANAGE_RUN for jobs and applied as CAN_RUN to pipelines, and silently skipped for experiments, dashboards and cluster policies.
+trace $CLI bundle validate -o json | jq '{
+  jobs: .resources.jobs.my_job.permissions,
+  pipelines: .resources.pipelines.my_pipeline.permissions,
+  experiments: .resources.experiments.my_experiment.permissions,
+  dashboards: .resources.dashboards.my_dashboard.permissions,
+  cluster_policies: .resources.cluster_policies.my_policy.permissions
+}'

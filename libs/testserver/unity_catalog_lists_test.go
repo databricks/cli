@@ -502,6 +502,26 @@ func TestSchemaChildrenFollowTheirParents(t *testing.T) {
 	connections, err = w.Connections.ListAll(ctx, catalog.ListConnectionsRequest{})
 	require.NoError(t, err)
 	assert.Empty(t, connections)
+
+	// Deleting the catalog with force reaches the children of its schemas too.
+	_, err = w.Schemas.Create(ctx, catalog.CreateSchema{Name: "moved", CatalogName: "renamed"})
+	require.NoError(t, err)
+	_, err = w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "t", CatalogName: "renamed", SchemaName: "moved", TableType: catalog.TableTypeExternal})
+	require.NoError(t, err)
+	_, err = w.Functions.Create(ctx, catalog.CreateFunctionRequest{FunctionInfo: catalog.CreateFunction{Name: "f", CatalogName: "renamed", SchemaName: "moved"}})
+	require.NoError(t, err)
+	_, err = w.Connections.Create(ctx, catalog.CreateConnection{Name: "c", ConnectionType: catalog.ConnectionTypePostgresql, Parent: "schemas/renamed.moved"})
+	require.NoError(t, err)
+	require.NoError(t, w.Catalogs.Delete(ctx, catalog.DeleteCatalogRequest{Name: "renamed", Force: true}))
+	tables, err = w.Tables.ListAll(ctx, catalog.ListTablesRequest{CatalogName: "renamed", SchemaName: "moved"})
+	require.NoError(t, err)
+	assert.Empty(t, tables)
+	functions, err = w.Functions.ListAll(ctx, catalog.ListFunctionsRequest{CatalogName: "renamed", SchemaName: "moved"})
+	require.NoError(t, err)
+	assert.Empty(t, functions)
+	connections, err = w.Connections.ListAll(ctx, catalog.ListConnectionsRequest{Parent: "schemas/renamed.moved"})
+	require.NoError(t, err)
+	assert.Empty(t, connections)
 }
 
 func TestGrantsListFiltersByPrincipal(t *testing.T) {

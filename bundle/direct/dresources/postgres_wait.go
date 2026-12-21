@@ -25,5 +25,5 @@ func acceptedCreateFailed(requestedID, id string, state any, err error) error {
 	if requestedID == "" {
 		return err
 	}
-	return createdPartially(id, state, err)
+	return createdPartially(id, state, "waiting for its create operation", err)
 }

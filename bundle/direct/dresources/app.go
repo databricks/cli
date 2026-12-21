@@ -186,7 +186,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 			// and deploys the app.
 			partial := *config
 			partial.Thumbnail = ""
-			return "", nil, createdPartially(app.Name, &partial, fmt.Errorf("app %s was created but uploading its thumbnail failed: %w", app.Name, err))
+			return "", nil, createdPartially(app.Name, &partial, "uploading its thumbnail", err)
 		}
 	}
 
