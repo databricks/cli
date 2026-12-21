@@ -86,7 +86,8 @@ let <name> = <expr>
 ## Existence
 
 A rule of field F runs when the parent of F exists, whether F itself is set or not. This holds for every
-kind, `check` included. A rule never creates its parent.
+kind, `check` included. A `default`, an `xform`, a `drop`, a `managed` rule and a `check` never create the
+parent of their field. A `fill` does, when it has an entry to add (below).
 
 - A field exists when a file wrote it, or a rule of that field gave it a value (`input`, `default`,
   `fill`, `managed`, `xform`), or it is a struct field of the schema whose parent exists. Go has a value
@@ -102,6 +103,14 @@ kind, `check` included. A rule never creates its parent.
   apply_presets.go:64-67, 239-241). An empty or absent M adds nothing and makes nothing. For a list, an
   entry is the element with a given key: the key of the merge class of the field, else `key` (a list of
   `{key, value}`).
+- A `fill` creates what it needs. When M has an entry and a field above F is absent, the fields the header
+  names by a literal key between the nearest existing field and F are made, empty, and F in the last of them:
+  `resources.sql_warehouses.*.tags.custom_tags  fill ...` makes the `tags` block of a warehouse that has none
+  (Go: `if w.Tags == nil { w.Tags = &sql.EndpointTags{} }`, apply_presets.go:322-325). A map key or a list
+  element that a `*` or `[*]` of the header stands for is never made: a resource written with no value stays
+  absent (Go skips a nil resource, apply_presets.go:55-61). A `fill` with nothing to add, or whose guard does
+  not hold, makes nothing: `when is_set(.)` is how a rule says "only where the field is written"
+  (`workload_type.clients`).
 - A `check` runs on an absent field too (`bundle.name  check is_set(.)` must). A check that is about a
   written value says so: `check ... when is_set(.)`.
 - The fields of a target (`targets.**`) are input only: they are merged into the tree (L9) and dropped

@@ -18,7 +18,8 @@
 #             order of the Go code: convert.Normalize at load, then MergeTargetOverrides.
 #   default   used iff F absent. Several defaults on one field must have disjoint guards.
 #             A default or fill does not apply to a field whose as-written value is a whole reference (Go set_default.go:34-38).
-#   fill M    per-key default for a map (or keyed list): keys of M missing in F are added.
+#   fill M    per-key default for a map (or keyed list): keys of M missing in F are added. A fill with an entry to
+#             add creates the fields above F that its header names and the tree lacks; no other rule creates a parent.
 #   resolve   ${...} substituted (§5). Kernel, automatic, not written per field.
 #   expand    list only: replaces the elements by generated ones, before any rule of an element runs. `.` is the
 #             list with its references resolved; a generated value keeps the location of the value it replaces.
@@ -823,7 +824,8 @@ resources.{models,experiments}.*.tags : list
 # cloud: keys and values through tag_key, tag_value (per cloud charset and length); a map (clusters, instance pools) or a list (sql warehouses)
 resources.{clusters,instance_pools}.*.custom_tags : map
   fill      cloud_tags(presets.tags)   mutated: skip
-# Go apply_presets.go:322-325: the tags block is created when there is a preset tag to add
+# Go apply_presets.go:322-325: the tags block is made when there is a preset tag to add. The fill below makes it
+# (LANG "Existence"); this rule says the same once more and goes when the step that claims it lets it go.
 resources.sql_warehouses.*.tags : map
   default   {}                                 when len(keys(presets.tags)) > 0   mutated: skip
 resources.sql_warehouses.*.tags.custom_tags : list
@@ -974,7 +976,7 @@ jobs.*.max_concurrent_runs : int?
 # its section of the selected target (testdata/101, 131).
 jobs.*.queue : map
   default   {enabled: true}                                            when defs(field) == 0   mutated: skip
-# pause_status is defaulted only where its block is written: a rule never creates its parent (LANG Existence).
+# pause_status is defaulted only where its block is written: a default never creates its parent (LANG Existence).
 # Go resource_mutator.go:67-69 defaults schedule, trigger and continuous to UNPAUSED; apply_presets.go:83-95 sets
 # the preset on an empty value of those and of each triggers element, which has no UNPAUSED default.
 jobs.*.{schedule, continuous, trigger}.pause_status : enum?
@@ -1175,7 +1177,7 @@ postgres_data_apis.*                         check keys(.@userconfig).exists(k, 
 job_runs.*.idempotency_token                       managed absent   E  idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request
 job_runs.*.resolved_job_id                         managed absent
 # resolve_job_run_value_triggers.go: key is the as-written expression of a string trigger, else the value text;
-# value is text(resolved). The rule is on triggers_state, which the CLI creates (a rule never creates its parent).
+# value is text(resolved). The rule is on triggers_state, which the CLI creates (a managed rule never creates its parent).
 # Duplicate expressions in one job get an extra self key in Go (not modeled).
 job_runs.*.lifecycle.triggers_state : map
   managed   len(value_triggers(res)) == 0 ? absent : {on_value_change: to_map(value_triggers(res).map(t, [is_kind(t.on_value_change@userconfig, "string") ? t.on_value_change@userconfig : text(t.on_value_change), text(t.on_value_change)]))}

@@ -277,6 +277,59 @@ g: bad
 	assert.Equal(t, diag.Warning, summaries["g is bad: bad"], "a message hole is the text of its value")
 }
 
+// typedRules is specRules with the files read against the schema of the bundle config, so that a
+// field of a pointer type exists only with a value (LANG "Existence").
+func typedRules(t *testing.T, spec, bundle string) map[string]any {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, dir, "databricks.yml", bundle)
+	it, err := newInterp(spec, dir, engine.StageInit, engine.Inputs{Env: map[string]string{}}, true, nil)
+	require.NoError(t, err)
+	out, _ := it.Output()
+	return out.(map[string]any)
+}
+
+func TestFillCreatesTheFieldsAboveIt(t *testing.T) {
+	bundle := `
+bundle:
+  name: b
+resources:
+  sql_warehouses:
+    w:
+      name: w
+    n:
+  clusters:
+    c:
+      cluster_name: c
+`
+	warehouses := func(out map[string]any) map[string]any {
+		return out["resources"].(map[string]any)["sql_warehouses"].(map[string]any)
+	}
+	// A fill with an entry to add makes the block above its field; a resource written with no value
+	// is a map key the header names by *, and is not made.
+	out := typedRules(t, `
+resources.sql_warehouses.*.tags.custom_tags : list
+  fill      [{key: "k", value: "v"}]
+`, bundle)
+	pair := map[string]any{"key": "k", "value": "v"}
+	assert.Equal(t, map[string]any{"custom_tags": []any{pair}}, warehouses(out)["w"].(map[string]any)["tags"])
+	assert.Nil(t, warehouses(out)["n"])
+
+	// A fill with nothing to add, or whose guard does not hold, makes nothing; neither does a default.
+	out = typedRules(t, `
+resources.sql_warehouses.*.tags.custom_tags : list
+  fill      []
+resources.clusters.*.workload_type.clients : map
+  fill      {jobs: true}   when is_set(.)
+resources.clusters.*.autoscale.min_workers : int
+  default   1
+`, bundle)
+	assert.NotContains(t, warehouses(out)["w"], "tags")
+	cluster := out["resources"].(map[string]any)["clusters"].(map[string]any)["c"]
+	assert.NotContains(t, cluster, "workload_type")
+	assert.NotContains(t, cluster, "autoscale")
+}
+
 func TestDefaultAndWholeRef(t *testing.T) {
 	spec := `
 x : Str
