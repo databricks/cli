@@ -298,10 +298,10 @@ func TestRawLogAndRawTailSeeEveryByte(t *testing.T) {
 	want.WriteString("END\n")
 	assert.Equal(t, want.String(), log.String())
 
-	tail := s.RawTail()
-	assert.NotEmpty(t, tail)
-	assert.LessOrEqual(t, len(tail), 4<<10)
-	assert.True(t, strings.HasSuffix(want.String(), string(tail)), "tail: %q", tail)
+	// The output is well over RawTailSize, so the tail is exactly its last
+	// RawTailSize bytes.
+	w := want.String()
+	assert.Equal(t, w[len(w)-ptyterm.RawTailSize:], string(s.RawTail()))
 }
 
 // A child that exits after a wait's deadline must not pass for one that exited in

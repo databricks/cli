@@ -1,4 +1,5 @@
-# bar refers to its own name, a cycle that validate reports; the resolved config is printed anyway.
+# foo refers to a field schemas do not have, and bar refers to its own name, a cycle. Validate reports both; the resolved
+# config is printed anyway.
 musterr $CLI bundle validate -o json > validate.json
 jq '.variables, .resources' validate.json
 rm validate.json
