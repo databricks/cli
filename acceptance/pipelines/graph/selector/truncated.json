@@ -1,0 +1,6 @@
+{"graph_elements": [
+{"identifier": "a", "dataset": {"dataset_type": "STREAMING_TABLE"}},
+{"identifier": "b", "dataset": {"dataset_type": "MATERIALIZED_VIEW"}},
+{"identifier": "b", "flow": {"output_dataset": "b", "input_datasets": ["a", "main.sales.a_very_long_name [string truncated]"]}},
+{"identifier": "main.sales.another_long_name [string truncated]", "flow": {"output_dataset": "main.sales.another_long_name [string truncated]", "input_datasets": ["b"]}}
+]}
