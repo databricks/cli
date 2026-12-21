@@ -802,6 +802,21 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 		return *response
 	}
 
+	// The pinned SDK's jobs.Compute drops accelerator_pool_id, so the pools are read from the raw body.
+	var rawTasks struct {
+		Tasks []struct {
+			Compute struct {
+				AcceleratorPoolID string `json:"accelerator_pool_id"`
+			} `json:"compute"`
+		} `json:"tasks"`
+	}
+	if err := json.Unmarshal(req.Body, &rawTasks); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+		}
+	}
+
 	defer s.LockUnlock()()
 
 	runId := nextID()
@@ -814,9 +829,10 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	// JobsGetRun drives to TERMINATED on the next poll, while `ssh connect`'s
 	// waitForJobToStart polls the V2 per-task status.
 	var tasks []jobs.RunTask
-	for _, t := range request.Tasks {
+	for i, t := range request.Tasks {
 		taskRunId := nextID()
 		s.recordTaskRunNotebook(taskRunId, t.NotebookTask)
+		s.taskPools[taskRunId] = rawTasks.Tasks[i].Compute.AcceleratorPoolID
 		tasks = append(tasks, jobs.RunTask{
 			RunId:                  taskRunId,
 			TaskKey:                t.TaskKey,
@@ -1281,10 +1297,74 @@ func (s *FakeWorkspace) JobsGetRun(req Request) Response {
 		runResp.State = &jobs.RunState{
 			LifeCycleState: jobs.RunLifeCycleStateRunning,
 		}
-		return Response{Body: runResp}
+		return Response{Body: s.runBody(runResp)}
 	}
 
-	return Response{Body: run}
+	return Response{Body: s.runBody(run)}
+}
+
+// runWithPools is a run as runs/get returns it. jobs.Run and jobs.RunTask marshal through the SDK,
+// which drops compute.accelerator_pool_id, so the pools are added to the encoded JSON here.
+type runWithPools struct {
+	run jobs.Run
+	// pools is the accelerator pool of each task in run.Tasks, by index.
+	pools []string
+}
+
+func (r runWithPools) MarshalJSON() ([]byte, error) {
+	body, err := json.Marshal(r.run)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, err
+	}
+	if _, ok := fields["tasks"]; !ok {
+		return body, nil
+	}
+	var tasks []map[string]json.RawMessage
+	if err := json.Unmarshal(fields["tasks"], &tasks); err != nil {
+		return nil, err
+	}
+	for i, pool := range r.pools {
+		if pool == "" {
+			continue
+		}
+		compute := map[string]json.RawMessage{}
+		if existing, ok := tasks[i]["compute"]; ok {
+			if err := json.Unmarshal(existing, &compute); err != nil {
+				return nil, err
+			}
+		}
+		if compute["accelerator_pool_id"], err = json.Marshal(pool); err != nil {
+			return nil, err
+		}
+		if tasks[i]["compute"], err = json.Marshal(compute); err != nil {
+			return nil, err
+		}
+	}
+	fields["tasks"], err = json.Marshal(tasks)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(fields)
+}
+
+// runBody returns the body for runs/get: run itself unless a task was submitted with a pool. The
+// pools are snapshotted here, since the body is encoded after the workspace lock is released.
+// Callers must hold the workspace lock.
+func (s *FakeWorkspace) runBody(run jobs.Run) any {
+	pools := make([]string, len(run.Tasks))
+	hasPool := false
+	for i, t := range run.Tasks {
+		pools[i] = s.taskPools[t.RunId]
+		hasPool = hasPool || pools[i] != ""
+	}
+	if !hasPool {
+		return run
+	}
+	return runWithPools{run: run, pools: pools}
 }
 
 // JobsCancelRun settles a run that is still going. The real API cancels

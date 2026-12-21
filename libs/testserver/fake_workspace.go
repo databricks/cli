@@ -281,6 +281,7 @@ type FakeWorkspace struct {
 	JobRunOutputs         map[int64]jobs.RunOutput
 	JobRunIdempotency     map[string]int64
 	JobTaskRunNotebooks   map[int64]string
+	taskPools             map[int64]string // Accelerator pool each task run was submitted with, by task run ID.
 	Pipelines             map[string]pipelines.GetPipelineResponse
 	PipelineGraphs        map[string][]pipelines.GraphElement // By pipelineGraphKey.
 	PipelineUpdates       map[string]pipelines.UpdateInfo
@@ -778,6 +779,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		JobRunOutputs:       map[int64]jobs.RunOutput{},
 		JobRunIdempotency:   map[string]int64{},
 		JobTaskRunNotebooks: map[int64]string{},
+		taskPools:           map[int64]string{},
 		Grants:              map[string][]catalog.PrivilegeAssignment{},
 		Pipelines:           map[string]pipelines.GetPipelineResponse{},
 		PipelineGraphs:      map[string][]pipelines.GraphElement{},

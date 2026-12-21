@@ -1180,6 +1180,13 @@ func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient,
 
 	cmdio.LogString(ctx, fmt.Sprintf("Job submitted successfully with run ID: %d", runID))
 
+	// The server records the requested pool, not the one the run got, so check the run before waiting on it.
+	if opts.AcceleratorPoolID != "" {
+		if err := verifyRunAcceleratorPool(ctx, client, runID, opts.AcceleratorPoolID); err != nil {
+			return runID, &serverStartError{reason: protos.SshTunnelServerStartFailureSubmitFailed, err: err}
+		}
+	}
+
 	// Return the run ID even on error so callers can fetch the run's failure details.
 	return runID, waitForJobToStart(ctx, client, runID, opts)
 }

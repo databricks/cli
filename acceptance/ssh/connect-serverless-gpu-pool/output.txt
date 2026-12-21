@@ -3,7 +3,7 @@
 
 >>> print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
 
->>> print_requests.py //api/2.2/jobs/runs/submit
+>>> print_requests.py --keep //api/2.2/jobs/runs/submit
 {
   "method": "POST",
   "path": "/api/2.2/jobs/runs/submit",
@@ -49,6 +49,10 @@
     "timeout_seconds": 86400
   }
 }
+
+>>> print_requests.py --get --summary //api/2.2/jobs/runs/get
+GET /api/2.2/jobs/runs/get run_id=[RUN_ID]
+GET /api/2.2/jobs/runs/get run_id=[RUN_ID]
 
 === The same pool reuses the running server: no new job
 

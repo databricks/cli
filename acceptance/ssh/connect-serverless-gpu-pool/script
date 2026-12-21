@@ -22,8 +22,11 @@ print_requests.py //api >>LOG.setup
 
 title "The server is submitted on the requested pool"
 $CLI ssh connect --name pool-test --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" >out.pool.txt 2>LOG.pool
+add_repl "$(grep -o 'run ID: [0-9]*' LOG.pool | grep -o '[0-9]*$')" RUN_ID
 trace print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
-trace print_requests.py //api/2.2/jobs/runs/submit
+trace print_requests.py --keep //api/2.2/jobs/runs/submit
+# The first GET reads the run back to confirm the Jobs API kept the pool; the second waits for the task to start.
+trace print_requests.py --get --summary //api/2.2/jobs/runs/get
 
 title "The same pool reuses the running server: no new job"
 $CLI ssh connect --name pool-test --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" >out.reuse.txt 2>LOG.reuse

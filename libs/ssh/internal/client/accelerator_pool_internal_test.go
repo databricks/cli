@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -210,6 +211,123 @@ func TestCheckServerAcceleratorPool(t *testing.T) {
 			assert.Contains(t, err.Error(), `was started without --accelerator-pool-id, but accelerator pool "pool-b" was requested`)
 			assert.Contains(t, err.Error(), "Connect with a different --name")
 			assert.Contains(t, err.Error(), "or connect without --accelerator-pool-id to use the running server")
+		})
+	}
+}
+
+func TestAcceleratorPoolFromRun(t *testing.T) {
+	tests := []struct {
+		name    string
+		body    string
+		want    string
+		wantErr bool
+	}{
+		{
+			name: "pool reported",
+			body: `{"tasks":[{"task_key":"start_ssh_server","compute":{"accelerator_pool_id":"pool-1"}}]}`,
+			want: "pool-1",
+		},
+		{
+			name: "pool absent",
+			body: `{"tasks":[{"task_key":"start_ssh_server","compute":{"hardware_accelerator":"GPU_1xA10"}}]}`,
+		},
+		{
+			name: "different pool",
+			body: `{"tasks":[{"task_key":"start_ssh_server","compute":{"accelerator_pool_id":"pool-2"}}]}`,
+			want: "pool-2",
+		},
+		{
+			name: "pool on another task is not read",
+			body: `{"tasks":[{"task_key":"other","compute":{"accelerator_pool_id":"pool-1"}},{"task_key":"start_ssh_server"}]}`,
+		},
+		{
+			name:    "no tasks",
+			body:    `{"run_id":42,"tasks":[]}`,
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := acceleratorPoolFromRun([]byte(tt.body), sshServerTaskKey)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestVerifyRunAcceleratorPool(t *testing.T) {
+	tests := []struct {
+		name         string
+		getStatus    int
+		getBody      string
+		cancelStatus int
+		wantErr      string
+		wantCancel   bool
+	}{
+		{
+			name:      "pool kept",
+			getStatus: http.StatusOK,
+			getBody:   `{"tasks":[{"task_key":"start_ssh_server","compute":{"accelerator_pool_id":"pool-1"}}]}`,
+		},
+		{
+			name:       "pool replaced",
+			getStatus:  http.StatusOK,
+			getBody:    `{"tasks":[{"task_key":"start_ssh_server","compute":{"accelerator_pool_id":"pool-2"}}]}`,
+			wantErr:    `the Jobs API did not keep --accelerator-pool-id "pool-1" on run 42 (GPU pools may not be enabled in this workspace yet), so the run was canceled`,
+			wantCancel: true,
+		},
+		{
+			name:         "cancel fails",
+			getStatus:    http.StatusOK,
+			getBody:      `{"tasks":[{"task_key":"start_ssh_server","compute":{}}]}`,
+			cancelStatus: http.StatusInternalServerError,
+			wantErr:      `and canceling the run failed, so cancel it yourself`,
+			wantCancel:   true,
+		},
+		{
+			name:       "read fails",
+			getStatus:  http.StatusForbidden,
+			getBody:    `{"error_code":"PERMISSION_DENIED","message":"denied"}`,
+			wantErr:    `could not confirm that the Jobs API kept --accelerator-pool-id "pool-1" on run 42 (`,
+			wantCancel: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var cancels atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/2.2/jobs/runs/get":
+					assert.Equal(t, "42", r.URL.Query().Get("run_id"))
+					w.WriteHeader(tt.getStatus)
+					_, _ = w.Write([]byte(tt.getBody))
+				case "/api/2.2/jobs/runs/cancel":
+					cancels.Add(1)
+					if tt.cancelStatus != 0 {
+						w.WriteHeader(tt.cancelStatus)
+						_, _ = w.Write([]byte(`{"error_code":"INVALID_STATE","message":"cannot cancel"}`))
+						return
+					}
+					_, _ = w.Write([]byte(`{}`))
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(srv.Close)
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, Token: "token"})
+			require.NoError(t, err)
+
+			err = verifyRunAcceleratorPool(t.Context(), w, 42, "pool-1")
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.wantErr)
+			}
+			assert.Equal(t, tt.wantCancel, cancels.Load() == 1)
 		})
 	}
 }

@@ -41,7 +41,7 @@ func checkServerAcceleratorPool(meta serverMetadata, connectionName, requestedPo
 		errServerEnvironmentMismatch, connectionName, problem)
 }
 
-// TODO: Switch to jobs.Compute.AcceleratorPoolId and client.Jobs once the pinned Go SDK has the field.
+// TODO: Switch to jobs.Compute.AcceleratorPoolId and client.Jobs, including the raw read in fetchRunAcceleratorPool, once the pinned Go SDK has the field.
 func submitRun(ctx context.Context, client *databricks.WorkspaceClient, request jobs.SubmitRun, poolID string) (int64, error) {
 	if poolID == "" {
 		waiter, err := client.Jobs.Submit(ctx, request)
@@ -100,4 +100,61 @@ func withAcceleratorPoolID(body []byte, poolID string) ([]byte, error) {
 		return nil, err
 	}
 	return json.Marshal(run)
+}
+
+// verifyRunAcceleratorPool cancels the run and returns an error unless the Jobs API reports the
+// requested pool on its SSH server task.
+func verifyRunAcceleratorPool(ctx context.Context, client *databricks.WorkspaceClient, runID int64, poolID string) error {
+	got, err := fetchRunAcceleratorPool(ctx, client, runID)
+	if err != nil {
+		return fmt.Errorf("could not confirm that the Jobs API kept --accelerator-pool-id %q on run %d (%w), %s", poolID, runID, err, cancelUnverifiedRun(ctx, client, runID))
+	}
+	if got != poolID {
+		return fmt.Errorf("the Jobs API did not keep --accelerator-pool-id %q on run %d (GPU pools may not be enabled in this workspace yet), %s", poolID, runID, cancelUnverifiedRun(ctx, client, runID))
+	}
+	return nil
+}
+
+// cancelUnverifiedRun cancels runID and says how that went: a run left going would start a server
+// that records a pool it is not on.
+func cancelUnverifiedRun(ctx context.Context, client *databricks.WorkspaceClient, runID int64) string {
+	if _, err := client.Jobs.CancelRun(ctx, jobs.CancelRun{RunId: runID}); err != nil {
+		return fmt.Sprintf("and canceling the run failed, so cancel it yourself: %v", err)
+	}
+	return "so the run was canceled"
+}
+
+// fetchRunAcceleratorPool returns the pool the Jobs API reports on the SSH server task of runID.
+func fetchRunAcceleratorPool(ctx context.Context, client *databricks.WorkspaceClient, runID int64) (string, error) {
+	apiClient, err := databricksclient.New(client.Config)
+	if err != nil {
+		return "", fmt.Errorf("failed to create API client: %w", err)
+	}
+	var raw json.RawMessage
+	if err := apiClient.Do(ctx, http.MethodGet, "/api/2.2/jobs/runs/get", auth.WorkspaceIDHeaders(client.Config), nil, jobs.GetRunRequest{RunId: runID}, &raw); err != nil {
+		return "", err
+	}
+	return acceleratorPoolFromRun(raw, sshServerTaskKey)
+}
+
+// acceleratorPoolFromRun returns the pool the run reports on its task taskKey, or "" when that task
+// reports none. The pinned SDK's jobs.Compute has no such field, so it is read from the raw JSON.
+func acceleratorPoolFromRun(body []byte, taskKey string) (string, error) {
+	var run struct {
+		Tasks []struct {
+			TaskKey string `json:"task_key"`
+			Compute struct {
+				AcceleratorPoolID string `json:"accelerator_pool_id"`
+			} `json:"compute"`
+		} `json:"tasks"`
+	}
+	if err := json.Unmarshal(body, &run); err != nil {
+		return "", err
+	}
+	for _, task := range run.Tasks {
+		if task.TaskKey == taskKey {
+			return task.Compute.AcceleratorPoolID, nil
+		}
+	}
+	return "", fmt.Errorf("run has no task %q", taskKey)
 }
