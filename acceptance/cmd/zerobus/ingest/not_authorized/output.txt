@@ -15,8 +15,10 @@ Exit code: 13
     "message": "no records written: zerobus: IngestRecords: transport: open \"main.default.events\": headers provider: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
     "records": {
       "failed": [
-        1,
-        2
+        [
+          1,
+          2
+        ]
       ],
       "failed_outcome": "not_sent"
     }
