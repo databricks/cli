@@ -440,6 +440,7 @@ var OwnedRules = map[int]bool{
 	560:  true, // variables.*.value#check#4
 	563:  true, // variables.*.lookup#check#1
 	564:  true, // variables.*.lookup#check#2
+	566:  true, // variables.*.lookup#check#3
 	570:  true, // variables.*.sensitive#xform#1
 	572:  true, // variables.*.sensitive#check#1
 	576:  true, // variables#check#2
@@ -673,6 +674,7 @@ var stepRules = map[string]Rule{
 	"workspace.root_path#check#7":                            {Line: 517, Marker: "", NoPath: true, NoLocation: true, Detail: "The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared"},
 	"variables.*.lookup#check#1":                             {Line: 563, Marker: "", NoPath: true, NoLocation: true},
 	"variables.*.lookup#check#2":                             {Line: 564, Marker: "", NoPath: true, NoLocation: true},
+	"variables.*.lookup#check#3":                             {Line: 566, Marker: "", NoPath: true, NoLocation: true},
 	"variables.*.sensitive#xform#1":                          {Line: 570, Marker: ""},
 	"variables.*.sensitive#check#1":                          {Line: 572, Marker: "", Detail: "The variable \"\x00key\x00\" is sensitive, so its value must not appear in plain text.\nA variable is sensitive when it is marked with \"sensitive: true\" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable."},
 	"variables#check#2":                                      {Line: 576, Marker: "", NoPath: true, NoLocation: true},

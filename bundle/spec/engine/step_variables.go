@@ -287,6 +287,7 @@ func (s *state) lookup(key rt.Opt[string]) rt.Opt[any] {
 //
 //spec:claims variables.*.lookup#check#1
 //spec:claims variables.*.lookup#check#2
+//spec:claims variables.*.lookup#check#3
 //spec:reads variables.*.value
 //spec:writes variables.*.value
 func (s *state) stepLookupVariables() {
@@ -313,16 +314,16 @@ func (s *state) stepLookupVariables() {
 			continue
 		}
 		if n := lookupFields(v.Lookup); n != 1 {
-			reason := "exactly one lookup field must be provided"
+			rule, reason := "variables.*.lookup#check#2", "exactly one lookup field must be provided"
 			if n == 0 {
-				reason = "no valid lookup fields provided"
+				rule, reason = "variables.*.lookup#check#1", "no valid lookup fields provided"
 			}
 			l, prev := v.Lookup, failed[k]
 			failed[k] = func() {
 				if prev != nil {
 					prev()
 				}
-				s.lookupFailed(k, l, "variables.*.lookup#check#1", reason)
+				s.lookupFailed(k, l, rule, reason)
 			}
 			continue
 		}
@@ -382,7 +383,7 @@ func (s *state) resolveLookup(key string, l *variable.Lookup) bool {
 				continue
 			}
 			if o := s.cfg.Variables[segs[1]]; o != nil && o.Lookup != nil && lookupFields(o.Lookup) > 0 {
-				s.report(stepRule("variables.*.lookup#check#2"), diag.Error, "lookup variables cannot contain references to another lookup variables", Pos{}, "variables", key, "lookup")
+				s.report(stepRule("variables.*.lookup#check#3"), diag.Error, "lookup variables cannot contain references to another lookup variables", Pos{}, "variables", key, "lookup")
 				return false
 			}
 		}

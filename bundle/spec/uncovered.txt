@@ -36,7 +36,6 @@ job_runs.*.lifecycle.triggers[*]#check#8
 artifacts.*#check#3
 apps.*.thumbnail#check#3
 job_runs.*.lifecycle.triggers[*]#check#9
-variables.*.lookup#check#3
 pipelines.*.libraries#check#1
 experimental.scripts.preinit#check#2
 experimental.scripts.postinit#check#2
