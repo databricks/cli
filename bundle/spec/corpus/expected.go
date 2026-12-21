@@ -61,7 +61,6 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ21", compat: "C4", reason: "two apps with one source code path are an error"},
 	{marker: "Δ21", old: appsWithoutPath, compat: "C1", reason: "apps that write no source code path (a git source) do not share one; Go compares their empty paths"},
 	{marker: "Δ23", compat: "C3", reason: "a permission entry with several principals keeps the first, with a warning"},
-	{marker: "Δ27", compat: "C3", reason: "an exact /Workspace or /Volumes root is prefixed again, with a warning"},
 	{marker: "Δ41", compat: "C3", reason: "an include entry that names a file with glob characters loads that file, with a warning"},
 	{marker: "Δ41", config: extraInNew, reported: true, compat: "C2", reason: "the file such an entry names is loaded: what it defines is in the new config only"},
 	{marker: "Δ44", compat: "C3", reason: "** in a pipeline library path matches one directory level, with a warning"},

@@ -504,7 +504,6 @@ workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
   xform     starts_with(root_as_written, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", .) : with_workspace_prefix(root_as_written, .)
   check     is_abs(.)                                                                   E  workspace.root_path {.} is not an absolute path   Δ9
-  check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
   check     !dev || is_nonempty(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
 # validate_volume_path.go:28-52: the four paths in this order; a root under /Volumes ends the check, so the three

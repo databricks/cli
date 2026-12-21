@@ -810,7 +810,7 @@ func (s *state) resourcePermissions(c *permChain, res *config.Resources, rm *Res
 //spec:claims run_as#check#8
 //spec:claims run_as#check#9
 //spec:claims run_as#check#10
-//spec:claims workspace.root_path#check#7
+//spec:claims workspace.root_path#check#6
 //spec:reads permissions run_as workspace.root_path workspace.file_path workspace.sync_mode bundle variables
 func (s *state) stepPermissionAdvice() {
 	// Go gives this advice late in the phase, which an error before it ends.
@@ -845,7 +845,7 @@ func (s *state) stepPermissionAdvice() {
 			return s.text(p.GroupName) == "users" && s.text(string(p.Level)) == levelCanManage
 		})
 		if !users {
-			s.reportDetail(stepRule("workspace.root_path#check#7"), diag.Warning,
+			s.reportDetail(stepRule("workspace.root_path#check#6"), diag.Warning,
 				fmt.Sprintf("the bundle root path %s is writable by all workspace users", root),
 				"The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared",
 				Pos{}, "workspace", "root_path")
