@@ -93,9 +93,8 @@ type GitFunc func(ctx context.Context) (*GitInfo, error)
 // A goroutine only fills its own future. A result enters the tree only at an await, on the
 // goroutine of the rules, in the order of the rules, and the errors are reported there in the
 // order they always were (by variable key), so the result does not depend on the order in which the
-// calls complete. A configuration error that Go finds before it asks the workspace (a rule with
-// stop: entry) means the result is not needed: the await does not wait, and the calls are
-// cancelled when Init returns.
+// calls complete. An error reported before a result is read means Go has stopped before it asks
+// the workspace: the await does not wait, and the calls are canceled when Init returns.
 
 // future is the result of an effect call that runs on its own goroutine.
 type future[T any] struct {
@@ -207,7 +206,7 @@ func (s *state) ensureUser() {
 			e.abortAt = len(s.diags)
 		} else if u, err := e.user.await(); err != nil {
 			// Go's PopulateCurrentUser fails, and the phase ends with it (diag.FromErr)
-			s.diags = append(s.diags, Diagnostic{Diagnostic: diag.Diagnostic{Severity: diag.Error, Summary: err.Error()}})
+			s.diags = append(s.diags, Diagnostic{Severity: diag.Error, Summary: err.Error()})
 			e.abortAt = len(s.diags)
 		} else {
 			s.in.User = u

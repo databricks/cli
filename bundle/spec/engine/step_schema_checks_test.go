@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -71,12 +72,16 @@ func plainDiags(ds diag.Diagnostics) []string {
 	var out []string
 	for _, d := range ds {
 		s := d.Summary
+		var sSb74 strings.Builder
 		for _, p := range d.Paths {
-			s += " @ " + p.String()
+			sSb74.WriteString(" @ " + p.String())
 		}
+		s += sSb74.String()
+		var sSb77 strings.Builder
 		for _, l := range d.Locations {
-			s += fmt.Sprintf(" in %s:%d:%d", filepath.Base(l.File), l.Line, l.Column)
+			sSb77.WriteString(fmt.Sprintf(" in %s:%d:%d", filepath.Base(l.File), l.Line, l.Column))
 		}
+		s += sSb77.String()
 		out = append(out, s)
 	}
 	return out

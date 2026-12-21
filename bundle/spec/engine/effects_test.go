@@ -111,13 +111,13 @@ func TestEffectsCompleteInAnyOrder(t *testing.T) {
 }
 
 // A configuration error found before the user is read ends the phase without waiting for the
-// call, which is cancelled; the tree is the one of the selection, as Go has it when it stops there.
+// call, which is canceled; the tree is the one of the selection, as Go has it when it stops there.
 func TestEffectsConfigErrorDoesNotWait(t *testing.T) {
 	dir := writeBundle(t, map[string]string{"databricks.yml": "bundle:\n  name: stalled\nvariables:\n  a:\n    default: x\n"})
-	var cancelled atomic.Bool
+	var canceled atomic.Bool
 	stall := func(ctx context.Context) (*iam.User, error) {
 		<-ctx.Done()
-		cancelled.Store(true)
+		canceled.Store(true)
 		return nil, ctx.Err()
 	}
 	se, _ := Open(t.Context(), dir, OpenInputs{})
@@ -135,7 +135,7 @@ func TestEffectsConfigErrorDoesNotWait(t *testing.T) {
 	}
 	assert.Nil(t, se.Result().Config.Workspace.CurrentUser)
 	assert.Empty(t, se.Result().Config.Workspace.RootPath)
-	assert.Eventually(t, cancelled.Load, 10*time.Second, time.Millisecond, "the call is cancelled")
+	assert.Eventually(t, canceled.Load, 10*time.Second, time.Millisecond, "the call is canceled")
 }
 
 // The lookups whose names are final when Init starts run at the same time: each call waits until

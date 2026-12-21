@@ -85,14 +85,12 @@ func (s *state) stepInternalFields() {
 			detail += " " + hint
 		}
 		s.diags = append(s.diags, Diagnostic{
-			Diagnostic: diag.Diagnostic{
-				Severity:  diag.Warning,
-				Summary:   "internal field: " + h.path[len(h.path)-1].text(),
-				Detail:    detail,
-				Locations: []diag.Location{s.meta.location(h.pos)},
-				Paths:     paths,
-			},
-			Rule: stepRule(internalFieldsRule),
+			Severity:  diag.Warning,
+			Summary:   "internal field: " + h.path[len(h.path)-1].text(),
+			Detail:    detail,
+			Locations: []diag.Location{s.meta.location(h.pos)},
+			Paths:     paths,
+			Rule:      stepRule(internalFieldsRule),
 		})
 	}
 	s.meta.internal = nil

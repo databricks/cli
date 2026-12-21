@@ -174,13 +174,11 @@ func (w *schemaWalk) checkRequired(path []pathPart, text string, v any, pattern 
 			continue
 		}
 		w.required = append(w.required, Diagnostic{
-			Diagnostic: diag.Diagnostic{
-				Severity:  diag.Warning,
-				Summary:   fmt.Sprintf("required field %q is not set", field),
-				Locations: w.s.meta.LocateString(text),
-				Paths:     structPaths(path),
-			},
-			Rule: stepRule("**#check#1"),
+			Severity:  diag.Warning,
+			Summary:   fmt.Sprintf("required field %q is not set", field),
+			Locations: w.s.meta.LocateString(text),
+			Paths:     structPaths(path),
+			Rule:      stepRule("**#check#1"),
 		})
 	}
 }
@@ -196,13 +194,11 @@ func (w *schemaWalk) checkEnum(path []pathPart, v any, pattern string) {
 	}
 	text := structPaths(path)[0].String()
 	w.enums = append(w.enums, Diagnostic{
-		Diagnostic: diag.Diagnostic{
-			Severity:  diag.Warning,
-			Summary:   fmt.Sprintf("invalid value %q for enum field. Valid values are %v", str, values),
-			Locations: w.s.meta.LocateString(text),
-			Paths:     structPaths(path),
-		},
-		Rule: stepRule("**#check#2"),
+		Severity:  diag.Warning,
+		Summary:   fmt.Sprintf("invalid value %q for enum field. Valid values are %v", str, values),
+		Locations: w.s.meta.LocateString(text),
+		Paths:     structPaths(path),
+		Rule:      stepRule("**#check#2"),
 	})
 }
 
