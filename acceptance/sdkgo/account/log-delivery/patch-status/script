@@ -1,0 +1,17 @@
+title "patch-status with positional arguments"
+trace $CLI account log-delivery patch-status config-1 DISABLED
+
+title "patch-status with --json"
+trace $CLI account log-delivery patch-status config-1 --json '{"status": "ENABLED"}'
+
+title "--json names another config_id than the argument"
+trace $CLI account log-delivery patch-status config-1 --json '{"config_id": "config-2", "status": "DISABLED"}'
+
+title "an unknown field in --json warns"
+trace $CLI account log-delivery patch-status config-1 --json '{"status": "DISABLED", "not_a_field": true}'
+
+title "a missing configuration"
+trace musterr $CLI account log-delivery patch-status missing DISABLED
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

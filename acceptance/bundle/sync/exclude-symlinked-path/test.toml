@@ -1,0 +1,2 @@
+# Symlinks need extra privileges on Windows.
+GOOS.windows = false

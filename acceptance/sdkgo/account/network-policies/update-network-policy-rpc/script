@@ -1,0 +1,4 @@
+trace $CLI account network-policies update-network-policy-rpc policy-1 --network-policy-id policy-2 --json '{"egress": {"network_access": {"restriction_mode": "FULL_ACCESS"}}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

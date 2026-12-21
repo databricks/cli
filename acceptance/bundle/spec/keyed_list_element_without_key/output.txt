@@ -1,0 +1,52 @@
+
+=== tasks without task_key merge into one task
+
+>>> [CLI] bundle validate -o json
+[
+  {
+    "existing_cluster_id": "cluster-1",
+    "notebook_task": {
+      "notebook_path": "/Workspace/third"
+    },
+    "task_key": ""
+  }
+]
+
+=== job clusters without job_cluster_key merge into one job cluster
+
+>>> [CLI] bundle validate -o json
+[
+  {
+    "job_cluster_key": "",
+    "new_cluster": {
+      "node_type_id": "i3.2xlarge",
+      "num_workers": 2,
+      "spark_version": "15.4.x-scala2.12"
+    }
+  }
+]
+
+=== parameters without name merge into one parameter
+
+>>> [CLI] bundle validate -o json
+[
+  {
+    "default": "second",
+    "name": ""
+  }
+]
+
+=== app resources without name merge into one resource
+
+>>> [CLI] bundle validate -o json
+[
+  {
+    "description": "second",
+    "name": "",
+    "secret": {
+      "key": "key-b",
+      "permission": "READ",
+      "scope": "scope-b"
+    }
+  }
+]
