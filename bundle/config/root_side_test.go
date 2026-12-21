@@ -1,0 +1,233 @@
+package config_test
+
+import (
+	"encoding/json"
+	"slices"
+	"testing"
+
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const sideYAML = `
+bundle:
+  name: side
+
+artifacts:
+  wheels:
+    files:
+      - source: first/*.whl
+      - source: second.whl
+        patched: second-patched.whl
+
+resources:
+  jobs:
+    a:
+      name: job ${resources.schemas.s.name}
+      max_concurrent_runs: ${resources.jobs.b.max_concurrent_runs}
+      tags:
+        plain: value
+        "with.dot": ${resources.jobs.b.name}
+        "it's.here": ${resources.jobs.b.id}
+      tasks:
+        - task_key: one
+        - task_key: two
+          notebook_task:
+            notebook_path: ${resources.jobs.b.name}
+      permissions:
+        - level: CAN_VIEW
+          group_name: ${resources.jobs.b.name}
+    b:
+      name: escaped $${resources.jobs.a.name}
+      lifecycle:
+        prevent_destroy: ${resources.jobs.a.name}
+  schemas:
+    s:
+      name: s
+      catalog_name: main
+      grants:
+        - principal: someone
+          privileges: [USE_SCHEMA]
+`
+
+func loadSide(t *testing.T) *config.Root {
+	root, diags := config.LoadFromBytes("side.yml", []byte(sideYAML))
+	require.NoError(t, diags.Error())
+	return root
+}
+
+func TestReferenceAt(t *testing.T) {
+	root := loadSide(t)
+
+	// A reference in a field that is not a string is not in the typed configuration.
+	assert.Zero(t, root.Resources.Jobs["a"].MaxConcurrentRuns)
+	text, ok := root.ReferenceAt(structpath.MustParsePath("resources.jobs.a.max_concurrent_runs"))
+	assert.True(t, ok)
+	assert.Equal(t, "${resources.jobs.b.max_concurrent_runs}", text)
+
+	assert.False(t, root.Resources.Jobs["b"].Lifecycle.PreventDestroy)
+	_, ok = root.ReferenceAt(structpath.MustParsePath("resources.jobs.b.lifecycle.prevent_destroy"))
+	assert.True(t, ok)
+
+	for _, path := range []string{
+		"resources.jobs.a.tags.plain",
+		// An escaped reference is a literal.
+		"resources.jobs.b.name",
+		"resources.jobs.a.tasks",
+		"resources.jobs.missing.name",
+	} {
+		_, ok = root.ReferenceAt(structpath.MustParsePath(path))
+		assert.False(t, ok, path)
+	}
+}
+
+func TestResourceNodes(t *testing.T) {
+	nodes := loadSide(t).ResourceNodes()
+	slices.Sort(nodes)
+	assert.Equal(t, []string{
+		"resources.jobs.a",
+		"resources.jobs.a.permissions",
+		"resources.jobs.b",
+		"resources.schemas.s",
+		"resources.schemas.s.grants",
+	}, nodes)
+}
+
+func TestResourceNodeOf(t *testing.T) {
+	for path, want := range map[string]string{
+		"resources.jobs.a":                              "resources.jobs.a",
+		"resources.jobs.a.tasks[0].task_key":            "resources.jobs.a",
+		"resources.jobs.a.permissions":                  "resources.jobs.a.permissions",
+		"resources.jobs.a.permissions[0].level":         "resources.jobs.a.permissions",
+		"resources.schemas.s.grants[0].privileges[0]":   "resources.schemas.s.grants",
+		"resources.jobs":                                "",
+		"var.foo":                                       "",
+		"bundle.name":                                   "",
+		"workspace.file_path":                           "",
+		"resources.pipelines.p.configuration.some.key":  "resources.pipelines.p",
+		"resources.pipelines.00_p.clusters[1].label[2]": "resources.pipelines.00_p",
+	} {
+		node, err := config.ResourceNodeOf(path)
+		require.NoError(t, err, path)
+		assert.Equal(t, want, node, path)
+	}
+
+	_, err := config.ResourceNodeOf("resources.jobs.a.tasks[x]")
+	assert.Error(t, err)
+}
+
+func TestResourceKeyParts(t *testing.T) {
+	group, name, ok := config.ResourceKeyParts("resources.jobs.a")
+	assert.True(t, ok)
+	assert.Equal(t, "jobs", group)
+	assert.Equal(t, "a", name)
+
+	for _, key := range []string{"resources.jobs.a.permissions", "resources.jobs", "bundle.name.x", "resources.jobs[0]", ""} {
+		_, _, ok = config.ResourceKeyParts(key)
+		assert.False(t, ok, key)
+	}
+}
+
+func TestWalkNodeReferences(t *testing.T) {
+	root := loadSide(t)
+
+	walk := func(node string) map[string]string {
+		out := map[string]string{}
+		require.NoError(t, root.WalkNodeReferences(node, func(field *structpath.PathNode, text string) {
+			out[field.String()] = text
+		}))
+		return out
+	}
+
+	// The field is a structpath: a key with a dot stays one key. The permissions are a
+	// node of their own.
+	assert.Equal(t, map[string]string{
+		"name":                                 "job ${resources.schemas.s.name}",
+		"max_concurrent_runs":                  "${resources.jobs.b.max_concurrent_runs}",
+		"tags['with.dot']":                     "${resources.jobs.b.name}",
+		"tags['it''s.here']":                   "${resources.jobs.b.id}",
+		"tasks[1].notebook_task.notebook_path": "${resources.jobs.b.name}",
+	}, walk("resources.jobs.a"))
+
+	assert.Equal(t, map[string]string{
+		"[0].group_name": "${resources.jobs.b.name}",
+	}, walk("resources.jobs.a.permissions"))
+
+	assert.Equal(t, map[string]string{
+		"lifecycle.prevent_destroy": "${resources.jobs.a.name}",
+	}, walk("resources.jobs.b"))
+
+	assert.Empty(t, walk("resources.schemas.s"))
+	assert.Error(t, root.WalkNodeReferences("resources.jobs.missing", func(*structpath.PathNode, string) {}))
+}
+
+func TestResolveResourceReferencesAt(t *testing.T) {
+	root := loadSide(t)
+
+	state := map[string]string{
+		"resources.schemas.s.name":                `"deployed"`,
+		"resources.jobs.b.max_concurrent_runs":    `7`,
+		"resources.jobs.b.id":                     `"123"`,
+		"resources.jobs.b.lifecycle.not_in_state": `null`,
+	}
+	var asked []string
+	err := root.ResolveResourceReferencesAt(structpath.MustParsePath("resources.jobs.a"), func(reference *structpath.PathNode) (json.RawMessage, bool) {
+		asked = append(asked, reference.String())
+		raw, ok := state[reference.String()]
+		return json.RawMessage(raw), ok
+	})
+	require.NoError(t, err)
+
+	a := root.Resources.Jobs["a"]
+	assert.Equal(t, "job deployed", a.Name)
+	assert.Equal(t, 7, a.MaxConcurrentRuns)
+	assert.Equal(t, "123", a.Tags["it's.here"])
+	// Not in the state: the value of the configuration, where the escaped reference
+	// is a literal still.
+	assert.Equal(t, "escaped $${resources.jobs.a.name}", a.Tags["with.dot"])
+	assert.Contains(t, asked, "resources.jobs.b.name")
+
+	// Only the target is resolved.
+	_, ok := root.ReferenceAt(structpath.MustParsePath("resources.jobs.b.lifecycle.prevent_destroy"))
+	assert.True(t, ok)
+}
+
+func TestMoveListElements(t *testing.T) {
+	root := loadSide(t)
+	files := structpath.MustParsePath("artifacts.wheels.files")
+	source := func(i int) *structpath.PathNode { return structpath.NewPath(files, i, "source") }
+
+	first := root.GetLocationOf(source(0))
+	second := root.GetLocationOf(source(1))
+	require.NotZero(t, first.Line)
+	require.NotZero(t, second.Line)
+	require.NotEqual(t, first, second)
+
+	artifact := root.Artifacts["wheels"]
+	artifact.Files = []config.ArtifactFile{
+		artifact.Files[1],
+		{Source: "first/a.whl"},
+		{Source: "first/b.whl"},
+		{Source: "new.whl"},
+	}
+	require.NoError(t, root.MoveListElements(files, []int{1, 0, 0, -1}))
+
+	// The values are those of the typed configuration, the locations moved with the
+	// elements they were made from.
+	got := root.Artifacts["wheels"].Files
+	require.Len(t, got, 4)
+	assert.Equal(t, config.ArtifactFile{Source: "second.whl", Patched: "second-patched.whl"}, got[0])
+	assert.Equal(t, "first/a.whl", got[1].Source)
+	assert.Equal(t, "first/b.whl", got[2].Source)
+	assert.Equal(t, "new.whl", got[3].Source)
+
+	assert.Equal(t, second, root.GetLocationOf(source(0)))
+	assert.Equal(t, first, root.GetLocationOf(source(1)))
+	assert.Equal(t, first, root.GetLocationOf(source(2)))
+	assert.Zero(t, root.GetLocationOf(source(3)))
+
+	// A list the configuration does not have is not an error.
+	require.NoError(t, root.MoveListElements(structpath.MustParsePath("artifacts.other.files"), []int{0}))
+}

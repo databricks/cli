@@ -25,6 +25,7 @@ var (
 	deferRE    = regexp.MustCompile(`\s*deferred:\s*(skip|keep|error)`)
 	phaseRE    = regexp.MustCompile(`\s*phase:\s*(plan|validate|deploy)\b`)
 	bothRE     = regexp.MustCompile(`\s*both:\s*old\b`)
+	noPathRE   = regexp.MustCompile(`\s*path:\s*none\b`)
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
 	sevRE      = regexp.MustCompile(`\s{2,}([EWR])(\s|$)`)
 	whenRE     = regexp.MustCompile(`\bwhen\b`)
@@ -84,6 +85,7 @@ func splitTail(text string) string {
 	text = deferRE.ReplaceAllString(text, "")
 	text = phaseRE.ReplaceAllString(text, "")
 	text = bothRE.ReplaceAllString(text, "")
+	text = noPathRE.ReplaceAllString(text, "")
 	text = excRE.ReplaceAllString(text, "")
 	if m := sevRE.FindStringIndex(text); m != nil {
 		text = text[:m[0]]
@@ -98,6 +100,7 @@ func Severity(line string) (sev byte, msg string) {
 	line = deferRE.ReplaceAllString(line, "")
 	line = phaseRE.ReplaceAllString(line, "")
 	line = bothRE.ReplaceAllString(line, "")
+	line = noPathRE.ReplaceAllString(line, "")
 	line = excRE.ReplaceAllString(line, "")
 	m := sevRE.FindStringSubmatchIndex(line)
 	if m == nil {
@@ -158,6 +161,12 @@ func Phase(text string) string {
 		return m[1]
 	}
 	return ""
+}
+
+// NoPath reports whether a rule has the annotation `path: none`: its diagnostic is reported without a
+// path, as Go reports it.
+func NoPath(text string) bool {
+	return noPathRE.MatchString(text)
 }
 
 // BothOld reports whether an alias rule has the annotation `both: old`: the value written under the old

@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -18,14 +16,15 @@ import (
 // returned only after every reference was checked, so an invalid reference later in the template
 // is reported instead.
 func evaluateTemplate(state TFStateAttrs, template string) (result string, hasNull bool, err error) {
-	ref, ok := dynvar.NewRef(dyn.V(template))
-	if !ok {
+	refs := structpath.References(template)
+	if len(refs) == 0 {
 		return template, false, nil
 	}
 
 	var missingErr error
 	result = template
-	for _, pathString := range ref.References() {
+	for _, r := range refs {
+		pathString := r.Path
 		path, err := structpath.ParsePath(pathString)
 		if err != nil {
 			return "", false, fmt.Errorf("cannot parse reference path %q: %w", pathString, err)

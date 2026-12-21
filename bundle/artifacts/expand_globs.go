@@ -6,18 +6,17 @@ import (
 	"path/filepath"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/patchwheel"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-func createGlobError(v dyn.Value, p dyn.Path, message string) diag.Diagnostic {
-	// The pattern contained in v is an absolute path.
+func createGlobError(source string, loc diag.Location, p *structpath.PathNode, message string) diag.Diagnostic {
+	// The pattern is an absolute path.
 	// Make it relative to the value's location to make it more readable.
-	source := v.MustString()
-	if l := v.Location(); l.File != "" {
-		rel, err := filepath.Rel(filepath.Dir(l.File), source)
+	if loc.File != "" {
+		rel, err := filepath.Rel(filepath.Dir(loc.File), source)
 		if err == nil {
 			source = rel
 		}
@@ -26,8 +25,8 @@ func createGlobError(v dyn.Value, p dyn.Path, message string) diag.Diagnostic {
 	return diag.Diagnostic{
 		Severity:  diag.Error,
 		Summary:   fmt.Sprintf("%s: %s", source, message),
-		Locations: []diag.Location{v.Location()},
-		Paths:     dyn.ToStructPaths(p),
+		Locations: []diag.Location{loc},
+		Paths:     []*structpath.PathNode{p},
 	}
 }
 
@@ -40,90 +39,79 @@ func (e expandGlobs) Name() string {
 }
 
 func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	artifact := b.Config.Artifacts[e.name]
+	if artifact == nil {
+		return nil
+	}
+
 	// Base path for this mutator.
 	// This path is set with the list of expanded globs when done.
-	base := dyn.NewPath(
-		dyn.Key("artifacts"),
-		dyn.Key(e.name),
-		dyn.Key("files"),
-	)
-
-	// Pattern to match the source key in the files sequence.
-	pattern := dyn.NewPatternFromPath(base).Append(
-		dyn.AnyIndex(),
-		dyn.Key("source"),
-	)
+	base := structpath.NewPath(nil, "artifacts", e.name, "files")
 
 	var diags diag.Diagnostics
-	err := b.Config.Mutate(func(rootv dyn.Value) (dyn.Value, error) {
-		var output []dyn.Value
-		_, err := dyn.MapByPattern(rootv, pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			if v.Kind() != dyn.KindString {
-				return v, nil
-			}
-
-			source := v.MustString()
-
-			// Expand any glob reference in files source path
-			matches, err := filepath.Glob(source)
-			if err != nil {
-				diags = diags.Append(createGlobError(v, p, err.Error()))
-
-				// Drop this value from the list; this does not matter since we've raised an error anyway
-				return v, nil
-			}
-
-			// Note, we're applying this for all artifact types, not just "whl".
-			// Rationale:
-			//  1. type is optional
-			//  2. if you have wheels in other artifact type, maybe you still want the filter logic? impossible to say.
-			matches = patchwheel.FilterLatestWheels(ctx, matches)
-
-			if len(matches) == 0 && b.SkipLocalFileValidation {
-				d := createGlobError(v, p, "no matching files")
-				d.Severity = diag.Warning
-				diags = diags.Append(d)
-				matches = []string{source}
-			}
-
-			if len(matches) == 1 && matches[0] == source {
-				// No glob expansion was performed.
-				// Keep node unchanged. We need to ensure that "patched" field remains and not wiped out by code below.
-				parent, err := dyn.GetByPath(rootv, p[0:len(p)-1])
-				if err != nil {
-					log.Debugf(ctx, "Failed to get parent of %s", p.String())
-				} else {
-					output = append(output, parent)
-				}
-				return v, nil
-			}
-
-			if len(matches) == 0 {
-				diags = diags.Append(createGlobError(v, p, "no matching files"))
-
-				// Drop this value from the list; this does not matter since we've raised an error anyway
-				return v, nil
-			}
-
-			for _, match := range matches {
-				output = append(output, dyn.V(
-					map[string]dyn.Value{
-						"source": dyn.NewValue(match, v.Locations()),
-					},
-				))
-			}
-
-			return v, nil
-		})
-
-		if err != nil || diags.HasError() {
-			return rootv, err
+	var output []config.ArtifactFile
+	// The file that each entry of output was made from.
+	var from []int
+	for i, file := range artifact.Files {
+		// A file without a source is not expanded and not kept.
+		if file.Source == "" {
+			continue
 		}
 
-		// Set the expanded globs back into the configuration.
-		return dyn.SetByPath(rootv, base, dyn.V(output))
-	})
-	if err != nil {
+		source := file.Source
+		p := structpath.NewPath(base, i, "source")
+		loc := b.Config.GetLocationOf(p)
+
+		// Expand any glob reference in files source path
+		matches, err := filepath.Glob(source)
+		if err != nil {
+			diags = diags.Append(createGlobError(source, loc, p, err.Error()))
+
+			// Drop this value from the list; this does not matter since we've raised an error anyway
+			continue
+		}
+
+		// Note, we're applying this for all artifact types, not just "whl".
+		// Rationale:
+		//  1. type is optional
+		//  2. if you have wheels in other artifact type, maybe you still want the filter logic? impossible to say.
+		matches = patchwheel.FilterLatestWheels(ctx, matches)
+
+		if len(matches) == 0 && b.SkipLocalFileValidation {
+			d := createGlobError(source, loc, p, "no matching files")
+			d.Severity = diag.Warning
+			diags = diags.Append(d)
+			matches = []string{source}
+		}
+
+		if len(matches) == 1 && matches[0] == source {
+			// No glob expansion was performed.
+			// Keep the file unchanged. We need to ensure that "patched" field remains and not wiped out by code below.
+			output = append(output, file)
+			from = append(from, i)
+			continue
+		}
+
+		if len(matches) == 0 {
+			diags = diags.Append(createGlobError(source, loc, p, "no matching files"))
+
+			// Drop this value from the list; this does not matter since we've raised an error anyway
+			continue
+		}
+
+		for _, match := range matches {
+			output = append(output, config.ArtifactFile{Source: match})
+			from = append(from, i)
+		}
+	}
+
+	if diags.HasError() {
+		return diags
+	}
+
+	// Set the expanded globs back into the configuration.
+	artifact.Files = output
+	if err := b.Config.MoveListElements(base, from); err != nil {
 		diags = diags.Extend(diag.FromErr(err))
 	}
 

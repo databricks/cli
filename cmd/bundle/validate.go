@@ -13,8 +13,6 @@ import (
 	"github.com/databricks/cli/bundle/render"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/dyn/convert"
-	"github.com/databricks/cli/libs/dyn/dynloc"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
@@ -31,7 +29,7 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins 
 	if withVariableOrigins && b.Config.Locations != nil && len(b.Config.VariableProvenance()) > 0 {
 		var err error
 		// Runs before the conversion below, since it may add files to __locations.
-		origins, err = variableOriginsOutput(b, b.Config.Locations)
+		origins, err = variableOriginsOutput(b)
 		if err != nil {
 			return err
 		}
@@ -40,11 +38,10 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins 
 	if err != nil {
 		return err
 	}
-	converted, err := convert.FromTyped(redactedRoot, b.Config.Value())
+	tree, err := b.Config.OutputTree(redactedRoot)
 	if err != nil {
 		return err
 	}
-	tree := converted.AsAny()
 	if origins != nil {
 		m, ok := tree.(map[string]any)
 		if !ok {
@@ -78,26 +75,16 @@ type variableProvenanceOutput struct {
 }
 
 // variableOriginsOutput returns the recorded variable origins with positions that index
-// into locs.Files. A file that __locations does not list, such as one that only holds a
-// target lookup, is added at the end so the existing indexes stay valid.
-func variableOriginsOutput(b *bundle.Bundle, locs *dynloc.Locations) (map[string]variableProvenanceOutput, error) {
-	index := map[string]int{}
-	for i, file := range locs.Files {
-		index[file] = i
-	}
+// into the files of __locations. A file that __locations does not list, such as one that
+// only holds a target lookup, is added at the end so the existing indexes stay valid.
+func variableOriginsOutput(b *bundle.Bundle) (map[string]variableProvenanceOutput, error) {
 	position := func(file string, line, column int) ([]int, error) {
 		if file == "" {
 			return nil, nil
 		}
-		rel, err := dynloc.RelativePath(b.BundleRootPath, file)
+		i, err := b.Config.LocationFileIndex(b.BundleRootPath, file)
 		if err != nil {
 			return nil, err
-		}
-		i, ok := index[rel]
-		if !ok {
-			i = len(locs.Files)
-			locs.Files = append(locs.Files, rel)
-			index[rel] = i
 		}
 		return []int{i, line, column}, nil
 	}

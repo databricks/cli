@@ -44,40 +44,33 @@ type expectedDiff struct {
 // marker of the spec; the marker's own rationale is kept with the spec, not here. A diagnostic whose
 // rule has a marker that is not in the table is a mismatch.
 var expectedDiffs = []expectedDiff{
-	{marker: "Δ3", config: shorterList, compat: "C2", reason: "an exact duplicate of an element of a set list is not appended; Go keeps both in the sync lists"},
-	{marker: "Δ2", compat: "C4", reason: "an element of a keyed list without its key is reported; Go merges all such elements into one silently"},
-	{marker: "Δ4", compat: "C3", reason: "a map given to a non-complex variable in a target is its default, with a warning; the shorthand and a map written under default: are one value after Go's rewrite, so both forms are reported"},
+	{marker: "Δ2", compat: "C3", reason: "an app resource without a name is reported; Go merges all such elements into one silently"},
 	{marker: "Δ4", class: "missing in new at targets.*.variables.*.type", compat: "C0", reason: "Go copies type: complex into the target variable when the same file defines the variable; the spec keeps the target as written (the copy depends on the file split)"},
 	{marker: "Δ5", compat: "C3", reason: "compute_id and cluster_id both set: compute_id is used and the user is told"},
+	{marker: "Δ3", config: shorterList, compat: "C2", reason: "an exact duplicate of an element of a set list is not appended; Go keeps both in the sync lists"},
+	{marker: "Δ8", compat: "C3", reason: "a sync pattern that resolves outside the sync root matches nothing, with a warning"},
+	{marker: "Δ42", compat: "C3", reason: "a sync pattern of an included file is joined to its folder, with a warning when its meaning changes"},
+	{marker: "Δ48", compat: "C3", reason: "a pipeline flag that the presets override is reported"},
 	{marker: "Δ6a", path: "resources.jobs.*.deployment", compat: "C3", reason: "the CLI value wins and the user is told; Go overwrites silently"},
 	{marker: "Δ6a", path: "resources.pipelines.*.deployment", compat: "C3", reason: "the CLI value wins and the user is told; Go overwrites silently"},
-	{marker: "Δ7", compat: "C3", reason: "a secret value that comes from a variable definition or a variable with a default is reported"},
-	{marker: "Δ8", compat: "C3", reason: "a sync pattern that resolves outside the sync root matches nothing, with a warning"},
+	{marker: "Δ7", compat: "C3", reason: "a secret value that comes from a variable with a default is reported for the ${variables.X.value} spelling too"},
 	{marker: "Δ9", compat: "C4", reason: "a workspace root that is not absolute is an error"},
 	{marker: "Δ11", compat: "C3", reason: "the variable overrides file: not an object is an error, an unknown key is a warning"},
-	{marker: "Δ12", compat: "C4", reason: "an embedded reference to a map, a list, an absent value or a null is reported"},
+	{marker: "Δ12", compat: "C2", reason: "an embedded reference to an explicit null is the empty text, with a warning; Go writes <nil>"},
 	{marker: "Δ15", compat: "C4", reason: "a UC name that matches two bundle catalogs or schemas is an error"},
 	{marker: "Δ15", config: firstOfTwoNames, reported: true, compat: "C4", reason: "Go replaces a UC name that two resources have by a reference to the first one in map order; the spec reports the name and keeps it"},
-	{marker: "Δ17", compat: "C3", reason: "an alert parent_path outside /Workspace is sent as written, with a warning"},
-	{marker: "Δ18", config: untitledJob, compat: "C2", reason: "a job without a name is named Untitled before the name prefix; Go applies the prefix first, so the name is the prefix alone"},
 	{marker: "Δ20", compat: "C3", reason: "a permission entry without a level or a principal is dropped, with a warning"},
 	{marker: "Δ21", compat: "C4", reason: "two apps with one source code path are an error"},
 	{marker: "Δ21", old: appsWithoutPath, compat: "C1", reason: "apps that write no source code path (a git source) do not share one; Go compares their empty paths"},
 	{marker: "Δ23", compat: "C3", reason: "a permission entry with several principals keeps the first, with a warning"},
 	{marker: "Δ27", compat: "C3", reason: "an exact /Workspace or /Volumes root is prefixed again, with a warning"},
-	{marker: "Δ29", path: "resources.jobs.*.format", compat: "C3", reason: "the CLI value wins and the user is told; Go overwrites silently"},
-	{marker: "Δ29", path: "resources.jobs.*.edit_mode", compat: "C3", reason: "the CLI value wins and the user is told; Go overwrites silently"},
 	{marker: "Δ41", compat: "C3", reason: "an include entry that names a file with glob characters loads that file, with a warning"},
 	{marker: "Δ41", config: extraInNew, reported: true, compat: "C2", reason: "the file such an entry names is loaded: what it defines is in the new config only"},
-	{marker: "Δ42", compat: "C3", reason: "a sync pattern of an included file is joined to its folder, with a warning when its meaning changes"},
-	{marker: "Δ43", compat: "C3", reason: "the deprecated environment variables BUNDLE_ROOT and DATABRICKS_BUNDLE_ENV are reported"},
 	{marker: "Δ44", compat: "C3", reason: "** in a pipeline library path matches one directory level, with a warning"},
 	{marker: "Δ45", compat: "C3", reason: "a development root path without the user name as a path segment is reported"},
 	{marker: "Δ46", compat: "C0", reason: "an include entry that is not a YAML or JSON file is an error at the entry"},
 	{marker: "Δ46", old: upperCaseExtension, compat: "C1", reason: "an included file with its extension in upper case is loaded; Go rejects it"},
-	{marker: "Δ48", compat: "C3", reason: "a pipeline flag that the presets override is reported"},
-	{marker: "Δ49", compat: "C3", reason: "a variable made sensitive over an explicit false is reported"},
-	{marker: "Δ50", compat: "C3", reason: "a cluster field or a schedule that the rules drop is reported"},
+	{marker: "Δ50", compat: "C3", reason: "a cluster field that the pool rules drop is reported"},
 	{marker: "Δ52", config: keptReference, compat: "C2", reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},
 	{marker: "Δ54", old: timeConversion, compat: "C1", reason: "a timestamp in a complex variable is a value; Go fails to convert it back from its typed config"},
 	{marker: "Δ55", old: indexIntoReference, compat: "C1", reason: "a block written as one whole reference to a resource stays a reference; Go fails when it looks for a path below it"},
@@ -93,9 +86,9 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ59", compat: "C0", reason: "a pip path outside the sync root has the message of every other local path"},
 	{marker: "Δ59", old: pipOutsideSyncRoot, reported: true, compat: "C0", reason: "Go's message is that of the failed open under the sync root"},
 	{marker: "Δ60", compat: "C0", reason: "the app permission warning is given for an app that fails a source check too"},
-	{marker: "Δ61", compat: "C4", reason: "an environments section has the shape errors of targets; Go drops the section with a warning and runs without it"},
+	{marker: "Δ61", compat: "C4", reason: "an environments section written as one whole reference is an error, as a targets section so written is; Go selects a default target and reads no target from it"},
 	{marker: "Δ61", config: anyDiff, compat: "C4", reason: "the load ends at the error: the new side has no config to compare"},
-	{marker: "Δ61", old: anyOld, kernel: true, compat: "C4", reason: "what Go reports for a bundle it ran without the section: the warning of the normalization, a target that is then missing, a reference that is then not found"},
+	{marker: "Δ61", old: anyOld, kernel: true, compat: "C4", reason: "what Go reports for the bundle it ran with a default target: the reference that is then not found"},
 }
 
 // expectedFor is the entry that explains a diagnostic of the new side, or nil. The id is the rule's
@@ -231,12 +224,6 @@ func dig(v any, keys ...string) any {
 // (Go dropped the substitutions of the pass) and the new side has it resolved.
 func keptReference(d diff) bool {
 	return strings.HasPrefix(d.Class, "value at ") && strings.Contains(d.Old, "${") && !strings.Contains(d.New, "${")
-}
-
-// untitledJob is the config difference of Δ18: a job name that is the old side's name (the prefix
-// alone) followed by the default name. The values are the JSON strings of the report.
-func untitledJob(d diff) bool {
-	return d.Class == "value at resources.jobs.*.name" && d.New == strings.TrimSuffix(d.Old, `"`)+`Untitled"`
 }
 
 // firstOfTwoNames is the config difference of Δ15: a UC name field where the old side holds a reference

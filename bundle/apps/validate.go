@@ -3,12 +3,14 @@ package apps
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"regexp"
+	"slices"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 )
@@ -92,38 +94,29 @@ type appResourceReference struct {
 	permission   string
 }
 
-// hasPermissions checks if a bundle resource at the given dyn path has a non-empty permissions list.
-func hasPermissions(b *bundle.Bundle, resourcePath string) bool {
-	pv, err := dyn.Get(b.Config.Value(), resourcePath+".permissions")
-	if err != nil {
-		return false
+// permissionPrincipals returns the service_principal_name of every permission entry of
+// the resource, and whether the resource has a non-empty permissions list. The entry
+// type differs per resource type, so the list is read by path.
+func permissionPrincipals(b *bundle.Bundle, refType, resourceKey string) ([]string, bool) {
+	list, err := structaccess.Get(&b.Config, structpath.NewPath(nil, "resources", refType, resourceKey, "permissions"))
+	if err != nil || list == nil {
+		return nil, false
 	}
-	s, ok := pv.AsSequence()
-	return ok && len(s) > 0
-}
-
-// hasAppSPInPermissions checks if any permission entry for the given resource
-// references the app's service principal via variable interpolation.
-func hasAppSPInPermissions(b *bundle.Bundle, resourcePath, appKey string) bool {
-	appSPRef := fmt.Sprintf("${resources.apps.%s.service_principal_client_id}", appKey)
-	pv, err := dyn.Get(b.Config.Value(), resourcePath+".permissions")
-	if err != nil {
-		return false
+	entries := reflect.ValueOf(list)
+	if entries.Kind() != reflect.Slice || entries.Len() == 0 {
+		return nil, false
 	}
-	s, ok := pv.AsSequence()
-	if !ok {
-		return false
-	}
-	for _, entry := range s {
-		spn, err := dyn.Get(entry, "service_principal_name")
+	var out []string
+	for i := range entries.Len() {
+		name, err := structaccess.Get(entries.Index(i).Interface(), structpath.NewPath(nil, "service_principal_name"))
 		if err != nil {
 			continue
 		}
-		if str, ok := spn.AsString(); ok && str == appSPRef {
-			return true
+		if s, ok := name.(string); ok {
+			out = append(out, s)
 		}
 	}
-	return false
+	return out, true
 }
 
 // warnForAppResourcePermissions warns when an app references a bundle resource
@@ -146,12 +139,13 @@ func warnForAppResourcePermissions(b *bundle.Bundle, appKey string, app *resourc
 		}
 		refType, resourceKey := matches[1], matches[2]
 
-		resourcePath := fmt.Sprintf("resources.%s.%s", refType, resourceKey)
-		if !hasPermissions(b, resourcePath) {
+		principals, ok := permissionPrincipals(b, refType, resourceKey)
+		if !ok {
 			continue
 		}
 
-		if hasAppSPInPermissions(b, resourcePath, appKey) {
+		// The app's service principal is referenced via variable interpolation.
+		if slices.Contains(principals, fmt.Sprintf("${resources.apps.%s.service_principal_client_id}", appKey)) {
 			continue
 		}
 

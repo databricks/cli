@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -52,7 +52,7 @@ func escapeMemberKeyPart(part string) string {
 // case-sensitive.
 func MaterializedFeatureMemberKey(member ml.MaterializedFeature) (string, string) {
 	featureName := member.FeatureName
-	if !dynvar.ContainsVariableReference(featureName) {
+	if !structpath.ContainsReference(featureName) {
 		featureName = strings.ToLower(featureName)
 	}
 	parts := []string{"feature_name=" + escapeMemberKeyPart(featureName)}

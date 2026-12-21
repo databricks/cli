@@ -18,8 +18,6 @@ import (
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
@@ -990,11 +988,11 @@ func (b *DeploymentBundle) dependencyRename(label string) (*deployplan.ChangeDes
 // pureRefTarget returns the resource key and field that a pure reference such as
 // ${resources.schemas.s.name} points to; ok is false for anything else.
 func pureRefTarget(refString string) (string, *structpath.PathNode, bool, error) {
-	ref, ok := dynvar.NewRef(dyn.V(refString))
-	if !ok || !ref.IsPure() {
+	refs := structpath.References(refString)
+	if len(refs) == 0 || refs[0].End-refs[0].Start != len(refString) {
 		return "", nil, false, nil
 	}
-	targetPath, err := structpath.ParsePath(ref.References()[0])
+	targetPath, err := structpath.ParsePath(refs[0].Path)
 	if err != nil {
 		return "", nil, false, fmt.Errorf("cannot parse reference %q: %w", refString, err)
 	}
@@ -1601,8 +1599,8 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 
 	var resolved bool
 	for fieldPathStr, refString := range sv.Refs {
-		refs, ok := dynvar.NewRef(dyn.V(refString))
-		if !ok {
+		refs := structpath.References(refString)
+		if len(refs) == 0 {
 			logdiag.LogError(ctx, fmt.Errorf("%s: cannot parse %q", errorPrefix, refString))
 			return false
 		}
@@ -1612,7 +1610,8 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 		// Process each distinct reference once so that a reference appearing more
 		// than once in the same field does not fail with "reference not found".
 		seen := make(map[string]bool)
-		for _, pathString := range refs.References() {
+		for _, r := range refs {
+			pathString := r.Path
 			if seen[pathString] {
 				continue
 			}
@@ -1675,36 +1674,18 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 
 	existingKeys := maps.Clone(db.State)
 
-	patterns := []dyn.Pattern{
-		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey()),
-		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("permissions")),
-		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("grants")),
-	}
-
-	// Walk?
 	if configRoot != nil {
-		for _, pat := range patterns {
-			_, err := dyn.MapByPattern(
-				configRoot.Value(),
-				pat,
-				func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-					s := p.String()
-					resourceType := config.GetResourceTypeFromKey(s)
-					if resourceType == "" {
-						return v, fmt.Errorf("cannot parse resource key: %q", s)
-					}
-					_, ok := dresources.SupportedResources[resourceType]
-					if !ok {
-						return v, fmt.Errorf("unsupported resource type: %s", resourceType)
-					}
-
-					nodes = append(nodes, s)
-					return dyn.InvalidValue, nil
-				},
-			)
-			if err != nil {
-				return nil, err
+		for _, s := range configRoot.ResourceNodes() {
+			resourceType := config.GetResourceTypeFromKey(s)
+			if resourceType == "" {
+				return nil, fmt.Errorf("cannot parse resource key: %q", s)
 			}
+			_, ok := dresources.SupportedResources[resourceType]
+			if !ok {
+				return nil, fmt.Errorf("unsupported resource type: %s", resourceType)
+			}
+
+			nodes = append(nodes, s)
 		}
 	}
 
@@ -1766,7 +1747,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// This means input and state must be compatible: input can have more fields, but existing fields should not be moved
 		// This means one cannot refer to fields not present in state (e.g. ${resources.jobs.foo.permissions})
 
-		refs, err := extractReferences(configRoot.Value(), node, adapter.StateType())
+		refs, err := ExtractReferences(configRoot, node, adapter.StateType())
 		if err != nil {
 			return nil, fmt.Errorf("failed to read references from config for %s: %w", node, err)
 		}
@@ -1775,19 +1756,12 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 
 		var dependsOn []deployplan.DependsOnEntry
 		for _, reference := range refs {
-			ref, ok := dynvar.NewRef(dyn.V(reference))
-			if !ok {
-				continue
-			}
-
-			for _, targetPath := range ref.References() {
-				targetPathParsed, err := dyn.NewPathFromString(targetPath)
+			for _, r := range structpath.References(reference) {
+				targetPath := r.Path
+				targetNode, err := config.ResourceNodeOf(targetPath)
 				if err != nil {
 					return nil, fmt.Errorf("parsing %q: %w", targetPath, err)
 				}
-
-				targetNodeDP, _ := config.GetNodeAndType(targetPathParsed)
-				targetNode := targetNodeDP.String()
 
 				fullRef := "${" + targetPath + "}"
 
@@ -1888,44 +1862,12 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 // keeping only those whose field path exists in stateType (references in input-only or
 // bundle:"readonly" fields, such as volumes' computed volume_path, are skipped).
 // Returns a map from structpath string (field path within the resource) to template string.
-func ExtractReferences(root dyn.Value, node string, stateType reflect.Type) (map[string]string, error) {
-	return extractReferences(root, node, stateType)
-}
-
-func extractReferences(root dyn.Value, node string, stateType reflect.Type) (map[string]string, error) {
-	nodeType := config.GetResourceTypeFromKey(node)
+func ExtractReferences(configRoot *config.Root, node string, stateType reflect.Type) (map[string]string, error) {
 	refs := make(map[string]string)
-
-	path, err := dyn.NewPathFromString(node)
-	if err != nil {
-		return nil, fmt.Errorf("internal error: bad node key: %q: %w", node, err)
-	}
-
-	val, err := dyn.GetByPath(root, path)
-	if err != nil {
-		return nil, err
-	}
-
-	err = dyn.WalkReadOnly(val, func(p dyn.Path, v dyn.Value) error {
-		fullPath := append(path, p...)
-		targetType := config.GetResourceTypeFromKey(fullPath.String())
-		if targetType != nodeType {
-			// Make sure these are associated with different nodes:
-			// resources.jobs.foo...
-			// resources.jobs.foo.permissions...
-			// resources.jobs.foo.grants...
-			return nil
-		}
-		ref, ok := dynvar.NewRef(v)
-		if !ok {
-			return nil
-		}
+	err := configRoot.WalkNodeReferences(node, func(fieldPath *structpath.PathNode, text string) {
 		// ValidatePath and the refs keys both operate on structpath (keys are
 		// re-parsed and applied to the typed state in structvar.ResolveRef).
-		// structpath's bracket notation (['key.with.dots']) also round-trips
-		// keys with dots, which dyn.Path.String()'s dot notation cannot.
-		fieldPath := dynPathToStructPath(p)
-
+		//
 		// References resolve against the state type, not the input config (see PlanResources
 		// and dresources.TestInputSubset). A field in input but not in state — e.g. a
 		// bundle:"readonly" field like volumes' volume_path — is dropped before deploy, so a
@@ -1933,27 +1875,13 @@ func extractReferences(root dyn.Value, node string, stateType reflect.Type) (map
 		// references are still resolved earlier during initialize.
 		if structaccess.ValidatePath(stateType, fieldPath) == nil {
 			// Store the original string that contains references, not individual references.
-			refs[fieldPath.String()] = ref.Str
+			refs[fieldPath.String()] = text
 		}
-		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("parsing refs: %w", err)
 	}
 	return refs, nil
-}
-
-// dynPathToStructPath converts a dyn.Path to a structpath.PathNode.
-func dynPathToStructPath(p dyn.Path) *structpath.PathNode {
-	var node *structpath.PathNode
-	for _, c := range p {
-		if key := c.Key(); key != "" {
-			node = structpath.NewStringKey(node, key)
-		} else {
-			node = structpath.NewIndex(node, c.Index())
-		}
-	}
-	return node
 }
 
 func (b *DeploymentBundle) getAdapterForKey(resourceKey string) (*dresources.Adapter, error) {

@@ -20,6 +20,7 @@ DELTA_RE = re.compile(r"\s*Δ\d+")
 DEFER_RE = re.compile(r"\s*deferred:\s*(skip|keep|error)")
 PHASE_RE = re.compile(r"\s*phase:\s*(plan|validate|deploy)\b")
 BOTH_RE = re.compile(r"\s*both:\s*old\b")
+NOPATH_RE = re.compile(r"\s*path:\s*none\b")
 EXC_RE = re.compile(r"\s*\(§10 E\d+\)")
 SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
 
@@ -233,6 +234,7 @@ def split_tail(text):
     text = DEFER_RE.sub("", text)
     text = PHASE_RE.sub("", text)
     text = BOTH_RE.sub("", text)
+    text = NOPATH_RE.sub("", text)
     text = EXC_RE.sub("", text)
     m = SEV_RE.search(text)
     if m:
@@ -247,7 +249,7 @@ def message_holes(text):
     """The {expr} holes of a rule's message: the text after its severity letter, on any line."""
     holes = []
     for ln in text.split("\n"):
-        m = SEV_RE.search(BOTH_RE.sub("", PHASE_RE.sub("", DELTA_RE.sub("", ln))))
+        m = SEV_RE.search(NOPATH_RE.sub("", BOTH_RE.sub("", PHASE_RE.sub("", DELTA_RE.sub("", ln)))))
         if m:
             holes += [h for h in HOLE_RE.findall(m.group(2)) if h]
     return holes
