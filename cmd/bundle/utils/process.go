@@ -33,6 +33,7 @@ import (
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -238,12 +239,21 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	if b != nil {
 		// Include location information in the output if the flag is set.
 		if opts.IncludeLocations {
-			bundle.ApplyContext(ctx, b, mutator.PopulateLocations())
+			bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
+				// Make all paths relative to the bundle root.
+				if err := b.Config.PopulateLocations(b.BundleRootPath); err != nil {
+					logdiag.LogError(ctx, err)
+				}
+			})
 		}
 
 		// Include reference information in the output if the flag is set.
 		if opts.IncludeReferences {
-			bundle.ApplyContext(ctx, b, mutator.PopulateReferences(references))
+			bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
+				b.Config.PopulateReferences(references, func(path *structpath.PathNode) bool {
+					return validate.IsSensitivePath(b, path)
+				})
+			})
 		}
 	}
 

@@ -13,8 +13,7 @@ import (
 // Temporary: the code that runs after load and initialize still reads the dynamic value
 // ([Root.Value]) and its locations. This builds that value once from the engine's own JSON encoding
 // of its typed tree (which keeps a zero a file wrote, a null, and the text of a reference that is
-// pending in a field that is not a string) and asks locate for the places each value was written;
-// a value without a place keeps the one the value at its path had before the call.
+// pending in a field that is not a string) and asks locate for the places each value was written.
 // The typed configuration is then derived from the dynamic value, as after every mutator. It goes
 // away with the last reader of the dynamic value.
 //
@@ -24,20 +23,9 @@ func (r *Root) SetSpecEngineResult(encoded []byte, locate func(*structpath.PathN
 	if err != nil {
 		return err
 	}
-	previous := r.value
 	v, err = dyn.Walk(v, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 		// The loader gives positions in the JSON text, which is not a file of the bundle.
-		locations := locate(dyn.ToStructPath(p))
-		if locations == nil && len(p) > 0 {
-			// The engine has no place for a value a rule wrote, also when the rule rewrote a value
-			// of a file (a resolved reference, a translated path). The mutators keep the place of
-			// such a value: the conversion from the typed tree takes it from the value that was at
-			// the same path. So does this, from the tree of the stage before.
-			if was, err := dyn.GetByPath(previous, p); err == nil {
-				locations = was.Locations()
-			}
-		}
-		return v.WithLocations(locations), nil
+		return v.WithLocations(locate(dyn.ToStructPath(p))), nil
 	})
 	if err != nil {
 		return err

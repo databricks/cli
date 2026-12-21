@@ -6,137 +6,98 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestReverseInterpolatePreservesBConfigValue(t *testing.T) {
-	// This test verifies that our approach of getting b.Config.Value(),
-	// reverse interpolating it, and wrapping in a new config.Root
-	// does NOT mutate b.Config
+	// This test verifies that reverse interpolating b.Config into a new
+	// config.Root does NOT mutate b.Config
 
-	b := &bundle.Bundle{
-		Config: config.Root{
-			Bundle: config.Bundle{
-				Name: "test",
-			},
-		},
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+bundle:
+  name: test
+
+resources:
+  jobs:
+    my_job:
+      name: My Job
+      description: ${databricks_pipeline.my_pipeline.id}
+      max_concurrent_runs: ${databricks_job.other.max_concurrent_runs}
+`))
+	require.NoError(t, diags.Error())
+	b := &bundle.Bundle{Config: *root}
+
+	output := func(cfg *config.Root) string {
+		tree, err := cfg.OutputTree(cfg)
+		require.NoError(t, err)
+		out, err := json.Marshal(tree)
+		require.NoError(t, err)
+		return string(out)
 	}
+	originalJSON := output(&b.Config)
 
-	err := b.Config.Mutate(func(_ dyn.Value) (dyn.Value, error) {
-		return dyn.V(map[string]dyn.Value{
-			"bundle": dyn.V(map[string]dyn.Value{
-				"name": dyn.V("test"),
-			}),
-			"resources": dyn.V(map[string]dyn.Value{
-				"jobs": dyn.V(map[string]dyn.Value{
-					"my_job": dyn.V(map[string]dyn.Value{
-						"name":       dyn.V("My Job"),
-						"depends_on": dyn.V("${databricks_pipeline.my_pipeline.id}"),
-					}),
-				}),
-			}),
-		}), nil
-	})
+	uninterpolatedConfig, err := reverseInterpolate(&b.Config)
 	require.NoError(t, err)
 
-	originalValue := b.Config.Value()
-	originalJSON, err := json.Marshal(originalValue.AsAny())
-	require.NoError(t, err)
+	job := uninterpolatedConfig.Resources.Jobs["my_job"]
+	assert.Equal(t, "${resources.pipelines.my_pipeline.id}", job.Description, "should be bundle-style after reverse interpolation")
+	// A field that is not a string keeps its reference outside the typed value.
+	assert.Contains(t, output(uninterpolatedConfig), `"max_concurrent_runs":"${resources.jobs.other.max_concurrent_runs}"`)
 
-	interpolatedRoot := b.Config.Value()
-
-	uninterpolatedRoot, err := reverseInterpolate(interpolatedRoot)
-	require.NoError(t, err)
-
-	dependsOn, err := dyn.GetByPath(uninterpolatedRoot, dyn.MustPathFromString("resources.jobs.my_job.depends_on"))
-	require.NoError(t, err)
-	dependsOnStr, ok := dependsOn.AsString()
-	require.True(t, ok)
-	assert.Equal(t, "${resources.pipelines.my_pipeline.id}", dependsOnStr, "should be bundle-style after reverse interpolation")
-
-	var uninterpolatedConfig config.Root
-	err = uninterpolatedConfig.Mutate(func(_ dyn.Value) (dyn.Value, error) {
-		return uninterpolatedRoot, nil
-	})
-	require.NoError(t, err)
-
-	afterValue := b.Config.Value()
-	afterJSON, err := json.Marshal(afterValue.AsAny())
-	require.NoError(t, err)
-
-	assert.Equal(t, string(originalJSON), string(afterJSON), "b.Config.Value() should not change")
-
-	originalDependsOn, err := dyn.GetByPath(afterValue, dyn.MustPathFromString("resources.jobs.my_job.depends_on"))
-	require.NoError(t, err)
-	originalDependsOnStr, ok := originalDependsOn.AsString()
-	require.True(t, ok)
-	assert.Equal(t, "${databricks_pipeline.my_pipeline.id}", originalDependsOnStr, "terraform-style reference should be preserved in b.Config")
+	assert.Equal(t, originalJSON, output(&b.Config), "b.Config should not change")
+	assert.Equal(t, "${databricks_pipeline.my_pipeline.id}", b.Config.Resources.Jobs["my_job"].Description, "terraform-style reference should be preserved in b.Config")
 }
 
 func TestReverseInterpolate(t *testing.T) {
 	tests := []struct {
 		name     string
-		input    dyn.Value
-		expected dyn.Value
+		input    string
+		expected string
 	}{
 		{
-			name: "converts terraform-style job reference to bundle-style",
-			input: dyn.V(map[string]dyn.Value{
-				"job_id": dyn.V("${databricks_job.my_job.id}"),
-			}),
-			expected: dyn.V(map[string]dyn.Value{
-				"job_id": dyn.V("${resources.jobs.my_job.id}"),
-			}),
+			name:     "converts terraform-style job reference to bundle-style",
+			input:    "${databricks_job.my_job.id}",
+			expected: "${resources.jobs.my_job.id}",
 		},
 		{
-			name: "leaves bundle-style references unchanged",
-			input: dyn.V(map[string]dyn.Value{
-				"pipeline_id": dyn.V("${resources.pipelines.my_pipeline.id}"),
-			}),
-			expected: dyn.V(map[string]dyn.Value{
-				"pipeline_id": dyn.V("${resources.pipelines.my_pipeline.id}"),
-			}),
+			name:     "leaves bundle-style references unchanged",
+			input:    "${resources.pipelines.my_pipeline.id}",
+			expected: "${resources.pipelines.my_pipeline.id}",
 		},
 		{
-			name: "handles nested paths",
-			input: dyn.V(map[string]dyn.Value{
-				"config": dyn.V(map[string]dyn.Value{
-					"source": dyn.V("${databricks_pipeline.my_pipeline.url}"),
-				}),
-			}),
-			expected: dyn.V(map[string]dyn.Value{
-				"config": dyn.V(map[string]dyn.Value{
-					"source": dyn.V("${resources.pipelines.my_pipeline.url}"),
-				}),
-			}),
+			name:     "handles nested paths",
+			input:    "${databricks_pipeline.my_pipeline.url}",
+			expected: "${resources.pipelines.my_pipeline.url}",
 		},
 		{
-			name: "skips unknown terraform resource types",
-			input: dyn.V(map[string]dyn.Value{
-				"unknown": dyn.V("${unknown_resource.my_resource.id}"),
-			}),
-			expected: dyn.V(map[string]dyn.Value{
-				"unknown": dyn.V("${unknown_resource.my_resource.id}"),
-			}),
+			name:     "skips unknown terraform resource types",
+			input:    "${unknown_resource.my_resource.id}",
+			expected: "${unknown_resource.my_resource.id}",
 		},
 		{
-			name: "handles multiple references in one value",
-			input: dyn.V(map[string]dyn.Value{
-				"combined": dyn.V("${databricks_job.job1.id}/${databricks_pipeline.pipeline1.id}"),
-			}),
-			expected: dyn.V(map[string]dyn.Value{
-				"combined": dyn.V("${resources.jobs.job1.id}/${resources.pipelines.pipeline1.id}"),
-			}),
+			name:     "handles multiple references in one value",
+			input:    "${databricks_job.job1.id}/${databricks_pipeline.pipeline1.id}",
+			expected: "${resources.jobs.job1.id}/${resources.pipelines.pipeline1.id}",
+		},
+		{
+			name:     "keeps an index",
+			input:    "${databricks_job.job1.task[0].task_key}",
+			expected: "${resources.jobs.job1.task[0].task_key}",
+		},
+		{
+			name:     "skips a path of one component",
+			input:    "${databricks_job}",
+			expected: "${databricks_job}",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := reverseInterpolate(tt.input)
+			root := &config.Root{Bundle: config.Bundle{Name: tt.input}}
+			result, err := reverseInterpolate(root)
 			require.NoError(t, err)
-			assert.Equal(t, tt.expected.AsAny(), result.AsAny())
+			assert.Equal(t, tt.expected, result.Bundle.Name)
 		})
 	}
 }

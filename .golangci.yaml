@@ -140,7 +140,6 @@ linters:
             - "!${config-path}/bundle/internal/schema/*.go"
             - "!${config-path}/bundle/libraries/*.go"
             - "!${config-path}/bundle/phases/*.go"
-            - "!${config-path}/bundle/statemgmt/*.go"
             - "!${config-path}/cmd/air/*.go"
             - "!${config-path}/cmd/apps/*.go"
             - "!${config-path}/cmd/bundle/*.go"
