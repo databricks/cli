@@ -119,6 +119,8 @@ github.com/databricks/sdk-go/uc/metastores v0.11.0 h1:yE0DntYQEgFjXt8x8VniNgvMKV
 github.com/databricks/sdk-go/uc/metastores v0.11.0/go.mod h1:5PUzk0uXAUrY1ptHBkFbpsKNgZ4XOhQs5MkYeJ1BK5w=
 github.com/databricks/sdk-go/uc/resourcequotas v0.11.0 h1:NDqR+6ZoJ28j/PWZrw1R2sG+EpNScyJUOsBOobuKbuY=
 github.com/databricks/sdk-go/uc/resourcequotas v0.11.0/go.mod h1:NmaslVtTXLdIjO5TmdwoNwyZKdoLehJqd62iZHB6mY0=
+github.com/databricks/sdk-go/usagedashboards v0.11.0 h1:Bjel7iwW/XWEXpeRMbAJ9n6jGetr045bgU+w3wTdlcI=
+github.com/databricks/sdk-go/usagedashboards v0.11.0/go.mod h1:ayXqZBMd7iRpBTLdrc5F0u/2Z1ePF9WCpTVlqMGVAls=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
