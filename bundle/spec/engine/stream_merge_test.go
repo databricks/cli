@@ -3,17 +3,22 @@ package engine
 import (
 	"encoding/json"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/phases"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// The check of a file reports what the decoder reports when it decodes the file: the merged files
-// are decoded without warnings, so a warning the check misses is lost, and one it adds is new. Every
+// The check of a file reports what the decoder reports when it decodes the file: a value is reported
+// by the one or by the other, so a warning the check misses is lost, and one it adds is new. Every
 // YAML and JSON file of the acceptance tests and of the test bundles is checked and decoded.
 func TestCheckMatchesDecoder(t *testing.T) {
 	compared, warnings := 0, 0
@@ -363,4 +368,110 @@ targets:
 		want := map[string]string{"root_only": testUser.UserName, "short": "", "full": "other@example.com"}[target]
 		assert.Equal(t, want, cfg.Workspace.CurrentUser.UserName, target)
 	}
+}
+
+// The resources of a target are decoded when the target is selected. The warnings of the load are
+// those of every target, as the old loader reports them: it normalizes a file with all its targets.
+func TestTargetResourcesAreDecodedForTheSelectedTarget(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644))
+	}
+	write("databricks.yml", `bundle: {name: b}
+include: [more.yml]
+resources: {jobs: {j: {name: root}}}
+targets:
+  dev:
+    default: true
+    resources: {jobs: {j: {name: dev, tasks: [{task_key: a}]}}}
+  prod:
+    resources: {jobs: {j: {name: [1], nope: 2}}}
+`)
+	write("more.yml", `targets:
+  prod:
+    resources: {jobs: {j: {tasks: [{task_key: a, wrong: 1}]}, k: {name: more}}}
+  dev:
+    resources: {jobs: {j: {tasks: [{task_key: b}]}}}
+`)
+
+	ctx := logdiag.InitContext(t.Context())
+	logdiag.SetCollect(ctx, true)
+	b, err := bundle.Load(ctx, dir)
+	require.NoError(t, err)
+	phases.LoadNamedTarget(ctx, b, "dev")
+	want := diagTexts(logdiag.FlushCollected(ctx))
+	require.Len(t, want, 3)
+
+	se, diags := Open(t.Context(), dir, OpenInputs{})
+	require.Equal(t, want, diagTexts(plainDiags(diags)))
+	cfg := se.Config()
+	require.Nil(t, cfg.Targets["dev"].Resources)
+	require.Nil(t, cfg.Targets["prod"].Resources)
+	require.Empty(t, se.Select(SelectInputs{Target: "dev"}))
+	j := se.Config().Resources.Jobs["j"]
+	require.Equal(t, "dev", j.Name)
+	require.Len(t, j.Tasks, 2)
+	require.Nil(t, se.targets["prod"].Resources)
+
+	se, _ = Open(t.Context(), dir, OpenInputs{})
+	se.DecodeTargets()
+	require.Equal(t, "more", se.Config().Targets["prod"].Resources.Jobs["k"].Name)
+	require.Len(t, se.Config().Targets["dev"].Resources.Jobs["j"].Tasks, 2)
+}
+
+// The warnings of a bundle with included files are those of the check of each file, file by file.
+// Within a file they are in the order of the text; the check reports a value that an alias names
+// where the alias is, so the order differs for such a value, and the bundles where it does are
+// logged.
+func TestLoadWarningsAreTheChecksOfTheFiles(t *testing.T) {
+	bundles, warnings := 0, 0
+	for _, top := range []string{"../../../acceptance/bundle", "../testdata"} {
+		err := filepath.WalkDir(top, func(p string, e fs.DirEntry, err error) error {
+			if err != nil || !e.IsDir() {
+				return err
+			}
+			rootPath, err := findRoot(p)
+			if err != nil {
+				return nil
+			}
+			root, err := readStream(rootPath)
+			if err != nil {
+				return nil
+			}
+			paths := includeFiles(p, includePatterns(root))
+			if len(paths) == 0 {
+				return nil
+			}
+			files := append([]string{"", rootPath}, paths...)
+			var want diag.Diagnostics
+			for i, f := range files[1:] {
+				s, err := readStream(f)
+				if err != nil {
+					return nil
+				}
+				c := newCheck(files, int32(i+1), s)
+				c.check()
+				want = append(want, c.diags...)
+			}
+			l, err := loadFiles(p)
+			if err != nil {
+				return nil
+			}
+			bundles++
+			warnings += len(want)
+			if !assert.Equal(t, diagTexts(want), diagTexts(l.diags), p) {
+				return nil
+			}
+			for i := range want {
+				if want[i].Summary != l.diags[i].Summary || want[i].Locations[0] != l.diags[i].Locations[0] || want[i].Paths[0].String() != l.diags[i].Paths[0].String() {
+					t.Logf("%s: the order of the warnings differs from the check's", p)
+					break
+				}
+			}
+			return nil
+		})
+		require.NoError(t, err)
+	}
+	t.Logf("%d bundles with included files, %d warnings", bundles, warnings)
+	assert.Greater(t, bundles, 40)
 }

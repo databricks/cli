@@ -19,8 +19,8 @@ type decoder struct {
 	file  int32
 	path  []pathPart
 	diags diag.Diagnostics
-	// quiet is set where the warnings were reported before: the decode of the merged files, whose
-	// warnings the check of each file reported (stream_check.go).
+	// quiet is set while the warnings are not wanted. The decoder of a stream sets it for each event
+	// it reads (sdec.node).
 	quiet bool
 }
 

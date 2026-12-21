@@ -2,6 +2,7 @@ package engine
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/rt"
@@ -31,7 +32,6 @@ func (d *sdec) sreflStruct(n int32, st *reflStruct, dst, m reflect.Value) {
 	st.makeEmbedded(dst)
 	metas := m.Field(1)
 	for k, end := n+1, d.ev[n].End; k < end; k = d.after(k + 1) {
-		v := k + 1
 		num, ok := st.byName[string(d.raw(k))]
 		if !ok {
 			d.sunknown(k)
@@ -41,9 +41,57 @@ func (d *sdec) sreflStruct(n int32, st *reflStruct, dst, m reflect.Value) {
 		fm := reflMeta(metas.Index(int(num)))
 		d.pushKey(f.name)
 		d.sduplicate(k, fm)
-		d.sreflField(v, f, dst, m, fm)
+		v, ext := d.enter(k + 1)
+		if f.later && d.pending != nil {
+			d.deferField(v, f, dst, m, fm)
+		} else {
+			d.sreflField(v, f, dst, m, fm)
+		}
+		if ext {
+			d.leave()
+		}
 		d.pop()
 	}
+}
+
+// pendingField is a field of the load that is not decoded yet: the arguments of sreflField and the
+// path of the field.
+type pendingField struct {
+	v      int32
+	f      *reflField
+	dst, m reflect.Value
+	fm     *FieldMeta
+	path   []pathPart
+	// in is the file the value is in, nil for a value of the merged stream.
+	in *sdec
+}
+
+// deferField leaves the resources of a target for the selection: a bundle is loaded for one target,
+// and the resources of the others are never read. The check of a file reports what the decode would
+// and places the field, so the warnings of the load are those of every target, as the old loader's
+// are.
+func (d *sdec) deferField(v int32, f *reflField, dst, m reflect.Value, fm *FieldMeta) {
+	d.checkValue(&schemaTypes[f.sch], v, fm, true)
+	d.pending[dst.Addr().Interface().(*config.Target)] = pendingField{v: v, f: f, dst: dst, m: m, fm: fm, path: slices.Clone(d.path), in: d.in}
+}
+
+// decodePending decodes the resources of target t, if the load left them.
+func (d *sdec) decodePending(t *config.Target) {
+	p, ok := d.pending[t]
+	if !ok {
+		return
+	}
+	delete(d.pending, t)
+	path, mute := d.path, d.mute
+	d.path, d.mute = p.path, true
+	if p.in != nil {
+		d.enterFile(p.in)
+	}
+	d.sreflField(p.v, p.f, p.dst, p.m, p.fm)
+	if p.in != nil {
+		d.leave()
+	}
+	d.path, d.mute = path, mute
 }
 
 func (d *sdec) sreflField(v int32, f *reflField, dst, m reflect.Value, fm *FieldMeta) {
@@ -242,6 +290,7 @@ func (d *sdec) sreflPlain(v int32, t *reflType, dst reflect.Value, fm *FieldMeta
 			}
 			seen[name] = placed(d.meta, d.spos(kk), Set)
 			d.pushKey(name)
+			vv, ext := d.enter(vv)
 			var em FieldMeta
 			if t.strs {
 				if x, ok := d.sstr(vv, &em); ok {
@@ -253,6 +302,9 @@ func (d *sdec) sreflPlain(v int32, t *reflType, dst reflect.Value, fm *FieldMeta
 					key.SetString(name)
 					out.SetMapIndex(key, val)
 				}
+			}
+			if ext {
+				d.leave()
 			}
 			d.pop()
 		}
@@ -315,9 +367,13 @@ func (d *sdec) sreflScalarMap(v int32, f *reflField, dst, dstMeta reflect.Value,
 				d.sduplicate(kk, &prev)
 			}
 			d.pushKey(name)
+			vv, ext := d.enter(vv)
 			var em FieldMeta
 			if x, ok := d.sstr(vv, &em); ok {
 				out[name] = x
+			}
+			if ext {
+				d.leave()
 			}
 			d.pop()
 			outm[name] = em
@@ -340,10 +396,14 @@ func (d *sdec) sreflScalarMap(v int32, f *reflField, dst, dstMeta reflect.Value,
 			d.sduplicate(kk, &p)
 		}
 		d.pushKey(name)
+		vv, ext := d.enter(vv)
 		*em = FieldMeta{}
 		val.SetZero()
 		if ok, _ := d.sreflScalar(vv, t.elem, val, em); ok {
 			out.SetMapIndex(key, val)
+		}
+		if ext {
+			d.leave()
 		}
 		d.pop()
 		outm.SetMapIndex(key, emv)
@@ -369,9 +429,11 @@ func (d *sdec) sreflObjectMap(v int32, f *reflField, dst, dstMeta reflect.Value,
 	}
 	var scratch FieldMeta
 	for kk, end := mv+1, d.ev[mv].End; kk < end; kk = d.after(kk + 1) {
-		vv := kk + 1
 		name := string(d.raw(kk))
 		key.SetString(name)
+		// a value that is in its file is a map or a list: none of the cases that go on to the next
+		// entry before the end
+		vv, ext := d.enter(kk + 1)
 		if el.shorthand {
 			// the input rule of these elements runs before the entry is decoded
 			vv = d.shorthand(vv)
@@ -404,6 +466,9 @@ func (d *sdec) sreflObjectMap(v int32, f *reflField, dst, dstMeta reflect.Value,
 				out.SetMapIndex(key, val)
 			}
 			outm.SetMapIndex(key, em)
+		}
+		if ext {
+			d.leave()
 		}
 		d.pop()
 	}
