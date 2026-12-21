@@ -69,7 +69,7 @@ type rule struct {
 	at     dspec.Expr // the at clause of a check: the paths it reports at; nil when it has none
 	noPath bool       // the annotation `path: none`: the diagnostic has no path
 	noLoc  bool       // the annotation `location: none`: the diagnostic names no place in a file
-	stop   string     // the annotation `stop: entry|user|root`: an error of the rule ends Initialize there (G5)
+	stop   string     // the annotation `stop: entry|user|root|last`: where the rule stands when an error ends Initialize (G5)
 	// mutatedSkip is the annotation `mutated: skip`: not applied to a value a Python mutator wrote (§9)
 	mutatedSkip bool
 	body        dspec.Expr // nil for a drop with no body (it is true)
@@ -1534,11 +1534,62 @@ func (in *Interp) Output() (any, []Diag) {
 	if !in.stopped(kernel) {
 		in.checkPass(out, phasePost)
 	}
+	if in.stage == engine.StageInit {
+		in.withoutLast(out)
+	}
 	in.Diags = dedupe(in.Diags)
 	if in.stage == engine.StageInit {
 		in.nativePaths(out)
 	}
 	return toPlain(out), in.Diags
+}
+
+// withoutLast is G5 for an error that is at no stop point: the rules marked `stop: last` are of the
+// steps after Go's last check, so after an error they have not run. Their fields are as the files
+// wrote them, and they report nothing. An error of the postinit hook is the exception: the hook runs
+// after those steps.
+func (in *Interp) withoutLast(out *Value) {
+	last := map[int]bool{}
+	hook := map[int]bool{}
+	for _, r := range in.rules {
+		last[r.Line] = r.stop == "last"
+		hook[r.Line] = strings.HasPrefix(r.header, "experimental.scripts.postinit")
+	}
+	failed := false
+	for _, d := range in.Diags {
+		if d.Severity == diag.Error && !hook[d.Rule.Line] {
+			failed = true
+		}
+	}
+	if !failed {
+		return
+	}
+	for _, r := range in.rules {
+		if r.stop != "last" {
+			continue
+		}
+		for _, pt := range r.pats {
+			for _, p := range pt.paths(out) {
+				parent := out
+				for _, s := range p[:len(p)-1] {
+					if s.IsIdx {
+						parent = parent.Elems[s.Idx]
+					} else {
+						parent = parent.Get(s.Key)
+					}
+				}
+				if parent.K != mapv {
+					continue
+				}
+				if u := in.userValue(p); u.IsSet() && !u.IsFail() {
+					parent.Set(p[len(p)-1].Key, u)
+				} else {
+					parent.Delete(p[len(p)-1].Key)
+				}
+			}
+		}
+	}
+	in.Diags = slices.DeleteFunc(in.Diags, func(d Diag) bool { return last[d.Rule.Line] })
 }
 
 // stopPoints are the stop points of Initialize in their order (G5).

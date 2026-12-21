@@ -68,7 +68,6 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ41", config: extraInNew, reported: true, compat: "C2", reason: "the file such an entry names is loaded: what it defines is in the new config only"},
 	{marker: "Δ44", compat: "C3", reason: "** in a pipeline library path matches one directory level, with a warning"},
 	{marker: "Δ45", compat: "C3", reason: "a development root path without the user name as a path segment is reported"},
-	{marker: "Δ46", compat: "C0", reason: "an include entry that is not a YAML or JSON file is an error at the entry"},
 	{marker: "Δ46", old: upperCaseExtension, compat: "C1", reason: "an included file with its extension in upper case is loaded; Go rejects it"},
 	{marker: "Δ50", compat: "C3", reason: "a cluster field that the pool rules drop is reported"},
 	{marker: "Δ52", config: keptReference, compat: "C2", reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},

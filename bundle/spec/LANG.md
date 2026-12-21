@@ -22,7 +22,7 @@ let <name> = <expr>
 - One-line form is allowed: `<field path> : <type>    default <expr>`.
 - Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
   `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `both: old` (alias); `path: none`; `location: none`;
-  `stop: entry|user|root`; `mutated: skip`; `Δn`; `(§10 En)`. They are not part of the expression.
+  `stop: entry|user|root|last`; `mutated: skip`; `Δn`; `(§10 En)`. They are not part of the expression.
 - `path: none` on a `check`, a `managed` rule or an `alias` with a message: the diagnostic is reported without a
   path, as Go reports it. Its location is still that of the field (Go: a diagnostic built with `Locations` and no
   `Paths`). Without the annotation a diagnostic has the path of its field, or the paths of its `at` clause.
@@ -35,6 +35,8 @@ let <name> = <expr>
   Initialize at that point: the output tree is the tree of the target selection (with the current user, the git
   details and the sync section from `user` on, and the default workspace root at `root`), and no rule past the
   point reports (spec §13, G5). A warning so marked is of those steps: it is still reported after the error.
+  `stop: last` on a `managed` rule or an `xform` is the other end: the rule is of the steps after Go's last check,
+  so after any error it has not run (the field is as the files wrote it, and the rule reports nothing).
 - `detail: <text>` after the message of a `check`, a `managed` rule or an `alias`: the detail of the diagnostic,
   the paragraph Go prints below the summary and the location (`diag.Diagnostic.Detail`). The message ends where
   the clause starts (two or more spaces, then `detail:`). The text has the form of a message: `{expr}` holes,
@@ -223,6 +225,11 @@ Meaning where not obvious:
   and every check reads them as slash paths. `os()` is the OS of the run as Go names it (`windows`,
   `linux`, `darwin`): a rule that depends on it says so (the default wheel build command).
 - `flag(name)`, `env(name)` command-line flag and environment variable, absent when not given.
+  `flag("target")` is the bundle target flag: the value of the root command's persistent `--target`, else of its
+  deprecated `--environment` (Go cmd/root/bundle.go targetFlagValue reads the persistent flags of the root, in
+  that order, the first that is not empty). A command that defines a `--target` of its own (`pipelines update`:
+  a schema; `experimental postgres query`: an instance) takes the value on the command line for itself: it is
+  not the bundle target, and `flag("target")` is absent for that run.
 - `stat(p)` one of `absent file notebook dir`. A notebook is a file that `libs/notebook` detects as one: an
   `.ipynb` file, or a `.py`, `.r`, `.scala` or `.sql` file whose first line holds `Databricks notebook source`
   (the header, in the comment syntax of the language). `read(p)` file content. `glob(p)` sorted matches.

@@ -338,8 +338,10 @@ proc script(hook)          needs script_ok(hook)  (funcs);  exit status script_e
 ## 7  LETS
 let default_targets = keys(targets).filter(k, targets[k].default == true)
 let implied_target  = len(targets) == 1 ? keys(targets)[0] : (len(default_targets) == 1 ? default_targets[0] : absent)
-# cmd/root/bundle.go:22-33, bundle/env/target.go: the flag, else the first of the two variables that is set (to any
-# value: an empty DATABRICKS_BUNDLE_TARGET hides the older variable), else the implied target
+# cmd/root/bundle.go:24-58, bundle/env/target.go: the flag, else the first of the two variables that is set (to any
+# value: an empty DATABRICKS_BUNDLE_TARGET hides the older variable), else the implied target. The flag is the root
+# command's --target, else its deprecated --environment; a --target that the command defines for itself is not it
+# (LANG "Builtins"; testdata/143, 144).
 let target_env      = first_set(env("DATABRICKS_BUNDLE_TARGET"), legacy_target_env)
 let target_name     = first_filled(first_filled(flag("target"), target_env), implied_target)
 let tgt             = is_set(bundle.target) ? targets[bundle.target] : absent
@@ -538,6 +540,8 @@ bundle.mode : enum(development, production)
 bundle.engine : Str
 # Go validate/validate_engine.go:25-50
   check     !is_set(.) || . == "direct" || . == "terraform"                             E  invalid value "{.}" for bundle.engine (expected "direct")   path: none   stop: entry
+# :52-64: the removed engine is an error. Not modeled: for the commands that read a deployment made with it (summary,
+# run: b.AllowTerraformEngineConfig, cmd/bundle/summary.go:45, run.go:130, 150) Go gives it as a warning and goes on.
   check     . != "terraform"                                                            E  the Terraform deployment engine has been removed in Databricks CLI v1.20.0   path: none   stop: entry   detail: Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.\nSee https://docs.databricks.com/dev-tools/bundles/direct for details
 bundle.terraform
   check     !is_set(.)                                                                  W  bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0   stop: entry
@@ -622,6 +626,8 @@ workspace.root_path : Str
   check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
   check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
   check     !dev || is_filled(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
+# validate_volume_path.go:28-52: the four paths in this order; a root under /Volumes ends the check, so the three
+# paths below it are reported only under another root
   check     !starts_with(., "/Volumes/")                                                E  workspace.root_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
   check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W  the bundle root path {.} is writable by all workspace users   path: none   location: none   detail: The bundle is configured to use /Workspace/Shared, which will give read/write access to all users. If this is intentional, add CAN_MANAGE for 'group_name: users' permission to your bundle configuration. If the deployment should be restricted, move it to a restricted folder such as /Workspace/Users/<username or principal name>. For more information, see https://docs.databricks.com/dev-tools/bundles/faqs#move-off-shared
@@ -636,7 +642,7 @@ workspace.file_path : Str
   xform     ws_path(first_filled(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), .)
   check     !(is_set(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode   stop: user   detail: In source-linked deployment files are not copied to the destination and resources use source files instead
   check     !(is_set(.@userconfig) && sync_mode == "immutable")                               E  workspace.file_path cannot be configured when workspace.sync_mode is immutable   path: none
-  check     !starts_with(., "/Volumes/")                                                E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
+  check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path)   E  file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 workspace.artifact_path : Str
   default   sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")
@@ -646,12 +652,12 @@ workspace.artifact_path : Str
 workspace.resource_path : Str
   default   path_join(root_base, "resources")
   xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "resources")), .)
-  check     !starts_with(., "/Volumes/")                                                E  workspace.resource_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
+  check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.resource_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path)   E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 workspace.state_path : Str
   default   path_join(root_base, "state")
   xform     ws_path(first_filled(.@userconfig, path_join(root_shape, "state")), .)
-  check     !starts_with(., "/Volumes/")                                                E  workspace.state_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
+  check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.state_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path) && user_path(workspace.artifact_path)   E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 
 ### variables
@@ -1006,12 +1012,12 @@ jobs.*.tasks[*]†.sql_task.file.source : enum?
 {jobs,pipelines}.*.deployment.version_id
   check     !is_set(.@userconfig)                                                       E  version_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles
 jobs.*.deployment : map
-  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ6a
+  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ6a   stop: last
 jobs.*.format : enum
-  xform     MULTI_TASK   (§10 E15)
+  xform     MULTI_TASK   (§10 E15)   stop: last
 # Go annotate_jobs.go: EDITABLE only on a Databricks runtime, in /Workspace, in development, with the experimental YAML sync env var set
 jobs.*.edit_mode : enum
-  xform     (in_ws && dev && is_set(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED   (§10 E15)
+  xform     (in_ws && dev && is_set(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED   (§10 E15)   stop: last
 # Go trampoline/python_dbr_warning.go:25-121 (WrapperWarning, initialize.go:268, after the cluster override): without
 # the wheel wrapper, a task with a local library must run on a runtime of 13.1 or later: its new cluster, the job
 # cluster it names, or its existing cluster (funcs dbr_below, existing_dbr). Each offender is reported, a task whose
@@ -1064,7 +1070,7 @@ pipelines.*.libraries : list
 pipelines.*.lifecycle.depends_on : list
   xform     len(pipe_waits(path_of("resources.pipelines", key))) == 0 ? . : flatten([is_set(.) ? . : [], pipe_waits(path_of("resources.pipelines", key)).map(t, {resource: replace(t, "^resources[.]", "")})])   when !contains(key, ".") && !contains(key, "[")   (§10 E10)
 pipelines.*.deployment : map
-  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_pipelines.go)   Δ6a
+  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_pipelines.go)   Δ6a   stop: last
 
 ### resources: other types
 alerts.*.run_as : map                 default run_as        when !is_set(run_as.group_name) && !legacy_run_as   mutated: skip
@@ -1851,7 +1857,7 @@ G4  message text, detail text, diagnostic paths and whether a diagnostic has a l
 G5  the output after an error. Go applies the steps of Initialize in order and ends at the first step that reports
     an error (bundle.ApplySeqContext, phases/initialize.go:28-310): what it prints then (`bundle validate`, the
     summary or `-o json`) is the tree as that step found it, and no later step reports. The rules have no order, so
-    the spec names the three points where the end shows in the output, by the annotation `stop:` of a rule:
+    the spec names the points where the end shows in the output, by the annotation `stop:` of a rule:
       stop: entry   the steps Go runs before it writes anything (initialize.go:31-58: internal resources, a
                     written thumbnail, a resource without a value, the auth fields, the bundle name, the engine,
                     the scripts, the secret values, the sync patterns). After an error of one, the tree is the
@@ -1864,10 +1870,15 @@ G5  the output after an error. Go applies the steps of Initialize in order and e
     The diagnostics after such an error are those of the load and of the target selection and those of the rules
     marked for that point or an earlier one: a rule past the point does not report. An error of the load or of
     the target selection ends the run the same way (LANG "Phases").
-    After any other error the tree and the diagnostics are those of every rule. Go's tree then lacks what the
-    steps after the failing one write, and Go does not report what they check: the old pipeline is compared on
-    its errors only there (a pair whose errors the rules also report is clean). Measured: the entry, user and
-    root trees and diagnostics are equal to Go's on every such pair of the two corpora.
+      stop: last    the steps after Go's last check (:300-305, AnnotateJobs and AnnotatePipelines: jobs.*.deployment,
+                    format and edit_mode, pipelines.*.deployment). After any error they have not run: the field is
+                    as the files wrote it, and the rule reports nothing. (An error of the postinit hook comes
+                    after them.)
+    After any other error the tree and the diagnostics are those of every rule but the last ones. Go's tree then
+    lacks what the steps after the failing one write, and Go does not report what they check: the old pipeline is
+    compared on its errors only there (a pair whose errors the rules also report is clean). Measured: the entry,
+    user and root trees and diagnostics are equal to Go's on every such pair of the two corpora; the trees after
+    another error are compared with `-error-trees` (README).
     Not modeled: two rules of one stop point that both fail are both reported; Go reports the first step's.
 
 ## 14  NOT SPECIFIED

@@ -92,7 +92,8 @@ go run ./bundle/spec/corpus -stage init -side interp -bundles bundle/spec/testda
 - `-side interp` compares the old pipeline with the interpreter, `-side typed` with the typed engine,
   `-side vs-typed` the interpreter with the typed engine.
 - `-encoder` compares the JSON that `bundle validate -o json` prints; `-strict` also reports a scalar
-  the config types convert.
+  the config types convert; `-error-trees` compares the tree of every pair whose old side fails (by
+  default only of those that end at a stop point, spec G5).
 - The report (`report.txt`, `report.json`) lists the pairs (bundle, target) that differ, grouped by the
   kind of difference, the expected differences by Δ marker, and the rules that never fired.
 
