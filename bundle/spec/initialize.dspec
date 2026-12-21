@@ -528,11 +528,13 @@ bundle.name : Str
   check     !has_ref(.@userconfig)                                                            W  Please do not use variable interpolation in the name of your bundle. The name of your bundle\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\nruntime can have unexpected consequences like duplicate deployments or resources not being\ncleaned up during bundle destroy.   stop: entry
 # Go select_target.go:25-37: the name is set only when the target exists; a failed selection leaves it unset
 # Δ53: Go names the default targets in the order of a Go map, which differs from run to run
-# (select_default_target.go:34-47 ranges over the targets); here they are sorted (K1)
+# (select_default_target.go:37-47 ranges over the targets); here they are sorted (K1). Several default targets are
+# an error only when the default is asked for: with a target named by the flag or the environment Go does not look at
+# the marks (phases LoadNamedTarget), and neither does the rule.
 bundle.target : Str
   managed   target_name   when target_name in keys(targets)
   check     is_set(target_name)                                                         E  please specify target   path: none   location: none
-  check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets are marked as default ({join(sort(default_targets), ", ")})   Δ53
+  check     len(targets) == 1 || len(default_targets) <= 1      when !is_filled(first_filled(flag("target"), target_env))   E  multiple targets are marked as default ({join(sort(default_targets), ", ")})   Δ53
   check     !is_set(target_name) || target_name in keys(targets)                        E  {target_name}: no such target. Available targets: {join(sort(keys(targets)), ", ")}   path: none   location: none
 bundle.environment : Str
   managed   bundle.target
@@ -1066,7 +1068,8 @@ pipelines.*.libraries : list
 # the spec reads the earlier pipelines as written, so only a multi-pipeline graph can differ.
 # A node is named by its text and read as a path (:42-47). Go skips a pipeline whose key holds "[" (the text does
 # not parse), and finds nothing for one whose key holds "." (the text names another path): no entry is added
-# (testdata/134). Such a key is an error outside destroy, summary and unbind (resources: all types).
+# (testdata/134). Such a key is an error outside destroy, summary and unbind (resources: all types), and Go checks it
+# before this step (initialize.go:170, 175), so the case is reached under those three commands only.
 pipelines.*.lifecycle.depends_on : list
   xform     len(pipe_waits(path_of("resources.pipelines", key))) == 0 ? . : flatten([is_set(.) ? . : [], pipe_waits(path_of("resources.pipelines", key)).map(t, {resource: replace(t, "^resources[.]", "")})])   when !contains(key, ".") && !contains(key, "[")   (§10 E10)
 pipelines.*.deployment : map
