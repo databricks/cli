@@ -1297,8 +1297,8 @@ func shouldSkipNormalized(cfg *dresources.ResourceLifecycleConfig, path *structp
 // after-backend_default part is load-bearing: the cluster rule is root-level so it also
 // matches known backend defaults; classifying those as backend_default first keeps
 // remote_addition to genuine, unrecognized additions. config-remote-sync relies on this — it
-// captures remote_addition entries but excludes backend defaults, so mislabeling a default as
-// remote_addition would sync it into config (#6631).
+// captures remote_addition and set_by_policy entries but excludes backend defaults, so
+// mislabeling a default as either would sync it into config (#6631).
 func shouldSkipRemoteAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, policies *clusterPolicies, path *structpath.PathNode, ch *deployplan.ChangeDesc, newState any) (string, bool) {
 	rule, object, gate, ok := findRemoteAdditionGate(cfg, path, ch, newState)
 	if !ok {

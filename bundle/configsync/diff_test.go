@@ -1476,3 +1476,17 @@ func TestExtractChangesReportsConfigOnlyFieldsSkip(t *testing.T) {
 	}, changes["resources.apps.my_app"])
 	assert.Equal(t, []SkippedChange{{ResourceKey: "resources.apps.my_app", Reason: SkipReasonConfigOnlyFields}}, skipped)
 }
+
+// Policy-gated additions reach FilterClusterPolicyValues whichever reason the plan gives them:
+// it, not the plan, decides what to write back.
+func TestConvertPlanChangeKeepsPolicyGatedAdditions(t *testing.T) {
+	for _, reason := range []string{deployplan.ReasonRemoteAddition, deployplan.ReasonSetByPolicy} {
+		t.Run(reason, func(t *testing.T) {
+			cd := &deployplan.ChangeDesc{Action: deployplan.Skip, Reason: reason, Remote: "/Volumes/c/s/v/init.sh"}
+			got, err := convertPlanChange("resources.jobs.my_job", "job_clusters[job_cluster_key='c'].new_cluster.init_scripts[1].volumes.destination", cd, "", "", false)
+			require.NoError(t, err)
+			require.NotNil(t, got)
+			assert.Equal(t, OperationAdd, got.Operation)
+		})
+	}
+}
