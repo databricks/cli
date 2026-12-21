@@ -3,6 +3,12 @@
 
 >>> [CLI] bundle validate -o json -t entries
 Warning: permission without a principal is ignored
+  at resources.jobs.a_job.permissions[0]
+  in databricks.yml:17:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a principal is ignored
   at resources.jobs.my_job.permissions[0]
   in databricks.yml:9:11
 
@@ -14,6 +20,8 @@ Warning: permission without a level is ignored
 
 Set level
 
+json.resources.jobs.a_job.permissions[0].level = "IS_OWNER";
+json.resources.jobs.a_job.permissions[0].user_name = "[USERNAME]";
 json.resources.jobs.my_job.permissions[0].group_name = "admins";
 json.resources.jobs.my_job.permissions[0].level = "CAN_MANAGE";
 json.resources.jobs.my_job.permissions[1].level = "IS_OWNER";
@@ -24,7 +32,13 @@ json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
 >>> [CLI] bundle validate -o json -t top_level
 Warning: permission without a principal is ignored for resources
   at permissions[0]
-  in databricks.yml:19:9
+  in databricks.yml:24:9
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a principal is ignored
+  at resources.jobs.a_job.permissions[0]
+  in databricks.yml:17:11
 
 Set one of user_name, group_name or service_principal_name
 
@@ -50,9 +64,11 @@ Consider using a adding a top-level permissions section such as the following:
       level: CAN_MANAGE
 
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
-  in databricks.yml:19:7
+  in databricks.yml:24:7
 
 json.permissions[0].level = "CAN_VIEW";
+json.resources.jobs.a_job.permissions[0].level = "IS_OWNER";
+json.resources.jobs.a_job.permissions[0].user_name = "[USERNAME]";
 json.resources.jobs.my_job.permissions[0].group_name = "admins";
 json.resources.jobs.my_job.permissions[0].level = "CAN_MANAGE";
 json.resources.jobs.my_job.permissions[1].level = "IS_OWNER";
@@ -71,9 +87,26 @@ Workspace:
 
 Found 1 error
 
+>>> [CLI] bundle validate -t top_level_unknown_level
+Error: invalid permission level: CAN_USE, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
+
+Name: test-bundle
+Target: top_level_unknown_level
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/top_level_unknown_level
+
+Found 1 error
+
 === secret scope entry without principal
 
 >>> [CLI] bundle validate -t secret_scope_no_principal
+Warning: permission without a principal is ignored
+  at resources.jobs.a_job.permissions[0]
+  in databricks.yml:17:11
+
+Set one of user_name, group_name or service_principal_name
+
 Warning: permission without a principal is ignored
   at resources.jobs.my_job.permissions[0]
   in databricks.yml:9:11
@@ -88,7 +121,7 @@ Set level
 
 Error: secret scope permission principal is required
   at resources.secret_scopes.my_scope.permissions[0]
-  in databricks.yml:27:11
+  in databricks.yml:35:11
 
 Set one of user_name, group_name or service_principal_name
 
@@ -98,4 +131,4 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/secret_scope_no_principal
 
-Found 1 error and 2 warnings
+Found 1 error and 3 warnings

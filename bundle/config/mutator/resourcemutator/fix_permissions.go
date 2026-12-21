@@ -295,9 +295,10 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 		), processPermissions(currentUser, &diags))
 	})
 
-	// Report in path order, independent of the order resources are visited in.
+	// Report resources in path order, independent of the order they are visited in; the
+	// stable sort keeps a resource's entries in index order.
 	slices.SortStableFunc(diags, func(a, b diag.Diagnostic) int {
-		return strings.Compare(a.Paths[0].String(), b.Paths[0].String())
+		return strings.Compare(a.Paths[0].Parent().String(), b.Paths[0].Parent().String())
 	})
 
 	return diags.Extend(diag.FromErr(err))

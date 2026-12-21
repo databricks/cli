@@ -10,6 +10,11 @@ resources:
         - group_name: users
         - level: CAN_MANAGE
           group_name: admins
+    # Declared after my_job, reported before it.
+    a_job:
+      name: a_job
+      permissions:
+        - level: CAN_VIEW
 
 targets:
   entries:
@@ -20,6 +25,9 @@ targets:
   top_level_empty:
     permissions:
       - {}
+  top_level_unknown_level:
+    permissions:
+      - level: CAN_USE
   secret_scope_no_principal:
     resources:
       secret_scopes:

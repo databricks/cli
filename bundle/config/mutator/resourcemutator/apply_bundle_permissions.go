@@ -151,8 +151,8 @@ func (m *warnIgnoredBundlePermissions) Name() string {
 func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	for i, p := range b.Config.Permissions {
-		// validatePermissions rejects entries without a level.
-		if p.Level == "" {
+		// validatePermissions rejects these.
+		if !slices.Contains(allowedLevels, string(p.Level)) {
 			continue
 		}
 		values := map[string]string{
