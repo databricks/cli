@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	testUserName  = "me@example.test"
-	testSessionID = "session-1"
-	testScopeName = testUserName + "-" + testSessionID + "-ssh-tunnel-keys"
+	testUserName = "me@example.test"
+	// The scope holds the keys of every session of the user, so its name has no session in it.
+	testScopeName = testUserName + "-ssh-tunnel-keys"
 )
 
 func newScopeMock(t *testing.T) *mocks.MockWorkspaceClient {
@@ -31,32 +31,122 @@ func newScopeMock(t *testing.T) *mocks.MockWorkspaceClient {
 
 func expectExistingScope(t *testing.T, m *mocks.MockWorkspaceClient, acls []workspace.AclItem, aclErr error) {
 	m.GetMockSecretsAPI().EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(&workspace.ListSecretsResponse{}, nil)
-	expectScopeChecks(t, m, acls, aclErr)
+	expectScopeChecks(t, m, testScopeName, acls, aclErr)
 }
 
-// expectScopeChecks mocks the calls that check an existing scope, without the existence lookup
-// CreateKeysSecretScope makes first.
-func expectScopeChecks(t *testing.T, m *mocks.MockWorkspaceClient, acls []workspace.AclItem, aclErr error) {
+// expectScopeChecks sets up the calls that check the backend and the ACL of an existing scope.
+func expectScopeChecks(t *testing.T, m *mocks.MockWorkspaceClient, scope string, acls []workspace.AclItem, aclErr error) {
 	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().ListScopesAll(t.Context()).Return([]workspace.SecretScope{
 		{Name: "other-scope", BackendType: workspace.ScopeBackendTypeAzureKeyvault},
-		{Name: testScopeName, BackendType: workspace.ScopeBackendTypeDatabricks},
+		{Name: scope, BackendType: workspace.ScopeBackendTypeDatabricks},
 	}, nil)
-	secrets.EXPECT().ListAclsAll(t.Context(), workspace.ListAclsRequest{Scope: testScopeName}).Return(acls, aclErr)
+	secrets.EXPECT().ListAclsAll(t.Context(), workspace.ListAclsRequest{Scope: scope}).Return(acls, aclErr)
 }
+
+var (
+	errScopeMissing = &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST"}
+	ownACL          = []workspace.AclItem{{Principal: testUserName, Permission: workspace.AclPermissionManage}}
+	notOwnedACL     = []workspace.AclItem{{Principal: "other@example.test", Permission: workspace.AclPermissionManage}}
+)
 
 func TestCreateKeysSecretScopeCreatesMissingScope(t *testing.T) {
 	m := newScopeMock(t)
 	secrets := m.GetMockSecretsAPI()
-	secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, &apierr.APIError{
-		StatusCode: 404,
-		ErrorCode:  "RESOURCE_DOES_NOT_EXIST",
-	})
-	secrets.EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: testScopeName}).Return(nil)
+	secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, errScopeMissing)
+	secrets.EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).Return(nil)
 
-	scope, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	scope, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 	require.NoError(t, err)
 	assert.Equal(t, testScopeName, scope)
+}
+
+// A failed create does not show that the scope is missing, so the scope is looked up again
+// and, if it is there now, checked and used like any existing scope.
+func TestCreateKeysSecretScopeUsesScopeThatExistsAfterFailedCreate(t *testing.T) {
+	tests := []struct {
+		name      string
+		createErr error
+	}{
+		{
+			// Another connection of the same user created the scope between the lookup and the create.
+			name:      "created concurrently",
+			createErr: &apierr.APIError{StatusCode: 400, ErrorCode: "RESOURCE_ALREADY_EXISTS"},
+		},
+		{
+			// In a workspace at its scope limit the create reports the limit even for a scope
+			// that exists, which is the answer here if that concurrent create filled the workspace.
+			name:      "limit reported for an existing scope",
+			createErr: &apierr.APIError{StatusCode: 400, ErrorCode: "RESOURCE_LIMIT_EXCEEDED"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newScopeMock(t)
+			secrets := m.GetMockSecretsAPI()
+			secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, errScopeMissing).Once()
+			secrets.EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).Return(tc.createErr)
+			secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(&workspace.ListSecretsResponse{}, nil).Once()
+			expectScopeChecks(t, m, testScopeName, ownACL, nil)
+
+			scope, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
+			require.NoError(t, err)
+			assert.Equal(t, testScopeName, scope)
+		})
+	}
+}
+
+// The scope that turned up after a failed create gets the same checks as one found up front.
+func TestCreateKeysSecretScopeChecksScopeThatExistsAfterFailedCreate(t *testing.T) {
+	m := newScopeMock(t)
+	secrets := m.GetMockSecretsAPI()
+	secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, errScopeMissing).Once()
+	secrets.EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).
+		Return(&apierr.APIError{StatusCode: 400, ErrorCode: "RESOURCE_ALREADY_EXISTS"})
+	secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(&workspace.ListSecretsResponse{}, nil).Once()
+	expectScopeChecks(t, m, testScopeName, notOwnedACL, nil)
+
+	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
+	assertScopeNotOwnedError(t, err)
+}
+
+func TestCreateKeysSecretScopeReturnsCreateErrorWhenScopeIsStillMissing(t *testing.T) {
+	createErr := &apierr.APIError{StatusCode: 400, ErrorCode: "RESOURCE_LIMIT_EXCEEDED", Message: "scope limit reached"}
+	m := newScopeMock(t)
+	secrets := m.GetMockSecretsAPI()
+	secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, errScopeMissing).Twice()
+	secrets.EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).Return(createErr)
+	secrets.EXPECT().ListScopesAll(t.Context()).Return([]workspace.SecretScope{
+		{Name: "other@example.test-0123-ssh-tunnel-keys"},
+		{Name: "my-own-scope"},
+	}, nil)
+
+	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
+	require.ErrorIs(t, err, createErr)
+	assert.Equal(t, "failed to create secrets scope: scope limit reached", err.Error())
+}
+
+// A user at the scope limit after an upgrade learns which of their scopes the CLI no longer uses.
+func TestCreateKeysSecretScopeNamesOldScopesWhenCreateFails(t *testing.T) {
+	createErr := &apierr.APIError{StatusCode: 400, ErrorCode: "RESOURCE_LIMIT_EXCEEDED", Message: "scope limit reached"}
+	m := newScopeMock(t)
+	secrets := m.GetMockSecretsAPI()
+	secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, errScopeMissing).Twice()
+	secrets.EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).Return(createErr)
+	secrets.EXPECT().ListScopesAll(t.Context()).Return([]workspace.SecretScope{
+		{Name: testUserName + "-conn-b-ssh-tunnel-keys"},
+		{Name: "other@example.test-0123-ssh-tunnel-keys"},
+		{Name: testUserName + "-0123-abcd-ssh-tunnel-keys"},
+		{Name: testUserName + "-notes"},
+		{Name: testScopeName},
+	}, nil)
+
+	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
+	require.ErrorIs(t, err, createErr)
+	assert.Equal(t, "failed to create secrets scope: scope limit reached. "+
+		"Earlier CLI versions kept the SSH keys of each connection in a scope of its own, which this version no longer uses: "+
+		testUserName+"-0123-abcd-ssh-tunnel-keys, "+testUserName+"-conn-b-ssh-tunnel-keys. "+
+		"If the workspace is at its limit of secret scopes, delete those you no longer need with `databricks secrets delete-scope <scope>` and connect again", err.Error())
 }
 
 func TestCreateKeysSecretScopeReusesOwnScope(t *testing.T) {
@@ -80,7 +170,7 @@ func TestCreateKeysSecretScopeReusesOwnScope(t *testing.T) {
 				{Principal: tc.principal, Permission: workspace.AclPermissionManage},
 			}, nil)
 
-			scope, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+			scope, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 			require.NoError(t, err)
 			assert.Equal(t, testScopeName, scope)
 		})
@@ -134,7 +224,7 @@ func TestCreateKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
 			m := newScopeMock(t)
 			expectExistingScope(t, m, tc.acls, nil)
 
-			_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+			_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 			assertScopeNotOwnedError(t, err)
 		})
 	}
@@ -148,24 +238,7 @@ func TestCreateKeysSecretScopeRejectsScopeWhenACLListIsDenied(t *testing.T) {
 		ErrorCode:  "PERMISSION_DENIED",
 	})
 
-	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
-	assertScopeNotOwnedError(t, err)
-}
-
-// A different --name gives a serverless connection a different session and so a different
-// scope. On a dedicated cluster the session is the cluster ID, so the hint does not apply.
-func TestCreateKeysSecretScopeSuggestsOtherNameOnlyOnServerless(t *testing.T) {
-	notOwned := []workspace.AclItem{{Principal: "other@example.test", Permission: workspace.AclPermissionManage}}
-
-	m := newScopeMock(t)
-	expectExistingScope(t, m, notOwned, nil)
-	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, true)
-	require.Error(t, err)
-	assert.Equal(t, scopeNotOwnedMessage+". You can instead connect with a different --name", err.Error())
-
-	m = newScopeMock(t)
-	expectExistingScope(t, m, notOwned, nil)
-	_, err = keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 	assertScopeNotOwnedError(t, err)
 }
 
@@ -177,19 +250,27 @@ func TestCreateKeysSecretScopeReturnsOtherACLListErrors(t *testing.T) {
 		Message:    "boom",
 	})
 
-	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 	require.Error(t, err)
 	assert.Equal(t, "failed to list ACLs of secret scope "+testScopeName+": boom", err.Error())
 }
 
-// scopeNotOwnedMessage is the error for a refused scope outside serverless mode. Deleting the
-// scope alone is not enough while a server for the session runs: the CLI reuses that server,
-// which still authorizes the old client key, and the new scope has no host key to pin.
+// scopeNotOwnedMessage is the error for a refused per-user scope. It offers no other connection
+// name to try: the scope holds the keys of every session. Deleting the scope alone is not
+// enough while a server for a session runs: the CLI reuses that server, which still authorizes
+// the old client key, and the new scope has no host key to pin.
 const scopeNotOwnedMessage = "secret scope " + testScopeName + " already exists and is not exclusively owned by " + testUserName +
 	" (the scope must grant MANAGE to " + testUserName + " and no access to other principals). " +
-	"Delete the scope with `databricks secrets delete-scope " + testScopeName + "` (this needs MANAGE permission on the scope; otherwise ask a workspace admin) " +
-	"and connect again once no SSH server for this session is running: a running server keeps the keys of the deleted scope " +
-	"and shuts down --shutdown-delay after its last client disconnects"
+	"The scope holds the keys of all your SSH connections, so none of them can connect until it is deleted. " +
+	scopeDeleteAdvicePrefix + testScopeName + scopeDeleteAdviceSuffix
+
+// The recovery advice of every refusal, around the name of the scope to delete.
+const (
+	scopeDeleteAdvicePrefix = "Delete the scope with `databricks secrets delete-scope "
+	scopeDeleteAdviceSuffix = "` (this needs MANAGE permission on the scope; otherwise ask a workspace admin) " +
+		"and connect again. Each connection works again once its SSH server is no longer running: a running server keeps the keys of the deleted scope " +
+		"and shuts down --shutdown-delay after its last client disconnects"
+)
 
 func assertScopeNotOwnedError(t *testing.T, err error) {
 	t.Helper()
@@ -208,9 +289,11 @@ func TestCreateKeysSecretScopeRejectsScopeNotBackedByDatabricks(t *testing.T) {
 		{Name: testScopeName, BackendType: workspace.ScopeBackendTypeAzureKeyvault},
 	}, nil)
 
-	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "secret scope "+testScopeName+" already exists and is backed by AZURE_KEYVAULT (the CLI keeps SSH keys only in a DATABRICKS-backed scope). Delete the scope with")
+	assert.Equal(t, "secret scope "+testScopeName+" already exists and is backed by AZURE_KEYVAULT (the CLI keeps SSH keys only in a DATABRICKS-backed scope). "+
+		"The scope holds the keys of all your SSH connections, so none of them can connect until it is deleted. "+
+		scopeDeleteAdvicePrefix+testScopeName+scopeDeleteAdviceSuffix, err.Error())
 }
 
 func TestCreateKeysSecretScopeFailsWhenScopeIsNotListed(t *testing.T) {
@@ -221,47 +304,9 @@ func TestCreateKeysSecretScopeFailsWhenScopeIsNotListed(t *testing.T) {
 		{Name: "other-scope", BackendType: workspace.ScopeBackendTypeDatabricks},
 	}, nil)
 
-	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 	require.Error(t, err)
 	assert.Equal(t, "secret scope "+testScopeName+" is missing from the list of secret scopes", err.Error())
-}
-
-func TestCreateNewKeysSecretScopeCreatesScope(t *testing.T) {
-	m := newScopeMock(t)
-	m.GetMockSecretsAPI().EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: testScopeName}).Return(nil)
-
-	scope, err := keys.CreateNewKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
-
-	require.NoError(t, err)
-	assert.Equal(t, testScopeName, scope)
-}
-
-func TestCreateNewKeysSecretScopeFinishesAfterCtrlC(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	m := newScopeMock(t)
-	// A Ctrl-C mid-create still lets it finish, so the caller learns the name to delete.
-	m.GetMockSecretsAPI().EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: testScopeName}).RunAndReturn(func(ctx context.Context, _ workspace.CreateScope) error {
-		cancel()
-		return ctx.Err()
-	})
-
-	scope, err := keys.CreateNewKeysSecretScope(ctx, m.WorkspaceClient, testSessionID)
-
-	require.NoError(t, err)
-	assert.Equal(t, testScopeName, scope)
-}
-
-func TestCreateNewKeysSecretScopeRefusesExistingScope(t *testing.T) {
-	m := newScopeMock(t)
-	// Never adopts an existing scope: it could be another session's, and the caller deletes it on failure.
-	m.GetMockSecretsAPI().EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: testScopeName}).Return(&apierr.APIError{
-		StatusCode: 400,
-		ErrorCode:  "RESOURCE_ALREADY_EXISTS",
-	})
-
-	_, err := keys.CreateNewKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
-
-	assert.ErrorContains(t, err, "failed to create secret scope "+testScopeName)
 }
 
 func TestCheckAndGenerateSSHKeyPairFromSecretsGeneratesMissingPair(t *testing.T) {
@@ -294,14 +339,14 @@ func TestCheckAndGenerateSSHKeyPairFromSecretsKeepsPairOnReadFailure(t *testing.
 	assert.ErrorIs(t, err, readErr)
 }
 
-// A reconnect adopts the session's scope: the scope checks run, and nothing is created.
+// A reconnect adopts the user's keys scope: the scope checks run, and nothing is created.
 func TestExistingKeysSecretScopeAdoptsOwnScope(t *testing.T) {
 	m := newScopeMock(t)
-	expectScopeChecks(t, m, []workspace.AclItem{
+	expectScopeChecks(t, m, testScopeName, []workspace.AclItem{
 		{Principal: testUserName, Permission: workspace.AclPermissionManage},
 	}, nil)
 
-	scope, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
+	scope, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient)
 	require.NoError(t, err)
 	assert.Equal(t, testScopeName, scope)
 }
@@ -313,7 +358,7 @@ func TestExistingKeysSecretScopeFailsWhenScopeIsMissing(t *testing.T) {
 		{Name: "other-scope", BackendType: workspace.ScopeBackendTypeDatabricks},
 	}, nil)
 
-	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
+	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient)
 	assert.ErrorContains(t, err, "secret scope "+testScopeName+" is missing from the list of secret scopes: the session's stored key pair is gone")
 	// The caller then tells the user how to stop the session and start a new one.
 	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
@@ -322,12 +367,12 @@ func TestExistingKeysSecretScopeFailsWhenScopeIsMissing(t *testing.T) {
 // The scope checks CreateKeysSecretScope applies to an adopted scope apply to a reconnect too.
 func TestExistingKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
 	m := newScopeMock(t)
-	expectScopeChecks(t, m, []workspace.AclItem{
+	expectScopeChecks(t, m, testScopeName, []workspace.AclItem{
 		{Principal: testUserName, Permission: workspace.AclPermissionManage},
 		{Principal: "other@example.test", Permission: workspace.AclPermissionRead},
 	}, nil)
 
-	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
+	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient)
 	require.Error(t, err)
 	// No "fix the ACL" advice: the server keeps authorizing the pair another principal may have read.
 	assert.Equal(t, "secret scope "+testScopeName+" is not exclusively owned by "+testUserName+
@@ -358,6 +403,6 @@ func TestExistingSSHKeyPairFromSecretsFailsWithoutGenerating(t *testing.T) {
 		Return(nil, apierr.ErrResourceDoesNotExist)
 
 	_, _, err := keys.ExistingSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
-	assert.ErrorContains(t, err, "holds no SSH key pair: the session's stored key pair is gone")
+	assert.ErrorContains(t, err, "holds no SSH key pair for this session: the session's stored key pair is gone")
 	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
 }

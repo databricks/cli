@@ -39,6 +39,10 @@ const (
 	// Set only without --time-limit: how long the server waits after its last client disconnects
 	// before it shuts down, which ends the run, as `ssh connect`'s server does.
 	sshShutdownDelayEnvVar = "DATABRICKS_AIR_SSH_SHUTDOWN_DELAY_SECONDS"
+	// Where the server finds the session's client key: its --secret-scope-name and
+	// --authorized-key-secret-name, which CreateKeys returns.
+	sshSecretScopeEnvVar             = "DATABRICKS_AIR_SSH_SECRET_SCOPE"
+	sshAuthorizedKeySecretNameEnvVar = "DATABRICKS_AIR_SSH_AUTHORIZED_KEY_SECRET_NAME"
 )
 
 // sshSetupCommand is the command.sh an `air ssh` run uploads and submits. It runs on the node as
@@ -70,20 +74,21 @@ type SSHTunnel struct {
 	Check func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) error
 	// Upload uploads this CLI version's server binaries, which the server in the run executes.
 	Upload func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) error
-	// CreateKeys creates the session's secret scope, always a new one, and its client key, and
-	// returns the scope. If the key fails, it deletes the scope itself.
-	CreateKeys func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) (string, error)
+	// CreateKeys stores the session's client key in the user's keys scope, creating the scope if
+	// needed, and returns where the server finds it. If the key fails, it deletes the session's
+	// secrets itself.
+	CreateKeys func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) (sshcmd.SessionKeys, error)
 	// Connect waits for the server started under the session name and connects to it.
 	Connect func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) error
-	// DeleteScope deletes a scope CreateKeys created, best effort.
-	DeleteScope func(ctx context.Context, w *databricks.WorkspaceClient, scope string)
+	// DeleteSecrets deletes the secrets of the session in scope, never the scope, best effort.
+	DeleteSecrets func(ctx context.Context, w *databricks.WorkspaceClient, scope, session string)
 	// NotConnected reports whether a Connect error came before a session was established.
 	NotConnected func(err error) bool
-	// RecordRun stores the session's run ID in its scope, for CleanupEnded.
-	RecordRun func(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64) error
+	// RecordRun stores the session's run ID among its secrets in scope, for CleanupEnded.
+	RecordRun func(ctx context.Context, w *databricks.WorkspaceClient, scope, session string, runID int64) error
 	// DeleteLocal deletes the files this machine wrote for a session, best effort.
 	DeleteLocal func(ctx context.Context, session string)
-	// CleanupEnded deletes the scopes and local files of earlier sessions whose runs have ended, and
+	// CleanupEnded deletes the secrets and local files of earlier sessions whose runs have ended, and
 	// of those that recorded no run and are older than unrecordedAfter.
 	CleanupEnded func(ctx context.Context, w *databricks.WorkspaceClient, unrecordedAfter time.Duration)
 }
@@ -122,16 +127,16 @@ func libsSSHTunnel() SSHTunnel {
 		Upload: func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) error {
 			return sshcmd.UploadServerBinaries(ctx, w, attachOptions(s), s.ReleasesDir)
 		},
-		CreateKeys: func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) (string, error) {
+		CreateKeys: func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) (sshcmd.SessionKeys, error) {
 			return sshcmd.CreateSessionKeys(ctx, w, attachOptions(s))
 		},
 		Connect: func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) error {
 			return sshcmd.Attach(ctx, w, attachOptions(s))
 		},
-		DeleteScope:  sshcmd.DeleteSessionScope,
-		NotConnected: sshcmd.IsNotConnected,
-		RecordRun:    sshcmd.RecordSessionRun,
-		DeleteLocal:  sshcmd.DeleteSessionLocalFiles,
+		DeleteSecrets: sshcmd.DeleteSessionSecrets,
+		NotConnected:  sshcmd.IsNotConnected,
+		RecordRun:     sshcmd.RecordSessionRun,
+		DeleteLocal:   sshcmd.DeleteSessionLocalFiles,
 		CleanupEnded: func(ctx context.Context, w *databricks.WorkspaceClient, unrecordedAfter time.Duration) {
 			sshcmd.CleanupEndedSessions(ctx, w, sshSessionPrefix, unrecordedAfter, func(ctx context.Context, runID int64) bool {
 				return runEnded(ctx, w, runID)
@@ -299,8 +304,8 @@ A run that stays up ends at its time limit; cancel it sooner with:
 			// Zero leaves the limit to the server and sends the idle delay, as when unset.
 			TimeLimitSet: timeLimit > 0,
 		}
-		// From here a Ctrl-C, a closed terminal or a kill must not just end the process: the scope
-		// and, after submit, the run have to be cleaned up. The root command installs no handler,
+		// From here a Ctrl-C, a closed terminal or a kill must not just end the process: the session's
+		// secrets and, after submit, the run have to be cleaned up. The root command installs no handler,
 		// and client.Run installs its own only once Connect starts.
 		ctx, stopInterrupt := notifyInterrupt(ctx, syscall.SIGHUP, syscall.SIGTERM)
 		defer stopInterrupt()
@@ -315,7 +320,8 @@ A run that stays up ends at its time limit; cancel it sooner with:
 				_, err = preflightValidate(ctx, w, cfg, commandPath, submittedContainers(cfg, funcDir), effectiveIdempotencyToken("", cfg.IdempotencyToken))
 				return withDebugErrorTip(cmd, sshSubmitError(err))
 			},
-			submit: func(ctx context.Context) (int64, string, error) {
+			submit: func(ctx context.Context, keys sshcmd.SessionKeys) (int64, string, error) {
+				setSessionKeysEnv(cfg, keys)
 				cmdio.LogString(ctx, "Submitting interactive run: "+cfg.ExperimentName)
 				runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, "", true)
 				err = sshSubmitError(err)
@@ -345,17 +351,18 @@ const (
 type sshSubmit struct {
 	// Checks the config with the backend before anything is created, so a workspace where
 	// interactive sessions are off, or a config it refuses, fails before the binary upload and
-	// the scope. An unavailable check doesn't block: submit checks again.
+	// the session's secrets. An unavailable check doesn't block: submit checks again.
 	preflight func(ctx context.Context) error
 	// Submits the run. A Ctrl-C stops staging; the submit request itself is not interrupted, so
-	// a run it created always comes back with its ID.
-	submit func(ctx context.Context) (runID int64, dashboardURL string, err error)
+	// a run it created always comes back with its ID. keys are where the run's server finds the
+	// session's client key.
+	submit func(ctx context.Context, keys sshcmd.SessionKeys) (runID int64, dashboardURL string, err error)
 	// Reports a submitted run, once it is known that a session will be attempted.
 	submitted func(ctx context.Context, runID int64, dashboardURL string)
 }
 
 // runSSHSession checks the config, prepares the server, submits its run and connects, and cleans
-// up whatever no session will use: the scope when the run was never submitted, and the run too
+// up whatever no session will use: the session's secrets when the run was never submitted, and the run too
 // when nobody connected. ctx is canceled by an interrupt.
 func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, server SSHServer, sub sshSubmit) error {
 	if err := sub.preflight(ctx); err != nil {
@@ -365,7 +372,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		}
 		return err
 	}
-	// Each launch leaves a scope and local files behind for its session; this bounds them to the
+	// Each launch leaves secrets and local files behind for its session; this bounds them to the
 	// sessions whose runs are still up.
 	// A session records its run right after submit, so one with no run that is older than a
 	// startup timeout was cut short before it could.
@@ -382,23 +389,24 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	}
 	// Before submit, so bad options fail before a run starts, and the server finds its key
 	// and binaries as soon as the run does.
-	scope, err := prepareSSHServer(ctx, w, tunnel, server)
+	sessionKeys, err := prepareSSHServer(ctx, w, tunnel, server)
 	if err != nil {
-		// Nothing is left behind: CreateKeys deletes its scope when the key fails.
+		// Nothing is left behind: CreateKeys deletes the session's secrets when the key fails.
 		if ctx.Err() != nil {
 			cmdio.LogString(ctx, interruptedBeforeSubmit)
 			return root.ErrAlreadyPrinted
 		}
 		return err
 	}
+	scope := sessionKeys.Scope
 	if ctx.Err() != nil {
-		tunnel.DeleteScope(ctx, w, scope)
+		tunnel.DeleteSecrets(ctx, w, scope, server.Session)
 		cmdio.LogString(ctx, interruptedBeforeSubmit)
 		return root.ErrAlreadyPrinted
 	}
-	runID, dashboardURL, err := sub.submit(ctx)
+	runID, dashboardURL, err := sub.submit(ctx, sessionKeys)
 	if err != nil {
-		tunnel.DeleteScope(ctx, w, scope)
+		tunnel.DeleteSecrets(ctx, w, scope, server.Session)
 		// A Ctrl-C during staging ends submit with context.Canceled.
 		if ctx.Err() != nil {
 			cmdio.LogString(ctx, interruptedBeforeSubmit)
@@ -407,21 +415,21 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		return err
 	}
 	if ctx.Err() != nil {
-		// A run that couldn't be canceled keeps its scope, so its server can still start, and the
-		// scope records the run, so a later cleanup finds it once the run ends.
+		// A run that couldn't be canceled keeps the session's secrets, so its server can still
+		// start, and they record the run, so a later cleanup finds it once the run ends.
 		if cancelSessionRun(ctx, w, runID, "which no session connected to", server.TimeLimitSet) {
-			tunnel.DeleteScope(ctx, w, scope)
-		} else if err := recordSessionRun(ctx, w, tunnel, scope, runID); err != nil {
+			tunnel.DeleteSecrets(ctx, w, scope, server.Session)
+		} else if err := recordSessionRun(ctx, w, tunnel, scope, server.Session, runID); err != nil {
 			log.Warnf(ctx, "Failed to record run %d in secret scope %s: %v", runID, scope, err)
 		}
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}
-	// A session the cleanup can't see would keep its scope past its run, or lose it to the age rule
+	// A session the cleanup can't see would keep its secrets past its run, or lose it to the age rule
 	// while it still runs, so a run that can't be recorded is stopped before anyone connects.
-	if err := recordSessionRun(ctx, w, tunnel, scope, runID); err != nil {
+	if err := recordSessionRun(ctx, w, tunnel, scope, server.Session, runID); err != nil {
 		if cancelSessionRun(ctx, w, runID, "whose session could not be recorded", server.TimeLimitSet) {
-			tunnel.DeleteScope(ctx, w, scope)
+			tunnel.DeleteSecrets(ctx, w, scope, server.Session)
 		}
 		return fmt.Errorf("failed to record run %d in secret scope %s: %w", runID, scope, err)
 	}
@@ -430,11 +438,11 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	err = tunnel.Connect(ctx, w, server)
 	if err != nil && tunnel.NotConnected(err) {
 		// Nobody reached the session, so don't leave its GPUs up until the time limit, or its
-		// scope behind. A run that already ended, for example one whose server could not start,
+		// secrets behind. A run that already ended, for example one whose server could not start,
 		// has nothing to cancel. The connect may have ended on Ctrl-C; these calls detach from
 		// ctx's cancellation.
 		if runKnownEnded(ctx, w, runID) || cancelSessionRun(ctx, w, runID, "which no session connected to", server.TimeLimitSet) {
-			tunnel.DeleteScope(ctx, w, scope)
+			tunnel.DeleteSecrets(ctx, w, scope, server.Session)
 			tunnel.DeleteLocal(ctx, server.Session)
 		}
 		if ctx.Err() != nil {
@@ -504,7 +512,7 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 			return root.ErrAlreadyPrinted
 		}
 		// An ended run names its session: this machine's copy of the session's files serves
-		// nothing now, and the cleanup also deletes the session's scope.
+		// nothing now, and the cleanup also deletes the session's secrets.
 		if session != "" {
 			tunnel.DeleteLocal(ctx, session)
 			tunnel.CleanupEnded(ctx, w, server.Timeout)
@@ -539,13 +547,13 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	}
 	up, over := runUpOrOver(ctx, w, runID)
 	// The hints are for a run a session reached and that is still up; a reconnect that never
-	// connected (no key pair in the session's scope, a refused check) ends with its error alone.
+	// connected (no key pair for the session in its scope, a refused check) ends with its error alone.
 	if up && (err == nil || !tunnel.NotConnected(err)) {
 		printRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet)
 	}
 	// Once the run is over, this machine's copy of the session's key pair, known_hosts file and SSH
 	// config host serves nothing. A later cleanup here could miss them: whichever machine launches
-	// next deletes the session's scope, and the cleanup only removes files of a scope it finds.
+	// next deletes the session's secrets, and the cleanup only removes files of secrets it finds.
 	if over {
 		tunnel.DeleteLocal(ctx, session)
 	}
@@ -571,12 +579,12 @@ func reservationHint(profile string, runID int64, timeLimitSet bool) string {
 	return stays + " To stop it sooner: " + airCancelCommand(profile, strconv.FormatInt(runID, 10))
 }
 
-// recordSessionRun stores runID in the session's scope for a later cleanup. It runs on its own
-// bounded context, so a Ctrl-C right after submit doesn't lose it.
-func recordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, scope string, runID int64) error {
+// recordSessionRun stores runID among the session's secrets in scope for a later cleanup. It runs
+// on its own bounded context, so a Ctrl-C right after submit doesn't lose it.
+func recordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, scope, session string, runID int64) error {
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
-	return tunnel.RecordRun(recordCtx, w, scope, runID)
+	return tunnel.RecordRun(recordCtx, w, scope, session, runID)
 }
 
 // sessionOfOverRun returns the session name of an air ssh run that is over, or "" when it can't be
@@ -619,7 +627,7 @@ func reconnectTarget(ctx context.Context, w *databricks.WorkspaceClient, runID i
 	if runTerminating(run) {
 		// Its session isn't named: a terminating run's server still serves clients until it ends,
 		// such as an IDE window on this machine, whose files must stay until then. A --run after it
-		// ended, or a later launch's cleanup while the scope still exists, removes them.
+		// ended, or a later launch's cleanup while the session's secrets still exist, removes them.
 		return "", "", false, fmt.Errorf("cannot reconnect: run %d is terminating", runID)
 	}
 	// A run that is still starting has a first session waiting on it, which cancels the run if it
@@ -691,13 +699,13 @@ func checkSSHRunEnv(runID int64, session, version string) error {
 
 // prepareSSHServer readies what the server needs before its run starts: the checks first, so a
 // session that can't work fails before anything is created; then the binaries, the step most
-// likely to fail, before the scope exists; then the scope with the client key.
-func prepareSSHServer(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, server SSHServer) (string, error) {
+// likely to fail, before the session's secrets exist; then the client key.
+func prepareSSHServer(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, server SSHServer) (sshcmd.SessionKeys, error) {
 	if err := tunnel.Check(ctx, w, server); err != nil {
-		return "", err
+		return sshcmd.SessionKeys{}, err
 	}
 	if err := tunnel.Upload(ctx, w, server); err != nil {
-		return "", err
+		return sshcmd.SessionKeys{}, err
 	}
 	return tunnel.CreateKeys(ctx, w, server)
 }
@@ -730,7 +738,7 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	if startupTimeout <= 0 {
 		return fmt.Errorf("--startup-timeout must be positive, got %s", startupTimeout)
 	}
-	for _, name := range []string{sshSessionIDEnvVar, sshCLIVersionEnvVar, sshShutdownDelayEnvVar} {
+	for _, name := range []string{sshSessionIDEnvVar, sshCLIVersionEnvVar, sshShutdownDelayEnvVar, sshSecretScopeEnvVar, sshAuthorizedKeySecretNameEnvVar} {
 		if _, ok := cfg.EnvVariables[name]; ok {
 			return fmt.Errorf("env_variables cannot set %s: air ssh sets it", name)
 		}
@@ -752,6 +760,14 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	// Rounded up, so a limit under a minute still asks for a session.
 	cfg.interactive = &interactiveSettings{timeLimitMinutes: int64(math.Ceil(timeLimit.Minutes()))}
 	return nil
+}
+
+// setSessionKeysEnv tells the in-job launcher where the server finds the session's client key.
+// Set at submit rather than in makeInteractive: CreateKeys, which runs after the preflight check,
+// returns them.
+func setSessionKeysEnv(cfg *runConfig, keys sshcmd.SessionKeys) {
+	cfg.EnvVariables[sshSecretScopeEnvVar] = keys.Scope
+	cfg.EnvVariables[sshAuthorizedKeySecretNameEnvVar] = keys.AuthorizedKeySecretName
 }
 
 // sshSessionPrefix and sshSessionRandomBytes shape a session name, which newSSHSessionName

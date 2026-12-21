@@ -3,8 +3,11 @@ package ssh
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,13 +19,13 @@ import (
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"golang.org/x/mod/semver"
 )
 
-// The secrets, in a session's scope, that name the run serving the session and the CLI version its
-// server runs, which names the session's workspace folder.
+// The bases of the secrets, among a session's secrets in the user's keys scope, that name the run
+// serving the session and the CLI version its server runs, which names the session's workspace
+// folder.
 const (
 	sessionRunIDKey      = "run-id"
 	sessionCLIVersionKey = "cli-version"
@@ -30,61 +33,122 @@ const (
 
 const sessionCleanupTimeout = 30 * time.Second
 
-// RecordSessionRun stores the ID of the run that serves the session in the session's scope, so
-// CleanupEndedSessions can tell, from any machine, when the session is over, and the CLI version
-// its server runs, so the cleanup can find the session's workspace folder.
+// sessionSecretName returns the name of the attach session's secret base in the user's keys scope.
+func sessionSecretName(base, session string) string {
+	return keys.SessionSecretName(base, session, true)
+}
+
+// sessionSecretNames returns the names of all of the attach session's secrets in the user's keys
+// scope. The run ID comes last: a deletion in this order leaves a session the cleanup finds again
+// until it is gone, and the CLI version, which names its workspace folder, until the folder is.
+func sessionSecretNames(session string) []string {
+	return append(keys.SessionSecretNames(session, true).All(), sessionSecretName(sessionCLIVersionKey, session), sessionSecretName(sessionRunIDKey, session))
+}
+
+// RecordSessionRun stores, among the session's secrets in scope, the ID of the run that serves the
+// session, so CleanupEndedSessions can tell, from any machine, when the session is over, and the
+// CLI version its server runs, so the cleanup can find the session's workspace folder.
 //
 //deadcode:allow called by `air ssh` in cmd/air
-func RecordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64) error {
-	if err := keys.PutSecret(ctx, w, scope, sessionCLIVersionKey, build.GetInfo().Version); err != nil {
+func RecordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, scope, session string, runID int64) error {
+	if err := keys.PutSecret(ctx, w, scope, sessionSecretName(sessionCLIVersionKey, session), build.GetInfo().Version); err != nil {
 		return err
 	}
-	// Last: a scope with a run ID is one the cleanup may delete, so it holds everything recorded.
-	return keys.PutSecret(ctx, w, scope, sessionRunIDKey, strconv.FormatInt(runID, 10))
+	// Last: a session with a run ID is one the cleanup may delete, so it holds everything recorded.
+	return keys.PutSecret(ctx, w, scope, sessionSecretName(sessionRunIDKey, session), strconv.FormatInt(runID, 10))
 }
 
 // CleanupEndedSessions deletes what the caller's earlier sessions named prefix* left behind once
-// their runs have ended: the secret scope, and the key pair, known_hosts file and SSH config host
-// this machine wrote for it. ended reports whether a run has ended. A scope with no recorded run
-// is kept while its session may still be starting, and counts as ended once its keys are older
-// than unrecordedAfter: its launch was cut short before it recorded a run, since a launch that
-// can't record its run stops it. Local files are deleted only with a scope
-// found here: the local paths name no workspace or user, so a file with no scope in this
-// workspace may belong to a live session elsewhere. Best effort, and bounded in time; a file that
-// can't be removed (on Windows, one a running ssh holds open) is logged.
+// their runs have ended: the session's secrets in the user's keys scope, never the scope itself,
+// which holds the keys of all of the user's sessions, and the key pair, known_hosts file and SSH
+// config host this machine wrote for it. ended reports whether a run has ended. A session with no
+// recorded run is kept while it may still be starting, and counts as ended once its newest secret
+// is older than unrecordedAfter: its launch was cut short before it recorded a run, since a launch
+// that can't record its run stops it. Local files are deleted only with secrets found here: the
+// local paths name no workspace or user, so a file with no secrets in this workspace may belong to
+// a live session elsewhere. Best effort, and bounded in time; a file that can't be removed (on
+// Windows, one a running ssh holds open) is logged.
 //
 //deadcode:allow called by `air ssh` in cmd/air
 func CleanupEndedSessions(ctx context.Context, w *databricks.WorkspaceClient, prefix string, unrecordedAfter time.Duration, ended func(ctx context.Context, runID int64) bool) {
 	ctx, cancel := context.WithTimeout(ctx, sessionCleanupTimeout)
 	defer cancel()
-	me, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
+	scope, err := keys.KeysSecretScopeName(ctx, w)
 	if err != nil {
 		log.Debugf(ctx, "Failed to read the current user, so no ended session is cleaned up: %v", err)
 		return
 	}
-	scopes, err := w.Secrets.ListScopesAll(ctx)
-	if err != nil {
-		log.Debugf(ctx, "Failed to list secret scopes, so no ended session is cleaned up: %v", err)
+	secrets, err := w.Secrets.ListSecretsAll(ctx, workspace.ListSecretsRequest{Scope: scope})
+	if errors.Is(err, databricks.ErrResourceDoesNotExist) {
 		return
 	}
-	for _, scope := range scopes {
-		session, ok := sessionOfScope(scope.Name, me.UserName, prefix)
-		if !ok || !sessionEnded(ctx, w, scope.Name, unrecordedAfter, ended) {
+	if err != nil {
+		log.Debugf(ctx, "Failed to list the secrets of scope %s, so no ended session is cleaned up: %v", scope, err)
+		return
+	}
+	for _, session := range sessionsOfSecrets(secrets, prefix) {
+		if !sessionEnded(ctx, w, scope, session, unrecordedAfter, ended) {
 			continue
 		}
-		// Read before the scope goes: the folder is named by the version the scope records.
-		version := recordedCLIVersion(ctx, w, scope.Name)
-		if err := w.Secrets.DeleteScope(ctx, workspace.DeleteScope{Scope: scope.Name}); err != nil {
-			log.Debugf(ctx, "Failed to delete secret scope %s of an ended session: %v", scope.Name, err)
+		// Read before the secrets go: the folder is named by the version the session records.
+		version := recordedCLIVersion(ctx, w, scope, session.name)
+		if err := deleteSessionSecrets(ctx, w, scope, session.name); err != nil {
+			log.Debugf(ctx, "Failed to delete the secrets of ended session %s: %v", session.name, err)
 			continue
 		}
-		deleteSessionWorkspaceFolder(ctx, w, version, session)
-		DeleteSessionLocalFiles(ctx, session)
+		deleteSessionWorkspaceFolder(ctx, w, version, session.name)
+		DeleteSessionLocalFiles(ctx, session.name)
 	}
 }
 
+// attachSession is what the user's keys scope holds for one attach session.
+type attachSession struct {
+	name string
+	// Whether the session recorded its run.
+	recorded bool
+	// When the session's newest secret was written, in Unix milliseconds.
+	newest int64
+}
+
+// sessionsOfSecrets returns the attach sessions named prefix* that secrets, the secrets of the
+// user's keys scope, belong to, sorted by name.
+func sessionsOfSecrets(secrets []workspace.SecretMetadata, prefix string) []attachSession {
+	byName := map[string]*attachSession{}
+	for _, s := range secrets {
+		name, ok := keys.SessionOfSecretName(s.Key, true, sessionRunIDKey, sessionCLIVersionKey)
+		if !ok || !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		session, ok := byName[name]
+		if !ok {
+			session = &attachSession{name: name}
+			byName[name] = session
+		}
+		session.recorded = session.recorded || s.Key == sessionSecretName(sessionRunIDKey, name)
+		session.newest = max(session.newest, s.LastUpdatedTimestamp)
+	}
+	var sessions []attachSession
+	for _, name := range slices.Sorted(maps.Keys(byName)) {
+		sessions = append(sessions, *byName[name])
+	}
+	return sessions
+}
+
+// deleteSessionSecrets deletes the session's secrets from scope, in the order sessionSecretNames
+// gives, and stops at the first failure. A secret that is already gone is no failure: a session
+// may lack some, such as the server's key when its server never started.
+func deleteSessionSecrets(ctx context.Context, w *databricks.WorkspaceClient, scope, session string) error {
+	for _, key := range sessionSecretNames(session) {
+		err := w.Secrets.DeleteSecret(ctx, workspace.DeleteSecret{Scope: scope, Key: key})
+		if err != nil && !errors.Is(err, databricks.ErrResourceDoesNotExist) {
+			return fmt.Errorf("failed to delete secret %s from secret scope %s: %w", key, scope, err)
+		}
+	}
+	return nil
+}
+
 // deleteSessionWorkspaceFolder deletes the folder the session's server writes its metadata to,
-// under the CLI version recorded in scope. Read before the scope is deleted. Best effort.
+// under the CLI version the session recorded. Best effort.
 func deleteSessionWorkspaceFolder(ctx context.Context, w *databricks.WorkspaceClient, version, session string) {
 	// The version becomes a path element of a recursive delete, so only a version string is
 	// accepted: anything else, such as "..", could reach outside the session's folder.
@@ -105,10 +169,10 @@ func deleteSessionWorkspaceFolder(ctx context.Context, w *databricks.WorkspaceCl
 	}
 }
 
-// recordedCLIVersion returns the CLI version recorded in scope, or "" for a session that recorded
-// none.
-func recordedCLIVersion(ctx context.Context, w *databricks.WorkspaceClient, scope string) string {
-	value, err := keys.GetSecret(ctx, w, scope, sessionCLIVersionKey)
+// recordedCLIVersion returns the CLI version the session recorded in scope, or "" for a session
+// that recorded none.
+func recordedCLIVersion(ctx context.Context, w *databricks.WorkspaceClient, scope, session string) string {
+	value, err := keys.GetSecret(ctx, w, scope, sessionSecretName(sessionCLIVersionKey, session))
 	if err != nil {
 		return ""
 	}
@@ -134,24 +198,14 @@ func DeleteSessionLocalFiles(ctx context.Context, session string) {
 	}
 }
 
-// sessionEnded reports whether the session of scope is over: the run it recorded has ended, or it
-// recorded none and its newest secret is older than unrecordedAfter. A scope that can't be read
-// counts as not over.
-func sessionEnded(ctx context.Context, w *databricks.WorkspaceClient, scope string, unrecordedAfter time.Duration, ended func(ctx context.Context, runID int64) bool) bool {
-	secrets, err := w.Secrets.ListSecretsAll(ctx, workspace.ListSecretsRequest{Scope: scope})
-	if err != nil {
-		return false
+// sessionEnded reports whether the session is over: the run it recorded has ended, or it recorded
+// none and its newest secret is older than unrecordedAfter. A run ID that can't be read counts as
+// not over.
+func sessionEnded(ctx context.Context, w *databricks.WorkspaceClient, scope string, session attachSession, unrecordedAfter time.Duration, ended func(ctx context.Context, runID int64) bool) bool {
+	if !session.recorded {
+		return session.newest > 0 && time.Since(time.UnixMilli(session.newest)) > unrecordedAfter
 	}
-	recorded := false
-	var newest int64
-	for _, s := range secrets {
-		recorded = recorded || s.Key == sessionRunIDKey
-		newest = max(newest, s.LastUpdatedTimestamp)
-	}
-	if !recorded {
-		return newest > 0 && time.Since(time.UnixMilli(newest)) > unrecordedAfter
-	}
-	value, err := keys.GetSecret(ctx, w, scope, sessionRunIDKey)
+	value, err := keys.GetSecret(ctx, w, scope, sessionSecretName(sessionRunIDKey, session.name))
 	if err != nil {
 		return false
 	}
@@ -160,15 +214,6 @@ func sessionEnded(ctx context.Context, w *databricks.WorkspaceClient, scope stri
 		return false
 	}
 	return ended(ctx, runID)
-}
-
-// sessionOfScope returns the session whose scope is name, if it is userName's and named prefix*.
-func sessionOfScope(name, userName, prefix string) (string, bool) {
-	session, ok := keys.SessionOfScopeName(name, userName)
-	if !ok || !strings.HasPrefix(session, prefix) {
-		return "", false
-	}
-	return session, true
 }
 
 // sessionLocalPaths returns the files the client writes for session on this machine.

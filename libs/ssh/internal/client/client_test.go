@@ -422,7 +422,7 @@ func TestGenerateDefaultConnectionNameDistinguishesAccelerators(t *testing.T) {
 			name := client.GenerateDefaultConnectionName(host, acc, env, 0)
 			assert.NotContains(t, seen, name, "%s and %s must not share a connection", acc, seen[name])
 			seen[name] = acc
-			// The secret scope must also fit the username and "-ssh-tunnel-keys".
+			// Short enough to appear whole in the session's secret names (see keys.SessionSecretNames).
 			assert.LessOrEqual(t, len(name), 31)
 		}
 	}

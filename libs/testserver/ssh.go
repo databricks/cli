@@ -7,13 +7,11 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,15 +28,6 @@ func sshTunnelRemoteUser() string {
 	}
 	return ""
 }
-
-// sshClientPublicKeySecretKey is the secret the CLI stores its authorized public key
-// under (mirrors clientPublicKeyName in libs/ssh); sshd authorizes it below.
-const sshClientPublicKeySecretKey = "client-public-key"
-
-// sshServerPublicKeySecretKey is the secret the tunnel server publishes its host key
-// under (mirrors serverPublicKeyName in libs/ssh); the client reads it to pin
-// the host key before connecting.
-const sshServerPublicKeySecretKey = "server-public-key"
 
 var sshTunnelUpgrader = websocket.Upgrader{}
 
@@ -59,26 +48,25 @@ func findSSHD() string {
 	return ""
 }
 
-// sshClientAuthorizedKeys returns the authorized_keys content for the public keys the CLI
-// uploaded via secrets/put, one per session, or nil if there are none. Every session of this
-// workspace shares one fake tunnel, so it authorizes all of their keys: a test can then
-// connect several sessions.
+// sshClientAuthorizedKeys returns the client public keys the tunnel servers of this workspace
+// authorize, as the lines of an authorized_keys file, or nil if no server has started. Like
+// the real server, each read its key from the keys scope when it started (see
+// writeSSHTunnelMetadata), so a key the CLI stores or replaces afterwards is not authorized.
+// The /ssh route does not say which server it is for, so the one sshd behind it authorizes
+// the key of every server.
 func (s *FakeWorkspace) sshClientAuthorizedKeys() []byte {
 	defer s.LockUnlock()()
-	var keys []byte
-	for _, name := range slices.Sorted(maps.Keys(s.Secrets)) {
-		if v, ok := s.Secrets[name][sshClientPublicKeySecretKey]; ok {
-			keys = append(keys, strings.TrimSpace(v)...)
-			keys = append(keys, '\n')
-		}
+	var authorizedKeys []byte
+	for _, key := range s.sshTunnelAuthorizedKeys {
+		authorizedKeys = append(authorizedKeys, strings.TrimSuffix(key, "\n")+"\n"...)
 	}
-	return keys
+	return authorizedKeys
 }
 
 // sshTunnelHostKey returns the host key in PEM form that every sshd of this workspace
 // serves, generating it on first use. The real tunnel server generates its host key once,
-// stores it in the session's secret scope and reuses it for every sshd it launches, so one
-// key per workspace is what a client sees across connections.
+// stores it in the user's keys scope and reuses it for every sshd it launches. This fake has
+// one sshd for all sessions, so one key per workspace is what a client sees across connections.
 func (s *FakeWorkspace) sshTunnelHostKey() ([]byte, error) {
 	defer s.LockUnlock()()
 	return s.ensureSSHTunnelHostKey()
@@ -130,7 +118,7 @@ func (s *Server) sshTunnelHandler(w http.ResponseWriter, r *http.Request) {
 	ws := s.getWorkspaceForToken(getToken(r))
 	authorizedKeys := ws.sshClientAuthorizedKeys()
 	if authorizedKeys == nil {
-		s.t.Logf("ssh tunnel: client public key secret %q not found", sshClientPublicKeySecretKey)
+		s.t.Logf("ssh tunnel: no tunnel server has read a client public key")
 		return
 	}
 

@@ -21,6 +21,10 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 		}
 		got := buildSSHServerSubmitRun("v1", "scope", notebookPath, "", opts)
 
+		// The server reads the client key it authorizes from the session's secret in the scope.
+		assert.Equal(t, "scope", got.Tasks[0].NotebookTask.BaseParameters["secretScopeName"])
+		assert.Equal(t, "client-public-key-conn-conn", got.Tasks[0].NotebookTask.BaseParameters["authorizedKeySecretName"])
+
 		// Usage policy flows onto the run and into the base params the server reads.
 		assert.Equal(t, "pol-1", got.BudgetPolicyId)
 		assert.Equal(t, "pol-1", got.Tasks[0].NotebookTask.BaseParameters["usagePolicyId"])
@@ -113,6 +117,8 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 			ServerTimeout: time.Hour,
 		}
 		got := buildSSHServerSubmitRun("v1", "scope", notebookPath, "", opts)
+
+		assert.Equal(t, "client-public-key-cluster-abc-123", got.Tasks[0].NotebookTask.BaseParameters["authorizedKeySecretName"])
 
 		// Usage policy is serverless-only; a dedicated run carries none and targets the cluster.
 		assert.Empty(t, got.BudgetPolicyId)

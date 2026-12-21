@@ -11,8 +11,11 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/ssh/keys"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -239,6 +242,35 @@ func TestRunExternalServerNeverCreatesTheKeysScope(t *testing.T) {
 	entries, readErr := os.ReadDir(keysDir)
 	require.NoError(t, readErr)
 	assert.Empty(t, entries, "no key pair is written")
+}
+
+// A reconnect reads the session's own pair from the user's keys scope, after the checks a connect
+// runs on it, and never generates one: the session's server authorized the stored pair. The mocks
+// are strict: writing a secret fails the test.
+func TestRunExternalServerReadsTheSessionPairFromTheUserScope(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	const user = "me@example.com"
+	const scope = user + "-ssh-tunnel-keys"
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: user}, nil)
+	secrets := m.GetMockSecretsAPI().EXPECT()
+	secrets.ListScopesAll(mock.Anything).Return([]workspace.SecretScope{{Name: scope, BackendType: workspace.ScopeBackendTypeDatabricks}}, nil)
+	secrets.ListAclsAll(mock.Anything, workspace.ListAclsRequest{Scope: scope}).Return([]workspace.AclItem{{Principal: user, Permission: workspace.AclPermissionManage}}, nil)
+	secrets.GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: scope, Key: "client-private-key-conn-air-run-1"}).Return(nil, databricks.ErrResourceDoesNotExist)
+	opts := ClientOptions{
+		ConnectionName:        "air-run-1",
+		ExternalServerCheck:   runAlive,
+		ExternalServerTimeout: time.Hour,
+		SSHKeysDir:            t.TempDir(),
+		ServerVersion:         "0.290.0",
+		Reconnect:             true,
+	}
+
+	err := Run(ctx, m.WorkspaceClient, opts)
+
+	require.ErrorContains(t, err, "secret scope "+scope+" holds no SSH key pair for this session")
+	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
+	assert.True(t, IsNotConnected(err))
 }
 
 func TestValidateExternalServer(t *testing.T) {

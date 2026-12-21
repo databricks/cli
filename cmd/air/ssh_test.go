@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
+	sshcmd "github.com/databricks/cli/libs/ssh/cmd"
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -75,6 +76,16 @@ func TestMakeInteractiveRejects(t *testing.T) {
 			name:    "version in secrets",
 			cfg:     runConfig{Secrets: map[string]string{"DATABRICKS_AIR_SSH_CLI_VERSION": "s/k"}},
 			wantErr: "secrets cannot set DATABRICKS_AIR_SSH_CLI_VERSION",
+		},
+		{
+			name:    "scope in env",
+			cfg:     runConfig{EnvVariables: map[string]string{"DATABRICKS_AIR_SSH_SECRET_SCOPE": "x"}},
+			wantErr: "env_variables cannot set DATABRICKS_AIR_SSH_SECRET_SCOPE",
+		},
+		{
+			name:    "key name in secrets",
+			cfg:     runConfig{Secrets: map[string]string{"DATABRICKS_AIR_SSH_AUTHORIZED_KEY_SECRET_NAME": "s/k"}},
+			wantErr: "secrets cannot set DATABRICKS_AIR_SSH_AUTHORIZED_KEY_SECRET_NAME",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1066,16 +1077,18 @@ func sessionFixtureInState(t *testing.T, calls *sessionCalls, connectErr error, 
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
 	return w, SSHTunnel{
-		Check:      func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
-		Upload:     func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
-		CreateKeys: func(context.Context, *databricks.WorkspaceClient, SSHServer) (string, error) { return "scope-1", nil },
-		Connect:    func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return connectErr },
-		DeleteScope: func(_ context.Context, _ *databricks.WorkspaceClient, scope string) {
-			calls.deleted = append(calls.deleted, scope)
+		Check:  func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Upload: func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		CreateKeys: func(context.Context, *databricks.WorkspaceClient, SSHServer) (sshcmd.SessionKeys, error) {
+			return testSessionKeys, nil
+		},
+		Connect: func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return connectErr },
+		DeleteSecrets: func(_ context.Context, _ *databricks.WorkspaceClient, scope, session string) {
+			calls.deleted = append(calls.deleted, scope+"/"+session)
 		},
 		NotConnected: func(error) bool { return notConnected },
-		RecordRun: func(_ context.Context, _ *databricks.WorkspaceClient, scope string, runID int64) error {
-			calls.recorded = append(calls.recorded, fmt.Sprintf("%s=%d", scope, runID))
+		RecordRun: func(_ context.Context, _ *databricks.WorkspaceClient, scope, session string, runID int64) error {
+			calls.recorded = append(calls.recorded, fmt.Sprintf("%s/%s=%d", scope, session, runID))
 			return nil
 		},
 		CleanupEnded: func(context.Context, *databricks.WorkspaceClient, time.Duration) {},
@@ -1085,10 +1098,13 @@ func sessionFixtureInState(t *testing.T, calls *sessionCalls, connectErr error, 
 	}
 }
 
+// testSessionKeys is where the fake tunnel's CreateKeys says the server finds the client key.
+var testSessionKeys = sshcmd.SessionKeys{Scope: "scope-1", AuthorizedKeySecretName: "client-public-key-conn-air-ssh-1"}
+
 func submitting(calls *sessionCalls, err error) sshSubmit {
 	return sshSubmit{
 		preflight: func(context.Context) error { return nil },
-		submit: func(context.Context) (int64, string, error) {
+		submit: func(context.Context, sshcmd.SessionKeys) (int64, string, error) {
 			if err != nil {
 				return 0, "", err
 			}
@@ -1137,35 +1153,35 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			name:       "session ran",
 			connectErr: sessionEnded,
 			wantErr:    sessionEnded,
-			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
+			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1/air-ssh-1=42"}},
 		},
 		{
 			name: "session ran cleanly",
-			want: sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
+			want: sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1/air-ssh-1=42"}},
 		},
 		{
 			name:       "connection dropped",
 			connectErr: dropped,
 			wantErr:    dropped,
-			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
+			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1/air-ssh-1=42"}},
 		},
 		{
 			name:   "IDE session",
 			server: SSHServer{IDE: "vscode"},
-			want:   sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
+			want:   sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1/air-ssh-1=42"}},
 		},
 		{
 			name:      "submit fails",
 			submitErr: errors.New("usage policy not found"),
 			wantErr:   errors.New("usage policy not found"),
-			want:      sessionCalls{deleted: []string{"scope-1"}},
+			want:      sessionCalls{deleted: []string{"scope-1/air-ssh-1"}},
 		},
 		{
 			name:         "nobody connected",
 			connectErr:   errors.New("the SSH server did not start within 1h0m0s"),
 			notConnected: true,
 			wantErr:      errors.New("the SSH server did not start within 1h0m0s"),
-			want:         sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}},
+			want:         sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1/air-ssh-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1/air-ssh-1=42"}},
 		},
 		{
 			// The run ended on its own, for example an image without sshd: nothing to cancel.
@@ -1174,7 +1190,7 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			connectErr:   errors.New("run 42 ended (FAILED)"),
 			notConnected: true,
 			wantErr:      errors.New("run 42 ended (FAILED)"),
-			want:         sessionCalls{submitted: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}},
+			want:         sessionCalls{submitted: []string{"42"}, deleted: []string{"scope-1/air-ssh-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1/air-ssh-1=42"}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1204,7 +1220,7 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 func TestRunSSHSessionStopsARunItCannotRecord(t *testing.T) {
 	var calls sessionCalls
 	w, tunnel := sessionFixture(t, &calls, nil, false)
-	tunnel.RecordRun = func(context.Context, *databricks.WorkspaceClient, string, int64) error {
+	tunnel.RecordRun = func(context.Context, *databricks.WorkspaceClient, string, string, int64) error {
 		return errors.New("secrets unavailable")
 	}
 	connected := false
@@ -1217,7 +1233,7 @@ func TestRunSSHSessionStopsARunItCannotRecord(t *testing.T) {
 
 	assert.ErrorContains(t, err, "failed to record run 42 in secret scope scope-1: secrets unavailable")
 	assert.False(t, connected)
-	assert.Equal(t, sessionCalls{canceled: []string{"42"}, deleted: []string{"scope-1"}}, calls)
+	assert.Equal(t, sessionCalls{canceled: []string{"42"}, deleted: []string{"scope-1/air-ssh-1"}}, calls)
 }
 
 // A workspace where interactive sessions are off fails at the preflight, before anything is
@@ -1234,9 +1250,9 @@ func TestRunSSHSessionDisabledWorkspaceCreatesNothing(t *testing.T) {
 		ran = append(ran, "upload")
 		return nil
 	}
-	tunnel.CreateKeys = func(context.Context, *databricks.WorkspaceClient, SSHServer) (string, error) {
+	tunnel.CreateKeys = func(context.Context, *databricks.WorkspaceClient, SSHServer) (sshcmd.SessionKeys, error) {
 		ran = append(ran, "keys")
-		return "scope-1", nil
+		return testSessionKeys, nil
 	}
 	tunnel.CleanupEnded = func(context.Context, *databricks.WorkspaceClient, time.Duration) { ran = append(ran, "cleanup") }
 	sub := submitting(&calls, nil)
@@ -1256,22 +1272,22 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 		var calls sessionCalls
 		ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 		w, tunnel := sessionFixture(t, &calls, nil, false)
-		tunnel.CreateKeys = func(context.Context, *databricks.WorkspaceClient, SSHServer) (string, error) {
+		tunnel.CreateKeys = func(context.Context, *databricks.WorkspaceClient, SSHServer) (sshcmd.SessionKeys, error) {
 			cancel()
-			return "scope-1", nil
+			return testSessionKeys, nil
 		}
 
 		err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, nil))
 
 		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
-		assert.Equal(t, sessionCalls{deleted: []string{"scope-1"}}, calls)
+		assert.Equal(t, sessionCalls{deleted: []string{"scope-1/air-ssh-0123456789abcdef"}}, calls)
 	})
 	t.Run("after submit", func(t *testing.T) {
 		var calls sessionCalls
 		ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 		w, tunnel := sessionFixture(t, &calls, nil, false)
 		sub := submitting(&calls, nil)
-		sub.submit = func(context.Context) (int64, string, error) {
+		sub.submit = func(context.Context, sshcmd.SessionKeys) (int64, string, error) {
 			cancel()
 			return 42, "", nil
 		}
@@ -1279,7 +1295,7 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 		err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, sub)
 
 		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
-		assert.Equal(t, sessionCalls{canceled: []string{"42"}, deleted: []string{"scope-1"}}, calls)
+		assert.Equal(t, sessionCalls{canceled: []string{"42"}, deleted: []string{"scope-1/air-ssh-0123456789abcdef"}}, calls)
 	})
 	t.Run("after submit, and the cancel fails", func(t *testing.T) {
 		// The run stays up, so it keeps its scope, and the scope records the run for the cleanup.
@@ -1294,7 +1310,7 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 		ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 		_, tunnel := sessionFixture(t, &calls, nil, false)
 		sub := submitting(&calls, nil)
-		sub.submit = func(context.Context) (int64, string, error) {
+		sub.submit = func(context.Context, sshcmd.SessionKeys) (int64, string, error) {
 			cancel()
 			return 42, "", nil
 		}
@@ -1302,7 +1318,7 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 		err = runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, sub)
 
 		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
-		assert.Equal(t, sessionCalls{recorded: []string{"scope-1=42"}}, calls)
+		assert.Equal(t, sessionCalls{recorded: []string{"scope-1/air-ssh-1=42"}}, calls)
 	})
 }
 
@@ -1341,8 +1357,8 @@ func TestPrepareSSHServerOrder(t *testing.T) {
 			tunnel := SSHTunnel{
 				Check:  func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return step("check") },
 				Upload: func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return step("upload") },
-				CreateKeys: func(context.Context, *databricks.WorkspaceClient, SSHServer) (string, error) {
-					return "scope-1", step("keys")
+				CreateKeys: func(context.Context, *databricks.WorkspaceClient, SSHServer) (sshcmd.SessionKeys, error) {
+					return testSessionKeys, step("keys")
 				},
 			}
 
@@ -1354,7 +1370,7 @@ func TestPrepareSSHServerOrder(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, "scope-1", scope)
+			assert.Equal(t, testSessionKeys, scope)
 		})
 	}
 }
@@ -1405,6 +1421,34 @@ func TestSSHUploadsSetupScriptAndEnvFiles(t *testing.T) {
 	assert.Contains(t, byName, envVarsName)
 	assert.Contains(t, string(byName[envVarsName]), sshSessionIDEnvVar)
 	assert.Contains(t, byName, secretEnvVarsName)
+}
+
+// The in-job launcher starts the server with the scope and client key name CreateKeys returned.
+func TestSetSessionKeysEnv(t *testing.T) {
+	cfg, err := loadSSHRunConfig(t.Context(), writeSSHConfig(t, sshConfigBase), nil)
+	require.NoError(t, err)
+	require.NoError(t, makeInteractive(cfg, "air-ssh-0123456789abcdef", "0.290.0", time.Hour, time.Hour))
+
+	setSessionKeysEnv(cfg, sshcmd.SessionKeys{Scope: "me@example.test-ssh-tunnel-keys", AuthorizedKeySecretName: "client-public-key-conn-air-ssh-0123456789abcdef"})
+
+	assert.Equal(t, "me@example.test-ssh-tunnel-keys", cfg.EnvVariables[sshSecretScopeEnvVar])
+	assert.Equal(t, "client-public-key-conn-air-ssh-0123456789abcdef", cfg.EnvVariables[sshAuthorizedKeySecretNameEnvVar])
+}
+
+// The run is submitted with the keys CreateKeys returned, so its server finds the client key.
+func TestRunSSHSessionSubmitsTheSessionKeys(t *testing.T) {
+	var calls sessionCalls
+	w, tunnel := sessionFixture(t, &calls, nil, false)
+	sub := submitting(&calls, nil)
+	var submittedKeys sshcmd.SessionKeys
+	sub.submit = func(_ context.Context, keys sshcmd.SessionKeys) (int64, string, error) {
+		submittedKeys = keys
+		return 42, "", nil
+	}
+
+	require.NoError(t, runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, SSHServer{Session: "air-ssh-1"}, sub))
+
+	assert.Equal(t, testSessionKeys, submittedKeys)
 }
 
 func TestSSHSubmitErrorExplainsInteractiveSessionsOff(t *testing.T) {

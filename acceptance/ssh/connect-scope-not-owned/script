@@ -1,13 +1,13 @@
-# An existing keys scope for a serverless connection that also grants access to another
-# principal and already holds a client key pair. The fake workspace grants MANAGE on create to
-# the current user only, so the other principal is modeled by an extra ACL entry. The CLI
-# reuses a scope only if the current user exclusively owns it, so ssh connect must fail without
+# The user's keys scope also grants access to another principal and already holds the client
+# key pair of a serverless connection. The fake workspace grants MANAGE on create to the
+# current user only, so the other principal is modeled by an extra ACL entry. The CLI reuses
+# the scope only if the current user exclusively owns it, so ssh connect must fail without
 # reading the stored keys or starting a server.
-SCOPE="$CURRENT_USER_NAME-scope-not-owned-ssh-tunnel-keys"
+SCOPE="$CURRENT_USER_NAME-ssh-tunnel-keys"
 trace $CLI secrets create-scope "$SCOPE"
 trace $CLI secrets put-acl "$SCOPE" other-user@example.test MANAGE
-trace $CLI secrets put-secret "$SCOPE" client-private-key --string-value "existing-private-key"
-trace $CLI secrets put-secret "$SCOPE" client-public-key --string-value 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICTzJweKcgiNoBUAyuvCY2Qu1Od8mKBON5aJeA03Nl+D'
+trace $CLI secrets put-secret "$SCOPE" client-private-key-conn-scope-not-owned --string-value "existing-private-key"
+trace $CLI secrets put-secret "$SCOPE" client-public-key-conn-scope-not-owned --string-value 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICTzJweKcgiNoBUAyuvCY2Qu1Od8mKBON5aJeA03Nl+D'
 # Drop the setup requests so the checks below only see what ssh connect sent.
 print_requests.py //api >/dev/null
 
