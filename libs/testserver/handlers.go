@@ -795,7 +795,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/events", func(req Request) any {
-		return req.Workspace.PipelineEvents(req.Vars["pipeline_id"])
+		return req.Workspace.PipelineEvents(req, req.Vars["pipeline_id"])
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}", func(req Request) any {
@@ -1425,6 +1425,14 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
 		return req.Workspace.StableUrlsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryList(req, req.Vars["account_id"])
 	})
 
 	// Marketplace providers:

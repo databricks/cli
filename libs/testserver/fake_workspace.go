@@ -22,6 +22,7 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/service/agentbricks"
 	"github.com/databricks/databricks-sdk-go/service/aifunctions"
+	"github.com/databricks/databricks-sdk-go/service/billing"
 	"github.com/databricks/databricks-sdk-go/service/cleanrooms"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/computemigrations"
@@ -283,6 +284,7 @@ type FakeWorkspace struct {
 	Pipelines             map[string]pipelines.GetPipelineResponse
 	PipelineGraphs        map[string][]pipelines.GraphElement // By pipelineGraphKey.
 	PipelineUpdates       map[string]pipelines.UpdateInfo
+	PipelineEventLog      map[string][]pipelines.PipelineEvent // By pipeline ID, oldest first.
 	Monitors              map[string]catalog.MonitorInfo
 	DataQualityMonitors   map[string]dataquality.Monitor
 	Sandboxes             map[string]sandbox.Sandbox
@@ -394,6 +396,10 @@ type FakeWorkspace struct {
 	FailoverGroups            map[string]disasterrecovery.FailoverGroup
 	StableUrls                map[string]disasterrecovery.StableUrl
 
+	// LogDeliveryConfigurations have no name, so they are keyed by their path,
+	// accounts/{account_id}/log-delivery/{config_id}.
+	LogDeliveryConfigurations map[string]billing.LogDeliveryConfiguration
+
 	NotificationDestinations map[string]settings.NotificationDestination
 
 	// Recipients holds the Delta Sharing recipients, keyed by name.
@@ -495,7 +501,8 @@ func parseUpdateFields(body []byte) (map[string]json.RawMessage, *Response) {
 // Verified against a real workspace for schemas, volumes and catalogs: {} and
 // {"comment": null} are rejected, while {"comment": ""} and
 // {"custom_max_retention_hours": 0} are accepted. Registered models accept {} instead, so
-// they use parseUpdateFields.
+// they use parseUpdateFields. UC's model version update handler rejects {} as well, but no
+// real workspace run checked it.
 func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *Response) {
 	fields, errResponse := parseUpdateFields(body)
 	if errResponse != nil {
@@ -775,6 +782,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Pipelines:           map[string]pipelines.GetPipelineResponse{},
 		PipelineGraphs:      map[string][]pipelines.GraphElement{},
 		PipelineUpdates:     map[string]pipelines.UpdateInfo{},
+		PipelineEventLog:    map[string][]pipelines.PipelineEvent{},
 		Monitors:            map[string]catalog.MonitorInfo{},
 		DataQualityMonitors: map[string]dataquality.Monitor{},
 		Sandboxes:           map[string]sandbox.Sandbox{},
@@ -828,6 +836,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		AccountFederationPolicies: map[string]oauth2.FederationPolicy{},
 		FailoverGroups:            map[string]disasterrecovery.FailoverGroup{},
 		StableUrls:                map[string]disasterrecovery.StableUrl{},
+		LogDeliveryConfigurations: map[string]billing.LogDeliveryConfiguration{},
 		NotificationDestinations:  map[string]settings.NotificationDestination{},
 		Recipients:                map[string]sharing.RecipientInfo{},
 		RecipientActivationTokens: map[string]string{},
