@@ -439,12 +439,16 @@ func TestResolveWithNilHook(t *testing.T) {
 		{"embedded null through a reference", "x=${alias}", true},
 		{"whole-value null", "${null}", false},
 		{"embedded string", "x=${str}", false},
+		{"embedded integer", "x=${int}", false},
+		{"embedded bool", "x=${bool}", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := dyn.V(map[string]dyn.Value{
 				"null":  dyn.NilValue,
 				"alias": dyn.V("${null}"),
 				"str":   dyn.V("s"),
+				"int":   dyn.V(1),
+				"bool":  dyn.V(true),
 				"out":   dyn.V(tc.ref),
 			})
 			called := false
