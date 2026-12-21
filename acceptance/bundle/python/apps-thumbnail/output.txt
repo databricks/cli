@@ -34,7 +34,7 @@ Destroy: 2 deleted
 >>> uv run [UV_ARGS] -q [CLI] bundle validate
 Warning: internal field: thumbnail
   at resources.apps.my_app_1.thumbnail
-  in databricks.yml:22:7
+  in databricks.yml:22:18
 
 The CLI sets this field. The value in the configuration is ignored. Set thumbnail_path to a PNG or JPEG file instead.
 
