@@ -1345,3 +1345,81 @@ resources:
 		})
 	}
 }
+
+func TestOtherInternalID(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	adapter := adapters["schemas"]
+
+	for name, tt := range map[string]struct {
+		saved, remote, want string
+	}{
+		"same": {
+			saved:  "uuid-1",
+			remote: "uuid-1",
+		},
+		"different": {
+			saved:  "uuid-1",
+			remote: "uuid-2",
+			want:   "uuid-2",
+		},
+		"not recorded": {
+			remote: "uuid-2",
+		},
+		"not in remote": {
+			saved: "uuid-1",
+		},
+		"neither has internal": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved := &dresources.SchemaState{SchemaId: tt.saved}
+			remote := &catalog.SchemaInfo{SchemaId: tt.remote}
+			got, err := otherInternalID(adapter, saved, remote)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+
+	got, err := otherInternalID(adapter, &dresources.SchemaState{SchemaId: "uuid-1"}, nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestOtherObjectAtRecordedID(t *testing.T) {
+	const key = "resources.schemas.schema1"
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	remote := &catalog.SchemaInfo{FullName: "main.s1", SchemaId: "uuid-1"}
+
+	for name, tc := range map[string]struct {
+		state []byte
+		other bool
+	}{
+		// The deployment metadata service can hold an entry with only an ID.
+		"id-only entry": {},
+		"same internal id": {
+			state: []byte(`{"catalog_name": "main", "name": "s1", "schema_id": "uuid-1"}`),
+		},
+		"internal id unset": {
+			state: []byte(`{"catalog_name": "main", "name": "s1"}`),
+		},
+		"another internal id": {
+			state: []byte(`{"catalog_name": "main", "name": "s1", "schema_id": "uuid-0"}`),
+			other: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := &DeploymentBundle{Adapters: adapters}
+			b.StateDB.OpenWithData("state.json", dstate.Database{State: map[string]dstate.ResourceEntry{
+				key: {ID: "main.s1", State: tc.state},
+			}})
+			message, err := b.otherObjectAtRecordedID(key, adapters["schemas"], "main.s1", remote)
+			require.NoError(t, err)
+			if tc.other {
+				assert.Contains(t, message, `its schema_id is "uuid-1", not "uuid-0" as recorded`)
+			} else {
+				assert.Empty(t, message)
+			}
+		})
+	}
+}

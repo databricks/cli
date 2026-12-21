@@ -7,7 +7,7 @@ import pytest
 
 from databricks.bundles.apps import App, AppDict
 from databricks.bundles.clusters import Cluster
-from databricks.bundles.core import Variable
+from databricks.bundles.core import Variable, VariableOrOptional
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.jobs import Job, JobRunAs
 from databricks.bundles.materialization_sets import MaterializedFeature, StreamingMode
@@ -38,7 +38,7 @@ class FakeKeptWhenEmpty:
 @dataclass
 class FakeParent:
     kept_field: Optional[FakeKeptWhenEmpty] = None
-    nested_field: Optional[Fake] = None
+    nested_field: VariableOrOptional[Fake] = None
 
 
 @pytest.mark.parametrize(
@@ -66,6 +66,15 @@ class FakeParent:
             # an unmarked object whose fields are all None is omitted
             FakeParent(nested_field=Fake()),
             {},
+        ),
+        (
+            FakeParent(nested_field=Fake(int_field=1)),
+            {"nested_field": {"int_field": 1}},
+        ),
+        (
+            # Variable is a dataclass too, so it must be serialized before the dataclass check
+            FakeParent(nested_field=Variable(path="var.my_var", type=Fake)),
+            {"nested_field": "${var.my_var}"},
         ),
         (
             [{"a": Fake(enum_field=Color.RED)}],

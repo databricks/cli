@@ -1,0 +1,12 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/log-delivery/config-1"
+Response.Body = '''
+{
+  "log_delivery_configuration": {"config_id": "config-1", "config_name": "audit", "account_id": "abc-123", "credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON", "status": "ENABLED", "workspace_ids_filter": [1234], "creation_time": 1600000000000, "log_delivery_status": {"status": "SUCCEEDED", "message": "Delivered."}}
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/log-delivery/missing"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Log delivery configuration missing does not exist."}'

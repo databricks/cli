@@ -456,6 +456,10 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 			return nil
 		}
 	}
+	if err := plan.CheckReferencesToDeleted(); err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
+	}
 	CheckServicePrincipalAccountID(ctx, b, plan)
 	if logdiag.HasError(ctx) {
 		return nil
