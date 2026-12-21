@@ -1378,3 +1378,6 @@
 5453 resources.jobs.*.triggers[*].sql_condition.file
 5454 resources.jobs.*.triggers[*].sql_condition.file.path
 5455 resources.jobs.*.triggers[*].sql_condition.file.source
+5523 resources.jobs.*.triggers[*].overrides
+5524 resources.jobs.*.triggers[*].overrides.job_parameters
+5525 resources.jobs.*.triggers[*].overrides.job_parameters.*
