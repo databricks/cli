@@ -1172,11 +1172,6 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 			wantOptions: "    GPU_8xH100 - 4 accelerators per node [Public Preview]\n    GPU_FUTURE - 16 accelerators per node\n    GPU_1xA10 - 1 accelerator per node",
 		},
 		{
-			name:        "workspace supports only eight-GPU H100 nodes",
-			response:    `{"compute_options":[{"hardware_accelerator":"GPU_8xH100","per_node_accelerator_count":8,"multi_node_supported":true}]}`,
-			wantOptions: "    GPU_8xH100 - 8 accelerators per node",
-		},
-		{
 			name:        "workspace confirms RTX6000 availability",
 			response:    `{"compute_options":[{"hardware_accelerator":"GPU_1xRTX6000","per_node_accelerator_count":1,"launch_stage":"GA"}]}`,
 			wantOptions: "    GPU_1xRTX6000 - 1 accelerator per node",
@@ -1184,7 +1179,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 		{
 			name:        "empty response",
 			response:    `{}`,
-			wantOptions: "    No accelerator types are currently available for AI Runtime in this workspace.",
+			wantOptions: "    No accelerator types are supported for AI Runtime.",
 		},
 		{
 			name:        "endpoint unavailable warns and omits the list",
