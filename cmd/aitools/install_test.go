@@ -314,6 +314,44 @@ func TestAgentChoicesPrintsSetupCommandForSkippedDetectedAgents(t *testing.T) {
 	assert.NotContains(t, out, "Antigravity in")
 }
 
+func TestAgentChoicesSkipsGlobalSetupCommandWhenAgentHasGlobalTools(t *testing.T) {
+	t.Run("skills in the global scope", func(t *testing.T) {
+		isolateAgents(t)
+		home := setupTestAgents(t) // ~/.claude and ~/.cursor
+		require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor", "skills", "databricks-core"), 0o755))
+		fakeBinsOnPath(t, "claude", "codex")
+		stubPluginAlreadyInstalled(t, false)
+		ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+
+		agentChoices(ctx, installInvocation{scope: installer.ScopeProject})
+		out := stderr.String()
+		assert.NotContains(t, out, "To set up Cursor", out)
+		// Codex keeps its --skills-only command for the project scope.
+		assert.Contains(t, out, "To install skill files for Codex CLI in the project scope instead, run: databricks aitools install --scope=project --agents=codex --skills-only\n")
+	})
+
+	t.Run("plugin in the global scope under --skills-only", func(t *testing.T) {
+		isolateAgents(t)
+		tmp := t.TempDir()
+		t.Setenv("HOME", tmp)
+		t.Setenv("USERPROFILE", tmp)
+		t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, ".config"))
+		require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".copilot"), 0o755))
+		fakeBinsOnPath(t)
+		orig := pluginAlreadyInstalledFn
+		t.Cleanup(func() { pluginAlreadyInstalledFn = orig })
+		pluginAlreadyInstalledFn = func(_ context.Context, a *agents.Agent, scope string) bool {
+			return a.Name == agents.NameCopilot && scope == installer.ScopeGlobal
+		}
+		ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+
+		agentChoices(ctx, installInvocation{scope: installer.ScopeProject, skillsOnly: true})
+		out := stderr.String()
+		assert.Regexp(t, `GitHub Copilot +skills · does not support project-scoped skills`, out)
+		assert.NotContains(t, out, "run:", out)
+	})
+}
+
 func TestAgentChoicesSetupCommandKeepsRunFlags(t *testing.T) {
 	isolateAgents(t)
 	tmp := t.TempDir()

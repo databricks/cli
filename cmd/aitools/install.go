@@ -531,8 +531,9 @@ func agentFound(ctx context.Context, a *agents.Agent, skillsOnly bool) bool {
 // scope) are listed with their reason but are not checkboxes, so the picker never
 // offers an option that does nothing. Below the list, each detected agent the
 // scope cannot take gets the command that sets it up, the same one a run
-// without the picker prints when it skips the agent. rerun is the run so far;
-// the commands keep its flags.
+// without the picker prints when it skips the agent, unless that command is
+// --scope=global and the agent already has tools there. rerun is the run so
+// far; the commands keep its flags.
 func agentChoices(ctx context.Context, rerun installInvocation) []agentChoice {
 	scope, skillsOnly := rerun.scope, rerun.skillsOnly
 	cmdio.LogString(ctx, "Detecting coding agents...")
@@ -543,7 +544,7 @@ func agentChoices(ctx context.Context, rerun installInvocation) []agentChoice {
 		label := agentChoiceLabel(ctx, a, item, skillsOnly)
 		cmdio.LogString(ctx, fmt.Sprintf("  %-16s %s", a.DisplayName, label))
 		if item.delivery == deliverySkip {
-			if item.skipErrorCategory == protos.AitoolsErrorCategoryUnsupportedScope && agentFound(ctx, a, skillsOnly) {
+			if item.skipErrorCategory == protos.AitoolsErrorCategoryUnsupportedScope && agentFound(ctx, a, skillsOnly) && !hasGlobalToolsForHint(ctx, a) {
 				hinted = append(hinted, item)
 			}
 			continue
@@ -564,6 +565,18 @@ func agentChoices(ctx context.Context, rerun installInvocation) []agentChoice {
 		}
 	}
 	return choices
+}
+
+// hasGlobalToolsForHint reports whether a already has databricks tools in the
+// global scope while its picker hint would be the --scope=global command, so
+// that command would set up nothing new. The --skills-only hint for an agent
+// with project-scoped skills is still printed.
+func hasGlobalToolsForHint(ctx context.Context, a *agents.Agent) bool {
+	if a.SupportsProjectSkills {
+		return false
+	}
+	return agentHasSkillsInScope(ctx, a, installer.ScopeGlobal) ||
+		(a.Plugin != nil && pluginAlreadyInstalledFn(ctx, a, installer.ScopeGlobal))
 }
 
 // agentChoiceLabel is the picker label: the detection state, plus the skip
