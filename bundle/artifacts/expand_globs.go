@@ -51,7 +51,7 @@ func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 	var diags diag.Diagnostics
 	// Not nil: an artifact left without files has an empty list, which the JSON output
 	// shows, not an absent one.
-	output := []config.ArtifactFile{}
+	output := make([]config.ArtifactFile, 0, len(artifact.Files))
 	// The file that each entry of output is, or -1 for an entry made from a match.
 	var from []int
 	// Where the source of an entry made from a match was written: at its pattern.
