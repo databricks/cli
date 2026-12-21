@@ -383,9 +383,9 @@ func (a *PersistentAuth) Token() (*oauth2.Token, error) {
 // ForceRefreshToken loads the OAuth2 token from the cache by GetCacheKey(),
 // refreshes it unconditionally, and stores the refreshed token under
 // GetCacheKey() and under every other key that still holds the old refresh
-// token (see storage.PutRotated). Unlike Token(), if the refresh fails the error is always returned
-// -- the caller explicitly asked for a fresh token, so silently falling back
-// to a stale one would be incorrect.
+// token (see storage.PutRotated). Unlike Token(), if the refresh fails the
+// error is always returned -- the caller explicitly asked for a fresh token,
+// so silently falling back to a stale one would be incorrect.
 func (a *PersistentAuth) ForceRefreshToken() (*oauth2.Token, error) {
 	t, err := a.loadToken()
 	if err != nil {
