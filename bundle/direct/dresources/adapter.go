@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sync"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/calladapt"
@@ -128,6 +129,7 @@ type IResource interface {
 	WaitAfterDelete(ctx context.Context, id string) error
 
 	// [Optional] KeyedSlices returns a map from path patterns to KeyFunc for comparing slices by key instead of by index.
+	// It is called once per process with a nil receiver and the result is shared by all instances.
 	// Example: func (*ResourcePermissions) KeyedSlices(state *PermissionsState) map[string]any
 	KeyedSlices() map[string]any
 
@@ -178,8 +180,11 @@ type Adapter struct {
 	internalIDPath *structpath.PathNode
 }
 
+// NewAdapter returns an adapter for resourceType backed by an implementation created with client.
+// Everything derived from the implementation's type is computed once per process and shared; only
+// New, Configure and the receiver binding run per call.
 func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceClient) (*Adapter, error) {
-	newCall, err := prepareCallRequired(typedNil, "New")
+	newCall, err := getNewCall(typedNil)
 	if err != nil {
 		return nil, err
 	}
@@ -191,10 +196,80 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		return nil, fmt.Errorf("internal error: New returned %d values, expected 1", len(outs))
 	}
 	impl := outs[0]
+	receiver := reflect.ValueOf(impl)
 
-	err = configureImpl(impl, resourceType)
+	t := getAdapterTemplate(receiver.Type(), resourceType)
+	if t.configureErr != nil {
+		return nil, t.configureErr
+	}
+	if t.configure != nil {
+		_, err = rebind(t.configure, receiver).Call(resourceType)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.err != nil {
+		return nil, t.err
+	}
+	return t.adapter.bind(receiver), nil
+}
+
+type newCallResult struct {
+	call *calladapt.BoundCaller
+	err  error
+}
+
+// newCalls maps the type of NewAdapter's typedNil to its *newCallResult.
+var newCalls sync.Map
+
+func getNewCall(typedNil any) (*calladapt.BoundCaller, error) {
+	key := reflect.TypeOf(typedNil)
+	r, ok := newCalls.Load(key)
+	if !ok {
+		call, err := prepareCallRequired(typedNil, "New")
+		r, _ = newCalls.LoadOrStore(key, &newCallResult{call: call, err: err})
+	}
+	result := r.(*newCallResult)
+	return result.call, result.err
+}
+
+type adapterTemplateKey struct {
+	implType     reflect.Type
+	resourceType string
+}
+
+// adapterTemplate holds what NewAdapter derives from the implementation type and resourceType.
+// Its callers have a typed nil receiver and must be rebound before use. Errors are kept per
+// stage so NewAdapter reports them at the same point as when it computed everything per call.
+type adapterTemplate struct {
+	configure    *calladapt.BoundCaller
+	configureErr error
+	adapter      *Adapter
+	err          error
+}
+
+// adapterTemplates maps adapterTemplateKey to *adapterTemplate. Building a template is
+// deterministic, so when two goroutines build the same one at once, keeping either is fine.
+var adapterTemplates sync.Map
+
+func getAdapterTemplate(implType reflect.Type, resourceType string) *adapterTemplate {
+	key := adapterTemplateKey{implType: implType, resourceType: resourceType}
+	t, ok := adapterTemplates.Load(key)
+	if !ok {
+		t, _ = adapterTemplates.LoadOrStore(key, buildAdapterTemplate(implType, resourceType))
+	}
+	return t.(*adapterTemplate)
+}
+
+func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTemplate {
+	// Method lookup and validation only need the implementation's type, so a typed nil stands in
+	// for it. This keeps the template from holding on to a client.
+	implNil := reflect.Zero(implType).Interface()
+
+	configure, err := calladapt.PrepareCall(implNil, reflect.TypeFor[IResource](), "Configure")
 	if err != nil {
-		return nil, err
+		return &adapterTemplate{configure: nil, configureErr: err, adapter: nil, err: nil}
 	}
 
 	adapter := &Adapter{
@@ -221,31 +296,67 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		generatedResourceConfig: GetGeneratedResourceConfig(resourceType),
 		keyedSlices:             nil,
 	}
-
-	err = adapter.initMethods(impl)
-	if err != nil {
-		return nil, err
+	err = adapter.initMethods(implNil)
+	if err == nil {
+		err = adapter.validate()
 	}
-
-	err = adapter.validate()
 	if err != nil {
-		return nil, err
+		adapter = nil
 	}
-
-	return adapter, nil
+	return &adapterTemplate{configure: configure, configureErr: nil, adapter: adapter, err: err}
 }
 
-// configureImpl calls the resource's Configure method, if it has one.
-func configureImpl(impl any, resourceType string) error {
-	call, err := calladapt.PrepareCall(impl, reflect.TypeFor[IResource](), "Configure")
-	if err != nil {
-		return err
+// bind returns a copy of the template adapter whose callers use receiver. The rest (types,
+// lifecycle configs, keyed slices, parsed paths) is read-only and shared between copies.
+func (a *Adapter) bind(receiver reflect.Value) *Adapter {
+	bound := *a
+	callers := bound.callers()
+	n := 0
+	for _, c := range callers {
+		if *c != nil {
+			n++
+		}
 	}
-	if call == nil {
-		return nil
+	// One allocation for all copies instead of one per caller.
+	storage := make([]calladapt.BoundCaller, 0, n)
+	for _, c := range callers {
+		if *c != nil {
+			storage = append(storage, **c)
+			storage[len(storage)-1].Receiver = receiver
+			*c = &storage[len(storage)-1]
+		}
 	}
-	_, err = call.Call(resourceType)
-	return err
+	return &bound
+}
+
+func rebind(c *calladapt.BoundCaller, receiver reflect.Value) *calladapt.BoundCaller {
+	bound := *c
+	bound.Receiver = receiver
+	return &bound
+}
+
+// callers lists every BoundCaller field so bind can rebind them all;
+// TestAdapterBindsAllCallers fails if one is missing.
+func (a *Adapter) callers() [17]**calladapt.BoundCaller {
+	return [...]**calladapt.BoundCaller{
+		&a.prepareState,
+		&a.remapState,
+		&a.doRefresh,
+		&a.doCreate,
+		&a.doDelete,
+		&a.prepareInputConfig,
+		&a.isEmptyState,
+		&a.doUpdate,
+		&a.doUpdateWithID,
+		&a.waitAfterCreate,
+		&a.stateBeforeWait,
+		&a.stateWithoutApply,
+		&a.waitAfterUpdate,
+		&a.waitAfterDelete,
+		&a.overrideChangeDesc,
+		&a.isGone,
+		&a.idFromState,
+	}
 }
 
 // loadKeyedSlices validates and calls KeyedSlices method, returning the resulting map.
