@@ -1,0 +1,20 @@
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Error: failed to write input file: failed to marshal input: json: unsupported value: +Inf
+
+Name: my_project
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+
+Found 1 error
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate -o json
+Error: failed to write input file: failed to marshal input: json: unsupported value: +Inf
+
+Error: json: unsupported value: +Inf
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle plan
+Error: failed to write input file: failed to marshal input: json: unsupported value: +Inf
+
