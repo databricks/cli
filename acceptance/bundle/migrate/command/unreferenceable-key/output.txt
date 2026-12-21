@@ -40,32 +40,10 @@ Run 'bundle deploy' to deploy changes to your workspace
 >>> [CLI] bundle deploy
 Bundle "migrate-unreferenceable-key" path: /Workspace/Users/[USERNAME]/.bundle/migrate-unreferenceable-key/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-unreferenceable-key/default/files...
-Created jobs.job.permissions
 Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //jobs //permissions
-{
-  "headers": {
-    "User-Agent": [
-      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/bundle_deploy cmd-exec-id/[UUID] interactive/none lineage/DIsgyJN5V5G auth/pat"
-    ]
-  },
-  "method": "PUT",
-  "path": "/api/2.0/permissions/jobs/[JOB__ID]",
-  "body": {
-    "access_control_list": [
-      {
-        "permission_level": "CAN_VIEW",
-        "user_name": "viewer@databricks.com"
-      },
-      {
-        "permission_level": "IS_OWNER",
-        "user_name": "[USERNAME]"
-      }
-    ]
-  }
-}
 
 >>> [CLI] bundle summary
 Name: migrate-unreferenceable-key

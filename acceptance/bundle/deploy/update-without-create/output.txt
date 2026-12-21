@@ -172,7 +172,11 @@ Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
 
 >>> [CLI] bundle plan
 create jobs.job
+
 update jobs.job.permissions
+  ~ object_id: (changes ID)
+      - "/jobs/[JOB_ID]"
+      + "/jobs/${resources.jobs.job.id}"
 
 Plan: 1 to add, 1 to change, 0 to delete, 4 unchanged
 

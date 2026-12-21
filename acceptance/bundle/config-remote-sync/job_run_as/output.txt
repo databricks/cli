@@ -124,6 +124,8 @@ No changes detected.
 
 >>> [CLI] bundle plan
 update jobs.transferred_owner.permissions
+  + [user_name='[USERNAME]']:
+      + {level: "CAN_MANAGE", user_name: "[USERNAME]"}
 
 Plan: 0 to add, 1 to change, 0 to delete, 8 unchanged
 

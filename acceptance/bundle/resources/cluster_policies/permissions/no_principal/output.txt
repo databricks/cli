@@ -14,7 +14,7 @@ Validation OK!
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created cluster_policies.mypolicy
-Error: cannot create resources.cluster_policies.mypolicy.permissions: Principal name not defined (400 INVALID_PARAMETER_VALUE)
+Error: cannot update resources.cluster_policies.mypolicy.permissions: updating id=/cluster-policies/[MYPOLICY_ID]: Principal name not defined (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/cluster-policies/[MYPOLICY_ID]
 HTTP Status: 400 Bad Request

@@ -9,7 +9,11 @@
 
 >>> [CLI] bundle plan
 create secret_scopes.my_scope
+
 update secret_scopes.my_scope.permissions
+  ~ scope_name: (changes ID)
+      - "test-scope"
+      + "${resources.secret_scopes.my_scope.name}"
 
 Plan: 1 to add, 1 to change, 0 to delete, 0 unchanged
 
