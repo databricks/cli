@@ -1,6 +1,28 @@
 package bundle
 
-import "path/filepath"
+import (
+	"os"
+	"path/filepath"
+)
+
+// GlobInclude returns the paths that the 'include' entry matches under root.
+// An entry is a glob pattern, but a file name can contain glob characters too
+// (for example res[1].yml). When the pattern matches nothing and a file with
+// exactly that name exists, the entry names that file, so it is returned
+// instead. A pattern that matches something keeps its glob result.
+func GlobInclude(root, entry string) ([]string, error) {
+	path := filepath.Join(root, entry)
+	matches, err := filepath.Glob(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(matches) == 0 {
+		if _, err := os.Stat(path); err == nil {
+			return []string{path}, nil
+		}
+	}
+	return matches, nil
+}
 
 // SetIncludePatterns records the raw (unexpanded) 'include' patterns from the
 // root databricks.yml. ProcessRootIncludes calls this before it overwrites
@@ -26,7 +48,7 @@ func (b *Bundle) IsFileIncluded(absPath string) bool {
 		}
 
 		// Anchor the pattern to the bundle root, same as ProcessRootIncludes.
-		matches, err := filepath.Glob(filepath.Join(b.BundleRootPath, pattern))
+		matches, err := GlobInclude(b.BundleRootPath, pattern)
 		if err != nil {
 			continue
 		}

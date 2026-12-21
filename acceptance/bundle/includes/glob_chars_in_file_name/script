@@ -1,0 +1,17 @@
+# An include entry or a pipeline library path is a glob pattern. When the pattern matches nothing and a file has
+# exactly that name, the entry names that file.
+title "include entry res[1].yml matches nothing as a pattern: the file res[1].yml is loaded"
+trace $CLI bundle validate -o json | jq '.resources.jobs | keys'
+
+title "include entry res[1].yml matches res1.yml: the pattern result is kept"
+mv res1.yml.off res1.yml
+trace $CLI bundle validate -o json | jq '.resources.jobs | keys'
+mv res1.yml res1.yml.off
+
+title "library nb[1].py matches nb1.py: the pattern result is kept"
+trace $CLI bundle validate -o json | jq '.resources.pipelines.my_pipeline.libraries'
+
+title "library nb[1].py matches nothing: the path is kept as written"
+mv nb1.py tmp.nb1.py
+trace $CLI bundle validate -o json | jq '.resources.pipelines.my_pipeline.libraries'
+mv tmp.nb1.py nb1.py

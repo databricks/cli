@@ -1,0 +1,4 @@
+resources:
+  jobs:
+    pattern_job:
+      name: pattern-job

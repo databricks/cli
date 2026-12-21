@@ -15,7 +15,11 @@ func TestIsFileIncluded(t *testing.T) {
 	root := t.TempDir()
 	included := filepath.Join(root, "resources", "my.job.yml")
 	nested := filepath.Join(root, "resources", "sub", "other.job.yml")
-	for _, f := range []string{included, nested} {
+	// job[1].yml matches nothing as a pattern; job[2].yml matches job2.yml.
+	brackets := filepath.Join(root, "resources", "job[1].yml")
+	shadowed := filepath.Join(root, "resources", "job[2].yml")
+	shadowing := filepath.Join(root, "resources", "job2.yml")
+	for _, f := range []string{included, nested, brackets, shadowed, shadowing} {
 		require.NoError(t, os.MkdirAll(filepath.Dir(f), 0o755))
 		require.NoError(t, os.WriteFile(f, []byte("{}"), 0o644))
 	}
@@ -49,6 +53,24 @@ func TestIsFileIncluded(t *testing.T) {
 			patterns: []string{"resources/my.job.yml"},
 			filename: included,
 			want:     true,
+		},
+		{
+			name:     "literal file name with glob characters when the pattern matches nothing",
+			patterns: []string{"resources/job[1].yml"},
+			filename: brackets,
+			want:     true,
+		},
+		{
+			name:     "pattern that matches a file keeps its glob result",
+			patterns: []string{"resources/job[2].yml"},
+			filename: shadowing,
+			want:     true,
+		},
+		{
+			name:     "literal file is not used when the pattern matches another file",
+			patterns: []string{"resources/job[2].yml"},
+			filename: shadowed,
+			want:     false,
 		},
 		{
 			name:     "absolute include pattern is ignored",

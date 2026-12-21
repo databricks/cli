@@ -84,7 +84,7 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 		}
 
 		// Anchor includes to the bundle root path.
-		matches, err := filepath.Glob(filepath.Join(b.BundleRootPath, entry))
+		matches, err := bundle.GlobInclude(b.BundleRootPath, entry)
 		if err != nil {
 			return diag.FromErr(err)
 		}
