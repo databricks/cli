@@ -88,3 +88,36 @@ resources:
 	assert.Equal(t, "owner=<nil>", job.Description)
 	assert.Empty(t, job.Tags)
 }
+
+// A resource written as one reference to a complex variable is the variable's value, with the
+// places the variable's file gave what it holds.
+func TestResourceWrittenAsReference(t *testing.T) {
+	dir := writeBundle(t, map[string]string{
+		"databricks.yml": `
+bundle:
+  name: whole
+variables:
+  app:
+    type: complex
+    default:
+      name: from-variable
+      source_code_path: ./app
+      thumbnail: ./logo.png
+resources:
+  apps:
+    a: ${var.app}
+`,
+		"app/app.py": "",
+	})
+	se, _ := Open(t.Context(), dir, OpenInputs{})
+	se.Select(SelectInputs{})
+	diags := se.Init(InitInputs{Command: "validate", Host: "https://acme.test", User: testUser})
+	require.Len(t, diags, 1)
+	assert.Equal(t, "internal field: thumbnail", diags[0].Summary)
+	assert.Equal(t, 10, diags[0].Locations[0].Line)
+	assert.Equal(t, 7, diags[0].Locations[0].Column)
+	app := se.Result().Config.Resources.Apps["a"]
+	require.NotNil(t, app)
+	assert.Equal(t, "from-variable", app.Name)
+	assert.Empty(t, app.Thumbnail)
+}

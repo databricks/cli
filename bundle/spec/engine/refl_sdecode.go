@@ -492,7 +492,20 @@ func (d *sdec) sreflObjectMap(v int32, f *reflField, dst, dstMeta reflect.Value,
 				out.SetMapIndex(key, val)
 			}
 			outm.SetMapIndex(key, em)
+		} else if scratch.hasRef() {
+			// An entry written as one reference is an empty value whose own meta holds the reference:
+			// the rounds decode what it resolves to into it (refEntry).
+			em := reflect.New(el.metaTyp)
+			*reflMeta(em.Elem().Field(0)) = scratch
+			if el.ptr {
+				out.SetMapIndex(key, reflect.New(el.typ))
+			} else {
+				val.SetZero()
+				out.SetMapIndex(key, val)
+			}
+			outm.SetMapIndex(key, em)
 		}
+		scratch = FieldMeta{}
 		if ext {
 			d.leave()
 		}

@@ -189,7 +189,8 @@ func (c *compiler) refWalkElem(f *Field, ev, slot, metas string) string {
 			ptr = ev
 		}
 		if f.Kind == KMap {
-			return open + fmt.Sprintf("s.refsOf%s(%s, %s[%s])\n", id, ptr, metas, slot) + end
+			// an entry written as one reference has the reference in its own meta (refEntry)
+			return open + fmt.Sprintf("if em := %[3]s[%[4]s]; em != nil && em.Self.hasRef() {\n\ts.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, %[2]s, em) })\n} else {\n\ts.refsOf%[1]s(%[2]s, em)\n}\n", id, ptr, metas, slot) + end
 		}
 		return open + fmt.Sprintf("var em *%sMeta\nif %s < len(%s) {\n\tem = &%s[%s]\n}\ns.refsOf%s(%s, em)\n", id, slot, metas, metas, slot, id, ptr) + end
 	default:

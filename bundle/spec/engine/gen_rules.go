@@ -7956,7 +7956,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfJob(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfJob(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -7975,7 +7979,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfJobRun(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfJobRun(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -7994,7 +8002,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfPipeline(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfPipeline(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8013,7 +8025,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfFeature(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfFeature(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8032,7 +8048,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfMaterializationSet(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfMaterializationSet(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8051,7 +8071,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfFeatureSpec(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfFeatureSpec(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8070,7 +8094,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfMlflowModel(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfMlflowModel(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8089,7 +8117,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfMlflowExperiment(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfMlflowExperiment(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8108,7 +8140,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfModelServingEndpoint(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfModelServingEndpoint(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8127,7 +8163,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfModelService(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfModelService(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8146,7 +8186,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfMcpService(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfMcpService(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8165,7 +8209,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfModelProviderService(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfModelProviderService(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8184,7 +8232,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfRegisteredModel(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfRegisteredModel(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8203,7 +8255,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfQualityMonitor(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfQualityMonitor(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8222,7 +8278,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfDataQualityMonitor(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfDataQualityMonitor(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8241,7 +8301,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfCatalog(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfCatalog(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8260,7 +8324,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfSchema(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfSchema(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8279,7 +8347,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfVolume(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfVolume(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8298,7 +8370,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfExternalLocation(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfExternalLocation(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8317,7 +8393,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfCluster(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfCluster(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8336,7 +8416,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfDashboard(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfDashboard(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8355,7 +8439,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfGenieSpace(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfGenieSpace(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8374,7 +8462,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfGenieAgent(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfGenieAgent(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8393,7 +8485,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfApp(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfApp(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8412,7 +8508,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfSecretScope(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfSecretScope(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8431,7 +8531,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfAlert(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfAlert(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8450,7 +8554,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfSqlWarehouse(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfSqlWarehouse(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8469,7 +8577,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfDatabaseInstance(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfDatabaseInstance(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8488,7 +8600,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfDatabaseCatalog(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfDatabaseCatalog(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8507,7 +8623,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfSyncedDatabaseTable(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfSyncedDatabaseTable(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8526,7 +8646,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfPostgresProject(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfPostgresProject(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8545,7 +8669,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfPostgresBranch(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfPostgresBranch(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8564,7 +8692,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfPostgresEndpoint(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfPostgresEndpoint(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8583,7 +8715,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfPostgresCatalog(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfPostgresCatalog(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8602,7 +8738,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfPostgresDatabase(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfPostgresDatabase(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8621,7 +8761,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfPostgresRole(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfPostgresRole(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8640,7 +8784,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfPostgresSyncedTable(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfPostgresSyncedTable(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8659,7 +8807,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfPostgresSnapshotSchedule(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfPostgresSnapshotSchedule(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8678,7 +8830,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfPostgresDataApi(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfPostgresDataApi(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8697,7 +8853,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfVectorSearchEndpoint(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfVectorSearchEndpoint(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8716,7 +8876,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfVectorSearchIndex(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfVectorSearchIndex(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8735,7 +8899,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfInstancePool(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfInstancePool(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8754,7 +8922,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfSecret(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfSecret(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8773,7 +8945,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfClusterPolicy(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfClusterPolicy(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8792,7 +8968,11 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfSnapshot(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfSnapshot(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8849,7 +9029,11 @@ func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfVariable(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfVariable(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8899,7 +9083,11 @@ func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfArtifact(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfArtifact(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -8970,7 +9158,11 @@ func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 		for k, e := range o.Scripts {
 			n := len(s.refUpd)
 			s.refPush(string(k))
-			s.refsOfScript(&e, mm[k])
+			if em := mm[k]; em != nil && em.Self.hasRef() {
+				s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, &e, em) })
+			} else {
+				s.refsOfScript(&e, em)
+			}
 			s.refPop()
 			if len(s.refUpd) > n {
 				s.refUpd = append(s.refUpd, func() { o.Scripts[k] = e })
@@ -9200,7 +9392,11 @@ func (s *state) refsOfTarget(o *config.Target, m *TargetMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfArtifact(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfArtifact(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
@@ -9228,7 +9424,11 @@ func (s *state) refsOfTarget(o *config.Target, m *TargetMeta) {
 			n := len(s.refUpd)
 			s.refPush(string(k))
 			if e != nil {
-				s.refsOfTargetVariable(e, mm[k])
+				if em := mm[k]; em != nil && em.Self.hasRef() {
+					s.refEntry(&em.Self, func(d *sdec) { d.sreflInto(0, e, em) })
+				} else {
+					s.refsOfTargetVariable(e, em)
+				}
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
