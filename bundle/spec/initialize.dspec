@@ -270,10 +270,8 @@ var.*
   alias     variables.*.value
 X3  whole string is one ref → target value with its type. An embedded ref takes the text of a scalar; a map or
       a list → E "cannot interpolate non-primitive value of type <kind> into string" (libs/dyn/dynvar/resolve.go:
-      186-194); an explicit null: formal below.   (kernel)
-# X3: an explicit null in an embedded ref
-** : any
-  check     !is_string(.@userconfig) || is_pure_ref(.@userconfig) || !refs(.@userconfig).exists(rf, ref_mode(rf) == "resolve" && null_ref(rf))   W  embedded ref to an explicit null renders as "" (Go renders "<nil>")   Δ12
+      186-194); an explicit null (a key written with no value) → the text "<nil>", as Go formats it (:196, fmt.Sprint;
+      testdata/146).   (kernel)
 X4  resolution per ref_mode(path) (§11; its table is ref_policy and ref_init, §7): resolve | defer | keep.
       resolve: in rounds, at most 11 (Go resolve_variable_references.go:37, 183-207). A round replaces every reference
       by the value its target had when the round began; a target that is itself a string with references is followed
@@ -1720,10 +1718,6 @@ lookup(l)          = !is_set(l) || len(keys(l).filter(k, is_filled(l[k]))) != 1 
 #   lookup(absent) = absent    lookup({job: "etl"}) = "123" when one job is named etl (list_by_name)
 #   lookup({}) = absent    lookup({job: "a", cluster: "b"}) = absent: nothing is looked up, the checks of the field report it
 #   lookup({service_principal: "sp"}) with two principals named sp: the first one's id, no failure (ToSliceN(ctx, it, 1))
-
-# an explicit null (a key written with no value, so defs counts it, while its value is absent) of an untyped path
-null_ref(p)        = defs(p) > 0 && !is_set(at(p)) && !is_set(schema(p).zero)
-#   null_ref("variables.v.value") with `value: ~` written in the file: true    null_ref("bundle.name") with no value written: false
 
 # sensitive_variable_references.go IsSensitiveLocation for one reference site
 sensitive_site(s)  = schema(s).sensitive == true || (segments(s)[0] == "variables" && variables[segments(s)[1]].sensitive == true)

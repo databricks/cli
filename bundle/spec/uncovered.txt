@@ -58,7 +58,6 @@ job_runs.*.lifecycle.triggers[*]#check#5
 job_runs.*.lifecycle.triggers[*]#check#6
 job_runs.*.lifecycle.triggers[*]#check#7
 job_runs.*.lifecycle.triggers[*]#check#8
-**#check#3
 alerts.*#fill#1
 alerts.*.*#check#1
 resources.*.*#check#6
