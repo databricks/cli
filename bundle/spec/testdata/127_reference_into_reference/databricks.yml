@@ -1,0 +1,32 @@
+# Δ56: a reference that steps into a value written as one whole reference reads what that reference resolves to.
+# Go does so for a reference in a resource (target ok), which it resolves after the variables. For one in another
+# variable (target in_variable) it fails: expected a map to index "variables.catalog.value.name", found string.
+bundle:
+  name: reference-into-reference
+workspace:
+  host: https://acme.test
+variables:
+  catalog_1:
+    default:
+      name: main
+  catalog:
+    default: ${var.catalog_1}
+  conf:
+    type: complex
+    default: {}
+resources:
+  jobs:
+    j:
+      name: job in ${var.catalog.name}
+targets:
+  ok:
+    default: true
+  in_variable:
+    variables:
+      conf:
+        default:
+          catalog: ${var.catalog.name}
+    resources:
+      jobs:
+        j:
+          tags: ${var.conf}

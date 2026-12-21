@@ -54,6 +54,17 @@ warning Go does not give, an error where Go silently merged two list elements, a
 used the order of a map. A Δ needs a test bundle that shows it and an entry in `corpus/expected.go`,
 so that the comparison with the old pipeline counts the difference as expected and nothing else.
 
+A bundle that works today keeps working. Each entry of the table names the compatibility class of
+its difference:
+
+| class | what changes for a bundle |
+|---|---|
+| C0 | diagnostics only: a message, a path, an order |
+| C1 | a bundle that failed now works |
+| C2 | the resulting config changes; only where the old result was wrong or not deterministic |
+| C3 | a new warning; the value is Go's |
+| C4 | a new error; only where the old behavior always failed later, or the input is rarely or never used |
+
 ## Tools
 
 ```

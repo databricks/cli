@@ -97,5 +97,5 @@ model_serving_endpoints.*.config.served_entities[*].entity_name#alias#1
 model_serving_endpoints.*.config.served_entities[*].entity_version#alias#1
 artifacts.*.files[*]#check#1
 job_runs.*.lifecycle.triggers[*].on_file_change#xform#1
-environments.*.variables.*#input#1
+workspace.current_user#check#1
 bundle.cluster_id#check#3

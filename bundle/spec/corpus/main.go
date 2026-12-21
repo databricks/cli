@@ -326,14 +326,15 @@ func inputPairs(dir, rel string, in *bundleInputs) []pair {
 	return pairs
 }
 
-// targetNames are the keys of the root file's targets section, sorted.
+// targetNames are the keys of the root file's targets section (or of its old name), sorted.
 func targetNames(path string) ([]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	var doc struct {
-		Targets map[string]yaml.Node `yaml:"targets"`
+		Targets      map[string]yaml.Node `yaml:"targets"`
+		Environments map[string]yaml.Node `yaml:"environments"`
 	}
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, err
@@ -341,6 +342,12 @@ func targetNames(path string) ([]string, error) {
 	var names []string
 	for k := range doc.Targets {
 		names = append(names, k)
+	}
+	if len(doc.Targets) == 0 {
+		// the old name of the section
+		for k := range doc.Environments {
+			names = append(names, k)
+		}
 	}
 	slices.Sort(names)
 	return names, nil
@@ -627,9 +634,9 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	// its first failing mutator, so the config it leaves is a partial state, not a contract (P1).
 	res.ErrorPair = hasError(oldDiags)
 	if res.ErrorPair {
-		res.Diffs, res.Expected = errorDiffs(oldDiags, newDiags, plainTree(newCfg))
+		res.Diffs, res.Expected = errorDiffs(oldDiags, newDiags, plainTree(newCfg), marks)
 	} else {
-		diags, expected := diagDiffs(oldDiags, newDiags, plainTree(newCfg))
+		diags, expected := diagDiffs(oldDiags, newDiags, plainTree(newCfg), marks)
 		if len(expected) > 0 {
 			// a config difference may be expected only where its marker was also reported
 			withDiags := map[string]int{}
@@ -1181,7 +1188,7 @@ var (
 // diagDiffs matches the diagnostics of the two sides as a multiset. A diagnostic matches when its
 // severity and message are equal and, when the old side has a path, its path pattern is equal too:
 // the old pipeline leaves the path unset on some diagnostics, and the engine always sets it (P2).
-func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any) ([]diff, []string) {
+func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any, marks map[string]int) ([]diff, []string) {
 	used := make([]bool, len(nw))
 	var out []diff
 	var expected []string
@@ -1190,7 +1197,7 @@ func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any) ([]diff,
 			used[j] = true
 			continue
 		}
-		if e := expectedOld(o, nw, newCfg); e != nil {
+		if e := expectedOld(o, nw, newCfg, marks); e != nil {
 			expected = append(expected, e.marker)
 			continue
 		}
@@ -1211,7 +1218,7 @@ func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any) ([]diff,
 
 // errorDiffs is the comparison of an error pair (P1): every error the old side reports must be
 // reported by the new side. The new side may report more errors, and warnings are not compared.
-func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any) ([]diff, []string) {
+func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any, marks map[string]int) ([]diff, []string) {
 	used := make([]bool, len(nw))
 	var out []diff
 	var expected []string
@@ -1223,7 +1230,7 @@ func errorDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any) ([]diff
 			used[j] = true
 			continue
 		}
-		if e := expectedOld(o, nw, newCfg); e != nil {
+		if e := expectedOld(o, nw, newCfg, marks); e != nil {
 			expected = append(expected, e.marker)
 			continue
 		}
