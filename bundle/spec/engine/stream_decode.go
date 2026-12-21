@@ -23,14 +23,27 @@ type sdec struct {
 	decoder
 	ev  []yamlevent.Event
 	buf []byte
-	// src and bufs are set for the merged stream of several files (stream_merge.go): src is the file
-	// of each event, an index of Meta.Files, and bufs the buffers of the files by that index.
-	src  []int32
-	bufs [][]byte
+	// src and files are set for the merged stream of several files (stream_merge.go): src is the
+	// file of each event, an index of Meta.Files, and files the checks of the files by that index,
+	// which hold the events and the text of each file.
+	src   []int32
+	files []*sdec
+	// in is the file whose events the decoder reads while it is at a value the merged stream only
+	// names (enter), and outer the merged stream meanwhile.
+	in    *sdec
+	outer struct {
+		ev  []yamlevent.Event
+		src []int32
+	}
 	// seen is the stack of the fields the check of a file has seen in the structs that are open,
 	// and elem the meta the check gives the elements of a list.
 	seen []seenField
 	elem FieldMeta
+	// mute is set while the warnings are not wanted: for the questions the merge asks a file, and
+	// for the decode of a value that was checked before.
+	mute bool
+	// pending are the fields of the load whose decode waits until they are read (deferField).
+	pending map[*config.Target]pendingField
 	// load is set for the decode of the files of a bundle, merged or not: a set list drops its equal
 	// elements and a written zero follows the presence clause there (refl_sdecode.go). It is not set
 	// for the decode of a value a reference resolved to.
@@ -45,6 +58,36 @@ var streamTags = [...]string{
 	yamlevent.TagFloat:     "!!float",
 	yamlevent.TagTimestamp: "!!timestamp",
 	yamlevent.TagMerge:     "!!merge",
+}
+
+// kindExtern is an event of the merged stream that stands for a map or a list of one file, which the
+// merge did not copy: the value at index End of the events of the file (stream_merge.go). The
+// decoder reads such a value in its file.
+const kindExtern yamlevent.Kind = 1 << 7
+
+// enter is the value to read for the value at v, and whether the decoder moved to the events of a
+// file for it: the caller calls leave when it has read the value.
+func (d *sdec) enter(v int32) (int32, bool) {
+	e := &d.ev[v]
+	if e.Kind != kindExtern {
+		return v, false
+	}
+	to := e.End
+	d.enterFile(d.files[d.src[v]])
+	return to, true
+}
+
+func (d *sdec) enterFile(c *sdec) {
+	d.outer.ev, d.outer.src = d.ev, d.src
+	d.in = c
+	d.ev, d.buf, d.src, d.file = c.ev, c.buf, nil, c.file
+}
+
+// leave returns to the merged stream. The file keeps the events and the text the decoder added.
+func (d *sdec) leave() {
+	d.in.ev, d.in.buf = d.ev, d.buf
+	d.ev, d.src = d.outer.ev, d.outer.src
+	d.in = nil
 }
 
 // at follows an alias to the value it names.
@@ -84,7 +127,7 @@ func (d *sdec) entries(v int32) int {
 func (d *sdec) raw(v int32) []byte {
 	e := &d.ev[v]
 	if d.src != nil {
-		return d.bufs[d.src[v]][e.Off : e.Off+e.Len]
+		return d.files[d.src[v]].buf[e.Off : e.Off+e.Len]
 	}
 	return d.buf[e.Off : e.Off+e.Len]
 }
@@ -104,6 +147,7 @@ func (d *sdec) node(v int32) yaml.Node {
 	if d.src != nil {
 		d.file = d.src[v]
 	}
+	d.quiet = d.mute || e.Flags&flagChecked != 0
 	n := yaml.Node{Line: int(e.Line), Column: int(e.Col)}
 	switch e.Kind {
 	case yamlevent.KindMapStart:
@@ -152,6 +196,11 @@ func (d *sdec) sobject(v int32, fm *FieldMeta) (int32, bool) {
 // read as if it were written there. It is a bit of Event.Flags that yamlevent does not use.
 const flagInPlace uint8 = 1 << 7
 
+// flagChecked marks the events of a list of the merged stream whose warnings the merge reported
+// (stream_merge.go): the decoder reports nothing for them. It is a bit of Event.Flags that yamlevent
+// does not use.
+const flagChecked uint8 = 1 << 5
+
 // smerged is the map at v with its YAML merge key ("<<") applied, as the old loader applies it
 // (libs/dyn/yamlloader loadMapping): the maps the key names are merged in order, a later one over
 // an earlier one, and the keys the map writes itself win over all of them. A key keeps the place of
@@ -195,7 +244,8 @@ func (d *sdec) smerged(v int32) int32 {
 	out.addAll(v, at)
 	line, col := d.ev[v].Line, d.ev[v].Col
 	start := int32(len(d.ev))
-	d.ev = append(d.ev, yamlevent.Event{Kind: yamlevent.KindMapStart, Flags: flagExpand, Line: line, Col: col})
+	checked := d.ev[v].Flags & flagChecked
+	d.ev = append(d.ev, yamlevent.Event{Kind: yamlevent.KindMapStart, Flags: flagExpand | checked, Line: line, Col: col})
 	if d.src != nil {
 		d.src = append(d.src, d.src[v])
 	}
@@ -207,7 +257,7 @@ func (d *sdec) smerged(v int32) int32 {
 		if val.Kind == yamlevent.KindScalar {
 			val.End = i + 1
 		} else {
-			val = yamlevent.Event{Kind: yamlevent.KindAlias, Flags: flagInPlace, Line: val.Line, Col: val.Col, End: d.at(kv[1])}
+			val = yamlevent.Event{Kind: yamlevent.KindAlias, Flags: flagInPlace | checked, Line: val.Line, Col: val.Col, End: d.at(kv[1])}
 		}
 		d.ev = append(d.ev, key, val)
 		if d.src != nil {
@@ -292,6 +342,11 @@ func (d *sdec) sanyField(v int32, fm *FieldMeta) (any, bool) {
 
 // sanyValue is decoder.anyValue.
 func (d *sdec) sanyValue(v int32) any {
+	if to, ext := d.enter(v); ext {
+		out := d.sanyValue(to)
+		d.leave()
+		return out
+	}
 	v = d.at(v)
 	e := &d.ev[v]
 	switch e.Kind {
@@ -340,21 +395,22 @@ func (d *sdec) shorthand(v int32) int32 {
 // its key take the position of v, and the value is an alias of v, so it is read in place.
 func (d *sdec) wrapped(key string, v int32) int32 {
 	line, col := d.ev[v].Line, d.ev[v].Col
+	checked := d.ev[v].Flags & flagChecked
 	m := int32(len(d.ev))
 	var off uint32
 	if d.src != nil {
-		f := d.src[v]
-		off = uint32(len(d.bufs[f]))
-		d.bufs[f] = append(d.bufs[f], key...)
-		d.src = append(d.src, f, f, f, f)
+		c := d.files[d.src[v]]
+		off = uint32(len(c.buf))
+		c.buf = append(c.buf, key...)
+		d.src = append(d.src, c.file, c.file, c.file, c.file)
 	} else {
 		off = uint32(len(d.buf))
 		d.buf = append(d.buf, key...)
 	}
 	d.ev = append(d.ev,
-		yamlevent.Event{Kind: yamlevent.KindMapStart, Flags: flagExpand, Line: line, Col: col, End: m + 3},
-		yamlevent.Event{Kind: yamlevent.KindKey, Line: line, Col: col, Off: off, Len: uint32(len(key)), End: m + 1},
-		yamlevent.Event{Kind: yamlevent.KindAlias, Line: line, Col: col, End: d.at(v)},
+		yamlevent.Event{Kind: yamlevent.KindMapStart, Flags: flagExpand | checked, Line: line, Col: col, End: m + 3},
+		yamlevent.Event{Kind: yamlevent.KindKey, Flags: checked, Line: line, Col: col, Off: off, Len: uint32(len(key)), End: m + 1},
+		yamlevent.Event{Kind: yamlevent.KindAlias, Flags: checked, Line: line, Col: col, End: d.at(v)},
 		yamlevent.Event{Kind: yamlevent.KindMapEnd, Line: line, Col: col, End: m + 3},
 	)
 	return m

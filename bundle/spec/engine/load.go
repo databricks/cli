@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -45,7 +46,9 @@ func LoadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs) (*co
 	if se.loadErr {
 		return nil, nil, diags
 	}
-	if stage != StageLoad {
+	if stage == StageLoad {
+		se.DecodeTargets()
+	} else {
 		se.Select(SelectInputs{Target: in.Target})
 	}
 	if stage == StageInit {
@@ -82,11 +85,14 @@ type loaded struct {
 	inc   includeList
 	// patterns are the include patterns as the root file wrote them.
 	patterns []string
+	// dec is the decoder of the files, kept for the fields it left for later (deferField).
+	dec *sdec
 }
 
-// loadFiles reads the root file and its includes, checks each of them, merges them in order as
-// events and decodes the merged events into one tree. It is the load of the spec's L1 to L5; the
-// rules do the rest. On an error the tree holds the files merged before it.
+// loadFiles reads the root file and its includes, merges them in order as events and decodes the
+// merged events into one tree. The warnings of the files are the decoder's and, for what the merge
+// leaves out, the merge's. It is the load of the spec's L1 to L5; the rules do the rest. On an error
+// the tree holds the files merged before it.
 func loadFiles(bundleRoot string) (*loaded, error) {
 	l := &loaded{cfg: &config.Root{}, meta: &Meta{Files: []string{""}, Refs: []string{""}, Root: &RootMeta{}}}
 	rootPath, err := findRoot(bundleRoot)
@@ -105,8 +111,9 @@ func loadFiles(bundleRoot string) (*loaded, error) {
 		// One file has nothing to be merged with: it is decoded as it is, and the decoder reports
 		// what the check of a file reports (TestCheckMatchesDecoder).
 		l.meta.Files = files
-		d := &sdec{ev: root.Events, buf: root.Buf, load: true}
+		d := &sdec{ev: root.Events, buf: root.Buf, load: true, pending: map[*config.Target]pendingField{}}
 		d.meta, d.file = l.meta, 1
+		l.dec = d
 		if len(d.ev) > 0 && d.ev[0].Kind == yamlevent.KindMapStart {
 			d.sreflRoot(0, l.cfg, l.meta.Root)
 		}
@@ -114,9 +121,9 @@ func loadFiles(bundleRoot string) (*loaded, error) {
 		return l, nil
 	}
 
-	// The included files are read and checked concurrently, since they are independent until the
-	// merge. The merge and the file indices follow the include order, so the result does not depend
-	// on scheduling.
+	// The included files are read concurrently, since they are independent until the merge. The
+	// merge and the file indices follow the include order, so the result does not depend on
+	// scheduling.
 	checked := make([]*sdec, len(files)-1)
 	errs := make([]error, len(files)-1)
 	var wg sync.WaitGroup
@@ -128,11 +135,9 @@ func loadFiles(bundleRoot string) (*loaded, error) {
 				return
 			}
 			checked[i+1] = newCheck(files, int32(i+2), s)
-			checked[i+1].check()
 		})
 	}
 	checked[0] = newCheck(files, 1, root)
-	checked[0].check()
 	wg.Wait()
 	var readErr error
 	for i, err := range errs {
@@ -143,22 +148,8 @@ func loadFiles(bundleRoot string) (*loaded, error) {
 		}
 	}
 	l.meta.Files = files
-	for _, c := range checked {
-		l.diags = append(l.diags, c.diags...)
-		// the merge asks the check what the decoder keeps, without the warnings
-		c.quiet = true
-	}
-	ev, src, err := mergeStreams(l.meta, checked)
-	if err != nil {
+	if err := l.decodeMerged(checked); err != nil {
 		return l, err
-	}
-	d := &sdec{ev: ev, src: src, bufs: make([][]byte, len(files)), load: true}
-	d.meta, d.quiet = l.meta, true
-	for _, c := range checked {
-		d.bufs[c.file] = c.buf
-	}
-	if len(ev) > 0 {
-		d.sreflRoot(0, l.cfg, l.meta.Root)
 	}
 	if readErr != nil {
 		return l, readErr
@@ -175,11 +166,58 @@ func loadFiles(bundleRoot string) (*loaded, error) {
 	return l, nil
 }
 
+// decodeMerged merges the files as events and decodes the merged events into the tree, with the
+// warnings of the files.
+func (l *loaded) decodeMerged(checked []*sdec) error {
+	files := l.meta.Files
+	ev, src, err := mergeStreams(l.meta, checked)
+	if err != nil {
+		// The old loader has normalized every file by the time the merge fails: the warnings are
+		// those of the check of each file.
+		for _, c := range checked {
+			c.diags = nil
+			c.check()
+			l.diags = append(l.diags, c.diags...)
+		}
+		return err
+	}
+	d := &sdec{ev: ev, src: src, files: make([]*sdec, len(files)), load: true, pending: map[*config.Target]pendingField{}}
+	d.meta = l.meta
+	l.dec = d
+	for _, c := range checked {
+		d.files[c.file] = c
+		l.diags = append(l.diags, c.diags...)
+	}
+	if len(ev) > 0 {
+		d.sreflRoot(0, l.cfg, l.meta.Root)
+	}
+	l.diags = sortByPlace(files, append(l.diags, d.diags...))
+	return nil
+}
+
+// sortByPlace puts the warnings of the files in the order the old loader reports them: file by file
+// in the order of the load, and within a file in the order of the text. The decoder reports them in
+// the order of the merged tree, and the merge as it comes to them.
+func sortByPlace(files []string, diags diag.Diagnostics) diag.Diagnostics {
+	if len(diags) < 2 {
+		return diags
+	}
+	index := make(map[string]int, len(files))
+	for i, f := range files {
+		index[f] = i
+	}
+	slices.SortStableFunc(diags, func(a, b diag.Diagnostic) int {
+		la, lb := a.Locations[0], b.Locations[0]
+		return cmp.Or(cmp.Compare(index[la.File], index[lb.File]), cmp.Compare(la.Line, lb.Line), cmp.Compare(la.Column, lb.Column))
+	})
+	return diags
+}
+
 // includePatterns is the include list of the root file as the decoder reads it: the entries that
 // are strings, of the last include key that is a list.
 func includePatterns(s *yamlevent.Stream) []string {
 	d := &sdec{ev: s.Events, buf: s.Buf}
-	d.meta, d.file, d.quiet = &Meta{Files: []string{"", s.File}, Refs: []string{""}}, 1, true
+	d.meta, d.file, d.mute = &Meta{Files: []string{"", s.File}, Refs: []string{""}}, 1, true
 	if len(d.ev) == 0 || d.ev[0].Kind != yamlevent.KindMapStart {
 		return nil
 	}

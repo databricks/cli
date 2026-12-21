@@ -8,7 +8,7 @@ import (
 
 // The flat schema is the config schema as three arrays and one string: type records, field
 // records sorted by name within their struct, and the names. A walker of the events of a file reads
-// it with indices only (engine/schema.go), so one table serves the per-file check, the merge of the
+// it with indices only (engine/schema.go), so one table serves the check of a value, the merge of the
 // files and any other pass that needs the shape of a value but not the Go struct.
 
 // flatKind is the kind of a type record, in the order of engine.schemaKind.

@@ -75,6 +75,11 @@ type reflField struct {
 	// the field has no omitempty, or the struct that declares it has ForceSendFields. A pointer and
 	// a value of type any record too, which their type says.
 	records bool
+	// later is set for a field that the load does not decode until it is read: the resources of a
+	// target, which only the selected target needs. sch is its type in the flat schema, which the
+	// load checks it with meanwhile.
+	later bool
+	sch   int32
 }
 
 type reflStruct struct {
@@ -236,6 +241,7 @@ func buildReflStruct(t, meta reflect.Type, sch int32) *reflStruct {
 		if sch >= 0 {
 			if sf := schemaTypes[sch].field(c.key); sf != nil {
 				fsch, f.class = int32(sf.typ), sf.class
+				f.sch, f.later = fsch, t == targetType && c.key == "resources"
 			}
 		}
 		initReflType(ft, c.sf.Type, fsch)
