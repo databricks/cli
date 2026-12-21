@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -92,6 +93,16 @@ func shapeKey(p *ppath) string {
 		return key + "@userconfig"
 	}
 	return key
+}
+
+// endsAtStructField is whether a path ends at a field that holds a struct through a pointer: the
+// field's meta has the place a file wrote it at, so the field has an input like a leaf.
+func endsAtStructField(p *ppath) bool {
+	if p.leaf != nil || len(p.segs) < 2 {
+		return false
+	}
+	last := p.segs[len(p.segs)-1]
+	return last.field != nil && !last.isKey && !last.isIdx && last.field.Kind == KObj && last.field.Ptr
 }
 
 // presentCond is the Go condition that a leaf is set: present, and with a location when the path is
@@ -585,7 +596,12 @@ func (c *compiler) genHas(p *ppath) string {
 		// pointer is nil until then, and its meta holds the reference.
 		w.walkTo(c.lower(&ppath{segs: p.segs[:len(p.segs)-1]}, false))
 		cn := c.emitterConst(last.owner, last.field)
-		w.line("return %s.%s != nil || %s.F[%s].Pres() == Set && %s.F[%s].Ref(s.meta) != 0", w.ci, last.field.Access, w.mi, cn, w.mi, cn)
+		if p.user {
+			// the input of the field: a file wrote the object, whatever a rule did to it since
+			w.line("_ = %s\n\treturn %s.F[%s].hasInput(s.meta)", w.ci, w.mi, cn)
+		} else {
+			w.line("return %s.%s != nil || %s.F[%s].Pres() == Set && %s.F[%s].Ref(s.meta) != 0", w.ci, last.field.Access, w.mi, cn, w.mi, cn)
+		}
 	} else {
 		w.walkTo(ir)
 		// A list of objects or a map is there when its field is set: the walk ends at the struct that
@@ -597,6 +613,26 @@ func (c *compiler) genHas(p *ppath) string {
 	}
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s}\n\n", name, keyParams(p), w.sb.String()))
 	return name
+}
+
+// genWritten is the accessor of the number of places where the files wrote the field a path ends
+// at: 0 for a field no file wrote, and a key written as null is written.
+func (c *compiler) genWritten(p *ppath) (string, error) {
+	ir := c.lower(p, false)
+	last := ir.steps[len(ir.steps)-1]
+	if last.kind != stepField || len(p.segs) < 2 {
+		return "", errors.New("defs(field) needs a field of a struct")
+	}
+	name := c.methodName("written", p)
+	if c.emitted[name] {
+		return name, nil
+	}
+	c.emitted[name] = true
+	w := &walker{c: c, fail: "return 0"}
+	w.walkTo(c.lower(&ppath{segs: p.segs[:len(p.segs)-1]}, false))
+	w.line("return s.meta.written(%s.F[%s])", w.mi, c.emitterConst(last.owner, last.field))
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) int64 {\n%s}\n\n", name, keyParams(p), w.sb.String()))
+	return name, nil
 }
 
 func (c *compiler) genRef(p *ppath) string {
@@ -849,7 +885,7 @@ func (c *compiler) dropObjFunc(p *ppath) string {
 	w.line("%s", c.touch(p))
 	w.line("%s.%s = %s", w.ci, f.Access, empty)
 	w.line("%s.%sMeta = nil", w.mi, f.Name)
-	w.line("%s.F[%s] = FieldMeta{}", w.mi, c.emitterConst(owner, f))
+	w.line("%s.F[%s] = %s.F[%s].dropped(s.meta)", w.mi, c.emitterConst(owner, f), w.mi, c.emitterConst(owner, f))
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n%s}\n\n", name, keyParams(parent), w.sb.String()))
 	return "s." + name
 }

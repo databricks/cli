@@ -110,8 +110,8 @@ type Result struct {
 // (bundle/config/mutator/default_workspace_root.go).
 const nameTargetSuffix = "${bundle.name}/${bundle.target}"
 
-// Open reads the root file of the bundle at bundleRoot and its includes, merges them and runs the
-// rules of the load. The tree it leaves has every target in it. The session is never nil: when the
+// Open reads the root file of the bundle at bundleRoot and its includes, checks each file, merges
+// them as events, decodes the merged events once and runs the rules of the load. The tree it leaves has every target in it. The session is never nil: when the
 // files cannot be read it holds what was merged before the error.
 func Open(ctx context.Context, bundleRoot string, in OpenInputs) (*Session, Diagnostics) {
 	l, err := loadFiles(bundleRoot)
@@ -232,6 +232,7 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 	if se.dropped {
 		s.cfg.Targets, s.cfg.Environments = se.targets, se.environments
 	}
+	s.foldKeyedLists()
 	s.runRules()
 	if se.dropped {
 		se.dropTargets()

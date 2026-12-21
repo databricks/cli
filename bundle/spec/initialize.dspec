@@ -253,7 +253,6 @@ N7  presence: what a written value is once the files are loaded. Decided here, o
 #   recording field is a value; a field that does not record is not measured (the corpus tool does not run Python).
 #   A value a rule writes is the value of the field; a zero in a field that does not record is absent in the output
 #   by the same conversion.
-#   Not yet said by the rules: the tree default jobs.*.queue under `queue: null`; bundle 101 differs there.
 #   Measured on the old pipeline, one cell or row per test bundle: testdata/94 (target), 95-97 (included file: zeros,
 #   nulls, empty blocks), 98-100 (root file), 101 (the two tree defaults), 102-103 (any), 104 (required fields); and
 #   acceptance/bundle/override/written_zero_values, includes/written_zero_values, validate/written_empty_blocks,
@@ -836,9 +835,8 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 # Go validate/single_node_cluster.go, the first of the normalize steps of Initialize (resource_mutator.go:141): it reads
 # a num_workers that a file wrote, after the references of the resources are resolved (process_static_resources.go:44)
 # and before any default or fixup, and reports at the cluster. Autoscale is not looked at.
-# Go checks the cluster of a task and of the task of a for_each_task too (:118-121); that header is not here yet
-# (testdata/106 differs).
-{clusters.*, jobs.*.job_clusters[*].new_cluster, pipelines.*.clusters[*]} : map
+# Go checks the cluster of a task and of the task of a for_each_task too (:118-121).
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*]†.new_cluster, pipelines.*.clusters[*]} : map
   check   !(is_set(.num_workers@userconfig) && is_kind(.num_workers@resolved, "int") && .num_workers@resolved <= 0) || .is_single_node@resolved == true || is_filled(.policy_id@resolved) || single_node(.spark_conf@resolved, .custom_tags@resolved)      W  Single node cluster is not correctly configured
 
 # class local_path(kind): the fields the Go path visitors translate (bundle/config/mutator/paths), by kind.
@@ -849,20 +847,19 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 # 324-327); a path that still holds a reference (to a resource) is not a local path yet and is not checked here.
 # Go names a path in a message as NormalizePaths left it (normalize_paths.go:86-131): relative to the bundle root and
 # cleaned (root_rel); a folder is named relative to the sync root, with the text of the failed stat. Go stops at the
-# first path that fails. The two kind errors have Go's text only in part: Go's names the config path of the field
-# (expected a notebook for "<path>" but got a file: file at <file> is not a notebook; expected a file for "<path>" but
-# got a notebook: file at <file> is a notebook).
+# first path that fails. Go reports the two kind errors without a path (translate_paths.go returns them as plain
+# errors): their text names the config path of the field.
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path} : Tmpl
   check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
   check     stat(local_abs(.@resolved)) != "absent" || !contains(base(.@resolved), ".") when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {root_rel(.@resolved)} not found
   check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || !is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Did you mean {to_json(root_rel(.@resolved) + nb_ext(local_abs(.@resolved)))}?\nLocal notebook references are expected to contain one of the following\nfile extensions: [{join(nb_exts, ", ")}]
   check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Local notebook references are expected\nto contain one of the following file extensions: [{join(nb_exts, ", ")}]
-  check     stat(local_abs(.@resolved)) in ["absent", "notebook"]   when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E not a notebook
+  check     stat(local_abs(.@resolved)) in ["absent", "notebook"]   when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   at []   E expected a notebook for "{field}" but got a file: file at {local_abs(.@resolved)} is not a notebook
   xform     remote_of(strip_ext(rel(sync.root, local_abs(.))))            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path} : Tmpl
   check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
   check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {root_rel(.@resolved)} not found
-  check     stat(local_abs(.@resolved)) in ["absent", "file"]       when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E a notebook where a file is expected
+  check     stat(local_abs(.@resolved)) in ["absent", "file"]       when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   at []   E expected a file for "{field}" but got a notebook: file at {local_abs(.@resolved)} is a notebook
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path} : Tmpl
   check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
@@ -905,8 +902,10 @@ jobs.*.name : Tmpl
 jobs.*.max_concurrent_runs : int?
   default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1
   xform     presets.jobs_max_concurrent_runs    when . == 0 && is_set(presets.jobs_max_concurrent_runs)
+# Go sets this default on the tree by key (set_default.go:39-42): a job whose file wrote `queue:` with no value has
+# the key, and gets no queue (N7).
 jobs.*.queue : map
-  default   {enabled: true}
+  default   {enabled: true}                                            when defs(field) == 0
 # pause_status is defaulted only where its block is written: a rule never creates its parent (LANG Existence).
 # Go resource_mutator.go:67-69 defaults schedule, trigger and continuous to UNPAUSED; apply_presets.go:83-95 sets
 # the preset on an empty value of those and of each triggers element, which has no UNPAUSED default.

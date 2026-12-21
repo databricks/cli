@@ -10,16 +10,25 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// A file is decoded from its event stream (bundle/spec/yamlevent), not from a node tree: the
-// decoder (refl_sdecode.go) walks the flat array of events by index, so a file costs
-// its events and the values it decodes, and no node. An alias is the index of the value it names, so
-// it is read in place. The scalar rules (decode.go) read a scalar event as a node on the stack.
+// The config is decoded from an event stream (bundle/spec/yamlevent), not from a node tree: the
+// decoder (refl_sdecode.go) walks the flat array of events by index, so a load costs its events and
+// the values it decodes, and no node. The stream is the merged events of the files of a bundle
+// (stream_merge.go), each with its file, or the events of one value. An alias is the index of the
+// value it names, so it is read in place. The scalar rules (decode.go) read a scalar event as a node
+// on the stack.
 
-// sdec decodes one stream. The path, the diagnostics, the meta and the scalar rules are the decoder's.
+// sdec decodes one stream: the events of a file, or the merged events of the files of a bundle. The
+// path, the diagnostics, the meta and the scalar rules are the decoder's.
 type sdec struct {
 	decoder
 	ev  []yamlevent.Event
 	buf []byte
+	// src and bufs are set for the merged stream of several files (stream_merge.go): src is the file
+	// of each event, an index of Meta.Files, and bufs the buffers of the files by that index.
+	src  []int32
+	bufs [][]byte
+	// seen is the stack of the fields the check of a file has seen in the structs that are open.
+	seen []seenField
 }
 
 var streamTags = [...]string{
@@ -68,17 +77,27 @@ func (d *sdec) entries(v int32) int {
 
 func (d *sdec) raw(v int32) []byte {
 	e := &d.ev[v]
+	if d.src != nil {
+		return d.bufs[d.src[v]][e.Off : e.Off+e.Len]
+	}
 	return d.buf[e.Off : e.Off+e.Len]
 }
 
 func (d *sdec) spos(v int32) Pos {
 	e := &d.ev[v]
+	if d.src != nil {
+		return Pos{File: d.src[v], Line: e.Line, Col: e.Col}
+	}
 	return Pos{File: d.file, Line: e.Line, Col: e.Col}
 }
 
 // node is the event at v as a node without its content: what the scalar rules and the warnings read.
+// The rules place a value in the file of the decoder, which is the file of the event.
 func (d *sdec) node(v int32) yaml.Node {
 	e := &d.ev[v]
+	if d.src != nil {
+		d.file = d.src[v]
+	}
 	n := yaml.Node{Line: int(e.Line), Column: int(e.Col)}
 	switch e.Kind {
 	case yamlevent.KindMapStart:
@@ -170,7 +189,10 @@ func (d *sdec) smerged(v int32) int32 {
 	out.addAll(v, at)
 	line, col := d.ev[v].Line, d.ev[v].Col
 	start := int32(len(d.ev))
-	d.ev = append(d.ev, yamlevent.Event{Kind: yamlevent.KindMapStart, Line: line, Col: col})
+	d.ev = append(d.ev, yamlevent.Event{Kind: yamlevent.KindMapStart, Flags: flagExpand, Line: line, Col: col})
+	if d.src != nil {
+		d.src = append(d.src, d.src[v])
+	}
 	for _, kv := range out.entries {
 		i := int32(len(d.ev))
 		key := d.ev[kv[0]]
@@ -182,9 +204,15 @@ func (d *sdec) smerged(v int32) int32 {
 			val = yamlevent.Event{Kind: yamlevent.KindAlias, Flags: flagInPlace, Line: val.Line, Col: val.Col, End: d.at(kv[1])}
 		}
 		d.ev = append(d.ev, key, val)
+		if d.src != nil {
+			d.src = append(d.src, d.src[kv[0]], d.src[d.at(kv[1])])
+		}
 	}
 	last := int32(len(d.ev))
 	d.ev = append(d.ev, yamlevent.Event{Kind: yamlevent.KindMapEnd, Line: line, Col: col, End: last})
+	if d.src != nil {
+		d.src = append(d.src, d.src[v])
+	}
 	d.ev[start].End = last
 	return start
 }
@@ -307,10 +335,18 @@ func (d *sdec) shorthand(v int32) int32 {
 func (d *sdec) wrapped(key string, v int32) int32 {
 	line, col := d.ev[v].Line, d.ev[v].Col
 	m := int32(len(d.ev))
-	off := uint32(len(d.buf))
-	d.buf = append(d.buf, key...)
+	var off uint32
+	if d.src != nil {
+		f := d.src[v]
+		off = uint32(len(d.bufs[f]))
+		d.bufs[f] = append(d.bufs[f], key...)
+		d.src = append(d.src, f, f, f, f)
+	} else {
+		off = uint32(len(d.buf))
+		d.buf = append(d.buf, key...)
+	}
 	d.ev = append(d.ev,
-		yamlevent.Event{Kind: yamlevent.KindMapStart, Line: line, Col: col, End: m + 3},
+		yamlevent.Event{Kind: yamlevent.KindMapStart, Flags: flagExpand, Line: line, Col: col, End: m + 3},
 		yamlevent.Event{Kind: yamlevent.KindKey, Line: line, Col: col, Off: off, Len: uint32(len(key)), End: m + 1},
 		yamlevent.Event{Kind: yamlevent.KindAlias, Line: line, Col: col, End: d.at(v)},
 		yamlevent.Event{Kind: yamlevent.KindMapEnd, Line: line, Col: col, End: m + 3},

@@ -1,5 +1,6 @@
-// Package engine loads a bundle with the typed pipeline of bundle/spec: decode the YAML files into
-// the config structs, merge them, select the target and run the generated rules.
+// Package engine loads a bundle with the typed pipeline of bundle/spec: check the YAML files, merge
+// them as events, decode the merged events into the config structs, select the target and run the
+// generated rules.
 //
 // Meta representation. Every struct type that the generator decodes gets a companion XxxMeta
 // struct. Its F array holds one FieldMeta per field, indexed by the field's number (a constant
@@ -173,6 +174,16 @@ func (fm FieldMeta) hasInput(m *Meta) bool {
 	return fm.In() != inWorking || fm.Pres() == Set && fm.Pos(m).Line != 0
 }
 
+// dropped is the meta of a field whose object a rule removed: the working value is absent, and the
+// field still has the input a file gave it, which F@userconfig reads.
+func (fm FieldMeta) dropped(m *Meta) FieldMeta {
+	var out FieldMeta
+	if fm.hasInput(m) {
+		out.setIn(inValue)
+	}
+	return out
+}
+
 // keptList is the input of a list of strings: the list and the metas of its elements.
 type keptList struct {
 	v []string
@@ -211,6 +222,16 @@ func (m *Meta) also(primary, other Pos) {
 		m.more = map[Pos][]Pos{}
 	}
 	m.more[primary] = append(append(m.more[primary], other), m.more[other]...)
+}
+
+// written is the number of places where the files wrote the field: 0 for a field no file wrote. A
+// key written as null is written (spec: defs).
+func (m *Meta) written(fm FieldMeta) int64 {
+	pos := fm.Pos(m)
+	if fm.Pres() == Absent || pos.Line == 0 {
+		return 0
+	}
+	return int64(1 + len(m.more[pos]))
 }
 
 // Loc returns the file, line and column of p.

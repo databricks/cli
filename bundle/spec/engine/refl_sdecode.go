@@ -21,13 +21,14 @@ func (d *sdec) sreflInto(n int32, dst, m any) {
 	dv, mv := reflect.ValueOf(dst).Elem(), reflect.ValueOf(m).Elem()
 	v, ok := reflStructs.Load(dv.Type())
 	if !ok {
-		v, _ = reflStructs.LoadOrStore(dv.Type(), buildReflStruct(dv.Type(), mv.Type()))
+		v, _ = reflStructs.LoadOrStore(dv.Type(), buildReflStruct(dv.Type(), mv.Type(), -1))
 	}
 	d.sreflStruct(n, v.(*reflStruct), dv, mv)
 }
 
 func (d *sdec) sreflStruct(n int32, st *reflStruct, dst, m reflect.Value) {
 	*reflMeta(m.Field(0)) = placed(d.meta, d.spos(n), Set)
+	st.makeEmbedded(dst)
 	metas := m.Field(1)
 	for k, end := n+1, d.ev[n].End; k < end; k = d.after(k + 1) {
 		v := k + 1
@@ -51,6 +52,14 @@ func (d *sdec) sreflField(v int32, f *reflField, dst, m reflect.Value, fm *Field
 	case rObj:
 		mv, ok := d.sobject(v, fm)
 		if !ok {
+			if fm.Pres() == Null && !t.ptr && f.records && d.src != nil {
+				// A struct that is not a pointer, in a struct that records what is written, is an
+				// empty block when a file writes it as null (spec §4, N7).
+				fm.setPres(Set)
+				cm := reflect.New(t.metaTyp)
+				*reflMeta(cm.Elem().Field(0)) = *fm
+				m.Field(f.meta).Set(cm)
+			}
 			return
 		}
 		cm := reflect.New(t.metaTyp)
@@ -75,6 +84,15 @@ func (d *sdec) sreflField(v int32, f *reflField, dst, m reflect.Value, fm *Field
 		default:
 			d.sreflPlain(v, t, reflAt(dst, f.index), fm)
 		}
+		if f.class == scSet && d.src != nil {
+			// The merge of the files left every element of the lists it joined: a set keeps the
+			// first of the elements that are equal (spec §4).
+			var metas reflect.Value
+			if f.meta >= 0 {
+				metas = m.Field(f.meta)
+			}
+			f.dedupe(reflAt(dst, f.index), metas)
+		}
 	case rMap:
 		switch {
 		case t.elem.kind == rObj:
@@ -85,8 +103,18 @@ func (d *sdec) sreflField(v int32, f *reflField, dst, m reflect.Value, fm *Field
 			d.sreflPlain(v, t, reflAt(dst, f.index), fm)
 		}
 	default:
-		if ok, zero := d.sreflScalar(v, t, reflAt(dst, f.index), fm); ok && zero && f.forceSend != nil {
+		ok, zero := d.sreflScalar(v, t, reflAt(dst, f.index), fm)
+		switch {
+		case !ok || !zero:
+		case f.forceSend != nil:
 			rt.AddForceSend(reflAt(dst, f.forceSend).Addr().Interface().(*[]string), f.goName)
+		case !f.records && !t.ptr && t.kind < rAny && d.src != nil:
+			// The old pipeline's tree does not keep a zero written to a field that does not record
+			// it: once the files are merged the field is absent (spec §4, N7). A target's zero is
+			// absent before the target is merged, so there it changes nothing.
+			*fm = FieldMeta{}
+		default:
+			// a written zero that stays
 		}
 	}
 }
@@ -356,6 +384,11 @@ func (d *sdec) sreflObjectMap(v int32, f *reflField, dst, dstMeta reflect.Value,
 		}
 		if el.ptr && d.sisNull(vv) {
 			out.SetMapIndex(key, el.zero)
+			if el.typ == targetType {
+				// A target written with no value is a target that can be selected and changes
+				// nothing: it gets an empty meta, so the rules list its key.
+				outm.SetMapIndex(key, reflect.New(el.metaTyp))
+			}
 			continue
 		}
 		d.pushKey(name)

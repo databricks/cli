@@ -86,10 +86,12 @@ func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
 			}
 			return v, err
 		}
-		// "@userconfig" is the value as written by a file: present, with a location. A leaf is read
-		// through the user accessors; an object keeps its presence (its location is not modeled).
+		// "@userconfig" is the value as written by a file: present, with a location. A leaf and a
+		// struct that is a field are read through the user accessors: a struct a rule dropped is still
+		// written, and one a rule made is not. A map or a list keeps its presence (its location is
+		// not modeled).
 		v, err := c.eval(x.X, sc)
-		if v.path != nil && v.path.leaf != nil {
+		if v.path != nil && (v.path.leaf != nil || endsAtStructField(v.path)) {
 			u := *v.path
 			u.user = true
 			v.path = &u
@@ -282,6 +284,11 @@ func (c *compiler) selectField(base val, name string) (val, error) {
 	}
 	f := fieldByJSON(p.unit, name)
 	if f == nil {
+		if c.severalNodes {
+			// a rule of several nodes names a field that only some of their types have: on the
+			// others it is absent
+			return val{null: true}, nil
+		}
 		return val{}, fmt.Errorf("%s has no field %q in the slice", p.unit.Name, name)
 	}
 	np := &ppath{segs: append(append([]pseg(nil), p.segs...), pseg{field: f, owner: p.unit}), unit: f.Unit, leaf: leafOf(f)}
@@ -650,6 +657,20 @@ func (c *compiler) listLit(x *dspec.ListLit, sc *scope) (val, error) {
 func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 	if _, hand := handBuiltins[x.Name]; hand {
 		return c.handCall(x, sc)
+	}
+	if x.Name == "defs" {
+		// defs(field) on the node of a field of a struct: the places where the files wrote the key,
+		// a key written as null counted (LANG.md, Precise definitions 11). The meta of the field has
+		// them. Any other argument needs the definitions by path, which the engine does not keep.
+		n, ok := x.Args[0].(*dspec.Name)
+		if len(x.Args) != 1 || !ok || n.Name != "field" || sc.this == nil || sc.this.path == nil {
+			return val{}, errors.New("defs is compiled for the field of its own node only")
+		}
+		name, err := c.genWritten(sc.this.path)
+		if err != nil {
+			return val{}, err
+		}
+		return val{opt: fmt.Sprintf("rt.Some(s.%s(%s))", name, strings.Join(sc.this.path.keyArgs(), ", ")), ty: "int64"}, nil
 	}
 	if x.Name == "lookup" {
 		// lookup(..lookup) is the engine's, by the key of the variable: the lookup is an effect, and

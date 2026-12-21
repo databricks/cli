@@ -50,6 +50,8 @@ type reflType struct {
 	emptyIfNull bool
 	// zero is the nil of a pointer type, for a map entry written as null.
 	zero reflect.Value
+	// sch is the record of the type in the flat schema (gen_schema.go), or -1 when it is not known.
+	sch int32
 }
 
 // reflField is one decoded key of a struct. Its number in the meta's F array is its index in
@@ -67,15 +69,38 @@ type reflField struct {
 	strMetas bool
 	// forceSend is the path of the ForceSendFields list that takes a written zero, or nil.
 	forceSend []int
+	// class is the merge class of a list (scAppend, scSet, scKeyed).
+	class uint8
+	// records is whether the old pipeline's tree keeps a zero written to the field (spec §4, N7):
+	// the field has no omitempty, or the struct that declares it has ForceSendFields. A pointer and
+	// a value of type any record too, which their type says.
+	records bool
 }
 
 type reflStruct struct {
 	fields []reflField
 	byName map[string]int32
+	// embedded are the paths of the structs the type embeds through a pointer. The decoder makes
+	// them all, so that a field they promote is read without a test, whichever keys a file wrote.
+	embedded [][]int
+}
+
+// makeEmbedded allocates the structs that the struct v embeds through a pointer.
+func (st *reflStruct) makeEmbedded(v reflect.Value) {
+	for _, index := range st.embedded {
+		if e := reflAt(v, index); e.IsNil() {
+			e.Set(reflect.New(e.Type().Elem()))
+		}
+	}
 }
 
 // reflStructs maps the reflect.Type of a struct to its *reflStruct.
 var reflStructs sync.Map
+
+// reflSchema maps the reflect.Type of a struct to the index of its record in the flat schema. A
+// struct is entered when the table of a struct that holds it is built, so a table that is asked for
+// by type alone (sreflInto) finds its record.
+var reflSchema sync.Map
 
 // reflKnown are the types the tables name.
 type reflKnown struct {
@@ -101,7 +126,7 @@ func (t *reflType) info() *reflStruct {
 	}
 	v, ok := reflStructs.Load(t.typ)
 	if !ok {
-		v, _ = reflStructs.LoadOrStore(t.typ, buildReflStruct(t.typ, t.metaTyp))
+		v, _ = reflStructs.LoadOrStore(t.typ, buildReflStruct(t.typ, t.metaTyp, t.sch))
 	}
 	st := v.(*reflStruct)
 	t.st.Store(st)
@@ -121,8 +146,9 @@ type reflCand struct {
 }
 
 // reflCollect lists the encoded fields of t in order, with the fields of embedded structs in the
-// place of the embedding, as the generator's model does.
-func reflCollect(out []reflCand, t reflect.Type, prefix []int, depth int) []reflCand {
+// place of the embedding, as the generator's model does. The paths of the structs embedded through
+// a pointer are added to embedded.
+func reflCollect(out []reflCand, t reflect.Type, prefix []int, depth int, embedded *[][]int) []reflCand {
 	first := len(out)
 	var forceSend []int
 	for i := range t.NumField() {
@@ -130,7 +156,10 @@ func reflCollect(out []reflCand, t reflect.Type, prefix []int, depth int) []refl
 		index := append(append(make([]int, 0, len(prefix)+1), prefix...), i)
 		if sf.Anonymous {
 			if emb := reflEmbedded(sf.Type); emb != nil {
-				out = reflCollect(out, emb, index, depth+1)
+				if sf.Type.Kind() == reflect.Pointer {
+					*embedded = append(*embedded, index)
+				}
+				out = reflCollect(out, emb, index, depth+1, embedded)
 				continue
 			}
 		}
@@ -167,8 +196,14 @@ func reflOutputOnly(t reflect.Type) bool {
 
 // buildReflStruct is the table of struct t, whose meta struct is meta. A key that several fields
 // have goes to the shallowest one, as in encoding/json, and to the first of these.
-func buildReflStruct(t, meta reflect.Type) *reflStruct {
-	cands := reflCollect(make([]reflCand, 0, 2*t.NumField()), t, nil, 0)
+func buildReflStruct(t, meta reflect.Type, sch int32) *reflStruct {
+	if sch < 0 {
+		if v, ok := reflSchema.Load(t); ok {
+			sch = v.(int32)
+		}
+	}
+	var embedded [][]int
+	cands := reflCollect(make([]reflCand, 0, 2*t.NumField()), t, nil, 0, &embedded)
 	depths := make(map[string]int, len(cands))
 	for i := range cands {
 		if d, ok := depths[cands[i].key]; !ok || cands[i].depth < d {
@@ -185,7 +220,7 @@ func buildReflStruct(t, meta reflect.Type) *reflStruct {
 		mf := meta.Field(j)
 		metas[strings.TrimSuffix(mf.Name, "Meta")] = childMeta{j, mf.Type}
 	}
-	st := &reflStruct{byName: make(map[string]int32, len(depths)), fields: make([]reflField, 0, len(depths))}
+	st := &reflStruct{byName: make(map[string]int32, len(depths)), fields: make([]reflField, 0, len(depths)), embedded: embedded}
 	types := make([]reflType, len(depths))
 	for i := range cands {
 		c := &cands[i]
@@ -196,8 +231,14 @@ func buildReflStruct(t, meta reflect.Type) *reflStruct {
 			continue
 		}
 		ft := &types[len(st.fields)]
-		initReflType(ft, c.sf.Type)
-		f := reflField{name: c.key, goName: c.sf.Name, index: c.index, t: ft, meta: -1}
+		f := reflField{name: c.key, goName: c.sf.Name, index: c.index, t: ft, meta: -1, records: !c.omit || c.forceSend != nil}
+		fsch := int32(-1)
+		if sch >= 0 {
+			if sf := schemaTypes[sch].field(c.key); sf != nil {
+				fsch, f.class = int32(sf.typ), sf.class
+			}
+		}
+		initReflType(ft, c.sf.Type, fsch)
 		if mf, ok := metas[c.sf.Name]; ok {
 			f.meta, f.metaTyp = mf.index, mf.typ
 			f.strMetas = mf.typ == reflTypes().stringMetas
@@ -252,7 +293,12 @@ func reflJSONKey(sf reflect.StructField) (string, bool) {
 	return key, omit
 }
 
-func initReflType(rt *reflType, t reflect.Type) {
+func initReflType(rt *reflType, t reflect.Type, sch int32) {
+	rt.sch = sch
+	elemSch := int32(-1)
+	if sch >= 0 {
+		elemSch = int32(schemaTypes[sch].ref)
+	}
 	if t.Kind() == reflect.Pointer {
 		rt.ptr = true
 		rt.zero = reflect.Zero(t)
@@ -272,18 +318,21 @@ func initReflType(rt *reflType, t reflect.Type) {
 		rt.kind = rAny
 	case reflect.Struct:
 		rt.kind = rObj
+		if sch >= 0 {
+			reflSchema.Store(t, sch)
+		}
 		rt.shorthand = rt.ptr && t == reflTypes().shorthandElem
 		rt.emptyIfNull = rt.ptr && t == reflTypes().variableElem && emptyVariable
 	case reflect.Slice:
 		rt.kind, rt.elem = rList, &reflType{}
-		initReflType(rt.elem, t.Elem())
+		initReflType(rt.elem, t.Elem(), elemSch)
 		rt.strs = t == reflTypes().stringSlice
 	case reflect.Map:
 		if t.Key().Kind() != reflect.String {
 			panic(fmt.Sprintf("map key %s is not a string", t.Key()))
 		}
 		rt.kind, rt.elem = rMap, &reflType{}
-		initReflType(rt.elem, t.Elem())
+		initReflType(rt.elem, t.Elem(), elemSch)
 		rt.strs = t == reflTypes().stringMap
 	default:
 		panic(fmt.Sprintf("kind %s is not supported", t.Kind()))

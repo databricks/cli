@@ -7,14 +7,31 @@ import (
 )
 
 // The flat schema is the config schema as three arrays and one string: type records, field
-// records sorted by name within their struct, and the names. A walker of YAML nodes reads it with
-// indices only (engine/schema.go), so one table serves the per-file check, the merge of nodes and
-// any other pass that needs the shape of a value but not the Go struct.
+// records sorted by name within their struct, and the names. A walker of the events of a file reads
+// it with indices only (engine/schema.go), so one table serves the per-file check, the merge of the
+// files and any other pass that needs the shape of a value but not the Go struct.
 
 // flatKind is the kind of a type record, in the order of engine.schemaKind.
 var flatKind = map[Kind]string{
 	KString: "skString", KBool: "skBool", KInt: "skInt", KFloat: "skFloat", KAny: "skAny",
 	KObj: "skObj", KList: "skList", KMap: "skMap",
+}
+
+// unitPathPrefix is the path of a unit's fields relative to the config root, for merge classes.
+var unitPathPrefix = map[string]string{
+	"config.Root":      "",
+	"config.Target":    "targets.x.",
+	"config.Bundle":    "bundle.",
+	"config.Workspace": "workspace.",
+	"config.Sync":      "sync.",
+	"config.Presets":   "presets.",
+	"config.Resources": "resources.",
+	"resources.Job":    "jobs.x.",
+}
+
+// fieldClass is the merge class of a list field of a unit.
+func fieldClass(unitName string, f *Field) string {
+	return mergeClass(unitPathPrefix[unitName] + f.JSON)
 }
 
 type flatType struct {

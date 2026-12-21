@@ -46,7 +46,7 @@ func (s *state) stepSelectArtifacts() {
 			if s.root.ArtifactsMeta[k] == nil {
 				s.root.ArtifactsMeta[k] = &ArtifactMeta{}
 			}
-			mergeArtifact(s.meta, dst, s.root.ArtifactsMeta[k], a, tm.ArtifactsMeta[k])
+			mergeTyped(s.meta, dst, s.root.ArtifactsMeta[k], a, tm.ArtifactsMeta[k])
 		} else {
 			s.cfg.Artifacts[k], s.root.ArtifactsMeta[k] = a, tm.ArtifactsMeta[k]
 		}
