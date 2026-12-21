@@ -58,7 +58,7 @@ Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/defau
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
-Error: cannot create resources.dashboards.dashboard1: Fault injected by test. (504 DEADLINE_EXCEEDED)
+Error: created resources.dashboards.dashboard1, but publishing it failed: Fault injected by test. (504 DEADLINE_EXCEEDED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 HTTP Status: 504 Gateway Timeout
@@ -116,7 +116,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
-Error: cannot update resources.dashboards.dashboard1: updating id=[DASHBOARD_ID]: Fault injected by test. (504 DEADLINE_EXCEEDED)
+Error: updated resources.dashboards.dashboard1, but publishing it failed: Fault injected by test. (504 DEADLINE_EXCEEDED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 HTTP Status: 504 Gateway Timeout

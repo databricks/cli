@@ -132,6 +132,7 @@ cmd/workspace/instance-profiles/instance-profiles.go linguist-generated=true
 cmd/workspace/ip-access-lists/ip-access-lists.go linguist-generated=true
 cmd/workspace/jobs/jobs.go linguist-generated=true
 cmd/workspace/knowledge-assistants/knowledge-assistants.go linguist-generated=true
+cmd/workspace/knowledge/knowledge.go linguist-generated=true
 cmd/workspace/lakeview-embedded/lakeview-embedded.go linguist-generated=true
 cmd/workspace/lakeview/lakeview.go linguist-generated=true
 cmd/workspace/lakewatch/lakewatch.go linguist-generated=true
