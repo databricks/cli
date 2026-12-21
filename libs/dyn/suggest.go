@@ -53,7 +53,7 @@ func suggestKeys(m Mapping, name string) []string {
 	}
 
 	var candidates []candidate
-	for _, pair := range m.pairs {
+	for _, pair := range m.Pairs() {
 		key := pair.Key.MustString()
 		// The distance is at least the length difference; skip the DP when that is already too far.
 		if len(key) < len(name)-maxSuggestionDistance || len(key) > len(name)+maxSuggestionDistance {

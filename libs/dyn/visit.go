@@ -32,13 +32,13 @@ func IsCannotTraverseNilError(err error) bool {
 // suggestions: most misses are expected and the error is discarded, so the
 // suggestions are computed only when asked for.
 type noSuchKeyError struct {
-	p Path
-	m Mapping
+	p   Path
+	key string
+	m   Mapping
 }
 
-// suggestions returns the keys of e.m close to the failed key, the last component of e.p.
 func (e noSuchKeyError) suggestions() []string {
-	return suggestKeys(e.m, e.p[len(e.p)-1].Key())
+	return suggestKeys(e.m, e.key)
 }
 
 func (e noSuchKeyError) Error() string {
@@ -62,11 +62,10 @@ func SuggestedReferences(err error, reference string) []string {
 	if len(suggestions) == 0 {
 		return nil
 	}
-	// Last component of e.p is the failed key (same in original and rewritten space).
-	failedKey := e.p[len(e.p)-1].Key()
+	// The failed key is the same in original and rewritten space.
 	refs := make([]string, len(suggestions))
 	for i, s := range suggestions {
-		refs[i] = replaceKey(reference, failedKey, s)
+		refs[i] = replaceKey(reference, e.key, s)
 	}
 	return refs
 }
@@ -154,7 +153,7 @@ func (c pathComponent) visit(v Value, prefix Path, suffix Pattern, opts visitOpt
 		// Lookup current value in the map.
 		ev, ok := m.GetByString(c.key)
 		if !ok {
-			return InvalidValue, noSuchKeyError{p: path, m: m}
+			return InvalidValue, noSuchKeyError{p: path, key: c.key, m: m}
 		}
 
 		// Recursively transform the value.
