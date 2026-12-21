@@ -76,5 +76,6 @@ func TestMergeJobParametersWithNilKey(t *testing.T) {
 
 	diags := bundle.Apply(t.Context(), b, resourcemutator.MergeJobParameters())
 	assert.NoError(t, diags.Error())
-	assert.Len(t, b.Config.Resources.Jobs["foo"].Parameters, 1)
+	// Elements without a key are not merged, so validation reports each of them.
+	assert.Len(t, b.Config.Resources.Jobs["foo"].Parameters, 2)
 }

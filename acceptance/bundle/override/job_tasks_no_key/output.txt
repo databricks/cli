@@ -4,37 +4,98 @@ Warning: required field "environment_key" is not set
   at resources.jobs.foo.environments[0]
   in databricks.yml:24:10
 
+Warning: required field "job_cluster_key" is not set
+  at resources.jobs.foo.job_clusters[0]
+  in databricks.yml:17:10
+
+Warning: required field "job_cluster_key" is not set
+  at resources.jobs.foo.job_clusters[1]
+  in databricks.yml:18:11
+
+Warning: required field "name" is not set
+  at resources.jobs.foo.parameters[0]
+  in databricks.yml:21:11
+
+Warning: required field "name" is not set
+  at resources.jobs.foo.parameters[1]
+  in databricks.yml:22:11
+
+Warning: required field "task_key" is not set
+  at resources.jobs.foo.tasks[1]
+  in databricks.yml:12:11
+
+Warning: required field "task_key" is not set
+  at resources.jobs.foo.tasks[2]
+  in databricks.yml:14:11
+
+Warning: required field "task_key" is not set
+  at resources.jobs.foo.tasks[3]
+  in databricks.yml:32:14
+
 Name: test-bundle
 Target: dev
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
 
-Found 1 warning
+Found 8 warnings
 
 >>> [CLI] bundle validate -o json
 Warning: required field "environment_key" is not set
   at resources.jobs.foo.environments[0]
   in databricks.yml:24:10
 
+Warning: required field "job_cluster_key" is not set
+  at resources.jobs.foo.job_clusters[0]
+  in databricks.yml:17:10
+
+Warning: required field "job_cluster_key" is not set
+  at resources.jobs.foo.job_clusters[1]
+  in databricks.yml:18:11
+
+Warning: required field "name" is not set
+  at resources.jobs.foo.parameters[0]
+  in databricks.yml:21:11
+
+Warning: required field "name" is not set
+  at resources.jobs.foo.parameters[1]
+  in databricks.yml:22:11
+
+Warning: required field "task_key" is not set
+  at resources.jobs.foo.tasks[1]
+  in databricks.yml:12:11
+
+Warning: required field "task_key" is not set
+  at resources.jobs.foo.tasks[2]
+  in databricks.yml:14:11
+
+Warning: required field "task_key" is not set
+  at resources.jobs.foo.tasks[3]
+  in databricks.yml:32:14
+
 {
   "tasks": [
-    {
-      "notebook_task": {
-        "notebook_path": "/Shared/b"
-      },
-      "task_key": ""
-    },
     {
       "notebook_task": {
         "notebook_path": "/Shared/main"
       },
       "task_key": "main"
-    }
+    },
+    {
+      "notebook_task": {
+        "notebook_path": "/Shared/a"
+      }
+    },
+    {
+      "notebook_task": {
+        "notebook_path": "/Shared/b"
+      }
+    },
+    {}
   ],
   "job_clusters": [
+    {},
     {
-      "job_cluster_key": "",
       "new_cluster": {
         "num_workers": 0,
         "spark_version": "13.3.x-scala2.12"
@@ -43,8 +104,10 @@ Warning: required field "environment_key" is not set
   ],
   "parameters": [
     {
-      "default": "second",
-      "name": ""
+      "default": "first"
+    },
+    {
+      "default": "second"
     }
   ]
 }

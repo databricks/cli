@@ -107,3 +107,35 @@ func TestElementByKeyWithOverride(t *testing.T) {
 		}, vout.Index(1).AsAny(),
 	)
 }
+
+func TestElementsByKeyKeepsElementsWithEmptyKey(t *testing.T) {
+	vin := dyn.V([]dyn.Value{
+		dyn.V(map[string]dyn.Value{"value": dyn.V(1)}),
+		dyn.V(map[string]dyn.Value{"key": dyn.V("b"), "value": dyn.V(2)}),
+		dyn.V(map[string]dyn.Value{"value": dyn.V(3)}),
+		dyn.V(map[string]dyn.Value{"key": dyn.V("a"), "value": dyn.V(4)}),
+	})
+
+	keyFunc := func(v dyn.Value) string {
+		s, _ := v.AsString()
+		return s
+	}
+
+	vout, err := dyn.MapByPath(vin, dyn.EmptyPath, ElementsByKey("key", keyFunc))
+	require.NoError(t, err)
+	assert.Equal(t, []any{
+		map[string]any{"value": 1},
+		map[string]any{"key": "b", "value": 2},
+		map[string]any{"value": 3},
+		map[string]any{"key": "a", "value": 4},
+	}, vout.AsAny())
+
+	vout, err = dyn.MapByPath(vin, dyn.EmptyPath, ElementsBySortedKey("key", keyFunc))
+	require.NoError(t, err)
+	assert.Equal(t, []any{
+		map[string]any{"key": "a", "value": 4},
+		map[string]any{"key": "b", "value": 2},
+		map[string]any{"value": 1},
+		map[string]any{"value": 3},
+	}, vout.AsAny())
+}

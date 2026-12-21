@@ -2,6 +2,7 @@ package merge
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/libs/dyn"
 )
@@ -20,8 +21,14 @@ func (e elementsByKey) doMap(_ dyn.Path, v dyn.Value, mergeFunc func(a, b dyn.Va
 		return v, nil
 	}
 
-	seen := make(map[string]dyn.Value, len(elements))
-	keys := make([]string, 0, len(elements))
+	type entry struct {
+		value  dyn.Value
+		key    string
+		hasKey bool
+	}
+
+	seen := make(map[string]int, len(elements))
+	entries := make([]entry, 0, len(elements))
 
 	// Iterate in natural order. For a given key, we first see the
 	// base definition and merge instances that come after it.
@@ -29,35 +36,57 @@ func (e elementsByKey) doMap(_ dyn.Path, v dyn.Value, mergeFunc func(a, b dyn.Va
 		kv := elements[i].Get(e.key)
 		key := e.keyFunc(kv)
 
+		// An element with an empty key (e.g. a null item or a map without the key
+		// field) has nothing to merge on. Keep it as is, so validation reports the
+		// missing key instead of it being merged with other such elements.
+		if key == "" {
+			entries = append(entries, entry{value: elements[i]})
+			continue
+		}
+
 		// Register element with key if not yet seen before.
-		ref, ok := seen[key]
+		idx, ok := seen[key]
 		if !ok {
-			keys = append(keys, key)
-			seen[key] = elements[i]
+			seen[key] = len(entries)
+			entries = append(entries, entry{value: elements[i], key: key, hasKey: true})
 			continue
 		}
 
 		// Merge this instance into the reference.
-		nv, err := mergeFunc(ref, elements[i])
+		nv, err := mergeFunc(entries[idx].value, elements[i])
 		if err != nil {
 			return v, err
 		}
 
 		// Overwrite reference.
-		seen[key] = nv
+		entries[idx].value = nv
 	}
 
 	if e.sortKeys {
-		slices.Sort(keys)
+		// Elements without a key go last, in natural order.
+		slices.SortStableFunc(entries, func(a, b entry) int {
+			if a.hasKey != b.hasKey {
+				if a.hasKey {
+					return -1
+				}
+				return 1
+			}
+			return strings.Compare(a.key, b.key)
+		})
 	}
 
 	// Gather resulting elements in natural order.
-	out := make([]dyn.Value, 0, len(keys))
-	for _, key := range keys {
+	out := make([]dyn.Value, 0, len(entries))
+	for _, en := range entries {
+		if !en.hasKey {
+			out = append(out, en.value)
+			continue
+		}
+
 		// Preserve the location from the original key value so that
 		// downstream code can tell this field was defined in the YAML.
-		keyLoc := seen[key].Get(e.key).Locations()
-		nv, err := dyn.Set(seen[key], e.key, dyn.NewValue(key, keyLoc))
+		keyLoc := en.value.Get(e.key).Locations()
+		nv, err := dyn.Set(en.value, e.key, dyn.NewValue(en.key, keyLoc))
 		if err != nil {
 			return dyn.InvalidValue, err
 		}
@@ -93,7 +122,8 @@ func (e elementsByKey) MapWithOverride(p dyn.Path, v dyn.Value) (dyn.Value, erro
 //
 // The function that extracts the key from an element is provided as
 // a parameter. The resulting elements get their key field overwritten
-// with the value as returned by the key function.
+// with the value as returned by the key function. Elements for which it
+// returns an empty string are kept unchanged and are not merged.
 func ElementsByKey(key string, keyFunc func(dyn.Value) string) dyn.MapFunc {
 	return elementsByKey{key, keyFunc, false}.Map
 }

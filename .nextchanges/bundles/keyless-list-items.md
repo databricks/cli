@@ -1,0 +1,1 @@
+* `bundle validate` now warns about job tasks, job clusters, job parameters and app resources that have no `task_key`, `job_cluster_key` or `name`, and keeps each of them, instead of merging them all into one item with an empty key. For example, two tasks without a `task_key` were deployed as a single task that ran only the second one.
