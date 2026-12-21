@@ -238,7 +238,12 @@ Added after round 2 (accepted by the user):
   paths that are not wheel file names are kept.
 - `script_exit(hook)` exit status of an executed script hook; absent when the hook is not configured. The run
   of the command is the caller's (the effect proc, `Inputs.ScriptExit`); the rules read the status only.
-- `defs(path)` number of places (file locations) that define the value at `path` before target merge.
+- `defs(path)` number of places (file locations) that define the value at `path` in the tree the rule reads. A
+  rule of the load reads the files before any target is merged in: a key written in the section of a target is a
+  place of `targets.<target>.<path>`, not of `<path>` (a resource that a target overrides is not defined twice,
+  L7). A rule of a later phase reads the tree with the selected target merged in: a key written in that target's
+  section is a place of `<path>` too, as it is a key of the tree for Go (`queue:` with no value in a target,
+  testdata/131).
   `file_resources(file)` list of `{type, key, path}` for resources defined in that file, targets included; `path`
   is where the resource is written (`resources.jobs.a`, `targets.dev.resources.jobs.a`).
 - `list_by_name(kind, name)` ids of workspace objects of that kind with that name (effect).
@@ -308,7 +313,7 @@ Adopted from the round 3 review, which had to pin these down to verify rules aga
 8. `valid_glob(s)`: true when pathlib.Match(s, "") returns no error (path.Match syntax; Go checks the joined, cleaned, relative pattern: resolve_job_run_file_triggers.go validateFileTriggerPattern).
 9. `from_json(s)`: parsed JSON; the JSON literal null is absent (not a failure); a failure when s is not JSON. `from_json(absent)` is a failure, so callers test is_set first. The keys of an object keep their order; a number that is an int64 is an int, any other a float (`1.0` is a float), as libs/dyn/jsonloader reads it. The reason of a failure is `error decoding JSON at <file>:<line>:<column>: <text of the decoder>`; text after the value is `unexpected additional content`.
 10. `text(v)`: string as is; bool "true" or "false"; int in decimal; float as strconv 'f' with -1 digits; time as its String(); map and list as JSON with sorted keys (resolve_job_run_value_triggers.go encodeTriggerValue).
-11. `defs(path)`: count of file locations that define the value at path before target merge; 0 when nowhere. A key written with an explicit null (`key:` with no value) is a definition: its value is absent (K2) but the location counts, so `defs(p) > 0 && !is_set(at(p))` is an explicit null (null_ref). `sum([])` is 0 (used by key_defs).
+11. `defs(path)`: count of file locations that define the value at path (see `defs` above for the selected target); 0 when nowhere. A key written with an explicit null (`key:` with no value) is a definition: its value is absent (K2) but the location counts, so `defs(p) > 0 && !is_set(at(p))` is an explicit null (null_ref). `sum([])` is 0 (used by key_defs).
 12. `schema(p).sensitive`: IsSensitiveResourceField (dresources/redact_config.go:79-93): p is under resources.<type>.<key> and has a sensitive_fields pattern prefix from the type's config (configs/*.yml). `schema(p).type`: string, bool, int, float, map, list, struct-as-"object" or "map" (choose one; the job_runs rule needs struct to be distinguishable from map).
 13. `script_exit(hook)`: exit status of the hook; a failure when the hook is not run because DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set (scripts.go:92-94).
 14. `unique(xs)`: keeps first occurrences in order. `closure(v, e)`: breadth-first: the start elements in order, then the results of each element in the order the elements were added. The order is part of the contract (K1). The spec uses it twice: `reaches` tests membership, and `uc_parents` lists the catalogs and schemas above an object. Go walks those with a LIFO stack and records a parent when it is found (capture_pipeline_dependencies.go:201-226); the list is the same, because only a schema has a parent that has a parent.

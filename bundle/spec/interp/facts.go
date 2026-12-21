@@ -14,6 +14,8 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/cli/libs/structs/structpath"
+
+	"github.com/databricks/cli/bundle/spec/engine"
 )
 
 // schemaPattern is a concrete path as the generated schema tables name it: a key of a Go map is "*"
@@ -293,7 +295,17 @@ func (in *Interp) moreBuiltins(name string, arg func(int) *Value) (*Value, bool)
 	case "command":
 		return nonEmptyStr(in.inputs.Command), true
 	case "defs":
-		return Int(int64(in.defs[refPath(strOf(arg(0))).String()])), true
+		p := refPath(strOf(arg(0)))
+		n := in.defs[p.String()]
+		if in.stage != engine.StageLoad && !underTargets(p) {
+			// after the load a key written in the section of the selected target is a place of the path too
+			if t, ok := in.final(parsePath("bundle.target")).Text(); ok && t != "" {
+				for _, name := range []string{"targets", "environments"} {
+					n += in.defs[append(path{{Key: name}, {Key: t}}, p...).String()]
+				}
+			}
+		}
+		return Int(int64(n)), true
 	case "file_resources":
 		return &Value{K: list, Elems: in.fileResources[strOf(arg(0))]}, true
 	case "ref_sites":
