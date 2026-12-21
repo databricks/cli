@@ -1,1 +1,8 @@
-Badness = "Run from a bundle directory, `experimental postgres query --target <instance or projects/...>` fails with \"<value>: no such target\": `getTarget` in cmd/root/bundle.go resolves `cmd.Flag(\"target\")` to the query's own --target, which shadows the root's bundle --target, and loads it as a bundle target (`pipelines update --target <schema>` fails the same way). It should resolve the Postgres target the same as outside a bundle (here: the instance is looked up, the project is not found)."
+[[Server]]
+Pattern = "GET /api/2.0/database/instances/my-instance"
+Response.Body = '''
+{
+    "name": "my-instance",
+    "state": "STOPPED"
+}
+'''
