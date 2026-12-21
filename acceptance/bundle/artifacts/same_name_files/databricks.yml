@@ -1,0 +1,23 @@
+bundle:
+  name: same_name_files
+
+artifacts:
+  b:
+    files:
+      - source: b/lib.whl
+
+resources:
+  jobs:
+    job:
+      name: job
+      tasks:
+        - task_key: t
+          environment_key: env
+          spark_python_task:
+            python_file: main.py
+      environments:
+        - environment_key: env
+          spec:
+            client: "1"
+            dependencies:
+              - ./a/lib.whl
