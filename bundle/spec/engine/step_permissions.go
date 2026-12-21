@@ -655,8 +655,6 @@ func (s *state) runAsNotSupported(what, identity string) string {
 // the top-level entries.
 //
 //spec:claims permissions[*].level#check#1
-//spec:claims permissions#check#2
-//spec:claims permissions#check#3
 //spec:claims resources.*.*.permissions#xform#1
 //spec:claims resources.*.*.permissions#check#1
 //spec:claims resources.*.*.permissions#check#2
@@ -692,27 +690,15 @@ func (s *state) stepPermissions() {
 
 	n := len(s.diags)
 	res, rm := &s.cfg.Resources, s.root.ResourcesMeta
-	dropsRun := false
 	if rm != nil {
-		dropsRun = s.resourcePermissions(c, res, rm)
+		s.resourcePermissions(c, res, rm)
 	}
 	s.sortDiagsFrom(n)
-
-	pos := s.root.F[fRoot_Permissions].Pos(s.meta)
-	hasRun := slices.ContainsFunc(c.bundle, func(e permEntry) bool { return e.level == levelCanRun })
-	if hasRun && dropsRun {
-		s.report(stepRule("permissions#check#2"), diag.Warning,
-			"CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)", pos, "permissions")
-	}
-	if len(c.bundle) > 0 && len(res.ClusterPolicies) > 0 {
-		s.report(stepRule("permissions#check#3"), diag.Warning,
-			"top-level permissions do not reach cluster_policies (Go: ignored)", pos, "permissions")
-	}
 }
 
 // resourcePermissions runs the rules on every resource of every type that takes top-level
-// permissions. It reports whether a type that has resources has no level for CAN_RUN.
-func (s *state) resourcePermissions(c *permChain, res *config.Resources, rm *ResourcesMeta) (dropsRun bool) {
+// permissions.
+func (s *state) resourcePermissions(c *permChain, res *config.Resources, rm *ResourcesMeta) {
 	lv := permLevels["jobs"]
 	for k, r := range res.Jobs {
 		if m := rm.JobsMeta[k]; r != nil && m != nil {
@@ -726,14 +712,12 @@ func (s *state) resourcePermissions(c *permChain, res *config.Resources, rm *Res
 		}
 	}
 	lv = permLevels["experiments"]
-	dropsRun = dropsRun || len(res.Experiments) > 0
 	for k, r := range res.Experiments {
 		if m := rm.ExperimentsMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "experiments", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fMlflowExperiment_Permissions])
 		}
 	}
 	lv = permLevels["models"]
-	dropsRun = dropsRun || len(res.Models) > 0
 	for k, r := range res.Models {
 		if m := rm.ModelsMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "models", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fMlflowModel_Permissions])
@@ -746,35 +730,30 @@ func (s *state) resourcePermissions(c *permChain, res *config.Resources, rm *Res
 		}
 	}
 	lv = permLevels["dashboards"]
-	dropsRun = dropsRun || len(res.Dashboards) > 0
 	for k, r := range res.Dashboards {
 		if m := rm.DashboardsMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "dashboards", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fDashboard_Permissions])
 		}
 	}
 	lv = permLevels["genie_spaces"]
-	dropsRun = dropsRun || len(res.GenieSpaces) > 0
 	for k, r := range res.GenieSpaces {
 		if m := rm.GenieSpacesMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "genie_spaces", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fGenieSpace_Permissions])
 		}
 	}
 	lv = permLevels["genie_agents"]
-	dropsRun = dropsRun || len(res.GenieAgents) > 0
 	for k, r := range res.GenieAgents {
 		if m := rm.GenieAgentsMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "genie_agents", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fGenieAgent_Permissions])
 		}
 	}
 	lv = permLevels["apps"]
-	dropsRun = dropsRun || len(res.Apps) > 0
 	for k, r := range res.Apps {
 		if m := rm.AppsMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "apps", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fApp_Permissions])
 		}
 	}
 	lv = permLevels["secret_scopes"]
-	dropsRun = dropsRun || len(res.SecretScopes) > 0
 	for k, r := range res.SecretScopes {
 		if m := rm.SecretScopesMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "secret_scopes", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fSecretScope_Permissions])
@@ -793,21 +772,18 @@ func (s *state) resourcePermissions(c *permChain, res *config.Resources, rm *Res
 		}
 	}
 	lv = permLevels["database_instances"]
-	dropsRun = dropsRun || len(res.DatabaseInstances) > 0
 	for k, r := range res.DatabaseInstances {
 		if m := rm.DatabaseInstancesMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "database_instances", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fDatabaseInstance_Permissions])
 		}
 	}
 	lv = permLevels["postgres_projects"]
-	dropsRun = dropsRun || len(res.PostgresProjects) > 0
 	for k, r := range res.PostgresProjects {
 		if m := rm.PostgresProjectsMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "postgres_projects", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fPostgresProject_Permissions])
 		}
 	}
 	lv = permLevels["vector_search_endpoints"]
-	dropsRun = dropsRun || len(res.VectorSearchEndpoints) > 0
 	for k, r := range res.VectorSearchEndpoints {
 		if m := rm.VectorSearchEndpointsMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "vector_search_endpoints", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fVectorSearchEndpoint_Permissions])
@@ -820,13 +796,11 @@ func (s *state) resourcePermissions(c *permChain, res *config.Resources, rm *Res
 		}
 	}
 	lv = permLevels["instance_pools"]
-	dropsRun = dropsRun || len(res.InstancePools) > 0
 	for k, r := range res.InstancePools {
 		if m := rm.InstancePoolsMeta[k]; r != nil && m != nil {
 			applyPermissions(s, c, "instance_pools", k, &lv, &r.Permissions, &m.PermissionsMeta, &m.F[fInstancePool_Permissions])
 		}
 	}
-	return dropsRun
 }
 
 // stepPermissionAdvice are the checks of the top-level permissions and run_as that read the final

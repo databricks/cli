@@ -606,8 +606,6 @@ permissions[*].level
   check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        when has_resources   E  invalid permission level: {.}, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]   path: none   location: none
 permissions
   check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R  permissions section should explicitly include the current deployment identity '{me.userName}' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - {is_sp_name(me.userName) ? "service_principal_name" : "user_name"}: {me.userName}\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.   path: none
-  check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t]) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
-  check     !(len(.) > 0 && len(resources.cluster_policies) > 0)                           W  top-level permissions do not reach cluster_policies (Go: ignored)   Δ51
 run_as : map
 # SetRunAs is a step of the resources: a bundle without any resource does not run it (resource_mutator.go:269-271),
 # so its section is not validated (testdata/130). The warnings about the access of the identity are given in any case.

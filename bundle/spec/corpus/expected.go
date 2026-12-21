@@ -71,7 +71,6 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ52", config: keptReference, compat: "C2", reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},
 	{marker: "Δ54", old: timeConversion, compat: "C1", reason: "a timestamp in a complex variable is a value; Go fails to convert it back from its typed config"},
 	{marker: "Δ55", old: indexIntoReference, compat: "C1", reason: "a block written as one whole reference to a resource stays a reference; Go fails when it looks for a path below it"},
-	{marker: "Δ51", compat: "C3", reason: "top-level permissions that do not reach a resource type are reported"},
 	{marker: "Δ56", old: stepIntoReference, kernel: true, compat: "C1", reason: "a reference that steps into a value written as one whole reference resolves; Go fails with the kind of the reference text"},
 	{marker: "Δ57", compat: "C2", reason: "a workspace.current_user section that a file wrote is ignored, with a warning; Go takes it as the current user"},
 	{marker: "Δ57", config: anyDiff, reported: true, compat: "C2", reason: "the user is the one the workspace reports: its name, and every path and owner derived from it"},
