@@ -103,6 +103,11 @@ func newFuzzHarness(t *testing.T) *fuzzHarness {
 	leaves := collectLeaves(cli)
 	for _, l := range leaves {
 		l.cmd.PreRunE = nil
+		// cmd.Flag lazily merges the parents' persistent flags, writing to
+		// FlagSets that all leaves share (it sorts them and renames their flags).
+		// Merge them here, before the subtests run in parallel, so lookups in the
+		// subtests only read. The CLI itself runs one command, on one goroutine.
+		l.cmd.InheritedFlags()
 	}
 
 	return &fuzzHarness{cli: cli, baseCtx: baseCtx, leaves: leaves}

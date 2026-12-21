@@ -4,15 +4,22 @@
   "aliases": [
     {
       "alias_name": "champion",
+      "id": "[UUID][0]",
       "version_num": 1
     }
   ],
   "catalog_name": "main",
-  "comment": "setup",
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
+  "id": "[UUID][1]",
+  "metastore_id": "[UUID][2]",
   "model_name": "mymodel",
   "schema_name": "default",
   "source": "dbfs:/tmp/model",
-  "status": "READY",
+  "status": "PENDING_REGISTRATION",
+  "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][2]/models/[UUID][3]/versions/[UUID][1]",
+  "updated_at": [UNIX_TIME_MILLIS],
+  "updated_by": "[USERNAME]",
   "version": 1
 }
 

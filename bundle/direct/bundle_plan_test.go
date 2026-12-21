@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -441,6 +442,76 @@ func TestRecreateBackendDefault(t *testing.T) {
 			ch:             &deployplan.ChangeDesc{Old: nil, New: nil, Remote: "s3://bucket/vol"},
 			expectedAction: deployplan.Skip,
 			expectedReason: deployplan.ReasonImmutableBackendValue,
+		},
+		{
+			name:     "explicit empty immutable message recreates",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch:             &deployplan.ChangeDesc{New: ml.ExternalTrigger{}},
+			expectedAction: deployplan.Recreate,
+			expectedReason: "immutable",
+		},
+		{
+			name:     "removing an empty immutable message recreates",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch: &deployplan.ChangeDesc{
+				Old: ml.ExternalTrigger{}, Remote: ml.ExternalTrigger{},
+			},
+			expectedAction: deployplan.Recreate,
+			expectedReason: "immutable",
+		},
+		{
+			name:     "unchanged managed empty immutable message is skipped",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch: &deployplan.ChangeDesc{
+				Old: ml.ExternalTrigger{}, New: ml.ExternalTrigger{},
+			},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "undeclared empty immutable message is left in place",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch:             &deployplan.ChangeDesc{Remote: ml.ExternalTrigger{}},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "explicit empty backend default stays skipped",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].table_trigger",
+			ch:             &deployplan.ChangeDesc{New: ml.TableTrigger{}},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "empty immutable list omitted by state stays skipped",
+			resource: "instance_pools",
+			field:    "preloaded_spark_versions",
+			ch: &deployplan.ChangeDesc{
+				Old: []string(nil), New: []string{}, Remote: []string(nil),
+			},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "empty immutable map omitted by state stays skipped",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].tags",
+			ch: &deployplan.ChangeDesc{
+				Old: map[string]string(nil), New: map[string]string{}, Remote: map[string]string(nil),
+			},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
 		},
 	}
 
