@@ -40,9 +40,10 @@ func Load(ctx context.Context, bundleRoot string, in Inputs) (*config.Root, *Met
 
 // LoadAt is Load stopped at stage: the stages of a Session run one after the other with all their
 // inputs known up front. At StageLoad the targets are still in the tree. The tree and the meta are
-// nil when the files could not be read.
+// nil when the files could not be read. StageInit includes the checks of Session.Check, which Go
+// runs at the end of initialize.
 func LoadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Diagnostics) {
-	se, diags := Open(ctx, bundleRoot, OpenInputs{Env: in.Env})
+	se, diags := Open(ctx, bundleRoot, OpenInputs{Env: in.Env, CLIVersion: in.CLIVersion})
 	if se.loadErr {
 		return nil, nil, diags
 	}
@@ -53,6 +54,7 @@ func LoadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs) (*co
 	}
 	if stage == StageInit {
 		se.Init(InitInputs{Command: in.Command, Vars: in.Vars, Flags: in.Flags, Host: in.Host, User: in.User, Git: in.Git, Lookup: in.Lookup})
+		se.Check()
 	}
 	return se.s.cfg, se.s.meta, se.Diagnostics()
 }

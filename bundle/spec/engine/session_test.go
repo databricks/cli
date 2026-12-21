@@ -41,6 +41,7 @@ func TestSessionStagesMatchLoadAt(t *testing.T) {
 				assert.Empty(t, se.Config().Targets, "the targets are out of the tree between the stages")
 			}
 			se.Init(InitInputs{Command: in.Command, Host: in.Host, User: in.User})
+			se.Check()
 
 			wantJSON, err := json.Marshal(want)
 			require.NoError(t, err)

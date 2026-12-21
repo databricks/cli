@@ -317,14 +317,14 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 // initialize phase: the required fields and the enum values of the schema (validate.Required and
 // validate.Enum). It does nothing after an error, and it runs once, after Init.
 func (se *Session) Check() Diagnostics {
-	if se.done != 3 {
-		panic("engine: Check runs once, after Init")
-	}
-	se.done = 4
 	s := se.s
 	if s.failed() {
 		return nil
 	}
+	if se.done != 3 {
+		panic("engine: Check runs once, after Init")
+	}
+	se.done = 4
 	mark := len(s.diags)
 	s.runFinalRules()
 	return se.since(mark)
