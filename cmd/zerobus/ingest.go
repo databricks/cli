@@ -56,10 +56,10 @@ const ingestTemplate = `Ingested {{.Records}} record{{if ne .Records 1}}s{{end}}
 // ingestJSONError is the JSON object that --output json prints to stdout for a
 // failure raised inside the command.
 type ingestJSONError struct {
-	ExitCode int               `json:"exit_code"`
-	Message  string            `json:"message"`
-	Records  any               `json:"records,omitempty"`
-	Batches  []ingestJSONBatch `json:"batches,omitempty"`
+	ExitCode int                `json:"exit_code"`
+	Message  string             `json:"message"`
+	Records  *ingestJSONRecords `json:"records,omitempty"`
+	Batches  []ingestJSONBatch  `json:"batches,omitempty"`
 }
 
 // ingestJSONBatch describes one failed batch of a multi-batch write.
@@ -71,26 +71,18 @@ type ingestJSONBatch struct {
 	Message  string      `json:"message"`
 }
 
-// ingestJSONCounts describes all records in a multi-batch write.
-type ingestJSONCounts struct {
-	Written       int    `json:"written"`
-	Failed        int    `json:"failed"`
-	NotSent       int    `json:"not_sent"`
-	Total         int    `json:"total"`
-	FailedOutcome string `json:"failed_outcome,omitempty"`
-}
-
 type ingestJSONErrorEnvelope struct {
 	Error ingestJSONError `json:"error"`
 }
 
-// ingestJSONRecords describes the input records of a failed write. The ranges
-// are 1-based and inclusive, and a range is omitted when it is empty.
+// ingestJSONRecords describes the input records of a failed write, for one
+// batch or many. Each field is a list of 1-based, inclusive record ranges, and
+// a field is omitted when it is empty. Adjacent ranges of one kind are merged.
 type ingestJSONRecords struct {
-	Written       *ingestRange `json:"written,omitempty"`
-	Failed        *ingestRange `json:"failed,omitempty"`
-	FailedOutcome string       `json:"failed_outcome,omitempty"`
-	NotSent       *ingestRange `json:"not_sent,omitempty"`
+	Written       []ingestRange `json:"written,omitempty"`
+	Failed        []ingestRange `json:"failed,omitempty"`
+	FailedOutcome string        `json:"failed_outcome,omitempty"`
+	NotSent       []ingestRange `json:"not_sent,omitempty"`
 }
 
 // ingestRange is a 1-based, inclusive record range, rendered as [first, last].
@@ -103,43 +95,66 @@ func (r ingestRange) MarshalJSON() ([]byte, error) {
 	return json.Marshal([2]int{r.First, r.Last})
 }
 
-// recordsFromProgress reads the ranges from the write's progress.
+// appendRange adds r to ranges, or extends the last range when r follows it.
+func appendRange(ranges []ingestRange, r ingestRange) []ingestRange {
+	if n := len(ranges); n > 0 && ranges[n-1].Last+1 == r.First {
+		ranges[n-1].Last = r.Last
+		return ranges
+	}
+	return append(ranges, r)
+}
+
+// recordsFromProgress reads the ranges from the progress of a single-batch write.
 func recordsFromProgress(p zb.WriteProgress) *ingestJSONRecords {
 	out := &ingestJSONRecords{}
 	if p.Written > 0 {
-		out.Written = &ingestRange{First: 1, Last: p.Written}
+		out.Written = []ingestRange{{First: 1, Last: p.Written}}
 	}
 	if p.Failed > 0 {
-		out.Failed = &ingestRange{First: p.Written + 1, Last: p.Written + p.Failed}
+		out.Failed = []ingestRange{{First: p.Written + 1, Last: p.Written + p.Failed}}
 		out.FailedOutcome = string(p.Outcome)
 	}
 	if end := p.Written + p.Failed; end < p.Total {
-		out.NotSent = &ingestRange{First: end + 1, Last: p.Total}
+		out.NotSent = []ingestRange{{First: end + 1, Last: p.Total}}
 	}
 	return out
 }
 
-func batchesFromError(e *zb.BatchesError) ([]ingestJSONBatch, ingestJSONCounts) {
-	counts := ingestJSONCounts{Total: e.TotalRecords}
-	if e.NotSent > 0 {
-		counts.NotSent = e.NotSentLast - e.NotSentFirst + 1
-	}
+// batchesFromError lists the failed batches and the record ranges of a
+// multi-batch write. The written ranges are the records between the failed
+// batches and the batches not sent.
+func batchesFromError(e *zb.BatchesError) ([]ingestJSONBatch, *ingestJSONRecords) {
+	records := &ingestJSONRecords{}
 	batches := make([]ingestJSONBatch, 0, len(e.Failures))
+	next := 1
 	for _, failure := range e.Failures {
 		outcome := string(failure.Outcome)
 		if len(batches) == 0 {
-			counts.FailedOutcome = outcome
-		} else if counts.FailedOutcome != outcome {
-			counts.FailedOutcome = ""
+			records.FailedOutcome = outcome
+		} else if records.FailedOutcome != outcome {
+			records.FailedOutcome = ""
 		}
-		counts.Failed += failure.Last - failure.First + 1
+		if failure.First > next {
+			records.Written = appendRange(records.Written, ingestRange{First: next, Last: failure.First - 1})
+		}
+		records.Failed = appendRange(records.Failed, ingestRange{First: failure.First, Last: failure.Last})
+		next = failure.Last + 1
 		batches = append(batches, ingestJSONBatch{
 			Batch: failure.Batch, Records: ingestRange{First: failure.First, Last: failure.Last},
 			ExitCode: failure.Code, Outcome: outcome, Message: failure.Message,
 		})
 	}
-	counts.Written = counts.Total - counts.Failed - counts.NotSent
-	return batches, counts
+	if e.NotSent > 0 {
+		if e.NotSentFirst > next {
+			records.Written = appendRange(records.Written, ingestRange{First: next, Last: e.NotSentFirst - 1})
+		}
+		records.NotSent = []ingestRange{{First: e.NotSentFirst, Last: e.NotSentLast}}
+		next = e.NotSentLast + 1
+	}
+	if next <= e.TotalRecords {
+		records.Written = appendRange(records.Written, ingestRange{First: next, Last: e.TotalRecords})
+	}
+	return batches, records
 }
 
 // ingestUnary is a variable so tests can replace the write to Zerobus.
@@ -279,11 +294,11 @@ Exit code 12 means no batch was confirmed written.
 With --output json, errors that the command reports go to stdout as a JSON
 object. For a multi-batch failure, error.batches lists each failed batch with
 its record range, exit code, outcome and message. The outcome is not_sent,
-rejected or unknown. error.records gives the counts written, failed, not_sent
-and total. failed_outcome is omitted when outcomes differ. For a single-batch
-failure, records contains 1-based inclusive ranges; failed_outcome is not_sent,
-rejected or unknown. Unknown flags are printed as text, and warnings and batch
-error lines go to stderr.
+rejected or unknown. error.records lists the 1-based inclusive record ranges
+written, failed and not_sent, for one batch or many. Adjacent ranges merge, and
+an empty list is omitted. failed_outcome is not_sent, rejected or unknown, and is
+omitted when the failed batches have different outcomes. Unknown flags are
+printed as text, and warnings and batch error lines go to stderr.
 
 Examples:
 
@@ -417,9 +432,7 @@ func reportError(cmd *cobra.Command, err error) error {
 	if w, ok := errors.AsType[*zb.WriteError](err); ok {
 		object.Records = recordsFromProgress(w.Progress)
 	} else if e, ok := errors.AsType[*zb.BatchesError](err); ok {
-		var counts ingestJSONCounts
-		object.Batches, counts = batchesFromError(e)
-		object.Records = counts
+		object.Batches, object.Records = batchesFromError(e)
 	}
 	if rerr := cmdio.Render(cmd.Context(), ingestJSONErrorEnvelope{Error: object}); rerr != nil {
 		return &root.ExitStatusError{Status: exit, Err: errors.Join(err, rerr)}
