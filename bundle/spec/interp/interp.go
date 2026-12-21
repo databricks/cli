@@ -65,6 +65,7 @@ type rule struct {
 	pats   []pattern
 	guard  dspec.Expr // nil when the rule has no when clause
 	at     dspec.Expr // the at clause of a check: the paths it reports at; nil when it has none
+	noPath bool       // the annotation `path: none`: the diagnostic has no path
 	body   dspec.Expr // nil for a drop with no body (it is true)
 	sev    byte       // E, W or R of a check or a managed rule; E when there is none
 	// msgParts and msgExprs are the message: its literal parts and the holes between them.
@@ -317,6 +318,7 @@ func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool)
 func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool) (*rule, error) {
 	ru := &rule{
 		Line: r.Line, Marker: dspec.Marker(r.Text),
+		noPath: dspec.NoPath(r.Text),
 		kind:   r.Kind,
 		header: r.Field,
 		sev:    'E',
@@ -1079,7 +1081,11 @@ func (in *Interp) managedDiag(r *rule, p path, raw *Value) {
 	if len(r.msgParts) > 0 {
 		summary = in.message(in.ctxFor(r, p, raw, false), r)
 	}
-	in.Diags = append(in.Diags, Diag{Severity: sev, Summary: summary, Path: p, Loc: raw.Loc, Rule: r.Rule})
+	d := Diag{Severity: sev, Summary: summary, Path: p, Loc: raw.Loc, Rule: r.Rule}
+	if r.noPath {
+		d.Path = nil
+	}
+	in.Diags = append(in.Diags, d)
 }
 
 // resolveLayer is resolve (spec §5) for a leaf, and the children of a container: each child is its
@@ -1258,6 +1264,9 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 			}
 			d := Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: at, Loc: loc, Rule: r.Rule, elem: i + 1}
 			in.reportAt(ec, r, &d)
+			if r.noPath {
+				d.Path, d.More = nil, nil
+			}
 			in.Diags = append(in.Diags, d)
 		}
 		return
@@ -1270,6 +1279,9 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 	d := Diag{Severity: severityOf(r.sev), Summary: in.message(c, r), Path: p, Loc: dot.Loc, Rule: r.Rule}
 
 	in.reportAt(c, r, &d)
+	if r.noPath {
+		d.Path, d.More = nil, nil
+	}
 	in.Diags = append(in.Diags, d)
 }
 
@@ -1397,7 +1409,12 @@ func (in *Interp) Output() (any, []Diag) {
 	// Failures at fields the output reads: E-effect, reported at the field that made them.
 	for key, v := range in.memoF {
 		if v.IsFail() && v.Origin == key && !isUnsupported(v.Msg) {
-			in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: v.Msg, Path: parsePath(key)})
+			d := Diag{Severity: diag.Error, Summary: v.Msg, Path: parsePath(key)}
+			if strings.HasPrefix(v.Msg, "failed to perform target override ") {
+				// N2: Go reports the failed merge of a target without a path
+				d.Path = nil
+			}
+			in.Diags = append(in.Diags, d)
 		}
 	}
 	// An error of the load or of the target selection stops the later phases, as the old pipeline

@@ -283,6 +283,11 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 		if kind == refBadStep {
 			return rt.Opt[string]{}, false
 		}
+		if target.K == mapv || target.K == list {
+			// X3: Go's text for a map or a list in an embedded reference (libs/dyn/dynvar/resolve.go)
+			in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: "cannot interpolate non-primitive value of type " + kindName(target) + " into string", ofRefs: true})
+			return rt.Opt[string]{}, false
+		}
 		s, ok := target.Text()
 		return rt.Opt[string]{V: s, Ok: ok}, true
 	}
@@ -337,7 +342,8 @@ func (in *Interp) cycleResult(v *Value) *Value {
 
 // missingRef reports a reference to a path that does not exist, with Go's text (dynvar.ReferenceError).
 func (in *Interp) missingRef(p path, v *Value, name string) {
-	in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: "reference does not exist: ${" + name + "}", Path: p, Loc: v.Loc})
+	// X7: Go reports the error of a reference without a path (resolve_variable_references.go resolveErrorDiags)
+	in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: "reference does not exist: ${" + name + "}", Loc: v.Loc})
 }
 
 // resolveText replaces the references of text that lookup gives a text for, pass after pass, until

@@ -1186,8 +1186,8 @@ var (
 )
 
 // diagDiffs matches the diagnostics of the two sides as a multiset. A diagnostic matches when its
-// severity and message are equal and, when the old side has a path, its path pattern is equal too:
-// the old pipeline leaves the path unset on some diagnostics, and the engine always sets it (P2).
+// severity, its message and its path pattern are equal; a diagnostic the old pipeline reports without
+// a path matches only one without a path (the rule says so with `at []`).
 func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics, newCfg any, marks map[string]int) ([]diff, []string) {
 	used := make([]bool, len(nw))
 	var out []diff
@@ -1257,7 +1257,7 @@ func matchDiag(o diag.Diagnostic, nw engine.Diagnostics, used []bool) int {
 		if used[j] || n.Severity != o.Severity || n.Summary != o.Summary {
 			continue
 		}
-		if len(o.Paths) == 0 || diagPath(o) == diagPath(n.Diagnostic) {
+		if diagPath(o) == diagPath(n.Diagnostic) {
 			return j
 		}
 	}
