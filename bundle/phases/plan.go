@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/deploy"
@@ -59,8 +60,8 @@ func checkForPreventDestroy(b *bundle.Bundle, actions []deployplan.Action) error
 			continue
 		}
 
-		path, err := dyn.NewPathFromString(action.ResourceKey)
-		if err != nil {
+		path, ok := config.ResourceKeyPath(action.ResourceKey)
+		if !ok {
 			return fmt.Errorf("failed to parse %q", action.ResourceKey)
 		}
 

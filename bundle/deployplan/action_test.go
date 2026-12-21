@@ -66,3 +66,18 @@ func TestRemovedFromStateLine(testingT *testing.T) {
 		})
 	}
 }
+
+func TestIsChildResource(t *testing.T) {
+	tests := map[string]bool{
+		"resources.jobs.foo":                false,
+		"resources.jobs.foo.permissions":    true,
+		"resources.schemas.foo.grants":      true,
+		"resources.jobs.a.b":                false,
+		"resources.jobs.permissions":        false,
+		"resources.jobs.a.b.permissions":    true,
+		"resources.jobs.foo[x].permissions": true,
+	}
+	for key, want := range tests {
+		assert.Equal(t, want, deployplan.Action{ResourceKey: key}.IsChildResource(), key)
+	}
+}

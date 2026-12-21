@@ -34,10 +34,10 @@ func (a Action) IsStateOnly() bool {
 }
 
 func (a Action) IsChildResource() bool {
-	// Note, strictly speaking ResourceKey could be resources.jobs["my.job"] but
-	// we have an assumption in many other places that it's always looks like "resources.jobs.my_job"
-	items := strings.Split(a.ResourceKey, ".")
-	return len(items) == 4
+	// Permissions and grants are the only child nodes. Match the suffix rather than count the dots:
+	// a state written by an earlier CLI can hold a resource key containing ".", e.g. "resources.jobs.a.b".
+	hasChildSuffix := strings.HasSuffix(a.ResourceKey, ".permissions") || strings.HasSuffix(a.ResourceKey, ".grants")
+	return hasChildSuffix && strings.Count(a.ResourceKey, ".") >= 3
 }
 
 type ActionType string

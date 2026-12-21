@@ -846,10 +846,36 @@ func GetNodeAndType(path dyn.Path) (dyn.Path, string) {
 func GetResourceTypeFromKey(path string) string {
 	dp, err := dyn.NewPathFromString(path)
 	if err != nil {
-		return ""
+		var ok bool
+		dp, ok = ResourceKeyPath(path)
+		if !ok {
+			return ""
+		}
 	}
 	_, rType := GetNodeAndType(dp)
 	return rType
+}
+
+// ResourceKeyPath returns the config path of a node key from the deployment state, e.g.
+// "resources.jobs.foo" or "resources.jobs.foo.permissions". The key is split as text, not parsed
+// as a path: a state written by an earlier CLI can hold a resource key containing "." or "[", such
+// as "resources.jobs.foo[x]", and destroy must still find that resource.
+func ResourceKeyPath(key string) (dyn.Path, bool) {
+	rest, ok := strings.CutPrefix(key, "resources.")
+	if !ok {
+		return nil, false
+	}
+	group, name, ok := strings.Cut(rest, ".")
+	if !ok || group == "" || name == "" {
+		return nil, false
+	}
+	path := dyn.NewPath(dyn.Key("resources"), dyn.Key(group))
+	for _, sub := range []string{"permissions", "grants"} {
+		if base, found := strings.CutSuffix(name, "."+sub); found && base != "" {
+			return append(path, dyn.Key(base), dyn.Key(sub)), true
+		}
+	}
+	return append(path, dyn.Key(name)), true
 }
 
 // GetResourceConfig returns the configuration object for a given resource path.

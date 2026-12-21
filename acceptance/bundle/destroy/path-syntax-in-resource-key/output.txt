@@ -1,0 +1,68 @@
+
+>>> [CLI] bundle deploy
+Bundle "path-syntax-in-resource-key" path: /Workspace/Users/[USERNAME]/.bundle/path-syntax-in-resource-key/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/path-syntax-in-resource-key/default/files...
+Created jobs.bar_job
+Created jobs.baz_job
+Created jobs.foo_job
+Created jobs.foo_job.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+["resources.jobs.bar[job]","resources.jobs.baz.job","resources.jobs.foo[job]","resources.jobs.foo[job].permissions"]
+
+=== Destroy finds lifecycle.prevent_destroy of a key with "."
+
+>>> [CLI] bundle destroy --auto-approve
+Warning: resource key "bar[job]" must not contain "." or "["
+  at resources.jobs['bar[job]']
+  in databricks.yml:12:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "baz.job" must not contain "." or "["
+  at resources.jobs['baz.job']
+  in databricks.yml:14:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "foo[job]" must not contain "." or "["
+  at resources.jobs['foo[job]']
+  in databricks.yml:7:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resources.jobs.baz.job has lifecycle.prevent_destroy set, but the plan calls for this resource to be recreated or destroyed. To avoid this error, disable lifecycle.prevent_destroy for resources.jobs.baz.job
+
+
+=== Destroy only warns about the keys and deletes every resource
+
+>>> [CLI] bundle destroy --auto-approve
+Warning: resource key "bar[job]" must not contain "." or "["
+  at resources.jobs['bar[job]']
+  in databricks.yml:12:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "baz.job" must not contain "." or "["
+  at resources.jobs['baz.job']
+  in databricks.yml:14:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "foo[job]" must not contain "." or "["
+  at resources.jobs['foo[job]']
+  in databricks.yml:7:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+The following resources will be deleted:
+  delete resources.jobs.bar[job]
+  delete resources.jobs.baz.job
+  delete resources.jobs.foo[job]
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/path-syntax-in-resource-key/default
+
+Destroy: 3 deleted
+["POST","/api/2.2/jobs/delete",{"job_id":[JOB_ID]}]
+["POST","/api/2.2/jobs/delete",{"job_id":[JOB_ID]}]
+["POST","/api/2.2/jobs/delete",{"job_id":[JOB_ID]}]

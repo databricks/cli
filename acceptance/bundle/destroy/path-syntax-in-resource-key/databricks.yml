@@ -1,0 +1,16 @@
+bundle:
+  name: path-syntax-in-resource-key
+
+resources:
+  jobs:
+    foo_job:
+      name: foo
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    bar_job:
+      name: bar
+    baz_job:
+      name: baz
+      lifecycle:
+        prevent_destroy: true

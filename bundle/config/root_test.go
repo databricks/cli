@@ -418,3 +418,66 @@ func TestNonFiniteFloatErrors(t *testing.T) {
 		"map.nan: NaN is not supported: numbers must be finite",
 	}, got)
 }
+
+func TestResourceKeyPath(t *testing.T) {
+	tests := []struct {
+		key  string
+		want []string
+		ok   bool
+	}{
+		{
+			key:  "resources.jobs.foo",
+			want: []string{"resources", "jobs", "foo"},
+			ok:   true,
+		},
+		{
+			key:  "resources.jobs.foo.permissions",
+			want: []string{"resources", "jobs", "foo", "permissions"},
+			ok:   true,
+		},
+		{
+			key:  "resources.schemas.foo.grants",
+			want: []string{"resources", "schemas", "foo", "grants"},
+			ok:   true,
+		},
+		{
+			key:  "resources.jobs.permissions",
+			want: []string{"resources", "jobs", "permissions"},
+			ok:   true,
+		},
+		{
+			key:  "resources.jobs.a.b",
+			want: []string{"resources", "jobs", "a.b"},
+			ok:   true,
+		},
+		{
+			key:  "resources.jobs.foo[x].permissions",
+			want: []string{"resources", "jobs", "foo[x]", "permissions"},
+			ok:   true,
+		},
+		{
+			key: "resources.jobs",
+		},
+		{
+			key: "variables.foo.value",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.key, func(t *testing.T) {
+			path, ok := ResourceKeyPath(tc.key)
+			require.Equal(t, tc.ok, ok)
+			if ok {
+				var keys []string
+				for _, c := range path {
+					keys = append(keys, c.Key())
+				}
+				assert.Equal(t, tc.want, keys)
+			}
+		})
+	}
+}
+
+func TestGetResourceTypeFromKeyWithPathSyntax(t *testing.T) {
+	assert.Equal(t, "jobs", GetResourceTypeFromKey("resources.jobs.foo[x]"))
+	assert.Equal(t, "jobs.permissions", GetResourceTypeFromKey("resources.jobs.foo[x].permissions"))
+}
