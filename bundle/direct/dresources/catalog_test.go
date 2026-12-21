@@ -133,7 +133,7 @@ func TestCatalogCreateRecoveryReportsPartialStateWhenIsolationModeFails(t *testi
 		IsolationMode: catalog.CatalogIsolationModeIsolated,
 	})
 
-	require.ErrorContains(t, err, "catalog c was created but setting isolation_mode failed")
+	require.ErrorContains(t, err, "setting isolation_mode failed")
 	partial, err := adapter.AsPartialState(err)
 	require.NoError(t, err)
 	require.NotNil(t, partial)

@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/databricks/cli/bundle/config/resources"
@@ -119,7 +118,7 @@ func (r *ResourceCatalog) setIsolationMode(ctx context.Context, name string, con
 		// Recorded without isolation_mode, so the next deploy only sets it.
 		partial := *config
 		partial.IsolationMode = ""
-		return nil, createdPartially(name, &partial, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", config.Name, err))
+		return nil, createdPartially(name, &partial, "setting isolation_mode", err)
 	}
 	return response, nil
 }
