@@ -20,7 +20,8 @@ const testPolicyDefinition = `{
 	"custom_tags.CostCenter": {"type": "fixed", "value": "from-policy"},
 	"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"},
 	"autotermination_minutes": {"type": "range", "maxValue": 60, "defaultValue": 30},
-	"data_security_mode": {"type": "allowlist", "values": ["SINGLE_USER"], "defaultValue": "SINGLE_USER"}
+	"data_security_mode": {"type": "allowlist", "values": ["SINGLE_USER"], "defaultValue": "SINGLE_USER"},
+	"init_scripts.*.volumes.destination": {"type": "fixed", "value": "/Volumes/c/s/v/init.sh"}
 }`
 
 func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
@@ -89,6 +90,19 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			remote: map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
 			action: deployplan.Skip,
 			reason: deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:   "array element under a wildcard rule",
+			field:  "init_scripts",
+			remote: []compute.InitScriptInfo{{Volumes: &compute.VolumesStorageInfo{Destination: "/Volumes/c/s/v/init.sh"}}},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonSetByPolicy,
+		},
+		{
+			name:   "array element the policy does not supply",
+			field:  "init_scripts",
+			remote: []compute.InitScriptInfo{{Workspace: &compute.WorkspaceStorageInfo{Destination: "/Users/someone/init.sh"}}},
+			action: deployplan.Update,
 		},
 		{
 			// The policy's libraries are not part of its definition.

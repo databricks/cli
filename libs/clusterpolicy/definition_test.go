@@ -94,3 +94,12 @@ func TestDefinitionIsPolicyValue(t *testing.T) {
 		})
 	}
 }
+
+// The backend stores the version an auto: default resolves to, not the default itself.
+func TestDefinitionIsPolicyValueResolvesAutoSparkVersion(t *testing.T) {
+	definition, err := ParseDefinition(`{"spark_version": {"type": "unlimited", "defaultValue": "auto:latest-lts"}}`)
+	require.NoError(t, err)
+	path := structpath.MustParsePath("spark_version")
+	assert.True(t, definition.IsPolicyValue(path, "18.x-scala2.13", true))
+	assert.False(t, definition.IsPolicyValue(path, "18.x-scala2.13", false))
+}
