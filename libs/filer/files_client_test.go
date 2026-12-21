@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -297,23 +298,34 @@ func newFilesClientWithFastRetries(t *testing.T, server *testserver.Server) *Fil
 
 func ok(testserver.Request) any { return testserver.Response{} }
 
-// Throttled control-plane calls are retried: the directory HEAD, the GET of a
-// file the workspace serves, and the DELETE. How a write is sent depends on
-// the upload engine, so the single-shot PUT's own retries are covered by the
-// tests of a reader past its start and of non-seekable readers.
+// countDirHeads counts the directory HEADs handler answers.
+func countDirHeads(handler func(req testserver.Request) any) (func(req testserver.Request) any, *atomic.Int32) {
+	var n atomic.Int32
+	return func(req testserver.Request) any {
+		n.Add(1)
+		return handler(req)
+	}, &n
+}
+
+// Throttled control-plane calls are retried: the HEAD with which Write checks
+// the parent directory, the GET of a file the workspace serves, and the
+// DELETE. How a write is sent depends on the upload engine, so the test
+// writes a non-seekable reader, which takes the single-shot path whatever the
+// default, and asserts nothing about the upload itself.
 func TestFilesClientRetriesThrottledCalls(t *testing.T) {
 	ctx := t.Context()
 	server := testserver.New(t)
-	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", throttled(2, ok))
+	dirHead, dirHeads := countDirHeads(throttled(2, ok))
+	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", dirHead)
+	server.Handle("PUT", "/api/2.0/fs/files/{path...}", ok)
 	server.Handle("GET", "/api/2.0/fs/files/{path...}", throttled(2, func(testserver.Request) any {
 		return testserver.Response{Body: []byte("abc")}
 	}))
 	server.Handle("DELETE", "/api/2.0/fs/files/{path...}", throttled(2, ok))
 	f := newFilesClientWithFastRetries(t, server)
 
-	info, err := f.Stat(ctx, "")
-	require.NoError(t, err)
-	assert.True(t, info.IsDir())
+	require.NoError(t, f.Write(ctx, "hello", onlyReader{strings.NewReader("abc")}))
+	assert.Equal(t, int32(3), dirHeads.Load(), "the parent directory HEAD was retried")
 
 	r, err := f.Read(ctx, "hello")
 	require.NoError(t, err)
@@ -453,23 +465,26 @@ func failing(n, status int, handler func(req testserver.Request) any) func(req t
 	return failFirst(n, testserver.Response{StatusCode: status, Body: []byte{}}, handler)
 }
 
-// Read-only calls that fail with a 500 are retried: the directory HEAD, the
-// file HEAD and the GET of a file the workspace serves.
+// Read-only calls that fail with a 500 are retried: the HEAD with which Write
+// checks the parent directory, the file HEAD and the GET of a file the
+// workspace serves. The non-seekable reader keeps the write single-shot
+// whatever the upload engine's default; nothing is asserted about the upload.
 func TestFilesClientRetriesReadOnlyCallsOn500(t *testing.T) {
 	ctx := t.Context()
 	server := testserver.New(t)
-	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", failing(2, 500, ok))
+	dirHead, dirHeads := countDirHeads(failing(2, 500, ok))
+	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", dirHead)
 	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", failing(2, 500, ok))
+	server.Handle("PUT", "/api/2.0/fs/files/{path...}", ok)
 	server.Handle("GET", "/api/2.0/fs/files/{path...}", failing(2, 500, func(testserver.Request) any {
 		return testserver.Response{Body: []byte("abc")}
 	}))
 	f := newFilesClientWithFastRetries(t, server)
 
-	info, err := f.Stat(ctx, "")
-	require.NoError(t, err)
-	assert.True(t, info.IsDir())
+	require.NoError(t, f.Write(ctx, "hello", onlyReader{strings.NewReader("abc")}))
+	assert.Equal(t, int32(3), dirHeads.Load(), "the parent directory HEAD was retried")
 
-	_, err = f.statFile(ctx, "hello")
+	_, err := f.statFile(ctx, "hello")
 	require.NoError(t, err)
 
 	r, err := f.Read(ctx, "hello")
