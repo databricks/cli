@@ -1153,7 +1153,7 @@ func (in *Interp) runValue(r *rule, p path, dot *Value, input bool) *Value {
 	if r.Marker != "" {
 		in.Marks[r.Marker]++
 	}
-	return in.ctxFor(r, p, dot, input).eval(r.body)
+	return in.ctxFor(r, p, dot, input).eval(r.body).settled()
 }
 
 // managedDiag reports a user value of a managed field: E, or W when the rule says so.

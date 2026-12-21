@@ -185,14 +185,34 @@ macros      xs.all(v, e)  xs.exists(v, e)  xs.exists_one(v, e)  xs.filter(v, e) 
   checks that test a user value (`pipeline_development_deprecated.go:33`) read it this way. An
   object path keeps the presence test only; its location is not modeled.
 - A path with `*` or `[*]` evaluates to the list of matched values.
-- A macro over an absent list: `all` is true, `exists` and `exists_one` are false (the tests of an
-  empty list); `filter`, `map` and `flat_map` are absent (a field that is not written is not an empty
-  list). A macro over a map is an error.
+- A macro over a map is an error. A macro over an absent list reads it as an empty one ("Absent" below).
 - `a ?? b` is `a` if set, else `b`. `absent` is the missing value (null and missing are the same).
   What a written zero, null or empty block is once the files are loaded is decided in one place, the presence
   table of the spec (§4, N7): a zero in a field that does not record it is absent, a zero in a field that does is a
   value (`is_present`), a null block is absent, an empty block is present. A rule reads the tree that table gives.
 - Two bare words in a row never parse. That is what makes prose fail.
+
+## Absent
+
+A builtin that reads a list, a map or a string reads an absent one as empty, so a rule does not write `?? []`,
+`?? {}` or `?? ""` in front of it:
+
+| builtin | value on absent |
+|---|---|
+| `len(x)` | `0` |
+| `keys(x)`, `values(x)`, `refs_in(x)` | `[]` |
+| `v in x` | `false` |
+| `x.all(v, e)` | `true` |
+| `x.exists(v, e)`, `x.exists_one(v, e)` | `false` |
+| `x.filter(v, e)`, `x.map(v, e)`, `x.flat_map(v, e)` | `[]` |
+| `x.f` (a field of an absent map) | absent |
+| `contains(x, s)`, `starts_with(x, s)`, `ends_with(x, s)`, `matches(x, re)` | `false` |
+
+Reading absent as empty does not make a field: when the empty list of a macro over an absent list is the value of a
+rule (an `xform` of a field that is not written, `sync.include`) or of an entry of a map literal, the field or the
+entry stays absent. A rule that means "absent or empty text" says so: `is_blank(.name ?? "")`. Every other builtin
+and operator passes absent on (`absent + "x"`, `sort(absent)`), and `a ?? b` is how a rule gives a
+value in its place.
 
 ## Builtins
 

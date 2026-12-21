@@ -124,7 +124,7 @@ func (c *ctx) eval(e dspec.Expr) *Value {
 	case *dspec.MapLit:
 		out := NewMap()
 		for i, k := range e.Keys {
-			out.Set(k, c.eval(e.Vals[i]))
+			out.Set(k, c.eval(e.Vals[i]).settled())
 		}
 		return out
 	}
@@ -489,8 +489,9 @@ func (c *ctx) macro(e *dspec.Macro) *Value {
 	if xs.IsFail() {
 		return xs
 	}
-	// Over an absent list the tests are the ones of an empty list (all holds, exists does not), and
-	// the lists a macro makes are absent: a field that is not written is not an empty list.
+	// A macro reads an absent list as an empty one (LANG "Absent"): all holds, exists does not, and
+	// the list it makes is empty. That list is marked: as the value of a rule or of an entry of a map
+	// it is absent again, since a field that is not written is not an empty list.
 	if xs.K == absent {
 		switch e.Name {
 		case "all":
@@ -498,7 +499,7 @@ func (c *ctx) macro(e *dspec.Macro) *Value {
 		case "exists", "exists_one":
 			return Bool(false)
 		}
-		return Abs
+		return &Value{K: list, OfAbsent: true}
 	}
 	if xs.K != list {
 		return Fail("macro " + e.Name + " needs a list, got " + xs.String())
@@ -842,7 +843,8 @@ func contains(l, r *Value) *Value {
 		_, has := r.Fields[s]
 		return Bool(has)
 	case absent:
-		return Abs
+		// nothing is in an absent list (LANG "Absent")
+		return Bool(false)
 	default:
 	}
 	return Fail("in needs a list or a map: " + r.String())

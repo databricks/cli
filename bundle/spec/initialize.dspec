@@ -372,7 +372,7 @@ let merge_class     = [
 # Go libs/dbr/detect.go: DATABRICKS_RUNTIME_VERSION non-empty and a /databricks directory (Linux only, implied)
 let in_ws        = is_nonempty(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
 let dev          = bundle.mode == "development"
-let has_resources = resource_types.exists(t, len(resources[t] ?? {}) > 0)
+let has_resources = resource_types.exists(t, len(resources[t]) > 0)
 let auth_env     = {host: "DATABRICKS_HOST", profile: "DATABRICKS_CONFIG_PROFILE", auth_type: "DATABRICKS_AUTH_TYPE", metadata_service_url: "DATABRICKS_METADATA_SERVICE_URL", client_id: "DATABRICKS_CLIENT_ID", google_service_account: "DATABRICKS_GOOGLE_SERVICE_ACCOUNT", azure_use_msi: "ARM_USE_MSI", azure_client_id: "ARM_CLIENT_ID", azure_tenant_id: "ARM_TENANT_ID", azure_environment: "ARM_ENVIRONMENT", azure_login_app_id: "DATABRICKS_AZURE_LOGIN_APP_ID", account_id: "DATABRICKS_ACCOUNT_ID", workspace_id: "DATABRICKS_WORKSPACE_ID"}
 let me           = workspace.current_user
 # the workspace root as written (the default text when none is written); root_shape is that text with a home folder
@@ -697,10 +697,10 @@ variables : map
 # --var k=v (config/root.go:297-321 InitializeVariables; variable.go:77-80 Set): an assignment has "=", names a
 # defined variable that is not complex, and gives it its value once. Go stops at the first assignment that fails.
 variables : map
-  check     (flag("var") ?? []).filter(kv, !contains(kv, "="))                                   E  unexpected flag value for variable assignment: {each}   path: none   location: none
-  check     (flag("var") ?? []).filter(kv, contains(kv, "=") && !is_present(.[var_name(kv)]))        E  variable {var_name(each)} has not been defined   path: none   location: none
-  check     (flag("var") ?? []).filter(kv, contains(kv, "=") && .[var_name(kv)].type == "complex")   E  setting variables of complex type via --var flag is not supported: {var_name(each)}   path: none   location: none
-  check     unique((flag("var") ?? []).map(kv, var_name(kv))).filter(n, len(var_flags(n)) > 1)   E  failed to assign {var_flags(each)[1]} to {each}: variable has already been assigned value: {var_flags(each)[0]}   path: none   location: none
+  check     flag("var").filter(kv, !contains(kv, "="))                                   E  unexpected flag value for variable assignment: {each}   path: none   location: none
+  check     flag("var").filter(kv, contains(kv, "=") && !is_present(.[var_name(kv)]))        E  variable {var_name(each)} has not been defined   path: none   location: none
+  check     flag("var").filter(kv, contains(kv, "=") && .[var_name(kv)].type == "complex")   E  setting variables of complex type via --var flag is not supported: {var_name(each)}   path: none   location: none
+  check     unique(flag("var").map(kv, var_name(kv))).filter(n, len(var_flags(n)) > 1)   E  failed to assign {var_flags(each)[1]} to {each}: variable has already been assigned value: {var_flags(each)[0]}   path: none   location: none
 
 ### presets
 presets.name_prefix : Str
@@ -727,8 +727,8 @@ permissions[*].level
   check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        when has_resources   E  invalid permission level: {.}, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]   path: none   location: none
 permissions
   check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R  permissions section should explicitly include the current deployment identity '{me.userName}' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - {is_sp_name(me.userName) ? "service_principal_name" : "user_name"}: {me.userName}\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.   path: none
-  check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t] ?? {}) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
-  check     !(len(.) > 0 && len(resources.cluster_policies ?? {}) > 0)                           W  top-level permissions do not reach cluster_policies (Go: ignored)   Δ51
+  check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t]) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
+  check     !(len(.) > 0 && len(resources.cluster_policies) > 0)                           W  top-level permissions do not reach cluster_policies (Go: ignored)   Δ51
 run_as : map
 # SetRunAs is a step of the resources: a bundle without any resource does not run it (resource_mutator.go:269-271),
 # so its section is not validated (testdata/130). The warnings about the access of the identity are given in any case.
@@ -739,11 +739,11 @@ run_as : map
 # dashboards with embed_credentials do not take another identity, one error per type.
   check     len([.user_name, .service_principal_name, .group_name].filter(x, is_nonempty(x))) == 1   when is_map(.@userconfig) && !legacy_run_as && has_resources   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name   path: none
   check     legacy_run_as || !is_nonempty(.group_name) || resources.alerts.*.all(a, is_present(a.run_as@userconfig))    when is_present(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert   path: none   location: none
-  check     legacy_run_as || is_me(.) || len(resources.model_serving_endpoints ?? {}) == 0   when is_present(.)   at "resources.model_serving_endpoints"   E  model_serving_endpoints do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
-  check     legacy_run_as || is_me(.) || len(resources.quality_monitors ?? {}) == 0          when is_present(.)   at "resources.quality_monitors"   E  quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
-  check     legacy_run_as || is_me(.) || len(resources.data_quality_monitors ?? {}) == 0     when is_present(.)   at "resources.data_quality_monitors"   E  data_quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
-  check     legacy_run_as || is_me(.) || len(resources.apps ?? {}) == 0                      when is_present(.)   at "resources.apps"   E  apps do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
-  check     legacy_run_as || is_me(.) ? [] : keys(resources.dashboards ?? {}).filter(k, resources.dashboards[k].embed_credentials == true)   when is_present(.)   at path_of("resources.dashboards", each)   E  dashboards with embed_credentials set to true do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
+  check     legacy_run_as || is_me(.) || len(resources.model_serving_endpoints) == 0   when is_present(.)   at "resources.model_serving_endpoints"   E  model_serving_endpoints do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
+  check     legacy_run_as || is_me(.) || len(resources.quality_monitors) == 0          when is_present(.)   at "resources.quality_monitors"   E  quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
+  check     legacy_run_as || is_me(.) || len(resources.data_quality_monitors) == 0     when is_present(.)   at "resources.data_quality_monitors"   E  data_quality_monitors do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
+  check     legacy_run_as || is_me(.) || len(resources.apps) == 0                      when is_present(.)   at "resources.apps"   E  apps do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
+  check     legacy_run_as || is_me(.) ? [] : keys(resources.dashboards).filter(k, resources.dashboards[k].embed_credentials == true)   when is_present(.)   at path_of("resources.dashboards", each)   E  dashboards with embed_credentials set to true do not support a setting a run_as user that is different from the owner.\nCurrent identity: {me.userName}. Run as identity: {run_as_name(.)}.\nSee https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.   path: none
 # Go permissions/permission_diagnostics.go:68-120 runAsAccessDiagnostics: the first of three warnings that applies. It
 # does not read experimental.use_legacy_run_as.
   check     is_me(.) || sync_mode != "in-place"                                         when is_present(.)   W  run_as identity {to_json(run_as_id(.))} may not be able to read source-linked files   detail: Source-linked deployments read files from the source workspace folder. Grant the run_as identity CAN_READ access to that folder; top-level bundle permissions do not manage source-linked files.
@@ -775,7 +775,7 @@ resources.*.* : map
 # cannot stand in a reference (the text ${resources.<type>.<key>} is not one, ref_re) cannot be linked to. One error
 # per link, at the resource: its permissions (a secret scope always has them), its grants, and for a catalog, a
 # schema or a volume every resource that holds the reference to its name (the UC capture writes it, §8 class uc_name).
-  check     matches("${resources." + group + "." + key + "}", "^" + ref_re + "$") ? [] : flatten([(is_list(.permissions) || group == "secret_scopes") ? ["its permissions"] : [], len(.grants ?? []) > 0 ? ["its grants"] : [], group in ["catalogs", "schemas", "volumes"] ? holders("${resources." + group + "." + key + ".name}") : []])   at field   E  resource key {to_json(key)} cannot be referenced, so {each} cannot be deployed   phase: validate   detail: Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
+  check     matches("${resources." + group + "." + key + "}", "^" + ref_re + "$") ? [] : flatten([(is_list(.permissions) || group == "secret_scopes") ? ["its permissions"] : [], len(.grants) > 0 ? ["its grants"] : [], group in ["catalogs", "schemas", "volumes"] ? holders("${resources." + group + "." + key + ".name}") : []])   at field   E  resource key {to_json(key)} cannot be referenced, so {each} cannot be deployed   phase: validate   detail: Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
 # Go reject_internal_resources.go (the first step of Initialize): the snapshot resources are the CLI's own; a file may
 # not write one (config/resources.go:222-224). The CLI adds them at deploy, outside this spec (§14).
 resources : map
@@ -789,12 +789,12 @@ resources.*.*.** : Str
 # bundle entries are added unless the resource already has that user, group or principal (Go isPermissionOverlap)
 resources.*.*.permissions : list                (group in perm_levels §11)
   xform     permission_result(., group, permissions, me)                                       (§10 E4)   (§10 E14)
-  check     (.@userconfig ?? []).all(p, is_nonempty(p.level) && is_present(principal_key(p)))            when !(group in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
-  check     (.@userconfig ?? []).all(p, len([p.user_name, p.service_principal_name, p.group_name].filter(x, is_nonempty(x))) <= 1)   when !(group in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
+  check     .@userconfig.all(p, is_nonempty(p.level) && is_present(principal_key(p)))            when !(group in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
+  check     .@userconfig.all(p, len([p.user_name, p.service_principal_name, p.group_name].filter(x, is_nonempty(x))) <= 1)   when !(group in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
   check     (.).all(p, is_nonempty(p.level) && is_present(principal_key(p)))                       when group == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go)   phase: plan
 resources.*.*.grants[*]
   check     is_nonempty(.principal)                                                       E  grant principal is required
-  check     len(.privileges ?? []) > 0                                                  E  grant privileges is required
+  check     len(.privileges) > 0                                                  E  grant privileges is required
 resources.*.*.lifecycle.depends_on[*].resource
   check     is_present(dep_target(.))                                                       E  invalid lifecycle.depends_on: no such resource: {.}
   check     !is_present(dep_target(.)) || dep_target(.) != group + "." + key                 E  invalid lifecycle.depends_on: resource "{key}" cannot depend on itself
@@ -1026,10 +1026,10 @@ jobs.*.edit_mode : enum
 # new cluster is one only for that (:57-65), and then the advice once. None has a path.
 jobs.*.tasks[*] : map
   check     !(wheel_checked(res, .) && dbr_below(.new_cluster.spark_version))                                           E  task {.task_key} uses cluster with incompatible DBR version {.new_cluster.spark_version}   path: none   location: none   deferred: skip
-  check     (res.job_clusters ?? []).filter(c, c.job_cluster_key == .job_cluster_key && dbr_below(c.new_cluster.spark_version))   when wheel_checked(res, .) && !dbr_below(.new_cluster.spark_version) && is_nonempty(.job_cluster_key)   E  job cluster {each.job_cluster_key} uses incompatible DBR version {each.new_cluster.spark_version}   path: none   location: none   deferred: skip
+  check     res.job_clusters.filter(c, c.job_cluster_key == .job_cluster_key && dbr_below(c.new_cluster.spark_version))   when wheel_checked(res, .) && !dbr_below(.new_cluster.spark_version) && is_nonempty(.job_cluster_key)   E  job cluster {each.job_cluster_key} uses incompatible DBR version {each.new_cluster.spark_version}   path: none   location: none   deferred: skip
   check     !dbr_below(existing_dbr(.existing_cluster_id))                when wheel_checked(res, .) && !dbr_below(.new_cluster.spark_version)   E  task {.task_key} uses cluster with incompatible DBR version {existing_dbr(.existing_cluster_id)}   path: none   location: none   deferred: skip
 resources.jobs : map
-  check     !keys(.).exists(k, (.[k].tasks ?? []).exists(t, wheel_offender(resources.jobs[k], t)))                      E  Python wheel tasks require compute with DBR 13.3+ to include local libraries. Please change your cluster configuration or use the experimental 'python_wheel_wrapper' setting. See https://docs.databricks.com/dev-tools/bundles/python-wheel.html for more information.   path: none   location: none   deferred: skip
+  check     !keys(.).exists(k, .[k].tasks.exists(t, wheel_offender(resources.jobs[k], t)))                      E  Python wheel tasks require compute with DBR 13.3+ to include local libraries. Please change your cluster configuration or use the experimental 'python_wheel_wrapper' setting. See https://docs.databricks.com/dev-tools/bundles/python-wheel.html for more information.   path: none   location: none   deferred: skip
 experimental.python_wheel_wrapper : bool
   check     !(. == true && sync_mode == "in-place")                                     W  Python wheel notebook wrapper is not available when using source-linked deployment mode. You can disable this mode by setting 'workspace.sync_mode: overwrite'
 
@@ -1059,7 +1059,7 @@ pipelines.*.libraries : list
   expand    .flat_map(l, lib_expand(l))
 # Δ44 is about the path as written: after the expansion no element holds the pattern
 pipelines.*.libraries : list
-  check     !(.@userconfig ?? []).exists(l, is_present(lib_field(l)) && contains(l[lib_field(l)].path, "**") && lib_is_local(l[lib_field(l)].path))   W  ** matches one directory level only (Go filepath.Glob)   Δ44
+  check     !.@userconfig.exists(l, is_present(lib_field(l)) && contains(l[lib_field(l)].path, "**") && lib_is_local(l[lib_field(l)].path))   W  ** matches one directory level only (Go filepath.Glob)   Δ44
 # capture_pipeline_dependencies.go (ProcessStaticResources, after CaptureUCDependencies). depends_on is an append-class
 # list (no merge class), so fill does not apply; the user entries are kept and the waits are appended (§10 E10).
 # Reads: references and depends_on entries as written (res_user, §7), except the UC name fields and the grants or
@@ -1142,7 +1142,7 @@ apps.*
 # bundle/apps/validate.go:137-185 warnForAppResourcePermissions: the app_ref_* tables are its switch and regexp (§7,
 # §11). One warning per entry, at the app.  Δ60: the warning does not depend on the two source checks (Go returns
 # at the first of them that fails, :27-45, so an app that fails one is not looked at)
-  check     (.resources ?? []).filter(r, app_permission_gap(r, key))    at field   W  app "{key}" references {segments(app_target(each))[1]} "{segments(app_target(each))[2]}" which has permissions set. To prevent permission override after deploying the app, please add the app service principal to the {segments(app_target(each))[1]} permissions   Δ60   detail: Add the following section to the {segments(app_target(each))[1]} permissions:\n\n  resources:\n    {segments(app_target(each))[1]}:\n      {segments(app_target(each))[2]}:\n        permissions:\n          - level: {each[app_kinds(each)[0]].permission ?? ""}\n            service_principal_name: $\{resources.apps.{key}.service_principal_client_id\}\n
+  check     .resources.filter(r, app_permission_gap(r, key))    at field   W  app "{key}" references {segments(app_target(each))[1]} "{segments(app_target(each))[2]}" which has permissions set. To prevent permission override after deploying the app, please add the app service principal to the {segments(app_target(each))[1]} permissions   Δ60   detail: Add the following section to the {segments(app_target(each))[1]} permissions:\n\n  resources:\n    {segments(app_target(each))[1]}:\n      {segments(app_target(each))[2]}:\n        permissions:\n          - level: {each[app_kinds(each)[0]].permission ?? ""}\n            service_principal_name: $\{resources.apps.{key}.service_principal_client_id\}\n
 apps.*.config.env[*]                         check is_present(.value) || is_present(.value_from)   E  app environment variable {to_json(.name)} must set value or value_from   detail: Set a non-empty value, or set value_from to reference an app resource. A value that resolves to an empty string is not supported
 # configure_app_thumbnail.go:30-80 (initialize.go:263, after TranslatePaths): the image at thumbnail_path, read under
 # the sync root, base64-encoded; it must be a PNG or a JPEG of at most 250000 bytes. A thumbnail a file wrote is
@@ -1204,7 +1204,7 @@ job_runs.*.lifecycle.triggers[*]
 ### schema-wide
 # Go validate/required.go:38-80: a map of the config is checked for the required fields of its schema type; each one
 # that is missing or null is reported at the map, by name (a check that yields a list reports once per element).
-** : any                                     check is_map(.) ? (schema(.).required_fields ?? []).filter(f, !is_present(.[f])) : []     W  required field "{each}" is not set
+** : any                                     check is_map(.) ? schema(.).required_fields.filter(f, !is_present(.[f])) : []     W  required field "{each}" is not set
 # Go validate/enum.go:42-75: every string in an enum field that holds no reference, a "" too
 ** : enum field (schema)                     check !is_kind(., "string") || has_ref(.) || !is_present(schema(.).enum) || . in schema(.).enum      W  invalid value "{.}" for enum field. Valid values are [{join(schema(.).enum, " ")}]
 
@@ -1228,7 +1228,7 @@ artifacts.*.dynamic_version : bool
 # prepare.go:80-84: the wheel build default looks at the files as written, before the wheel default files; len, so
 # files: [] counts as none, and a build written as "" is absent (N7: the typed field is compared with "")
 artifacts.*.build : Str
-  default   python_exe + " setup.py bdist_wheel"   when ..type == "whl" && len(..files@userconfig ?? []) == 0
+  default   python_exe + " setup.py bdist_wheel"   when ..type == "whl" && len(..files@userconfig) == 0
 # prepare.go:66-109. A relative source is taken from the folder of its file. A wheel without files gets the wheels of
 # its dist folder (:86-93), also for files: []. expandGlobs (expand_globs.go) runs in initialize for files with no
 # build that are not of a native tgz (a tgz with a non-empty include, or git: DABs builds it, §10 E13): each source is
@@ -1237,8 +1237,8 @@ artifacts.*.build : Str
 # text Go gives (the source relative to the folder of its file).
 artifacts.*.files : list
   default   [{source: escape_glob(..path) + "/dist/*.whl"}]    when ..type == "whl"   Δ47
-  xform     (len(. ?? []) == 0 && ..type == "whl") ? [{source: escape_glob(..path) + "/dist/*.whl"}] : globs_expand(artifacts[key]) ? expand_globs(.map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))) : .map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))   (§10 E13)
-  check     len(. ?? []) > 0 || is_nonempty(..build)                                       when is_present(artifacts[key])   E  misconfigured artifact: please specify 'build' or 'files' property   path: none   location: none
+  xform     (len(.) == 0 && ..type == "whl") ? [{source: escape_glob(..path) + "/dist/*.whl"}] : globs_expand(artifacts[key]) ? expand_globs(.map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))) : .map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))   (§10 E13)
+  check     len(.) > 0 || is_nonempty(..build)                                       when is_present(artifacts[key])   E  misconfigured artifact: please specify 'build' or 'files' property   path: none   location: none
   check     globs_expand(artifacts[key]) ? .map(f, f.source).filter(g, stat(g) == "absent" && (!valid_glob(g) || len(glob(g)) == 0)) : []   E  {rel(dir(file_of(each)), each)}: {valid_glob(each) ? "no matching files" : "syntax error in pattern"}
 # validate/required.go runs before artifacts.Prepare (initialize.go:212, 279): an entry a file wrote without a source
 # is reported as any missing required field is, and then gets the folder as its source
@@ -1248,7 +1248,7 @@ artifacts.*.files[*]
 # written with no value is not one
 artifacts.*
   check     !(native_tgz(.) && is_nonempty(.build))                                        E  artifact "{key}": `build` cannot be combined with `git`/`include`   path: none   location: none
-  check     !(native_tgz(.) && len(.files ?? []) == 0)                                   E  artifact "{key}": a tgz artifact needs a `files` entry naming the output path   path: none   location: none
+  check     !(native_tgz(.) && len(.files) == 0)                                   E  artifact "{key}": a tgz artifact needs a `files` entry naming the output path   path: none   location: none
   check     is_present(.)                                                                    E  Artifact not properly configured   path: none   detail: please specify artifact properties
 
 ### compatibility
@@ -1453,7 +1453,7 @@ source_abs(s, d)           = !is_nonempty(s) ? d : is_os_abs(s) ? s : abs(escape
 #   An entry without a source gets d, the folder of the file of its artifact (filepath.Join(dirPath, ""))
 expand_globs(l)            = l.flat_map(f, !valid_glob(f.source) || len(glob(f.source)) == 0 ? [f] : latest_wheels(glob(f.source)).map(g, merge(f, {source: g})))
 # prepare.go:55, 105: a tgz that DABs builds itself; the files whose sources are expanded in initialize
-native_tgz(a)              = a.type == "tgz" && (len(a.include ?? []) > 0 || is_present(a.git))
+native_tgz(a)              = a.type == "tgz" && (len(a.include) > 0 || is_present(a.git))
 globs_expand(a)            = !is_nonempty(a.build) && !native_tgz(a)
 #   with dist/a-1.0-py3-none-any.whl and dist/a-2.0-py3-none-any.whl and a non-wheel b.txt: the 2.0 wheel and b.txt
 # Indented lines below a definition are examples, not definitions.
@@ -1505,7 +1505,7 @@ overrides_used(k)   = is_present(overrides_file[k]) && !is_present(variables[k].
 # --var k=v (the flag is a repeated string list): the name is the text before the first "=", the value everything
 # after it. var_flags(k) are the values given to k, in order; var_flag(k) is the first (a second one is an error)
 var_name(kv)        = split(kv, "=")[0]
-var_flags(k)        = (flag("var") ?? []).filter(kv, contains(kv, "=") && var_name(kv) == k).map(kv, replace(kv, "^[^=]*=", ""))
+var_flags(k)        = flag("var").filter(kv, contains(kv, "=") && var_name(kv) == k).map(kv, replace(kv, "^[^=]*=", ""))
 var_flag(k)         = var_flags(k)[0]
 #   with --var a=1 --var b=x=y:   var_flag("a") = "1"    var_flag("b") = "x=y"    var_flag("c") = absent
 # principal of a permission entry, as resourcemutator readPrincipal: user, then service principal, then group; "" is absent
@@ -1552,7 +1552,7 @@ principal_of(u)     = is_sp_name(u) ? {service_principal_name: u} : {user_name: 
 #   principal_of("steve@example.com") = {user_name: "steve@example.com"}
 # bundle entries of type t that the resource does not already have: a user, group or service principal already on
 # the resource is skipped at any level (Go convertPermissions, isPermissionOverlap)
-bundle_added(l, t, bundle) = mapped(bundle ?? [], t).filter(m, !(is_present(l) && l.exists(e, (is_nonempty(m.user_name) && e.user_name == m.user_name) || (is_nonempty(m.service_principal_name) && e.service_principal_name == m.service_principal_name) || (is_nonempty(m.group_name) && e.group_name == m.group_name))))
+bundle_added(l, t, bundle) = mapped(bundle, t).filter(m, !(is_present(l) && l.exists(e, (is_nonempty(m.user_name) && e.user_name == m.user_name) || (is_nonempty(m.service_principal_name) && e.service_principal_name == m.service_principal_name) || (is_nonempty(m.group_name) && e.group_name == m.group_name))))
 # an empty result is no list: Go writePermissions stores it as unset (apply_bundle_permissions.go:154-158), so a
 # written permissions: [] gets no owner entry
 with_bundle(l, t, bundle)  = len(flatten([is_present(l) ? l : [], bundle_added(l, t, bundle)])) == 0 ? absent : flatten([is_present(l) ? l : [], bundle_added(l, t, bundle)])
@@ -1593,7 +1593,7 @@ match_entry(dir, e) = stat(dir + "/" + e) == "file" ? [abs(dir + "/" + e)] : glo
 #   the literal path is cleaned as the Go Rel of its match is (process_root_includes.go); a "./" in e is removed
 
 # the references of a pipeline's run_as default: the top-level run_as is read as written (Go sees it after defaults)
-pipe_run_as_refs(n) = (segments(n)[1] == "pipelines" && !is_present((node_user(n) ?? {}).run_as)) ? refs_in(run_as@userconfig ?? {}) : []
+pipe_run_as_refs(n) = (segments(n)[1] == "pipelines" && !is_present(node_user(n).run_as)) ? refs_in(run_as@userconfig) : []
 
 # the block of task t that gets the default source of a job with a git_source: the first, in the order of Go's
 # sourceAwareTaskTypes, that is written without a source (apply_default_task_source.go:41-47, 82-93 setGitTaskSource)
@@ -1635,7 +1635,7 @@ local_abs(p)  = abs(dir(file_of(p)) + "/" + p)
 strip_ext(p)  = ends_with(p, ".designer.ipynb") ? p : replace(p, "\.[^./]*$", "")
 
 # spark_conf and custom_tags of a cluster are a correctly configured single node cluster (single_node_cluster.go)
-single_node(conf, tags) = conf["spark.databricks.cluster.profile"] == "singleNode" && starts_with(conf["spark.master"] ?? "", "local") && tags["ResourceClass"] == "SingleNode"
+single_node(conf, tags) = conf["spark.databricks.cluster.profile"] == "singleNode" && starts_with(conf["spark.master"], "local") && tags["ResourceClass"] == "SingleNode"
 #   single_node({"spark.databricks.cluster.profile": "singleNode", "spark.master": "local[*]"}, {ResourceClass: "SingleNode"})   true
 #   single_node({"spark.master": "local[*]"}, {ResourceClass: "SingleNode"})                                                   false
 
@@ -1704,8 +1704,8 @@ dbr_below(s) = is_present(s) && len(version(replace(s, "[.]x.*", ".99"))) >= 2 &
 # libraries.FindTasksWithLocalLibrariesByJob (libraries.go:57-91): a task with a local library, and every task of a
 # job one of whose environments has a local dependency; the check is off with the wheel wrapper
 lib_path(l)        = first_nonempty(first_nonempty(l.whl, l.jar), first_nonempty(l.egg, l.requirements))
-wheel_checked(j, t) = experimental.python_wheel_wrapper != true && ((t.libraries ?? []).exists(l, is_local_library(lib_path(l))) || j.environments[*].spec.dependencies[*].exists(d, is_local_dependency(d)))
-wheel_offender(j, t) = wheel_checked(j, t) && (dbr_below(t.new_cluster.spark_version) || (j.job_clusters ?? []).exists(c, c.job_cluster_key == t.job_cluster_key && dbr_below(c.new_cluster.spark_version)) || dbr_below(existing_dbr(t.existing_cluster_id)))
+wheel_checked(j, t) = experimental.python_wheel_wrapper != true && (t.libraries.exists(l, is_local_library(lib_path(l))) || j.environments[*].spec.dependencies[*].exists(d, is_local_dependency(d)))
+wheel_offender(j, t) = wheel_checked(j, t) && (dbr_below(t.new_cluster.spark_version) || j.job_clusters.exists(c, c.job_cluster_key == t.job_cluster_key && dbr_below(c.new_cluster.spark_version)) || dbr_below(existing_dbr(t.existing_cluster_id)))
 #   wheel_offender(j, {libraries: [{whl: "./dist/a.whl"}], new_cluster: {spark_version: "12.2.x-scala2.12"}})   true
 
 # the DBR of a cluster named by an existing_cluster_id as written: a bundle cluster reference
@@ -1762,13 +1762,13 @@ node_user(n)       = len(segments(n)) == 3 ? res_user[segments(n)[1]][segments(n
 own_fields(m)      = to_map(keys(m).filter(k, k != "grants" && k != "permissions").map(k, [k, m[k]]))
 #   own_fields({a: 1, grants: [], name: "x"}) = {a: 1, name: "x"}
 # the run_as default of a pipeline adds its references (pipe_run_as_refs)
-node_refs(n)       = len(segments(n)) == 3 ? flatten([refs_in(own_fields(node_user(n) ?? {})), uc_refs(n), pipe_run_as_refs(n)]) : refs_in(node_user(n) ?? {})
+node_refs(n)       = len(segments(n)) == 3 ? flatten([refs_in(own_fields(node_user(n))), uc_refs(n), pipe_run_as_refs(n)]) : refs_in(node_user(n))
 #   refs in a resource outside its grants and permissions; refs in a grants or permissions node
 # the references in the UC name fields of a resource as the capture leaves them (final values): a literal catalog
 # or schema name that the capture rewrote is a reference in Go's tree (uc_fields, §8 class uc_name)
-uc_refs(n)         = (uc_fields[segments(n)[1]] ?? []).flat_map(f, refs_in(at(path_of(n, f)) ?? {}))
+uc_refs(n)         = uc_fields[segments(n)[1]].flat_map(f, refs_in(at(path_of(n, f))))
 owners(n)          = node_refs(n).filter(r, is_present(node_of(r))).map(r, node_of(r))
-dep_nodes(n)       = ((node_user(n) ?? {}).lifecycle.depends_on ?? []).filter(d, is_present(d.resource) ? is_present(dep_target(d.resource)) : false).map(d, "resources." + dep_target(d.resource))
+dep_nodes(n)       = node_user(n).lifecycle.depends_on.filter(d, is_present(d.resource) ? is_present(dep_target(d.resource)) : false).map(d, "resources." + dep_target(d.resource))
 #   the lifecycle.depends_on entries that resolve (dep_target), as nodes
 direct_deps(n)     = flatten([owners(n), len(segments(n)) == 3 ? dep_nodes(n) : [res_path(n)]])
 #   a grants node also depends on its resource (the planner edge)
@@ -1814,7 +1814,7 @@ pipe_waits(p)      = unique(pipe_targets(p).filter(t, has_privileges(t) && !dire
 # written one: the SDK decoder lists every scalar field it finds in ForceSendFields, the loader copies that list
 # (:182), and so the field is "" in the tree when the bundle writes none (no required-field warning).
 alert_from_file(f) = merge(merge(to_map(["display_name", "warehouse_id"].filter(k, is_present(f[k])).map(k, [k, ""])), to_map(["custom_summary", "schedule", "evaluation", "effective_run_as", "run_as", "run_as_user_name", "parent_path", "parameters", "custom_template_format", "create_time", "owner_user_name", "update_time", "lifecycle_state", "id"].filter(k, is_present(f[k])).map(k, [k, f[k]]))), {query_text: joined_lines(f.query_text, f.query_lines), custom_description: joined_lines(f.custom_description, f.custom_description_lines)})
-joined_lines(text, lines) = len(lines ?? []) == 0 ? text : join(lines.map(l, l + "\n"), "")
+joined_lines(text, lines) = len(lines) == 0 ? text : join(lines.map(l, l + "\n"), "")
 #   joined_lines("select 2", absent) = "select 2"    joined_lines(absent, ["select 2"]) = "select 2" followed by a newline
 
 # pipeline library expansion (§8 pipelines.*.libraries). lib_field is the block that holds the path; lib_is_local is
@@ -1838,7 +1838,7 @@ thumb_ok(p)        = thumb_set(p) && stat(sync.root + "/" + p) != "absent" && th
 # the number of trigger kinds an entry of lifecycle.triggers sets
 trigger_kinds(t)   = (is_present(t.on_bundle_deploy) ? 1 : 0) + (is_present(t.on_file_change) ? 1 : 0) + (is_present(t.on_value_change) ? 1 : 0)
 # managed triggers_state key/value pairs: the resource's value triggers
-value_triggers(r)  = (r.lifecycle.triggers ?? []).filter(t, is_present(t.on_value_change))
+value_triggers(r)  = r.lifecycle.triggers.filter(t, is_present(t.on_value_change))
 
 # apps/validate.go appResourceRef and warnForAppResourcePermissions
 app_kinds(r)       = app_ref_kinds.filter(k, is_present(r[k]))
@@ -1846,7 +1846,7 @@ app_ref_value(r, k) = (k == "postgres" && !is_nonempty(r.postgres.branch)) ? r.p
 app_ref(r)         = len(app_kinds(r)) == 0 ? absent : app_ref_value(r, app_kinds(r)[0])
 app_target(r)      = is_present(app_ref(r)) ? (matches(app_ref(r), app_ref_re) ? refs(app_ref(r))[0] : absent) : absent
 #   app_target({job: {id: "${resources.jobs.j.id}"}}) = "resources.jobs.j.id"
-app_permission_gap(r, a) = is_present(app_target(r)) ? (len(at(path_of(res_path(app_target(r)), "permissions")) ?? []) > 0 && !(at(path_of(res_path(app_target(r)), "permissions")) ?? []).exists(e, e.service_principal_name == "${resources.apps." + a + ".service_principal_client_id}")) : false
+app_permission_gap(r, a) = is_present(app_target(r)) ? (len(at(path_of(res_path(app_target(r)), "permissions"))) > 0 && !at(path_of(res_path(app_target(r)), "permissions")).exists(e, e.service_principal_name == "${resources.apps." + a + ".service_principal_client_id}")) : false
 #   true when the referenced resource has permissions and none names the app's service principal
 
 ## 12  SPEC LINTER   (lint.py, part of ./task checks; user configs are checked by the `check` rules)

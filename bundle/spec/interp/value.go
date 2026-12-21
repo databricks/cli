@@ -46,6 +46,8 @@ type Value struct {
 	// load reads both for its warnings (an unknown key that is an anchor is not reported).
 	Anchor bool
 	KeyLoc map[string]Loc
+	// OfAbsent marks the empty list a macro makes of an absent list (LANG "Absent").
+	OfAbsent bool
 	// Raw is the as-written text of a string with a ${...} reference (X1). "" when there is none.
 	Raw string
 	// Msg is the reason of a failure, and Origin the field whose rule made it (a failure read from
@@ -216,4 +218,12 @@ func Equal(a, b *Value) bool {
 		return true
 	}
 	return false
+}
+
+// settled is the value as a field holds it: the empty list a macro made of an absent list is absent.
+func (v *Value) settled() *Value {
+	if v.K == list && v.OfAbsent {
+		return Abs
+	}
+	return v
 }
