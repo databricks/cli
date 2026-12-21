@@ -208,7 +208,9 @@ def badges(meta):
     if meta["both"]:
         out.append('<span class="b" title="the old name wins when both names are written">both: old</span>')
     if meta.get("nopath"):
-        out.append('<span class="b" title="the diagnostic is reported without a path, as Go reports it">path: none</span>')
+        out.append(
+            '<span class="b" title="the diagnostic is reported without a path, as Go reports it">path: none</span>'
+        )
     for d in meta["deltas"]:
         out.append(f'<span class="b delta" title="deliberate change from current behavior">Δ{d}</span>')
     for e in meta["exc"]:
