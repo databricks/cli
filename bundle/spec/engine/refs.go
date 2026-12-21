@@ -446,13 +446,19 @@ func (s *state) refText(v, name string) string {
 	if t, ok := fieldText(nv); ok {
 		return t
 	}
-	if nv == nil {
+	if nv == nil && s.failed() {
+		// a variable without a value after an error (a lookup that failed): Go has stopped before
+		// its references are resolved
 		return v
 	}
-	// A map or a list is not the value of a string: Go's normalizer warns and drops the value (X8),
-	// at the place of the reference. It names an element of a list by its index among the elements
-	// it kept, so the elements dropped before it in the same list are not counted.
-	w := diag.Diagnostic{Severity: diag.Warning, Summary: "expected string, found " + refKind(nv), Locations: s.meta.Locate(structPaths(s.refPath)[0])}
+	// A null, a map or a list is not the value of a string: Go's normalizer warns and drops the
+	// value (X8), at the place of the reference. It names an element of a list by its index among the
+	// elements it kept, so the elements dropped before it in the same list are not counted.
+	summary := "expected string, found " + refKind(nv)
+	if nv == nil {
+		summary = "expected a string value, found null"
+	}
+	w := diag.Diagnostic{Severity: diag.Warning, Summary: summary, Locations: s.meta.Locate(structPaths(s.refPath)[0])}
 	path := s.refPath
 	if last := len(path) - 1; last >= 0 && path[last].isIndex {
 		list := structPaths(path[:last])[0].String()
@@ -612,6 +618,36 @@ func (s *state) refPending(fm *FieldMeta, name string) *sdec {
 	return d
 }
 
+// refEntry resolves an entry of a map of objects written as one reference (fm is the entry's own
+// meta). When it resolves to a map, apply decodes it into the entry, as the value of a file, at the
+// place of the reference; a value of another kind is Go's normalization warning, and the entry
+// stays empty.
+func (s *state) refEntry(fm *FieldMeta, apply func(d *sdec)) {
+	text := s.meta.Refs[fm.Ref(s.meta)]
+	if s.refSite != nil {
+		s.refSite(text)
+		return
+	}
+	v, st := s.refString(text, s.refSeen[:1])
+	if st == refFail {
+		s.reportRef("")
+		return
+	}
+	if t, ok := v.(string); ok && t == text {
+		return
+	}
+	pos := fm.Pos(s.meta)
+	d := &sdec{meta: s.meta, file: pos.File, path: slices.Clone(s.refPath)}
+	d.anyEvents(v, yamlevent.Event{Line: pos.Line, Col: pos.Col})
+	s.refUpd = append(s.refUpd, func() {
+		var self FieldMeta
+		if _, ok := d.sobject(0, &self); ok {
+			apply(d)
+		}
+		s.refDecoded(d)
+	})
+}
+
 // refDecoded takes the warnings of a decoder that applied a pending reference.
 func (s *state) refDecoded(d *sdec) {
 	for _, w := range d.diags {
@@ -668,20 +704,43 @@ func (d *sdec) anyEvents(v any, at yamlevent.Event) {
 			keys = append(keys, k)
 		}
 		slices.Sort(keys)
+		places, _ := d.meta.anyPlacesOf(x).(map[string]anyPlace)
 		for _, k := range keys {
-			d.scalar(at, yamlevent.KindKey, yamlevent.TagStr, k)
-			d.anyEvents(x[k], at)
+			kat, vat := at, at
+			if p, ok := places[k]; ok {
+				kat, vat = d.placeEvent(at, p.key), d.placeEvent(at, p.val)
+			}
+			d.scalar(kat, yamlevent.KindKey, yamlevent.TagStr, k)
+			d.anyEvents(x[k], vat)
 		}
 		d.closeAt(m, at, yamlevent.KindMapEnd)
 	case []any:
 		l := d.open(at, yamlevent.KindSeqStart)
-		for _, e := range x {
-			d.anyEvents(e, at)
+		var places []Pos
+		if len(x) > 0 {
+			places, _ = d.meta.anyPlacesOf(x).([]Pos)
+		}
+		for i, e := range x {
+			eat := at
+			if i < len(places) {
+				eat = d.placeEvent(at, places[i])
+			}
+			d.anyEvents(e, eat)
 		}
 		d.closeAt(l, at, yamlevent.KindSeqEnd)
 	default:
 		d.scalar(at, yamlevent.KindScalar, yamlevent.TagStr, fmt.Sprint(x))
 	}
+}
+
+// placeEvent is the event at moved to the place p of a value of the variables. The events of the
+// decoder are in one file, the reference's: a value written in another file keeps the place of the
+// reference.
+func (d *sdec) placeEvent(at yamlevent.Event, p Pos) yamlevent.Event {
+	if p.File == d.file {
+		at.Line, at.Col = p.Line, p.Col
+	}
+	return at
 }
 
 // resolveText resolves the references of a string a rule reads or has just written, so the rule

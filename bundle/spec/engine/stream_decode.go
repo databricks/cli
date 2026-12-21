@@ -51,6 +51,9 @@ type sdec struct {
 	// their value: a rule of the load reports them, for every target (step_keys.go).
 	deferred bool
 	refKeys  []refKey
+	// placesAny is set while a value of type any in the variables is decoded: the places of what is
+	// inside it are kept (Meta.anyPlaces).
+	placesAny bool
 	// load is set for the decode of the files of a bundle, merged or not: a set list drops its equal
 	// elements and a written zero follows the presence clause there (refl_sdecode.go). It is not set
 	// for the decode of a value a reference resolved to.
@@ -384,7 +387,17 @@ func (d *sdec) sanyField(v int32, fm *FieldMeta) (any, bool) {
 		return nil, false
 	}
 	fm.place(d.meta, d.spos(v), Set)
+	if d.inVariables() {
+		d.placesAny = true
+		defer func() { d.placesAny = false }()
+	}
 	return d.sanyValue(v), true
+}
+
+// inVariables reports whether the decoder is in the variables of the root or of a target, whose
+// values a reference copies into the fields of the resources.
+func (d *sdec) inVariables() bool {
+	return len(d.path) > 0 && d.path[0].text() == "variables" || len(d.path) > 2 && d.path[2].text() == "variables"
 }
 
 // sanyValue is decoder.anyValue.
@@ -401,14 +414,31 @@ func (d *sdec) sanyValue(v int32) any {
 		v = d.smerged(v)
 		e = &d.ev[v]
 		out := make(map[string]any, d.entries(v))
+		var places map[string]anyPlace
+		if d.placesAny && d.entries(v) > 0 {
+			places = make(map[string]anyPlace, d.entries(v))
+		}
 		for k := v + 1; k < e.End; k = d.after(k + 1) {
 			out[string(d.raw(k))] = d.sanyValue(k + 1)
+			if places != nil {
+				places[string(d.raw(k))] = anyPlace{key: d.spos(k), val: d.spos(d.at(k + 1))}
+			}
+		}
+		if places != nil {
+			d.meta.placeAny(out, places)
 		}
 		return out
 	case yamlevent.KindSeqStart:
 		out := make([]any, 0, d.count(v))
+		var places []Pos
 		for it := v + 1; it < e.End; it = d.after(it) {
 			out = append(out, d.sanyValue(it))
+			if d.placesAny {
+				places = append(places, d.spos(d.at(it)))
+			}
+		}
+		if len(places) > 0 {
+			d.meta.placeAny(out, places)
 		}
 		return out
 	default:

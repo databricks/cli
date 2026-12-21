@@ -88,6 +88,9 @@ type reflField struct {
 	// load checks it with meanwhile.
 	later bool
 	sch   int32
+	// internal is set for a field tagged bundle:"internal" that the CLI fills in itself: a file that
+	// writes it is warned and the value is not decoded (internalField).
+	internal bool
 }
 
 type reflStruct struct {
@@ -272,6 +275,7 @@ func buildReflStruct(t, meta reflect.Type, sch int32) *reflStruct {
 		if c.omit && !ft.ptr && ft.kind < rAny {
 			f.forceSend = c.forceSend
 		}
+		f.internal = isInternalField(t, c.sf)
 		st.byName[c.key] = int32(len(st.fields))
 		st.fields = append(st.fields, f)
 	}

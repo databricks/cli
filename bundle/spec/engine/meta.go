@@ -14,6 +14,8 @@
 // and 10 tasks each allocates the task metas in one slice per job, not one per task.
 package engine
 
+import "reflect"
+
 // Presence is whether a field was written.
 type Presence uint8
 
@@ -246,6 +248,14 @@ type Meta struct {
 	// nulls are the places of the map entries written with a null, by their path as text: such an
 	// entry has no meta of its own.
 	nulls map[string]Pos
+	// anyPlaces are the places of the entries of the maps and the elements of the lists inside the
+	// values of type any of the variables, by the identity of the map or the list
+	// (reflect.Value.Pointer): a value a reference copies into a resource keeps the places of
+	// what it holds, as in Go. A map or a list that a rule or a round makes anew has none.
+	anyPlaces map[uintptr]any
+	// internal are the internal fields the files wrote, which the decoder skipped, in the order it
+	// met them (internal_fields.go).
+	internal []internalHit
 }
 
 // nullAt records the place of the map entry at path, which a file wrote with a null.
@@ -361,4 +371,26 @@ func (m *Meta) null(dm *FieldMeta, sm FieldMeta) {
 		return
 	}
 	m.also(dm.Pos(m), sm.Pos(m))
+}
+
+// anyPlace is where the key and the value of an entry of a map of type any were written.
+type anyPlace struct {
+	key, val Pos
+}
+
+// placeAny records the places of what the map or the list v holds: a map[string]anyPlace for a map,
+// a []Pos for a list.
+func (m *Meta) placeAny(v, places any) {
+	if m.anyPlaces == nil {
+		m.anyPlaces = map[uintptr]any{}
+	}
+	m.anyPlaces[reflect.ValueOf(v).Pointer()] = places
+}
+
+// anyPlacesOf are the places placeAny recorded for v, or nil.
+func (m *Meta) anyPlacesOf(v any) any {
+	if m.anyPlaces == nil {
+		return nil
+	}
+	return m.anyPlaces[reflect.ValueOf(v).Pointer()]
 }

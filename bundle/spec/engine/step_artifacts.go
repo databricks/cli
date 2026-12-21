@@ -147,8 +147,8 @@ func libraryPath(l *compute.Library) string {
 //     files their patterns match (filepath.Glob), of which only the latest version of a wheel is
 //     kept. A pattern without a match is an error, and then the list stays as it is.
 //
-// The first artifact with an error is the last one prepared. An artifact written as null is skipped:
-// Go reports it ("Artifact not properly configured"), no rule of the spec does.
+// The first artifact with an error is the last one prepared. An artifact written as null is an
+// error, and the others are still prepared (prepare.go:38-46).
 //
 //spec:claims artifacts.*.dynamic_version#xform#1
 //spec:claims artifacts.*.build#default#1
@@ -158,13 +158,18 @@ func libraryPath(l *compute.Library) string {
 //spec:claims artifacts.*.files#check#2
 //spec:claims artifacts.*#check#1
 //spec:claims artifacts.*#check#2
+//spec:claims artifacts.*#check#3
 //spec:reads presets.artifacts_dynamic_version artifacts.*.path artifacts.*.type artifacts.*.include artifacts.*.git
 //spec:writes artifacts.*.dynamic_version artifacts.*.build artifacts.*.files
 func (s *state) stepArtifacts() {
 	dynamic := s.cfg.Presets.ArtifactsDynamicVersion
 	for _, name := range slices.Sorted(maps.Keys(s.cfg.Artifacts)) {
 		a, m := s.cfg.Artifacts[name], s.root.ArtifactsMeta[name]
-		if a == nil || m == nil {
+		if a == nil {
+			s.report(stepRule("artifacts.*#check#3"), diag.Error, "Artifact not properly configured", Pos{}, "artifacts", name)
+			continue
+		}
+		if m == nil {
 			continue
 		}
 		if dynamic && a.Type == config.ArtifactPythonWheel && (!s.addedArtifact || name != pythonArtifact) {

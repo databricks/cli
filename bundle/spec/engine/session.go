@@ -33,7 +33,8 @@ import (
 // written whatever its meta says.
 type Session struct {
 	s *state
-	// done is the number of stages that ran: 1 after Open, 2 after Select, 3 after Init.
+	// done is the number of stages that ran: 1 after Open, 2 after Select, 3 after Init, 4 after
+	// Check.
 	done int
 	// loadErr is set when the files could not be read: there are no rules to run on the tree.
 	loadErr bool
@@ -53,6 +54,9 @@ type Session struct {
 type OpenInputs struct {
 	// Env is the process environment the engine reads (DATABRICKS_*, BUNDLE_VAR_*), for every stage.
 	Env map[string]string
+	// CLIVersion is the version the constraint of bundle.databricks_cli_version is checked against;
+	// "" is the version of this build.
+	CLIVersion string
 }
 
 // SelectInputs are the inputs of the target selection.
@@ -68,9 +72,14 @@ type InitInputs struct {
 	Vars    []string
 	Flags   map[string]string
 	Host    string
-	User    *iam.User
-	Git     *GitInfo
-	Lookup  LookupFunc
+	// User and Git are the results of the effects user and git when the caller has them already;
+	// CurrentUser and GitDetails are the calls that get them, which run in parallel with the rules
+	// (effects.go). A value given wins over its call.
+	User        *iam.User
+	Git         *GitInfo
+	CurrentUser CurrentUserFunc
+	GitDetails  GitFunc
+	Lookup      LookupFunc
 }
 
 // Result is what a load gives besides its diagnostics: the tree, its meta, and the values the old
@@ -103,6 +112,11 @@ type Result struct {
 	// Facts are what the rules of Init found that the telemetry of a command reports.
 	Facts Facts
 
+	// Git is the repository of the bundle root the effect git gave, nil when it gave none, and
+	// GitErr the error of its call (Init). The command keeps the worktree on bundle.Bundle.
+	Git    *GitInfo
+	GitErr error
+
 	// SyncRootPath is the folder the sync paths are relative to, with the separators of this
 	// machine; "" when the sync paths have no common root (Init; bundle.Bundle.SyncRootPath).
 	SyncRootPath string
@@ -132,7 +146,7 @@ const nameTargetSuffix = "${bundle.name}/${bundle.target}"
 // is never nil: when the files cannot be read it holds what was merged before the error.
 func Open(ctx context.Context, bundleRoot string, in OpenInputs) (*Session, Diagnostics) {
 	l, err := loadFiles(bundleRoot)
-	s := &state{ctx: ctx, cfg: l.cfg, meta: l.meta, root: l.meta.Root, in: Inputs{Env: in.Env}, dir: bundleRoot}
+	s := &state{ctx: ctx, cfg: l.cfg, meta: l.meta, root: l.meta.Root, in: Inputs{Env: in.Env, CLIVersion: in.CLIVersion}, dir: bundleRoot}
 	se := &Session{s: s, done: 1, dec: l.dec}
 	for _, d := range l.diags {
 		s.diags = append(s.diags, Diagnostic{Diagnostic: d})
@@ -243,7 +257,7 @@ func (se *Session) dropTargets() {
 
 // Init runs the rules of the initialize phase on the tree of the selected target.
 func (se *Session) Init(in InitInputs) Diagnostics {
-	if se.done == 3 {
+	if se.done >= 3 {
 		panic("engine: Init runs once")
 	}
 	s := se.s
@@ -261,20 +275,31 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 	// resolve it.
 	written := s.cfg.Workspace.RootPath
 	se.res.RootPathIsNameTargetScoped = written == "" || strings.HasSuffix(strings.TrimSuffix(written, "/"), nameTargetSuffix)
-	// the old pipeline sets the current user just before Initialize, not during the load
-	s.setCurrentUser()
 	if se.dropped {
 		s.cfg.Targets, s.cfg.Environments = se.targets, se.environments
 	}
+	// the old pipeline sets the current user just before Initialize, not during the load: the calls
+	// start here, and the tree takes the user where a rule first reads it
+	s.startEffects(in)
+	defer s.stopEffects()
 	s.foldKeyedLists()
 	s.runRules()
 	if !s.failed() {
 		s.resolveVolumePathRefs()
 	}
+	s.ensureUser()
+	s.ensureGit()
+	se.res.Git, se.res.GitErr = s.in.Git, s.eff.gitErr
 	if se.dropped {
 		se.dropTargets()
 	}
 	se.res.Facts = s.facts
+	if at := s.eff.abortAt; at > 0 {
+		// an error before the current user was needed: Go has stopped there
+		s.diags = s.diags[:at]
+		se.stopAt(StopEntry, at)
+		return se.since(mark)
+	}
 	if point := stopPoint(s.diags[mark:]); point != StopNone {
 		se.stopAt(point, mark)
 		return se.since(mark)
@@ -285,6 +310,23 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 			se.res.SyncRootPath = filepath.FromSlash(root.V)
 		}
 	}
+	return se.since(mark)
+}
+
+// Check runs the checks of the config that Init left, which Go runs after every other step of the
+// initialize phase: the required fields and the enum values of the schema (validate.Required and
+// validate.Enum). It does nothing after an error, and it runs once, after Init.
+func (se *Session) Check() Diagnostics {
+	s := se.s
+	if s.failed() {
+		return nil
+	}
+	if se.done != 3 {
+		panic("engine: Check runs once, after Init")
+	}
+	se.done = 4
+	mark := len(s.diags)
+	s.runFinalRules()
 	return se.since(mark)
 }
 
@@ -313,7 +355,7 @@ func (se *Session) stopAt(point Stop, mark int) {
 		}
 	}
 	s.diags = kept
-	fresh, _ := Open(s.ctx, s.dir, OpenInputs{Env: s.in.Env})
+	fresh, _ := Open(s.ctx, s.dir, OpenInputs{Env: s.in.Env, CLIVersion: s.in.CLIVersion})
 	if fresh.loadErr || fresh.s.failed() {
 		return
 	}

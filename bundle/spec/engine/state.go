@@ -100,6 +100,8 @@ type state struct {
 	perm permChain
 	// order is the list of positions a step sorts (step_jobs.go), reused from one list to the next.
 	order []int
+	// eff are the effect calls of Init (effects.go).
+	eff effects
 }
 
 // keyCache is the sorted keys of a map and the sizes of the map and of its meta when they were
