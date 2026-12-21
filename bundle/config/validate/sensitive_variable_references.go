@@ -133,7 +133,7 @@ func SensitiveVariables(root dyn.Value) map[string]bool {
 		}
 	}
 	for _, r := range variableReferences(root) {
-		if dresources.IsSensitiveResourceField(r.path) {
+		if dresources.IsSensitiveResourceField(dyn.ToStructPath(r.path)) {
 			out[r.name] = true
 		}
 	}
