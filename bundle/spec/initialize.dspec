@@ -879,7 +879,6 @@ genie_agents.*.definition.resources.volumes[*].path : Tmpl
 # class cluster_spec: clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster (Go cluster_fixups.go; the pool rules below do NOT reach for_each_task.task)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}
   drop      when is_set(..instance_pool_id)
-  check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  node type ignored: instance_pool_id is set (Go cluster_fixups.go)   Δ50
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id
   drop      when !is_set(..instance_pool_id)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk
@@ -893,8 +892,6 @@ genie_agents.*.definition.resources.volumes[*].path : Tmpl
   xform     {}                                                         when is_set(..instance_pool_id) && is_set(.)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes
   xform     {google_service_account: .google_service_account}          when is_set(..instance_pool_id) && is_set(.)
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}
-  check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)   Δ50
 # Go set_default.go: the pattern stops at a clients key that is not written, so `workload_type: {}` gets none
 {clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients : map
   fill      {notebooks: true, jobs: true}                              when is_set(.)   mutated: skip

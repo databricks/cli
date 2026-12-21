@@ -69,7 +69,6 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ44", compat: "C3", reason: "** in a pipeline library path matches one directory level, with a warning"},
 	{marker: "Δ45", compat: "C3", reason: "a development root path without the user name as a path segment is reported"},
 	{marker: "Δ46", old: upperCaseExtension, compat: "C1", reason: "an included file with its extension in upper case is loaded; Go rejects it"},
-	{marker: "Δ50", compat: "C3", reason: "a cluster field that the pool rules drop is reported"},
 	{marker: "Δ52", config: keptReference, compat: "C2", reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},
 	{marker: "Δ54", old: timeConversion, compat: "C1", reason: "a timestamp in a complex variable is a value; Go fails to convert it back from its typed config"},
 	{marker: "Δ55", old: indexIntoReference, compat: "C1", reason: "a block written as one whole reference to a resource stays a reference; Go fails when it looks for a path below it"},

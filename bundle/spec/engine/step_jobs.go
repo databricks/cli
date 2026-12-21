@@ -75,12 +75,6 @@ func rotate[A, B any](a []A, b []B, order []int, j int) {
 	}
 }
 
-// Rule ids of the two warnings of the cluster rules.
-const (
-	ruleNodeTypeIgnored  = "{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1"
-	ruleAttributesPruned = "{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}#check#1"
-)
-
 // clusterMeta are the metas of the fields of a cluster spec that the cluster rules write. A cluster
 // resource and a cluster of a job have different meta types with the same fields.
 type clusterMeta struct {
@@ -119,13 +113,11 @@ func resourceClusterMeta(m *ClusterMeta) clusterMeta {
 // reached, as in Go. A cluster resource and a job cluster get the default workload clients.
 //
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1
-//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#drop#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1
-//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}#check#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients#fill#1
 //spec:claims jobs.*.job_clusters[*].new_cluster.num_workers#default#1
 //spec:writes {clusters.*,jobs.*.job_clusters[*].new_cluster,jobs.*.tasks[*].new_cluster}.{node_type_id,driver_node_type_id,driver_instance_pool_id,enable_elastic_disk,aws_attributes,azure_attributes,gcp_attributes}
@@ -174,25 +166,6 @@ func (s *state) poolCluster(c *compute.ClusterSpec, m *clusterMeta, parts ...any
 		c.DriverInstancePoolId = ""
 		*m.driverPool = FieldMeta{}
 		return
-	}
-	// The warnings are for the values a file wrote: the user is told what the pool replaces.
-	for _, f := range [...]struct {
-		fm   *FieldMeta
-		name string
-	}{{m.nodeType, "node_type_id"}, {m.driverNodeType, "driver_node_type_id"}} {
-		if f.fm.Pres() == Set && f.fm.Pos(s.meta).Line > 0 {
-			s.report(stepRule(ruleNodeTypeIgnored), diag.Warning,
-				"node type ignored: instance_pool_id is set (Go cluster_fixups.go)", f.fm.Pos(s.meta), append(slices.Clone(parts), f.name)...)
-		}
-	}
-	for _, f := range [...]struct {
-		fm   *FieldMeta
-		name string
-	}{{m.aws, "aws_attributes"}, {m.azure, "azure_attributes"}, {m.gcp, "gcp_attributes"}} {
-		if f.fm.Pres() == Set && f.fm.Pos(s.meta).Line > 0 {
-			s.report(stepRule(ruleAttributesPruned), diag.Warning,
-				"cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)", f.fm.Pos(s.meta), append(slices.Clone(parts), f.name)...)
-		}
 	}
 	if c.AwsAttributes != nil {
 		c.AwsAttributes = &compute.AwsAttributes{InstanceProfileArn: c.AwsAttributes.InstanceProfileArn}
