@@ -1172,6 +1172,11 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 			wantOptions: "    GPU_8xH100 - 4 accelerators per node [Public Preview]\n    GPU_FUTURE - 16 accelerators per node\n    GPU_1xA10 - 1 accelerator per node",
 		},
 		{
+			name:        "workspace supports only eight-GPU H100 nodes",
+			response:    `{"compute_options":[{"hardware_accelerator":"GPU_8xH100","per_node_accelerator_count":8,"multi_node_supported":true}]}`,
+			wantOptions: "    GPU_8xH100 - 8 accelerators per node",
+		},
+		{
 			name:        "workspace confirms RTX6000 availability",
 			response:    `{"compute_options":[{"hardware_accelerator":"GPU_1xRTX6000","per_node_accelerator_count":1,"launch_stage":"GA"}]}`,
 			wantOptions: "    GPU_1xRTX6000 - 1 accelerator per node",
@@ -1216,7 +1221,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 			if tt.wantOptions == "" {
 				assert.NotContains(t, out.String(), "Supported accelerator types")
 			} else {
-				options, found := strings.CutPrefix(out.String(), "config.compute\n  Which accelerators to run on and how many.\n\n  Supported accelerator types:\n")
+				options, found := strings.CutPrefix(out.String(), "config.compute\n  Which accelerators to run on and how many.\n\n  Supported accelerator types in this workspace:\n")
 				require.True(t, found)
 				options, _, found = strings.Cut(options, "\n\n  Fields:")
 				require.True(t, found)

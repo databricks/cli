@@ -1054,9 +1054,9 @@ func renderConfigField(w io.Writer, command string, f configField, computeOption
 	showDocs := true
 	if fieldUsesComputeOptions(f.path) && computeOptions != nil {
 		showDocs = len(computeOptions) == 0
-		heading := "Supported accelerator types:"
+		heading := "Supported accelerator types in this workspace:"
 		if f.path == "config.compute.num_accelerators" {
-			heading = "Supported num_accelerators by accelerator type:"
+			heading = "Supported num_accelerators by accelerator type in this workspace:"
 		}
 		fmt.Fprintf(w, "\n  %s\n", heading)
 		if len(computeOptions) == 0 {
