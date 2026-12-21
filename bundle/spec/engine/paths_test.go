@@ -86,6 +86,15 @@ resources:
 	assert.Equal(t, "/Workspace/Users/"+testUser.UserName+"/.bundle/b/default/files/shared/main.py", cfg.Resources.Jobs["j"].Tasks[0].SparkPythonTask.PythonFile)
 }
 
+// A sync pattern that resolves outside the sync root is kept as the rewrite gives it, without a
+// diagnostic of Initialize (rewrite_sync_paths.go:34-44, 59-69).
+func TestSyncPatternOutsideTheRootGivesNoWarning(t *testing.T) {
+	cfg, _, ds := loadText(t, "bundle:\n  name: b\nworkspace:\n  host: https://acme.test\nsync:\n  include:\n    - ../sibling/*.txt\n  exclude:\n    - ../sibling/skip.txt\n")
+	assert.Empty(t, ds)
+	assert.Equal(t, []string{"../sibling/*.txt"}, cfg.Sync.Include)
+	assert.Equal(t, []string{"../sibling/skip.txt"}, cfg.Sync.Exclude)
+}
+
 // A root written as exactly /Workspace has none of the prefixes Go skips ("/Workspace/",
 // "/Volumes/"), so it gets the prefix again, without a diagnostic (prepend_workspace_prefix.go:42-54).
 func TestExactWorkspaceRootGivesNoWarning(t *testing.T) {

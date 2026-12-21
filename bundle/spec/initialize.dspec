@@ -456,7 +456,6 @@ sync.paths : list(Str)
   xform     .map(p, rel(sync.root, abs(dir(file_of(p)) + "/" + p)))
 sync.{include, exclude} : list(Str)
   xform     .map(p, slash(rel(sync.root, abs(dir(file_of(p)) + "/" + p))))
-  check     !is_present(.) || inside_base(.)                                                W  matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)   Δ8   stop: entry
   check     !is_present(.@userconfig) || .@userconfig.all(p, rel(sync.root, dir(file_of(p))) == "." || !(starts_with(p, "!") || ends_with(p, "/") || !contains(p, "/")))   W  pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)   Δ42   stop: entry
 
 ### workspace
@@ -1530,8 +1529,6 @@ count_nonempty(a, b, c) = (is_nonempty(a) ? 1 : 0) + (is_nonempty(b) ? 1 : 0) + 
 kind_name(v)        = is_kind(v, "list") ? "sequence" : is_kind(v, "map") ? "map" : is_kind(v, "string") ? "string" : is_kind(v, "bool") ? "bool" : is_kind(v, "int") ? "int" : "float"
 # a reference as it is written
 ref_text(r)         = "${" + r + "}"
-inside_base(ps)     = ps.all(p, p != ".." && !starts_with(p, "../"))
-#   inside_base(["a/b", "."]) = true    inside_base(["../x"]) = false    inside_base([".."]) = false
 
 same_principal(a, b) = (a.user_name ?? "") == (b.user_name ?? "") && (a.group_name ?? "") == (b.group_name ?? "") && (a.service_principal_name ?? "") == (b.service_principal_name ?? "")
 #   same_principal({user_name: "a"}, {user_name: "a"}) = true    same_principal({user_name: "a"}, {group_name: "a"}) = false
