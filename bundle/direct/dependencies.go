@@ -3,13 +3,13 @@ package direct
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/dagrun"
-	"github.com/databricks/cli/libs/dyn"
 )
 
 // DetectDependencyCycle reports a cycle in the dependencies between the resources in configRoot
@@ -21,7 +21,7 @@ import (
 func DetectDependencyCycle(ctx context.Context, configRoot *config.Root, db *dstate.Database) *dagrun.CycleError {
 	// makePlan reads each resource back by its key's string form and panics on a key that does
 	// not survive it; leave such configs to the plan.
-	if hasKeyNotReadableByString(configRoot.Value()) {
+	if hasKeyNotReadableByString(configRoot) {
 		return nil
 	}
 
@@ -64,16 +64,15 @@ func DetectDependencyCycle(ctx context.Context, configRoot *config.Root, db *dst
 }
 
 // hasKeyNotReadableByString reports whether a resource key changes when its path goes through
-// its string form, as a key with a dot does.
-func hasKeyNotReadableByString(root dyn.Value) bool {
-	found := false
-	pattern := dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey())
-	_, _ = dyn.MapByPattern(root, pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		parsed, err := dyn.NewPathFromString(p.String())
-		if err != nil || !parsed.Equal(p) {
-			found = true
+// its string form, as a key with a dot does: the string form of a path writes a key as it is,
+// and its parser splits at "." and "[".
+func hasKeyNotReadableByString(root *config.Root) bool {
+	for _, group := range root.Resources.AllResources() {
+		for key := range group.Resources {
+			if key == "" || strings.ContainsAny(key, ".[]") {
+				return true
+			}
 		}
-		return v, nil
-	})
-	return found
+	}
+	return false
 }

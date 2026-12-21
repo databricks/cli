@@ -411,6 +411,14 @@ func (r Root) ListLength(path *structpath.PathNode) (int, bool) {
 	return len(items), ok
 }
 
+// IsSet reports whether the configuration as it was last converted (see [Root.WalkStrings])
+// has a value at path, also one the typed configuration does not tell from no value (a list
+// written without items, a null).
+func (r Root) IsSet(path *structpath.PathNode) bool {
+	v, ok := r.valueOf(path)
+	return ok && v.IsValid()
+}
+
 // Checkpoint is a state of the configuration that [Root.Restore] returns to.
 type Checkpoint struct {
 	value dyn.Value

@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/libs/structs/structpath"
+
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // checkReferenceTargets reports references to resources that are not defined in the config.
@@ -47,11 +47,11 @@ func checkReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) error
 				if dep.Node == "" {
 					continue
 				}
-				targetPath, err := dyn.NewPathFromString(dep.Node)
+				targetPath, err := structpath.ParsePath(dep.Node)
 				if err != nil {
 					continue
 				}
-				if v, _ := dyn.GetByPath(configRoot.Value(), targetPath); v.IsValid() {
+				if configRoot.IsSet(targetPath) {
 					continue
 				}
 				errs = append(errs, fmt.Errorf("cannot plan %s: %s refers to %s, which is not defined in the bundle configuration", node, dep.Label, dep.Node))
