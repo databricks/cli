@@ -3,9 +3,7 @@
 # the text that the server sent. The times are in 1999, which the [TIMESTAMP] replacement
 # leaves as they are.
 trace $CLI account federation-policy get policy-2 &> out.get.$DATABRICKS_CLI_GO_SDK.txt
-# The legacy command prints this policy and the modular command fails on it, so the exit
-# code differs by SDK and each SDK's output shows its result.
-trace $CLI account federation-policy get policy-3 &> out.get-not-rfc3339.$DATABRICKS_CLI_GO_SDK.txt || true
+trace_fails_on_modular $CLI account federation-policy get policy-3 &> out.get-not-rfc3339.$DATABRICKS_CLI_GO_SDK.txt
 
 title "Recorded requests"
 trace print_requests.py --get //accounts/
