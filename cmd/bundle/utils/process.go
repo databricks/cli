@@ -648,6 +648,23 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
+	// Report a dependency cycle the plan would reject, before deploy uploads anything. It runs
+	// after every step above that changes the config, so it checks what the plan sees (for
+	// example, SecretScopeFixups adds a secret scope's ACL, which refers back to the scope); a
+	// saved plan (--plan) is not planned again, so PreDeployChecks is off for it.
+	if opts.Validate {
+		bundle.ApplyContext(ctx, b, validate.DependencyCycle())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+	if opts.PreDeployChecks {
+		bundle.ApplyContext(ctx, b, validate.DependencyCycleAfterBuild())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
 	if opts.Deploy {
 		var outputHandler sync.OutputHandler
 		if opts.Verbose {
