@@ -1,0 +1,1 @@
+* Fix migrating Terraform state to the direct engine for a bundle with a field that references a whole map or list, such as `tags: ${resources.jobs.src.tags}`: `bundle plan` and `bundle deploy` no longer fail with "cannot convert map[string]interface {} to map[string]string". ([#9497](https://github.com/databricks/cli/pull/9497))

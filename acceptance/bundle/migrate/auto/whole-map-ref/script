@@ -5,12 +5,25 @@ trace replay_tfstate.py terraform-requests.json terraform.tfstate
 rm -f "$OUT_REQUESTS"
 
 title "Plan with dst's tags referring to src's whole tags map"
-trace musterr $CLI bundle plan
+trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 
 title "Plan with dst's failure emails referring to src's whole list"
 update_file.py databricks.yml 'tags: ${resources.jobs.src.tags}' 'tags: {team: analytics}'
 grep -v REMOVE_ON_FAILURE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 update_file.py databricks.yml '#ADD_DST_ON_FAILURE#' ''
-trace musterr $CLI bundle plan
+trace $CLI bundle plan
+rm -f "$OUT_REQUESTS"
+
+title "Deploy migrates to direct"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "Migrated state of dst"
+trace print_state.py | gron.py | grep -E 'jobs.dst.state.(tags|email_notifications)'
+
+title "Redeploy is a no-op"
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"
