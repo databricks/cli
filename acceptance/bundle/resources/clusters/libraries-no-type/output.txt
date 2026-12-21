@@ -15,15 +15,23 @@ Warning: unknown field: wheel
   at resources.clusters.mycluster.libraries[0]
   in databricks.yml:12:11
 
-Error: cannot plan resources.clusters.mycluster: classifying changes: unexpected character ''' in key-value key at position 11
+Error: library type is required
+  at resources.clusters.mycluster.libraries[0]
+  in databricks.yml:12:11
 
-Error: planning failed
+Set one of whl, jar, pypi, maven, cran or requirements
 
 
 >>> [CLI] bundle destroy --auto-approve
 Warning: unknown field: wheel
   at resources.clusters.mycluster.libraries[0]
   in databricks.yml:12:11
+
+Warning: library type is required
+  at resources.clusters.mycluster.libraries[0]
+  in databricks.yml:12:11
+
+Set one of whl, jar, pypi, maven, cran or requirements
 
 The following resources will be deleted:
   delete resources.clusters.mycluster

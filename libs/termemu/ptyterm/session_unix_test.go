@@ -298,10 +298,9 @@ func TestRawLogAndRawTailSeeEveryByte(t *testing.T) {
 	want.WriteString("END\n")
 	assert.Equal(t, want.String(), log.String())
 
-	tail := s.RawTail()
-	assert.NotEmpty(t, tail)
-	assert.LessOrEqual(t, len(tail), 4<<10)
-	assert.True(t, strings.HasSuffix(want.String(), string(tail)), "tail: %q", tail)
+	// The output is about 20 KB, so the tail holds exactly its last 4 KiB.
+	w := want.String()
+	assert.Equal(t, w[len(w)-4<<10:], string(s.RawTail()))
 }
 
 // A child that exits after a wait's deadline must not pass for one that exited in

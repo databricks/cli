@@ -16,11 +16,14 @@ trace_create UNLISTED_JOB_ID '{"name": "unlisted", "git_source": {"git_url": "ht
 title "an unknown field in --json warns"
 trace_create UNKNOWN_JOB_ID '{"name": "unknown", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}}'
 
+# KD-14: a git source without its required git_provider.
 title "a git source without a provider"
 trace musterr $CLI jobs create --json '{"name": "no-provider", "git_source": {"git_url": "https://github.com/databricks/cli", "git_branch": "main"}}'
 
 title "without --json"
 trace musterr $CLI jobs create
 
+# KD-14: the legacy command sends "git_provider": "" for the git source without a
+# provider, which the modular command leaves out.
 title "Recorded requests"
-trace print_requests.py //jobs/create
+trace print_requests.py //jobs/create &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
