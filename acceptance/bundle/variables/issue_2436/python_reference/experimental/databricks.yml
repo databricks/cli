@@ -1,0 +1,29 @@
+bundle:
+  name: python-reference-experimental
+
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 1
+  python_section:
+    description: Enables Python once resolved, after target selection
+    type: complex
+    default:
+      python:
+        resources:
+          - "resources:load_resources"
+
+experimental: ${var.python_section}
+
+resources:
+  clusters:
+    c: ${var.cluster}
+
+targets:
+  dev:
+    resources:
+      clusters:
+        c:
+          autotermination_minutes: 30
