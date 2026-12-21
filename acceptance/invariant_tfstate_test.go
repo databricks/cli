@@ -153,7 +153,10 @@ func (vr *variantRun) ReplayTFState(requestsFile, tfstateFile string) {
 		}
 		for _, nf := range replayNameFields {
 			if v, ok := attrs[nf]; ok && v != nil && fmt.Sprint(v) != "" {
-				nameToAttrs[fmt.Sprint(v)] = attrs
+				// Keyed lowercased: UC lowercases names (a schema created as MySchema is stored as
+				// myschema), so the tfstate may hold the lowercased form of the name the create
+				// request sent.
+				nameToAttrs[strings.ToLower(fmt.Sprint(v))] = attrs
 			}
 		}
 	}
@@ -197,9 +200,12 @@ func (vr *variantRun) ReplayTFState(requestsFile, tfstateFile string) {
 			}
 		}
 
+		// Only the lookup is case-insensitive; requests keep the name as sent, since some names
+		// (MLflow registered models) are matched exactly.
+		createKey := strings.ToLower(createName)
 		if req.Method == http.MethodPost && createName != "" {
-			if attrs, ok := nameToAttrs[createName]; ok {
-				if fmt.Sprint(attrs["id"]) != createName {
+			if attrs, ok := nameToAttrs[createKey]; ok {
+				if strings.ToLower(fmt.Sprint(attrs["id"])) != createKey {
 					var newID string
 					var found bool
 					for _, f := range replayIDFields {
