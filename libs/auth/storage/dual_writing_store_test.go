@@ -219,3 +219,31 @@ func TestDualWritingStorePutHostKeyFailureIsBestEffort(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, tok, primary.Token, "primary write must persist even when host-key mirror fails")
 }
+
+// A refresh through the wrapper mirrors the host key even when the inner store
+// leaves it alone: the host entry is missing, or the inner store can't rotate.
+func TestDualWritingStorePutRotatedMirrorsHost(t *testing.T) {
+	const hostKey = "https://example.cloud.databricks.test"
+	arg := hostArg{key: "profile-a", hostKey: hostKey}
+	rotated := &oauth2.Token{AccessToken: "a2", RefreshToken: "r2"}
+
+	fileStore, err := NewFileStore(t.Context(), WithFileLocation(setup(t)))
+	require.NoError(t, err)
+	inners := map[string]Store{
+		"rotating inner store, host entry missing": fileStore,
+		"inner store without rotation":             newDualWritingTestStore(),
+	}
+	for name, inner := range inners {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, inner.Put("profile-a", Entry{Token: &oauth2.Token{AccessToken: "a1", RefreshToken: "r1"}}))
+
+			require.NoError(t, PutRotated(NewDualWritingStore(inner, arg), "profile-a", Entry{Token: rotated}, "r1"))
+
+			for _, key := range []string{"profile-a", hostKey} {
+				got, err := inner.Lookup(key)
+				require.NoError(t, err, key)
+				assert.Equal(t, rotated.RefreshToken, got.Token.RefreshToken, key)
+			}
+		})
+	}
+}
