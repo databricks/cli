@@ -187,7 +187,8 @@ bundle.cluster_id : Str
 run_as : map
   input     tgt.run_as ?? .
 #   What a written zero, null or empty block is in the two merges and after them is the presence table (N7, §4).
-L10 targets, environments are dropped from the tree (not an environments section written as one whole reference, L2)
+L10 targets, environments are dropped from the tree (not an environments section written as one whole reference, L2;
+      testdata/160)
 L11 a string that holds the literal "/Workspace/" or "/Workspace" directly before ${workspace.X_path}, X ∈ {root, file,
       artifact, state, resource}, loses that literal, in any string of the config, before any reference is resolved.
       One W per pattern found, the five paths in that order and "/Workspace/" before "/Workspace":
@@ -216,7 +217,8 @@ jobs.*.tasks : list
 N4  classes: merge_class (§11). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
     The fold writes the key into each element: an element without a key has the key "" (a cluster the label "default")
     in the result (Go libs/dyn/merge/elements_by_key.go:54-58), so it is not a missing required field.
-N5  the same classes fold duplicates inside a single list
+N5  the same classes fold duplicates inside a single list: two elements of one key, a privilege written twice in one
+    grant (Go merge_grants.go:47-59; testdata/160)
 N6  locations: result keeps a's and accumulates b's; a scalar keeps b's first
 
 N7  presence: what a written value is once the files are loaded. Decided here, once; L5, L9, N1, K2 and every rule
@@ -266,8 +268,8 @@ N7  presence: what a written value is once the files are loaded. Decided here, o
 
 ## 5  REFERENCES   (contract of the kernel resolver)
 X1  "$${" is an escaped "${": not a ref; unescaped when sent to the API. Other "${" text is literal.
-      Reference grammar: ref_re (§11), Go libs/dyn/dynvar/ref.go.
-# X2: ${var.X} is ${variables.X.value}
+      Reference grammar: ref_re (§11), Go libs/dyn/dynvar/ref.go (testdata/160).
+# X2: ${var.X} is ${variables.X.value} (testdata/160)
 var.*
   alias     variables.*.value
 X3  whole string is one ref → target value with its type. An embedded ref takes the text of a scalar; a map or
@@ -338,11 +340,10 @@ proc script(hook)          needs script_ok(hook)  (funcs);  exit status script_e
 ## 7  DIAGNOSTICS
 G1  a diagnostic is {severity, rule id, summary, detail, paths, location}: E error, W warning, R recommendation. A
     rule with `path: none` gives it no path, one with `location: none` no location, and its `detail:` clause is the
-    detail (LANG).
-G2  W and R never change the tree.   E poisons the field: a rule that reads it is skipped and not reported again (§0)
-G4  message text, detail text, diagnostic paths and whether a diagnostic has a location are Go's, unless a Δ says
-    otherwise.   A rule id is the header, the kind and the
-    position of the rule among the rules of that kind under the header (jobs.*.name#default#1)
+    detail (LANG). Message text, detail text, paths and whether a diagnostic has a location are Go's, unless a Δ
+    says otherwise: the corpus compares each of them with the old pipeline's (README). A rule id is the header, the
+    kind and the position of the rule among the rules of that kind under the header (jobs.*.name#default#1).
+    W and R never change the tree; what an E does to its field is §0.
 
 G5  the output after an error. Go applies the steps of Initialize in order and ends at the first step that reports
     an error (bundle.ApplySeqContext, phases/initialize.go:28-310): what it prints then (`bundle validate`, the

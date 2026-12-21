@@ -712,12 +712,12 @@ func mergeKind(v *Value) string {
 // key of a keyed list are folded later, when the list is read (foldKeyed): Go folds them in Initialize,
 // after it resolved the references of the resources, so a key may be written as a reference.
 func (in *Interp) mergeLists(p path, a, b *Value) *Value {
-	out := &Value{K: list, Loc: a.Loc, Elems: append([]*Value(nil), a.Elems...)}
 	if in.mergeClassOf(p) != "set" {
-		out.Elems = append(out.Elems, b.Elems...)
-		return out
+		return &Value{K: list, Loc: a.Loc, Elems: append(append([]*Value(nil), a.Elems...), b.Elems...)}
 	}
-	for _, x := range b.Elems {
+	// a set has each element once, the duplicates inside one list too (N5)
+	out := &Value{K: list, Loc: a.Loc}
+	for _, x := range append(append([]*Value(nil), a.Elems...), b.Elems...) {
 		dup := false
 		for _, y := range out.Elems {
 			if Equal(x, y) {
@@ -737,6 +737,9 @@ func (in *Interp) mergeLists(p path, a, b *Value) *Value {
 // and the later ones are merged into it. The key is compared after its references are resolved.
 func (in *Interp) foldKeyed(p path, l *Value) *Value {
 	class := in.mergeClassOf(p)
+	if l.K == list && class == "set" {
+		return in.mergeLists(p, &Value{K: list, Loc: l.Loc}, l)
+	}
 	if l.K != list || !strings.HasPrefix(class, "keyed(") {
 		return l
 	}
