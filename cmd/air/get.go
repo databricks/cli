@@ -27,7 +27,9 @@ import (
 // the machine-readable output; fields tagged `json:"-"` are shown only in the
 // human-readable text view.
 type getData struct {
-	RunID   string `json:"run_id"`
+	RunID string `json:"run_id"`
+	// RunName is the Jobs run name from runs/get. It is empty for unnamed runs.
+	// See MLflowRunName for the separate MLflow run name.
 	RunName string `json:"run_name"`
 	// TaskKey is the AI runtime task shown (see selectAirTask), or null for a
 	// run without one.
