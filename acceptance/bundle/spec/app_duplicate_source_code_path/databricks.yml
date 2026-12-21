@@ -1,0 +1,13 @@
+bundle:
+  name: test-bundle
+
+resources:
+  apps:
+    app_a:
+      name: test-app-a
+      git_source:
+        branch: main
+    app_b:
+      name: test-app-b
+      git_source:
+        branch: main

@@ -6,7 +6,7 @@ rm -f "$OUT_REQUESTS"
 trace $CLI provider-listings delete $ID
 
 title "only the other listing is left"
-trace $CLI provider-listings list | listing_ids
+trace $CLI provider-listings list | marketplace_ids
 
 title "a listing that's already deleted"
 trace musterr $CLI provider-listings delete $ID

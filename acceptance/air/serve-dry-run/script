@@ -1,0 +1,8 @@
+title "dry run with no compute in the config: text"
+trace $CLI air serve --uc-model main.models.qwen --endpoint-name qwen-chat --dry-run
+
+title "dry run with no compute in the config: json"
+trace $CLI air serve --uc-model main.models.qwen --endpoint-name qwen-chat --dry-run -o json
+
+title "dry run with compute in the file: json has the compute and no default"
+trace $CLI air serve -f with-compute.yaml --dry-run -o json

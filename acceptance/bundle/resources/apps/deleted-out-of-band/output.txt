@@ -51,8 +51,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   },
   "body": {
     "description": "",
-    "name": "test-app-deleted-out-of-band",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files/app"
+    "name": "test-app-deleted-out-of-band"
   }
 }
 
@@ -174,10 +173,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
         },
         "source_code_path": {
           "action": "skip",
-          "reason": "spec:input_only",
+          "reason": "no active deployment",
           "old": "/Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files/app",
-          "new": "/Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files/app",
-          "remote": ""
+          "new": "/Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files/app"
         },
         "url": {
           "action": "skip",

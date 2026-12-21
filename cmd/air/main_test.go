@@ -13,6 +13,8 @@ var runTestHelper = func() {}
 
 func TestMain(m *testing.M) {
 	runTestHelper()
+	// Hints spell the CLI as invoked; pin the name a PATH lookup prints.
+	cliArg0 = "databricks"
 	hostenv.UnsetSDKEnv()
 	m.Run()
 }
