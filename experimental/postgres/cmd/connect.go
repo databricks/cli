@@ -149,10 +149,17 @@ func connectWithRetry(ctx context.Context, cfg *pgx.ConnConfig, rc retryConfig, 
 //     server startup ("the database system is starting up"). Plausibly emitted
 //     during the wake-up handshake window. We do NOT broaden to all of class 57:
 //     57P01/57P02 are admin shutdowns (debatable) and 57014 is query_canceled.
+//   - internal_error (XX000) "Couldn't connect to compute node", which the
+//     Lakebase proxy returns while the endpoint's compute is still starting.
+//     XX000 covers any internal error, so only this message is retried.
 //
 // Not retryable: auth errors (28xxx), permission errors (42501),
 // context cancellation/deadlines, anything after Query has been issued
 // (caller never passes that to us; we only run before Query).
+// computeNodeUnavailableMessage is the Lakebase proxy's message, sent with
+// SQLSTATE XX000, when it cannot reach a compute node that is still starting.
+const computeNodeUnavailableMessage = "Couldn't connect to compute node"
+
 func isRetryableConnectError(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
@@ -164,6 +171,8 @@ func isRetryableConnectError(err error) bool {
 		case len(pgErr.Code) == 5 && pgErr.Code[:2] == "08":
 			return true
 		case pgErr.Code == "57P03":
+			return true
+		case pgErr.Code == "XX000" && pgErr.Message == computeNodeUnavailableMessage:
 			return true
 		default:
 			return false

@@ -50,6 +50,16 @@ func TestIsRetryableConnectError(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "XX000 compute node not ready",
+			err:  &pgconn.PgError{Severity: "ERROR", Code: "XX000", Message: "Couldn't connect to compute node"},
+			want: true,
+		},
+		{
+			name: "XX000 other internal error not retryable",
+			err:  &pgconn.PgError{Code: "XX000", Message: "internal error"},
+			want: false,
+		},
+		{
 			name: "57P01 admin shutdown not retryable",
 			err:  &pgconn.PgError{Code: "57P01"},
 			want: false,
