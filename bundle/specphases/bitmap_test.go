@@ -1,4 +1,4 @@
-package phases
+package specphases
 
 import (
 	"os"

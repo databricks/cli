@@ -11,12 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/phases"
-	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -191,21 +187,6 @@ func projectOld(cfg *config.Root) projection {
 	return p
 }
 
-// runOldDifferential runs the old pipeline on a case of TestDifferential.
-func runOldDifferential(t *testing.T, dir, host string, c diffCase) differentialRecord {
-	// The old pipeline reads the bundle variables from the environment.
-	for k, v := range c.env {
-		t.Setenv(k, v)
-	}
-	ctx := dbr.DetectRuntime(logdiag.InitContext(t.Context()))
-	logdiag.SetCollect(ctx, true)
-	b, err := bundle.Load(ctx, dir)
-	require.NoError(t, err)
-	phases.LoadNamedTarget(ctx, b, c.target)
-	phases.Initialize(ctx, b)
-	return differentialRecord{Projection: projectOld(&b.Config), Diagnostics: OldDiags(logdiag.FlushCollected(ctx), dir, host)}
-}
-
 func projectNew(cfg *config.Root) projection {
 	return projectOld(cfg)
 }
@@ -223,22 +204,13 @@ type differentialRecord struct {
 func TestDifferential(t *testing.T) {
 	t.Setenv("DATABRICKS_TOKEN", "dapi-offline-test")
 	host := fakeWorkspace(t)
-	recorded := map[string]any{}
-	if RecordOldPipeline {
-		t.Cleanup(func() { WriteOldPipeline(t, "TestDifferential", recorded) })
-	}
 	for _, c := range diffCases {
 		name := c.dir + "/" + c.target
 		t.Run(name, func(t *testing.T) {
 			dir := materialize(t, filepath.Join("..", "testdata", c.dir), host)
 
 			var rec differentialRecord
-			if RecordOldPipeline {
-				rec = runOldDifferential(t, dir, host, c)
-				recorded[name] = rec
-			} else {
-				ReadOldPipeline(t, "TestDifferential", name, &rec)
-			}
+			ReadOldPipeline(t, "TestDifferential", name, &rec)
 			oldDiags := RestoreDiags(t, rec.Diagnostics)
 
 			newCfg, _, engineDiags := Load(t.Context(), dir, Inputs{Target: c.target, Env: c.env, User: testUser})

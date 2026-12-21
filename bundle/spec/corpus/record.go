@@ -28,9 +28,7 @@ import (
 // copy's repository as $COMMIT and the repository as $REPO.
 
 var (
-	// recordDir is the folder -record writes the recordings of the run to, "" for none.
-	recordDir string
-	// replayDir is the folder -replay reads the old side from, "" to run the old pipeline.
+	// replayDir is the folder of the recordings, or a .tar.gz of one (-old).
 	replayDir string
 )
 
@@ -116,61 +114,6 @@ func stageName(st engine.Stage) string {
 	default:
 		return "init"
 	}
-}
-
-// writeRecording writes the old side of a pair; a panic of the run is recorded and raised again.
-func writeRecording(file, source string, names runNames, run func() oldSide) oldSide {
-	rec := recording{Source: source}
-	var side oldSide
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				rec.Panic = fmt.Sprint(r)
-			}
-		}()
-		side = run()
-	}()
-	if rec.Panic == "" {
-		cfg, err := toAny(side.cfg)
-		if err != nil {
-			panic(fmt.Sprintf("record %s: %v", file, err))
-		}
-		rec.Config = cfg
-		if side.err != nil {
-			rec.Error = side.err.Error()
-		}
-		for _, d := range side.diags {
-			rd := recordedDiag{Severity: d.Severity, Summary: d.Summary, Detail: d.Detail, Locations: d.Locations, ID: d.ID}
-			for _, p := range d.Paths {
-				rd.Paths = append(rd.Paths, recordPath(p))
-			}
-			rec.Diagnostics = append(rec.Diagnostics, rd)
-		}
-		for phase, r := range map[string]*interp.PythonRun{"load_resources": side.pyLoad, "apply_mutators": side.pyMutate} {
-			if r == nil {
-				continue
-			}
-			if rec.Python == nil {
-				rec.Python = map[string]pyFile{}
-			}
-			rec.Python[phase] = pyFile{Input: string(r.Input), Output: string(r.Output), Locations: string(r.Locations), Diagnostics: string(r.Diagnostics)}
-		}
-	}
-	buf, err := json.MarshalIndent(rec, "", " ")
-	if err != nil {
-		panic(fmt.Sprintf("record %s: %v", file, err))
-	}
-	buf = []byte(names.replacer(true).Replace(string(buf)))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		panic(err)
-	}
-	if err := os.WriteFile(file, append(buf, '\n'), 0o644); err != nil {
-		panic(err)
-	}
-	if rec.Panic != "" {
-		panic(rec.Panic)
-	}
-	return side
 }
 
 // errNoRecording is the error of a pair the replay folder has no recording for.

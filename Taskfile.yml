@@ -480,7 +480,7 @@ tasks:
       - libs/vendored_py_packages/**
       # libs/git tests load .gitignore rules from the real repo.
       - "**/.gitignore"
-      # bundle/tests/** are fixture bundles loaded by sibling *_test.go files.
+      # bundle/tests/basic is a fixture bundle loaded by bundle and bundle/config tests.
       - bundle/tests/**
       # internal/build reads these at test time.
       - NOTICE

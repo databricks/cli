@@ -11,13 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/interp"
-	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -224,10 +220,6 @@ func TestStepsThreeWay(t *testing.T) {
 	t.Setenv("DATABRICKS_TOKEN", "dapi-offline-test")
 	host := stepWorkspace(t)
 	spec := fixedSpec(t)
-	recorded := map[string]any{}
-	if engine.RecordOldPipeline {
-		t.Cleanup(func() { engine.WriteOldPipeline(t, "TestStepsThreeWay", recorded) })
-	}
 	for _, c := range stepCases {
 		name := c.dir + "/" + c.target
 		t.Run(name, func(t *testing.T) {
@@ -235,12 +227,7 @@ func TestStepsThreeWay(t *testing.T) {
 			in := engine.Inputs{Target: c.target, Host: host, User: stepUser}
 
 			var rec stepRecord
-			if engine.RecordOldPipeline {
-				rec = runOldSteps(t, dir, host, c)
-				recorded[name] = rec
-			} else {
-				engine.ReadOldPipeline(t, "TestStepsThreeWay", name, &rec)
-			}
+			engine.ReadOldPipeline(t, "TestStepsThreeWay", name, &rec)
 			oldDiags := engine.RestoreDiags(t, rec.Diagnostics)
 
 			cfg, _, engineDiags := engine.Load(t.Context(), dir, in)
@@ -273,22 +260,6 @@ func TestStepsThreeWay(t *testing.T) {
 	}
 }
 
-// runOldSteps runs the old pipeline on a case of TestStepsThreeWay.
-func runOldSteps(t *testing.T, dir, host string, c stepCase) stepRecord {
-	ctx := dbr.DetectRuntime(logdiag.InitContext(t.Context()))
-	logdiag.SetCollect(ctx, true)
-	b, err := bundle.Load(ctx, dir)
-	require.NoError(t, err)
-	phases.LoadNamedTarget(ctx, b, c.target)
-	phases.Initialize(ctx, b)
-	ds := logdiag.FlushCollected(ctx)
-	rec := stepRecord{Diagnostics: engine.OldDiags(ds, dir, host)}
-	if !ds.HasError() {
-		rec.Fields = engine.NameRunValue(anyMap(project(t, &b.Config, c.fields)), dir, host).(map[string]any)
-	}
-	return rec
-}
-
 // anyMap is m as the JSON decoder gives it.
 func anyMap(m map[string]any) any {
 	buf, err := json.Marshal(m)
@@ -307,10 +278,6 @@ func anyMap(m map[string]any) any {
 func TestArtifactErrorsMatchGo(t *testing.T) {
 	t.Setenv("DATABRICKS_TOKEN", "dapi-offline-test")
 	host := stepWorkspace(t)
-	recorded := map[string]any{}
-	if engine.RecordOldPipeline {
-		t.Cleanup(func() { engine.WriteOldPipeline(t, "TestArtifactErrorsMatchGo", recorded) })
-	}
 	for name, artifacts := range map[string]string{
 		"no match":      "  a:\n    files:\n      - source: missing-*.whl\n      - source: here.txt\n  b:\n    type: jar\n",
 		"misconfigured": "  a:\n    type: jar\n",
@@ -325,12 +292,7 @@ func TestArtifactErrorsMatchGo(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "databricks.yml"), []byte(text), 0o644))
 
 			var want []string
-			if engine.RecordOldPipeline {
-				want = runOldArtifactErrors(t, dir, host)
-				recorded[name] = want
-			} else {
-				engine.ReadOldPipeline(t, "TestArtifactErrorsMatchGo", name, &want)
-			}
+			engine.ReadOldPipeline(t, "TestArtifactErrorsMatchGo", name, &want)
 			require.NotEmpty(t, want)
 
 			_, _, ds := engine.Load(t.Context(), dir, engine.Inputs{Target: "default", Host: host, User: stepUser})
@@ -343,21 +305,4 @@ func TestArtifactErrorsMatchGo(t *testing.T) {
 			assert.Equal(t, want, got)
 		})
 	}
-}
-
-// runOldArtifactErrors runs the old pipeline on a case of TestArtifactErrorsMatchGo: its errors.
-func runOldArtifactErrors(t *testing.T, dir, host string) []string {
-	ctx := dbr.DetectRuntime(logdiag.InitContext(t.Context()))
-	logdiag.SetCollect(ctx, true)
-	b, err := bundle.Load(ctx, dir)
-	require.NoError(t, err)
-	phases.LoadNamedTarget(ctx, b, "default")
-	phases.Initialize(ctx, b)
-	var want []string
-	for _, d := range logdiag.FlushCollected(ctx) {
-		if d.Severity == diag.Error {
-			want = append(want, engine.NameRun(fmt.Sprintf("%s %v", d.Summary, d.Paths), dir, host))
-		}
-	}
-	return want
 }

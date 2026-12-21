@@ -7,12 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/phases"
-	"github.com/databricks/cli/libs/dbr"
-	"github.com/databricks/cli/libs/iamutil"
-	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/require"
 )
 
@@ -60,42 +54,6 @@ func benchHost(b *testing.B) string {
 	return fakeWorkspace(b)
 }
 
-// oldLoad is the old pipeline up to the target merge: the load of the files, the target selected
-// and merged.
-func oldLoad(b *testing.B, dir, target string) *bundle.Bundle {
-	ctx := dbr.DetectRuntime(logdiag.InitContext(b.Context()))
-	logdiag.SetCollect(ctx, true)
-	bd, err := bundle.Load(ctx, dir)
-	require.NoError(b, err)
-	phases.LoadNamedTarget(ctx, bd, target)
-	logdiag.FlushCollected(ctx)
-	return bd
-}
-
-// oldFull is the old pipeline to the end of the initialize phase.
-func oldFull(b *testing.B, dir, target string) *bundle.Bundle {
-	ctx := dbr.DetectRuntime(logdiag.InitContext(b.Context()))
-	logdiag.SetCollect(ctx, true)
-	bd, err := bundle.Load(ctx, dir)
-	require.NoError(b, err)
-	phases.LoadNamedTarget(ctx, bd, target)
-	bd.Config.Workspace.CurrentUser = &config.User{User: testUser, ShortName: iamutil.GetShortUserName(testUser), DomainFriendlyName: iamutil.GetShortUserDomainFriendlyName(testUser)}
-	phases.Initialize(ctx, bd)
-	logdiag.FlushCollected(ctx)
-	return bd
-}
-
-func benchOld(b *testing.B, dir string, full bool) {
-	b.ReportAllocs()
-	for b.Loop() {
-		if full {
-			oldFull(b, dir, "dev")
-		} else {
-			oldLoad(b, dir, "dev")
-		}
-	}
-}
-
 // benchNew is the new engine: loadFiles is the decode and merge of the files (the old load's
 // counterpart without the target merge); Load is the whole slice, target merge and rules included.
 func benchNew(b *testing.B, dir string, full bool) {
@@ -112,19 +70,13 @@ func benchNew(b *testing.B, dir string, full bool) {
 
 var tinyDir = filepath.Join("..", "testdata", "01_basic")
 
-func BenchmarkTinyOldLoad(b *testing.B) { benchOld(b, materializedTiny(b), false) }
-func BenchmarkTinyOldFull(b *testing.B) { benchOld(b, materializedTiny(b), true) }
 func BenchmarkTinyNewLoad(b *testing.B) { benchNew(b, materializedTiny(b), false) }
 func BenchmarkTinyNewFull(b *testing.B) { benchNew(b, materializedTiny(b), true) }
 
-func BenchmarkLargeOldLoad(b *testing.B) { benchOld(b, largeDir(b), false) }
-func BenchmarkLargeOldFull(b *testing.B) { benchOld(b, largeDir(b), true) }
 func BenchmarkLargeNewLoad(b *testing.B) { benchNew(b, largeDir(b), false) }
 func BenchmarkLargeNewFull(b *testing.B) { benchNew(b, largeDir(b), true) }
 
 // The large bundle with two references per job: the cost of the rounds over a config that has some.
-func BenchmarkLargeRefsOldFull(b *testing.B) { benchOld(b, benchBundle(b, benchHost(b), true), true) }
-
 func BenchmarkLargeRefsNewFull(b *testing.B) { benchNew(b, benchBundle(b, benchHost(b), true), true) }
 
 // materializedTiny copies the tiny bundle with the local host, so both pipelines read the same file.

@@ -38,23 +38,14 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	bundleenv "github.com/databricks/cli/bundle/env"
-	"github.com/databricks/cli/bundle/internal/bundletest"
-	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/interp"
 	"github.com/databricks/cli/internal/build"
-	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
-	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -127,9 +118,8 @@ func main() {
 	flag.BoolVar(&errorTrees, "error-trees", false, "side interp: compare the tree of every error pair too, not only of those that end at a stop point (spec G5): a measure of how far the tree after an error is Go's")
 	flag.BoolVar(&dumpSides, "dump", false, "write the config and the diagnostics of both sides of every pair to the -out folder (use with -filter)")
 	flag.BoolVar(&encoderMode, "encoder", false, "compare the JSON \"bundle validate -o json\" prints, not json.Marshal of the typed trees (old: the typed tree converted through its dynamic value; side typed: the generated encoder; side interp: the interpreter's tree converted the way the old side's is)")
-	flag.StringVar(&recordDir, "record", "", "write the old side of every pair to this folder (one file per pair, stage and -encoder), for -replay")
-	flag.StringVar(&replayDir, "replay", "", "read the old side of every pair from this folder (written by -record), or from a .tar.gz of it, instead of running the old pipeline")
-	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter; old: the old pipeline only (with -record)")
+	flag.StringVar(&replayDir, "old", "", "the record of the old pipeline's side: a folder or a .tar.gz of one (default: the archive of bundle/spec/testdata/old_pipeline for the folder of -bundles)")
+	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
 	if err := run(*root, *stage, *out, *jobs, *filter, *side, *bundles, *verbose); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -142,11 +132,8 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	if err != nil {
 		return err
 	}
-	if side != sideTyped && side != sideInterp && side != sideVsTyped && side != sideOld {
-		return fmt.Errorf("unknown side %q: want typed, interp, vs-typed or old", side)
-	}
-	if side == sideOld && recordDir == "" {
-		return errors.New("-side old only writes recordings: use it with -record")
+	if side != sideTyped && side != sideInterp && side != sideVsTyped {
+		return fmt.Errorf("unknown side %q: want typed, interp or vs-typed", side)
 	}
 	if encoderMode && side == sideVsTyped {
 		return errors.New("-encoder compares a side with the old pipeline: use it with -side typed or -side interp")
@@ -165,16 +152,25 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	if repoRoot, err = filepath.Abs(root); err != nil {
 		return err
 	}
-	pythonRoot = root
+	if replayDir == "" {
+		name, ok := map[string]string{
+			filepath.Join(root, "acceptance", "bundle"):       "acceptance",
+			filepath.Join(root, "bundle", "spec", "testdata"): "testdata",
+		}[filepath.Clean(bundles)]
+		if !ok {
+			return fmt.Errorf("no record of the old pipeline for %s: give it with -old", bundles)
+		}
+		replayDir = filepath.Join(root, "bundle", "spec", "testdata", "old_pipeline", name+".tar.gz")
+	}
 	pairs, err := discover(bundles, filter)
 	if err != nil {
 		return err
 	}
 	host, closeSrv := fakeWorkspace(testUser)
 	defer closeSrv()
-	// The old pipeline reads the workspace and the environment from these. Its file cache of the current
-	// user is off: it is keyed by the host and outlives the run, and the port of a fake workspace of an
-	// earlier run (with another user, inputs.json user_name) may be this run's.
+	// A client the run makes reads the workspace and the environment from these. Its file cache of the
+	// current user is off: it is keyed by the host and outlives the run, and the port of a fake workspace
+	// of an earlier run (with another user, inputs.json user_name) may be this run's.
 	for k, v := range map[string]string{"DATABRICKS_HOST": host, "DATABRICKS_TOKEN": "dapi-offline-test", "DATABRICKS_CONFIG_FILE": filepath.Join(out, "no-such-cfg"), "DATABRICKS_CACHE_ENABLED": "false"} {
 		if err := os.Setenv(k, v); err != nil {
 			return err
@@ -532,12 +528,8 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	}
 	python := usesPython(p.dir)
 	if python && st == engine.StageInit {
-		if side != sideInterp && side != sideOld {
+		if side != sideInterp {
 			res.Status, res.Skip = "skipped", "python section: the Python phases are compared with -side interp"
-			return res
-		}
-		if replayDir == "" && pythonReady() != nil {
-			res.Status, res.Skip = "skipped", "python section: no Python to run the phases with"
 			return res
 		}
 	}
@@ -625,32 +617,18 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 			res.Status, res.Skip = "skipped", "source: "+err.Error()
 			return res
 		}
-		var o oldSide
-		switch {
-		case replayDir != "":
-			o, err = readRecording(recordFile(replayDir, st, res.Name), source, names)
-			if err != nil {
-				if errors.Is(err, errStaleRecording) {
-					// a difference of its own: the comparison of the pair is not made
-					res.Status = "stale"
-					res.Diffs = []diff{{Class: "stale recording: the bundle changed since the old side was recorded", Message: res.Name}}
-					return res
-				}
-				res.Status, res.Skip = "skipped", "replay: "+err.Error()
-				return res
-			}
-		case recordDir != "":
-			o = writeRecording(recordFile(recordDir, st, res.Name), source, names, func() oldSide {
-				return runOldSide(dir, start, top, st, inputs, python)
-			})
-		default:
-			o = runOldSide(dir, start, top, st, inputs, python)
-		}
-		oldCfg, oldDiags, oldErr, pyLoad, pyMutate = o.cfg, o.diags, o.err, o.pyLoad, o.pyMutate
-		if side == sideOld {
-			res.Status, res.Skip = "skipped", "recorded"
+		o, err := readRecording(recordFile(replayDir, st, res.Name), source, names)
+		if errors.Is(err, errStaleRecording) {
+			// a difference of its own: the comparison of the pair is not made
+			res.Status = "stale"
+			res.Diffs = []diff{{Class: "stale recording: the bundle changed since the old side was recorded", Message: res.Name}}
 			return res
 		}
+		if err != nil {
+			res.Status, res.Skip = "skipped", "old side: "+err.Error()
+			return res
+		}
+		oldCfg, oldDiags, oldErr, pyLoad, pyMutate = o.cfg, o.diags, o.err, o.pyLoad, o.pyMutate
 	}
 	if oldErr == nil && st == engine.StageInit && side != sideVsTyped {
 		if skip := needsWorkspace(oldDiags); skip != "" {
@@ -892,106 +870,11 @@ func lookupAt(host string) engine.LookupFunc {
 	}
 }
 
-// runOldSide runs the old pipeline for a pair, with the runs of its Python phases.
-func runOldSide(dir, start, top string, st engine.Stage, inputs engine.Inputs, python bool) oldSide {
-	oldIn := inputs
-	if python && st == engine.StageInit {
-		// the old pipeline keeps the files of the Python process under this folder
-		oldIn.Env = maps.Clone(inputs.Env)
-		if oldIn.Env == nil {
-			oldIn.Env = map[string]string{}
-		}
-		oldIn.Env[pythonTmpVar] = filepath.Join(filepath.Dir(top), "python-tmp")
-	}
-	var o oldSide
-	o.cfg, o.diags, o.err = runOld(dir, start, st, oldIn)
-	if python && st == engine.StageInit {
-		o.pyLoad, o.pyMutate = pythonRuns(oldIn.Env[pythonTmpVar])
-	}
-	return o
-}
-
-// runOld runs the old pipeline to stage and returns its config as JSON-ready data and its
-// diagnostics. The config is nil when the pipeline stops with an error before the stage. The inputs
-// reach it the way a command gives them: the environment through the context, the flags through
-// the calls the commands make (cmd/root/bundle.go configureBundle, cmd/bundle/utils ProcessBundleRet,
-// cmd/bundle/deploy.go). start is the working directory of a run that finds its bundle root itself,
-// "" for a run that is given dir.
-func runOld(dir, start string, st engine.Stage, in engine.Inputs) (any, diag.Diagnostics, error) {
-	// a mutator may print a note for the user (override_compute.go); it is not compared
-	ctx := logdiag.InitContext(cmdio.MockDiscard(context.Background()))
-	for k, v := range in.Env {
-		ctx = env.Set(ctx, k, v) //nolint:fatcontext // one value per variable, set once before the run
-	}
-	ctx = dbr.DetectRuntime(ctx)
-	logdiag.SetCollect(ctx, true)
-	b, err := loadOld(ctx, dir, start)
-	if err != nil {
-		return nil, logdiag.FlushCollected(ctx), err
-	}
-	target := in.Target
-	if target == "" {
-		target, _ = bundleenv.Target(ctx)
-	}
-	switch {
-	case st == engine.StageLoad:
-		mutator.DefaultMutators(ctx, b)
-	case target == "":
-		phases.LoadDefaultTarget(ctx, b)
-	default:
-		phases.LoadNamedTarget(ctx, b, target)
-	}
-	if st == engine.StageInit && !logdiag.HasError(ctx) {
-		bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
-			if err := b.Config.InitializeVariables(in.Vars); err != nil {
-				logdiag.LogError(ctx, err)
-			}
-		})
-	}
-	if st == engine.StageInit && !logdiag.HasError(ctx) {
-		// the commands set these inside a mutator (ProcessOptions.InitFunc), so the typed value is kept
-		bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
-			b.AllowStarInResourceKey = slices.Contains([]string{"destroy", "summary", "unbind"}, in.Command)
-			b.AllowTerraformEngineConfig = slices.Contains([]string{"summary", "run"}, in.Command)
-			for _, name := range []string{"compute-id", "cluster-id"} {
-				if v, ok := in.Flags[name]; ok {
-					b.Config.Bundle.ClusterId = v
-				}
-			}
-		})
-		phases.Initialize(ctx, b)
-	}
-	diags := logdiag.FlushCollected(ctx)
-	if logdiag.HasError(ctx) && len(diags) == 0 {
-		return nil, diags, errors.New("pipeline stopped")
-	}
-	if encoderMode {
-		tree, err := oldJSONTree(b)
-		return tree, diags, err
-	}
-	return &b.Config, diags, nil
-}
-
 // encoderMode compares the JSON output of the two sides, as "bundle validate -o json" builds it,
 // where the default compares json.Marshal of the typed trees. The output shows what the typed tree
 // alone does not: a zero a file wrote, the text of a reference that is pending in a field that is
 // not a string, a null.
 var encoderMode bool
-
-// oldJSONTree is the JSON the old pipeline prints for the configuration (cmd/bundle/validate.go
-// renderJsonOutput): the redacted typed tree converted to a dynamic value, with the dynamic value
-// of the configuration as the reference.
-func oldJSONTree(b *bundle.Bundle) (any, error) {
-	redacted, err := dresources.RedactSensitiveConfigValues(&b.Config)
-	if err != nil {
-		return nil, err
-	}
-	tree, err := bundletest.ValidateOutput(b, redacted)
-	if err != nil {
-		return nil, err
-	}
-	return toAny(tree)
-}
 
 // newJSONTree is the JSON the generated encoder writes for the engine's tree, redacted the same way.
 func newJSONTree(cfg *config.Root, meta *engine.Meta) (any, error) {
@@ -1008,32 +891,6 @@ func newJSONTree(cfg *config.Root, meta *engine.Meta) (any, error) {
 		return nil, fmt.Errorf("the encoder wrote invalid JSON: %w", err)
 	}
 	return out, nil
-}
-
-// loadOld finds and opens the bundle as the old pipeline does: the folder dir, or for a run that
-// starts in the folder start the root that bundle.MustLoad finds from the working directory and the
-// environment. The working directory is the process's, so such a run excludes every other one.
-func loadOld(ctx context.Context, dir, start string) (*bundle.Bundle, error) {
-	if start == "" {
-		cwdMu.RLock()
-		defer cwdMu.RUnlock()
-		return bundle.Load(ctx, dir)
-	}
-	cwdMu.Lock()
-	defer cwdMu.Unlock()
-	wd, err := os.Getwd()
-	if err != nil {
-		return nil, err
-	}
-	if err := os.Chdir(start); err != nil {
-		return nil, err
-	}
-	defer func() { _ = os.Chdir(wd) }()
-	b := bundle.MustLoad(ctx)
-	if b == nil {
-		return nil, errors.New("no bundle root")
-	}
-	return b, nil
 }
 
 // needsWorkspace reports the first diagnostic that comes from a call the fake workspace does not

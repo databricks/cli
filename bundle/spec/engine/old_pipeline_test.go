@@ -14,7 +14,7 @@ import (
 )
 
 // The tests that hold the engine to the old load and initialize pipeline read what that pipeline
-// gave from OldPipelineFile, which it wrote when it still existed. A value of a run that differs from
+// gave from OldPipelineFile, recorded before the pipeline was deleted. A value of a run that differs from
 // run to run is written as a name: the folder of the copied bundle as $DIR and the local workspace as
 // $HOST, with forward slashes.
 
@@ -99,20 +99,4 @@ func RestoreDiags(t *testing.T, ods []OldDiag) diag.Diagnostics {
 		out = append(out, d)
 	}
 	return out
-}
-
-// RecordOldPipeline makes the tests run the old pipeline and write its results to OldPipelineFile
-// instead of reading them.
-var RecordOldPipeline = os.Getenv("SPEC_RECORD_OLD_PIPELINE") != ""
-
-// WriteOldPipeline replaces the results of a test in OldPipelineFile.
-func WriteOldPipeline(t *testing.T, test string, cases map[string]any) {
-	all := map[string]map[string]any{}
-	if buf, err := os.ReadFile(OldPipelineFile); err == nil {
-		require.NoError(t, json.Unmarshal(buf, &all))
-	}
-	all[test] = cases
-	buf, err := json.MarshalIndent(all, "", " ")
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(OldPipelineFile, append(buf, '\n'), 0o644))
 }

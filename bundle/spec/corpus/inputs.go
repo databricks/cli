@@ -159,7 +159,3 @@ func (in *bundleInputs) writeOverrides(root string) error {
 // buildMu guards the version of the build, which is one for the process: a pair that sets it
 // (cli_version) runs alone.
 var buildMu sync.RWMutex
-
-// cwdMu guards the working directory of the process: a run that discovers its bundle root changes
-// it for the old pipeline (bundle.MustLoad reads os.Getwd), so it runs alone.
-var cwdMu sync.RWMutex

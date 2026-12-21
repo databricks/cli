@@ -9,10 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -378,7 +375,7 @@ targets:
 }
 
 // The resources of a target are decoded when the target is selected. The warnings of the load are
-// those of every target, as the old loader reports them: it normalizes a file with all its targets.
+// those of every target, as the old loader reported them: it normalized a file with all its targets.
 func TestTargetResourcesAreDecodedForTheSelectedTarget(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, text string) {
@@ -401,13 +398,13 @@ targets:
     resources: {jobs: {j: {tasks: [{task_key: b}]}}}
 `)
 
-	ctx := logdiag.InitContext(t.Context())
-	logdiag.SetCollect(ctx, true)
-	b, err := bundle.Load(ctx, dir)
-	require.NoError(t, err)
-	phases.LoadNamedTarget(ctx, b, "dev")
-	want := diagTexts(logdiag.FlushCollected(ctx))
-	require.Len(t, want, 3)
+	// the warnings the old loader gave for this bundle
+	root := filepath.ToSlash(dir)
+	want := []string{
+		root + "/databricks.yml:000009:000034 expected string, found sequence at targets.prod.resources.jobs.j.name",
+		root + "/databricks.yml:000009:000039 unknown field: nope at targets.prod.resources.jobs.j",
+		root + "/more.yml:000003:000050 unknown field: wrong at targets.prod.resources.jobs.j.tasks[0]",
+	}
 
 	se, diags := Open(t.Context(), dir, OpenInputs{})
 	require.Equal(t, want, diagTexts(plainDiags(diags)))

@@ -1,29 +1,20 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/internal/bundletest"
-	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
-	"github.com/databricks/cli/libs/dbr"
-	"github.com/databricks/cli/libs/iamutil"
-	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/require"
 )
 
-// The benchmarks time the last step of "bundle validate -o json", the text of the configuration,
-// on both sides: the old pipeline converts the typed tree to a dynamic value against the dynamic
-// value of the configuration and marshals it as a map (cmd/bundle/validate.go), the engine runs
+// The benchmarks time the last step of "bundle validate -o json", the text of the configuration:
 // the generated encoder. The load and the initialize phase are outside the timed loop; the
-// redaction of sensitive values, which both sides share, is left out.
+// redaction of sensitive values is left out.
 
 // shape is a generated bundle: files included files of jobs each, every job with tasks tasks.
 // With refs a job has a reference in a string and one as the whole value of a number. depth nests
@@ -75,42 +66,21 @@ func writeShape(b *testing.B, host string, s shape) string {
 	return dir
 }
 
-// benchSides loads the bundle of a shape with both pipelines to the end of the initialize phase.
-func benchSides(b *testing.B, s shape) (*bundle.Bundle, *config.Root, *engine.Meta) {
+// benchEngine loads the bundle of a shape with the engine to the end of the initialize phase.
+func benchEngine(b *testing.B, s shape) (*config.Root, *engine.Meta) {
 	host, closeSrv := fakeWorkspace(testUser)
 	b.Cleanup(closeSrv)
 	b.Setenv("DATABRICKS_TOKEN", "dapi-offline-test")
 	dir := writeShape(b, host, s)
-
-	ctx := dbr.DetectRuntime(logdiag.InitContext(b.Context()))
-	logdiag.SetCollect(ctx, true)
-	old, err := bundle.Load(ctx, dir)
-	require.NoError(b, err)
-	phases.LoadNamedTarget(ctx, old, "dev")
-	old.Config.Workspace.CurrentUser = &config.User{User: testUser, ShortName: iamutil.GetShortUserName(testUser), DomainFriendlyName: iamutil.GetShortUserDomainFriendlyName(testUser)}
-	phases.Initialize(ctx, old)
-	require.False(b, hasError(logdiag.FlushCollected(ctx)))
-
 	cfg, meta, diags := engine.LoadAt(b.Context(), dir, engine.StageInit, engine.Inputs{Target: "dev", Host: host, User: testUser, Command: "validate"})
 	require.NotNil(b, cfg, "%v", diags)
-	return old, cfg, meta
+	return cfg, meta
 }
 
 func BenchmarkValidateJSON(b *testing.B) {
 	for _, name := range []string{"Large", "Refs", "Deep", "Includes"} {
-		old, cfg, meta := benchSides(b, shapes[name])
-		var oldLen, newLen int
-		b.Run(name+"/Old", func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				tree, err := bundletest.ValidateOutput(old, &old.Config)
-				require.NoError(b, err)
-				buf, err := json.MarshalIndent(tree, "", "  ")
-				require.NoError(b, err)
-				oldLen = len(buf)
-			}
-			b.ReportMetric(float64(oldLen), "bytes")
-		})
+		cfg, meta := benchEngine(b, shapes[name])
+		var newLen int
 		b.Run(name+"/New", func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
