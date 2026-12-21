@@ -1,0 +1,3 @@
+# Pins the capture of a vector search index's dotted name: the index gets dependency edges on its catalog and schema, the name is rewritten to references.
+trace $CLI bundle validate -o json | gron.py | grep 'resources.vector_search_indexes.my_index.name'
+trace $CLI bundle plan -o json | plan_filter.py resources.vector_search_indexes.my_index

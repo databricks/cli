@@ -284,12 +284,19 @@ func TestRawLogAndRawTailSeeEveryByte(t *testing.T) {
 
 	_, err := waitForExit(t, s)
 	require.NoError(t, err)
-	assert.Contains(t, log.String(), "\x1b[31mred")
-	assert.Contains(t, log.String(), "line1999\r\nEND\r\n")
+
+	// XNU's ttyoutput queues the '\r' of ONLCR before the '\n'. When the output
+	// queue is full, the '\n' fails and ttwrite retries it later, which queues the
+	// '\r' again, so macOS can emit "\r\r\n". Collapse that before comparing.
+	// https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/tty.c
+	crlf := regexp.MustCompile(`\r+\n`)
+	got := crlf.ReplaceAllString(log.String(), "\r\n")
+	assert.Contains(t, got, "\x1b[31mred")
+	assert.Contains(t, got, "line1999\r\nEND\r\n")
 
 	tail := s.RawTail()
 	assert.LessOrEqual(t, len(tail), 4<<10)
-	assert.True(t, strings.HasSuffix(string(tail), "END\r\n"), "tail: %q", tail)
+	assert.True(t, strings.HasSuffix(crlf.ReplaceAllString(string(tail), "\r\n"), "END\r\n"), "tail: %q", tail)
 }
 
 // A child that exits after a wait's deadline must not pass for one that exited in

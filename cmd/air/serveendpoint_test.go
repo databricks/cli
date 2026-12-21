@@ -37,6 +37,12 @@ type fakeEndpoints struct {
 	failOnGets     map[int]bool
 	cutOffOnGets   map[int]bool
 	readyAfterGets int
+	// onRead, when set, is called with the number of each GET of the endpoint, under the
+	// fake's lock, before it answers: a test can change the endpoint between reads.
+	onRead func(read int)
+	// pendingUpdates makes a config update pending, in progress and started now, as the
+	// server reports an update that is under way; otherwise it replaces the current config.
+	pendingUpdates bool
 	// failure, when set, is why every create and config update fails: what it was
 	// deploying goes to the pending config, with this reason in its state, and the
 	// current config stays as it was. deployFails makes them fail the same way with
@@ -156,7 +162,14 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, e := range req.ServedEntities {
 			entities = append(entities, observeServing(e))
 		}
-		f.deploy(entities)
+		if f.pendingUpdates {
+			for i := range entities {
+				entities[i].State = &serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentCreating, DeploymentStateMessage: "Deploying served entities."}
+			}
+			f.endpoint.PendingConfig = &endpointConfig{ServedEntities: entities, StartTime: time.Now().UnixMilli()}
+		} else {
+			f.deploy(entities)
+		}
 		f.endpoint.State = &f.finalState
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/events"):
 		f.eventReads++
@@ -215,6 +228,9 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, servingEndpointsPath+"/"):
 		if f.endpoint != nil {
 			f.gets++
+			if f.onRead != nil {
+				f.onRead(f.gets)
+			}
 			if f.failAfterGets > 0 && f.gets >= f.failAfterGets && updating(f.endpoint) {
 				f.endpoint.State = &serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
 			}
@@ -409,7 +425,7 @@ func TestServeOnEndpointWithoutWatchReturnsOnceAccepted(t *testing.T) {
 			fake := newFakeEndpoints(t, tt.existing)
 			srv := fake.start()
 			polls := 0
-			ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil, func(*servingEndpoint) { polls++ })
+			ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil, func(*servingEndpoint, bool) { polls++ })
 			require.NoError(t, err)
 			assert.False(t, ready)
 			assert.Equal(t, tt.wantWrites, fake.writes)
@@ -452,7 +468,7 @@ func TestServeOnEndpointRefusesAnotherModelBeforeWaitingBehindItsUpdate(t *testi
 	behindUpdate := func(*servingEndpoint) {
 		assert.Fail(t, "the endpoint is refused, so nothing waits behind its update")
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, behindUpdate, nil, func(*servingEndpoint) { polls++ })
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, behindUpdate, nil, func(*servingEndpoint, bool) { polls++ })
 	assert.ErrorContains(t, err, "endpoint qwen-chat serves version 5 of main.models.llama")
 	assert.Zero(t, polls)
 	assert.Empty(t, fake.writes)
@@ -464,7 +480,7 @@ func TestServeOnEndpointUpdatesOnceAnotherUpdateFails(t *testing.T) {
 	fake := newFakeEndpoints(t, existing)
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, func(endpoint *servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, func(endpoint *servingEndpoint, _ bool) {
 		// The other update fails after the first poll, which frees the endpoint.
 		if updating(endpoint) {
 			fake.mu.Lock()
@@ -610,7 +626,7 @@ func TestServeOnEndpointWaitsForAPendingUpdateOnOtherCompute(t *testing.T) {
 	behindUpdate := func(*servingEndpoint) {
 		assert.Fail(t, "the update in progress is to this version, not another")
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, behindUpdate, nil, func(*servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, behindUpdate, nil, func(*servingEndpoint, bool) {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		fake.endpoint = endpointServing(resizedEntity("3"), readyState)
@@ -885,7 +901,7 @@ func TestServeOnEndpointWaitsForItsOwnPendingUpdate(t *testing.T) {
 	behindUpdate := func(*servingEndpoint) {
 		assert.Fail(t, "the update in progress is to this version, not another")
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(*servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(*servingEndpoint, bool) {
 		// The pending update finishes after the first poll.
 		polls++
 		fake.mu.Lock()
@@ -909,7 +925,7 @@ func TestServeOnEndpointWaitsForAnotherUpdateBeforeUpdating(t *testing.T) {
 		assert.Empty(t, fake.writes)
 		behind = append(behind, describeEntities(pendingEntities(endpoint)))
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(endpoint *servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(endpoint *servingEndpoint, _ bool) {
 		// The other update finishes after the first poll.
 		if updating(endpoint) {
 			fake.mu.Lock()
@@ -1095,6 +1111,19 @@ func TestUpdateFailure(t *testing.T) {
 				"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p dev\n" +
 				"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p dev",
 			code: "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			// A served entity with no name has no logs commands to name.
+			name: "the version's deployment failed with no name",
+			endpoint: func() *servingEndpoint {
+				unnamed := pendingOf(testEntity("3"), failed, "Model server crashed.")
+				unnamed.PendingConfig.ServedEntities[0].Name = ""
+				return unnamed
+			}(),
+			entity:  testEntity("3"),
+			state:   serving.EndpointStateConfigUpdateUpdateFailed,
+			message: "the endpoint's update ended in UPDATE_FAILED: Model server crashed." + noReason,
+			code:    "ENDPOINT_UPDATE_FAILED",
 		},
 		{
 			name:     "the version's deployment failed, and the endpoint also serves it under the same name",
@@ -1841,4 +1870,14 @@ func TestServesOnlyDedicated(t *testing.T) {
 	assert.True(t, servesOnly([]observedEntity{observe(entity)}, entity))
 	assert.False(t, servesOnly([]observedEntity{observe(testEntity("3"))}, entity), "serving compute isn't a dedicated entity")
 	assert.False(t, servesOnly([]observedEntity{observe(entity)}, testEntity("3")), "a dedicated entity isn't serving compute")
+}
+
+// An entity is running when the current config serves an entity with its name, and an empty
+// name names nothing, so it is never running, even beside a current entity with no name.
+func TestServedNameRunning(t *testing.T) {
+	current := &servingEndpoint{Config: &endpointConfig{ServedEntities: []observedEntity{{Name: "qwen-3"}, {Name: ""}}}}
+	assert.True(t, servedNameRunning(current, observedEntity{Name: "qwen-3"}))
+	assert.False(t, servedNameRunning(current, observedEntity{Name: "qwen-4"}))
+	assert.False(t, servedNameRunning(current, observedEntity{Name: ""}))
+	assert.False(t, servedNameRunning(&servingEndpoint{}, observedEntity{Name: ""}))
 }
