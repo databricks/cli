@@ -12,8 +12,8 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"golang.org/x/mod/semver"
 )
@@ -85,18 +85,23 @@ func hasIncompatibleWheelTasks(ctx context.Context, b *bundle.Bundle) diag.Diagn
 				// So we can get the version from the cluster definition.
 				// It's defined in a form of resources.clusters.<cluster_key>.id
 				if strings.HasPrefix(task.ExistingClusterId, "${") {
-					p, ok := dynvar.PureReferenceToPath(task.ExistingClusterId)
+					ref, ok := structpath.PureReferenceToPath(task.ExistingClusterId)
+					p := ref.AsSlice()
 					if !ok || len(p) < 3 {
 						log.Warnf(ctx, "unable to parse cluster key from %s", task.ExistingClusterId)
 						continue
 					}
 
-					if p[0].Key() != "resources" || p[1].Key() != "clusters" {
+					if k, _ := p[0].StringKey(); k != "resources" {
+						log.Warnf(ctx, "incorrect variable reference for cluster id %s", task.ExistingClusterId)
+						continue
+					}
+					if k, _ := p[1].StringKey(); k != "clusters" {
 						log.Warnf(ctx, "incorrect variable reference for cluster id %s", task.ExistingClusterId)
 						continue
 					}
 
-					clusterKey := p[2].Key()
+					clusterKey, _ := p[2].StringKey()
 					cluster, ok := b.Config.Resources.Clusters[clusterKey]
 					if !ok {
 						log.Warnf(ctx, "unable to find cluster with key %s", clusterKey)

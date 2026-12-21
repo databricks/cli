@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -103,18 +102,18 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 				return fmt.Errorf("cannot set %s to %T (%#v): %w", pathNode.String(), value, value, err)
 			}
 
-			newValue := dynvar.ReplaceRef(refValue, reference, valueStr)
+			newValue := structpath.ReplaceReference(refValue, reference, valueStr)
 
 			// The struct gets the unescaped form ("$${x}" -> "${x}"), since that is what
 			// is sent to the API. sv.Refs keeps the escaped form so the still-pending
 			// check below can tell a literal apart from a real reference.
-			err = structaccess.Set(sv.Value, pathNode, dynvar.Unescape(newValue))
+			err = structaccess.Set(sv.Value, pathNode, structpath.UnescapeReferences(newValue))
 			if err != nil {
 				return fmt.Errorf("cannot update %s to string: %w", pathNode.String(), err)
 			}
 
 			// Check if fully resolved (no unescaped ${} patterns left)
-			if !dynvar.ContainsVariableReference(newValue) {
+			if !structpath.ContainsReference(newValue) {
 				delete(sv.Refs, pathKey)
 			} else {
 				sv.Refs[pathKey] = newValue
