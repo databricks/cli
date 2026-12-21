@@ -1,0 +1,3 @@
+
+>>> [CLI] bundle validate -t dev -o json
+json.workspace.root_path = "/Workspace/Users/someone/tester-tests";
