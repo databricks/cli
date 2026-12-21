@@ -22,6 +22,11 @@ import (
 // its legacy constructor.
 var modularGroups = map[string]bool{
 	"access-control":                          true,
+	"account access-control":                  true,
+	"account custom-app-integration":          true,
+	"account endpoints":                       true,
+	"account groups-v2":                       true,
+	"account metastores":                      true,
 	"account network-policies":                true,
 	"account o-auth-published-apps":           true,
 	"account published-app-integration":       true,
