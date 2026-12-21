@@ -541,3 +541,33 @@ func TestMergePresenceFollowsTheSourceView(t *testing.T) {
 	require.NoError(t, sv.Merge(nil, src.View().WrittenAll()))
 	assert.Empty(t, c.Git.Branch)
 }
+
+func TestResolveWithNilHook(t *testing.T) {
+	values := map[string]any{"null": nil, "alias": "${null}", "str": "s", "int": int64(1), "bool": true}
+	lookup := func(p *structpath.PathNode) (structvar.View, error) {
+		v, ok := values[p.String()]
+		if !ok {
+			return structvar.View{}, &structvar.ReferenceError{Reference: p.String()}
+		}
+		return structvar.NewView(&v, nil, nil), nil
+	}
+	for _, tc := range []struct {
+		name   string
+		ref    string
+		called bool
+	}{
+		{name: "embedded null", ref: "x=${null}", called: true},
+		{name: "embedded null through a reference", ref: "x=${alias}", called: true},
+		{name: "whole-value null", ref: "${null}", called: false},
+		{name: "embedded string", ref: "x=${str}", called: false},
+		{name: "embedded integer", ref: "x=${int}", called: false},
+		{name: "embedded bool", ref: "x=${bool}", called: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			_, err := structvar.ResolveWithNilHook(map[string]structvar.Template{"out": {Value: tc.ref}}, lookup, func() { called = true })
+			require.NoError(t, err)
+			assert.Equal(t, tc.called, called)
+		})
+	}
+}
