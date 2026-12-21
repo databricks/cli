@@ -1,0 +1,28 @@
+
+>>> [CLI] artifact-allowlists update LIBRARY_JAR --json {"artifact_matchers": [{"artifact": "/Volumes/main/default/libs", "match_type": "PREFIX_MATCH"}]}
+{
+  "artifact_matchers": [
+    {
+      "artifact": "/Volumes/main/default/libs",
+      "match_type": "PREFIX_MATCH"
+    }
+  ],
+  "created_by": "someone@example.com",
+  "metastore_id": "[UUID]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/artifact-allowlists
+{
+  "method": "PUT",
+  "path": "/api/2.1/unity-catalog/artifact-allowlists/LIBRARY_JAR",
+  "body": {
+    "artifact_matchers": [
+      {
+        "artifact": "/Volumes/main/default/libs",
+        "match_type": "PREFIX_MATCH"
+      }
+    ]
+  }
+}

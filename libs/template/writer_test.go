@@ -84,6 +84,19 @@ func TestWriterWithFullTelemetryTemplateEnumArgs(t *testing.T) {
 	}, w.templateEnumArgs())
 }
 
+func TestAirBasicDoesNotWriteBundleMarkersWithoutWorkspaceClient(t *testing.T) {
+	ctx := dbr.MockRuntime(t.Context(), dbr.Environment{IsDbr: true})
+	writer := &defaultWriter{
+		outputDir: "/Workspace/out",
+		renderer: &renderer{persistedPaths: []string{
+			"python-quickstart/README.md",
+			"python-quickstart/main.py",
+			"python-quickstart/workload.yaml",
+		}},
+	}
+	assert.NotPanics(t, func() { writer.WriteLocalBundleMarkers(ctx) })
+}
+
 func TestMaterializeForNonTemplateDirectory(t *testing.T) {
 	tmpDir1 := t.TempDir()
 	tmpDir2 := t.TempDir()

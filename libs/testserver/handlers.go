@@ -280,6 +280,10 @@ func AddDefaultHandlers(server *Server) {
 		}
 	})
 
+	server.Handle("GET", "/api/2.0/identity/me", func(req Request) any {
+		return req.Workspace.MeUser(req.Token)
+	})
+
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
 		path := req.URL.Query().Get("path")
 		returnGitInfo := req.URL.Query().Get("return_git_info") == "true"
@@ -627,6 +631,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.JobsListPolicyCompliance(req)
 	})
 
+	server.Handle("POST", "/api/2.0/policies/jobs/enforce-compliance", func(req Request) any {
+		return req.Workspace.JobsEnforcePolicyCompliance(req)
+	})
+
 	server.Handle("POST", "/api/2.2/jobs/runs/delete", func(req Request) any {
 		return req.Workspace.JobsDeleteRun(req)
 	})
@@ -941,6 +949,20 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/catalogs/{name}", func(req Request) any {
 		return req.Workspace.CatalogsDelete(req, req.Vars["name"])
+	})
+
+	// Online Tables:
+
+	server.Handle("POST", "/api/2.0/online-tables", func(req Request) any {
+		return req.Workspace.OnlineTablesCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/online-tables/{name}", func(req Request) any {
+		return req.Workspace.OnlineTablesGet(req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.0/online-tables/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.OnlineTables, req.Vars["name"])
 	})
 
 	// External Locations:
