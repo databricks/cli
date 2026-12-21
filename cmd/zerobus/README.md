@@ -218,18 +218,19 @@ For a multi-batch write failure, `records` has integer counts for `written`,
 `batches` lists each failed batch with its 1-based batch number, inclusive
 record range, exit code, outcome and the same message printed to stderr.
 
-For a single-batch failure, or a failure before writing, `records` keeps the
-existing inclusive ranges `[first, last]`. Empty ranges are omitted. Records
-are numbered from 1 in input order; this is not the line number.
+For a single-batch failure, or a failure before writing, `records` has
+inclusive ranges `[first, last]`. Empty ranges are omitted. Records are numbered
+from 1 in input order; this is not the line number.
 
 `failed_outcome` says what happened to a failed batch:
 
-- `not_sent`: a single batch never left the CLI, for example the token was refused.
+- `not_sent`: the batch never left the CLI, for example the token was refused.
 - `rejected`: the batch was not written.
 - `unknown`: the batch may or may not have been written.
 
 For multi-batch errors, `failed_outcome` is omitted when failed batches have
-different outcomes. Each batch's `outcome` is `rejected` or `unknown`.
+different outcomes. Each batch's `outcome` is `not_sent`, `rejected` or
+`unknown`.
 `records.maybe_duplicated` lists the ranges of batches that may have been
 written more than once, including failed batches. As on success, it is omitted
 when empty.
@@ -287,7 +288,7 @@ The command help is the source; this table copies it.
 | 12 | the service principal's client ID or secret was rejected; the command stops |
 | 13 | the token request was denied, or Zerobus denied the service principal access to the table; the command stops |
 | 14 | Zerobus reports that the table does not exist after a token was issued; the command stops |
-| 15 | input is invalid, or the server rejected a batch; the command tries later batches |
+| 15 | invalid input found before sending (parse error, unknown extension or --format, size or UTF-8 pre-check) stops the command with no records written; a batch rejected by the server for its records was not written, and the command tries later batches |
 | 16 | at least one batch was written and at least one failed or was not sent, or no batch was written and failed batches had different exit codes |
 | 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; the command tries later batches |
 | 130 | a stop signal stopped the command; later batches were not sent. The shell shows 128 plus the signal number (130 for Ctrl-C; always 130 on Windows) |
