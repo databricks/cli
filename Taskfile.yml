@@ -9,7 +9,7 @@ vars:
   # `uv tool run` rather than its `uvx` alias: the SDK bumper's image ships
   # only the `uv` binary.
   RUFF: uv tool run ruff@0.15.17
-  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/sandbox/... .
+  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/sandbox/... ./experimental/libs/... ./experimental/postgres/... .
   ACCEPTANCE_TEST_FILTER: ""
   # Single brace-expansion glob covering every //go:embed target in the repo,
   # computed by grepping `//go:embed` directives. Evaluated lazily by Task so
