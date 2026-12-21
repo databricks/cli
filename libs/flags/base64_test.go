@@ -77,10 +77,6 @@ func TestDecodeBase64OrBase64URL(t *testing.T) {
 			value: "ZWNobyB-Pg==",
 			want:  []byte("echo ~>"),
 		},
-		{
-			name: "empty",
-			want: []byte{},
-		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,6 +85,14 @@ func TestDecodeBase64OrBase64URL(t *testing.T) {
 			assert.Equal(t, tc.want, b)
 		})
 	}
+}
+
+// An empty etag decodes to nil, which sdk-go leaves out of the query, where it sends an
+// empty slice as an empty etag. assert.Equal can't tell the two apart.
+func TestDecodeBase64OrBase64URLGivesNilForEmpty(t *testing.T) {
+	b, err := DecodeBase64OrBase64URL("")
+	require.NoError(t, err)
+	assert.Nil(t, b)
 }
 
 // java.util.Base64's basic and URL decoders refuse each of these.
