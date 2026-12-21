@@ -1,0 +1,26 @@
+
+>>> [CLI] account budget-policy get policy-1
+{
+  "binding_workspace_ids": [
+    1234
+  ],
+  "custom_tags": [
+    {
+      "key": "team",
+      "value": "a"
+    },
+    {
+      "key": "cost-center"
+    }
+  ],
+  "policy_id": "policy-1",
+  "policy_name": "team-a"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/policy-1"
+}
