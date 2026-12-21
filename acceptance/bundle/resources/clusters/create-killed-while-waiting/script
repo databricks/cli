@@ -1,0 +1,21 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The kill hits the first poll of the new cluster. Unlike a create that waits inside DoCreate,
+# this wait runs in WaitAfterCreate, after the framework has recorded the cluster.
+kill_after.py "GET /api/2.1/clusters/get" 0 1
+
+title "The deploy is killed while it waits for the cluster to start"
+trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+trace print_requests.py //clusters/create
+
+title "The cluster is recorded, so the next deploy keeps it and does not create another; Badness: it does not wait for it either"
+# --force-lock: the killed deploy never released its lock.
+trace $CLI bundle plan
+trace read_id.py my_cluster
+trace $CLI bundle deploy --force-lock
+trace print_requests.py //clusters/create
