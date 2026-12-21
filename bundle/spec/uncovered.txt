@@ -12,8 +12,6 @@ experimental.scripts.postinit#check#1
 include[*]#check#3
 include#check#1
 var.*#alias#1
-**#check#1
-**#check#2
 resources.*.*.grants[*]#check#1
 resources.*.*.grants[*]#check#2
 jobs.*.tasks[*]#check#1

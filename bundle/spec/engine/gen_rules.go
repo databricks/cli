@@ -965,6 +965,15 @@ func (s *state) runRules() {
 	}
 }
 
+func (s *state) runFinalRules() {
+	s.rule_final_step_stepSchemaChecks()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	if s.failed() {
+		return
+	}
+}
+
 const onceNodes = 37
 
 const keyCaches = 37
@@ -3408,6 +3417,10 @@ func (s *state) rule_step_stepPermissionAdvice() {
 
 func (s *state) rule_step_stepPipelineLibraries() {
 	s.stepPipelineLibraries()
+}
+
+func (s *state) rule_final_step_stepSchemaChecks() {
+	s.stepSchemaChecks()
 }
 
 func (s *state) rule_step_stepServedModels() {

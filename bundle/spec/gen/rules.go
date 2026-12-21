@@ -352,6 +352,9 @@ const (
 	phaseLoad   = "load"
 	phaseSelect = "select"
 	phasePost   = "post"
+	// phaseFinal is the steps that check the config the others left: they run at the end of Init,
+	// when no error was reported (runFinalRules).
+	phaseFinal = "final"
 )
 
 // nodeRules groups the executable rules of one node pattern, in file order.
@@ -695,7 +698,7 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 	coverageOf, ownedBody = cov, ownedFile(nodes, cov)
 	ordered := map[string][]*nodeRules{}
 	var postDeps map[string][]string
-	for _, phase := range []string{phaseLoad, phaseSelect, phasePost} {
+	for _, phase := range []string{phaseLoad, phaseSelect, phasePost, phaseFinal} {
 		var set []*nodeRules
 		for _, n := range nodes {
 			if n.phase == phase {
@@ -707,7 +710,9 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 			return "", err
 		}
 		ordered[phase] = o
-		postDeps = deps
+		if phase == phasePost {
+			postDeps = deps
+		}
 	}
 	// The post nodes run in two strata around the rounds of reference resolution (strata.go).
 	early, late := c.strata(ordered[phasePost], postDeps)
@@ -748,6 +753,11 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 		sb.WriteString("\tif s.failed() {\n\t\treturn\n\t}\n")
 		writeRuleCalls(&sb, c, last, false)
 	}
+	sb.WriteString("}\n\n")
+	sb.WriteString("// runFinalRules runs the steps that check the config the other nodes left, at the end of Init when\n")
+	sb.WriteString("// no error was reported. Like the old pipeline they stop at the first error.\n")
+	sb.WriteString("func (s *state) runFinalRules() {\n")
+	writeRuleCalls(&sb, c, ordered[phaseFinal], true)
 	sb.WriteString("}\n\n")
 	sb.WriteString(c.ensureFunc(early))
 	sb.WriteString(c.preTypes())
@@ -1007,7 +1017,7 @@ func orderNodes(nodes, all []*nodeRules) ([]*nodeRules, map[string][]string, err
 }
 
 // phaseRank orders the phases: a node reads the values of its own phase and of the earlier ones.
-var phaseRank = map[string]int{phaseLoad: 0, phaseSelect: 1, phasePost: 2}
+var phaseRank = map[string]int{phaseLoad: 0, phaseSelect: 1, phasePost: 2, phaseFinal: 3}
 
 // isDeferredSkip is whether a rule (any of its lines) says deferred: skip.
 func isDeferredSkip(text string) bool {

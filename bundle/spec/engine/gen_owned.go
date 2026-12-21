@@ -635,6 +635,8 @@ var OwnedRules = map[int]bool{
 	1060: true, // postgres_data_apis.*#check#1
 	1062: true, // job_runs.*.idempotency_token#managed#1
 	1068: true, // {resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id}#managed#1
+	1095: true, // **#check#1
+	1097: true, // **#check#2
 	1104: true, // artifacts#default#1
 	1110: true, // artifacts.*.path#default#1
 	1115: true, // artifacts.*.dynamic_version#xform#1
@@ -760,6 +762,8 @@ var stepRules = map[string]Rule{
 	"secrets.*.value#check#4":      {Line: 1055, Marker: "Δ7", Stop: StopEntry},
 	"postgres_data_apis.*#check#1": {Line: 1060, Marker: ""},
 	"{resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id}#managed#1": {Line: 1068, Marker: "", Detail: "The CLI sets this field. The value in the configuration is ignored."},
+	"**#check#1":                             {Line: 1095, Marker: ""},
+	"**#check#2":                             {Line: 1097, Marker: ""},
 	"artifacts#default#1":                    {Line: 1104, Marker: ""},
 	"artifacts.*.dynamic_version#xform#1":    {Line: 1115, Marker: ""},
 	"artifacts.*.build#default#1":            {Line: 1119, Marker: ""},

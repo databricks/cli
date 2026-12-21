@@ -33,7 +33,8 @@ import (
 // written whatever its meta says.
 type Session struct {
 	s *state
-	// done is the number of stages that ran: 1 after Open, 2 after Select, 3 after Init.
+	// done is the number of stages that ran: 1 after Open, 2 after Select, 3 after Init, 4 after
+	// Check.
 	done int
 	// loadErr is set when the files could not be read: there are no rules to run on the tree.
 	loadErr bool
@@ -256,7 +257,7 @@ func (se *Session) dropTargets() {
 
 // Init runs the rules of the initialize phase on the tree of the selected target.
 func (se *Session) Init(in InitInputs) Diagnostics {
-	if se.done == 3 {
+	if se.done >= 3 {
 		panic("engine: Init runs once")
 	}
 	s := se.s
@@ -309,6 +310,23 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 			se.res.SyncRootPath = filepath.FromSlash(root.V)
 		}
 	}
+	return se.since(mark)
+}
+
+// Check runs the checks of the config that Init left, which Go runs after every other step of the
+// initialize phase: the required fields and the enum values of the schema (validate.Required and
+// validate.Enum). It does nothing after an error, and it runs once, after Init.
+func (se *Session) Check() Diagnostics {
+	if se.done != 3 {
+		panic("engine: Check runs once, after Init")
+	}
+	se.done = 4
+	s := se.s
+	if s.failed() {
+		return nil
+	}
+	mark := len(s.diags)
+	s.runFinalRules()
 	return se.since(mark)
 }
 
