@@ -6,9 +6,8 @@ Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/defau
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created schemas.schema1
 Created secret_scopes.scope1
-Created secret_scopes.scope1.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === The scope is not in the schema: destroy deletes it where it is, and the schema at its new name
 
