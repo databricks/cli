@@ -459,7 +459,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	}
 	// As with `ssh connect`, leaving cancels nothing: the run ends at its time limit or, with no
 	// --time-limit, when its server has had no client for the idle delay.
-	reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet)
+	reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet, server.Node)
 	return err
 }
 
@@ -467,20 +467,25 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 // reports whether the run is up. As with `ssh connect`, the run outlives the session. Only worth
 // saying while it is up.
 // ide is the session's IDE, or empty for a terminal.
-func reportRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool) {
+func reportRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool, node int) {
 	if runStillUp(ctx, w, runID) {
-		printRunStillUp(ctx, w, runID, ide, timeLimitSet)
+		printRunStillUp(ctx, w, runID, ide, timeLimitSet, node)
 	}
 }
 
-// printRunStillUp prints how to stop a run known to be up, and how to reconnect to it.
-func printRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool) {
+// printRunStillUp prints how to stop a run known to be up, and how to reconnect to it. The
+// reconnect command names node when it isn't 0, so it reaches the node the session was on.
+func printRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool, node int) {
 	id := strconv.FormatInt(runID, 10)
 	cmdio.LogString(ctx, runStaysUpHint(timeLimitSet)+" To stop it now: "+airCancelCommand(w.Config.Profile, id))
-	reconnect := "To reconnect: " + airSSHCommand(w.Config.Profile, "--run", id)
+	args := []string{"--run", id}
+	if node > 0 {
+		args = append(args, "--node", strconv.Itoa(node))
+	}
+	reconnect := "To reconnect: " + airSSHCommand(w.Config.Profile, args...)
 	if ide != "" {
 		// The IDE reconnects through its own ProxyCommand; --run with no --ide opens a terminal.
-		reconnect = "To reconnect, open the IDE again. For a terminal: " + airSSHCommand(w.Config.Profile, "--run", id)
+		reconnect = "To reconnect, open the IDE again. For a terminal: " + airSSHCommand(w.Config.Profile, args...)
 	}
 	cmdio.LogString(ctx, reconnect)
 }
@@ -555,7 +560,7 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	// The hints are for a run a session reached and that is still up; a reconnect that never
 	// connected (no key pair in the session's scope, a refused check) ends with its error alone.
 	if up && (err == nil || !tunnel.NotConnected(err)) {
-		printRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet)
+		printRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet, server.Node)
 	}
 	// Once the run is over, this machine's copy of the session's key pair, known_hosts file and SSH
 	// config host serves nothing. A later cleanup here could miss them: whichever machine launches
