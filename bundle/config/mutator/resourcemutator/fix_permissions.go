@@ -53,7 +53,7 @@ func (m *fixPermissions) Name() string {
 	return "FixPermissions"
 }
 
-func processPermissions(currentUser string) dyn.MapFunc {
+func processPermissions(currentUser string, diags *diag.Diagnostics) dyn.MapFunc {
 	return func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 		// Extract resource type from path: resources.<resource_type>.<resource_name>.permissions
 		if len(p) != 4 || p[0].Key() != "resources" || p[3].Key() != "permissions" {
@@ -70,7 +70,9 @@ func processPermissions(currentUser string) dyn.MapFunc {
 			return v, err
 		}
 
-		return useMaximumLevel(v, resourceType)
+		v, entryDiags := useMaximumLevel(p, v)
+		*diags = diags.Extend(entryDiags)
+		return v, nil
 	}
 }
 
@@ -83,20 +85,26 @@ func readUser(v dyn.Value) string {
 	return servicePrincipalName
 }
 
-func readPrincipal(v dyn.Value) string {
-	value, _ := dyn.GetValue(v, "user_name").AsString()
-	if value != "" {
-		return "user_name:" + value
+// principalFields are in the order readPrincipal prefers them.
+var principalFields = []string{"user_name", "service_principal_name", "group_name"}
+
+// readPrincipal returns the principal of a permission entry as "<field>:<value>",
+// and the other principal fields that are set (the permission ignores them).
+func readPrincipal(v dyn.Value) (string, []string) {
+	principal := ""
+	var ignored []string
+	for _, field := range principalFields {
+		value, _ := dyn.GetValue(v, field).AsString()
+		if value == "" {
+			continue
+		}
+		if principal == "" {
+			principal = field + ":" + value
+		} else {
+			ignored = append(ignored, field)
+		}
 	}
-	value, _ = dyn.GetValue(v, "service_principal_name").AsString()
-	if value != "" {
-		return "service_principal_name:" + value
-	}
-	value, _ = dyn.GetValue(v, "group_name").AsString()
-	if value != "" {
-		return "group_name:" + value
-	}
-	return ""
+	return principal, ignored
 }
 
 func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resourceType string) (dyn.Value, error) {
@@ -149,7 +157,10 @@ func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resour
 	return dyn.V(permissionArray), nil
 }
 
-func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, error) {
+// useMaximumLevel keeps one entry per principal, with its highest level. It drops entries
+// without a level or a principal and keeps one principal of an entry that names several,
+// warning about each so that what the user wrote doesn't disappear without a trace.
+func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diagnostics) {
 	permissionArray, ok := permissions.AsSequence()
 	if !ok {
 		return permissions, nil
@@ -158,16 +169,41 @@ func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, err
 	levelPerPrincipal := make(map[string]string)
 	maxPermission := make(map[string]dyn.Value)
 	var principals []string
+	var diags diag.Diagnostics
 
-	for _, permission := range permissionArray {
+	for i, permission := range permissionArray {
+		warn := func(summary, detail string) {
+			// Entries without a location are copies of top-level permissions (reported by
+			// ApplyBundlePermissions) or were added by a mutator.
+			if len(permission.Locations()) == 0 {
+				return
+			}
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Warning,
+				Summary:   summary,
+				Detail:    detail,
+				Locations: permission.Locations(),
+				Paths:     dyn.ToStructPaths(path.Append(dyn.Index(i))),
+			})
+		}
+
 		level, _ := dyn.GetValue(permission, "level").AsString()
 		if level == "" {
+			warn("permission without a level is ignored", "Set level")
 			continue
 		}
 
-		principal := readPrincipal(permission)
+		principal, ignored := readPrincipal(permission)
 		if principal == "" {
+			warn("permission without a principal is ignored", "Set one of user_name, group_name or service_principal_name")
 			continue
+		}
+		if len(ignored) > 0 {
+			used, _, _ := strings.Cut(principal, ":")
+			warn(
+				"permission with several principals applies only to "+used,
+				"Ignored: "+strings.Join(ignored, ", ")+". Use one entry per principal.",
+			)
 		}
 		_, ok = maxPermission[principal]
 		if !ok {
@@ -191,7 +227,7 @@ func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, err
 		newPermissions = append(newPermissions, permission)
 	}
 
-	return dyn.V(newPermissions), nil
+	return dyn.V(newPermissions), diags
 }
 
 func createPermission(user, level string) dyn.Value {
@@ -230,6 +266,7 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	}
 	currentUser := b.Config.Workspace.CurrentUser.UserName
 
+	var diags diag.Diagnostics
 	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
 		// Use MapByPattern to directly process permissions arrays
 		return dyn.MapByPattern(v, dyn.NewPattern(
@@ -237,8 +274,8 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			dyn.AnyKey(),
 			dyn.AnyKey(),
 			dyn.Key("permissions"),
-		), processPermissions(currentUser))
+		), processPermissions(currentUser, &diags))
 	})
 
-	return diag.FromErr(err)
+	return diags.Extend(diag.FromErr(err))
 }

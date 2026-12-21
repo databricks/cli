@@ -14,6 +14,9 @@ resources:
 targets:
   entries:
     resources: {}
+  top_level:
+    permissions:
+      - level: CAN_VIEW
   secret_scope_no_principal:
     resources:
       secret_scopes:

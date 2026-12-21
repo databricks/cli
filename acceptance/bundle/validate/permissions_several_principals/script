@@ -1,0 +1,6 @@
+# A permission entry with several principals keeps one of them, with a warning.
+title "resource entry"
+trace $CLI bundle validate -o json -t resource | jq '.resources.jobs.my_job.permissions'
+
+title "top-level entry"
+trace $CLI bundle validate -o json -t top_level | jq '.resources.jobs.my_job.permissions'

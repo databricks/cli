@@ -1,0 +1,99 @@
+
+=== job entries
+
+>>> [CLI] bundle validate -o json -t entries
+Warning: permission without a principal is ignored
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a level is ignored
+  at resources.jobs.my_job.permissions[1]
+  in databricks.yml:10:11
+
+Set level
+
+[
+  {
+    "group_name": "admins",
+    "level": "CAN_MANAGE"
+  },
+  {
+    "level": "IS_OWNER",
+    "user_name": "[USERNAME]"
+  }
+]
+
+=== top-level entry without principal
+
+>>> [CLI] bundle validate -o json -t top_level
+Warning: permission without a principal is ignored
+  at permissions[0]
+  in databricks.yml:19:9
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a principal is ignored
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a level is ignored
+  at resources.jobs.my_job.permissions[1]
+  in databricks.yml:10:11
+
+Set level
+
+Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
+If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
+
+Consider using a adding a top-level permissions section such as the following:
+
+  permissions:
+    - user_name: [USERNAME]
+      level: CAN_MANAGE
+
+See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  in databricks.yml:19:7
+
+[
+  {
+    "group_name": "admins",
+    "level": "CAN_MANAGE"
+  },
+  {
+    "level": "IS_OWNER",
+    "user_name": "[USERNAME]"
+  }
+]
+
+=== secret scope entry without principal
+
+>>> [CLI] bundle validate -t secret_scope_no_principal
+Warning: permission without a principal is ignored
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a level is ignored
+  at resources.jobs.my_job.permissions[1]
+  in databricks.yml:10:11
+
+Set level
+
+Error: secret scope permission principal is required
+  at resources.secret_scopes.my_scope.permissions[0]
+  in databricks.yml:24:11
+
+Set one of user_name, group_name or service_principal_name
+
+Name: test-bundle
+Target: secret_scope_no_principal
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/secret_scope_no_principal
+
+Found 1 error and 2 warnings

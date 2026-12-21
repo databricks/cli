@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -110,6 +111,7 @@ func (m *bundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diag
 	if err != nil {
 		return diag.FromErr(err)
 	}
+	diags := warnForIgnoredPrincipals(b)
 
 	for _, group := range b.Config.Resources.AllResources() {
 		key := group.Description.PluralName
@@ -130,7 +132,38 @@ func (m *bundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diag
 		}
 	}
 
-	return nil
+	return diags
+}
+
+// warnForIgnoredPrincipals warns about top-level permissions that name no principal or more
+// than one: the resources get no permission for them, or one for only one of the principals.
+// FixPermissions does not warn about the copies, which have no location of their own.
+func warnForIgnoredPrincipals(b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	for i, p := range b.Config.Permissions {
+		count := 0
+		for _, name := range []string{p.UserName, p.ServicePrincipalName, p.GroupName} {
+			if name != "" {
+				count++
+			}
+		}
+		if count == 1 {
+			continue
+		}
+		summary := "permission without a principal is ignored"
+		if count > 1 {
+			summary = "permission with several principals applies to only one of them"
+		}
+		path := structpath.NewPath(nil, "permissions", i)
+		diags = diags.Append(diag.Diagnostic{
+			Severity:  diag.Warning,
+			Summary:   summary,
+			Detail:    "Set one of user_name, group_name or service_principal_name",
+			Locations: b.Config.GetLocationsOf(path),
+			Paths:     []*structpath.PathNode{path},
+		})
+	}
+	return diags
 }
 
 // readPermissions converts the permissions field of a resource to []resources.Permission.

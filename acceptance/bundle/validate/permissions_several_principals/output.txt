@@ -1,0 +1,62 @@
+
+=== resource entry
+
+>>> [CLI] bundle validate -o json -t resource
+Warning: permission with several principals applies only to user_name
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Ignored: service_principal_name, group_name. Use one entry per principal.
+
+[
+  {
+    "level": "CAN_VIEW",
+    "user_name": "other@databricks.com"
+  },
+  {
+    "level": "IS_OWNER",
+    "user_name": "[USERNAME]"
+  }
+]
+
+=== top-level entry
+
+>>> [CLI] bundle validate -o json -t top_level
+Warning: permission with several principals applies to only one of them
+  at permissions[0]
+  in databricks.yml:18:9
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission with several principals applies only to user_name
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Ignored: service_principal_name, group_name. Use one entry per principal.
+
+Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
+If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
+
+Consider using a adding a top-level permissions section such as the following:
+
+  permissions:
+    - user_name: [USERNAME]
+      level: CAN_MANAGE
+
+See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  in databricks.yml:18:7
+
+[
+  {
+    "level": "CAN_VIEW",
+    "user_name": "other@databricks.com"
+  },
+  {
+    "level": "CAN_VIEW",
+    "service_principal_name": "[UUID]"
+  },
+  {
+    "level": "IS_OWNER",
+    "user_name": "[USERNAME]"
+  }
+]
