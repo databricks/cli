@@ -46,7 +46,7 @@ Found 1 error
 >>> [CLI] bundle validate
 Warning: internal field: thumbnail
   at resources.apps.myapp.thumbnail
-  in databricks.yml:9:7
+  in databricks.yml:9:18
 
 The CLI sets this field. The value in the configuration is ignored. Set thumbnail_path to a PNG or JPEG file instead.
 
