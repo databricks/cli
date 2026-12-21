@@ -12,32 +12,30 @@ import (
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structwalk"
-	"github.com/databricks/databricks-sdk-go/service/compute"
 )
 
 // clusterPolicyGate is the gate of the ignore_remote_additions rules on cluster specs.
 const clusterPolicyGate = "policy_id"
 
-// clusterPolicies reads the policies a plan checks remote-only cluster values against.
-// Resources are planned in parallel, so reads are serialized. Each policy is read once per
-// plan, and a failed read is reported once.
+// clusterPolicies reads the policies a plan checks remote-only cluster values against, and
+// reports a failed read once per policy.
 type clusterPolicies struct {
-	mu       sync.Mutex
 	loader   *clusterpolicy.Loader
+	mu       sync.Mutex
 	reported map[string]bool
 }
 
-func newClusterPolicies(api compute.ClusterPoliciesInterface) *clusterPolicies {
-	return &clusterPolicies{loader: clusterpolicy.NewLoader(api), reported: make(map[string]bool)}
+func newClusterPolicies(loader *clusterpolicy.Loader) *clusterPolicies {
+	return &clusterPolicies{loader: loader, reported: make(map[string]bool)}
 }
 
 func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpolicy.Definition, bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	definition, err := p.loader.Get(ctx, policyID)
 	if err == nil {
 		return definition, true
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if !p.reported[policyID] {
 		p.reported[policyID] = true
 		logdiag.LogDiag(ctx, diag.Warningf("cannot check cluster settings against cluster policy %s, so settings the bundle does not declare are not reported as drift: %s", policyID, err)[0])
@@ -100,6 +98,7 @@ func normalizeScalar(value any) any {
 		return int64(v.Uint())
 	case reflect.Float32, reflect.Float64:
 		return v.Float()
+	default:
+		return value
 	}
-	return value
 }

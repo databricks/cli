@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/clusterpolicy"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/configsync"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -711,6 +713,10 @@ func filterPolicyTestChanges(t *testing.T, b *bundle.Bundle, plan *deployplan.Pl
 	}
 	before, err := json.Marshal(inputs)
 	require.NoError(t, err)
+	if b.DeploymentBundle.ClusterPolicies == nil {
+		// CalculatePlan installs the loader in the command; these tests build the plan by hand.
+		b.DeploymentBundle.ClusterPolicies = clusterpolicy.NewLoader(b.WorkspaceClient(t.Context()).ClusterPolicies)
+	}
 	filtered, skipped, filterErr := configsync.FilterClusterPolicyValues(t.Context(), b, plan, changes)
 	after, err := json.Marshal(inputs)
 	require.NoError(t, err)

@@ -3,6 +3,7 @@ package clusterpolicy
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/databricks/databricks-sdk-go/service/compute"
 )
@@ -20,8 +21,10 @@ func (e *LookupError) Error() string {
 func (e *LookupError) Unwrap() error { return e.Err }
 
 // Loader reads policy definitions by ID and caches both definitions and failures for
-// its lifetime, so one loader serves a single operation against one workspace.
+// its lifetime, so one loader serves a single operation against one workspace. It is safe
+// for concurrent use: the planner reads policies from parallel goroutines.
 type Loader struct {
+	mu          sync.Mutex
 	api         compute.ClusterPoliciesInterface
 	definitions map[string]loadedDefinition
 }
@@ -38,6 +41,8 @@ func NewLoader(api compute.ClusterPoliciesInterface) *Loader {
 // Get returns the effective definition of a policy, including policy-family overrides.
 // Failures are returned as *LookupError.
 func (l *Loader) Get(ctx context.Context, policyID string) (Definition, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if definition, ok := l.definitions[policyID]; ok {
 		return definition.rules, definition.err
 	}

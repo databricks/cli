@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
+	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
@@ -54,6 +55,10 @@ type DeploymentBundle struct {
 	Plan             *deployplan.Plan
 	RemoteStateCache sync.Map
 	StateCache       structvar.Cache
+
+	// ClusterPolicies caches the cluster policies CalculatePlan read, so that later steps of
+	// the same command (config-remote-sync) see the same definitions without reading again.
+	ClusterPolicies *clusterpolicy.Loader
 
 	// refTypes maps a resource key to the type of the resource each of its pure-reference
 	// fields references, recorded before resolveReferences drops them (see addParentMoves).

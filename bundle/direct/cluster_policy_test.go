@@ -5,6 +5,7 @@ import (
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
@@ -99,7 +100,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 
 			newState := &dresources.ClusterState{PolicyId: "p1", ApplyPolicyDefaultValues: tt.applyDefaults}
 			changes := deployplan.Changes{tt.field: &deployplan.ChangeDesc{Remote: tt.remote}}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(api), changes, newState, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api)), changes, newState, nil, nil))
 			assert.Equal(t, tt.action, changes[tt.field].Action)
 			assert.Equal(t, tt.reason, changes[tt.field].Reason)
 		})
@@ -123,7 +124,7 @@ func TestRemoteAdditionCheckedAgainstPolicyInJobCluster(t *testing.T) {
 		fixed:    &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
 		leftOver: &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"},
 	}
-	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(api), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api)), changes, newState, nil, nil))
 	assert.Equal(t, deployplan.ReasonSetByPolicy, changes[fixed].Reason)
 	assert.Equal(t, deployplan.Update, changes[leftOver].Action)
 }
@@ -140,10 +141,10 @@ func TestRemoteAdditionWhenPolicyCannotBeRead(t *testing.T) {
 
 	newState := &dresources.ClusterState{PolicyId: "p1"}
 	changes := deployplan.Changes{
-		"spark_version":                  &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
+		"spark_version":                   &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
 		"spark_env_vars['PIP_INDEX_URL']": &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"},
 	}
-	require.NoError(t, addPerFieldActions(ctx, adapter, newClusterPolicies(api), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(ctx, adapter, newClusterPolicies(clusterpolicy.NewLoader(api)), changes, newState, nil, nil))
 	for field, change := range changes {
 		assert.Equal(t, deployplan.Skip, change.Action, field)
 		assert.Equal(t, deployplan.ReasonRemoteAddition, change.Reason, field)
