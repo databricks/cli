@@ -65,7 +65,7 @@ func WithoutReadRetries(rt http.RoundTripper) http.RoundTripper {
 	return rt
 }
 
-// DisableRetries disables the SDK's retries and any read retries added by RetryReads.
+// DisableRetries disables the SDK's retries and the read and write retries added by RetryReads.
 func DisableRetries(cfg *httpclient.ClientConfig) {
 	// The SDK retries some connection errors regardless of ErrorRetriable, so a minimal window is
 	// needed to stop after the first attempt.
