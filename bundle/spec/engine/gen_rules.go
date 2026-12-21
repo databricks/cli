@@ -15,8 +15,6 @@ import (
 	variable "github.com/databricks/cli/bundle/config/variable"
 	exec "github.com/databricks/cli/libs/exec"
 	snapshot "github.com/databricks/cli/libs/snapshot"
-	duration "github.com/databricks/databricks-sdk-go/common/types/duration"
-	time "github.com/databricks/databricks-sdk-go/common/types/time"
 	apps "github.com/databricks/databricks-sdk-go/service/apps"
 	catalog "github.com/databricks/databricks-sdk-go/service/catalog"
 	compute "github.com/databricks/databricks-sdk-go/service/compute"
@@ -3647,15 +3645,6 @@ func (s *state) refsOfAppHealthCheck(o *apps.AppHealthCheck, m *AppHealthCheckMe
 	}
 	if nv := s.refText(o.Path, "path"); nv != o.Path {
 		s.refUpd = append(s.refUpd, func() { o.Path = refKept(nv) })
-	}
-	if o.Timeout != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.TimeoutMeta
-		}
-		s.refPush("timeout")
-		s.refsOfDuration(o.Timeout, cm)
-		s.refPop()
 	}
 }
 
@@ -10344,9 +10333,6 @@ func (s *state) refsOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig, m *TimeS
 	}
 }
 
-func (s *state) refsOfDuration(o *duration.Duration, m *DurationMeta) {
-}
-
 func (s *state) refsOfGenieAgentBenchmarkAnswer(o *genieagents.GenieAgentBenchmarkAnswer, m *GenieAgentBenchmarkAnswerMeta) {
 	if nv := s.refText(o.Content, "content"); nv != o.Content {
 		s.refUpd = append(s.refUpd, func() { o.Content = refKept(nv) })
@@ -16388,15 +16374,6 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 			s.refUpd = append(s.refUpd, func() { o.FeatureNames = refCompact(o.FeatureNames, lm) })
 		}
 	}
-	if o.LookbackWindow != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.LookbackWindowMeta
-		}
-		s.refPush("lookback_window")
-		s.refsOfDuration(o.LookbackWindow, cm)
-		s.refPop()
-	}
 	if len(o.LookupKeys) > 0 {
 		var lm *[]FieldMeta
 		if m != nil {
@@ -17189,12 +17166,6 @@ func (s *state) refsOfMaterializationDurationWarningNotification(o *ml.Materiali
 			s.refUpd = append(s.refUpd, func() { o.EmailAddresses = refCompact(o.EmailAddresses, lm) })
 		}
 	}
-	if m != nil && m.ThresholdMeta != nil {
-		cm := m.ThresholdMeta
-		s.refPush("threshold")
-		s.refsOfDuration(&o.Threshold, cm)
-		s.refPop()
-	}
 }
 
 var refPendingMaterializationFailureNotification = [...]string{
@@ -17757,24 +17728,6 @@ func (s *state) refsOfRollingWindow(o *ml.RollingWindow, m *RollingWindowMeta) {
 			}
 		}
 	}
-	if o.Delay != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.DelayMeta
-		}
-		s.refPush("delay")
-		s.refsOfDuration(o.Delay, cm)
-		s.refPop()
-	}
-	if o.WindowDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.WindowDurationMeta
-		}
-		s.refPush("window_duration")
-		s.refsOfDuration(o.WindowDuration, cm)
-		s.refPop()
-	}
 }
 
 var refPendingSawtoothWindow = [...]string{
@@ -17803,53 +17756,8 @@ func (s *state) refsOfSawtoothWindow(o *ml.SawtoothWindow, m *SawtoothWindowMeta
 			}
 		}
 	}
-	if o.Delay != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.DelayMeta
-		}
-		s.refPush("delay")
-		s.refsOfDuration(o.Delay, cm)
-		s.refPop()
-	}
-	if o.EffectiveStepDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.EffectiveStepDurationMeta
-		}
-		s.refPush("effective_step_duration")
-		s.refsOfDuration(o.EffectiveStepDuration, cm)
-		s.refPop()
-	}
-	if o.RefreshCutoffOffset != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.RefreshCutoffOffsetMeta
-		}
-		s.refPush("refresh_cutoff_offset")
-		s.refsOfDuration(o.RefreshCutoffOffset, cm)
-		s.refPop()
-	}
-	if o.StepDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.StepDurationMeta
-		}
-		s.refPush("step_duration")
-		s.refsOfDuration(o.StepDuration, cm)
-		s.refPop()
-	}
 	if nv := s.refText(string(o.StepPolicy), "step_policy"); nv != string(o.StepPolicy) {
 		s.refUpd = append(s.refUpd, func() { o.StepPolicy = ml.SawtoothWindowStepPolicy(refKept(nv)) })
-	}
-	if o.WindowDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.WindowDurationMeta
-		}
-		s.refPush("window_duration")
-		s.refsOfDuration(o.WindowDuration, cm)
-		s.refPop()
 	}
 }
 
@@ -17981,24 +17889,6 @@ func (s *state) refsOfSlidingWindow(o *ml.SlidingWindow, m *SlidingWindowMeta) {
 			}
 		}
 	}
-	if o.Delay != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.DelayMeta
-		}
-		s.refPush("delay")
-		s.refsOfDuration(o.Delay, cm)
-		s.refPop()
-	}
-	if o.Offset != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.OffsetMeta
-		}
-		s.refPush("offset")
-		s.refsOfDuration(o.Offset, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.SlideDuration, "slide_duration"); nv != o.SlideDuration {
 		s.refUpd = append(s.refUpd, func() { o.SlideDuration = refKept(nv) })
 	}
@@ -18028,15 +17918,6 @@ func (s *state) refsOfSourceLateness(o *ml.SourceLateness, m *SourceLatenessMeta
 				})
 			}
 		}
-	}
-	if o.SettlingDelay != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.SettlingDelayMeta
-		}
-		s.refPush("settling_delay")
-		s.refsOfDuration(o.SettlingDelay, cm)
-		s.refPop()
 	}
 }
 
@@ -18161,24 +18042,6 @@ func (s *state) refsOfTableTrigger(o *ml.TableTrigger, m *TableTriggerMeta) {
 	if nv := s.refText(string(o.Condition), "condition"); nv != string(o.Condition) {
 		s.refUpd = append(s.refUpd, func() { o.Condition = ml.TableTriggerTableTriggerCondition(refKept(nv)) })
 	}
-	if o.MinTimeBetweenTriggers != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.MinTimeBetweenTriggersMeta
-		}
-		s.refPush("min_time_between_triggers")
-		s.refsOfDuration(o.MinTimeBetweenTriggers, cm)
-		s.refPop()
-	}
-	if o.WaitAfterLastChange != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.WaitAfterLastChangeMeta
-		}
-		s.refPush("wait_after_last_change")
-		s.refsOfDuration(o.WaitAfterLastChange, cm)
-		s.refPop()
-	}
 }
 
 var refPendingTimeWindow = [...]string{
@@ -18244,15 +18107,6 @@ func (s *state) refsOfTimeWindow(o *ml.TimeWindow, m *TimeWindowMeta) {
 		s.refsOfSlidingWindow(o.Sliding, cm)
 		s.refPop()
 	}
-	if o.StartTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.StartTimeMeta
-		}
-		s.refPush("start_time")
-		s.refsOfTime(o.StartTime, cm)
-		s.refPop()
-	}
 	if o.Tumbling != nil {
 		var cm *TumblingWindowMeta
 		if m != nil {
@@ -18292,24 +18146,6 @@ func (s *state) refsOfTumblingWindow(o *ml.TumblingWindow, m *TumblingWindowMeta
 				})
 			}
 		}
-	}
-	if o.Delay != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.DelayMeta
-		}
-		s.refPush("delay")
-		s.refsOfDuration(o.Delay, cm)
-		s.refPop()
-	}
-	if o.Offset != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.OffsetMeta
-		}
-		s.refPush("offset")
-		s.refsOfDuration(o.Offset, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.WindowDuration, "window_duration"); nv != o.WindowDuration {
 		s.refUpd = append(s.refUpd, func() { o.WindowDuration = refKept(nv) })
@@ -22262,15 +22098,6 @@ func (s *state) refsOfProjectDefaultEndpointSettings(o *postgres.ProjectDefaultE
 		}
 		s.refPop()
 	}
-	if o.SuspendTimeoutDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.SuspendTimeoutDurationMeta
-		}
-		s.refPush("suspend_timeout_duration")
-		s.refsOfDuration(o.SuspendTimeoutDuration, cm)
-		s.refPop()
-	}
 }
 
 var refPendingRoleAttributes = [...]string{
@@ -22340,12 +22167,6 @@ func (s *state) refsOfScheduleCadence(o *postgres.ScheduleCadence, m *ScheduleCa
 		}
 		s.refPush("monthly_schedule")
 		s.refsOfMonthlySchedule(o.MonthlySchedule, cm)
-		s.refPop()
-	}
-	if m != nil && m.RetentionMeta != nil {
-		cm := m.RetentionMeta
-		s.refPush("retention")
-		s.refsOfDuration(&o.Retention, cm)
 		s.refPop()
 	}
 	if o.WeeklySchedule != nil {
@@ -24103,15 +23924,6 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 	if nv := s.refText(o.Feature.CatalogName, "catalog_name"); nv != o.Feature.CatalogName {
 		s.refUpd = append(s.refUpd, func() { o.Feature.CatalogName = refKept(nv) })
 	}
-	if o.Feature.CreatedAt != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.CreatedAtMeta
-		}
-		s.refPush("created_at")
-		s.refsOfTime(o.Feature.CreatedAt, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.Feature.CreatedBy, "created_by"); nv != o.Feature.CreatedBy {
 		s.refUpd = append(s.refUpd, func() { o.Feature.CreatedBy = refKept(nv) })
 	}
@@ -24359,15 +24171,6 @@ func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
 		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
-	if o.GenieAgentConfig.GenieAgent.CreateTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.CreateTimeMeta
-		}
-		s.refPush("create_time")
-		s.refsOfTime(o.GenieAgentConfig.GenieAgent.CreateTime, cm)
-		s.refPop()
-	}
 	if m != nil && m.DefinitionMeta != nil {
 		cm := m.DefinitionMeta
 		s.refPush("definition")
@@ -24391,15 +24194,6 @@ func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.ParentPath, "parent_path"); nv != o.GenieAgentConfig.GenieAgent.ParentPath {
 		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.ParentPath = refKept(nv) })
-	}
-	if o.GenieAgentConfig.GenieAgent.UpdateTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.UpdateTimeMeta
-		}
-		s.refPush("update_time")
-		s.refsOfTime(o.GenieAgentConfig.GenieAgent.UpdateTime, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.WarehouseId, "warehouse_id"); nv != o.GenieAgentConfig.GenieAgent.WarehouseId {
 		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.WarehouseId = refKept(nv) })
@@ -26656,41 +26450,14 @@ func (s *state) refsOfPostgresBranch(o *resources.PostgresBranch, m *PostgresBra
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
 		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
-	if o.PostgresBranchConfig.BranchSpec.ExpireTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.ExpireTimeMeta
-		}
-		s.refPush("expire_time")
-		s.refsOfTime(o.PostgresBranchConfig.BranchSpec.ExpireTime, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceBranch, "source_branch"); nv != o.PostgresBranchConfig.BranchSpec.SourceBranch {
 		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceBranch = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceBranchLsn, "source_branch_lsn"); nv != o.PostgresBranchConfig.BranchSpec.SourceBranchLsn {
 		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceBranchLsn = refKept(nv) })
 	}
-	if o.PostgresBranchConfig.BranchSpec.SourceBranchTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.SourceBranchTimeMeta
-		}
-		s.refPush("source_branch_time")
-		s.refsOfTime(o.PostgresBranchConfig.BranchSpec.SourceBranchTime, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceSnapshot, "source_snapshot"); nv != o.PostgresBranchConfig.BranchSpec.SourceSnapshot {
 		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceSnapshot = refKept(nv) })
-	}
-	if o.PostgresBranchConfig.BranchSpec.Ttl != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.TtlMeta
-		}
-		s.refPush("ttl")
-		s.refsOfDuration(o.PostgresBranchConfig.BranchSpec.Ttl, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchId, "branch_id"); nv != o.PostgresBranchConfig.BranchId {
 		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchId = refKept(nv) })
@@ -26834,15 +26601,6 @@ func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi, m *PostgresD
 				o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas = refCompact(o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas, lm)
 			})
 		}
-	}
-	if o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.JwtCacheMaxLifetimeMeta
-		}
-		s.refPush("jwt_cache_max_lifetime")
-		s.refsOfDuration(o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey, "jwt_role_claim_key"); nv != o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey {
 		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey = refKept(nv) })
@@ -26994,15 +26752,6 @@ func (s *state) refsOfPostgresEndpoint(o *resources.PostgresEndpoint, m *Postgre
 		s.refsOfEndpointSettings(o.PostgresEndpointConfig.EndpointSpec.Settings, cm)
 		s.refPop()
 	}
-	if o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.SuspendTimeoutDurationMeta
-		}
-		s.refPush("suspend_timeout_duration")
-		s.refsOfDuration(o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.PostgresEndpointConfig.EndpointId, "endpoint_id"); nv != o.PostgresEndpointConfig.EndpointId {
 		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.EndpointId = refKept(nv) })
 	}
@@ -27089,15 +26838,6 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 	}
 	if nv := s.refText(o.PostgresProjectConfig.ProjectSpec.DisplayName, "display_name"); nv != o.PostgresProjectConfig.ProjectSpec.DisplayName {
 		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.DisplayName = refKept(nv) })
-	}
-	if o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration != nil {
-		var cm *DurationMeta
-		if m != nil {
-			cm = m.HistoryRetentionDurationMeta
-		}
-		s.refPush("history_retention_duration")
-		s.refsOfDuration(o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.PostgresProjectConfig.ProjectId, "project_id"); nv != o.PostgresProjectConfig.ProjectId {
 		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectId = refKept(nv) })
@@ -27817,15 +27557,6 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 	if nv := s.refText(o.Secret.Comment, "comment"); nv != o.Secret.Comment {
 		s.refUpd = append(s.refUpd, func() { o.Secret.Comment = refKept(nv) })
 	}
-	if o.Secret.CreateTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.CreateTimeMeta
-		}
-		s.refPush("create_time")
-		s.refsOfTime(o.Secret.CreateTime, cm)
-		s.refPop()
-	}
 	if nv := s.refText(o.Secret.CreatedBy, "created_by"); nv != o.Secret.CreatedBy {
 		s.refUpd = append(s.refUpd, func() { o.Secret.CreatedBy = refKept(nv) })
 	}
@@ -27834,15 +27565,6 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 	}
 	if nv := s.refText(o.Secret.EffectiveValue, "effective_value"); nv != o.Secret.EffectiveValue {
 		s.refUpd = append(s.refUpd, func() { o.Secret.EffectiveValue = refKept(nv) })
-	}
-	if o.Secret.ExpireTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.ExpireTimeMeta
-		}
-		s.refPush("expire_time")
-		s.refsOfTime(o.Secret.ExpireTime, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.Secret.FullName, "full_name"); nv != o.Secret.FullName {
 		s.refUpd = append(s.refUpd, func() { o.Secret.FullName = refKept(nv) })
@@ -27858,15 +27580,6 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 	}
 	if nv := s.refText(o.Secret.SchemaName, "schema_name"); nv != o.Secret.SchemaName {
 		s.refUpd = append(s.refUpd, func() { o.Secret.SchemaName = refKept(nv) })
-	}
-	if o.Secret.UpdateTime != nil {
-		var cm *TimeMeta
-		if m != nil {
-			cm = m.UpdateTimeMeta
-		}
-		s.refPush("update_time")
-		s.refsOfTime(o.Secret.UpdateTime, cm)
-		s.refPop()
 	}
 	if nv := s.refText(o.Secret.UpdatedBy, "updated_by"); nv != o.Secret.UpdatedBy {
 		s.refUpd = append(s.refUpd, func() { o.Secret.UpdatedBy = refKept(nv) })
@@ -30011,9 +29724,6 @@ func (s *state) refsOfEndpointTags(o *sql.EndpointTags, m *EndpointTagsMeta) {
 	}
 }
 
-func (s *state) refsOfTime(o *time.Time, m *TimeMeta) {
-}
-
 func (s *state) refsOfvariable_Lookup(o *variable.Lookup, m *variable_LookupMeta) {
 	if nv := s.refText(o.Alert, "alert"); nv != o.Alert {
 		s.refUpd = append(s.refUpd, func() { o.Alert = refKept(nv) })
@@ -30427,9 +30137,6 @@ func dropEmptyOfAppDeploymentStatus(o *apps.AppDeploymentStatus) {
 func dropEmptyOfAppHealthCheck(o *apps.AppHealthCheck) {
 	if o.Path == "" {
 		rt.RemoveForceSend(&o.ForceSendFields, "Path")
-	}
-	if o.Timeout != nil {
-		dropEmptyOfDuration(&(*o.Timeout))
 	}
 }
 
@@ -32006,9 +31713,6 @@ func dropEmptyOfSnapshotConfig(o *dataquality.SnapshotConfig) {
 func dropEmptyOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig) {
 }
 
-func dropEmptyOfDuration(o *duration.Duration) {
-}
-
 func dropEmptyOfGenieAgentBenchmarkAnswer(o *genieagents.GenieAgentBenchmarkAnswer) {
 }
 
@@ -33255,9 +32959,6 @@ func dropEmptyOfFeatureLookup(o *ml.FeatureLookup) {
 	for i0 := range o.DefaultValues {
 		dropEmptyOfDefaultValue(&o.DefaultValues[i0])
 	}
-	if o.LookbackWindow != nil {
-		dropEmptyOfDuration(&(*o.LookbackWindow))
-	}
 	for i0 := range o.RenameOutputs {
 		dropEmptyOfRenameOutput(&o.RenameOutputs[i0])
 	}
@@ -33388,7 +33089,6 @@ func dropEmptyOfLookup(o *ml.Lookup) {
 }
 
 func dropEmptyOfMaterializationDurationWarningNotification(o *ml.MaterializationDurationWarningNotification) {
-	dropEmptyOfDuration(&o.Threshold)
 }
 
 func dropEmptyOfMaterializationFailureNotification(o *ml.MaterializationFailureNotification) {
@@ -33512,32 +33212,11 @@ func dropEmptyOfRequestSource(o *ml.RequestSource) {
 }
 
 func dropEmptyOfRollingWindow(o *ml.RollingWindow) {
-	if o.Delay != nil {
-		dropEmptyOfDuration(&(*o.Delay))
-	}
-	if o.WindowDuration != nil {
-		dropEmptyOfDuration(&(*o.WindowDuration))
-	}
 }
 
 func dropEmptyOfSawtoothWindow(o *ml.SawtoothWindow) {
-	if o.Delay != nil {
-		dropEmptyOfDuration(&(*o.Delay))
-	}
-	if o.EffectiveStepDuration != nil {
-		dropEmptyOfDuration(&(*o.EffectiveStepDuration))
-	}
-	if o.RefreshCutoffOffset != nil {
-		dropEmptyOfDuration(&(*o.RefreshCutoffOffset))
-	}
-	if o.StepDuration != nil {
-		dropEmptyOfDuration(&(*o.StepDuration))
-	}
 	if o.StepPolicy == "" {
 		rt.RemoveForceSend(&o.ForceSendFields, "StepPolicy")
-	}
-	if o.WindowDuration != nil {
-		dropEmptyOfDuration(&(*o.WindowDuration))
 	}
 }
 
@@ -33570,21 +33249,12 @@ func dropEmptyOfSecondaryKeys(o *ml.SecondaryKeys) {
 }
 
 func dropEmptyOfSlidingWindow(o *ml.SlidingWindow) {
-	if o.Delay != nil {
-		dropEmptyOfDuration(&(*o.Delay))
-	}
-	if o.Offset != nil {
-		dropEmptyOfDuration(&(*o.Offset))
-	}
 	if o.WindowDuration == "" {
 		rt.RemoveForceSend(&o.ForceSendFields, "WindowDuration")
 	}
 }
 
 func dropEmptyOfSourceLateness(o *ml.SourceLateness) {
-	if o.SettlingDelay != nil {
-		dropEmptyOfDuration(&(*o.SettlingDelay))
-	}
 }
 
 func dropEmptyOfStddevPopFunction(o *ml.StddevPopFunction) {
@@ -33624,12 +33294,6 @@ func dropEmptyOfTableTrigger(o *ml.TableTrigger) {
 	if o.Condition == "" {
 		rt.RemoveForceSend(&o.ForceSendFields, "Condition")
 	}
-	if o.MinTimeBetweenTriggers != nil {
-		dropEmptyOfDuration(&(*o.MinTimeBetweenTriggers))
-	}
-	if o.WaitAfterLastChange != nil {
-		dropEmptyOfDuration(&(*o.WaitAfterLastChange))
-	}
 }
 
 func dropEmptyOfTimeWindow(o *ml.TimeWindow) {
@@ -33645,9 +33309,6 @@ func dropEmptyOfTimeWindow(o *ml.TimeWindow) {
 	if o.Sliding != nil {
 		dropEmptyOfSlidingWindow(&(*o.Sliding))
 	}
-	if o.StartTime != nil {
-		dropEmptyOfTime(&(*o.StartTime))
-	}
 	if o.Tumbling != nil {
 		dropEmptyOfTumblingWindow(&(*o.Tumbling))
 	}
@@ -33657,12 +33318,6 @@ func dropEmptyOfTimeseriesColumn(o *ml.TimeseriesColumn) {
 }
 
 func dropEmptyOfTumblingWindow(o *ml.TumblingWindow) {
-	if o.Delay != nil {
-		dropEmptyOfDuration(&(*o.Delay))
-	}
-	if o.Offset != nil {
-		dropEmptyOfDuration(&(*o.Offset))
-	}
 }
 
 func dropEmptyOfUcTraceLocation(o *ml.UcTraceLocation) {
@@ -34477,9 +34132,6 @@ func dropEmptyOfProjectCustomTag(o *postgres.ProjectCustomTag) {
 }
 
 func dropEmptyOfProjectDefaultEndpointSettings(o *postgres.ProjectDefaultEndpointSettings) {
-	if o.SuspendTimeoutDuration != nil {
-		dropEmptyOfDuration(&(*o.SuspendTimeoutDuration))
-	}
 }
 
 func dropEmptyOfRoleAttributes(o *postgres.RoleAttributes) {
@@ -34492,7 +34144,6 @@ func dropEmptyOfScheduleCadence(o *postgres.ScheduleCadence) {
 	if o.MonthlySchedule != nil {
 		dropEmptyOfMonthlySchedule(&(*o.MonthlySchedule))
 	}
-	dropEmptyOfDuration(&o.Retention)
 	if o.WeeklySchedule != nil {
 		dropEmptyOfWeeklySchedule(&(*o.WeeklySchedule))
 	}
@@ -34912,9 +34563,6 @@ func dropEmptyOfFeature(o *resources.Feature) {
 	if o.Feature.CatalogName == "" {
 		rt.RemoveForceSend(&o.Feature.ForceSendFields, "CatalogName")
 	}
-	if o.Feature.CreatedAt != nil {
-		dropEmptyOfTime(&(*o.Feature.CreatedAt))
-	}
 	if o.Feature.CreatedBy == "" {
 		rt.RemoveForceSend(&o.Feature.ForceSendFields, "CreatedBy")
 	}
@@ -34962,9 +34610,6 @@ func dropEmptyOfFeatureSpec(o *resources.FeatureSpec) {
 }
 
 func dropEmptyOfGenieAgent(o *resources.GenieAgent) {
-	if o.GenieAgentConfig.GenieAgent.CreateTime != nil {
-		dropEmptyOfTime(&(*o.GenieAgentConfig.GenieAgent.CreateTime))
-	}
 	dropEmptyOfGenieAgentDefinition(&o.GenieAgentConfig.GenieAgent.Definition)
 	if o.GenieAgentConfig.GenieAgent.Description == "" {
 		rt.RemoveForceSend(&o.GenieAgentConfig.GenieAgent.ForceSendFields, "Description")
@@ -34980,9 +34625,6 @@ func dropEmptyOfGenieAgent(o *resources.GenieAgent) {
 	}
 	if o.GenieAgentConfig.GenieAgent.ParentPath == "" {
 		rt.RemoveForceSend(&o.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath")
-	}
-	if o.GenieAgentConfig.GenieAgent.UpdateTime != nil {
-		dropEmptyOfTime(&(*o.GenieAgentConfig.GenieAgent.UpdateTime))
 	}
 	for i0 := range o.Permissions {
 		dropEmptyOfPermission(&o.Permissions[i0])
@@ -35371,23 +35013,14 @@ func dropEmptyOfPipelinePermission(o *resources.PipelinePermission) {
 }
 
 func dropEmptyOfPostgresBranch(o *resources.PostgresBranch) {
-	if o.PostgresBranchConfig.BranchSpec.ExpireTime != nil {
-		dropEmptyOfTime(&(*o.PostgresBranchConfig.BranchSpec.ExpireTime))
-	}
 	if o.PostgresBranchConfig.BranchSpec.SourceBranch == "" {
 		rt.RemoveForceSend(&o.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranch")
 	}
 	if o.PostgresBranchConfig.BranchSpec.SourceBranchLsn == "" {
 		rt.RemoveForceSend(&o.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceBranchLsn")
 	}
-	if o.PostgresBranchConfig.BranchSpec.SourceBranchTime != nil {
-		dropEmptyOfTime(&(*o.PostgresBranchConfig.BranchSpec.SourceBranchTime))
-	}
 	if o.PostgresBranchConfig.BranchSpec.SourceSnapshot == "" {
 		rt.RemoveForceSend(&o.PostgresBranchConfig.BranchSpec.ForceSendFields, "SourceSnapshot")
-	}
-	if o.PostgresBranchConfig.BranchSpec.Ttl != nil {
-		dropEmptyOfDuration(&(*o.PostgresBranchConfig.BranchSpec.Ttl))
 	}
 }
 
@@ -35398,9 +35031,6 @@ func dropEmptyOfPostgresCatalog(o *resources.PostgresCatalog) {
 }
 
 func dropEmptyOfPostgresDataApi(o *resources.PostgresDataApi) {
-	if o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime != nil {
-		dropEmptyOfDuration(&(*o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime))
-	}
 	if o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey == "" {
 		rt.RemoveForceSend(&o.PostgresDataApiConfig.DataApiDataApiSpec.ForceSendFields, "JwtRoleClaimKey")
 	}
@@ -35422,9 +35052,6 @@ func dropEmptyOfPostgresEndpoint(o *resources.PostgresEndpoint) {
 	if o.PostgresEndpointConfig.EndpointSpec.Settings != nil {
 		dropEmptyOfEndpointSettings(&(*o.PostgresEndpointConfig.EndpointSpec.Settings))
 	}
-	if o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration != nil {
-		dropEmptyOfDuration(&(*o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration))
-	}
 }
 
 func dropEmptyOfPostgresProject(o *resources.PostgresProject) {
@@ -35442,9 +35069,6 @@ func dropEmptyOfPostgresProject(o *resources.PostgresProject) {
 	}
 	if o.PostgresProjectConfig.ProjectSpec.DisplayName == "" {
 		rt.RemoveForceSend(&o.PostgresProjectConfig.ProjectSpec.ForceSendFields, "DisplayName")
-	}
-	if o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration != nil {
-		dropEmptyOfDuration(&(*o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration))
 	}
 	for i0 := range o.Permissions {
 		dropEmptyOfPermission(&o.Permissions[i0])
@@ -35593,9 +35217,6 @@ func dropEmptyOfSecret(o *resources.Secret) {
 	if o.Secret.Comment == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "Comment")
 	}
-	if o.Secret.CreateTime != nil {
-		dropEmptyOfTime(&(*o.Secret.CreateTime))
-	}
 	if o.Secret.CreatedBy == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "CreatedBy")
 	}
@@ -35605,9 +35226,6 @@ func dropEmptyOfSecret(o *resources.Secret) {
 	if o.Secret.EffectiveValue == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "EffectiveValue")
 	}
-	if o.Secret.ExpireTime != nil {
-		dropEmptyOfTime(&(*o.Secret.ExpireTime))
-	}
 	if o.Secret.FullName == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "FullName")
 	}
@@ -35616,9 +35234,6 @@ func dropEmptyOfSecret(o *resources.Secret) {
 	}
 	if o.Secret.Owner == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "Owner")
-	}
-	if o.Secret.UpdateTime != nil {
-		dropEmptyOfTime(&(*o.Secret.UpdateTime))
 	}
 	if o.Secret.UpdatedBy == "" {
 		rt.RemoveForceSend(&o.Secret.ForceSendFields, "UpdatedBy")
@@ -36215,9 +35830,6 @@ func dropEmptyOfEndpointTags(o *sql.EndpointTags) {
 	for i0 := range o.CustomTags {
 		dropEmptyOfEndpointTagPair(&o.CustomTags[i0])
 	}
-}
-
-func dropEmptyOfTime(o *time.Time) {
 }
 
 func dropEmptyOfvariable_Lookup(o *variable.Lookup) {

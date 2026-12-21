@@ -27,7 +27,7 @@ var refRoots = []string{"bundle", "workspace"}
 // in its meta: the decoder cannot store the text in the field itself.
 func pendingKind(f *Field) bool {
 	switch f.Kind {
-	case KBool, KInt, KFloat, KObj, KList, KMap:
+	case KBool, KInt, KFloat, KObj, KList, KMap, KText:
 		return true
 	default:
 		return false
