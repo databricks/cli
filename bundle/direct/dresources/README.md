@@ -55,6 +55,13 @@ When DoCreate or DoUpdate makes more than one call and a later one fails, or a D
 
 A partial create is recorded without the remote state, so the next plan's state-only update records any `internal_id_field`. It skips `WaitAfterCreate`, and the framework applies `StateBeforeWait` to it, so what only `WaitAfterCreate` makes true is left out. Prefer `WaitAfterCreate` with `StateBeforeWait` for a follow-up call that may be skipped under `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0`; use `createdPartially` for a call that is part of the create. A follow-up call after an update could also go in `WaitAfterUpdate`, which runs after the framework saved the state, but that hook must return the same remote state as DoUpdate (TestAll), so a call that changes what the read reports, such as a dashboard publish, uses `updatedPartially`. The framework does not retry an update that returns a partial state, since a repeated attempt that fails earlier would lose it, so retry transient failures of the later call inside DoUpdate.
 
+**Once a new resource is recorded, its create is never repeated, so an update planned for it must finish it.** A failed create request is still retried or recovered (see above). But once the resource exists and the framework recorded it (a partial create, or the state recorded before `WaitAfterCreate`), the next deploy plans from the recorded state, and only a recreate, which deletes the resource first, calls DoCreate again. That plan may find nothing left to apply, or a change that forces a recreate (a job run that finished FAILED); when it plans an update, DoUpdate must:
+
+- be idempotent: running it again with the same config, after it was applied in full or in part, changes nothing that is already right;
+- continue from every state a create can leave, not only from a state an earlier DoUpdate wrote: what DoCreate records with `createdPartially`, e.g. a catalog without `isolation_mode` or a dashboard unpublished, and what a failed or skipped `WaitAfterCreate` leaves (see `StateBeforeWait`), e.g. an app without `source_code_digest`.
+
+A test that fails a create after the resource exists and then deploys again shows both: the second deploy plans an update and converges (example: `acceptance/bundle/resources/catalogs/isolation_mode_update_fails`).
+
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
