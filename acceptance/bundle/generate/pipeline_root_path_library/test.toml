@@ -1,0 +1,4 @@
+Badness = "A notebook library inside the pipeline's root_path is saved twice: under its path in root_path, and flat at src/<name> where the library points, so the generated library is a stray copy, not the file in the root_path tree. Two such libraries with the same name in different folders fail with a name clash although root_path keeps them apart. The library should point to its file in the root_path tree (src/transformations/bronze/load.py), with one copy per notebook."
+
+# Nothing is deployed, so the DMS variant adds nothing.
+EnvMatrix.DMS = []
