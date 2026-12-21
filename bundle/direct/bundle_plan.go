@@ -463,6 +463,16 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return false
 			}
 		}
+		// Someone else's resource under the name ours had is not ours: plan as if ours were not
+		// there, so the plan neither updates nor later deletes it.
+		otherID, err := otherInternalID(adapter, savedState, remoteState)
+		if err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+			return false
+		}
+		if otherID != "" {
+			remoteState = nil
+		}
 		if remoteState == nil && !entry.Import {
 			entry.ID, remoteState, err = findMoved(ctx, adapter, sv, dbentry.ID, savedState)
 			if err != nil {
