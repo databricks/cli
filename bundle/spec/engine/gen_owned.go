@@ -348,6 +348,7 @@ var OwnedRules = map[int]bool{
 	673:  true, // variables.*.lookup#check#1
 	674:  true, // variables.*.lookup#check#2
 	680:  true, // variables.*.sensitive#xform#1
+	682:  true, // variables.*.sensitive#check#1
 	686:  true, // variables#check#2
 	687:  true, // variables#check#3
 	688:  true, // variables#check#4
@@ -579,6 +580,7 @@ var stepRules = map[string]Rule{
 	"variables.*.lookup#check#1":                         {Line: 673, Marker: "", NoPath: true, NoLocation: true},
 	"variables.*.lookup#check#2":                         {Line: 674, Marker: "", NoPath: true, NoLocation: true},
 	"variables.*.sensitive#xform#1":                      {Line: 680, Marker: ""},
+	"variables.*.sensitive#check#1":                      {Line: 682, Marker: "", Detail: "The variable \"\x00key\x00\" is sensitive, so its value must not appear in plain text.\nA variable is sensitive when it is marked with \"sensitive: true\" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable."},
 	"variables#check#2":                                  {Line: 686, Marker: "", NoPath: true, NoLocation: true},
 	"variables#check#3":                                  {Line: 687, Marker: "", NoPath: true, NoLocation: true, Detail: "Variables file must be a JSON object with the following format:\n{\"var1\": \"value1\", \"var2\": \"value2\"}"},
 	"variables#check#4":                                  {Line: 688, Marker: "Δ11"},

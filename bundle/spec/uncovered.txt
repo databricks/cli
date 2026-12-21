@@ -17,7 +17,6 @@ var.*#alias#1
 bundle.databricks_cli_version#check#1
 bundle.databricks_cli_version#check#2
 bundle.databricks_cli_version#check#3
-variables.*.sensitive#check#1
 resources.*.*.grants[*]#check#1
 resources.*.*.grants[*]#check#2
 resources.*.*.lifecycle.depends_on[*].resource#check#1
