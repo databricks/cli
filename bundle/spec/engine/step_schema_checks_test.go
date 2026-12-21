@@ -71,18 +71,15 @@ func TestSchemaChecksMatchGo(t *testing.T) {
 func plainDiags(ds diag.Diagnostics) []string {
 	var out []string
 	for _, d := range ds {
-		s := d.Summary
-		var sSb74 strings.Builder
+		var sb strings.Builder
+		sb.WriteString(d.Summary)
 		for _, p := range d.Paths {
-			sSb74.WriteString(" @ " + p.String())
+			sb.WriteString(" @ " + p.String())
 		}
-		s += sSb74.String()
-		var sSb77 strings.Builder
 		for _, l := range d.Locations {
-			sSb77.WriteString(fmt.Sprintf(" in %s:%d:%d", filepath.Base(l.File), l.Line, l.Column))
+			fmt.Fprintf(&sb, " in %s:%d:%d", filepath.Base(l.File), l.Line, l.Column)
 		}
-		s += sSb77.String()
-		out = append(out, s)
+		out = append(out, sb.String())
 	}
 	return out
 }
