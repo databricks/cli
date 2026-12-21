@@ -94,6 +94,13 @@ func TestExactWorkspaceRootGivesNoWarning(t *testing.T) {
 	assert.Equal(t, "/Workspace/Workspace", cfg.Workspace.RootPath)
 }
 
+// In development Go accepts a root that holds the user name anywhere in its text, as a part of a
+// longer name too (validate_target_mode.go:103-113), without a diagnostic.
+func TestDevRootWithUserNameAsSubstringGivesNoWarning(t *testing.T) {
+	_, _, ds := loadText(t, "bundle:\n  name: b\n  mode: development\nworkspace:\n  host: https://acme.test\n  root_path: /Workspace/Users/someone/steve-tests\n")
+	assert.Empty(t, ds)
+}
+
 // The steps that join and compare paths compute on slash paths and use the separators of the
 // machine only where they read the disk and in the two fields the engine writes as paths of the
 // machine. The state is given the Windows separator and Windows paths, as in

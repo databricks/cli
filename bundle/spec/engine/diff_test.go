@@ -54,7 +54,6 @@ var diffCases = []diffCase{
 // Shared reasons. A case with a difference that is not listed here fails the test.
 const (
 	reasonResourceStateE  = "spec check: mentions_user on resource_path and state_path is an E; Go checks only root_path and derives the others (spec-vs-Go)"
-	reasonFirstApplicable = "spec lists the W 'no path segment names the current user' next to the E on root_path; Go reports only the first failing check of a field (spec-vs-Go)"
 	reasonTargetShorthand = "spec L8 (Δ4): a target variable written as a scalar is its default; this skeleton does not compile targets.*.variables, so the value is dropped with a warning"
 )
 
@@ -62,11 +61,8 @@ const (
 // (dir/target), the value the reason. Summaries are not compared: the spec states the Go text for
 // some rules only, so a summary that differs is logged, not a failure.
 var expectedDiffs = map[string]string{
-	"02_dev_explicit/dev":    reasonResourceStateE + "; " + reasonFirstApplicable,
-	"03_target_override/dev": reasonResourceStateE + "; " + reasonFirstApplicable,
-	"04_variables/dev":       reasonTargetShorthand + "; " + reasonResourceStateE,
-	"05_coercions/dev":       reasonResourceStateE + "; " + reasonFirstApplicable,
-	"15_variable_refs/dev":   reasonTargetShorthand + "; " + reasonResourceStateE,
+	"04_variables/dev":     reasonTargetShorthand + "; " + reasonResourceStateE,
+	"15_variable_refs/dev": reasonTargetShorthand + "; " + reasonResourceStateE,
 }
 
 // projection is the part of the config the slice covers, as both pipelines produce it.
