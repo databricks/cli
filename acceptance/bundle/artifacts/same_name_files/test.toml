@@ -1,2 +1,0 @@
-Badness = "Artifact files are left out of the same-name check that job libraries get: b/lib.whl of artifact b is uploaded to the same .internal/lib.whl as the job's dependency a/lib.whl (the uploads run in parallel), so the job runs whichever file lands last. Expected: deploy fails with 'Duplicate local library names: lib.whl', as it does for two libraries with the same name."
-RecordRequests = true

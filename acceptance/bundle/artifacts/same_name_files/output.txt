@@ -1,16 +1,10 @@
 
->>> [CLI] bundle deploy
-Bundle "same_name_files" path: /Workspace/Users/[USERNAME]/.bundle/same_name_files/default
-Uploading a/lib.whl...
-Uploading b/lib.whl...
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/same_name_files/default/files...
-Created jobs.job
-Files: 4 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+>>> musterr [CLI] bundle deploy
+Error: Duplicate local library names: lib.whl
+  at resources.jobs.job.environments[0].spec.dependencies[0]
+     artifacts.b.files[0].source
+  in databricks.yml:23:17
+     databricks.yml:7:17
 
->>> jq -c select(.path | test("/.internal/")) | [.path, .raw_body]
-["/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/same_name_files/default/artifacts/.internal/lib.whl","content A\n"]
-["/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/same_name_files/default/artifacts/.internal/lib.whl","content B\n"]
+Local library names must be unique but found libraries with the same name: a/lib.whl, b/lib.whl
 
->>> jq -c select(.path == "/api/2.2/jobs/create") | .body.environments[0].spec.dependencies
-["/Workspace/Users/[USERNAME]/.bundle/same_name_files/default/artifacts/.internal/lib.whl"]

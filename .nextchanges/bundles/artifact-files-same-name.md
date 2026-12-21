@@ -1,0 +1,1 @@
+* `bundle deploy` now fails with "Duplicate local library names" when an artifact file has the same name as another artifact file or a local library; before, both were uploaded to the same path and one silently replaced the other.

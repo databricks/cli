@@ -1,5 +1,2 @@
 # The job depends on a/lib.whl; artifact b has a different file with the same name.
-trace $CLI bundle deploy
-trace jq -c 'select(.path | test("/.internal/")) | [.path, .raw_body]' < "$OUT_REQUESTS" | sort
-trace jq -c 'select(.path == "/api/2.2/jobs/create") | .body.environments[0].spec.dependencies' < "$OUT_REQUESTS"
-rm "$OUT_REQUESTS"
+trace musterr $CLI bundle deploy
