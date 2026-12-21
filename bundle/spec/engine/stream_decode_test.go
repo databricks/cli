@@ -104,7 +104,8 @@ func diagTexts(diags diag.Diagnostics) []string {
 	out := make([]string, len(diags))
 	for i, d := range diags {
 		l := d.Locations[0]
-		out[i] = fmt.Sprintf("%s:%06d:%06d %s at %s", l.File, l.Line, l.Column, d.Summary, d.Paths[0].String())
+		// the old pipeline's diagnostics name a file with slashes, the engine's as the OS does
+		out[i] = fmt.Sprintf("%s:%06d:%06d %s at %s", filepath.ToSlash(l.File), l.Line, l.Column, d.Summary, d.Paths[0].String())
 	}
 	slices.Sort(out)
 	return out
