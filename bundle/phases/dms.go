@@ -29,9 +29,11 @@ import (
 
 // HistoryDecision is whether a command records deployment history. Err is set when the
 // enrollment check failed or timed out: Records is then false, and the caller decides what an
-// unknown answer means.
+// unknown answer means. Auto is set when the answer came from the workspace's enrollment rather
+// than the bundle's or the environment's own setting.
 type HistoryDecision struct {
 	Records bool
+	Auto    bool
 	Err     error
 }
 
@@ -68,7 +70,7 @@ func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, tim
 			log.Debugf(ctx, "Deployment history enrollment: %s", err)
 			err = nil
 		}
-		result <- HistoryDecision{Records: enrollments[dms.FeatureRecordHistoryAuto], Err: err}
+		result <- HistoryDecision{Records: enrollments[dms.FeatureRecordHistoryAuto], Auto: true, Err: err}
 	}()
 	return result
 }
@@ -76,6 +78,7 @@ func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, tim
 // stagedOperations lists the resources the plan will touch, for CreateVersion to stage an
 // operation each. Skipped and undefined actions are left out: nothing is applied for them, so
 // their operations would stay pending and the service would hold no state for them.
+// State-only updates, including adoptions, still write state and must be staged.
 func stagedOperations(plan *deployplan.Plan) ([]bundledeployments.StagedOperation, error) {
 	actions := plan.GetActions()
 	staged := make([]bundledeployments.StagedOperation, 0, len(actions))
@@ -83,7 +86,7 @@ func stagedOperations(plan *deployplan.Plan) ([]bundledeployments.StagedOperatio
 		if action.ActionType == deployplan.Skip || action.ActionType == deployplan.Undefined {
 			continue
 		}
-		actionType, err := actionToSDK(action.ActionType)
+		actionType, err := actionToSDK(action)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
 		}
@@ -98,20 +101,21 @@ func stagedOperations(plan *deployplan.Plan) ([]bundledeployments.StagedOperatio
 // actionToSDK maps a deployplan action to the DMS action type a staged operation records.
 // Only actions that mutate a resource are recordable; Skip and Undefined are rejected
 // rather than silently coerced.
-func actionToSDK(a deployplan.ActionType) (bundledeployments.OperationActionType, error) {
-	switch a {
+func actionToSDK(a deployplan.Action) (bundledeployments.OperationActionType, error) {
+	switch a.ActionType {
 	case deployplan.Create:
 		return bundledeployments.OperationActionTypeOperationActionTypeCreate, nil
 	case deployplan.Update:
+		if a.ChangesID {
+			return bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId, nil
+		}
 		return bundledeployments.OperationActionTypeOperationActionTypeUpdate, nil
-	case deployplan.UpdateWithID:
-		return bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId, nil
 	case deployplan.Recreate:
 		return bundledeployments.OperationActionTypeOperationActionTypeRecreate, nil
 	case deployplan.Delete:
 		return bundledeployments.OperationActionTypeOperationActionTypeDelete, nil
 	default:
-		return "", fmt.Errorf("cannot record operation: unsupported action %q", a)
+		return "", fmt.Errorf("cannot record operation: unsupported action %q", a.ActionType)
 	}
 }
 
@@ -160,8 +164,10 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 // the deployment, would report them as changed. A create that was rejected leaves no node, so the
 // lookup runs after any error. Only a deployment with no versions is taken: one with versions
 // existed before this run, and its version chain is not ours to continue.
-func recoverCreatedDeployment(ctx context.Context, b *bundle.Bundle, createErr error) string {
-	id, deployment, err := dms.FetchDeployment(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
+//
+// pause is the pause between the attempts of the lookup's reads, the create's own pause.
+func recoverCreatedDeployment(ctx context.Context, b *bundle.Bundle, createErr error, pause time.Duration) string {
+	id, deployment, err := dms.FetchDeploymentWithPause(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath, pause)
 	if err != nil {
 		log.Debugf(ctx, "Could not look up the deployment after a failed create: %s", err)
 		return ""
@@ -254,18 +260,28 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 
 // createDeployment registers the deployment under the bundle's state path and returns its id,
 // which is the workspace node the server makes there. A create whose response was lost may still
-// have created it, so a failed create looks the deployment up before giving up.
+// have created it, so a failed create looks the deployment up, and repeats the create while the
+// lookup finds none and the error was transient.
 func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, error) {
 	dep := metadata.Deployment()
 	dep.InitialParentPath = dms.CleanPath(b.Config.Workspace.StatePath)
-	created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
-	if err != nil {
-		if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {
-			return deploymentID, nil
-		}
-		return "", fmt.Errorf("failed to create deployment: %w", err)
+	// When deployment history is not authoritative, a failed create only turns history off for this
+	// command with a warning, so a long pause, in the create's retries or in the lookup after each
+	// failed create, would hold the deploy lock for nothing.
+	pause := retry.DefaultInterval
+	if !b.DeploymentBundle.StateDB.IsDeploymentMetadataService() {
+		pause = dms.BestEffortRetryPause
 	}
-	deploymentID, err := dms.DeploymentIDFromName(created.Name)
+	deploymentID, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(context.Context) (string, error) {
+		created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
+		if err != nil {
+			if deploymentID := recoverCreatedDeployment(ctx, b, err, pause); deploymentID != "" {
+				return deploymentID, nil
+			}
+			return "", err
+		}
+		return dms.DeploymentIDFromName(created.Name)
+	})
 	if err != nil {
 		return "", fmt.Errorf("failed to create deployment: %w", err)
 	}

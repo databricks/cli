@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/databricks/cli/cmd/air/internal/airio"
 )
 
 // This file defines the `air serve` YAML schema and its validation. Only the model
@@ -81,7 +83,7 @@ type serveConfig struct {
 	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve. Leave it out to serve its newest READY version."`
 	// TODO: env_variables, with {{secrets/scope/key}} values for secrets, set on the
 	// served entity.
-	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, or with a compute block that sets nothing, an endpoint that exists keeps the compute it has, and a new endpoint gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`
+	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, or with a compute block that sets nothing, an endpoint that serves one version of uc_model keeps the compute it has, and a new endpoint, or one serving nothing, gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`
 }
 
 // serveComputeConfig is the `compute` block. A dry run's JSON plan reports it under
@@ -109,11 +111,14 @@ type serveModelUnitsConfig struct {
 // validate checks the whole config without the version, returning the first
 // failure. Fields are checked in declaration order to keep errors stable.
 func (c *serveConfig) validate() error {
-	if err := validateUCModelName(c.UCModel, "uc_model"); err != nil {
+	if err := validateUCModelName(c.UCModel, "uc_model", servedVersionHint); err != nil {
 		return err
 	}
-	if !endpointNameRe().MatchString(c.Endpoint) {
-		return fmt.Errorf("endpoint_name must be a serving endpoint name of letters, digits, '-' and '_', got %q", c.Endpoint)
+	if c.Endpoint == "" {
+		return errors.New("endpoint_name is required: set the serving endpoint to serve on")
+	}
+	if err := validateEndpointNamePath(c.Endpoint); err != nil {
+		return err
 	}
 	if c.ModelVersion != nil && !modelVersionRe().MatchString(*c.ModelVersion) {
 		return fmt.Errorf("model_version must be a model version number such as 3, got %q", *c.ModelVersion)
@@ -254,6 +259,61 @@ func (c *serveConfig) namesCompute() bool {
 	return c.Compute != nil && *c.Compute != serveComputeConfig{}
 }
 
+// defaultCompute is the compute a new endpoint gets when the config names none, for
+// each kind of version. It is a compute block, so it reads like the file's, and it
+// is what a dry run's plan reports.
+type defaultCompute struct {
+	// Command is for a version registered with a command.
+	Command serveComputeConfig `json:"command"`
+	// Dedicated is for a checkpoint registered without engine, served with dedicated
+	// inference.
+	Dedicated serveComputeConfig `json:"dedicated"`
+	// Other is for any other version: one replica on CPU.
+	Other serveComputeConfig `json:"other"`
+}
+
+// forVersion is the default compute of the kind of version pkg describes, as
+// servedEntity takes it when the config names none: dedicated for a checkpoint
+// registered without engine, the command's for a version served by its command,
+// and the other's for any other version.
+func (d defaultCompute) forVersion(pkg versionPackage) serveComputeConfig {
+	switch {
+	case pkg.dedicated:
+		return d.Dedicated
+	case pkg.command:
+		return d.Command
+	}
+	return d.Other
+}
+
+// defaultComputeForKinds is the default compute of each kind of version, from the
+// defaults above. It is what a dry run's plan reports and what serving sends when
+// the config names none.
+func defaultComputeForKinds() defaultCompute {
+	replicas := func(accelerator string) serveComputeConfig {
+		minReplicas, maxReplicas := wholeNumber(defaultReplicas), wholeNumber(defaultReplicas)
+		return serveComputeConfig{GPU: &serveGPUConfig{AcceleratorType: &accelerator, MinReplicas: &minReplicas, MaxReplicas: &maxReplicas}}
+	}
+	mode := defaultMode
+	minUnits, maxUnits := wholeNumber(defaultModelUnits), wholeNumber(defaultModelUnits)
+	return defaultCompute{
+		Command:   replicas(defaultCommandAccelerator),
+		Dedicated: serveComputeConfig{Mode: &mode, ModelUnits: &serveModelUnitsConfig{MinUnits: &minUnits, MaxUnits: &maxUnits}},
+		Other:     replicas(acceleratorCPU),
+	}
+}
+
+// describeDefaultCompute says defaultComputeForKinds in words, one kind to a line, for
+// a dry run's text. The replica count comes from defaultReplicas, as the defaults do.
+func describeDefaultCompute() []string {
+	replicas := fmt.Sprintf("%d %s", defaultReplicas, airio.Plural(defaultReplicas, "replica", "replicas"))
+	return []string{
+		fmt.Sprintf("%s with %s for a version registered with a command.", defaultCommandAccelerator, replicas),
+		fmt.Sprintf("%d model units in %s mode for a checkpoint registered without engine.", defaultModelUnits, defaultMode),
+		fmt.Sprintf("%s with %s for any other version.", acceleratorCPU, replicas),
+	}
+}
+
 // servedEntity is the entity the endpoint serves for version, which pkg describes:
 // dedicated compute for a dedicated checkpoint, and serving compute for any other
 // version. A compute block of the other kind is refused.
@@ -262,6 +322,11 @@ func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEn
 	var compute serveComputeConfig
 	if c.Compute != nil {
 		compute = *c.Compute
+	}
+	if !c.namesCompute() {
+		// The default for the kind, the block the dry run's plan reports. The
+		// validation below then reads it as it reads a file's block.
+		compute = defaultComputeForKinds().forVersion(pkg)
 	}
 	described := fmt.Sprintf("version %s of %s", version, c.UCModel)
 	if pkg.dedicated {

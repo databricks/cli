@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -27,7 +28,7 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	allfixtures "github.com/databricks/cli/acceptance/fixtures"
+	_ "github.com/databricks/cli/acceptance/fixtures"
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/databricks/cli/internal/testutil"
@@ -306,6 +307,21 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
 	}
 
+	// The developer's terminal and the CI provider would change what commands
+	// print: termenv reads the color and terminal variables to pick a color
+	// profile, Bubble Tea reads WT_SESSION and TERM_PROGRAM, and the SDK's user
+	// agent and the agent hints read the CI providers (useragent/cicd.go). A test
+	// that needs one sets it in test.toml, or with ptytest --env.
+	for _, v := range []string{
+		"COLORTERM", "COLORFGBG", "NO_COLOR", "TERM_PROGRAM", "WT_SESSION",
+		"GOOGLE_CLOUD_SHELL", "ConEmuANSI", "ANSICON", "ANSICON_VER",
+		"CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "TRAVIS",
+		"BITBUCKET_BUILD_NUMBER", "PROJECT_ID", "BUILD_ID", "PROJECT_NUMBER", "LOCATION",
+		"CODEBUILD_BUILD_ARN", "TFC_RUN_ID",
+	} {
+		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
+	}
+
 	if WorkspaceTmpDir != (WorkspaceTmpRoot != "") {
 		t.Fatal("-workspace-tmp-dir and -workspace-tmp-root must be set together")
 	}
@@ -386,7 +402,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	// A fixture starts when the first test that needs it does, and runs in the background.
 	// Close runs after all the parallel tests. Created before the test server sandboxes
 	// HOME, see NewFixtures.
-	fixtures := internal.NewFixtures(allfixtures.All, cwd, buildDir, os.Environ())
+	fixtures := internal.NewFixtures(internal.RegisteredFixtures(), cwd, buildDir, os.Environ())
 	t.Cleanup(func() {
 		for _, line := range fixtures.Close() {
 			t.Log(line)
@@ -477,10 +493,12 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	if changedLimit > 0 {
 		// A failed selection (e.g. no origin/main in a shallow checkout) must fail the
 		// run: treating it as "nothing changed" would silently skip new tests.
-		result, err := selection.FromGit(".", testDirsSet, changedLimit)
+		limit := changedLimit
+		if cloudEnv != "" {
+			limit = math.MaxInt
+		}
+		result, err := selection.FromGit(".", testDirsSet, internal.RegisteredFixtures(), limit)
 		require.NoError(t, err)
-		t.Log(result.Summary())
-		changedTests = result.Tests()
 
 		// The tests the last commit message names run on top of the changed ones, without
 		// counting toward the limit.
@@ -491,6 +509,21 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		commit, err := selection.FromCommitMessage(".", testDirsSet, namedCloud)
 		require.NoError(t, err)
 		namedTests = commit.Named
+
+		// On cloud the limit goes to the tests the run doesn't skip: the local-only tests that
+		// subscribe to a changed fixture would otherwise take it.
+		if cloudEnv != "" {
+			runs := map[string]bool{}
+			result = result.Keep(func(dir string) bool {
+				if _, ok := runs[dir]; !ok {
+					config, configPath := internal.LoadConfig(t, dir)
+					runs[dir] = runSkipReason(&config, configPath, dir, namedTests.Exact(dir), liteboxConfigured, inprocessMode) == ""
+				}
+				return runs[dir]
+			}, changedLimit)
+		}
+		t.Log(result.Summary())
+		changedTests = result.Tests()
 		if len(namedTests) > 0 {
 			t.Log(commit.Summary())
 		}
@@ -578,10 +611,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 				t.Skip("Skipping test execution (only regenerating out.test.toml)")
 			}
 
-			skipReason := getSkipReason(&config, configPath, namedTests.Exact(dir), liteboxConfigured)
-			if skipReason == "" && inprocessMode && !Forcerun {
-				skipReason = inprocessSkipReason(dir)
-			}
+			skipReason := runSkipReason(&config, configPath, dir, namedTests.Exact(dir), liteboxConfigured, inprocessMode)
 			if skipReason != "" {
 				skippedDirs += 1
 				t.Skip(skipReason)
@@ -713,6 +743,16 @@ func isSelectedVariant(changedTests map[string][]string, namedTests selection.Na
 		return true
 	}
 	return namedTests.Matches(dir, envset)
+}
+
+// runSkipReason is why this run skips the test dir, or "" if it runs it. The changed-test
+// selection on cloud asks it too, so that the limit counts only the tests that run.
+func runSkipReason(config *internal.TestConfig, configPath, dir string, named, liteboxConfigured, inprocessMode bool) string {
+	reason := getSkipReason(config, configPath, named, liteboxConfigured)
+	if reason == "" && inprocessMode && !Forcerun {
+		reason = inprocessSkipReason(dir)
+	}
+	return reason
 }
 
 // Return a reason to skip the test. Empty string means "don't skip". named is set for a test
@@ -1243,9 +1283,17 @@ func checkEnvFilters(t *testing.T, testEnv, envFilters []string) {
 
 // envAliases are short EnvMatrix keys, expanded here into the variable the CLI reads. Every
 // matrix key ends up in the variant's test name, so a long one makes every name that carries
-// it hard to read. Tests may still name the variable itself; the alias is only shorter.
-var envAliases = map[string]string{
-	"DMS": "DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY",
+// it hard to read. A test that sets the variable itself wins over the alias.
+//
+// emptyValue stands in when the matrix value is empty, so DMS= means recording off. Setting the
+// variable itself to "" still leaves the choice to the workspace (bundle/dms_enrollment uses that).
+type envAlias struct {
+	variable   string
+	emptyValue string
+}
+
+var envAliases = map[string]envAlias{
+	"DMS": {variable: "DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY", emptyValue: "false"},
 }
 
 // buildTestEnv builds the test environment from config.Env and customEnv.
@@ -1267,11 +1315,14 @@ func buildTestEnv(configEnv map[string]string, customEnv []string) []string {
 	// An alias sets the variable it stands for, unless the test set that itself.
 	for _, kv := range customEnv {
 		key, value, _ := strings.Cut(kv, "=")
-		full, ok := envAliases[key]
-		if !ok || hasKey(env, full) {
+		alias, ok := envAliases[key]
+		if !ok || hasKey(env, alias.variable) {
 			continue
 		}
-		env = append(env, full+"="+value)
+		if value == "" {
+			value = alias.emptyValue
+		}
+		env = append(env, alias.variable+"="+value)
 	}
 
 	return env

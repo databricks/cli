@@ -1,0 +1,40 @@
+bundle:
+  name: test-bundle
+
+sync:
+  include:
+    - "*.txt"
+
+resources:
+  jobs:
+    my_job:
+      name: my_job
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+  schemas:
+    my_schema:
+      name: my_schema
+      catalog_name: main
+      grants:
+        - principal: users
+          privileges:
+            - SELECT
+
+targets:
+  dev:
+    sync:
+      include:
+        - "*.txt"
+    resources:
+      jobs:
+        my_job:
+          permissions:
+            - level: CAN_VIEW
+              group_name: users
+      schemas:
+        my_schema:
+          grants:
+            - principal: users
+              privileges:
+                - SELECT

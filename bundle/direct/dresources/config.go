@@ -103,6 +103,10 @@ type RemoteAdditionRule struct {
 
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
 type ResourceLifecycleConfig struct {
+	// ImportOnPlan adopts existing update-only resources on the first deployment using
+	// IDFromState. Requires DoUpdate and forbids DoDelete and InternalIDField.
+	ImportOnPlan bool `yaml:"import_on_plan,omitempty"`
+
 	// IgnoreRemoteChanges: field patterns where remote changes are ignored (output-only, policy-set).
 	IgnoreRemoteChanges []FieldRule `yaml:"ignore_remote_changes,omitempty"`
 
@@ -133,7 +137,7 @@ type ResourceLifecycleConfig struct {
 
 	// UpdatableIDFields: like ProvidedIDFields these compose the resource's
 	// name-based ID, but the backend supports renaming in place. A local change
-	// triggers UpdateWithID (a rename; the ID changes) instead of delete + create. A
+	// is applied with DoUpdateWithID (a rename; the ID changes) instead of delete + create. A
 	// remote-only difference is still skipped (see classifyIDField) — DoRead found
 	// the resource by its recorded ID, so it can only be backend normalization.
 	UpdatableIDFields []FieldRule `yaml:"updatable_id_fields,omitempty"`
@@ -215,6 +219,7 @@ const (
 )
 
 var empty = ResourceLifecycleConfig{
+	ImportOnPlan:          false,
 	IgnoreRemoteChanges:   nil,
 	IgnoreLocalChanges:    nil,
 	InternalIDField:       "",

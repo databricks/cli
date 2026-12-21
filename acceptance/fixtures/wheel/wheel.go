@@ -12,7 +12,17 @@ import (
 	"github.com/databricks/cli/acceptance/internal"
 )
 
-var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`)}
+var Fixture = internal.Fixture{
+	Run:  run,
+	Uses: regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`),
+	// The package the wheel is built from (pyproject.toml's packages), not the tests or docs
+	// next to it. tools/testmask starts the PR cloud run for it (wheelSourcesPrefix).
+	Sources: []string{"acceptance/fixtures/wheel/", "python/databricks/"},
+}
+
+func init() {
+	internal.RegisterFixture("wheel", Fixture)
+}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	if path := fx.Getenv("ACC_WHEELPATH"); path != "" {

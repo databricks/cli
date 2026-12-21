@@ -52,6 +52,10 @@ type climodMethod struct {
 type climodPagination struct {
 	Iterator string `json:"iterator"`
 	Item     string `json:"item"`
+
+	// Offset is the JSON name of the request field that the iterator pages by, set only
+	// for a method that pages by offset, which in sdk-go is a SCIM list.
+	Offset string `json:"offset,omitempty"`
 }
 
 // climodWaiter is the waiter that a method of sdk-go returns, which polls another method
@@ -326,6 +330,12 @@ type ListPlan struct {
 
 	// Item is the climod key of an item.
 	Item string
+
+	// StartIndex and Count are the Go fields of the offset and the page size of a SCIM
+	// list, which sdkgo.SCIMFirstPage sets before the iterator runs, or "" for a list that
+	// doesn't page by offset.
+	StartIndex string
+	Count      string
 }
 
 // PromptPlan is how a command's name prompt lists names through sdk-go.
@@ -975,7 +985,25 @@ func (p *modularPlanner) planList(
 	cm *climodMethod, pg *PaginationJSON,
 ) (*ListPlan, classicOnly) {
 	if cm.Pagination != nil {
-		return &ListPlan{Iterator: cm.Pagination.Iterator, Item: cm.Pagination.Item}, ""
+		list := &ListPlan{Iterator: cm.Pagination.Iterator, Item: cm.Pagination.Item}
+		if offset := cm.Pagination.Offset; offset != "" {
+			// sdkgo.SCIMFirstPage gives the first page of the classic SDK's SCIM List,
+			// which pages by a 1-based startIndex and a count, so another offset list
+			// stays on the classic SDK.
+			if offset != scimOffset || pg.Limit == nil || pg.Limit.Name != scimPageSize {
+				return nil, classicOnlyf("sdk-go pages by %s, "+
+					"which the modular path pages like the classic SDK only for SCIM's "+
+					"%s and %s", offset, scimOffset, scimPageSize)
+			}
+			var reason classicOnly
+			if list.StartIndex, reason = p.pageField(cm.Request, offset); reason != "" {
+				return nil, reason
+			}
+			if list.Count, reason = p.pageField(cm.Request, pg.Limit.Name); reason != "" {
+				return nil, reason
+			}
+		}
+		return list, ""
 	}
 	// The classic SDK fetches every page of a method that pages by token, offset or
 	// limit.
@@ -994,6 +1022,24 @@ func (p *modularPlanner) planList(
 	}
 	return nil, "sdk-go's method has no iterator, " +
 		"and its response isn't one list of items"
+}
+
+// scimOffset and scimPageSize are the JSON names of the request fields that a SCIM list
+// pages by.
+const (
+	scimOffset   = "startIndex"
+	scimPageSize = "count"
+)
+
+// pageField returns the Go field of request field name of the request schema, which
+// sdkgo.SCIMFirstPage sets, or why it can't set it.
+func (p *modularPlanner) pageField(schema, name string) (string, classicOnly) {
+	f := p.field(schema, name)
+	if f == nil || !f.Pointer || goType(f) != "int64" {
+		return "", classicOnlyf(
+			"page field %s isn't an optional int64 in sdk-go's %s", name, schema)
+	}
+	return f.Go, ""
 }
 
 // planPrompt returns how the name prompt of a command of s lists names through sdk-go.
@@ -1015,57 +1061,79 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if list == nil {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
 	}
-	fields := s.List.NamedIDFields
-	name := p.promptPath(list.Item, fields.NamePath, isPromptString)
-	if name == nil {
-		return nil, classicOnlyf("the %s prompt's name isn't a string field of sdk-go's %s",
-			mapName, list.Item)
+	if list.StartIndex != "" {
+		return nil, classicOnlyf("the %s prompt's list pages by offset, "+
+			"which the modular prompt doesn't start at the first page yet", mapName)
 	}
-	id := p.promptPath(list.Item, fields.IDPath, isPromptID)
-	if id == nil {
-		return nil, classicOnlyf(
-			"the %s prompt's id isn't a string or int64 field of sdk-go's %s",
-			mapName, list.Item)
+	fields := s.List.NamedIDFields
+	name, stop := p.promptPath(list.Item, fields.NamePath, "string")
+	if stop != "" {
+		return nil, classicOnlyf("the %s prompt's name %s", mapName, stop)
+	}
+	// sdkgo.NameToIDMap writes an int64 id as cmdio.Select writes the int64 of a classic
+	// map.
+	id, stop := p.promptPath(list.Item, fields.IDPath, "string", "int64")
+	if stop != "" {
+		return nil, classicOnlyf("the %s prompt's id %s", mapName, stop)
 	}
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
 // promptPath returns the fields that the JSON names of path name from a message of
-// schema down, or nil unless each field but the last is a message field and leaf
-// accepts the last.
+// schema down. Unless each but the last is a message field and the last has one of the
+// Go types leafTypes, it returns nil and a reason that names the step it stops at and
+// why, and the path when it has more than one step. The path isn't empty, since
+// CommandsBlock.Resolve refuses a named_id_map with an empty name or id path.
 func (p *modularPlanner) promptPath(
-	schema string, path []string, leaf func(*sdkgo.Field) bool,
-) FieldPath {
+	schema string, path []string, leafTypes ...string,
+) (FieldPath, string) {
 	var fields FieldPath
 	for i, name := range path {
 		f := p.field(schema, name)
-		last := i == len(path)-1
-		if last && !leaf(f) || !last && !isPromptMessage(f) {
-			return nil
+		if why := promptStepProblem(f, i == len(path)-1, leafTypes); why != "" {
+			step := fmt.Sprintf("%s in sdk-go's %s", name, schema)
+			if len(path) == 1 {
+				return nil, "field " + step + " " + why
+			}
+			return nil, fmt.Sprintf("path %s stops at %s, which %s",
+				strings.Join(path, "."), step, why)
 		}
 		fields = append(fields, f)
 		schema = f.Ref
 	}
-	return fields
+	return fields, ""
 }
 
-func isPromptString(f *sdkgo.Field) bool {
-	return isPromptScalar(f) && goType(f) == "string"
-}
-
-// isPromptID reports whether f can be the id of a prompt: a string, or an int64, whose
-// text sdkgo.NameToIDMap writes as cmdio.Select writes the int64 of a classic map.
-func isPromptID(f *sdkgo.Field) bool {
-	return isPromptScalar(f) && (goType(f) == "string" || goType(f) == "int64")
-}
-
-func isPromptScalar(f *sdkgo.Field) bool {
-	return f != nil && f.OneofVariant == "" && !strings.Contains(f.Go, ".")
-}
-
-func isPromptMessage(f *sdkgo.Field) bool {
-	return f != nil && f.Type == sdkgo.JSONTypeObject && f.Ref != "" &&
-		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
+// promptStepProblem returns why field f can't be a step of a prompt's path, such as
+// "is a list", or "". The last step has to have one of the Go types leafTypes.
+func promptStepProblem(f *sdkgo.Field, last bool, leafTypes []string) string {
+	want := "a message"
+	if last {
+		want = "a " + strings.Join(leafTypes, " or ")
+	}
+	switch {
+	case f == nil:
+		return "doesn't exist"
+	// A oneof member's Go path goes through its oneof field, so no Go selector reaches
+	// it.
+	case f.OneofVariant != "" || strings.Contains(f.Go, "."):
+		return "is a member of a oneof"
+	case f.Type == sdkgo.JSONTypeArray:
+		return "is a list"
+	case f.Type == sdkgo.JSONTypeMap:
+		return "is a map"
+	case f.Enum != "":
+		return "is an enum"
+	case f.Type == sdkgo.JSONTypeObject && f.Ref == "":
+		return "is a Struct"
+	case last && slices.Contains(leafTypes, goType(f)):
+		return ""
+	case !last && f.Type == sdkgo.JSONTypeObject:
+		return ""
+	case f.Type == sdkgo.JSONTypeObject:
+		return "is a message, not " + want
+	}
+	return "is " + describe(f) + ", not " + want
 }
 
 // commandGroup returns the command of service s as typed after "databricks", such as
