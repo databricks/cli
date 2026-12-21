@@ -426,6 +426,10 @@ bundle files automatically, useful during active Genie space development.`,
 		"existing-id",
 		"resource",
 	)
+	cmd.MarkFlagsMutuallyExclusive(
+		"existing-id",
+		"resource",
+	)
 
 	// Watch flag. This is relevant only in combination with the resource flag.
 	cmd.Flags().BoolVar(&g.watch, "watch", false, `watch for changes to the Genie space and update the configuration`)

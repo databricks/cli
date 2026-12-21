@@ -4,5 +4,4 @@ Error: genie space with ID f00dcafe not found
 
 
 >>> [CLI] bundle generate genie-space --existing-id f00dcafe --resource my_genie_space
-Error: genie space resource "my_genie_space" is not defined
-
+Error: if any flags in the group [existing-id resource] are set none of the others can be; [existing-id resource] were all set
