@@ -2,16 +2,17 @@
 === Deploy a schema with a registered model in it, and rename the schema out of band
 
 >>> [CLI] bundle deploy
-Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created registered_models.model1
 Created schemas.schema1
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-renamed-[UNIQUE_NAME]
+>>> [CLI] schemas update main.test-schema --new-name test-schema-renamed
 {
-  "full_name": "main.test-schema-renamed-[UNIQUE_NAME]"
+  "full_name": "main.test-schema-renamed",
+  "schema_id": "[UUID][0]"
 }
 
 === Destroy finds the schema at its new name, but its delete fails
@@ -24,11 +25,11 @@ The following resources will be deleted:
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
   delete resources.schemas.schema1
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Error: cannot delete resources.schemas.schema1: deleting id=main.test-schema-renamed-[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+Error: cannot delete resources.schemas.schema1: deleting id=main.test-schema-renamed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
-Endpoint: DELETE [DATABRICKS_URL]/api/2.1/unity-catalog/schemas/main.test-schema-renamed-[UNIQUE_NAME]?force=true
+Endpoint: DELETE [DATABRICKS_URL]/api/2.1/unity-catalog/schemas/main.test-schema-renamed?force=true
 HTTP Status: 400 Bad Request
 API error_code: INVALID_PARAMETER_VALUE
 API message: Fault injected by test.
@@ -39,14 +40,15 @@ Destroy: 0 deleted, 2 failed
 
 === Out of band, create another schema under the old name with a model of the same name
 
->>> [CLI] schemas create test-schema-[UNIQUE_NAME] main
+>>> [CLI] schemas create test-schema main
 {
-  "full_name": "main.test-schema-[UNIQUE_NAME]"
+  "full_name": "main.test-schema",
+  "schema_id": "[UUID][1]"
 }
 
->>> [CLI] registered-models create --catalog-name main --schema-name test-schema-[UNIQUE_NAME] --name mymodel
+>>> [CLI] registered-models create --catalog-name main --schema-name test-schema --name mymodel
 {
-  "full_name": "main.test-schema-[UNIQUE_NAME].mymodel"
+  "full_name": "main.test-schema.mymodel"
 }
 
 === Destroy again: nothing at the old name is deleted
@@ -59,23 +61,23 @@ The following resources will be deleted:
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
   delete resources.schemas.schema1
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
 Destroy: 2 deleted
 
 >>> print_requests.py //unity-catalog
 {
   "method": "DELETE",
-  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-renamed-[UNIQUE_NAME]",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-renamed",
   "q": {
     "force": "true"
   }
 }
 
->>> [CLI] registered-models get main.test-schema-[UNIQUE_NAME].mymodel
+>>> [CLI] registered-models get main.test-schema.mymodel
 {
-  "full_name": "main.test-schema-[UNIQUE_NAME].mymodel"
+  "full_name": "main.test-schema.mymodel"
 }
 
->>> musterr [CLI] schemas get main.test-schema-renamed-[UNIQUE_NAME]
-Error: Schema 'main.test-schema-renamed-[UNIQUE_NAME]' does not exist.
+>>> musterr [CLI] schemas get main.test-schema-renamed
+Error: Schema 'main.test-schema-renamed' does not exist.

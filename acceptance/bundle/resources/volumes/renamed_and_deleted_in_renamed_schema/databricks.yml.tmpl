@@ -7,7 +7,13 @@ resources:
       catalog_name: main
       name: test-schema-$UNIQUE_NAME
   volumes:
-    volume1:
+    renamed:
       catalog_name: main
       schema_name: ${resources.schemas.schema1.name}
-      name: myvolume
+      name: renamed
+    deleted:
+      catalog_name: main
+      schema_name: ${resources.schemas.schema1.name}
+      name: deleted
+      lifecycle:
+        prevent_destroy: true

@@ -39,8 +39,16 @@ func makeGraph(plan *deployplan.Plan) (*dagrun.Graph, error) {
 			if parent := slices.IndexFunc(entry.DependsOn, func(d deployplan.DependsOnEntry) bool { return d.Node == entry.WithParent }); parent >= 0 && plan.Plan[entry.WithParent] != nil {
 				g.AddDirectedEdge(entry.WithParent, resourceKey, entry.DependsOn[parent].Label)
 				for _, dep := range entry.DependsOn {
-					if dep.Node != entry.WithParent && plan.Plan[dep.Node] != nil {
-						moved = append(moved, movedEdge{from: entry.WithParent, to: dep.Node, label: dep.Label})
+					if dep.Node == entry.WithParent || plan.Plan[dep.Node] == nil {
+						continue
+					}
+					// A dependency that goes with its own parent's delete is removed by that one.
+					to := dep.Node
+					if depParent := plan.Plan[dep.Node].WithParent; depParent != "" && plan.Plan[depParent] != nil {
+						to = depParent
+					}
+					if to != entry.WithParent {
+						moved = append(moved, movedEdge{from: entry.WithParent, to: to, label: dep.Label})
 					}
 				}
 			}

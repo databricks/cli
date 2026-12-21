@@ -11,27 +11,30 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-moved1-[UNIQUE_NAME]
 {
-  "full_name": "main.test-schema-moved1-[UNIQUE_NAME]"
+  "full_name": "main.test-schema-moved1-[UNIQUE_NAME]",
+  "schema_id": "[UUID][0]"
 }
 
 === Save a plan: it deletes the schema at the name the rename gave it
 
->>> jq .plan["resources.schemas.schema1"] | {action, id} tmp.plan.json
+>>> plan_filter.py resources.schemas.schema1
 {
-  "action": "delete",
-  "id": "main.test-schema-moved1-[UNIQUE_NAME]"
+  "id": "main.test-schema-moved1-[UNIQUE_NAME]",
+  "action": "delete"
 }
 
 === Out of band, rename the schema again, and create another schema at the name the plan holds
 
 >>> [CLI] schemas update main.test-schema-moved1-[UNIQUE_NAME] --new-name test-schema-moved2-[UNIQUE_NAME]
 {
-  "full_name": "main.test-schema-moved2-[UNIQUE_NAME]"
+  "full_name": "main.test-schema-moved2-[UNIQUE_NAME]",
+  "schema_id": "[UUID][0]"
 }
 
 >>> [CLI] schemas create test-schema-moved1-[UNIQUE_NAME] main
 {
-  "full_name": "main.test-schema-moved1-[UNIQUE_NAME]"
+  "full_name": "main.test-schema-moved1-[UNIQUE_NAME]",
+  "schema_id": "[UUID][1]"
 }
 
 === Applying the saved plan fails and deletes nothing
@@ -50,7 +53,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 >>> [CLI] schemas get main.test-schema-moved1-[UNIQUE_NAME]
 {
-  "full_name": "main.test-schema-moved1-[UNIQUE_NAME]"
+  "full_name": "main.test-schema-moved1-[UNIQUE_NAME]",
+  "schema_id": "[UUID][1]"
 }
 
 === A fresh deploy finds the bundle's schema at its new name and deletes it there
@@ -75,7 +79,8 @@ Resources: 0 created, 0 changed, 1 deleted, 1 unchanged
 
 >>> [CLI] schemas get main.test-schema-moved1-[UNIQUE_NAME]
 {
-  "full_name": "main.test-schema-moved1-[UNIQUE_NAME]"
+  "full_name": "main.test-schema-moved1-[UNIQUE_NAME]",
+  "schema_id": "[UUID][1]"
 }
 
 >>> musterr [CLI] schemas get main.test-schema-moved2-[UNIQUE_NAME]

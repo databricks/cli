@@ -1,11 +1,9 @@
-envsubst < databricks.yml.tmpl > databricks.yml
-
-OLD_SCHEMA="main.test-schema-${UNIQUE_NAME}"
-NEW_SCHEMA="main.test-schema-renamed-${UNIQUE_NAME}"
+OLD_SCHEMA="main.test-schema"
+NEW_SCHEMA="main.test-schema-renamed"
 
 title "Deploy a schema with a volume in it, and rename the schema out of band"
 trace $CLI bundle deploy
-trace $CLI schemas update "$OLD_SCHEMA" --new-name "test-schema-renamed-${UNIQUE_NAME}" | schema_fields
+trace $CLI schemas update "$OLD_SCHEMA" --new-name "test-schema-renamed" | schema_fields
 print_requests.py //unity-catalog &> LOG.deploy_requests
 
 title "The search for the renamed schema fails, so destroy fails without deleting anything or dropping the state"

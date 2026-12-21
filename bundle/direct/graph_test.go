@@ -161,3 +161,48 @@ func TestMakeGraphParentOfWithParentWaitsForItsDependencies(t *testing.T) {
 		}
 	}
 }
+
+func TestMakeGraphWithParentDependingOnAnotherWithParent(t *testing.T) {
+	const (
+		schemaAKey = "resources.schemas.a"
+		schemaBKey = "resources.schemas.b"
+		modelAKey  = "resources.registered_models.a"
+		modelBKey  = "resources.registered_models.b"
+	)
+	plan := deployplan.NewPlanDirect()
+	plan.Plan[schemaAKey] = &deployplan.PlanEntry{Action: deployplan.Delete, ID: "main.moved_a"}
+	plan.Plan[schemaBKey] = &deployplan.PlanEntry{Action: deployplan.Delete, ID: "main.moved_b"}
+	plan.Plan[modelBKey] = &deployplan.PlanEntry{Action: deployplan.Delete, Gone: true, WithParent: schemaBKey, DependsOn: []deployplan.DependsOnEntry{{Node: schemaBKey}}}
+	// Model A depends on model B, which only schema B's delete removes.
+	plan.Plan[modelAKey] = &deployplan.PlanEntry{
+		Action: deployplan.Delete, Gone: true, WithParent: schemaAKey,
+		DependsOn: []deployplan.DependsOnEntry{{Node: schemaAKey}, {Node: modelBKey}},
+	}
+
+	for _, schemaAFails := range []bool{false, true} {
+		g, err := makeGraph(plan)
+		require.NoError(t, err)
+		require.NoError(t, g.DetectCycle())
+
+		var mu sync.Mutex
+		var order []string
+		failed := map[string]bool{}
+		g.Run(1, func(key string, failedDependency *string) bool {
+			mu.Lock()
+			defer mu.Unlock()
+			if failedDependency != nil {
+				failed[key] = true
+				return false
+			}
+			order = append(order, key)
+			return !schemaAFails || key != schemaAKey
+		})
+
+		if schemaAFails {
+			assert.Equal(t, []string{schemaAKey}, order)
+			assert.Equal(t, map[string]bool{modelAKey: true, schemaBKey: true, modelBKey: true}, failed)
+		} else {
+			assert.Equal(t, []string{schemaAKey, modelAKey, schemaBKey, modelBKey}, order)
+		}
+	}
+}

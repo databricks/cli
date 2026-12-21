@@ -1420,15 +1420,48 @@ func TestUnderMovedParent(t *testing.T) {
 		id, wantID string
 		want       *movedParent
 	}{
-		"moved":                         {parents: []*movedParent{schema}, id: "main.s.v", wantID: "main.t.v", want: schema},
-		"schema named like its catalog": {parents: []*movedParent{sameAsCatalog}, id: "main.main.v", wantID: "main.moved.v", want: sameAsCatalog},
+		"moved": {
+			parents: []*movedParent{schema},
+			id:      "main.s.v",
+			wantID:  "main.t.v",
+			want:    schema,
+		},
+		"schema named like its catalog": {
+			parents: []*movedParent{sameAsCatalog},
+			id:      "main.main.v",
+			wantID:  "main.moved.v",
+			want:    sameAsCatalog,
+		},
 		// The bundle records a child in config case and its renamed parent in UC's lower case.
-		"recorded in another case": {parents: []*movedParent{schema}, id: "main.S.v", wantID: "main.t.v", want: schema},
-		"longest prefix":           {parents: []*movedParent{catalog, schema}, id: "main.s.v", wantID: "main.t.v", want: schema},
-		"only the catalog moved":   {parents: []*movedParent{catalog}, id: "main.s.v", wantID: "archive.s.v", want: catalog},
-		"not under the parent":     {parents: []*movedParent{schema}, id: "main.sx.v", wantID: "", want: nil},
-		"the parent itself":        {parents: []*movedParent{schema}, id: "main.s", wantID: "", want: nil},
-		"no parents":               {parents: nil, id: "main.s.v", wantID: "", want: nil},
+		"recorded in another case": {
+			parents: []*movedParent{schema},
+			id:      "main.S.v",
+			wantID:  "main.t.v",
+			want:    schema,
+		},
+		"longest prefix": {
+			parents: []*movedParent{catalog, schema},
+			id:      "main.s.v",
+			wantID:  "main.t.v",
+			want:    schema,
+		},
+		"only the catalog moved": {
+			parents: []*movedParent{catalog},
+			id:      "main.s.v",
+			wantID:  "archive.s.v",
+			want:    catalog,
+		},
+		"not under the parent": {
+			parents: []*movedParent{schema},
+			id:      "main.sx.v",
+		},
+		"the parent itself": {
+			parents: []*movedParent{schema},
+			id:      "main.s",
+		},
+		"no parents": {
+			id: "main.s.v",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, gotID := underMovedParent(tt.parents, tt.id)

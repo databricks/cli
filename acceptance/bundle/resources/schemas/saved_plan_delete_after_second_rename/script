@@ -14,27 +14,27 @@ trap cleanup EXIT
 
 title "Deploy two schemas, rename one out of band, and remove it from the config"
 trace $CLI bundle deploy
-trace $CLI schemas update "$SCHEMA" --new-name "test-schema-moved1-${UNIQUE_NAME}" | jq '{full_name}'
+trace $CLI schemas update "$SCHEMA" --new-name "test-schema-moved1-${UNIQUE_NAME}" | schema_fields
 grep -v REMOVE_SCHEMA databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 print_requests.py //unity-catalog &> LOG.deploy_requests
 
 title "Save a plan: it deletes the schema at the name the rename gave it"
 $CLI bundle plan -o json > tmp.plan.json
-trace jq '.plan["resources.schemas.schema1"] | {action, id}' tmp.plan.json
+trace plan_filter.py resources.schemas.schema1 < tmp.plan.json
 print_requests.py //unity-catalog &> LOG.plan_requests
 
 title "Out of band, rename the schema again, and create another schema at the name the plan holds"
-trace $CLI schemas update "$MOVED1" --new-name "test-schema-moved2-${UNIQUE_NAME}" | jq '{full_name}'
-trace $CLI schemas create "test-schema-moved1-${UNIQUE_NAME}" main | jq '{full_name}'
+trace $CLI schemas update "$MOVED1" --new-name "test-schema-moved2-${UNIQUE_NAME}" | schema_fields
+trace $CLI schemas create "test-schema-moved1-${UNIQUE_NAME}" main | schema_fields
 print_requests.py //unity-catalog &> LOG.oob_requests
 
 title "Applying the saved plan fails and deletes nothing"
 trace musterr $CLI bundle deploy --plan tmp.plan.json --auto-approve
 trace print_requests.py //unity-catalog
-trace $CLI schemas get "$MOVED1" | jq '{full_name}'
+trace $CLI schemas get "$MOVED1" | schema_fields
 
 title "A fresh deploy finds the bundle's schema at its new name and deletes it there"
 trace $CLI bundle deploy --auto-approve
 trace print_requests.py //unity-catalog
-trace $CLI schemas get "$MOVED1" | jq '{full_name}'
+trace $CLI schemas get "$MOVED1" | schema_fields
 trace musterr $CLI schemas get "$MOVED2"

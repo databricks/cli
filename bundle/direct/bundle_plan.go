@@ -1160,6 +1160,51 @@ func isParentIDField(adapter *dresources.Adapter, path *structpath.PathNode) boo
 	return ok
 }
 
+// otherInternalID returns the internal ID of remote, read at the recorded ID, if it is another
+// object than the one savedState records: someone else's, created under the name ours had after
+// ours was renamed away, or ours deleted and created again outside the bundle. It is "" when the
+// resource is ours, or when either side has no internal ID to compare. Only a resource a rename can
+// move (see findsMoved) is told apart this way; for one that stays at its ID, such as a postgres
+// project, another internal ID there is the bundle's, recreated, and recorded as stale instead (see
+// staleInternalID).
+func otherInternalID(adapter *dresources.Adapter, savedState, remote any) (string, error) {
+	if !findsMoved(adapter) || remote == nil {
+		return "", nil
+	}
+	saved, err := adapter.InternalID(savedState)
+	if err != nil || saved == "" {
+		return "", err
+	}
+	remapped, err := adapter.RemapState(remote)
+	if err != nil {
+		return "", err
+	}
+	found, err := adapter.InternalID(remapped)
+	if err != nil || found == saved {
+		return "", err
+	}
+	return found, nil
+}
+
+// otherObjectMessage describes the object at the recorded ID id, whose internal ID is otherID and
+// not the one savedState records. Callers add the advice, because a resource deleted and created
+// again out of band looks the same.
+func otherObjectMessage(adapter *dresources.Adapter, id string, savedState any, otherID string) string {
+	saved, _ := adapter.InternalID(savedState)
+	return fmt.Sprintf("id=%q holds another object: its %s is %q, not %q as recorded",
+		id, adapter.ResourceConfig().InternalIDField, otherID, saved)
+}
+
+// otherObjectDeployAdvice follows otherObjectMessage for a resource in the config. The bundle's own
+// may still exist under another name (renamed out of band), which findMoved takes once the config
+// names it. Bind needs a free state entry, hence unbind first.
+const otherObjectDeployAdvice = "If the bundle's was renamed outside the bundle, set its name in the config to the new one. If this object is the bundle's (deleted and created again outside the bundle), run 'bundle deployment unbind' and then 'bundle deployment bind' to manage it again."
+
+// otherObjectDeleteAdvice follows otherObjectMessage for a resource being deleted: its state entry
+// is dropped, and it may no longer be in the config, so binding it is not an option. It is told
+// only when findByInternalID and findInMovedParents did not find the bundle's own elsewhere.
+const otherObjectDeleteAdvice = "If it is the bundle's (deleted and created again outside the bundle), delete it outside the bundle."
+
 // findInMovedParents handles a Delete of a resource not found at its recorded ID (Gone) while its
 // parent was found at another ID in this plan: renamed out of band (see findMoved and
 // findByInternalID). Only a resource that lives in a UC parent (ParentIDFields, MovesWithParent)
@@ -1168,7 +1213,8 @@ func isParentIDField(adapter *dresources.Adapter, path *structpath.PathNode) boo
 // found there inside the bundle's parent, which stays. Otherwise, under a parent that is deleted, it
 // is marked WithParent, found or not (a 404 cannot tell a resource renamed too from one deleted): no
 // delete is sent for it, but approval and lifecycle.prevent_destroy see that the parent's delete
-// takes it along. One that cannot be renamed by itself (a secret) and is missing there was deleted:
+// takes it along. One missing there that is searched for under the parent's new ID and not found (a
+// volume, see searchUnderMovedParent), or that cannot be renamed by itself (a secret), was deleted:
 // it stays Gone. Under a parent that stays, it stays Gone.
 func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployplan.Plan) error {
 	parents, err := b.movedParents(plan)
@@ -1217,6 +1263,18 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 		if err != nil {
 			return fmt.Errorf("%s: %w", resourceKey, err)
 		}
+		searched := false
+		if missing {
+			// Renamed inside the parent too, perhaps: look for it there by its internal ID.
+			var foundID string
+			foundID, remote, searched, err = searchUnderMovedParent(ctx, adapter, dbentry, parent.id)
+			if err != nil {
+				return fmt.Errorf("%s: %w", resourceKey, err)
+			}
+			if foundID != "" {
+				id, verified, missing = foundID, true, false
+			}
+		}
 		// Whatever is at the recorded ID now is not in the bundle's parent, so it is never the target.
 		entry.Gone = true
 		entry.RemoteState = nil
@@ -1233,6 +1291,10 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 		case missing && len(adapter.ResourceConfig().UpdatableIDFields) == 0:
 			// It cannot be renamed by itself (a secret): missing at the name the parent's rename gave
 			// it, it was deleted, and the parent's delete takes nothing of it along.
+			continue
+		case missing && searched:
+			// Not in the parent under any name (see searchUnderMovedParent): deleted, or moved out of
+			// it, where the parent's delete does not take it along.
 			continue
 		case parent.deleted:
 			// Not verified, or not found: a 404 cannot tell a resource renamed too (or moved by the
@@ -1332,6 +1394,61 @@ func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dr
 		return nil, false, false, err
 	}
 	return remote, true, false, nil
+}
+
+// searchUnderMovedParent looks for the resource recorded in dbentry by its internal ID under its
+// parent's new ID parentID (DoFindByInternalID, with the parent fields of the recorded state set from
+// parentID). It returns where it is and what a read there returned, if it has the recorded internal
+// ID, and whether the search ran: a resource without a search or an internal ID, or a search the user
+// has no permission for, does not tell whether it is there. Any other failure fails the plan.
+func searchUnderMovedParent(ctx context.Context, adapter *dresources.Adapter, dbentry dstate.ResourceEntry, parentID string) (id string, remote any, searched bool, err error) {
+	if !adapter.HasFindByInternalID() || !hasRecordedInternalID(adapter, dbentry) {
+		return "", nil, false, nil
+	}
+	state, err := parseState(adapter.StateType(), dbentry.State)
+	if err != nil {
+		return "", nil, false, fmt.Errorf("interpreting state: %w", err)
+	}
+	fields := adapter.ResourceConfig().ParentIDFields
+	parts := strings.Split(parentID, ".")
+	if len(parts) != len(fields) {
+		return "", nil, false, nil
+	}
+	for i, rule := range fields {
+		key, ok := rule.Field.StringKey()
+		if !ok {
+			return "", nil, false, nil
+		}
+		if err := structaccess.SetByString(state, key, parts[i]); err != nil {
+			return "", nil, false, err
+		}
+	}
+	savedInternalID, err := adapter.InternalID(state)
+	if err != nil {
+		return "", nil, false, err
+	}
+	id, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (string, error) {
+		return adapter.DoFindByInternalID(ctx, state)
+	})
+	if errors.Is(err, apierr.ErrPermissionDenied) {
+		return "", nil, false, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("searching %q for %s %q", parentID, adapter.ResourceConfig().InternalIDField, savedInternalID))
+	}
+	if err != nil && !apierr.IsMissing(err) {
+		return "", nil, false, fmt.Errorf("searching %q for %s %q: %w", parentID, adapter.ResourceConfig().InternalIDField, savedInternalID, err)
+	}
+	if id == "" {
+		return "", nil, true, nil
+	}
+	remote, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+		return adapter.DoRead(ctx, id)
+	})
+	if err != nil {
+		return "", nil, false, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("reading id=%q, where %s %q was found", id, adapter.ResourceConfig().InternalIDField, savedInternalID))
+	}
+	if ok, err := hasInternalIDOf(adapter, remote, savedInternalID); err != nil || !ok {
+		return "", nil, false, err
+	}
+	return id, remote, true, nil
 }
 
 // hasRecordedInternalID reports whether the state in dbentry has the resource's internal ID.
@@ -1438,51 +1555,6 @@ func hasInternalIDOf(adapter *dresources.Adapter, remote any, internalID string)
 	found, err := adapter.InternalID(remapped)
 	return found == internalID, err
 }
-
-// otherInternalID returns the internal ID of remote, read at the recorded ID, if it is another
-// object than the one savedState records: someone else's, created under the name ours had after
-// ours was renamed away, or ours deleted and created again outside the bundle. It is "" when the
-// resource is ours, or when either side has no internal ID to compare. Only a resource a rename can
-// move (see findsMoved) is told apart this way; for one that stays at its ID, such as a postgres
-// project, another internal ID there is the bundle's, recreated, and recorded as stale instead (see
-// staleInternalID).
-func otherInternalID(adapter *dresources.Adapter, savedState, remote any) (string, error) {
-	if !findsMoved(adapter) || remote == nil {
-		return "", nil
-	}
-	saved, err := adapter.InternalID(savedState)
-	if err != nil || saved == "" {
-		return "", err
-	}
-	remapped, err := adapter.RemapState(remote)
-	if err != nil {
-		return "", err
-	}
-	found, err := adapter.InternalID(remapped)
-	if err != nil || found == saved {
-		return "", err
-	}
-	return found, nil
-}
-
-// otherObjectMessage describes the object at the recorded ID id, whose internal ID is otherID and
-// not the one savedState records. Callers add the advice, because a resource deleted and created
-// again out of band looks the same.
-func otherObjectMessage(adapter *dresources.Adapter, id string, savedState any, otherID string) string {
-	saved, _ := adapter.InternalID(savedState)
-	return fmt.Sprintf("id=%q holds another object: its %s is %q, not %q as recorded",
-		id, adapter.ResourceConfig().InternalIDField, otherID, saved)
-}
-
-// otherObjectDeployAdvice follows otherObjectMessage for a resource in the config. The bundle's own
-// may still exist under another name (renamed out of band), which findMoved takes once the config
-// names it. Bind needs a free state entry, hence unbind first.
-const otherObjectDeployAdvice = "If the bundle's was renamed outside the bundle, set its name in the config to the new one. If this object is the bundle's (deleted and created again outside the bundle), run 'bundle deployment unbind' and then 'bundle deployment bind' to manage it again."
-
-// otherObjectDeleteAdvice follows otherObjectMessage for a resource being deleted: its state entry
-// is dropped, and it may no longer be in the config, so binding it is not an option. It is told
-// only when findByInternalID and findInMovedParents did not find the bundle's own elsewhere.
-const otherObjectDeleteAdvice = "If it is the bundle's (deleted and created again outside the bundle), delete it outside the bundle."
 
 // warnOtherObjects warns about each Delete that leaves another object in place at its recorded ID
 // (see findDeleteTarget), after findInMovedParents had its chance to find the bundle's own.
