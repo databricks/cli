@@ -1,0 +1,6 @@
+title "A ** pattern that matches nothing: the warning comes with the error for the missing file"
+musterr $CLI bundle validate
+
+title "A malformed ** pattern: the warning comes with the pattern error"
+update_file.py databricks.yml 'src/**/missing.py' 'src/**/[.py'
+musterr $CLI bundle validate
