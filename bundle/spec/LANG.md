@@ -21,11 +21,15 @@ let <name> = <expr>
 
 - One-line form is allowed: `<field path> : <type>    default <expr>`.
 - Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
-  `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `both: old` (alias); `path: none`; `Δn`;
+  `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `both: old` (alias); `path: none`; `mutated: skip`; `Δn`;
   `(§10 En)`. They are not part of the expression.
 - `path: none` on a `check`, a `managed` rule or an `alias` with a message: the diagnostic is reported without a
   path, as Go reports it (a diagnostic of a Go mutator made with `diag.Errorf` has none). Its location is still
   that of the field. Without the annotation a diagnostic has the path of its field, or the paths of its `at` clause.
+- `mutated: skip` on a `default`, `fill`, `xform` or `drop`: the rule is of the steps a resource gets once, when it
+  enters the tree, before the Python mutators see it (Go `resourcemutator.applyInitializeMutators`). It does not
+  apply to a value a Python mutator wrote, nor below one (spec §9, Y2): the name a mutator returns gets no second
+  prefix, a field it removed no default. For a bundle without Python the annotation changes nothing.
 - `phase: plan`, `phase: validate` or `phase: deploy` marks a rule of a later phase of the CLI. The rule
   is stated with its field, and no engine of this spec runs it: the generator does not compile it, no
   step claims it, it is not in `uncovered.txt`, and the generator counts it apart. `deferred: skip` is
@@ -52,6 +56,8 @@ let <name> = <expr>
 - In a message `\n` is a newline: a Go message of several lines is written on the one line of its rule.
 - A string literal is raw: a backslash is a backslash (`"\["` is the regex `\[`). The one escape is `\n`, a newline,
   as in a message (`l + "\n"`); in a regex it matches the same character either way.
+- A `default` whose value is absent writes nothing: the field stays as it was (a job gets no `run_as` key from a
+  top-level `run_as:` written with no value).
 - Several `default` rules on one field need disjoint `when` guards. To express priority, write one
   default with `??` or a nested ternary.
 - A field header may use `*`, `[*]`, `{a,b}`. Expressions may not use `{a,b}`. A header may run over
@@ -208,13 +214,14 @@ Meaning where not obvious:
 - `is_kind(x, k)` k one of `string bool int float map list`.
 - `first_set(a, b, ...)` first argument that is set.
 
-Added after round 1 (general operations the first conversion round kept asking for):
+Lists, maps and text:
 
 - `at(path)` final value at a path given as a string or as the path of a ref; absent if none.
 - `flatten(list_of_lists)`, `xs.flat_map(v, e)`, `to_map(pairs)` with pairs `[[k, v], ...]`.
 - `replace(s, regex, with)` RE2 regex replace of all matches. `trim(s, chars)` strips chars at both ends.
 - `ancestors(p)` the directories containing path p, nearest first, ending at the filesystem root.
-- `file_of(x)` the file where value x was written; the bundle root file's dir marker for Python values.
+- `file_of(x)` the file where value x was written; for a value Python returned, the generated file
+  `__generated_by_python__.yml` in the bundle root (spec §9, Y4).
   `dir(file_of(x))` is "the directory of the file where written".
 - `version(s)` list of leading numeric components: `"13.3.x-scala2.12"` gives `[13, 3]`. Lists compare
   element-wise with `<`, `>=` and so on.
@@ -225,7 +232,7 @@ Added after round 1 (general operations the first conversion round kept asking f
   `path` may be `.` for the current field.
 - `merge(a, b)` the kernel merge of §4.
 
-Added after round 2 (accepted by the user):
+Context, references, JSON and effects:
 
 - `field` (context name, like `key`): this field's own path as a string, e.g. `"resources.jobs.j.name"`.
 - `xs.closure(v, e)` transitive closure: start with list `xs`, apply `e` (a list) to every element
@@ -311,7 +318,7 @@ Effects are builtins that do I/O: `list_by_name`, `cluster_get`, `stat`, `read`,
 
 ## Precise definitions
 
-Adopted from the round 3 review, which had to pin these down to verify rules against the Go code.
+What a builtin does where the Go code it stands for leaves no choice.
 
 1. `satisfies(v, c)`: true when the Masterminds semver v3 constraint c (`semver.NewConstraint(c).Check(semver.NewVersion(v))`) accepts v. A prerelease version satisfies a constraint only when the constraint names a prerelease on the same major.minor.patch (Masterminds v3 rule). Syntax of c is checked first (cli_constraint_re), so satisfies is only called on matching text.
 2. `cli_is_dev()`: the prerelease of cli_version() is exactly "dev" (verify_cli_version.go:45 `version.Prerelease() == "dev"`).
@@ -340,7 +347,7 @@ A new function goes into the FUNCTIONS section with a definition. It is acceptab
 
 `run_as_ok(.)`, `validate_app(.)` and the like are prose in disguise and are rejected in review.
 
-## Added in round 4 (owner decisions on glob handling and paths)
+## Globs and paths
 
 - `escape_glob`, `glob_in`, `match_entry`, `path_join`, `first_filled`, `strip_ext` and `lookup` are functions of
   the spec (FUNCTIONS section), not builtins: each has a body in this language. The builtin under them is `glob`.

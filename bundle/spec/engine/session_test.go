@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -163,4 +164,37 @@ func TestSessionUnreadableFiles(t *testing.T) {
 	se, _ = Open(t.Context(), t.TempDir(), OpenInputs{})
 	require.True(t, se.Failed())
 	assert.Empty(t, se.Config().Bundle.Name)
+}
+
+func TestSessionReadsTheFlagsOfTheCommand(t *testing.T) {
+	dir := writeBundle(t, map[string]string{"databricks.yml": "bundle: {name: b}\n"})
+	se, _ := Open(t.Context(), dir, OpenInputs{})
+	se.Select(SelectInputs{})
+	se.Init(InitInputs{User: testUser, Flags: map[string]string{"cluster-id": "abc"}})
+	require.False(t, se.Failed(), "%v", se.Diagnostics())
+	assert.Equal(t, "abc", se.Config().Bundle.ClusterId)
+}
+
+// The root file is loaded once when an include pattern matches it, as the old loader does.
+func TestIncludePatternThatMatchesTheRootFile(t *testing.T) {
+	dir := writeBundle(t, map[string]string{
+		"databricks.yml": "bundle: {name: b}\ninclude: ['*.yml']\nresources: {jobs: {a: {name: a}}}\n",
+		"more.yml":       "resources: {jobs: {b: {name: b}}}\n",
+	})
+	se, diags := Open(t.Context(), dir, OpenInputs{})
+	require.Empty(t, diags)
+	assert.Equal(t, 2, se.Result().ConfigurationFileCount)
+	assert.Equal(t, []string{"more.yml"}, se.Config().Include)
+}
+
+// A command and the telemetry recognize two diagnostics by their id.
+func TestDiagnosticIDs(t *testing.T) {
+	dir := writeBundle(t, map[string]string{"databricks.yml": "bundle: {name: b, name: c}\ntargets: {dev: {}}\n"})
+	se, diags := Open(t.Context(), dir, OpenInputs{})
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.YAMLDuplicateKey, diags[0].ID)
+	diags = se.Select(SelectInputs{Target: "prod"})
+	require.Len(t, diags, 1)
+	assert.Equal(t, "prod: no such target. Available targets: dev", diags[0].Summary)
+	assert.Equal(t, diag.NoSuchTarget, diags[0].ID)
 }

@@ -256,7 +256,12 @@ func findRoot(bundleRoot string) (string, error) {
 // pattern order (spec L4). A literal name that exists is taken as written.
 func includeFiles(bundleRoot string, patterns []string) []string {
 	var out []string
+	// The root file is loaded once, also when a pattern matches it: the old loader starts its list
+	// of the files it has seen with the names of a root file (process_root_includes.go).
 	seen := map[string]bool{}
+	for _, n := range rootFileNames {
+		seen[filepath.Join(bundleRoot, n)] = true
+	}
 	for _, pat := range patterns {
 		full := filepath.Join(bundleRoot, pat)
 		var matches []string

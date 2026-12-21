@@ -226,8 +226,9 @@ func (c *compiler) refLookupFuncs(src string) string {
 	fmt.Fprintf(&sb, "func (s *state) refVarNames() []string {\n\treturn %s().V\n}\n\n", c.keysFunc(&ppath{segs: []pseg{{field: vars, owner: root}}}))
 	fmt.Fprintf(&sb, "// refVariableFields are the keys of a variable definition.\nvar refVariableFields = []string{%s}\n\n", quoted(knownKeys(unit)))
 
-	sb.WriteString("// The spec lines the reference kernel reports under (§0 and §5).\nconst (\n")
+	sb.WriteString("// The spec lines the reference kernel reports under (§0 and §5), and the line of the check of\n// the target name, whose error a command recognizes (diag.NoSuchTarget).\nconst (\n")
 	for _, l := range []struct{ name, text string }{
+		{"ruleNoSuchTarget", ": no such target. Available targets:"},
 		{"refRuleCycle", "cycle through user data"},
 		{"refRuleRounds", "X4  "},
 		{"refRuleUnknown", "X7  "},

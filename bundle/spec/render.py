@@ -22,6 +22,7 @@ DEFER_RE = re.compile(r"\s*deferred:\s*(skip|keep|error)")
 PHASE_RE = re.compile(r"\s*phase:\s*(plan|validate|deploy)\b")
 BOTH_RE = re.compile(r"\s*both:\s*old\b")
 NOPATH_RE = re.compile(r"\s*path:\s*none\b")
+MUTATED_RE = re.compile(r"\s*mutated:\s*skip\b")
 AT_RE = re.compile(r"\sat\s")
 EXC_RE = re.compile(r"\s*\(§10 (E\d+)\)")
 SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
@@ -65,6 +66,9 @@ def split_tail(text):
     if NOPATH_RE.search(text):
         meta["nopath"] = True
         text = NOPATH_RE.sub("", text)
+    if MUTATED_RE.search(text):
+        meta["mutated"] = True
+        text = MUTATED_RE.sub("", text)
     meta["exc"] = EXC_RE.findall(text)
     text = EXC_RE.sub("", text)
     m = SEV_RE.search(text)
@@ -211,11 +215,31 @@ def badges(meta):
         out.append(
             '<span class="b" title="the diagnostic is reported without a path, as Go reports it">path: none</span>'
         )
+    if meta.get("mutated"):
+        out.append(
+            '<span class="b" title="not applied to a value a Python mutator wrote (section 9)">mutated: skip</span>'
+        )
     for d in meta["deltas"]:
-        out.append(f'<span class="b delta" title="deliberate change from current behavior">Δ{d}</span>')
+        out.append(delta_badge(d))
     for e in meta["exc"]:
         out.append(f'<span class="b">exception {e}</span>')
     return "".join(out)
+
+
+# The compatibility classes of each Δ marker (corpus/expected.go, README "What a Δ is"), read by main.
+DELTA_CLASSES = {}
+EXPECTED_RE = re.compile(r'marker: "Δ(\d+[a-z]?)".*?compat: "(C\d)"')
+
+
+def delta_badge(d):
+    """The badge of a Δ marker, with its compatibility classes when the expected-differences table has it."""
+    classes = DELTA_CLASSES.get(d)
+    if not classes:
+        return f'<span class="b delta" title="deliberate change from current behavior; a note, no test can see it">Δ{d}</span>'
+    return (
+        '<span class="b delta" title="deliberate change from current behavior; compatibility class '
+        f'{", ".join(classes)} (README)">Δ{d} {" ".join(classes)}</span>'
+    )
 
 
 def render(sections, ok, known):
@@ -316,7 +340,7 @@ def render(sections, ok, known):
                 body.append(
                     f'<div class="rule c"><span class="kind">{it["id"]}</span>'
                     f'<div class="expr"><span class="prose">{esc(text)}</span></div>'
-                    f'<div class="bs">{"".join(f"<span class='b delta'>Δ{d}</span>" for d in DELTA_RE.findall(it["text"]))}</div></div>'
+                    f'<div class="bs">{"".join(delta_badge(d) for d in DELTA_RE.findall(it["text"]))}</div></div>'
                 )
             elif t == "let":
                 body.append(
@@ -590,6 +614,13 @@ def main():
     spec = Path(args[0]) if args else Path(__file__).resolve().parent / "initialize.dspec"
     out = out or spec.with_suffix(".html")
     src = spec.read_text(encoding="utf-8")
+    expected = spec.parent / "corpus" / "expected.go"
+    if expected.exists():
+        for marker, compat in EXPECTED_RE.findall(expected.read_text(encoding="utf-8")):
+            if compat not in DELTA_CLASSES.setdefault(marker, []):
+                DELTA_CLASSES[marker].append(compat)
+        for classes in DELTA_CLASSES.values():
+            classes.sort()
     ok, known = check.statuses(src)
     body, nav, counts = render(parse(src), ok, known)
     page = (

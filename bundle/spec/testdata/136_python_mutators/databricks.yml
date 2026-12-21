@@ -1,0 +1,27 @@
+# §9: the two runs of Python. load_resources adds a job (Y1): it gets every rule, and its relative path is taken
+# from the bundle root, whatever folder the Python file is in, and named as written (Y4). A mutator rewrites the name of every job, removes
+# max_concurrent_runs and adds a schedule (Y2): the name gets no second prefix, the removed field no default and
+# the new schedule no pause status, since the rules of the presets and the defaults are marked `mutated: skip`.
+bundle:
+  name: python-mutators
+workspace:
+  host: https://acme.test
+python:
+  resources:
+    - "defs.resources:load_resources"
+  mutators:
+    - "defs.mutators:rewrite"
+resources:
+  jobs:
+    yaml_job:
+      name: yaml job
+      max_concurrent_runs: 3
+      tasks:
+        - task_key: t
+          notebook_task:
+            notebook_path: ./nb.py
+targets:
+  dev:
+    mode: development
+  prod: {}
+  missing: {}

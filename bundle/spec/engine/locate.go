@@ -19,7 +19,7 @@ import (
 //
 // The meta has no position for what is inside a value of type any, or inside a list or a map of
 // values that are not strings or objects: a path into one gives the place of the field that holds
-// it. A map entry written with a null has no place.
+// it.
 func (m *Meta) Locate(path *structpath.PathNode) []diag.Location {
 	nodes := path.AsSlice()
 	parts := make([]pathPart, len(nodes))
@@ -34,6 +34,9 @@ func (m *Meta) Locate(path *structpath.PathNode) []diag.Location {
 	}
 	fm, ok := m.Root.locate(parts)
 	if !ok || fm.At(m).Line == 0 {
+		if pos, ok := m.nulls[path.String()]; ok {
+			return []diag.Location{m.location(pos)}
+		}
 		return nil
 	}
 	others := m.more[fm.At(m)]

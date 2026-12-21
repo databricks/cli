@@ -243,6 +243,17 @@ type Meta struct {
 	// It is nil for a bundle whose values are each written once, which is the common case, so one
 	// position per field is all the merge maintains.
 	more map[Pos][]Pos
+	// nulls are the places of the map entries written with a null, by their path as text: such an
+	// entry has no meta of its own.
+	nulls map[string]Pos
+}
+
+// nullAt records the place of the map entry at path, which a file wrote with a null.
+func (m *Meta) nullAt(path string, pos Pos) {
+	if m.nulls == nil {
+		m.nulls = map[string]Pos{}
+	}
+	m.nulls[path] = pos
 }
 
 // also records that the value reported at primary was written at other too, with the places other

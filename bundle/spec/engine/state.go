@@ -121,12 +121,14 @@ func (s *state) env(name string) rt.Opt[string] {
 	return rt.Opt[string]{V: v, Ok: ok}
 }
 
-// flag reads a command line flag by name: the target, or the repeated var flag.
+// flag reads a command line flag by name: the target, or a flag of the command (InitInputs.Flags).
+// The repeated var flag is read by the step of the variables.
 func (s *state) flag(name string) rt.Opt[string] {
-	if name == "target" && s.in.Target != "" {
-		return rt.Some(s.in.Target)
+	if name == "target" {
+		return rt.Opt[string]{V: s.in.Target, Ok: s.in.Target != ""}
 	}
-	return rt.Opt[string]{}
+	v, ok := s.in.Flags[name]
+	return rt.Opt[string]{V: v, Ok: ok}
 }
 
 // failed reports whether an error has been reported: the old pipeline stops at the first one.
@@ -148,13 +150,28 @@ func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, pa
 	if pos.Line > 0 {
 		file, line, col := s.meta.Loc(pos)
 		d.Locations = []diag.Location{{File: file, Line: line, Column: col}}
-	} else if locs := s.meta.Locate(node); len(locs) > 0 {
-		d.Locations = locs[:1]
+	} else if node != nil {
+		// a diagnostic of the whole bundle has no place
+		d.Locations = s.meta.Locate(node)
 	}
 	if rule.NoPath {
 		d.Paths = nil
 	}
 	s.diags = append(s.diags, d)
+}
+
+// reportAt is report for a diagnostic whose location is the first place of the value at another
+// path than the one it is reported at, or none when at is empty.
+func (s *state) reportAt(rule Rule, sev diag.Severity, summary string, at []any, parts ...any) {
+	s.report(rule, sev, summary, Pos{}, parts...)
+	d := &s.diags[len(s.diags)-1]
+	d.Locations = nil
+	if len(at) == 0 {
+		return
+	}
+	if locs := s.meta.Locate(pathOf(at)); len(locs) > 0 {
+		d.Locations = locs[:1]
+	}
 }
 
 // pathOf is the path of a field from its parts: a string is a field name or a map key, an int the

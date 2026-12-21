@@ -204,6 +204,11 @@ func (se *Session) Select(in SelectInputs) Diagnostics {
 	}
 	se.dec = nil
 	s.runSelectRules()
+	for i := mark; i < len(s.diags); i++ {
+		if s.diags[i].Rule.Line == ruleNoSuchTarget {
+			s.diags[i].ID = diag.NoSuchTarget
+		}
+	}
 	if name := s.cfg.Bundle.Target; name != "" {
 		se.res.Target, se.res.TargetMeta = s.cfg.Targets[name], s.root.TargetsMeta[name]
 		se.dropTargets()
@@ -260,8 +265,8 @@ func (se *Session) Init(in InitInputs) Diagnostics {
 }
 
 // DecodeTargets decodes the resources of every target. Open leaves them to Select, which decodes
-// those of the target it selects; a caller that reads the resources of the targets of a bundle
-// without selecting one calls this first.
+// those of the target it selects; Result and a caller that reads the resources of the targets
+// through Config before a target is selected call this first.
 func (se *Session) DecodeTargets() {
 	if se.dec == nil {
 		return
@@ -280,5 +285,10 @@ func (se *Session) Diagnostics() Diagnostics { return se.since(0) }
 // Failed reports whether a stage reported an error. The later stages do nothing then.
 func (se *Session) Failed() bool { return se.s.failed() }
 
-// Result is the outcome of the stages that ran.
-func (se *Session) Result() Result { return se.res }
+// Result is the outcome of the stages that ran. Its tree is whole: asked for between Open and
+// Select, it has the resources of every target (DecodeTargets). A caller that selects a target
+// without asking in between pays for the resources of that target only.
+func (se *Session) Result() Result {
+	se.DecodeTargets()
+	return se.res
+}

@@ -97,6 +97,9 @@ go run ./bundle/spec/corpus -stage init -side interp -bundles bundle/spec/testda
   kind of difference, the expected differences by Δ marker, and the rules that never fired.
 
 Each pair runs in a copy of the bundle, against a local server that serves only the current user.
+A bundle with a `python` section needs `python3` on the machine: the old pipeline runs the Python
+process with the `databricks.bundles` package of this repository, and the interpreter is given the
+files of the two runs (spec section 9). The typed engine is not compared on such a bundle.
 A bundle that needs more (a flag, an environment variable, a CLI version, the exit status of a script)
 says so in `inputs.json` next to its root file; `corpus/inputs.go` lists the keys.
 
@@ -114,3 +117,9 @@ says so in `inputs.json` next to its root file; `corpus/inputs.go` lists the key
 5. Run `./task generate-spec`. The generator compiles the rule for the typed engine or skips it; a
    skipped rule is added to `uncovered.txt`.
 6. Run `./task spec-lint` and `go test ./bundle/spec/...`.
+
+A rule taken from a step that Go runs once on a resource (`resourcemutator.applyInitializeMutators`)
+carries `mutated: skip`: it does not apply to a value a Python mutator wrote (spec section 9).
+
+`.agents/rules/bundle-spec.md` is the reviewer's checklist for a change to the spec and for a change
+to the engine or a step against the spec.

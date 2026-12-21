@@ -66,8 +66,10 @@ type rule struct {
 	guard  dspec.Expr // nil when the rule has no when clause
 	at     dspec.Expr // the at clause of a check: the paths it reports at; nil when it has none
 	noPath bool       // the annotation `path: none`: the diagnostic has no path
-	body   dspec.Expr // nil for a drop with no body (it is true)
-	sev    byte       // E, W or R of a check or a managed rule; E when there is none
+	// mutatedSkip is the annotation `mutated: skip`: not applied to a value a Python mutator wrote (§9)
+	mutatedSkip bool
+	body        dspec.Expr // nil for a drop with no body (it is true)
+	sev         byte       // E, W or R of a check or a managed rule; E when there is none
 	// msgParts and msgExprs are the message: its literal parts and the holes between them.
 	msgParts []string
 	msgExprs []dspec.Expr
@@ -109,6 +111,11 @@ type Interp struct {
 	tree *Value
 	// fileTree is the value of the file being read against the schema: a rule of the load reads it.
 	fileTree *Value
+	// pythonWrites are the values the Python mutators wrote (§9, epoch 2), by path; absent for a key
+	// they removed.
+	pythonWrites map[string]*Value
+	// pythonKeys are the keys they added to a map, by the path of the map
+	pythonKeys map[string][]string
 	// memoF and memoR hold the final value and the value before xform (@resolved) of a path.
 	memoF map[string]*Value
 	memoR map[string]*Value
@@ -318,10 +325,11 @@ func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool)
 func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool) (*rule, error) {
 	ru := &rule{
 		Line: r.Line, Marker: dspec.Marker(r.Text),
-		noPath: dspec.NoPath(r.Text),
-		kind:   r.Kind,
-		header: r.Field,
-		sev:    'E',
+		noPath:      dspec.NoPath(r.Text),
+		mutatedSkip: dspec.MutatedSkip(r.Text),
+		kind:        r.Kind,
+		header:      r.Field,
+		sev:         'E',
 	}
 	for _, h := range expandHeader(r.Field, in.resourceTypes) {
 		if strings.ContainsAny(h, " \t") {
@@ -493,7 +501,7 @@ func (in *Interp) matching(p path, kind string) []*rule {
 		if r.kind != kind || !in.active(r) {
 			continue
 		}
-		if matchAny(r.pats, p) {
+		if matchAny(r.pats, p) && (!r.mutatedSkip || !in.pythonWrote(p)) {
 			out = append(out, r)
 		}
 	}
@@ -750,6 +758,13 @@ func (in *Interp) layerOf(p path) layerRes {
 				}
 			}
 		}
+		if in.stage == engine.StageInit && !underTargets(p) {
+			inp = in.rewriteWorkspacePrefix(p, inp)
+		}
+		if w, ok := in.pythonWrite(p, inp); ok {
+			// §9, epoch 2: the value a Python mutator wrote is the input of the field
+			raw, inp = w, w
+		}
 		in.pre[key] = inp
 		res = layerRes{v: inp}
 		// A default or a fill of this field may read one of its children (the alert file is named by
@@ -859,7 +874,11 @@ func (in *Interp) defaultAndFill(p path, raw, inp *Value) *Value {
 			if !in.guardOK(r, p, inp) {
 				continue
 			}
-			inp = in.runValue(r, p, inp, false)
+			// A default that gives no value writes nothing: a null another field wrote (run_as: with no
+			// value) is not a null written here.
+			if d := in.runValue(r, p, inp, false); d.IsSet() || d.IsFail() {
+				inp = d
+			}
 			break
 		}
 	}

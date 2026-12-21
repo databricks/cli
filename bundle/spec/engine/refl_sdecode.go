@@ -461,6 +461,11 @@ func (d *sdec) sreflObjectMap(v int32, f *reflField, dst, dstMeta reflect.Value,
 		}
 		if el.ptr && d.sisNull(vv) {
 			out.SetMapIndex(key, el.zero)
+			// The entry has no meta, since the rules read a key with a null as absent: its place
+			// is kept apart, for the location of a diagnostic about it.
+			d.pushKey(name)
+			d.meta.nullAt(structPaths(d.path)[0].String(), d.spos(d.at(vv)))
+			d.pop()
 			if el.typ == targetType {
 				// A target written with no value is a target that can be selected and changes
 				// nothing: it gets an empty meta, so the rules list its key.

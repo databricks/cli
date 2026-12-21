@@ -153,6 +153,7 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	if !filepath.IsAbs(bundles) {
 		bundles = filepath.Join(root, bundles)
 	}
+	pythonRoot = root
 	pairs, err := discover(bundles, filter)
 	if err != nil {
 		return err
@@ -468,11 +469,10 @@ func usesScripts(dir string) bool {
 	return found
 }
 
-// usesPython reports whether a YAML file of the bundle has a top-level python section, which the
-// PyDABs phases load: those phases are out of scope, so the corpus skips the bundle and counts it.
-// The section under its old place, experimental.python, is skipped at the init stage only, where the
-// old pipeline would run the phases: before that the bundle is loaded like any other.
-func usesPython(dir string, st engine.Stage) bool {
+// usesPython reports whether a YAML file of the bundle has a python section, at the top level or under
+// experimental (its old place, and experimental.pydabs before it): the old pipeline then runs the
+// Python phases in initialize.
+func usesPython(dir string) bool {
 	found := false
 	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -481,7 +481,7 @@ func usesPython(dir string, st engine.Stage) bool {
 		if ext := filepath.Ext(p); ext != ".yml" && ext != ".yaml" {
 			return nil
 		}
-		if data, err := os.ReadFile(p); err == nil && (pythonRe.Match(data) || st == engine.StageInit && experimentalRe.Match(data) && legacyPythonRe.Match(data)) {
+		if data, err := os.ReadFile(p); err == nil && (pythonRe.Match(data) || experimentalRe.Match(data) && legacyPythonRe.Match(data)) {
 			found = true
 		}
 		return nil
@@ -510,9 +510,16 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		res.Status, res.Skip = "skipped", "scripts section runs commands"
 		return res
 	}
-	if usesPython(p.dir, st) {
-		res.Status, res.Skip = "skipped", "python section: PyDABs phases are out of scope"
-		return res
+	python := usesPython(p.dir)
+	if python && st == engine.StageInit {
+		if side != sideInterp {
+			res.Status, res.Skip = "skipped", "python section: the Python phases are compared with -side interp"
+			return res
+		}
+		if pythonReady() != nil {
+			res.Status, res.Skip = "skipped", "python section: no Python to run the phases with"
+			return res
+		}
 	}
 	user := testUser
 	if p.in != nil && p.in.UserName != nil {
@@ -582,12 +589,26 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	var oldCfg any
 	var oldDiags diag.Diagnostics
 	var oldErr error
+	// the runs of the Python phases of the old side: the new side is given their files (spec §9)
+	var pyLoad, pyMutate *interp.PythonRun
 	if side == sideVsTyped {
 		// The reference is the typed engine itself: the interpreter is compared with the compiled code.
 		cfg, _, ds := engine.LoadAt(context.Background(), dir, st, inputs)
 		oldCfg, oldDiags = cfg, plainDiags(ownedDiags(ds))
 	} else {
-		oldCfg, oldDiags, oldErr = runOld(dir, start, st, inputs)
+		oldIn := inputs
+		if python && st == engine.StageInit {
+			// the old pipeline keeps the files of the Python process under this folder
+			oldIn.Env = maps.Clone(inputs.Env)
+			if oldIn.Env == nil {
+				oldIn.Env = map[string]string{}
+			}
+			oldIn.Env[pythonTmpVar] = filepath.Join(filepath.Dir(top), "python-tmp")
+		}
+		oldCfg, oldDiags, oldErr = runOld(dir, start, st, oldIn)
+		if python && st == engine.StageInit {
+			pyLoad, pyMutate = pythonRuns(oldIn.Env[pythonTmpVar])
+		}
 	}
 	if oldErr == nil && st == engine.StageInit && side != sideVsTyped {
 		if skip := needsWorkspace(oldDiags); skip != "" {
@@ -604,7 +625,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		if start != "" {
 			interpDir = start
 		}
-		tree, unsup, m, ds, err := runInterp(specSrc, interpDir, st, inputs)
+		tree, unsup, m, ds, err := runInterp(specSrc, interpDir, st, inputs, pyLoad, pyMutate)
 		marks = m
 		if err != nil {
 			res.Status, res.Skip = "skipped", "interp: "+err.Error()
