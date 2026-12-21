@@ -377,11 +377,11 @@ func refKind(v any) string {
 }
 
 // scalarRefText is the text a scalar takes inside a string (Go resolveRef formats it with fmt). A
-// null is the empty text (spec Δ12; Go writes "<nil>"). A map or a list has no text.
+// null is the text "<nil>", as fmt writes it. A map or a list has no text.
 func scalarRefText(v any) (string, bool) {
 	switch x := v.(type) {
 	case nil:
-		return "", true
+		return "<nil>", true
 	case string:
 		return x, true
 	case bool, int64, int, float64, json.Number:
