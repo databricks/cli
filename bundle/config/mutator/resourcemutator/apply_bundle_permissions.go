@@ -111,7 +111,6 @@ func (m *bundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diag
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	diags := warnForIgnoredPrincipals(b)
 
 	for _, group := range b.Config.Resources.AllResources() {
 		key := group.Description.PluralName
@@ -132,33 +131,52 @@ func (m *bundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diag
 		}
 	}
 
-	return diags
+	return nil
 }
 
-// warnForIgnoredPrincipals warns about top-level permissions that name no principal or more
-// than one: the resources get no permission for them, or one for only one of the principals.
-// FixPermissions does not warn about the copies, which have no location of their own.
-func warnForIgnoredPrincipals(b *bundle.Bundle) diag.Diagnostics {
+type warnIgnoredBundlePermissions struct{}
+
+// WarnIgnoredBundlePermissions warns about top-level permissions that name no principal or
+// more than one. ApplyBundlePermissions copies them to the resources, where FixPermissions
+// drops them or keeps one principal; it doesn't warn about the copies, which have no location.
+// This is a separate mutator because ApplyBundlePermissions runs again for Python resources.
+func WarnIgnoredBundlePermissions() bundle.Mutator {
+	return &warnIgnoredBundlePermissions{}
+}
+
+func (m *warnIgnoredBundlePermissions) Name() string {
+	return "WarnIgnoredBundlePermissions"
+}
+
+func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	for i, p := range b.Config.Permissions {
+		values := map[string]string{
+			"user_name":              p.UserName,
+			"service_principal_name": p.ServicePrincipalName,
+			"group_name":             p.GroupName,
+		}
 		count := 0
-		for _, name := range []string{p.UserName, p.ServicePrincipalName, p.GroupName} {
-			if name != "" {
+		for _, field := range principalFields {
+			if values[field] != "" {
 				count++
 			}
 		}
-		if count == 1 {
+		var summary, detail string
+		switch {
+		case count == 0:
+			summary, detail = noPrincipalSummary, noPrincipalDetail
+		case count > 1:
+			// Secret scopes prefer another principal than the other resources, so don't name one.
+			summary, detail = severalPrincipalsSummary, "Only one of them is used. "+onePrincipalPerEntry
+		default:
 			continue
-		}
-		summary := "permission without a principal is ignored"
-		if count > 1 {
-			summary = "permission with several principals applies to only one of them"
 		}
 		path := structpath.NewPath(nil, "permissions", i)
 		diags = diags.Append(diag.Diagnostic{
 			Severity:  diag.Warning,
 			Summary:   summary,
-			Detail:    "Set one of user_name, group_name or service_principal_name",
+			Detail:    detail,
 			Locations: b.Config.GetLocationsOf(path),
 			Paths:     []*structpath.PathNode{path},
 		})

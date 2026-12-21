@@ -2,6 +2,7 @@ package resourcemutator
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 
@@ -85,26 +86,31 @@ func readUser(v dyn.Value) string {
 	return servicePrincipalName
 }
 
-// principalFields are in the order readPrincipal prefers them.
+// principalFields are the principal fields of a permission, in the order readPrincipal prefers them.
 var principalFields = []string{"user_name", "service_principal_name", "group_name"}
 
-// readPrincipal returns the principal of a permission entry as "<field>:<value>",
-// and the other principal fields that are set (the permission ignores them).
-func readPrincipal(v dyn.Value) (string, []string) {
-	principal := ""
-	var ignored []string
-	for _, field := range principalFields {
-		value, _ := dyn.GetValue(v, field).AsString()
+const (
+	noPrincipalSummary       = "permission without a principal is ignored"
+	noPrincipalDetail        = "Set one of user_name, group_name or service_principal_name"
+	severalPrincipalsSummary = "permission names more than one principal"
+	onePrincipalPerEntry     = "Use one entry per principal."
+)
+
+// readPrincipal returns the principal of a permission entry as "<field>:<value>", the field
+// it is taken from, and the other principal fields that are set (the permission ignores them).
+func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
+	for _, f := range principalFields {
+		value, _ := dyn.GetValue(v, f).AsString()
 		if value == "" {
 			continue
 		}
 		if principal == "" {
-			principal = field + ":" + value
+			principal, field = f+":"+value, f
 		} else {
-			ignored = append(ignored, field)
+			ignored = append(ignored, f)
 		}
 	}
-	return principal, ignored
+	return principal, field, ignored
 }
 
 func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resourceType string) (dyn.Value, error) {
@@ -172,38 +178,20 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diag
 	var diags diag.Diagnostics
 
 	for i, permission := range permissionArray {
-		warn := func(summary, detail string) {
-			// Entries without a location are copies of top-level permissions (reported by
-			// ApplyBundlePermissions) or were added by a mutator.
-			if len(permission.Locations()) == 0 {
-				return
-			}
-			diags = diags.Append(diag.Diagnostic{
-				Severity:  diag.Warning,
-				Summary:   summary,
-				Detail:    detail,
-				Locations: permission.Locations(),
-				Paths:     dyn.ToStructPaths(path.Append(dyn.Index(i))),
-			})
-		}
-
 		level, _ := dyn.GetValue(permission, "level").AsString()
 		if level == "" {
-			warn("permission without a level is ignored", "Set level")
+			diags = diags.Extend(ignoredEntryWarning(path, i, permission, "permission without a level is ignored", "Set level"))
 			continue
 		}
 
-		principal, ignored := readPrincipal(permission)
+		principal, field, ignored := readPrincipal(permission)
 		if principal == "" {
-			warn("permission without a principal is ignored", "Set one of user_name, group_name or service_principal_name")
+			diags = diags.Extend(ignoredEntryWarning(path, i, permission, noPrincipalSummary, noPrincipalDetail))
 			continue
 		}
 		if len(ignored) > 0 {
-			used, _, _ := strings.Cut(principal, ":")
-			warn(
-				"permission with several principals applies only to "+used,
-				"Ignored: "+strings.Join(ignored, ", ")+". Use one entry per principal.",
-			)
+			detail := fmt.Sprintf("Only %s is used; %s ignored. %s", field, strings.Join(ignored, ", "), onePrincipalPerEntry)
+			diags = diags.Extend(ignoredEntryWarning(path, i, permission, severalPrincipalsSummary, detail))
 		}
 		_, ok = maxPermission[principal]
 		if !ok {
@@ -228,6 +216,22 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diag
 	}
 
 	return dyn.V(newPermissions), diags
+}
+
+// ignoredEntryWarning reports what FixPermissions ignores in the entry at path[i]. Entries
+// without a location are copies of top-level permissions (WarnIgnoredBundlePermissions
+// reports those) or were added by a mutator, so there is nothing to point the user at.
+func ignoredEntryWarning(path dyn.Path, i int, permission dyn.Value, summary, detail string) diag.Diagnostics {
+	if len(permission.Locations()) == 0 {
+		return nil
+	}
+	return diag.Diagnostics{{
+		Severity:  diag.Warning,
+		Summary:   summary,
+		Detail:    detail,
+		Locations: permission.Locations(),
+		Paths:     dyn.ToStructPaths(path.Append(dyn.Index(i))),
+	}}
 }
 
 func createPermission(user, level string) dyn.Value {

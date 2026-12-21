@@ -72,7 +72,7 @@ func TestUseMaximumLevelWarnsAboutIgnoredEntries(t *testing.T) {
 	assert.Equal(t, "permission without a level is ignored", diags[0].Summary)
 	assert.Equal(t, "resources.jobs.my_job.permissions[0]", diags[0].Paths[0].String())
 	assert.Equal(t, "permission without a principal is ignored", diags[1].Summary)
-	assert.Equal(t, "permission with several principals applies only to user_name", diags[2].Summary)
-	assert.Equal(t, "Ignored: group_name. Use one entry per principal.", diags[2].Detail)
+	assert.Equal(t, "permission names more than one principal", diags[2].Summary)
+	assert.Equal(t, "Only user_name is used; group_name ignored. Use one entry per principal.", diags[2].Detail)
 	assert.Equal(t, loc, diags[2].Locations)
 }

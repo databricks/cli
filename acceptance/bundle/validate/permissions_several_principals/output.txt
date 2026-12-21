@@ -2,11 +2,11 @@
 === resource entry
 
 >>> [CLI] bundle validate -o json -t resource
-Warning: permission with several principals applies only to user_name
+Warning: permission names more than one principal
   at resources.jobs.my_job.permissions[0]
   in databricks.yml:9:11
 
-Ignored: service_principal_name, group_name. Use one entry per principal.
+Only user_name is used; service_principal_name, group_name ignored. Use one entry per principal.
 
 [
   {
@@ -22,17 +22,17 @@ Ignored: service_principal_name, group_name. Use one entry per principal.
 === top-level entry
 
 >>> [CLI] bundle validate -o json -t top_level
-Warning: permission with several principals applies to only one of them
+Warning: permission names more than one principal
   at permissions[0]
   in databricks.yml:18:9
 
-Set one of user_name, group_name or service_principal_name
+Only one of them is used. Use one entry per principal.
 
-Warning: permission with several principals applies only to user_name
+Warning: permission names more than one principal
   at resources.jobs.my_job.permissions[0]
   in databricks.yml:9:11
 
-Ignored: service_principal_name, group_name. Use one entry per principal.
+Only user_name is used; service_principal_name, group_name ignored. Use one entry per principal.
 
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
