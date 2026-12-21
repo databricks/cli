@@ -1,0 +1,9 @@
+
+>>> print_requests.py --get //marketplace-exchange
+{
+  "method": "POST",
+  "path": "/api/2.0/marketplace-exchange/filters",
+  "body": {
+    "filter": {}
+  }
+}

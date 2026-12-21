@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -263,7 +264,7 @@ func TestSchemaOwnerPropertyBackendDefault(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			changes := deployplan.Changes{tt.field: tt.ch}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, changes, nil, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil))
 			assert.Equal(t, tt.expected, tt.ch.Action)
 			if tt.expected == deployplan.Skip {
 				assert.Equal(t, deployplan.ReasonBackendDefault, tt.ch.Reason)
@@ -356,7 +357,7 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 			adapter, ok := adapters[tt.resource]
 			require.True(t, ok)
 			changes := deployplan.Changes{tt.field: tt.ch}
-			err := addPerFieldActions(t.Context(), adapter, changes, nil, nil, nil)
+			err := addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedAction, tt.ch.Action)
 			if tt.expectedReason != "" {
@@ -423,7 +424,7 @@ func TestFollowsParentRename(t *testing.T) {
 			parentRenames := map[string]*deployplan.ChangeDesc{
 				tt.field: {Action: deployplan.Update, ChangesID: true, Reason: "id_changes", Old: "s_old", New: "s_new", Remote: "s_old"},
 			}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, deployplan.Changes{tt.field: ch}, nil, nil, parentRenames))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, deployplan.Changes{tt.field: ch}, nil, nil, parentRenames))
 			assert.Equal(t, tt.expectedAction, ch.Action)
 			assert.Equal(t, tt.changesID, ch.ChangesID)
 		})
@@ -474,6 +475,76 @@ func TestRecreateBackendDefault(t *testing.T) {
 			expectedAction: deployplan.Skip,
 			expectedReason: deployplan.ReasonImmutableBackendValue,
 		},
+		{
+			name:     "explicit empty immutable message recreates",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch:             &deployplan.ChangeDesc{New: ml.ExternalTrigger{}},
+			expectedAction: deployplan.Recreate,
+			expectedReason: "immutable",
+		},
+		{
+			name:     "removing an empty immutable message recreates",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch: &deployplan.ChangeDesc{
+				Old: ml.ExternalTrigger{}, Remote: ml.ExternalTrigger{},
+			},
+			expectedAction: deployplan.Recreate,
+			expectedReason: "immutable",
+		},
+		{
+			name:     "unchanged managed empty immutable message is skipped",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch: &deployplan.ChangeDesc{
+				Old: ml.ExternalTrigger{}, New: ml.ExternalTrigger{},
+			},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "undeclared empty immutable message is left in place",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].external_trigger",
+			ch:             &deployplan.ChangeDesc{Remote: ml.ExternalTrigger{}},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "explicit empty backend default stays skipped",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].table_trigger",
+			ch:             &deployplan.ChangeDesc{New: ml.TableTrigger{}},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "empty immutable list omitted by state stays skipped",
+			resource: "instance_pools",
+			field:    "preloaded_spark_versions",
+			ch: &deployplan.ChangeDesc{
+				Old: []string(nil), New: []string{}, Remote: []string(nil),
+			},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "empty immutable map omitted by state stays skipped",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].tags",
+			ch: &deployplan.ChangeDesc{
+				Old: map[string]string(nil), New: map[string]string{}, Remote: map[string]string(nil),
+			},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
+		},
 	}
 
 	for _, tt := range tests {
@@ -481,7 +552,7 @@ func TestRecreateBackendDefault(t *testing.T) {
 			adapter, ok := adapters[tt.resource]
 			require.True(t, ok)
 			changes := deployplan.Changes{tt.field: tt.ch}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, changes, nil, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil))
 			assert.Equal(t, tt.expectedAction, tt.ch.Action)
 			if tt.expectedReason != "" {
 				assert.Equal(t, tt.expectedReason, tt.ch.Reason)
@@ -612,7 +683,7 @@ func TestScalarZeroChange(t *testing.T) {
 			adapter, ok := adapters["clusters"]
 			require.True(t, ok)
 			changes := deployplan.Changes{tt.field: tt.ch}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, changes, nil, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil))
 			assert.Equal(t, tt.expectedAction, tt.ch.Action)
 			if tt.expectedReason != "" {
 				assert.Equal(t, tt.expectedReason, tt.ch.Reason)
@@ -695,6 +766,18 @@ func TestLookupReferencePreDeploy_ImportedID(t *testing.T) {
 	}
 }
 
+// The plan and validate (checkReference) reject a reference to a missing field with the same
+// error.
+func TestLookupReferencePreDeploy_UnknownField(t *testing.T) {
+	b := bundleWithSkippedJobRun(t, &dresources.JobRunRemote{RunId: 123})
+	ref := jobRunKey + ".non_existent"
+
+	_, err := b.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(ref))
+
+	require.EqualError(t, err, `resource type "job_runs" has no field "non_existent"`)
+	assert.Equal(t, err, checkReference(b.Adapters, map[string]bool{jobRunKey: true}, ref))
+}
+
 // jobRunResultStateAction classifies the result_state drift of a run in the given
 // state. Old == New because a deploy records the outcome it asked for, and only
 // the remote says whether the run reached it.
@@ -710,7 +793,7 @@ func jobRunResultStateAction(t *testing.T, state *jobs.RunState) *deployplan.Cha
 		Remote: state.ResultState,
 	}}
 
-	require.NoError(t, addPerFieldActions(t.Context(), adapters["job_runs"], changes, nil, remote, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapters["job_runs"], nil, changes, nil, remote, nil))
 	return changes["result_state"]
 }
 
@@ -789,7 +872,7 @@ func bundleWithSkippedJobRun(t *testing.T, remote *dresources.JobRunRemote) *Dep
 	return b
 }
 
-func TestShouldSkipRemoteAddition(t *testing.T) {
+func TestFindRemoteAdditionGate(t *testing.T) {
 	// Rules mirror clusters/jobs ignore_remote_additions in clusters.yml and jobs.yml, but the
 	// test is deliberately self-contained so edits to those files don't break it. The real wiring
 	// is covered by acceptance/bundle/resources/cluster_policies/*.
@@ -905,11 +988,8 @@ func TestShouldSkipRemoteAddition(t *testing.T) {
 			require.NoError(t, err)
 
 			change := tt.change
-			reason, ok := shouldSkipRemoteAddition(cfg, path, &change, tt.state)
+			_, _, _, ok := findRemoteAdditionGate(cfg, path, &change, tt.state)
 			assert.Equal(t, tt.expected, ok)
-			if tt.expected {
-				assert.Equal(t, deployplan.ReasonRemoteAddition, reason)
-			}
 		})
 	}
 }
@@ -984,7 +1064,7 @@ func TestLadderBackendDefaultBeforeRemoteAddition(t *testing.T) {
 		// config-absent (Old==New==nil), present in remote: matches both rules.
 		"enable_elastic_disk": &deployplan.ChangeDesc{Remote: true},
 	}
-	require.NoError(t, addPerFieldActions(t.Context(), adapter, changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, changes, newState, nil, nil))
 	assert.Equal(t, deployplan.Skip, changes["enable_elastic_disk"].Action)
 	assert.Equal(t, deployplan.ReasonBackendDefault, changes["enable_elastic_disk"].Reason)
 }
@@ -1005,7 +1085,7 @@ func TestInternalIDChangesAreSkipped(t *testing.T) {
 		} {
 			t.Run(tt.resource+" "+name, func(t *testing.T) {
 				changes := deployplan.Changes{tt.field: ch}
-				require.NoError(t, addPerFieldActions(t.Context(), adapters[tt.resource], changes, nil, nil, nil))
+				require.NoError(t, addPerFieldActions(t.Context(), adapters[tt.resource], nil, changes, nil, nil, nil))
 				assert.Equal(t, deployplan.Skip, changes[tt.field].Action)
 			})
 		}
@@ -1244,6 +1324,84 @@ resources:
 			b := &DeploymentBundle{Adapters: adapters}
 			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{})
 			assert.ErrorContains(t, err, "cannot plan resources.jobs."+key+": resource configuration not found")
+		})
+	}
+}
+
+func TestOtherInternalID(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	adapter := adapters["schemas"]
+
+	for name, tt := range map[string]struct {
+		saved, remote, want string
+	}{
+		"same": {
+			saved:  "uuid-1",
+			remote: "uuid-1",
+		},
+		"different": {
+			saved:  "uuid-1",
+			remote: "uuid-2",
+			want:   "uuid-2",
+		},
+		"not recorded": {
+			remote: "uuid-2",
+		},
+		"not in remote": {
+			saved: "uuid-1",
+		},
+		"neither has internal": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved := &dresources.SchemaState{SchemaId: tt.saved}
+			remote := &catalog.SchemaInfo{SchemaId: tt.remote}
+			got, err := otherInternalID(adapter, saved, remote)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+
+	got, err := otherInternalID(adapter, &dresources.SchemaState{SchemaId: "uuid-1"}, nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestOtherObjectAtRecordedID(t *testing.T) {
+	const key = "resources.schemas.schema1"
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	remote := &catalog.SchemaInfo{FullName: "main.s1", SchemaId: "uuid-1"}
+
+	for name, tc := range map[string]struct {
+		state []byte
+		other bool
+	}{
+		// The deployment metadata service can hold an entry with only an ID.
+		"id-only entry": {},
+		"same internal id": {
+			state: []byte(`{"catalog_name": "main", "name": "s1", "schema_id": "uuid-1"}`),
+		},
+		"internal id unset": {
+			state: []byte(`{"catalog_name": "main", "name": "s1"}`),
+		},
+		"another internal id": {
+			state: []byte(`{"catalog_name": "main", "name": "s1", "schema_id": "uuid-0"}`),
+			other: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := &DeploymentBundle{Adapters: adapters}
+			b.StateDB.OpenWithData("state.json", dstate.Database{State: map[string]dstate.ResourceEntry{
+				key: {ID: "main.s1", State: tc.state},
+			}})
+			message, err := b.otherObjectAtRecordedID(key, adapters["schemas"], "main.s1", remote)
+			require.NoError(t, err)
+			if tc.other {
+				assert.Contains(t, message, `its schema_id is "uuid-1", not "uuid-0" as recorded`)
+			} else {
+				assert.Empty(t, message)
+			}
 		})
 	}
 }

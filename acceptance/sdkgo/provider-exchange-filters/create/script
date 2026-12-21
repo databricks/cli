@@ -6,3 +6,11 @@ trace $CLI provider-exchange-filters create --json '{"filter": {"exchange_id": "
 
 title "Recorded requests"
 trace print_requests.py --get //marketplace-exchange
+
+title "A create whose --json leaves out the required filter"
+trace musterr $CLI provider-exchange-filters create --json '{}'
+
+# KD-14: the legacy command sends exchange_id, filter_type and filter_value as "" in the
+# filter, and the modular command sends an empty filter.
+title "Its request"
+trace print_requests.py --get //marketplace-exchange &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

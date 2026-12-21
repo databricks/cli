@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -360,4 +361,48 @@ func TestExistingSSHKeyPairFromSecretsFailsWithoutGenerating(t *testing.T) {
 	_, _, err := keys.ExistingSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
 	assert.ErrorContains(t, err, "holds no SSH key pair: the session's stored key pair is gone")
 	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
+}
+
+func secretValue(s string) *workspace.GetSecretResponse {
+	return &workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte(s))}
+}
+
+// Another node creates the pair: the private key shows up first, then the public one.
+func TestWaitForSSHKeyPairFromSecretsWaitsForBothHalves(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	secrets := m.GetMockSecretsAPI()
+	private := workspace.GetSecretRequest{Scope: testScopeName, Key: "server-private-key"}
+	public := workspace.GetSecretRequest{Scope: testScopeName, Key: "server-public-key"}
+	secrets.EXPECT().GetSecret(t.Context(), private).Return(nil, apierr.ErrResourceDoesNotExist).Once()
+	secrets.EXPECT().GetSecret(t.Context(), private).Return(secretValue("priv"), nil).Twice()
+	secrets.EXPECT().GetSecret(t.Context(), public).Return(nil, apierr.ErrResourceDoesNotExist).Once()
+	secrets.EXPECT().GetSecret(t.Context(), public).Return(secretValue("pub"), nil).Once()
+
+	privateKey, publicKey, err := keys.WaitForSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "server-private-key", "server-public-key", time.Millisecond)
+	require.NoError(t, err)
+	assert.Equal(t, "priv", string(privateKey))
+	assert.Equal(t, "pub", string(publicKey))
+}
+
+func TestWaitForSSHKeyPairFromSecretsReturnsOtherReadFailures(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	readErr := errors.New("permission denied")
+	m.GetMockSecretsAPI().EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "server-private-key"}).
+		Return(nil, readErr)
+
+	_, _, err := keys.WaitForSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "server-private-key", "server-public-key", time.Millisecond)
+	assert.ErrorIs(t, err, readErr)
+}
+
+func TestWaitForSSHKeyPairFromSecretsStopsWithItsContext(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	m.GetMockSecretsAPI().EXPECT().GetSecret(ctx, workspace.GetSecretRequest{Scope: testScopeName, Key: "server-private-key"}).
+		RunAndReturn(func(context.Context, workspace.GetSecretRequest) (*workspace.GetSecretResponse, error) {
+			cancel()
+			return nil, apierr.ErrResourceDoesNotExist
+		})
+
+	_, _, err := keys.WaitForSSHKeyPairFromSecrets(ctx, m.WorkspaceClient, testScopeName, "server-private-key", "server-public-key", time.Hour)
+	assert.ErrorIs(t, err, context.Canceled)
 }

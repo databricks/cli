@@ -29,3 +29,7 @@
     }
   }
 }
+
+=== An update whose --json leaves out the required filter
+
+=== Its request

@@ -278,10 +278,10 @@ ai-gateway create-model-provider-service: modular
 ai-gateway create-model-service: modular
 ai-gateway create-skill: modular
 ai-gateway delete-mcp-service-user-mapped-credential: modular
-ai-gateway delete-mcp-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway delete-model-provider-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway delete-model-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway delete-skill: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
+ai-gateway delete-mcp-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway delete-model-provider-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway delete-model-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway delete-skill: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
 ai-gateway finalize-skill: modular
 ai-gateway get-mcp-service-user-mapped-credential: modular
 ai-gateway get-mcp-service: modular
@@ -292,10 +292,10 @@ ai-gateway list-mcp-services: modular
 ai-gateway list-model-provider-services: modular
 ai-gateway list-model-services: modular
 ai-gateway list-skills: modular
-ai-gateway update-mcp-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway update-model-provider-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway update-model-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway update-skill: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
+ai-gateway update-mcp-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway update-model-provider-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway update-model-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway update-skill: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
 ai-search create-endpoint: classic-only: request field guidance.target_qps_increase isn't in sdk-go's aisearch/v1.EndpointGuidance
 ai-search create-index: modular
 ai-search delete-endpoint: modular
@@ -706,11 +706,11 @@ git-credentials delete: modular
 git-credentials get: modular
 git-credentials list: modular
 git-credentials update: modular
-global-init-scripts create: classic-only: positional argument script: request field script has type string in the classic SDK and bytes in sdk-go
+global-init-scripts create: classic-only: positional argument script: request field script is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
 global-init-scripts delete: modular
 global-init-scripts get: classic-only: response field script isn't in sdk-go's globalinitscripts/v2.GlobalInitScriptDetails
 global-init-scripts list: modular
-global-init-scripts update: classic-only: positional argument script: request field script has type string in the classic SDK and bytes in sdk-go
+global-init-scripts update: classic-only: positional argument script: request field script is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
 grants get-effective: modular
 grants get: modular
 grants list-effective: modular
@@ -751,7 +751,7 @@ jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/perm
 jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
 jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
 jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs get: modular
+jobs get: classic-only: the classic SDK's Jobs.Get merges every page of the job's tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
 jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
@@ -791,7 +791,7 @@ knowledge-assistants update-knowledge-source: classic-only: positional argument 
 knowledge-assistants update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/knowledge-assistants/{}
 lakeview create-schedule: classic-only: request field etag isn't in sdk-go's lakeview/v1.ScheduleCreate
 lakeview create-subscription: classic-only: request field etag isn't in sdk-go's lakeview/v1.SubscriptionCreate
-lakeview create: classic-only: request field etag isn't in sdk-go's lakeview/v1.DashboardCreate
+lakeview create: classic-only: the override hook in overrides.go has no modular counterpart
 lakeview delete-schedule: modular
 lakeview delete-subscription: modular
 lakeview get-published: modular
