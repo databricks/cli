@@ -1,2 +1,2 @@
-# workspace: null is rejected.
-trace musterr $CLI bundle validate
+# An empty (null) workspace section is the same as an absent one.
+trace $CLI bundle validate
