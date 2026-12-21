@@ -69,6 +69,7 @@ resources:
       continuous: true
 `)
 	assert.Empty(t, ds)
+	//nolint:staticcheck // SA1019: pipeline continuous is deprecated in the SDK but remains a supported bundle config field
 	assert.False(t, cfg.Resources.Pipelines["p"].Continuous)
 }
 
