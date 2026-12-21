@@ -723,8 +723,6 @@ func (in *Interp) mergeLists(p path, a, b *Value) *Value {
 			}
 		}
 		if dup {
-			// N3 set: the exact duplicate is not appended
-			in.Marks["Δ3"]++
 			continue
 		}
 		out.Elems = append(out.Elems, x)

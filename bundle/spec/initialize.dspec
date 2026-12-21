@@ -61,13 +61,13 @@
 #           it has a ref), is_present.  Any other string op on Raw is a type error.
 #   Str     resolved string, all string ops.
 #   Tmpl    string that may hold a deferred ${resources.*} ref. Ops: head (literal prefix), p + . , . + s.
-#           Other ops need   deferred: skip | keep | error   on the rule.
+#           Other ops need   deferred: skip | keep   on the rule.
 #   T?      typed value (int, bool, enum, float) or deferred. Compare and arithmetic need the same clause.
 #           No implicit zero.
 #   Fields under resources.** are Tmpl / T?.  All others are Str / T.
 #   deferred: skip on a check = not evaluated now, queued for plan time when the value is known.
 #   deferred: keep on an xform = value passes through unchanged.
-#   phase: plan | validate | deploy on a rule = the rule is of that later phase of the CLI. It is written here because
+#   phase: plan | validate on a rule = the rule is of that later phase of the CLI. It is written here because
 #   it belongs to the field, and is outside load, target selection and initialize: the engines of this spec do not run it.
 
 ## 2  LAWS   (what the rules are written to keep; the exceptions are §10)
@@ -146,7 +146,7 @@ include[*]
 # resources of that type, with one key in all (targets included). A file with no resource is fine.
 # It is reported at every resource of the file, in the order of their paths (:111-123).
 include : list
-  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.group == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   at sort(file_resources(each).map(r, r.path))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.   detail: The following resources are defined or configured in this file:\n{join(sort(unique(file_resources(each).map(r, "  - " + r.key + " (" + type_singular(r.group) + ")\n"))), "")}
+  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.group == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   at sort(file_resources(each).map(r, r.path))   R  define a single {singular_name(file_kind(each)[0])} in a file with the .{singular_name(file_kind(each)[0])}.yml extension.   detail: The following resources are defined or configured in this file:\n{join(sort(unique(file_resources(each).map(r, "  - " + r.key + " (" + singular_name(r.group) + ")\n"))), "")}
 # process_include.go:165-173: once per included file that has an include section, at the section
   check     unique(.filter(e, file_of(e) != root_file).map(e, file_of(e)))                       at "include"   W  Include section is defined outside root file   detail: An include section is defined in a file that is not databricks.yml.\nOnly includes defined in databricks.yml are applied.
 # process_root_includes.go:98-121: a matched file that is not YAML or JSON, once per file (each file once: include_files)
@@ -207,10 +207,10 @@ N2  list ⊕ list by class merge_class_of(path) (§11):  keyed(k) | set | append
     select_target.go:50)
 N3  keyed(k): equal k merged in place at first position, the key compared after its references are resolved (Go folds
     in Initialize, after the references of the resources: resource_mutator.go:149, 163; the load and the target merge append); jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
-    set:      elements not deep-equal to an existing one are appended                             Δ3
-# N4: Go merges the elements of a keyed list that have no key into one, silently; for an app resource it is reported
-apps.*.resources[*]
-  check     is_nonempty(.name@userconfig)                                 W  app resource has no name; all such resources are merged into one, as Go does silently   Δ2
+    set:      elements not deep-equal to an existing one are appended: the privileges of a grant, which Go
+    deduplicates when it folds the grants of one principal (merge_grants.go:57-59)
+    append:   every other list. An element written in the root and in the target is there twice (Go
+    libs/dyn/merge/merge.go:103-114; testdata/149): the sync lists and the top-level permissions keep both
 jobs.*.tasks : list
   xform     sorted_by_task_key(.)       when is_present(.)
 N4  classes: merge_class (§11). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
@@ -459,8 +459,6 @@ sync.paths : list(Str)
   xform     .map(p, rel(sync.root, abs(dir(file_of(p)) + "/" + p)))
 sync.{include, exclude} : list(Str)
   xform     .map(p, slash(rel(sync.root, abs(dir(file_of(p)) + "/" + p))))
-  check     !is_present(.) || inside_base(.)                                                W  matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)   Δ8   stop: entry
-  check     !is_present(.@userconfig) || .@userconfig.all(p, rel(sync.root, dir(file_of(p))) == "." || !(starts_with(p, "!") || ends_with(p, "/") || !contains(p, "/")))   W  pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)   Δ42   stop: entry
 
 ### workspace
 # validate/interpolation_in_auth_config.go:24-48 lists the fields; its entry for the Azure resource id is azure_resource_id,
@@ -507,9 +505,6 @@ workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
   xform     starts_with(root_as_written, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", .) : with_workspace_prefix(root_as_written, .)
   check     is_abs(.)                                                                   E  workspace.root_path {.} is not an absolute path   Δ9
-  check     !(lit(.@userconfig) == "/Workspace" || lit(.@userconfig) == "/Volumes")                            W  an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)   Δ27
-  check     !dev || split(., "/").exists(s, s == me.userName || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
-  check     !dev || is_nonempty(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
 # validate_volume_path.go:28-52: the four paths in this order; a root under /Volumes ends the check, so the three
 # paths below it are reported only under another root
   check     !starts_with(., "/Volumes/")                                                E  workspace.root_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
@@ -575,7 +570,6 @@ variables.*.sensitive : bool
 variables : map
   check     !is_present(overrides_text) || !failed(overrides_json)                                   E  failed to parse variables file {overrides_path}: {reason(overrides_json)}   path: none   location: none
   check     !is_present(overrides_text) || failed(overrides_json) || is_map(overrides_json)          E  failed to parse variables file {overrides_path}: invalid format   path: none   location: none   detail: Variables file must be a JSON object with the following format:\n\{"var1": "value1", "var2": "value2"\}
-  check     !is_map(overrides_file) || keys(overrides_file).all(k, is_present(.[k]))                W  key not in variables; ignored (Go set_variables.go)   Δ11
 # --var k=v (config/root.go:297-321 InitializeVariables; variable.go:77-80 Set): an assignment has "=", names a
 # defined variable that is not complex, and gives it its value once. Go stops at the first assignment that fails.
 variables : map
@@ -609,8 +603,6 @@ permissions[*].level
   check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        when has_resources   E  invalid permission level: {.}, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]   path: none   location: none
 permissions
   check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R  permissions section should explicitly include the current deployment identity '{me.userName}' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - {is_sp_name(me.userName) ? "service_principal_name" : "user_name"}: {me.userName}\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.   path: none
-  check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t]) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
-  check     !(len(.) > 0 && len(resources.cluster_policies) > 0)                           W  top-level permissions do not reach cluster_policies (Go: ignored)   Δ51
 run_as : map
 # SetRunAs is a step of the resources: a bundle without any resource does not run it (resource_mutator.go:269-271),
 # so its section is not validated (testdata/130). The warnings about the access of the identity are given in any case.
@@ -648,7 +640,7 @@ scripts.*.env.* : Raw
 # `bundle run <key>` and `depends_on: {resource: key}` name a resource by its bare key, so a key is one across types.
 # "." and "[" are the syntax of a path and of a reference (ref_seg, LANG "Builtins"); "*" is the syntax of --select.
 resources.*.* : map
-  check     is_present(.)                                                                   E  {type_singular(group)} {key} is not defined   stop: entry
+  check     is_present(.)                                                                   E  {singular_name(group)} {key} is not defined   stop: entry
   check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
   check     !(contains(key, ".") || contains(key, "["))        when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" must not contain "." or "["   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
   check     !contains(key, "*")                                when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" contains "*", which is not allowed   detail: Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
@@ -709,10 +701,7 @@ resources.{models,experiments}.*.tags : list
 # cloud: keys and values through tag_key, tag_value (per cloud charset and length); a map (clusters, instance pools) or a list (sql warehouses)
 resources.{clusters,instance_pools}.*.custom_tags : map
   fill      cloud_tags(presets.tags)   mutated: skip
-# Go apply_presets.go:322-325: the tags block is made when there is a preset tag to add. The fill below makes it
-# (LANG "Existence"); this rule says the same once more and goes when the step that claims it lets it go.
-resources.sql_warehouses.*.tags : map
-  default   {}                                 when len(keys(presets.tags)) > 0   mutated: skip
+# Go apply_presets.go:322-325: the tags block is made when there is a preset tag to add (the fill makes it, LANG "Existence")
 resources.sql_warehouses.*.tags.custom_tags : list
   fill      tag_list(cloud_tags(presets.tags))   mutated: skip
 
@@ -895,8 +884,9 @@ jobs.*.tasks[*]†.sql_task.file.source : enum?
   check     !is_present(.@userconfig)                                                       E  deployment_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles
 {jobs,pipelines}.*.deployment.version_id
   check     !is_present(.@userconfig)                                                       E  version_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles
+# Go annotate_jobs.go:27-30 replaces the block of a file, silently
 jobs.*.deployment : map
-  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ6a   stop: last
+  xform     {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}   (§10 E15)   stop: last
 jobs.*.format : enum
   xform     MULTI_TASK   (§10 E15)   stop: last
 # Go annotate_jobs.go: EDITABLE only on a Databricks runtime, in /Workspace, in development, with the experimental YAML sync env var set
@@ -923,7 +913,6 @@ pipelines.*.continuous : bool?
   drop      when presets.trigger_pause_status == "PAUSED" && . == true        (§10 E2)   mutated: skip
 #   Go apply_presets.go:110-112 sets the typed bool to false and does not list it in ForceSendFields: a true leaves the
 #   result, and only a false that a file wrote stays
-  check     !is_present(.@userconfig) || .@userconfig == .                                              W  continuous set by trigger_pause_status (Go apply_presets.go)   Δ48
 pipelines.*.development : bool?
   xform     true                    when presets.pipelines_development == true           (§10 E2)   mutated: skip
   check     !is_present(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
@@ -939,9 +928,11 @@ pipelines.*.development : bool?
 # then get the rules of an element (path translation, checks).
 pipelines.*.libraries : list
   expand    .flat_map(l, lib_expand(l))
-# Δ44 is about the path as written: after the expansion no element holds the pattern
+# expand_pipeline_glob_paths.go:59-62, 92-100: ** in the path of a local library matches one directory level. The
+# warning is about the path before the expansion, with its references resolved (.@resolved; after the expansion no
+# element holds the pattern), at that path
 pipelines.*.libraries : list
-  check     !.@userconfig.exists(l, is_present(lib_field(l)) && contains(l[lib_field(l)].path, "**") && lib_is_local(l[lib_field(l)].path))   W  ** matches one directory level only (Go filepath.Glob)   Δ44
+  check     .@resolved.filter(l, is_present(lib_field(l)) && contains(l[lib_field(l)].path, "**") && lib_is_local(l[lib_field(l)].path)).map(l, l[lib_field(l)].path)   W  ** in a library path matches exactly one directory level, like *; files at other depths are not included   detail: To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
 # capture_pipeline_dependencies.go (ProcessStaticResources, after CaptureUCDependencies). depends_on is an append-class
 # list (no merge class), so fill does not apply; the user entries are kept and the waits are appended (§10 E10).
 # Reads: references and depends_on entries as written (resources_as_written, §11), except the UC name fields and the grants or
@@ -954,8 +945,9 @@ pipelines.*.libraries : list
 # before this step (initialize.go:170, 175), so the case is reached under those three commands only.
 pipelines.*.lifecycle.depends_on : list
   xform     len(pipe_waits(path_of("resources.pipelines", key))) == 0 ? . : flatten([is_present(.) ? . : [], pipe_waits(path_of("resources.pipelines", key)).map(t, {resource: replace(t, "^resources[.]", "")})])   when !contains(key, ".") && !contains(key, "[")   (§10 E10)
+# Go annotate_pipelines.go:23-26 replaces the block of a file, silently
 pipelines.*.deployment : map
-  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_pipelines.go)   Δ6a   stop: last
+  xform     {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}   (§10 E15)   stop: last
 
 ### resources: other types
 alerts.*.run_as : map                 default run_as        when !is_present(run_as.group_name) && !legacy_run_as   mutated: skip
@@ -1064,8 +1056,9 @@ job_runs.*.idempotency_token                       managed absent   E  idempoten
 # the CLI sets itself (tagged bundle:"internal") is ignored where the configuration writes it, a value that comes
 # through a variable too, with a warning at its key. The fields: url and modified_status of every resource, and the
 # ones below; apps.*.thumbnail and job_runs.*.lifecycle.triggers_state have the same warning on their own rules.
+# The url of an external location is its own field, not an internal one (resources/external_location.go:14-18).
 {resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id} : any
-  managed   absent                                                                      W  internal field: {segments(field)[3]}   detail: The CLI sets this field. The value in the configuration is ignored.
+  managed   absent   when !(group == "external_locations" && segments(field)[3] == "url")   W  internal field: {segments(field)[3]}   detail: The CLI sets this field. The value in the configuration is ignored.
 # resolve_job_run_value_triggers.go: key is the as-written expression of a string trigger, else the value text;
 # value is text(resolved). The rule is on triggers_state, which the CLI creates (a managed rule never creates its parent).
 # Duplicate expressions in one job get an extra self key in Go (not modeled).
@@ -1254,7 +1247,8 @@ E13 K3  artifact files: each source is replaced by its glob matches, and wheels 
         (expandGlobs, patchwheel FilterLatestWheels); a native tgz keeps its files unexpanded
 E14 K3  permission owner fix: the deploying user's CAN_MANAGE becomes IS_OWNER on jobs, pipelines and sql_warehouses
         (and an owner entry is added when there is none); on other types a missing CAN_MANAGE entry is added (owner_fix)
-E15 K3  jobs.*.format and jobs.*.edit_mode: the CLI's value replaces a written one, silently (Go annotate_jobs.go)
+E15 K3  jobs.*.format, jobs.*.edit_mode and the deployment block of a job and of a pipeline: the CLI's value replaces a
+        written one, silently (Go annotate_jobs.go, annotate_pipelines.go)
 E16 K8  a drop applies to a whole reference in a field of a pointer type, an xform does not (§0)
 
 ## 11  LETS
@@ -1288,14 +1282,12 @@ let merge_class     = [
   ["^apps[.][^.]+[.]resources$", "keyed(name)"],
   ["^pipelines[.][^.]+[.]clusters$", "keyed(label)"],
   ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants$", "keyed(principal)"],
-  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants\[[0-9]+\][.]privileges$", "set"],
-  ["^(.*[.])?permissions$", "set"],
-  ["^sync[.](paths|include|exclude)$", "set"]
+  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants\[[0-9]+\][.]privileges$", "set"]
   ]
 # Go libs/dbr/detect.go: DATABRICKS_RUNTIME_VERSION non-empty and a /databricks directory (Linux only, implied)
 let in_workspace        = is_nonempty(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
 let dev          = bundle.mode == "development"
-let has_resources = resource_types.exists(t, len(resources[t]) > 0)
+let has_resources = resource_groups.exists(t, len(resources[t]) > 0)
 let auth_env     = {host: "DATABRICKS_HOST", profile: "DATABRICKS_CONFIG_PROFILE", auth_type: "DATABRICKS_AUTH_TYPE", metadata_service_url: "DATABRICKS_METADATA_SERVICE_URL", client_id: "DATABRICKS_CLIENT_ID", google_service_account: "DATABRICKS_GOOGLE_SERVICE_ACCOUNT", azure_use_msi: "ARM_USE_MSI", azure_client_id: "ARM_CLIENT_ID", azure_tenant_id: "ARM_TENANT_ID", azure_environment: "ARM_ENVIRONMENT", azure_login_app_id: "DATABRICKS_AZURE_LOGIN_APP_ID", account_id: "DATABRICKS_ACCOUNT_ID", workspace_id: "DATABRICKS_WORKSPACE_ID"}
 let me           = workspace.current_user
 # the workspace root as written (the default text when none is written); root_shape is that text with a home folder
@@ -1324,12 +1316,12 @@ let cloud        = is_nonempty(workspace.azure_workspace_resource_id) ? "azure" 
 let resources_as_written     = resources@userconfig
 # resource groups with a grants or permissions node: ResourcesTypes has "<group>.grants" for a Grants field and
 # "<group>.permissions" for a Permissions field (bundle/config/resources_types.go); from the resource structs
-let grant_types      = ["catalogs", "schemas", "volumes", "registered_models", "external_locations", "secrets", "feature_specs", "mcp_services", "model_services", "model_provider_services", "vector_search_indexes"]
-let permission_types = ["clusters", "apps", "jobs", "experiments", "alerts", "cluster_policies", "dashboards", "genie_agents", "database_instances", "genie_spaces", "instance_pools", "model_serving_endpoints", "models", "pipelines", "postgres_projects", "secret_scopes", "sql_warehouses", "vector_search_endpoints"]
+let grant_groups      = ["catalogs", "schemas", "volumes", "registered_models", "external_locations", "secrets", "feature_specs", "mcp_services", "model_services", "model_provider_services", "vector_search_indexes"]
+let permission_groups = ["clusters", "apps", "jobs", "experiments", "alerts", "cluster_policies", "dashboards", "genie_agents", "database_instances", "genie_spaces", "instance_pools", "model_serving_endpoints", "models", "pipelines", "postgres_projects", "secret_scopes", "sql_warehouses", "vector_search_endpoints"]
 # bundle/config/mutator/verify_cli_version.go generateConstraintSyntaxRegexp, with its group names removed
 let cli_constraint_re = "^(>=|<=|>|<|!=)? ?(\d+\.\d+\.\d+(\-\w+)?|\d+\.\d+.\*|\d+\.\*)(, (>=|<=|>|<|!=)? (\d+\.\d+\.\d+(\-\w+)?|\d+\.\d+.\*|\d+\.\*))?$"
 # resource types (config.SupportedResources keys); a file *.<singular>.yml belongs to the type (process_include.go)
-let resource_types = ["jobs", "job_runs", "pipelines", "models", "experiments", "features", "materialization_sets", "feature_specs", "instance_pools", "model_serving_endpoints", "model_services", "mcp_services", "model_provider_services", "registered_models", "quality_monitors", "data_quality_monitors", "catalogs", "schemas", "external_locations", "clusters", "dashboards", "genie_spaces", "genie_agents", "volumes", "apps", "secret_scopes", "alerts", "sql_warehouses", "database_instances", "database_catalogs", "synced_database_tables", "postgres_projects", "postgres_branches", "postgres_endpoints", "postgres_catalogs", "postgres_databases", "postgres_roles", "postgres_synced_tables", "postgres_snapshot_schedules", "postgres_data_apis", "vector_search_endpoints", "vector_search_indexes", "internal_immutable_snapshots", "secrets", "cluster_policies"]
+let resource_groups = ["jobs", "job_runs", "pipelines", "models", "experiments", "features", "materialization_sets", "feature_specs", "instance_pools", "model_serving_endpoints", "model_services", "mcp_services", "model_provider_services", "registered_models", "quality_monitors", "data_quality_monitors", "catalogs", "schemas", "external_locations", "clusters", "dashboards", "genie_spaces", "genie_agents", "volumes", "apps", "secret_scopes", "alerts", "sql_warehouses", "database_instances", "database_catalogs", "synced_database_tables", "postgres_projects", "postgres_branches", "postgres_endpoints", "postgres_catalogs", "postgres_databases", "postgres_roles", "postgres_synced_tables", "postgres_snapshot_schedules", "postgres_data_apis", "vector_search_endpoints", "vector_search_indexes", "internal_immutable_snapshots", "secrets", "cluster_policies"]
 # apps.*.resources entry kinds in the order of apps/validate.go appResourceRef, with the ref field of each kind
 let app_ref_kinds  = ["job", "sql_warehouse", "serving_endpoint", "experiment", "postgres", "uc_securable"]
 let app_ref_fields = {job: "id", sql_warehouse: "id", serving_endpoint: "name", experiment: "experiment_id", postgres: "branch", uc_securable: "securable_full_name"}
@@ -1522,7 +1514,7 @@ ref_mode(p)        = ref_init.exists(r, matches(p, r)) ? "resolve" : (ref_policy
   ref_mode("resources.volumes.v.volume_path") "resolve"   ref_mode("artifacts.a.path") "keep"
 merge_class_of(p)  = len(merge_class.filter(c, matches(p, c[0]))) > 0 ? merge_class.filter(c, matches(p, c[0]))[0][1] : "append"
   merge_class_of("jobs.j.tasks") "keyed(task_key)"   merge_class_of("schemas.s.grants") "keyed(principal)"   merge_class_of("model_services.m.grants") "append"
-  merge_class_of("sync.paths") "set"   merge_class_of("jobs.j.environments") "append"
+  merge_class_of("sync.paths") "append"   merge_class_of("jobs.j.environments") "append"   merge_class_of("schemas.s.grants[0].privileges") "set"
 is_nonempty(v)        = is_present(v) && v != ""
 #   is_nonempty(absent) = false    is_nonempty("") = false    is_nonempty("a") = true
 
@@ -1539,8 +1531,6 @@ count_nonempty(a, b, c) = (is_nonempty(a) ? 1 : 0) + (is_nonempty(b) ? 1 : 0) + 
 kind_name(v)        = is_kind(v, "list") ? "sequence" : is_kind(v, "map") ? "map" : is_kind(v, "string") ? "string" : is_kind(v, "bool") ? "bool" : is_kind(v, "int") ? "int" : "float"
 # a reference as it is written
 ref_text(r)         = "${" + r + "}"
-inside_base(ps)     = ps.all(p, p != ".." && !starts_with(p, "../"))
-#   inside_base(["a/b", "."]) = true    inside_base(["../x"]) = false    inside_base([".."]) = false
 
 same_principal(a, b) = (a.user_name ?? "") == (b.user_name ?? "") && (a.group_name ?? "") == (b.group_name ?? "") && (a.service_principal_name ?? "") == (b.service_principal_name ?? "")
 #   same_principal({user_name: "a"}, {user_name: "a"}) = true    same_principal({user_name: "a"}, {group_name: "a"}) = false
@@ -1700,7 +1690,7 @@ single_node(conf, tags) = conf["spark.databricks.cluster.profile"] == "singleNod
 # ResolveDependsOn checks ResourcesTypes: "<group>.grants" and "<group>.permissions"); other three-part refs are absent.
 dep_target(r) = len(split(r, ".")) == 1 ? (len(keys(resources_as_written).filter(t, is_present(resources_as_written[t][r]))) == 1 ? keys(resources_as_written).filter(t, is_present(resources_as_written[t][r]))[0] + "." + r : absent)
               : len(split(r, ".")) == 2 ? (is_present(resources_as_written[split(r, ".")[0]][split(r, ".")[1]]) ? r : absent)
-              : (len(split(r, ".")) == 3 && ((split(r, ".")[2] == "grants" && grant_types.exists(t, t == split(r, ".")[0])) || (split(r, ".")[2] == "permissions" && permission_types.exists(t, t == split(r, ".")[0]))) && is_present(resources_as_written[split(r, ".")[0]][split(r, ".")[1]])) ? r : absent
+              : (len(split(r, ".")) == 3 && ((split(r, ".")[2] == "grants" && grant_groups.exists(t, t == split(r, ".")[0])) || (split(r, ".")[2] == "permissions" && permission_groups.exists(t, t == split(r, ".")[0]))) && is_present(resources_as_written[split(r, ".")[0]][split(r, ".")[1]])) ? r : absent
 #   dep_target("foo")          "jobs.foo"        (only jobs has foo)
 #   dep_target("jobs.foo")     "jobs.foo"
 #   dep_target("jobs.nope")    absent
@@ -1732,7 +1722,7 @@ uc_volume_path(p)  = (!starts_with(p, "/Volumes/") || contains(p, "${") || len(s
 #   uc_volume_path("/Volumes/main/sales") = "/Volumes/main/sales"      uc_volume_path("/tmp/x") = "/tmp/x"
 #   uc_pair_ok("main.sch") with one catalog and one schema of that pair: true    uc_pair_ok("a.b.c") = true
 # L7 (unique_resource_keys.go): how many places define key k, under any resource type, plus scripts, before target merge
-key_defs(k)        = sum(resource_types.map(t, defs(path_of("resources." + t, k)))) + defs(path_of("scripts", k))
+key_defs(k)        = sum(resource_groups.map(t, defs(path_of("resources." + t, k)))) + defs(path_of("scripts", k))
 key_paths(k)       = keys(resources).filter(t, is_present(resources[t][k])).map(t, path_of("resources." + t, k)) + (is_present(scripts[k]) ? [path_of("scripts", k)] : [])
 #   a key defined once in jobs and once in pipelines: key_defs = 2
 
@@ -1794,9 +1784,9 @@ sensitive_site(s)  = schema(s).sensitive == true || (segments(s)[0] == "variable
 #   sensitive_site("resources.secrets.s.value") = true    sensitive_site("resources.jobs.j.name") = false
 
 # the resource type of a file name suffix: *.<singular>.yml; cluster_policies is the one irregular plural
-type_singular(t)   = t == "cluster_policies" ? "cluster_policy" : replace(t, "s$", "")
-#   type_singular("jobs") = "job"    type_singular("cluster_policies") = "cluster_policy"
-file_kind(f)       = resource_types.filter(t, ends_with(f, "." + type_singular(t) + ".yml") || ends_with(f, "." + type_singular(t) + ".yaml"))
+singular_name(t)   = t == "cluster_policies" ? "cluster_policy" : replace(t, "s$", "")
+#   singular_name("jobs") = "job"    singular_name("cluster_policies") = "cluster_policy"
+file_kind(f)       = resource_groups.filter(t, ends_with(f, "." + singular_name(t) + ".yml") || ends_with(f, "." + singular_name(t) + ".yaml"))
 #   file_kind("bundle/resources/x.job.yml") = ["jobs"]    file_kind("config.dev.yml") = []
 
 # referenceable_resource_keys.go:109-127 resourcesContaining: the resources one of whose strings holds the text s,
@@ -1858,7 +1848,7 @@ pipe_waits(p)      = unique(pipe_targets(p).filter(t, has_privileges(t) && !dire
 # Worked example 3 (explicit entry, no duplicate). schemas.s: grants [U USE_SCHEMA]. pipelines.p: schema "${resources.schemas.s.name}",
 #   lifecycle.depends_on [{resource: schemas.s.grants}]. Go: deps = [schemas.s, schemas.s.grants] (the depends_on entry comes after
 #   the refs); the candidate schemas.s.grants is in deps, so nothing is appended. Spec: dep_target accepts "schemas.s.grants"
-#   (grant_types has schemas); pipe_waits excludes it (direct_deps(p) has it); the xform returns the user list unchanged.
+#   (grant_groups has schemas); pipe_waits excludes it (direct_deps(p) has it); the xform returns the user list unchanged.
 # Not modeled: the order of the waits follows Go's walk order of fields and of the candidates; refs_in is not ordered in LANG
 #   Set-equal results are the claim; the order of depends_on entries is not.
 

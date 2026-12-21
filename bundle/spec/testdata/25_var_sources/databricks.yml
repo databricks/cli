@@ -1,5 +1,5 @@
 # The sources of a variable's value, in the order of set_variables.go: --var, the environment, the
-# overrides file, the default. An unknown key of the overrides file is ignored by Go (Δ11 warns).
+# overrides file, the default. An unknown key of the overrides file is ignored, without a diagnostic.
 bundle:
   name: var-sources
 workspace:
