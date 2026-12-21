@@ -104,7 +104,7 @@ var EnumFields = map[string][]string{
 	"resources.instance_pools.*.gcp_attributes.gcp_availability":            {"ON_DEMAND_GCP", "PREEMPTIBLE_GCP", "PREEMPTIBLE_WITH_FALLBACK_GCP"},
 	"resources.instance_pools.*.permissions[*].level":                       {"CAN_ATTACH_TO", "CAN_MANAGE"},
 
-	"resources.job_runs.*.performance_target": {"PERFORMANCE_OPTIMIZED", "STANDARD"},
+	"resources.job_runs.*.performance_target": {"COST_OPTIMIZED", "PERFORMANCE_OPTIMIZED", "STANDARD"},
 
 	"resources.jobs.*.continuous.maintenance_window.day_of_week":                                                         {"FRIDAY", "MONDAY", "SATURDAY", "SUNDAY", "THURSDAY", "TUESDAY", "WEDNESDAY"},
 	"resources.jobs.*.continuous.pause_status":                                                                           {"PAUSED", "UNPAUSED"},
@@ -125,7 +125,7 @@ var EnumFields = map[string][]string{
 	"resources.jobs.*.job_clusters[*].new_cluster.gcp_attributes.confidential_compute_type":                              {"CONFIDENTIAL_COMPUTE_TYPE_NONE", "SEV_SNP"},
 	"resources.jobs.*.job_clusters[*].new_cluster.kind":                                                                  {"CLASSIC_PREVIEW"},
 	"resources.jobs.*.job_clusters[*].new_cluster.runtime_engine":                                                        {"NULL", "PHOTON", "STANDARD"},
-	"resources.jobs.*.performance_target":                                                                                {"PERFORMANCE_OPTIMIZED", "STANDARD"},
+	"resources.jobs.*.performance_target":                                                                                {"COST_OPTIMIZED", "PERFORMANCE_OPTIMIZED", "STANDARD"},
 	"resources.jobs.*.permissions[*].level":                                                                              {"CAN_EDIT", "CAN_MANAGE", "CAN_MANAGE_RUN", "CAN_VIEW", "IS_OWNER"},
 	"resources.jobs.*.schedule.pause_status":                                                                             {"PAUSED", "UNPAUSED"},
 	"resources.jobs.*.schedule.sql_condition.file.source":                                                                {"GIT", "WORKSPACE"},

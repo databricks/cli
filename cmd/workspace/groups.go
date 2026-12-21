@@ -117,6 +117,10 @@ func Groups() []cobra.Group {
 			Title: "Tags",
 		},
 		{
+			ID:    "knowledge",
+			Title: "Knowledge",
+		},
+		{
 			ID:    "postgres",
 			Title: "Postgres",
 		},

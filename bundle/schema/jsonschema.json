@@ -7567,7 +7567,8 @@
                     "READ_METADATA",
                     "CREATE_FEATURE",
                     "READ_FEATURE",
-                    "EXTERNAL_USE_LOCATION"
+                    "EXTERNAL_USE_LOCATION",
+                    "USE_PATH"
                   ],
                   "enumDescriptions": [
                     "",
@@ -7623,7 +7624,8 @@
                     "",
                     "",
                     "",
-                    "[Public Preview]"
+                    "[Public Preview]",
+                    ""
                   ]
                 },
                 {
@@ -13161,7 +13163,13 @@
                   "description": "PerformanceTarget defines how performant (lower latency) or cost efficient the execution of run on serverless compute should be.\nThe performance mode on the job or pipeline should map to a performance setting that is passed to Cluster Manager\n(see cluster-common PerformanceTarget).",
                   "enum": [
                     "PERFORMANCE_OPTIMIZED",
+                    "COST_OPTIMIZED",
                     "STANDARD"
+                  ],
+                  "enumDescriptions": [
+                    "",
+                    "[Beta]",
+                    ""
                   ]
                 },
                 {
@@ -20653,9 +20661,9 @@
                   "description": "TikTok Ads specific options for ingestion",
                   "properties": {
                     "custom_report_options": {
-                      "description": "[Beta] (Optional) Custom report definition. When set, the table is treated as a\nuser-defined TikTok Ads custom report: the connector synthesizes a report\nrequest from the dimensions, metrics, report type, and data level specified\nhere. Supersedes the deprecated top-level dimensions/metrics/report_type/\ndata_level/query_lifetime fields above.",
+                      "description": "[Public Preview] (Optional) Custom report definition. When set, the table is treated as a\nuser-defined TikTok Ads custom report: the connector synthesizes a report\nrequest from the dimensions, metrics, report type, and data level specified\nhere. Supersedes the deprecated top-level dimensions/metrics/report_type/\ndata_level/query_lifetime fields above.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "data_level": {
                       "description": "[Public Preview] Deprecated. Use custom_report_options.data_level instead.",
@@ -20718,29 +20726,29 @@
                   "description": "User-defined custom report for the TikTok Ads connector. Groups the\ndimensions + metrics + report type + data level that define a TikTok Ads\ncustom report request.",
                   "properties": {
                     "data_level": {
-                      "description": "[Beta] (Optional) Data level for the report.\nIf not specified, defaults to AUCTION_CAMPAIGN.",
+                      "description": "[Public Preview] (Optional) Data level for the report.\nIf not specified, defaults to AUCTION_CAMPAIGN.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.TikTokAdsOptionsTikTokDataLevel",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "dimensions": {
-                      "description": "[Beta] (Optional) Dimensions to include in the report (e.g. \"campaign_id\",\n\"adgroup_id\", \"ad_id\", \"stat_time_day\", \"stat_time_hour\").",
+                      "description": "[Public Preview] (Optional) Dimensions to include in the report (e.g. \"campaign_id\",\n\"adgroup_id\", \"ad_id\", \"stat_time_day\", \"stat_time_hour\").",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "metrics": {
-                      "description": "[Beta] (Optional) Metrics to include in the report (e.g. \"spend\", \"impressions\",\n\"clicks\", \"conversion\", \"cpc\").",
+                      "description": "[Public Preview] (Optional) Metrics to include in the report (e.g. \"spend\", \"impressions\",\n\"clicks\", \"conversion\", \"cpc\").",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "query_lifetime": {
-                      "description": "[Beta] (Optional) Whether to request lifetime metrics (all-time aggregated data).\nWhen true, the report returns all-time data.\nIf not specified, defaults to false.",
+                      "description": "[Public Preview] (Optional) Whether to request lifetime metrics (all-time aggregated data).\nWhen true, the report returns all-time data.\nIf not specified, defaults to false.",
                       "$ref": "#/$defs/bool",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "report_type": {
-                      "description": "[Beta] (Optional) Report type for the TikTok Ads API.\nIf not specified, defaults to BASIC.",
+                      "description": "[Public Preview] (Optional) Report type for the TikTok Ads API.\nIf not specified, defaults to BASIC.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.TikTokAdsOptionsTikTokReportType",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     }
                   },
                   "additionalProperties": false
