@@ -15,7 +15,7 @@ type rotatingStore interface {
 // the whole login when a retired token is sent again. Without this, a command
 // that reads the other key sends the retired token and ends the session.
 func PutRotated(s Store, key string, e Entry, oldRefreshToken string) error {
-	if r, ok := s.(rotatingStore); ok && oldRefreshToken != "" {
+	if r, ok := s.(rotatingStore); ok {
 		return r.putRotated(key, e, oldRefreshToken)
 	}
 	return s.Put(key, e)

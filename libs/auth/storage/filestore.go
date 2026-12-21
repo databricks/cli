@@ -124,10 +124,13 @@ func (c *fileStore) putRotated(key string, e Entry, oldRefreshToken string) erro
 	if f.Tokens == nil {
 		f.Tokens = map[string]*fileEntry{}
 	}
-	for _, fe := range f.Tokens {
-		// A null entry in the file decodes as nil.
-		if fe != nil && fe.Token != nil && fe.RefreshToken == oldRefreshToken {
-			fe.Token = e.Token
+	// An empty old token would match every entry that has no refresh token.
+	if oldRefreshToken != "" {
+		for _, fe := range f.Tokens {
+			// A null entry in the file decodes as nil.
+			if fe != nil && fe.Token != nil && fe.RefreshToken == oldRefreshToken {
+				fe.Token = e.Token
+			}
 		}
 	}
 	f.Tokens[key] = &fileEntry{Token: e.Token, PendingLogin: e.PendingLogin}
