@@ -136,13 +136,17 @@ func tagsSdkGoRelease(t *testing.T, repo, commit string) bool {
 }
 
 func TestConsistentSdkGoReleasesNeedAReleaseTag(t *testing.T) {
+	// The developer's git config, such as tag.gpgSign, would otherwise apply to the
+	// fixture's commit and tags.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	repo := t.TempDir()
 	runGit(t, repo, "init", "--quiet")
 	marker := filepath.Join(repo, ".codegen", "_last_sha")
 	require.NoError(t, os.MkdirAll(filepath.Dir(marker), 0o755))
 	require.NoError(t, os.WriteFile(marker, []byte("abc123"), 0o600))
 	runGit(t, repo, "add", ".")
-	runGit(t, repo, "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "release")
+	runGit(t, repo, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "release")
 	runGit(t, repo, "tag", "postgres/v0.23.0-rc.1")
 	assert.Empty(t, findSdkGoReleases(t, repo, "abc123"))
 
