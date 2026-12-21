@@ -110,6 +110,7 @@ func TestIsLibraryLocal(t *testing.T) {
 		{path: "https://github.com/pypa/pip/archive/22.0.2.zip", expected: false},
 		{path: "pip @ https://github.com/pypa/pip/archive/22.0.2.zip", expected: false},
 		{path: "requests [security] @ https://github.com/psf/requests/archive/refs/heads/main.zip", expected: false},
+		{path: "my_pkg @ file:///Volumes/main/default/vol/my_pkg-0.1-py3-none-any.whl", expected: false},
 	}
 
 	for i, tc := range testCases {

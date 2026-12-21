@@ -169,7 +169,8 @@ func isUrlBasedLookup(name string) bool {
 		return false
 	}
 
-	return packageRegex.MatchString(parts[0]) && isRemoteStorageScheme(parts[1])
+	// A file:// URL is resolved by pip on the compute, like any other URL.
+	return packageRegex.MatchString(parts[0]) && (isRemoteStorageScheme(parts[1]) || strings.HasPrefix(parts[1], "file://"))
 }
 
 func isRemoteStorageScheme(path string) bool {

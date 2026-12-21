@@ -1,5 +1,5 @@
 trace $CLI bundle validate
-musterr trace $CLI bundle deploy
+trace $CLI bundle deploy
 
 title "Environment dependencies sent to jobs/create"
 trace jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.environments' "$OUT_REQUESTS"

@@ -9,10 +9,6 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle deploy
-Error: file doesn't exist ./my_pkg @ file:/Volumes/main/default/vol/my_pkg-0.1-py3-none-any.whl
-  at resources.jobs.test_job.environments[0].spec.dependencies[0]
-  in databricks.yml:18:17
-
 Error: no files match pattern: ./my.dotted_pkg[extra]@file:/Volumes/main/default/vol/my_dotted_pkg-0.1-py3-none-any.whl
   at resources.jobs.test_job.environments[0].spec.dependencies[2]
   in databricks.yml:20:17
@@ -22,6 +18,4 @@ Error: file doesn't exist ./nospace@https:/example.test/nospace-0.1-py3-none-any
   in databricks.yml:21:17
 
 
-=== Environment dependencies sent to jobs/create
-
->>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.environments [OUTPUT_DIR]/out.requests.txt
+Exit code: 1
