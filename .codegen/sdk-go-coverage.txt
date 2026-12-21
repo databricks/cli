@@ -791,7 +791,7 @@ knowledge-assistants update-knowledge-source: classic-only: positional argument 
 knowledge-assistants update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/knowledge-assistants/{}
 lakeview create-schedule: classic-only: request field etag isn't in sdk-go's lakeview/v1.ScheduleCreate
 lakeview create-subscription: classic-only: request field etag isn't in sdk-go's lakeview/v1.SubscriptionCreate
-lakeview create: classic-only: request field etag isn't in sdk-go's lakeview/v1.DashboardCreate
+lakeview create: classic-only: the override hook in overrides.go has no modular counterpart
 lakeview delete-schedule: modular
 lakeview delete-subscription: modular
 lakeview get-published: modular

@@ -91,6 +91,8 @@ github.com/databricks/sdk-go/lakeview v0.13.0 h1:x6Sr+3zkNJROOUVhtQtbkBmtDpPWJBl
 github.com/databricks/sdk-go/lakeview v0.13.0/go.mod h1:/OXoF4033kaUkXR1Doq9DLau45eDOmza7Q9y1Bhifdc=
 github.com/databricks/sdk-go/marketplaces v0.12.0 h1:uvQ0pjqYb38tsJUkYDeIjqZPO6/Q+pD/8UOw0+N1fSk=
 github.com/databricks/sdk-go/marketplaces v0.12.0/go.mod h1:7pnmsKldgPC/emuzG1zxqVyH/e9+Y/uoIU1gCj8U7wI=
+github.com/databricks/sdk-go/networking v0.16.0 h1:HnNR+l+z5E/A4Y1Djp5BLOdrzv/Ao00fuXejqHVlOI0=
+github.com/databricks/sdk-go/networking v0.16.0/go.mod h1:ghLkhRZe+DJpyPM21PnSQpXajjWH07JRPVHBqRmt5Ck=
 github.com/databricks/sdk-go/notificationdestinations v0.12.0 h1:U4VlP/MJFnbvbakQU/n90bjwM9ausyvSe+gzVTWrO68=
 github.com/databricks/sdk-go/notificationdestinations v0.12.0/go.mod h1:eSXXPBqJclH2PYFJmet2e3BAuYGJF1gxxKUXTLp1k5A=
 github.com/databricks/sdk-go/oauth v0.14.0 h1:VlJwsAwNsS/4lkGYkEehEKroG2I9usw5SncduRvj2UA=
@@ -109,8 +111,14 @@ github.com/databricks/sdk-go/sharing v0.16.0 h1:vP79f85jt/XRbO1VWrtRowxqyHo34qci
 github.com/databricks/sdk-go/sharing v0.16.0/go.mod h1:fDfTe4AK3DOiq1NcNOdUZKVt418eAv/vfmxF6pBTgY0=
 github.com/databricks/sdk-go/statementexecution v0.14.0 h1:OFXpUxB5IkZ0i8rBQyUtfHePqVhRLedPPOHjZFXtT74=
 github.com/databricks/sdk-go/statementexecution v0.14.0/go.mod h1:UDCdWuBkzPGrpjFcjMpSdAh1Kx3bzzqgsKWQV56Dvt4=
+github.com/databricks/sdk-go/uc/artifactallowlists v0.10.0 h1:x/cQUe5C6lQWuxhUvFLC7W5JmfXlgtvFX/LD7oNKUjc=
+github.com/databricks/sdk-go/uc/artifactallowlists v0.10.0/go.mod h1:12bJ2VSKxBndWIioNOGpHf6IiMHYjcp2LSNCUo4A6qg=
+github.com/databricks/sdk-go/uc/credentials v0.13.0 h1:BCj5K3RqK8XJnkhsSXsmafDjcHJM/FQRt3C2sTj295w=
+github.com/databricks/sdk-go/uc/credentials v0.13.0/go.mod h1:6/9kdgfVYXz3WZwz+RN3hVSp6Np1yCqzx6j4+agqZms=
 github.com/databricks/sdk-go/uc/resourcequotas v0.11.0 h1:NDqR+6ZoJ28j/PWZrw1R2sG+EpNScyJUOsBOobuKbuY=
 github.com/databricks/sdk-go/uc/resourcequotas v0.11.0/go.mod h1:NmaslVtTXLdIjO5TmdwoNwyZKdoLehJqd62iZHB6mY0=
+github.com/databricks/sdk-go/usagedashboards v0.11.0 h1:Bjel7iwW/XWEXpeRMbAJ9n6jGetr045bgU+w3wTdlcI=
+github.com/databricks/sdk-go/usagedashboards v0.11.0/go.mod h1:ayXqZBMd7iRpBTLdrc5F0u/2Z1ePF9WCpTVlqMGVAls=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
