@@ -152,14 +152,26 @@ func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, pa
 		d.Locations = []diag.Location{{File: file, Line: line, Column: col}}
 	} else if node != nil {
 		// a diagnostic of the whole bundle has no place
-		if locs := s.meta.Locate(node); len(locs) > 0 {
-			d.Locations = locs[:1]
-		}
+		d.Locations = s.meta.Locate(node)
 	}
 	if rule.NoPath {
 		d.Paths = nil
 	}
 	s.diags = append(s.diags, d)
+}
+
+// reportAt is report for a diagnostic whose location is the first place of the value at another
+// path than the one it is reported at, or none when at is empty.
+func (s *state) reportAt(rule Rule, sev diag.Severity, summary string, at []any, parts ...any) {
+	s.report(rule, sev, summary, Pos{}, parts...)
+	d := &s.diags[len(s.diags)-1]
+	d.Locations = nil
+	if len(at) == 0 {
+		return
+	}
+	if locs := s.meta.Locate(pathOf(at)); len(locs) > 0 {
+		d.Locations = locs[:1]
+	}
 }
 
 // pathOf is the path of a field from its parts: a string is a field name or a map key, an int the
