@@ -13,7 +13,6 @@ import (
 // Tags"). The tags block is made when there is a preset tag; a tag whose normalized key the
 // warehouse already has is not added. The tags are added in key order.
 //
-//spec:claims resources.sql_warehouses.*.tags#default#1
 //spec:claims resources.sql_warehouses.*.tags.custom_tags#fill#1
 //spec:calls tag_key tag_value
 //spec:reads presets.tags

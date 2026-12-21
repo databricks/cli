@@ -701,10 +701,7 @@ resources.{models,experiments}.*.tags : list
 # cloud: keys and values through tag_key, tag_value (per cloud charset and length); a map (clusters, instance pools) or a list (sql warehouses)
 resources.{clusters,instance_pools}.*.custom_tags : map
   fill      cloud_tags(presets.tags)   mutated: skip
-# Go apply_presets.go:322-325: the tags block is made when there is a preset tag to add. The fill below makes it
-# (LANG "Existence"); this rule says the same once more and goes when the step that claims it lets it go.
-resources.sql_warehouses.*.tags : map
-  default   {}                                 when len(keys(presets.tags)) > 0   mutated: skip
+# Go apply_presets.go:322-325: the tags block is made when there is a preset tag to add (the fill makes it, LANG "Existence")
 resources.sql_warehouses.*.tags.custom_tags : list
   fill      tag_list(cloud_tags(presets.tags))   mutated: skip
 
