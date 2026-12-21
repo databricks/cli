@@ -15,8 +15,10 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -87,11 +89,13 @@ records and stdin use json. Each record must be a JSON object; records are
 sent unchanged and the server validates them against the table schema.
 
 Records are sent with the Zerobus SDK unary client, packed into batches of up
-to about 10 MB, one after another. Each batch lands completely or not at all, so
-input up to 10 MB is all-or-nothing. A batch retried after a timeout can be
-written twice. If a batch fails, the command reports which records were written,
-which batch failed, and which records were not sent. Records are numbered from 1
-in input order; this is not the line number.
+to about 10 MB, one after another. Each batch lands completely or not at all,
+so input up to 10 MB is all-or-nothing. A batch retried after a timeout can be
+written twice. If a batch fails with code 15 or 17, the command tries the next
+batch. It stops after any other failure. For multi-batch input, it prints one
+error line per failed batch, then a summary. A rejected batch was not written.
+A service failure may or may not have been written; a token failure was not sent.
+Records are numbered from 1 in input order; this is not the line number.
 
 This command supports only OAuth machine-to-machine (M2M) profiles for now:
 a profile in ~/.databrickscfg with the client ID and secret of a service
@@ -123,18 +127,22 @@ Exit codes:
       than the profile's workspace_id)
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
-  13  Zerobus reports that the service principal may not write to the table
-  14  the table does not exist (after the token was issued)
-  15  input not valid (including an unknown file extension or --format), or
-      the server rejected a record; no records were written
-  16  a failure after one or more batches were written; the failed batch was
-      not written or may or may not have been written, and the rest were not sent
+  13  Zerobus reports that the service principal may not write to the table;
+      the command stops and does not send later batches
+  14  the table does not exist (after the token was issued); the command stops
+      and does not send later batches
+  15  input is not valid (including an unknown file extension or --format), or
+      the server rejected a batch; the rejected batch was not written, and the
+      command tries later batches
+  16  at least one batch was written and at least one failed or was not sent, or
+      no batch was written and failed batches had different exit codes
   17  the service or token endpoint stayed unavailable, throttled or unreachable
-      after retries; if the service failed, the first batch may or may not have
-      been written
+      after retries; the command tries later batches, but a service failure may
+      or may not have written that batch, while a token failure was not sent
 
-Codes 13, 14, 15 and 17 come only before any batch is confirmed written; a
-failure after one or more written batches is 16.
+Codes 13 and 14 stop further batches. Codes 15 and 17 allow later batches.
+After a failure, the command returns 16 if any batch was written, or if no batch
+was written and failed batches had different exit codes.
 
 Examples:
 
@@ -230,8 +238,11 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config)}
-	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify)
-	if exit, ok := errors.AsType[*zb.ExitError](err); (!ok || exit.Code != zb.ExitPartiallyWritten) && zb.IsEndpointUnreachable(err) {
+	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
+		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
+	})
+	_, isBatchesError := errors.AsType[*zb.BatchesError](err)
+	if exit, ok := errors.AsType[*zb.ExitError](err); !isBatchesError && (!ok || exit.Code != zb.ExitPartiallyWritten) && zb.IsEndpointUnreachable(err) {
 		return zb.WithHint(err, fmt.Sprintf("Check zerobus_endpoint in the profile %s. %s", profile, zb.EndpointFormatHint()))
 	}
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 	"google.golang.org/grpc/codes"
@@ -21,23 +22,64 @@ const (
 	// profile, or credentials set in environment variables.
 	ExitNoCredentials = 11
 	// ExitNotAuthorized is a service principal that Zerobus reports may not write to the table.
-	// No records were written.
+	// The failed batch was not written; later batches are not sent.
 	ExitNotAuthorized = 13
 	// ExitTableNotFound is a table that doesn't exist, as reported by Zerobus after
-	// the token was issued. No records were written.
+	// the token was issued. The failed batch was not written; later batches are not sent.
 	ExitTableNotFound = 14
-	// ExitInvalidInput is invalid input, or a record the server rejected. No records
-	// were written.
+	// ExitInvalidInput is invalid input, or a record the server rejected. A rejected
+	// batch was not written, and the command tries later batches.
 	ExitInvalidInput = 15
-	// ExitPartiallyWritten is a failure after earlier batches were written. The failed
-	// batch was not written or may or may not have been written, and the rest were not sent.
+	// ExitPartiallyWritten means at least one batch was written and at least one failed
+	// or was not sent, or failed batches had different exit codes and none was written.
 	ExitPartiallyWritten = 16
 	// ExitUnavailable is a service or token endpoint that stayed unavailable,
-	// throttled or unreachable after retries, before any batch was confirmed written.
-	// If the service failed, the first batch may or may not have been written. If the
-	// token endpoint failed, nothing was sent.
+	// throttled or unreachable after retries. The command tries later batches. A failed
+	// service request may or may not have been written; a token failure was not sent.
 	ExitUnavailable = 17
 )
+
+// BatchFailure records a failed batch and its cause.
+type BatchFailure struct {
+	// Batch is the 1-based batch number.
+	Batch int
+	// First and Last are the 1-based input record positions.
+	First int
+	Last  int
+	// Code is the exit code for this batch.
+	Code int
+	// Rejected is true when the batch is known not to have been written.
+	Rejected bool
+	// Err is the cause of the failure.
+	Err error
+}
+
+// BatchesError summarizes the failures from a multi-batch ingest.
+type BatchesError struct {
+	Failures     []BatchFailure
+	Written      int
+	Total        int
+	NotSent      int
+	NotSentFirst int
+	NotSentLast  int
+}
+
+func (e *BatchesError) Error() string {
+	failed := make([]string, len(e.Failures))
+	for i, failure := range e.Failures {
+		failed[i] = fmt.Sprintf("batch %d (%d)", failure.Batch, failure.Code)
+	}
+	message := fmt.Sprintf("%d of %d batches written; failed: %s", e.Written, e.Total, strings.Join(failed, ", "))
+	if e.NotSent > 0 {
+		firstUnsentBatch := e.Failures[len(e.Failures)-1].Batch + 1
+		batchRange := fmt.Sprintf("batches %d-%d", firstUnsentBatch, e.Total)
+		if e.NotSent == 1 {
+			batchRange = fmt.Sprintf("batch %d", firstUnsentBatch)
+		}
+		message += fmt.Sprintf("; not sent: %s (%s)", batchRange, recordRange(e.NotSentFirst, e.NotSentLast))
+	}
+	return message
+}
 
 // ExitError attaches an exit code to an error. The ingest command exits with it.
 type ExitError struct {

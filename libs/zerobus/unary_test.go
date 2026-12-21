@@ -35,251 +35,266 @@ func TestSplitBatchesFillUpToLimit(t *testing.T) {
 	assert.Empty(t, splitBatches(nil, 1000))
 }
 
-// failingWriter fails the batch with index failAt and captures the batches it is given.
+// failingWriter captures sent batches and can fail selected calls.
 type failingWriter struct {
-	failAt int
-	err    error
-	calls  [][][]byte
+	failAt   int
+	err      error
+	errors   map[int]error
+	cancelAt int
+	cancel   context.CancelFunc
+	calls    [][][]byte
 }
 
-func (w *failingWriter) IngestRecords(_ context.Context, records [][]byte) (*sdk.UnaryIngestResult, error) {
+func (w *failingWriter) IngestRecords(ctx context.Context, records [][]byte) (*sdk.UnaryIngestResult, error) {
 	batch := make([][]byte, len(records))
 	for i, record := range records {
 		batch[i] = bytes.Clone(record)
 	}
 	w.calls = append(w.calls, batch)
-	if len(w.calls)-1 == w.failAt {
+	index := len(w.calls) - 1
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err, ok := w.errors[index]; ok {
+		return nil, err
+	}
+	if index == w.failAt {
 		return nil, w.err
+	}
+	if index == w.cancelAt && w.cancel != nil {
+		w.cancel()
 	}
 	return &sdk.UnaryIngestResult{}, nil
 }
 
-func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
-	batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3"), []byte("4")}, {[]byte("5")}}
-	for _, tc := range []struct {
-		name           string
-		failAt         int
-		err            error
-		batches        [][][]byte
-		batchesWritten int
-		exitCode       int
-		want           string
+func TestWriteBatchesCollectsFailures(t *testing.T) {
+	batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3"), []byte("4")}, {[]byte("5")}, {[]byte("6"), []byte("7")}, {[]byte("8")}}
+	tests := []struct {
+		name              string
+		batches           [][][]byte
+		errors            map[int]error
+		cancelContext     bool
+		wantWritten       int
+		wantCode          int
+		wantCalls         int
+		wantFailures      []BatchFailure
+		wantNotSent       int
+		wantNotSentFirst  int
+		wantNotSentLast   int
+		wantErrorContains []string
+		wantLineParts     [][]string
 	}{
 		{
-			name:     "a rejected first batch writes nothing",
-			err:      status.Error(codes.NotFound, "no table"),
-			exitCode: 14,
-			want:     "no records written (batch 1 of 3 failed): rpc error: code = NotFound desc = no table. Check the table name and run again",
+			name: "mixed 15 and 17 after successful batches",
+			errors: map[int]error{
+				1: status.Error(codes.InvalidArgument, "bad record"),
+				3: status.Error(codes.Unavailable, "service down"),
+			},
+			wantWritten:  3,
+			wantCode:     ExitPartiallyWritten,
+			wantCalls:    5,
+			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Rejected: true}, {Batch: 4, First: 6, Last: 7, Code: ExitUnavailable}},
+			wantLineParts: [][]string{
+				{"Batch 2 of 5", "records 3-4", "bad record", "rejected", "Fix the input"},
+				{"Batch 4 of 5", "records 6-7", "service down", "may or may not have been written", "Check the table"},
+			},
+			wantErrorContains: []string{"3 of 5 batches written", "failed: batch 2 (15), batch 4 (17)"},
 		},
 		{
-			name:     "a permission-denied first batch says what to grant",
-			err:      status.Error(codes.PermissionDenied, "no grant"),
-			exitCode: 13,
-			want:     "no records written (batch 1 of 3 failed): rpc error: code = PermissionDenied desc = no grant. Check the table name, and ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
+			name: "mixed 15 and 17 with no successful batches",
+			batches: [][][]byte{
+				{[]byte("1")},
+				{[]byte("2")},
+			},
+			errors: map[int]error{
+				0: status.Error(codes.InvalidArgument, "bad record"),
+				1: status.Error(codes.Unavailable, "service down"),
+			},
+			wantCode:          ExitPartiallyWritten,
+			wantCalls:         2,
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 1, Code: ExitInvalidInput, Rejected: true}, {Batch: 2, First: 2, Last: 2, Code: ExitUnavailable}},
+			wantErrorContains: []string{"0 of 2 batches written", "failed: batch 1 (15), batch 2 (17)"},
 		},
 		{
-			name:     "a server validation error says to fix the input",
-			err:      status.Error(codes.InvalidArgument, "bad row"),
-			exitCode: 15,
-			want:     "no records written (batch 1 of 3 failed): rpc error: code = InvalidArgument desc = bad row. Fix the input and run again",
+			name: "all 15 failures with no successful batches",
+			batches: [][][]byte{
+				{[]byte("1")},
+				{[]byte("2")},
+				{[]byte("3")},
+			},
+			errors: map[int]error{
+				0: status.Error(codes.InvalidArgument, "bad record 1"),
+				1: status.Error(codes.InvalidArgument, "bad record 2"),
+				2: status.Error(codes.InvalidArgument, "bad record 3"),
+			},
+			wantCode:          ExitInvalidInput,
+			wantCalls:         3,
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 1, Code: ExitInvalidInput, Rejected: true}, {Batch: 2, First: 2, Last: 2, Code: ExitInvalidInput, Rejected: true}, {Batch: 3, First: 3, Last: 3, Code: ExitInvalidInput, Rejected: true}},
+			wantErrorContains: []string{"0 of 3 batches written", "failed: batch 1 (15), batch 2 (15), batch 3 (15)"},
 		},
 		{
-			name:     "an unavailable first batch has an unknown outcome",
-			err:      status.Error(codes.Unavailable, "down"),
-			exitCode: 17,
-			want:     "records 1-2 (batch 1 of 3) failed, so they may or may not have been written; records 3-5 were not sent: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice",
+			name: "all 17 failures including a retryable token failure",
+			batches: [][][]byte{
+				{[]byte("1")},
+				{[]byte("2")},
+				{[]byte("3")},
+			},
+			errors: map[int]error{
+				0: &TokenError{Source: "profile P", Err: errors.New("temporary failure")},
+				1: status.Error(codes.Unavailable, "service down"),
+				2: status.Error(codes.Unavailable, "service down"),
+			},
+			wantCode:          ExitUnavailable,
+			wantCalls:         3,
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 1, Code: ExitUnavailable, Rejected: true}, {Batch: 2, First: 2, Last: 2, Code: ExitUnavailable}, {Batch: 3, First: 3, Last: 3, Code: ExitUnavailable}},
+			wantErrorContains: []string{"0 of 3 batches written", "failed: batch 1 (17), batch 2 (17), batch 3 (17)"},
 		},
 		{
-			name:     "a canceled first batch has an unknown outcome",
-			err:      status.Error(codes.Canceled, "canceled"),
-			exitCode: 17,
-			want:     "records 1-2 (batch 1 of 3) failed, so they may or may not have been written; records 3-5 were not sent: rpc error: code = Canceled desc = canceled. Check the table before you run the command again: a new run can write the records twice",
+			name: "stop on exit 13 at batch 3",
+			errors: map[int]error{
+				2: status.Error(codes.PermissionDenied, "no grant"),
+			},
+			wantWritten:       2,
+			wantCode:          ExitPartiallyWritten,
+			wantCalls:         3,
+			wantFailures:      []BatchFailure{{Batch: 3, First: 5, Last: 5, Code: ExitNotAuthorized, Rejected: true}},
+			wantNotSent:       2,
+			wantNotSentFirst:  6,
+			wantNotSentLast:   8,
+			wantErrorContains: []string{"2 of 5 batches written", "failed: batch 3 (13)", "not sent: batches 4-5 (records 6-8)"},
 		},
 		{
-			name:     "a plain canceled context has an unknown outcome",
-			err:      context.Canceled,
-			exitCode: 1,
-			want:     "records 1-2 (batch 1 of 3) failed, so they may or may not have been written; records 3-5 were not sent: context canceled",
+			name: "stop on exit 14",
+			errors: map[int]error{
+				0: status.Error(codes.NotFound, "missing table"),
+			},
+			wantCode:          ExitTableNotFound,
+			wantCalls:         1,
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: ExitTableNotFound, Rejected: true}},
+			wantNotSent:       4,
+			wantNotSentFirst:  3,
+			wantNotSentLast:   8,
+			wantErrorContains: []string{"0 of 5 batches written", "failed: batch 1 (14)", "not sent: batches 2-5 (records 3-8)"},
 		},
 		{
-			name:     "a rejected single batch names no batch",
-			batches:  [][][]byte{{[]byte("1")}},
-			err:      status.Error(codes.NotFound, "no table"),
-			exitCode: 14,
-			want:     "no records written: rpc error: code = NotFound desc = no table. Check the table name and run again",
+			name: "stop on non-retryable token error",
+			errors: map[int]error{
+				0: &TokenError{Source: "profile P", StatusCode: http.StatusBadRequest, Body: "bad credentials"},
+			},
+			wantCode:          1,
+			wantCalls:         1,
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 1, Rejected: true}},
+			wantNotSent:       4,
+			wantNotSentFirst:  3,
+			wantNotSentLast:   8,
+			wantErrorContains: []string{"0 of 5 batches written", "failed: batch 1 (1)", "not sent: batches 2-5 (records 3-8)"},
 		},
 		{
-			name:     "an unavailable single batch names no batch",
-			batches:  [][][]byte{{[]byte("1")}},
-			err:      status.Error(codes.Unavailable, "down"),
-			exitCode: 17,
-			want:     "record 1 failed, so it may or may not have been written: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice",
+			name:          "stop on canceled context after one successful batch",
+			cancelContext: true,
+			wantWritten:   1,
+			wantCode:      ExitPartiallyWritten,
+			wantCalls:     2,
+			wantFailures: []BatchFailure{
+				{Batch: 2, First: 3, Last: 4, Code: 1},
+			},
+			wantNotSent:       3,
+			wantNotSentFirst:  5,
+			wantNotSentLast:   8,
+			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (1)", "not sent: batches 3-5 (records 5-8)"},
 		},
-		{
-			name:     "a token error on the first batch writes nothing",
-			err:      &TokenError{Source: "profile SERVICE_PRINCIPAL", Err: errors.New("no connection")},
-			exitCode: 17,
-			want:     "no records written (batch 1 of 3 failed): minting Zerobus token: no connection. Check the host in profile SERVICE_PRINCIPAL and run again",
-		},
-		{
-			name:           "a failed second batch is a partial write",
-			failAt:         1,
-			err:            status.Error(codes.Unavailable, "down"),
-			batchesWritten: 1,
-			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written",
-		},
-		{
-			name:           "a failed one-record middle batch is a partial write",
-			failAt:         1,
-			batches:        [][][]byte{{[]byte("1")}, {[]byte("2")}, {[]byte("3")}},
-			err:            status.Error(codes.Unavailable, "down"),
-			batchesWritten: 1,
-			exitCode:       16,
-			want:           "record 1 written; record 2 (batch 2 of 3) failed, so it may or may not have been written; record 3 was not sent: rpc error: code = Unavailable desc = down. Check the table for record 2, then send only records 2-3, or record 3 if record 2 was written",
-		},
-		{
-			name:           "a failed last batch is a partial write",
-			failAt:         2,
-			err:            status.Error(codes.Unavailable, "down"),
-			batchesWritten: 2,
-			exitCode:       16,
-			want:           "records 1-4 written; record 5 (batch 3 of 3) failed, so it may or may not have been written: rpc error: code = Unavailable desc = down. Check the table for record 5, then send only record 5 if it is missing",
-		},
-		{
-			name:           "a rejected second batch was not written",
-			failAt:         1,
-			err:            status.Error(codes.NotFound, "no table"),
-			batchesWritten: 1,
-			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: rpc error: code = NotFound desc = no table. Fix the table name, then send only records 3-5 again",
-		},
-		{
-			name:           "a failed last batch of two records is a partial write",
-			failAt:         2,
-			batches:        [][][]byte{{[]byte("1")}, {[]byte("2")}, {[]byte("3"), []byte("4")}},
-			err:            status.Error(codes.Unavailable, "down"),
-			batchesWritten: 2,
-			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 3 of 3) failed, so they may or may not have been written: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-4 if they are missing",
-		},
-		{
-			name:           "a permission-denied second batch says to fix the grants",
-			failAt:         1,
-			err:            status.Error(codes.PermissionDenied, "no grant"),
-			batchesWritten: 1,
-			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: rpc error: code = PermissionDenied desc = no grant. Fix the table grants, then send only records 3-5 again",
-		},
-		{
-			name:           "an oversize second batch is a CLI error",
-			failAt:         1,
-			err:            fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationPayloadTooLarge, RecordIndex: 1}),
-			batchesWritten: 1,
-			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: batch exceeds the Zerobus payload size limit of 10420224 bytes. Report this CLI error, then send only records 3-5 again",
-		},
-		{
-			name:           "a token error on the second batch was not written",
-			failAt:         1,
-			err:            &TokenError{Source: "profile SERVICE_PRINCIPAL", Err: errors.New("no connection")},
-			batchesWritten: 1,
-			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: minting Zerobus token: no connection. Check the host in profile SERVICE_PRINCIPAL and run again. Resolve the token error, then send only records 3-5 again",
-		},
-		// The SDK error wrapper has unexported fields, so wrap the validation cause here.
-		{
-			name: "oversize record",
-			err: fmt.Errorf("sdk: %w", &sdk.ValidationError{
-				Kind:        sdk.ValidationPayloadTooLarge,
-				RecordIndex: 0,
-			}),
-			batches:  [][][]byte{{[]byte("1")}, {[]byte("2"), []byte("3")}, {[]byte("4"), []byte("5")}},
-			exitCode: 15,
-			want:     "no records written (batch 1 of 3 failed): record 1 exceeds the Zerobus payload size limit of 10420224 bytes, including JSON array brackets. Fix the input and run again",
-		},
-		{
-			name: "oversize batch",
-			err: fmt.Errorf("sdk: %w", &sdk.ValidationError{
-				Kind:        sdk.ValidationPayloadTooLarge,
-				RecordIndex: 1,
-			}),
-			exitCode: 15,
-			want:     "no records written (batch 1 of 3 failed): batch exceeds the Zerobus payload size limit of 10420224 bytes. Report this CLI error",
-		},
-		{
-			name: "invalid UTF-8",
-			err: fmt.Errorf("sdk: %w", &sdk.ValidationError{
-				Kind:        sdk.ValidationInvalidUTF8,
-				RecordIndex: 1,
-			}),
-			exitCode: 15,
-			want:     "no records written (batch 1 of 3 failed): record 2 is not valid UTF-8. Fix the input and run again",
-		},
-		{
-			name: "not an object",
-			err: fmt.Errorf("sdk: %w", &sdk.ValidationError{
-				Kind:        sdk.ValidationNotJSONObject,
-				RecordIndex: 1,
-			}),
-			exitCode: 15,
-			want:     "no records written (batch 1 of 3 failed): record 2 is not a single JSON object. Fix the input and run again",
-		},
-		{
-			name: "unknown validation kind",
-			err: fmt.Errorf("sdk: %w", &sdk.ValidationError{
-				Kind: 99,
-			}),
-			exitCode: 15,
-			want:     "no records written (batch 1 of 3 failed): invalid input: sdk: invalid input: ValidationKind(99). Fix the input and run again",
-		},
-		{
-			name:   "later validation failure",
-			failAt: 1,
-			err: fmt.Errorf("sdk: %w", &sdk.ValidationError{
-				Kind:        sdk.ValidationInvalidUTF8,
-				RecordIndex: 1,
-			}),
-			batchesWritten: 1,
-			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: record 4 is not valid UTF-8. Fix record 4, then send only records 3-5 again",
-		},
-		{
-			name:    "single written and rejected records",
-			failAt:  1,
-			batches: [][][]byte{{[]byte("1")}, {[]byte("2")}, {[]byte("3"), []byte("4"), []byte("5")}},
-			err: fmt.Errorf("sdk: %w", &sdk.ValidationError{
-				Kind: sdk.ValidationNotJSONObject,
-			}),
-			batchesWritten: 1,
-			exitCode:       16,
-			want:           "record 1 written; record 2 (batch 2 of 3) failed and was not written; records 3-5 were not sent: record 2 is not a single JSON object. Fix record 2, then send only records 2-5 again",
-		},
-		{
-			name:           "all batches are written",
-			failAt:         -1,
-			batchesWritten: 3,
-		},
-	} {
+	}
+
+	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			w := &failingWriter{failAt: tc.failAt, err: tc.err}
 			input := batches
 			if tc.batches != nil {
 				input = tc.batches
 			}
-			batchesWritten, err := writeBatches(t.Context(), w, input)
-			assert.Equal(t, tc.batchesWritten, batchesWritten)
-			if tc.err == nil {
-				require.NoError(t, err)
-				assert.Equal(t, input, w.calls)
-				return
+			ctx := t.Context()
+			writer := &failingWriter{failAt: -1, errors: tc.errors, cancelAt: -1}
+			if tc.cancelContext {
+				ctx, writer.cancel = context.WithCancel(ctx)
+				writer.cancelAt = 0
 			}
-			assert.EqualError(t, err, tc.want)
-			assert.ErrorIs(t, err, tc.err)
+			var lines []string
+			written, err := writeBatches(ctx, writer, input, func(line string) {
+				lines = append(lines, line)
+			})
+			assert.Equal(t, tc.wantWritten, written)
+			require.Error(t, err)
 			exitErr, ok := errors.AsType[*ExitError](err)
 			require.True(t, ok)
-			assert.Equal(t, tc.exitCode, exitErr.Code)
-			assert.Equal(t, input[:tc.failAt+1], w.calls)
+			assert.Equal(t, tc.wantCode, exitErr.Code)
+			batchErr, ok := errors.AsType[*BatchesError](err)
+			require.True(t, ok)
+			assert.Equal(t, tc.wantWritten, batchErr.Written)
+			assert.Equal(t, len(input), batchErr.Total)
+			assert.Equal(t, tc.wantNotSent, batchErr.NotSent)
+			assert.Equal(t, tc.wantNotSentFirst, batchErr.NotSentFirst)
+			assert.Equal(t, tc.wantNotSentLast, batchErr.NotSentLast)
+			assert.Len(t, batchErr.Failures, len(tc.wantFailures))
+			assert.Len(t, writer.calls, tc.wantCalls)
+			assert.Equal(t, input[:tc.wantCalls], writer.calls)
+			for i, want := range tc.wantFailures {
+				got := batchErr.Failures[i]
+				assert.Equal(t, want.Batch, got.Batch)
+				assert.Equal(t, want.First, got.First)
+				assert.Equal(t, want.Last, got.Last)
+				assert.Equal(t, want.Code, got.Code)
+				assert.Equal(t, want.Rejected, got.Rejected)
+				cause, _ := tc.errors[want.Batch-1]
+				if want.Code == 1 && cause == nil {
+					cause = context.Canceled
+				}
+				require.Error(t, cause)
+				assert.EqualError(t, got.Err, cause.Error())
+			}
+			assert.Len(t, lines, len(tc.wantFailures))
+			for i, parts := range tc.wantLineParts {
+				for _, part := range parts {
+					assert.Contains(t, lines[i], part)
+				}
+			}
+			for _, part := range tc.wantErrorContains {
+				assert.Contains(t, err.Error(), part)
+			}
+		})
+	}
+}
+
+func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			name: "rejected batch",
+			err:  status.Error(codes.NotFound, "no table"),
+			want: "no records written: rpc error: code = NotFound desc = no table. Check the table name and run again",
+		},
+		{
+			name: "unknown outcome",
+			err:  status.Error(codes.Unavailable, "down"),
+			want: "record 1 failed, so it may or may not have been written: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice",
+		},
+		{
+			name: "SDK validation error",
+			err:  fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationNotJSONObject}),
+			want: "no records written: record 1 is not a single JSON object. Fix the input and run again",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writer := &failingWriter{failAt: 0, err: tc.err}
+			var lines []string
+			written, err := writeBatches(t.Context(), writer, [][][]byte{{[]byte("1")}}, func(line string) {
+				lines = append(lines, line)
+			})
+			assert.Zero(t, written)
+			assert.EqualError(t, err, tc.want)
+			assert.Empty(t, lines)
+			assert.Len(t, writer.calls, 1)
 		})
 	}
 }
@@ -305,7 +320,7 @@ func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := &failingWriter{failAt: -1}
 			batches := [][][]byte{{[]byte("{}"), []byte("{}")}, {tc.row}}
-			count, err := writeBatches(t.Context(), w, batches)
+			count, err := writeBatches(t.Context(), w, batches, nil)
 			assert.Zero(t, count)
 			assert.EqualError(t, err, tc.want)
 			exit, ok := errors.AsType[*ExitError](err)
@@ -332,14 +347,14 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	tokens := &TokenSource{Host: server.URL, WorkspaceID: "1", Table: "main.default.events", HTTPClient: server.Client()}
 	endpoint := "https://1.zerobus.region.cloud.databricks.test"
 
-	_, err := IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{[]byte(`{"id":1}`)}, false)
+	_, err := IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{[]byte(`{"id":1}`)}, false, nil)
 	var tokenErr *TokenError
 	require.ErrorAs(t, err, &tokenErr)
 	assert.Equal(t, http.StatusBadRequest, tokenErr.StatusCode)
 	assert.Equal(t, 1, requests)
 
 	large := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes) + `"}`)
-	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false)
+	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false, nil)
 	var exit *ExitError
 	require.ErrorAs(t, err, &exit)
 	assert.Equal(t, ExitInvalidInput, exit.Code)
@@ -348,7 +363,7 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 
 	atLimit := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes-10) + `"}`)
 	require.Equal(t, maxBatchBytes, len(atLimit)+2)
-	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{atLimit}, false)
+	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{atLimit}, false, nil)
 	require.ErrorAs(t, err, &tokenErr)
 	assert.Equal(t, 2, requests)
 }

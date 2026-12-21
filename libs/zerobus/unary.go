@@ -16,12 +16,13 @@ import (
 const maxBatchBytes = 10*1024*1024 - 64*1024
 
 // IngestUnary writes rows with the SDK unary client, packed into batches as
-// large as maxBatchBytes allows and sent one after another. Each batch is
-// all-or-nothing, and the SDK retries retryable errors. It stops at the first
-// failing batch and reports which rows were written. It returns the number of
-// batches written. insecureSkipVerify turns off TLS certificate checks for the
-// Zerobus endpoint, as the profile's skip_verify does for the workspace host.
-func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool) (int, error) {
+// large as maxBatchBytes allows and sent one after another. It tries later batches
+// after exit codes 15 and 17, and stops after any other failure. Each batch is
+// all-or-nothing, and SDK retries can result in duplicate writes. It returns the
+// number of batches written. For multi-batch input, onBatchError reports each
+// failed batch as it fails. insecureSkipVerify turns off TLS certificate checks
+// for the Zerobus endpoint, as the profile's skip_verify does for the workspace host.
+func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
 	client, err := sdk.New(endpoint, workspaceURL, sdkOptions(insecureSkipVerify)...)
 	if err != nil {
 		return 0, err
@@ -32,7 +33,7 @@ func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *Tok
 		return 0, err
 	}
 
-	return writeBatches(ctx, unary, splitBatches(rows, maxBatchBytes))
+	return writeBatches(ctx, unary, splitBatches(rows, maxBatchBytes), onBatchError)
 }
 
 func sdkOptions(insecureSkipVerify bool) []sdk.Option {
@@ -48,65 +49,143 @@ type recordsWriter interface {
 	IngestRecords(ctx context.Context, records [][]byte) (*sdk.UnaryIngestResult, error)
 }
 
-// writeBatches sends the batches one after another and stops at the first
-// failing batch. It validates every record before sending any batch.
-func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte) (int, error) {
-	total := 0
+// writeBatches validates every record before sending any batch. It reports each
+// failure through onBatchError, tries later batches after exit codes 15 and 17,
+// and stops after any other failure. It returns the number of batches written.
+func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, onBatchError func(string)) (int, error) {
+	totalRecords := 0
 	for _, batch := range batches {
 		for _, row := range batch {
-			total++
+			totalRecords++
 			if len(row)+2 > maxBatchBytes {
-				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", total, len(row)+2, maxBatchBytes))
+				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", totalRecords, len(row)+2, maxBatchBytes))
 			}
 			if !utf8.Valid(row) {
-				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is not valid UTF-8. Fix the input and run again", total))
+				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is not valid UTF-8. Fix the input and run again", totalRecords))
 			}
 		}
 	}
-	written := 0
+
+	var failures []BatchFailure
+	writtenBatches, recordOffset, attemptedBatches := 0, 0, 0
 	for i, batch := range batches {
+		attemptedBatches = i + 1
+		firstRecord := recordOffset + 1
+		lastRecord := recordOffset + len(batch)
+		recordOffset += len(batch)
 		// The result has no fields yet; a nil error means the batch is durable.
 		if _, err := unary.IngestRecords(ctx, batch); err != nil {
+			originalErr := err
 			code := ingestExitCode(err)
 			_, isTokenErr := errors.AsType[*TokenError](err)
-			// fix is the step that precedes a resend when the batch was rejected.
 			fix := rejectionFix(code, isTokenErr)
 			if validation, ok := errors.AsType[*sdk.ValidationError](err); ok {
-				msg, validationFix := validationMessage(validation, err, written, len(batch))
+				message, validationFix := validationMessage(validation, originalErr, firstRecord-1, len(batch))
 				fix = validationFix
-				if written == 0 && fix == cliErrorFix {
-					msg += ". " + fix
-				} else if written == 0 {
-					msg += ". Fix the input and run again"
+				if len(batches) == 1 {
+					if fix == cliErrorFix {
+						message += ". " + fix
+					} else {
+						message += ". Fix the input and run again"
+					}
 				}
-				err = &validationInputError{
-					message: msg,
-					err:     err,
-				}
+				err = &validationInputError{message: message, err: originalErr}
 				code = ExitInvalidInput
-			} else if hint := serverHint(code); written == 0 && hint != "" && !isTokenErr {
-				// A token error already says what to do, so it gets no second hint.
-				err = WithHint(err, hint)
 			}
-			// A token error means no request reached the endpoint, and codes 13 to
-			// 15 are definite rejections, so the batch was not written. Any other
-			// failure, such as an unavailable endpoint or a canceled context, may
-			// have applied the batch before it failed.
 			rejected := isTokenErr || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput
-			if written == 0 && rejected {
-				if len(batches) > 1 {
-					return i, WithExit(code, fmt.Errorf("no records written (batch 1 of %d failed): %w", len(batches), err))
+
+			// Keep the original single-batch error text. It is the only report in
+			// this case, so it includes the cause and its next step.
+			if len(batches) == 1 {
+				if _, ok := errors.AsType[*sdk.ValidationError](originalErr); !ok {
+					if hint := serverHint(code); hint != "" && !isTokenErr {
+						err = WithHint(originalErr, hint)
+					}
 				}
-				return i, WithExit(code, fmt.Errorf("no records written: %w", err))
+				if rejected {
+					return 0, WithExit(code, fmt.Errorf("no records written: %w", err))
+				}
+				return 0, WithExit(code, singleBatchUnknownOutcome(len(batch), err))
 			}
-			if written > 0 {
-				code = ExitPartiallyWritten
+
+			failure := BatchFailure{
+				Batch:    i + 1,
+				First:    firstRecord,
+				Last:     lastRecord,
+				Code:     code,
+				Rejected: rejected,
+				Err:      err,
 			}
-			return i, partialWriteError(code, rejected, fix, written, len(batch), total, i+1, len(batches), err)
+			failures = append(failures, failure)
+			if onBatchError != nil {
+				onBatchError(formatBatchFailure(failure, len(batches), fix))
+			}
+			if code != ExitInvalidInput && code != ExitUnavailable {
+				break
+			}
+			continue
 		}
-		written += len(batch)
+		writtenBatches++
 	}
-	return len(batches), nil
+	if len(failures) == 0 {
+		return writtenBatches, nil
+	}
+
+	notSent := len(batches) - attemptedBatches
+	notSentFirst, notSentLast := 0, 0
+	if notSent > 0 {
+		notSentFirst = failures[len(failures)-1].Last + 1
+		notSentLast = totalRecords
+	}
+	exitCode := batchFailuresExitCode(failures, writtenBatches)
+	batchErr := &BatchesError{
+		Failures:     failures,
+		Written:      writtenBatches,
+		Total:        len(batches),
+		NotSent:      notSent,
+		NotSentFirst: notSentFirst,
+		NotSentLast:  notSentLast,
+	}
+	return writtenBatches, WithExit(exitCode, batchErr)
+}
+
+func singleBatchUnknownOutcome(records int, err error) error {
+	recordsRange := recordRange(1, records)
+	pronoun := "it"
+	if records > 1 {
+		pronoun = "they"
+	}
+	return fmt.Errorf("%s failed, so %s may or may not have been written: %w", recordsRange, pronoun, err)
+}
+
+func formatBatchFailure(failure BatchFailure, totalBatches int, fix string) string {
+	records := recordRange(failure.First, failure.Last)
+	message := fmt.Sprintf("Batch %d of %d (%s) failed (exit %d): %v", failure.Batch, totalBatches, records, failure.Code, failure.Err)
+	if failure.Rejected {
+		outcome := "those records were not written"
+		if failure.First == failure.Last {
+			outcome = "that record was not written"
+		}
+		return fmt.Sprintf("%s; rejected, so %s. %s, then send only %s again.", message, outcome, fix, records)
+	}
+	outcome := "those records may or may not have been written"
+	if failure.First == failure.Last {
+		outcome = "that record may or may not have been written"
+	}
+	return fmt.Sprintf("%s; outcome unknown, so %s. Check the table for %s, then send only those again if missing.", message, outcome, records)
+}
+
+func batchFailuresExitCode(failures []BatchFailure, written int) int {
+	if written > 0 {
+		return ExitPartiallyWritten
+	}
+	code := failures[0].Code
+	for _, failure := range failures[1:] {
+		if failure.Code != code {
+			return ExitPartiallyWritten
+		}
+	}
+	return code
 }
 
 // validationInputError preserves the SDK cause without showing its batch-relative record index.
@@ -154,64 +233,6 @@ func rejectionFix(code int, isTokenErr bool) string {
 		return "Fix the table name"
 	}
 	return "Fix the input"
-}
-
-// partialWriteError reports the records written, rejected or not sent. A
-// rejected batch was not written; any other failed batch has an unknown outcome.
-// The next step depends on that outcome: fix the cause of a rejection, or check
-// the table first when the outcome is unknown.
-func partialWriteError(exit int, rejected bool, fix string, written, failed, total, batch, batches int, err error) error {
-	end := written + failed
-	msg := ""
-	if written > 0 {
-		msg = recordRange(1, written) + " written; "
-	}
-	msg += recordRange(written+1, end)
-	if batches > 1 {
-		msg += fmt.Sprintf(" (batch %d of %d)", batch, batches)
-	}
-	msg += " failed"
-	if rejected {
-		if failed == 1 {
-			msg += " and was not written"
-		} else {
-			msg += " and were not written"
-		}
-	} else if failed == 1 {
-		msg += ", so it may or may not have been written"
-	} else {
-		msg += ", so they may or may not have been written"
-	}
-	if end < total {
-		msg += "; " + recordRange(end+1, total)
-		if end+1 == total {
-			msg += " was not sent"
-		} else {
-			msg += " were not sent"
-		}
-	}
-	suffix := ""
-	if written > 0 {
-		resend := recordRange(written+1, total)
-		switch {
-		case rejected:
-			suffix = ". " + fix + ", then send only " + resend + " again"
-		case end == total:
-			suffix = ". Check the table for " + resend + ", then send only " + resend + " if " + plural(failed, "it is", "they are") + " missing"
-		default:
-			failedRange := recordRange(written+1, end)
-			suffix = ". Check the table for " + failedRange + ", then send only " + resend + ", or " + recordRange(end+1, total) + " if " + failedRange + " " + plural(failed, "was", "were") + " written"
-		}
-	}
-	return WithExit(exit, fmt.Errorf("%s: %w%s", msg, err, suffix))
-}
-
-// plural returns one for a single record and many otherwise.
-func plural(count int, one, many string) string {
-	if count == 1 {
-		return one
-	}
-	return many
 }
 
 func recordRange(start, end int) string {
