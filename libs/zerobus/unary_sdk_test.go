@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/databricks-sdk-go/useragent"
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -332,7 +332,7 @@ func TestIngestUnaryReportsRetryAndDuplicateRange(t *testing.T) {
 	assert.Equal(t, []DuplicateRange{{First: 1, Last: 1, Batch: 1}}, maybeDuplicated)
 }
 
-func TestIngestUnarySetsApplicationName(t *testing.T) {
+func TestIngestUnarySendsTheCLIUserAgent(t *testing.T) {
 	var userAgent string
 	endpoint := startZerobusServer(t, func(ctx context.Context) error {
 		md, ok := metadata.FromIncomingContext(ctx)
@@ -342,7 +342,9 @@ func TestIngestUnarySetsApplicationName(t *testing.T) {
 	})
 	tokens := startTokenServer(t, false)
 
-	_, _, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, discardRetry)
+	ctx := useragent.InContext(t.Context(), "ingest-test", "1")
+
+	_, _, err := IngestUnary(ctx, endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, discardRetry)
 	require.NoError(t, err)
-	assert.Contains(t, userAgent, "databricks-cli/"+build.GetInfo().Version)
+	assert.Contains(t, userAgent, useragent.FromContext(ctx))
 }

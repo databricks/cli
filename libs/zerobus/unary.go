@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"unicode/utf8"
 
-	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/databricks-sdk-go/useragent"
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -33,11 +33,13 @@ const (
 // number of batches written and ranges that may have been written more than once.
 // For multi-batch input, onBatchError reports each failed batch as it fails.
 // logRetry reports each retry attempt. insecureSkipVerify turns off TLS certificate
-// checks for the Zerobus endpoint, as the profile's skip_verify does for the workspace host.
+// checks for the Zerobus endpoint, as the profile's skip_verify does for the
+// workspace host. The SDK sends the CLI user agent from ctx after its own, as
+// the token request does.
 func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, logRetry, onBatchError func(string)) (int, []DuplicateRange, error) {
 	batches := splitBatches(rows, maxBatchBytes)
 	attempts := &attemptTracker{TokenSource: tokens, logRetry: logRetry}
-	client, err := sdk.New(endpoint, workspaceURL, sdk.WithTLSConfig(attempts.tlsConfig(insecureSkipVerify)), sdk.WithApplicationName("databricks-cli/"+build.GetInfo().Version))
+	client, err := sdk.New(endpoint, workspaceURL, sdk.WithTLSConfig(attempts.tlsConfig(insecureSkipVerify)), sdk.WithApplicationName(useragent.FromContext(ctx)))
 	if err != nil {
 		return 0, nil, setupError(ctx, err, len(rows))
 	}
