@@ -146,11 +146,12 @@ func TestExecuteOne_SQLNull(t *testing.T) {
 }
 
 func TestExecuteOne_ValueRendering(t *testing.T) {
-	// BUG: rows.Values() decodes numeric, uuid, interval and json/jsonb into Go
-	// structs, byte arrays and maps, which the renderers print with %v; a "char"
-	// decodes to its code point and a float4 prints its float64 widening. Each
-	// of these should print the text Postgres sent (json and jsonb as raw JSON
-	// in the JSON output). The int4 and text cases show what renders right today.
+	// BUG: rows.Values() decodes numeric, uuid, interval, arrays and json/jsonb
+	// into Go structs, slices and maps, which the renderers print with %v; a
+	// "char" decodes to its code point and a float4 prints its float64 widening.
+	// A value pgx can't decode fails the row. Each of these should print the
+	// text Postgres sent (json and jsonb as raw JSON in the JSON output). The
+	// int4, text, bool and timestamptz cases show what renders right today.
 	tests := []struct {
 		name  string
 		oid   uint32
@@ -191,6 +192,36 @@ func TestExecuteOne_ValueRendering(t *testing.T) {
 			value:    `r`,
 			wantJSON: `114`,
 			wantText: `114`,
+		},
+		{
+			name:     "bool",
+			oid:      pgtype.BoolOID,
+			value:    `t`,
+			wantJSON: `true`,
+			wantText: `t`,
+		},
+		{
+			name:     "timestamptz",
+			oid:      pgtype.TimestamptzOID,
+			value:    `2024-01-02 03:04:05+00`,
+			wantJSON: `"2024-01-02T03:04:05Z"`,
+			wantText: `2024-01-02T03:04:05Z`,
+		},
+		{
+			name:     "text array",
+			oid:      pgtype.TextArrayOID,
+			value:    `{a,b}`,
+			wantJSON: `"[a b]"`,
+			wantText: `[a b]`,
+		},
+		{
+			// What Postgres sends under SET IntervalStyle = postgres_verbose.
+			name:        "interval in postgres_verbose style",
+			oid:         pgtype.IntervalOID,
+			value:       `@ 1 day`,
+			wantStdout:  "[\n]\n",
+			wantErr:     "decode row",
+			wantTextErr: "decode row",
 		},
 		{
 			name:     "numeric",
