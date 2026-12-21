@@ -297,22 +297,23 @@ func newFilesClientWithFastRetries(t *testing.T, server *testserver.Server) *Fil
 
 func ok(testserver.Request) any { return testserver.Response{} }
 
+// Throttled control-plane calls are retried: the directory HEAD, the GET of a
+// file the workspace serves, and the DELETE. How a write is sent depends on
+// the upload engine, so the single-shot PUT's own retries are covered by the
+// tests of a reader past its start and of non-seekable readers.
 func TestFilesClientRetriesThrottledCalls(t *testing.T) {
 	ctx := t.Context()
 	server := testserver.New(t)
-	var uploads []string
 	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", throttled(2, ok))
-	server.Handle("PUT", "/api/2.0/fs/files/{path...}", func(req testserver.Request) any {
-		uploads = append(uploads, string(req.Body))
-		return testserver.Response{}
-	})
 	server.Handle("GET", "/api/2.0/fs/files/{path...}", throttled(2, func(testserver.Request) any {
 		return testserver.Response{Body: []byte("abc")}
 	}))
 	server.Handle("DELETE", "/api/2.0/fs/files/{path...}", throttled(2, ok))
 	f := newFilesClientWithFastRetries(t, server)
 
-	require.NoError(t, f.Write(ctx, "hello", strings.NewReader("abc")))
+	info, err := f.Stat(ctx, "")
+	require.NoError(t, err)
+	assert.True(t, info.IsDir())
 
 	r, err := f.Read(ctx, "hello")
 	require.NoError(t, err)
@@ -322,7 +323,6 @@ func TestFilesClientRetriesThrottledCalls(t *testing.T) {
 	require.NoError(t, r.Close())
 
 	require.NoError(t, f.deleteFile(ctx, "hello"))
-	assert.Equal(t, []string{"abc"}, uploads)
 }
 
 func TestFilesClientRetriesThrottledUploadFromStartOffset(t *testing.T) {
@@ -453,21 +453,23 @@ func failing(n, status int, handler func(req testserver.Request) any) func(req t
 	return failFirst(n, testserver.Response{StatusCode: status, Body: []byte{}}, handler)
 }
 
+// Read-only calls that fail with a 500 are retried: the directory HEAD, the
+// file HEAD and the GET of a file the workspace serves.
 func TestFilesClientRetriesReadOnlyCallsOn500(t *testing.T) {
 	ctx := t.Context()
 	server := testserver.New(t)
 	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", failing(2, 500, ok))
 	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", failing(2, 500, ok))
-	server.Handle("PUT", "/api/2.0/fs/files/{path...}", ok)
 	server.Handle("GET", "/api/2.0/fs/files/{path...}", failing(2, 500, func(testserver.Request) any {
 		return testserver.Response{Body: []byte("abc")}
 	}))
 	f := newFilesClientWithFastRetries(t, server)
 
-	// Write checks that the parent directory exists with a HEAD.
-	require.NoError(t, f.Write(ctx, "hello", strings.NewReader("abc")))
+	info, err := f.Stat(ctx, "")
+	require.NoError(t, err)
+	assert.True(t, info.IsDir())
 
-	_, err := f.statFile(ctx, "hello")
+	_, err = f.statFile(ctx, "hello")
 	require.NoError(t, err)
 
 	r, err := f.Read(ctx, "hello")
