@@ -3,13 +3,13 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/convert"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // VariableValueFunc returns the value a variable gets, given its name and its
@@ -17,7 +17,7 @@ import (
 // [ErrSensitiveVariable] for a sensitive variable: inlining its value would hide the
 // reference from the check that it is only used in sensitive fields. It returns
 // [ErrSensitivityUnknown] when that cannot be known yet.
-type VariableValueFunc func(name string, definition dyn.Value) (dyn.Value, error)
+type VariableValueFunc func(name string, definition structvar.View) (structvar.View, error)
 
 // ErrSensitiveVariable is returned by a [VariableValueFunc] for a sensitive variable.
 var ErrSensitiveVariable = errors.New("sensitive variable")
@@ -27,122 +27,189 @@ var ErrSensitiveVariable = errors.New("sensitive variable")
 // selection, once the value would already be in the configuration.
 var ErrSensitivityUnknown = errors.New("sensitivity unknown")
 
-// inlineOverriddenComplexVariables replaces, in root, each pure reference to a complex
-// variable that target overrides with a map or a sequence by the variable's value.
-// Targets are merged before variables are resolved, so the override would otherwise be
-// merged into the reference string; this way it merges the same way as into a value
-// written inline. Other uses of the variable keep the reference.
-func inlineOverriddenComplexVariables(root, target dyn.Value, fields []string, variableValue VariableValueFunc) (dyn.Value, diag.Diagnostics, error) {
-	var diags diag.Diagnostics
-	for _, f := range fields {
-		path := dyn.NewPath(dyn.Key(f))
-		base, changed, err := inlineAt(root.Get("variables"), root.Get(f), target.Get(f), path, variableValue, &diags)
-		if err != nil {
-			return dyn.InvalidValue, diags, err
-		}
-		if !changed {
-			continue
-		}
-		root, err = dyn.SetByPath(root, path, base)
-		if err != nil {
-			return dyn.InvalidValue, diags, err
-		}
-	}
-	return root, diags, nil
+// inlinedVariable is a pure reference to a complex variable at path, and the variable's
+// value that replaces it, converted to the type of the field at path.
+type inlinedVariable struct {
+	path  *structpath.PathNode
+	value structvar.View
+
+	// ref is the reference the value replaces; inRefs is whether it is held as a
+	// reference (in a field that cannot hold a string) rather than as a string.
+	ref    string
+	inRefs bool
+	locs   []diag.Location
 }
 
-// inlineAt returns base with the overridden references inlined, and whether it changed.
-// It appends the warnings from normalizing the inlined values to diags.
-func inlineAt(variables, base, target dyn.Value, path dyn.Path, variableValue VariableValueFunc, diags *diag.Diagnostics) (dyn.Value, bool, error) {
-	if k := target.Kind(); k != dyn.KindMap && k != dyn.KindSequence {
-		return base, false, nil
+// inlinedReference is a reference that [Root.MergeTargetOverrides] replaced with a
+// complex variable's value.
+type inlinedReference struct {
+	path   *structpath.PathNode
+	ref    string
+	inRefs bool
+	locs   []diag.Location
+}
+
+// RestoreInlinedReferences puts back the variable references that the last
+// [Root.MergeTargetOverrides] replaced with the variable's value to merge a target override
+// into it (for example tasks: ${var.job_tasks}), with the target override merged into it.
+func (r *Root) RestoreInlinedReferences() error {
+	for _, in := range slices.Backward(r.inlinedReferences) {
+		if err := r.Delete(in.path); err != nil {
+			return err
+		}
+		var err error
+		if in.inRefs {
+			err = r.SetReference(in.path, in.ref)
+		} else {
+			err = r.Set(in.path, in.ref)
+		}
+		if err != nil {
+			return err
+		}
+		r.SetLocations(in.path, in.locs)
+	}
+	r.inlinedReferences = nil
+	return nil
+}
+
+// complexVariableInliner finds the pure references to complex variables that a target
+// overrides with a map or a sequence. Targets are merged before variables are resolved,
+// so the override would otherwise be merged into the reference string; replacing it by
+// the variable's value makes it merge the same way as into a value written inline. Other
+// uses of the variable keep the reference.
+type complexVariableInliner struct {
+	root *Root
+
+	// variables are the variable definitions with the target's variable overrides.
+	variables     structvar.View
+	variableValue VariableValueFunc
+	diags         diag.Diagnostics
+}
+
+// inline returns the references in fields of the root configuration that target
+// overrides, with their values. It doesn't change the configuration.
+func (c *complexVariableInliner) inline(target structvar.View, fields []string) ([]inlinedVariable, error) {
+	var out []inlinedVariable
+	for _, f := range fields {
+		inlined, err := c.inlineAt(c.root, c.root.View().Get(f), target.Get(f), structpath.NewStringKey(nil, f))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, inlined...)
+	}
+	return out, nil
+}
+
+// inlineAt returns the overridden references at or below path in base, the view of the
+// value at path in r.
+func (c *complexVariableInliner) inlineAt(r *Root, base, target structvar.View, path *structpath.PathNode) ([]inlinedVariable, error) {
+	if k := target.Kind(); k != structvar.KindMap && k != structvar.KindSequence {
+		return nil, nil
 	}
 
-	if ref, ok := base.AsString(); ok {
-		name, ok := complexVariableReference(variables, ref)
+	if ref, inRefs, ok := referenceAt(r, base, path); ok {
+		name, ok := complexVariableReference(c.variables, ref)
 		if !ok {
-			return base, false, nil
+			return nil, nil
 		}
-		value, err := complexVariableValue(variables.Get(name), name, ref, variableValue)
+		value, err := complexVariableValue(c.variables.Get(name), name, ref, c.variableValue)
 		if err == nil && value.Kind() != target.Kind() {
 			err = fmt.Errorf("it is set to %s, whose value is a %s, and the target sets a %s", ref, value.Kind(), target.Kind())
 		}
 		if err != nil {
-			return dyn.InvalidValue, false, fmt.Errorf("cannot merge the target override into %s: %w", path, err)
+			return nil, fmt.Errorf("cannot merge the target override into %s: %w", path, err)
 		}
 		// Variable resolution gives a resolved pure reference the location of the reference.
-		value = dyn.NewValue(value.Value(), base.Locations())
+		locs := r.GetLocationsOfExact(path)
+		value = value.WithLocations(locs)
 
-		// The target override is normalized to the field's type; a variable's value is not.
-		value, err = normalizeAt(value, path, diags)
-		if err != nil {
-			return dyn.InvalidValue, false, err
+		// The value is converted to the field's type, as the target override is. The
+		// diagnostics leave the value out: the variable may be sensitive.
+		var scratch Root
+		if err := c.assign(&scratch, path, value); err != nil {
+			return nil, err
 		}
 
 		// The value can itself refer to complex variables the target overrides.
-		value, _, err = inlineAt(variables, value, target, path, variableValue, diags)
-		return value, true, err
+		nested, err := c.inlineAt(&scratch, scratch.View().Lookup(path), target, path)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range nested {
+			if err := c.assign(&scratch, n.path, n.value); err != nil {
+				return nil, err
+			}
+		}
+		return []inlinedVariable{{path: path, value: scratch.View().Lookup(path), ref: ref, inRefs: inRefs, locs: locs}}, nil
 	}
 
 	// Sequences concatenate when merged, so only maps are descended into.
-	bm, ok := base.AsMap()
-	if !ok {
-		return base, false, nil
+	if base.Kind() != structvar.KindMap || target.Kind() != structvar.KindMap {
+		return nil, nil
 	}
-	tm, ok := target.AsMap()
-	if !ok {
-		return base, false, nil
+	targetItems := map[string]structvar.View{}
+	for k, v := range target.MapItems() {
+		targetItems[k] = v
 	}
-	var out *dyn.Mapping
-	for _, pair := range tm.Pairs() {
-		key := pair.Key.MustString()
-		child, found := bm.GetPairByString(key)
-		if !found {
+	var out []inlinedVariable
+	for _, k := range slices.Sorted(maps.Keys(targetItems)) {
+		child := base.Get(k)
+		if !child.IsValid() {
 			continue
 		}
-		v, changed, err := inlineAt(variables, child.Value, pair.Value, path.Append(dyn.Key(key)), variableValue, diags)
+		inlined, err := c.inlineAt(r, child, targetItems[k], structpath.NewStringKey(path, k))
 		if err != nil {
-			return dyn.InvalidValue, false, err
+			return nil, err
 		}
-		if changed {
-			if out == nil {
-				clone := bm.Clone()
-				out = &clone
-			}
-			out.SetLoc(key, child.Key.Locations(), v)
-		}
+		out = append(out, inlined...)
 	}
-	if out == nil {
-		return base, false, nil
-	}
-	return dyn.NewValue(*out, base.Locations()), true, nil
+	return out, nil
 }
 
-// normalizeAt normalizes v to the type of the field at path in [Root], and appends the
-// warnings to diags. They leave values out: the variable may be sensitive.
-func normalizeAt(v dyn.Value, path dyn.Path, diags *diag.Diagnostics) (dyn.Value, error) {
-	wrapped := v
-	for _, c := range slices.Backward(path) {
-		wrapped = dyn.V(map[string]dyn.Value{c.Key(): wrapped})
+// assign sets value at path in r, and keeps the diagnostics, which leave the value out.
+func (c *complexVariableInliner) assign(r *Root, path *structpath.PathNode, value structvar.View) error {
+	diags, err := r.assignWithoutValues(path, value)
+	c.diags = c.diags.Extend(diags)
+	return err
+}
+
+// assignWithoutValues is [Root.Decode] whose diagnostics leave the values out.
+func (r *Root) assignWithoutValues(path *structpath.PathNode, v structvar.View) (diag.Diagnostics, error) {
+	sv := r.vars()
+	defer r.store(sv)
+	return sv.AssignWithoutValues(path, v)
+}
+
+// referenceAt returns the pure variable reference that the value at path in r is, if it
+// is one, and whether r holds it as a reference rather than as a string.
+func referenceAt(r *Root, v structvar.View, path *structpath.PathNode) (string, bool, bool) {
+	if ref := r.ReferenceAt(path); ref != "" {
+		return ref, true, true
 	}
-	normalized, normalizeDiags := convert.Normalize(Root{}, wrapped, convert.OmitValues)
-	*diags = diags.Extend(normalizeDiags)
-	return dyn.GetByPath(normalized, path)
+	s, ok := v.AsString()
+	if !ok || !structvar.IsPureVariableReference(s) {
+		return "", false, false
+	}
+	return s, false, true
 }
 
 // complexVariableReference returns the variable name if ref is exactly ${var.<name>}
 // or ${variables.<name>.value} and that variable is of complex type.
-func complexVariableReference(variables dyn.Value, ref string) (string, bool) {
-	p, ok := dynvar.PureReferenceToPath(ref)
+func complexVariableReference(variables structvar.View, ref string) (string, bool) {
+	p, ok := structpath.PureReferenceToPath(ref)
 	if !ok {
 		return "", false
 	}
-	isWholeValue := (len(p) == 2 && p[0].Key() == "var") ||
-		(len(p) == 3 && p[0].Key() == "variables" && p[2].Key() == "value")
+	key := func(i int) string {
+		k, _ := p.AsSlice()[i].StringKey()
+		return k
+	}
+	isWholeValue := (p.Len() == 2 && key(0) == "var") ||
+		(p.Len() == 3 && key(0) == "variables" && key(2) == "value")
 	if !isWholeValue {
 		return "", false
 	}
-	name := p[1].Key()
+	name := key(1)
 	typ, ok := variables.Get(name).Get("type").AsString()
 	if !ok || typ != string(variable.VariableTypeComplex) {
 		return "", false
@@ -152,27 +219,27 @@ func complexVariableReference(variables dyn.Value, ref string) (string, bool) {
 
 // complexVariableValue returns the map or sequence value of the complex variable
 // that ref refers to.
-func complexVariableValue(definition dyn.Value, name, ref string, variableValue VariableValueFunc) (dyn.Value, error) {
+func complexVariableValue(definition structvar.View, name, ref string, variableValue VariableValueFunc) (structvar.View, error) {
 	value, err := variableValue(name, definition)
 	if errors.Is(err, ErrSensitiveVariable) {
-		return dyn.InvalidValue, fmt.Errorf("it is set to %s, a sensitive variable", ref)
+		return structvar.View{}, fmt.Errorf("it is set to %s, a sensitive variable", ref)
 	}
 	if errors.Is(err, ErrSensitivityUnknown) {
-		return dyn.InvalidValue, fmt.Errorf("it is set to %s, and the bundle may run Python code, which can make that variable sensitive; set targets.<target>.variables.%s.default to replace the whole value instead", ref, name)
+		return structvar.View{}, fmt.Errorf("it is set to %s, and the bundle may run Python code, which can make that variable sensitive; set targets.<target>.variables.%s.default to replace the whole value instead", ref, name)
 	}
 	if err != nil {
-		return dyn.InvalidValue, err
+		return structvar.View{}, err
 	}
 	switch value.Kind() {
-	case dyn.KindMap, dyn.KindSequence:
+	case structvar.KindMap, structvar.KindSequence:
 		return value, nil
-	case dyn.KindInvalid, dyn.KindNil:
-		return dyn.InvalidValue, fmt.Errorf("it is set to %s, which is defined with a lookup", ref)
+	case structvar.KindInvalid, structvar.KindNil:
+		return structvar.View{}, fmt.Errorf("it is set to %s, which is defined with a lookup", ref)
 	default:
 		// A reference is configuration, not a value, so it is shown.
-		if s, ok := value.AsString(); ok && dynvar.ContainsVariableReference(s) {
-			return dyn.InvalidValue, fmt.Errorf("it is set to %s, which is defined as %s; set targets.<target>.variables.%s.default to replace the whole value instead", ref, s, name)
+		if s, ok := value.AsString(); ok && structvar.ContainsVariableReference(s) {
+			return structvar.View{}, fmt.Errorf("it is set to %s, which is defined as %s; set targets.<target>.variables.%s.default to replace the whole value instead", ref, s, name)
 		}
-		return dyn.InvalidValue, fmt.Errorf("it is set to %s, whose value is not a map or a sequence; set targets.<target>.variables.%s.default to replace the whole value instead", ref, name)
+		return structvar.View{}, fmt.Errorf("it is set to %s, whose value is not a map or a sequence; set targets.<target>.variables.%s.default to replace the whole value instead", ref, name)
 	}
 }

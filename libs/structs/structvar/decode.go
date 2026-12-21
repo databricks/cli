@@ -96,11 +96,20 @@ func DecodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations Location
 // dropped slice element or map entry is removed, like [DecodeYAML] does. src must not be
 // a view into sv.Value at or below path: the destination is cleared before src is read.
 func (sv *StructVar) Assign(path *structpath.PathNode, src View) (diag.Diagnostics, error) {
+	return sv.assign(path, src, decoder{})
+}
+
+// AssignWithoutValues is [StructVar.Assign] whose diagnostics leave the values of src
+// out, for a value that may hold a secret.
+func (sv *StructVar) AssignWithoutValues(path *structpath.PathNode, src View) (diag.Diagnostics, error) {
+	return sv.assign(path, src, decoder{omitValues: true})
+}
+
+func (sv *StructVar) assign(path *structpath.PathNode, src View, d decoder) (diag.Diagnostics, error) {
 	cs, path, err := canonical(path)
 	if err != nil {
 		return nil, err
 	}
-	var d decoder
 	var n *dnode
 	dropped := false
 	err = update(reflect.ValueOf(sv.Value), cs, func(dst reflect.Value) (bool, error) {
@@ -165,6 +174,18 @@ func validateSource(s source) error {
 
 type decoder struct {
 	diags diag.Diagnostics
+
+	// omitValues leaves the input values out of diagnostic messages, for input that may
+	// hold a secret.
+	omitValues bool
+}
+
+// quote returns the quoted value for a diagnostic message, or "the value" with omitValues.
+func (d *decoder) quote(v any) string {
+	if d.omitValues {
+		return "the value"
+	}
+	return strconv.Quote(fmt.Sprint(v))
 }
 
 // dnode is the decoded shape of a value: what the typed value does not hold.
@@ -615,7 +636,7 @@ func (d *decoder) decodeInt(dst reflect.Value, src source, path *structpath.Path
 		f := src.scalar().(float64)
 		out := int64(f)
 		if f != float64(out) {
-			d.warn(fmt.Sprintf(`cannot accurately represent "%g" as integer due to precision loss`, f), src, path)
+			d.warn(fmt.Sprintf(`cannot accurately represent %s as integer due to precision loss`, d.quote(strconv.FormatFloat(f, 'g', -1, 64))), src, path)
 			return nil, false, nil
 		}
 		dst.SetInt(out)
@@ -630,7 +651,7 @@ func (d *decoder) decodeInt(dst reflect.Value, src source, path *structpath.Path
 				dst.SetZero()
 				return n, true, nil
 			}
-			d.warn(fmt.Sprintf("cannot parse %q as an integer", s), src, path)
+			d.warn(fmt.Sprintf("cannot parse %s as an integer", d.quote(s)), src, path)
 			return nil, false, nil
 		}
 		dst.SetInt(out)
@@ -654,7 +675,7 @@ func (d *decoder) decodeFloat(dst reflect.Value, src source, path *structpath.Pa
 		i := toInt64(src.scalar())
 		out := float64(i)
 		if i != int64(out) {
-			d.warn(fmt.Sprintf(`cannot accurately represent "%d" as floating point number due to precision loss`, i), src, path)
+			d.warn(fmt.Sprintf(`cannot accurately represent %s as floating point number due to precision loss`, d.quote(i)), src, path)
 			return nil, false, nil
 		}
 		dst.SetFloat(out)
@@ -669,7 +690,7 @@ func (d *decoder) decodeFloat(dst reflect.Value, src source, path *structpath.Pa
 				dst.SetZero()
 				return n, true, nil
 			}
-			d.warn(fmt.Sprintf("cannot parse %q as a floating point number", s), src, path)
+			d.warn(fmt.Sprintf("cannot parse %s as a floating point number", d.quote(s)), src, path)
 			return nil, false, nil
 		}
 		dst.SetFloat(out)

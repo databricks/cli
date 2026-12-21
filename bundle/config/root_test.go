@@ -107,7 +107,8 @@ func TestRootMergeTargetOverridesWithMode(t *testing.T) {
 			},
 		},
 	}
-	require.NoError(t, root.MergeTargetOverrides("development"))
+	_, err := root.MergeTargetOverrides("development", nil)
+	require.NoError(t, err)
 	assert.Equal(t, Development, root.Bundle.Mode)
 }
 
@@ -162,7 +163,8 @@ func TestRootMergeTargetOverridesWithVariables(t *testing.T) {
 			},
 		},
 	}
-	require.NoError(t, root.MergeTargetOverrides("development"))
+	_, err := root.MergeTargetOverrides("development", nil)
+	require.NoError(t, err)
 	assert.Equal(t, "bar", root.Variables["foo"].Default)
 	assert.Equal(t, "foo var", root.Variables["foo"].Description)
 
@@ -329,7 +331,8 @@ targets:
       c: explicit
 `))
 	require.NoError(t, diags.Error())
-	require.NoError(t, r.MergeTargetOverrides("dev"))
+	_, err := r.MergeTargetOverrides("dev", nil)
+	require.NoError(t, err)
 	assert.Equal(t, "dev_value", r.Variables["a"].Default)
 	assert.Equal(t, "from_anchor", r.Variables["b"].Default)
 	assert.Equal(t, "explicit", r.Variables["c"].Default)

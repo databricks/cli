@@ -2,6 +2,7 @@ package mutator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -11,9 +12,9 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/validate"
-	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 type selectTarget struct {
@@ -50,16 +51,17 @@ func (m *selectTarget) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 	diags := slices.Clone(b.TargetComputeIdWarnings[m.name])
 
 	// Merge specified target into root configuration structure.
-	before := b.Config.Value()
-	variableValue, inlined := targetVariableValue(ctx, b, m.name, before)
+	variableValue, inlined := targetVariableValue(ctx, b, m.name, b.Config.View())
 	mergeDiags, err := b.Config.MergeTargetOverrides(m.name, variableValue)
 	diags = diags.Extend(mergeDiags)
 	if err == nil {
-		err = checkInlinedNotSensitive(b.Config.Value(), *inlined)
+		err = checkInlinedNotSensitive(b.Config.View(), *inlined)
 		if err != nil {
 			// The configuration is rendered on error too (validate -o json); keep the
 			// sensitive value out of it.
-			_ = b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return before, nil })
+			if restoreErr := b.Config.RestoreInlinedReferences(); restoreErr != nil {
+				err = errors.Join(err, restoreErr)
+			}
 		}
 	}
 	if err != nil {
@@ -99,42 +101,43 @@ func (m *selectTarget) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 
 // targetVariableValue returns the value SetVariables assigns to a variable of the
 // target, for target overrides of values set to a complex variable.
-// root is the configuration before the target is merged. It also returns the names of
-// the variables whose values it returned.
-func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, root dyn.Value) (config.VariableValueFunc, *[]string) {
+// root is the configuration; it is read before the target is merged. It also returns the
+// names of the variables whose values it returned.
+func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, root structvar.View) (config.VariableValueFunc, *[]string) {
 	var inlined []string
-	readFile := sync.OnceValues(func() (dyn.Value, error) {
+	readFile := sync.OnceValues(func() (structvar.View, error) {
 		v, diags := readVariablesFromFile(b, target)
 		return v, diags.Error()
 	})
-	mayRunPython := pythonConfigured(root)
+	mayRunPython := pythonConfigured(root.Written())
 	sensitive := sync.OnceValue(func() map[string]bool {
 		out := validate.SensitiveVariables(root)
 		maps.Copy(out, validate.SensitiveVariables(root.Get("targets").Get(target)))
 		return out
 	})
-	return func(name string, definition dyn.Value) (dyn.Value, error) {
+	return func(name string, definition structvar.View) (structvar.View, error) {
 		if sensitive()[name] {
-			return dyn.InvalidValue, config.ErrSensitiveVariable
+			return structvar.View{}, config.ErrSensitiveVariable
 		}
 		if mayRunPython {
-			return dyn.InvalidValue, config.ErrSensitivityUnknown
+			return structvar.View{}, config.ErrSensitivityUnknown
 		}
-		var v variable.Variable
-		if err := convert.ToTyped(&v, definition); err != nil {
-			return dyn.InvalidValue, err
+		// SetVariables assigns the value in a configuration of its own: the variable's
+		// definition stays as it is.
+		var scratch config.Root
+		variablePath := structpath.NewPath(nil, "variables", name)
+		if err := scratch.Assign(variablePath, definition); err != nil {
+			return structvar.View{}, err
 		}
 		file, err := readFile()
 		if err != nil {
-			return dyn.InvalidValue, err
+			return structvar.View{}, err
 		}
-		fileDefault, _ := dyn.Get(file, name)
-		definition, err = setVariable(ctx, definition, &v, name, fileDefault)
-		if err != nil {
-			return dyn.InvalidValue, err
+		if err := setVariable(ctx, &scratch, scratch.Variables[name], name, file.Get(name)); err != nil {
+			return structvar.View{}, err
 		}
 		inlined = append(inlined, name)
-		return definition.Get("value"), nil
+		return scratch.View().Lookup(structpath.NewStringKey(variablePath, "value")), nil
 	}, &inlined
 }
 
@@ -142,7 +145,7 @@ func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, r
 // configuration makes sensitive: an inlined value can hold the reference from a sensitive
 // field (a complex variable's value with a secret's value: ${var.creds.token}), which
 // was not in a resource before the merge.
-func checkInlinedNotSensitive(root dyn.Value, inlined []string) error {
+func checkInlinedNotSensitive(root structvar.View, inlined []string) error {
 	if len(inlined) == 0 {
 		return nil
 	}
@@ -156,16 +159,16 @@ func checkInlinedNotSensitive(root dyn.Value, inlined []string) error {
 }
 
 // pythonConfigured reports whether the bundle may run Python code (python or
-// experimental.python, which targets cannot set). It fails closed, so it is true for every
-// bundle the Python mutator runs for and some it does not: a reference is resolved only
-// after target selection and may enable Python, so it counts, and so does experimental
-// itself being a reference.
-func pythonConfigured(root dyn.Value) bool {
+// experimental.python, which targets cannot set). root is the written configuration. It
+// fails closed, so it is true for every bundle the Python mutator runs for and some it does
+// not: a reference is resolved only after target selection and may enable Python, so it
+// counts, and so does experimental itself being a reference.
+func pythonConfigured(root structvar.View) bool {
 	if mayEnablePython(root.Get("python")) {
 		return true
 	}
 	experimental := root.Get("experimental")
-	if experimental.Kind() == dyn.KindMap {
+	if experimental.Kind() == structvar.KindMap {
 		return mayEnablePython(experimental.Get("python"))
 	}
 	return mayEnablePython(experimental)
@@ -173,12 +176,15 @@ func pythonConfigured(root dyn.Value) bool {
 
 // mayEnablePython reports whether v can enable Python: anything but absent, null or an
 // empty map.
-func mayEnablePython(v dyn.Value) bool {
+func mayEnablePython(v structvar.View) bool {
 	switch v.Kind() {
-	case dyn.KindInvalid, dyn.KindNil:
+	case structvar.KindInvalid, structvar.KindNil:
 		return false
-	case dyn.KindMap:
-		return v.MustMap().Len() > 0
+	case structvar.KindMap:
+		for range v.MapItems() {
+			return true
+		}
+		return false
 	default:
 		// Loading drops other kinds for these fields, so this is a ${...} reference.
 		return true
