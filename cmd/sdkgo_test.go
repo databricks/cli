@@ -166,11 +166,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 	assert.Equal(t, jsonArgsErrors(t, "legacy"), jsonArgsErrors(t, "modular"))
 	assert.ElementsMatch(t, []string{
 		"access-control check-policy",
-		"account network-policies create-network-policy-rpc",
 		"account network-policies delete-network-policy-rpc",
-		"account network-policies get-network-policy-rpc",
-		"account network-policies list-network-policies-rpc",
-		"account network-policies update-network-policy-rpc",
 		"account o-auth-published-apps list",
 		"account published-app-integration create",
 		"account published-app-integration delete",

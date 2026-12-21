@@ -1,0 +1,4 @@
+bundle:
+  name: test-bundle
+  cluster_id: cluster-from-cluster-id
+  compute_id: cluster-from-compute-id

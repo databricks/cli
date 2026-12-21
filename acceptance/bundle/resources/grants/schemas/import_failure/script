@@ -1,0 +1,74 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+trap '$CLI bundle destroy --auto-approve >> LOG.cleanup 2>&1 || true; rm -f "$OUT_REQUESTS"' EXIT
+
+title "Create the schema and seed unmanaged grants"
+trace $CLI bundle deploy
+envsubst < seed_grants.json > seed_grants.rendered.json
+trace $CLI grants update schema "main.schema_grants_import_failure_$UNIQUE_NAME" --json @seed_grants.rendered.json > LOG.seed
+print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle > LOG.initial_requests
+update_file.py databricks.yml 'grants: []' "grants: [{principal: $CURRENT_USER_NAME, privileges: [USE_SCHEMA]}]"
+$CLI bundle plan -o json > plan.json
+
+title "Declined adoption persists no provenance feature or history writes"
+trace musterr $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+trace print_state.py --no-dms | jq '(.features // {}) | has("adoption_provenance")'
+
+title "A failed adoption records actual observations without taking ownership"
+trace fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "cannot update" "!Failed to record deployment history"
+print_requests.py --dms --fold-pending //unity-catalog/permissions //api/2.0/bundle > .databricks/failure.requests
+print_state.py | jq '.state["resources.schemas.grants_schema.grants"]' > .databricks/failure.state
+print_state.py --no-dms | jq '(.features // {}) | has("adoption_provenance")' > .databricks/failure.feature
+
+title "Retry remains an adoption and requires renewed consent before writes"
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.schemas.grants_schema.grants < plan.json
+trace musterr $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+title "Approved retry succeeds and clears pending provenance"
+trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+trace print_requests.py //unity-catalog/permissions
+trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+trace $CLI bundle plan
+
+title "A subsequent managed revocation keeps the existing approval policy"
+update_file.py databricks.yml 'privileges: [USE_SCHEMA]' 'privileges: [CREATE_TABLE]'
+$CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py //unity-catalog/permissions
+
+title "Matching recovery adopts state only and does not PATCH permissions"
+update_file.py databricks.yml "grants: [{principal: $CURRENT_USER_NAME, privileges: [CREATE_TABLE]}]" ''
+trace $CLI bundle deploy
+envsubst < databricks.yml.tmpl > databricks.yml
+update_file.py databricks.yml 'grants: []' "grants: [{principal: $CURRENT_USER_NAME, privileges: [USE_SCHEMA]}]"
+trace fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy --auto-approve 2>&1 | contains.py "cannot update"
+print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle > LOG.match_setup
+update_file.py databricks.yml 'privileges: [USE_SCHEMA]' 'privileges: [CREATE_TABLE]'
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.schemas.grants_schema.grants < plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py //unity-catalog/permissions
+trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+
+title "Additive recovery resets and re-adds without a false revocation prompt"
+update_file.py databricks.yml "grants: [{principal: $CURRENT_USER_NAME, privileges: [CREATE_TABLE]}]" ''
+trace $CLI bundle deploy
+envsubst < databricks.yml.tmpl > databricks.yml
+update_file.py databricks.yml 'grants: []' "grants: [{principal: $CURRENT_USER_NAME, privileges: [USE_SCHEMA]}]"
+trace fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy --auto-approve 2>&1 | contains.py "cannot update"
+print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle > LOG.add_setup
+update_file.py databricks.yml 'privileges: [USE_SCHEMA]' 'privileges: [CREATE_TABLE, USE_SCHEMA]'
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.schemas.grants_schema.grants < plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py //unity-catalog/permissions
+trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+trace $CLI bundle plan
+mv .databricks/failure.requests "out.failure.requests.$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY.txt"
+mv .databricks/failure.state "out.failure.state.$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY.json"
+mv .databricks/failure.feature "out.failure.feature.$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY.txt"
