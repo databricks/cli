@@ -1,0 +1,20 @@
+create_policy_jobs
+
+# sdk_line prints the name of a policy-compliance-for-jobs command and the line of its
+# --debug log that names its SDK, which the case keeps per SDK in out.log.<sdk>.txt.
+sdk_line() {
+    printf '%s: ' "$1"
+    $CLI policy-compliance-for-jobs "$@" --debug 2>&1 | grep -o 'Using the .* Go SDK for policy-compliance-for-jobs commands'
+}
+
+# KD-17: the line of the --debug log that names the SDK of each command. Every command of
+# the group runs on the modular SDK, so the case has no classic-only one to check.
+title "the SDK that --debug logs"
+{
+    sdk_line enforce-compliance $JOB_A
+    sdk_line get-compliance $JOB_A
+    sdk_line list-compliance $POLICY_ID
+} &> out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "the legacy SDK when DATABRICKS_CLI_GO_SDK is unset"
+env -u DATABRICKS_CLI_GO_SDK $CLI policy-compliance-for-jobs get-compliance $JOB_A --debug 2>&1 | contains.py 'Using the legacy Go SDK for policy-compliance-for-jobs commands' &> LOG.unset
