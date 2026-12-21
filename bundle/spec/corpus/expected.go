@@ -54,7 +54,6 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ6a", path: "resources.pipelines.*.deployment", compat: "C3", reason: "the CLI value wins and the user is told; Go overwrites silently"},
 	{marker: "Δ7", compat: "C3", reason: "a secret value that comes from a variable with a default is reported for the ${variables.X.value} spelling too"},
 	{marker: "Δ9", compat: "C4", reason: "a workspace root that is not absolute is an error"},
-	{marker: "Δ11", compat: "C3", reason: "the variable overrides file: not an object is an error, an unknown key is a warning"},
 	{marker: "Δ15", compat: "C4", reason: "a UC name that matches two bundle catalogs or schemas is an error"},
 	{marker: "Δ15", config: lastStepField, reported: true, compat: "C4", reason: "after the error the fields of Go's last steps are not written (G5); Go has no error there and writes them"},
 	{marker: "Δ15", config: firstOfTwoNames, reported: true, compat: "C4", reason: "Go replaces a UC name that two resources have by a reference to the first one in map order; the spec reports the name and keeps it"},

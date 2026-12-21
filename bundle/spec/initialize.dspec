@@ -572,7 +572,6 @@ variables.*.sensitive : bool
 variables : map
   check     !is_present(overrides_text) || !failed(overrides_json)                                   E  failed to parse variables file {overrides_path}: {reason(overrides_json)}   path: none   location: none
   check     !is_present(overrides_text) || failed(overrides_json) || is_map(overrides_json)          E  failed to parse variables file {overrides_path}: invalid format   path: none   location: none   detail: Variables file must be a JSON object with the following format:\n\{"var1": "value1", "var2": "value2"\}
-  check     !is_map(overrides_file) || keys(overrides_file).all(k, is_present(.[k]))                W  key not in variables; ignored (Go set_variables.go)   Δ11
 # --var k=v (config/root.go:297-321 InitializeVariables; variable.go:77-80 Set): an assignment has "=", names a
 # defined variable that is not complex, and gives it its value once. Go stops at the first assignment that fails.
 variables : map

@@ -78,7 +78,6 @@ func (s *state) stepTargetVariables() {
 //spec:claims variables#check#5
 //spec:claims variables#check#6
 //spec:claims variables#check#7
-//spec:claims variables#check#8
 //spec:reads variables
 //spec:before variables.*.value
 func (s *state) stepVariableInputs() {
@@ -93,11 +92,6 @@ func (s *state) stepVariableInputs() {
 	case ov.read && !ov.isMap:
 		s.report(stepRule("variables#check#3"), diag.Error, fmt.Sprintf("failed to parse variables file %s: invalid format", path), Pos{})
 	}
-	for _, k := range slices.Sorted(maps.Keys(ov.vars)) {
-		if _, ok := s.cfg.Variables[k]; !ok {
-			s.report(stepRule("variables#check#4"), diag.Warning, "key not in variables; ignored (Go set_variables.go)", Pos{}, "variables", k)
-		}
-	}
 	if !s.failed() {
 		s.sensitiveVariables()
 	}
@@ -109,20 +103,20 @@ func (s *state) varFlagsFail() bool {
 	for _, kv := range s.in.Vars {
 		name, val, ok := strings.Cut(kv, "=")
 		if !ok {
-			s.report(stepRule("variables#check#5"), diag.Error, "unexpected flag value for variable assignment: "+kv, Pos{})
+			s.report(stepRule("variables#check#4"), diag.Error, "unexpected flag value for variable assignment: "+kv, Pos{})
 			return true
 		}
 		v, defined := s.cfg.Variables[name]
 		switch {
 		case !defined:
-			s.report(stepRule("variables#check#6"), diag.Error, fmt.Sprintf("variable %s has not been defined", name), Pos{})
+			s.report(stepRule("variables#check#5"), diag.Error, fmt.Sprintf("variable %s has not been defined", name), Pos{})
 			return true
 		case v != nil && v.Type == variable.VariableTypeComplex:
-			s.report(stepRule("variables#check#7"), diag.Error, "setting variables of complex type via --var flag is not supported: "+name, Pos{})
+			s.report(stepRule("variables#check#6"), diag.Error, "setting variables of complex type via --var flag is not supported: "+name, Pos{})
 			return true
 		}
 		if first, twice := given[name]; twice {
-			s.report(stepRule("variables#check#8"), diag.Error, fmt.Sprintf("failed to assign %s to %s: variable has already been assigned value: %s", val, name, first), Pos{})
+			s.report(stepRule("variables#check#7"), diag.Error, fmt.Sprintf("failed to assign %s to %s: variable has already been assigned value: %s", val, name, first), Pos{})
 			return true
 		}
 		given[name] = val
