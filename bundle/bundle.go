@@ -36,16 +36,14 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 )
 
-// SpecEngineState is what a load by the spec engine carries from the load of the files to
-// the initialize phase.
+// SpecEngineState is what the load carries from the files to the initialize phase.
 type SpecEngineState struct {
 	// Session is the engine's load, a *engine.Session of bundle/spec/engine: the files are
 	// read and the target is selected. It is not typed because the tests of the engine import
 	// this package to compare the engine with the mutators.
 	Session any
 
-	// Vars are the --var flags. The engine assigns them during initialize, where the
-	// commands on the mutators assign them to the configuration before it.
+	// Vars are the --var flags. The engine assigns them during initialize.
 	Vars []string
 
 	// Command is the name of the command that runs, for the rules that depend on it.
@@ -294,9 +292,8 @@ type Bundle struct {
 	// deploy event's bool_values and the bundle bitmap.
 	Telemetry Telemetry
 
-	// SpecEngine is set when the configuration is loaded by the spec engine
-	// (DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_SPEC_ENGINE) instead of the load and
-	// initialize mutators, nil otherwise.
+	// SpecEngine is set when the configuration is loaded (bundle/specphases), nil
+	// before.
 	SpecEngine *SpecEngineState
 
 	// Bitmap holds the config bits of the bundle bitmap: what users configure,

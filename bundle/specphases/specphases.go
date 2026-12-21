@@ -1,16 +1,14 @@
-// Package specphases is the load and initialize phases through the spec engine
-// (bundle/spec/engine), taken when DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_SPEC_ENGINE is set, and
-// the phases of bundle/phases otherwise.
+// Package specphases is the load and initialize phases of the bundle commands, through the spec
+// engine (bundle/spec/engine).
 //
 // The engine does the config processing: it reads and merges the files, selects the target and
 // runs the rules of initialize. What is not config processing stays here and runs around the engine
 // in the order of the old phases: the script hooks, the workspace client and the current user, git,
-// the bitmap and the telemetry facts. A rule the engine does not have yet
-// (bundle/spec/uncovered.txt) is still checked by its mutator; each list below names why its
-// members are there.
+// the bitmap and the telemetry facts. A rule the engine does not have yet is still checked by its
+// old mutator (standins.go).
 //
 // It is a package of its own, and the session on bundle.Bundle is not typed, because the tests of
-// the engine import bundle and bundle/phases to compare the engine with the mutators.
+// the engine import bundle.
 package specphases
 
 import (
@@ -20,17 +18,12 @@ import (
 	"reflect"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/apps"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
-	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
-	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/config/variable"
-	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/spec/engine"
-	"github.com/databricks/cli/bundle/trampoline"
 	"github.com/databricks/cli/libs/diag"
 	envlib "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
@@ -39,31 +32,32 @@ import (
 	"github.com/databricks/cli/libs/vfs"
 )
 
-// Load is phases.Load: it loads the files and keeps every target.
+// pythonUnavailable is reported for a bundle that configures Python: its phases run between the
+// rules of initialize and the engine does not have them.
+const pythonUnavailable = "Python support (PyDABs) is not available in this build of the CLI"
+
+// errNotLoaded is reported by Initialize for a bundle that no load of this package loaded.
+var errNotLoaded = errors.New("the bundle configuration was not loaded")
+
+// Load loads the files and keeps every target.
 func Load(ctx context.Context, b *bundle.Bundle) {
-	if !specLoad(ctx, b, specSelection{}) {
-		phases.Load(ctx, b)
-	}
+	specLoad(ctx, b, specSelection{})
 }
 
-// LoadDefaultTarget is phases.LoadDefaultTarget.
+// LoadDefaultTarget loads the files and selects the default target.
 func LoadDefaultTarget(ctx context.Context, b *bundle.Bundle) {
-	if !specLoad(ctx, b, specSelection{selects: true}) {
-		phases.LoadDefaultTarget(ctx, b)
-	}
+	specLoad(ctx, b, specSelection{selects: true})
 }
 
-// LoadNamedTarget is phases.LoadNamedTarget.
+// LoadNamedTarget loads the files and selects the target of that name.
 func LoadNamedTarget(ctx context.Context, b *bundle.Bundle, target string) {
-	if !specLoad(ctx, b, specSelection{selects: true, name: target}) {
-		phases.LoadNamedTarget(ctx, b, target)
-	}
+	specLoad(ctx, b, specSelection{selects: true, name: target})
 }
 
-// Initialize is phases.Initialize, through the engine for a bundle the engine loaded.
+// Initialize runs the rules of initialize on a bundle one of the loads above loaded.
 func Initialize(ctx context.Context, b *bundle.Bundle) {
 	if b.SpecEngine == nil {
-		phases.Initialize(ctx, b)
+		logdiag.LogError(ctx, errNotLoaded)
 		return
 	}
 	log.Info(ctx, "Phase: initialize")
@@ -78,69 +72,76 @@ type specSelection struct {
 	name string
 }
 
-// specLoad loads the bundle with the spec engine. It reports false, having done nothing to b, when
-// the bundle needs the old path: one that configures Python, whose phases run between the rules of
-// initialize and are not in the engine.
-func specLoad(ctx context.Context, b *bundle.Bundle, sel specSelection) bool {
-	if !env.SpecEngine(ctx) {
-		return false
-	}
+func specLoad(ctx context.Context, b *bundle.Bundle, sel specSelection) {
 	log.Info(ctx, "Phase: load")
 	in := engine.OpenInputs{Env: envlib.All(ctx)}
 	se, diags := engine.Open(ctx, b.BundleRootPath, in)
-	if specUsesPython(se.Result().Config) {
-		log.Debugf(ctx, "spec engine: the bundle configures python, using the load and initialize mutators")
-		return false
+	if specUsesPython(se.Config()) {
+		specLog(ctx, diags)
+		logdiag.LogDiag(ctx, diag.Diagnostic{Severity: diag.Error, Summary: pythonUnavailable})
+		return
 	}
 
 	// The preinit script may write the files the includes name, so it runs between the root file and
 	// the includes. The engine reads both in one call: after the script, they are read again.
-	if specHasScript(se.Result().Config, config.ScriptPreInit) {
+	if specHasScript(se.Config(), config.ScriptPreInit) {
 		specBridge(ctx, b, se)
 		bundle.ApplyContext(ctx, b, scripts.Execute(config.ScriptPreInit))
 		if logdiag.HasError(ctx) {
-			return true
+			return
 		}
 		se, diags = engine.Open(ctx, b.BundleRootPath, in)
 	}
 
 	b.SpecEngine = &bundle.SpecEngineState{Session: se}
 	specLog(ctx, diags)
-	res := se.Result()
-	b.SetIncludePatterns(res.IncludePatterns)
-	b.Metrics.ConfigurationFileCount = int64(res.ConfigurationFileCount)
-	b.ComputeIdWrittenIn, b.ClusterIdWrittenIn = res.ComputeIdWrittenIn, res.ClusterIdWrittenIn
 	b.Telemetry.MarkYAMLDuplicateKeys(specPlain(diags))
-	// Also after an error: a command that only needs the workspace of the bundle reads it.
-	specBridge(ctx, b, se)
-	if logdiag.HasError(ctx) {
-		return true
+	if logdiag.HasError(ctx) || !sel.selects {
+		// The whole tree, every target with it: a command that only needs the workspace of a
+		// broken bundle reads it, and a load without a selection keeps the targets.
+		specLoadFacts(b, se.Result())
+		specBridge(ctx, b, se)
+		if !logdiag.HasError(ctx) {
+			bundle.ApplySeqContext(ctx, b, standInsAfterOpen()...)
+		}
+		return
 	}
 
-	// Rules of the load the engine does not have.
-	bundle.ApplySeqContext(ctx, b,
-		mutator.VerifyCliVersion(),
-		validate.NoVariableReferenceInResourceKey(),
-		validate.UniqueResourceKeys(),
-	)
-	if logdiag.HasError(ctx) || !sel.selects {
-		return true
+	// No Result() before Select: it would decode the resources of every target.
+	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
+		b.Config.Bundle.DatabricksCliVersion = se.Config().Bundle.DatabricksCliVersion
+	})
+	bundle.ApplySeqContext(ctx, b, standInsAfterOpen()...)
+	if logdiag.HasError(ctx) {
+		specLoadFacts(b, se.Result())
+		specBridge(ctx, b, se)
+		return
 	}
 
 	specLog(ctx, se.Select(engine.SelectInputs{Target: sel.name}))
+	res := se.Result()
+	specLoadFacts(b, res)
 	if logdiag.HasError(ctx) {
-		// As after a failed SelectTarget: the configuration is the one of the load.
-		return true
+		// As after a failed SelectTarget: the configuration is the one of the load, which the
+		// session no longer has. The files are read again; their diagnostics are already logged.
+		loaded, _ := engine.Open(ctx, b.BundleRootPath, in)
+		specBridge(ctx, b, loaded)
+		return
 	}
-	res = se.Result()
 	b.Target = res.Target
 	b.Metrics.TargetCount = int64(res.TargetCount)
 	specBridge(ctx, b, se)
 	if logdiag.HasError(ctx) {
-		return true
+		return
 	}
 	phases.RecordConfig(ctx, b)
-	return true
+}
+
+// specLoadFacts records what Open found.
+func specLoadFacts(b *bundle.Bundle, res engine.Result) {
+	b.SetIncludePatterns(res.IncludePatterns)
+	b.Metrics.ConfigurationFileCount = int64(res.ConfigurationFileCount)
+	b.ComputeIdWrittenIn, b.ClusterIdWrittenIn = res.ComputeIdWrittenIn, res.ClusterIdWrittenIn
 }
 
 // specInitialize is Initialize for a bundle that specLoad loaded.
@@ -151,23 +152,12 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 	st := b.SpecEngine
 	se := st.Session.(*engine.Session)
 
+	bundle.ApplySeqContext(ctx, b, standInsBeforeInit()...)
+	if logdiag.HasError(ctx) {
+		return
+	}
+	// The inputs of the engine that come from the workspace.
 	bundle.ApplySeqContext(ctx, b,
-		// Rules the engine does not have, on the configuration as written.
-		resourcemutator.RejectConfiguredAppThumbnail(),
-		validate.AllResourcesHaveValues(),
-		validate.Scripts(),
-		mutator.ValidateSecretValueIsVariable(),
-
-		// The engine has this rule. It is checked here as well because the engine takes the current
-		// user as an input: asking the workspace for it comes first, and a host that is a reference
-		// would fail there with another error.
-		validate.NoInterpolationInAuthConfig(),
-
-		// Facts of the text before the references are resolved.
-		mutator.CollectEscapeTelemetry(),
-		mutator.SnapshotJobRunValueTriggers(),
-
-		// The inputs of the engine that come from the workspace.
 		mutator.InitializeCache(),
 		mutator.PopulateCurrentUser(),
 	)
@@ -225,6 +215,10 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 	} else {
 		b.WorktreeRoot = vfs.MustNew(info.WorktreeRoot)
 	}
+	// Also after an error: the old mutators that record these ran before the checks that fail.
+	specResourceFacts(b)
+	b.Telemetry.HasTfOnlyReferences = res.Facts.HasTfOnlyReferences
+	b.Telemetry.ResourceKeyHasStar = res.Facts.ResourceKeyHasStar
 	if logdiag.HasError(ctx) {
 		return
 	}
@@ -233,29 +227,10 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 		logdiag.LogError(ctx, errors.New("spec engine: no sync root"))
 		return
 	}
-	specResourceFacts(b)
 
-	// In the order of Initialize: what is not config processing, and the rules the engine does not
-	// have, on the configuration the engine left.
-	bundle.ApplySeqContext(ctx, b,
-		mutator.ConfigureWSFS(),
-		validate.NoPathSyntaxInResourceKey(),
-		resourcemutator.CapturePipelineDependencies(),
-		mutator.RecordJobRunValueTriggers(),
-		mutator.ResolveJobRunValueTriggers(),
-		mutator.MarkSelectUsed(),
-		validate.Required(),
-		validate.Enum(),
-		validate.NoStarInResourceKey(),
-		validate.PostgresDataApiSettings(),
-		mutator.ValidateJobRunTriggers(),
-		validate.LifecycleDependsOn(),
-		validate.TFOnlyReferences(),
-		resourcemutator.ConfigureAppThumbnail(),
-		trampoline.WrapperWarning(),
-		apps.Validate(),
-		scripts.Execute(config.ScriptPostInit),
-	)
+	// In the order of Initialize.
+	after := append([]bundle.Mutator{mutator.ConfigureWSFS()}, standInsAfterInit()...)
+	bundle.ApplySeqContext(ctx, b, append(after, scripts.Execute(config.ScriptPostInit))...)
 }
 
 // specUsesPython reports whether the bundle loads resources or mutators from Python

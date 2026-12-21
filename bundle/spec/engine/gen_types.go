@@ -8,7 +8,7 @@ import (
 
 type AppDeploymentMeta struct {
 	Self                    FieldMeta
-	F                       [15]FieldMeta
+	F                       [18]FieldMeta
 	CommandMeta             []FieldMeta                 // command
 	DeploymentArtifactsMeta *AppDeploymentArtifactsMeta // deployment_artifacts
 	EnvVarsMeta             []EnvVarMeta                // env_vars
@@ -27,9 +27,12 @@ const (
 	fAppDeployment_GitSource
 	fAppDeployment_HealthCheck
 	fAppDeployment_Mode
+	fAppDeployment_ScanIntegrityProtected
 	fAppDeployment_ScanOmittedCountIsLowerBound
 	fAppDeployment_ScanOmittedFindingsCount
 	fAppDeployment_ScanStatus
+	fAppDeployment_ScanSuppressedFindingsCount
+	fAppDeployment_ScanVulnerabilityDbUpdateTime
 	fAppDeployment_SourceCodePath
 	fAppDeployment_Status
 	fAppDeployment_UpdateTime
