@@ -192,7 +192,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantNotSentFirst:  5,
 			wantNotSentLast:   8,
 			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (12)", "not sent: batches 3-5 (records 5-8)"},
-			wantLineParts:     [][]string{{"batch 2 of 5", "records 3-4", "exit 12", "credentials", "not sent, so those records were not written", "Resolve the token error"}},
+			wantLineParts:     [][]string{{"batch 2 of 5", "records 3-4", "exit 12", "rejected the client ID or secret in profile P", "Fix client_id and client_secret", "not sent, so those records were not written"}},
 		},
 		{
 			name: "stop on forbidden token at batch 1",
@@ -207,6 +207,21 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantNotSentLast:   8,
 			wantErrorContains: []string{"0 of 5 batches written", "failed: batch 1 (13)", "not sent: batches 2-5 (records 3-8)"},
 			wantLineParts:     [][]string{{"batch 1 of 5", "records 1-2", "exit 13", "may not write", "not sent, so those records were not written"}},
+		},
+		{
+			name: "typed authorization failure after a written batch",
+			errors: map[int]error{
+				1: &TokenError{Source: "profile P", Table: "main.default.events", StatusCode: http.StatusForbidden, Body: "private detail"},
+			},
+			wantWritten:       1,
+			wantCode:          ExitPartiallyWritten,
+			wantCalls:         2,
+			wantFailures:      []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitNotAuthorized, Outcome: BatchNotSent}},
+			wantNotSent:       3,
+			wantNotSentFirst:  5,
+			wantNotSentLast:   8,
+			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (13)", "not sent: batches 3-5 (records 5-8)"},
+			wantLineParts:     [][]string{{"batch 2 of 5", "records 3-4", "exit 13", "service principal in profile P may not write to main.default.events", "Check the table name", "not sent, so those records were not written"}},
 		},
 		{
 			name: "stop on non-retryable token error",
