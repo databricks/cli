@@ -334,10 +334,11 @@ tasks:
       - 'uv run -p ">=3.11" --no-project python bundle/spec/lint.py -q bundle/spec/initialize.dspec'
 
   # Writes the spec as one HTML page next to it. The page is not committed (.gitignore).
+  # Another place: ./task spec-render -- -o FILE
   spec-render:
     desc: Render the bundle config spec as an HTML page (bundle/spec/initialize.html)
     cmds:
-      - 'uv run -p ">=3.11" --no-project python bundle/spec/render.py bundle/spec/initialize.dspec -o bundle/spec/initialize.html'
+      - 'uv run -p ">=3.11" --no-project python bundle/spec/render.py bundle/spec/initialize.dspec {{.CLI_ARGS | default "-o bundle/spec/initialize.html"}}'
 
   # Runs the reference interpreter on the acceptance bundles and on bundle/spec/testdata (several
   # minutes) and fails when a rule that is not listed in bundle/spec/unfired.txt fires on none of them.

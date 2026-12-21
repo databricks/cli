@@ -22,7 +22,9 @@ Nothing here is part of the shipped CLI. The packages are used by tests and tool
 
 ## Reading the spec
 
-Start with section 0 (the model) of `initialize.dspec`, then read any field in section 8.
+Start with section 0 (the model) of `initialize.dspec`, then read any field in section 8. Sections 1 to 7 are the
+contract of the kernel (types, laws, load, merge, references, effects, diagnostics); 9 is Python, 10 the exceptions
+to the laws, 11 and 12 the definitions the rules use.
 
 A field has one final value: `xform(resolve(default(input)))`. The rules of a field say what each
 step is. They are listed under the field's path (the header), one rule per line:
@@ -42,7 +44,7 @@ jobs.*.max_concurrent_runs : int?
   `presets.tags` reads the final value of that field. There is no rule order: a rule runs when its
   inputs are known.
 - Lines that start with a clause id (`L2`, `N7`, `X4`) are the contract of the kernel: loading, merging
-  and reference resolution, which are not written per field. `let` lines and section 11 define names
+  and reference resolution, which are not written per field. `let` lines (section 11) and functions (section 12) define names
   the rules use.
 - A comment above a rule names the Go code it was taken from (`file.go:line`).
 
@@ -72,7 +74,7 @@ its difference:
 
 ```
 ./task spec-lint      # parse and lint the spec (part of ./task checks)
-./task spec-render    # write bundle/spec/initialize.html (not committed)
+./task spec-render    # write bundle/spec/initialize.html (not committed); -- -o FILE for another place
 ./task generate-spec  # regenerate the typed engine; run after every spec edit
 ./task spec-firing    # slow: run all bundles and list the rules that none of them fires
 go test ./bundle/spec/...

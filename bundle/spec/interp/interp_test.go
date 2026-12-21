@@ -365,7 +365,7 @@ t : map
 	assert.Equal(t, map[string]any{"d": map[string]any{}}, out.(map[string]any)["t"])
 
 	// A rule that reads its own field by its path reads its final value, which is being computed:
-	// a cycle (spec §12).
+	// a cycle (spec §13).
 	_, diags := specRules(t, `
 t : map
   default   {d: {}}   when len(keys(t)) == 0
@@ -447,10 +447,10 @@ func writeFile(t *testing.T, dir, name, content string) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644))
 }
 
-// exampleRE is one worked example of a function, as spec §11 writes it: "#   f(args) = value".
+// exampleRE is one worked example of a function, as spec §12 writes it: "#   f(args) = value".
 var exampleRE = regexp.MustCompile(`^#\s+([a-z_][a-z0-9_]*\(.*\))\s+=\s+(.+)$`)
 
-// TestSpecExamples runs the worked examples of the functions of spec §11 (the lines that show a call
+// TestSpecExamples runs the worked examples of the functions of spec §12 (the lines that show a call
 // and its value). An example that needs a workspace, a file or a context the test does not have is
 // skipped and counted; any other example must hold.
 func TestSpecExamples(t *testing.T) {

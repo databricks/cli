@@ -744,15 +744,6 @@ func anyHasRef(v any) bool {
 // something, the config may hold unresolved references, and a warning says so. An error stops the
 // rounds, and the round that found it changes nothing, as in Go.
 func (s *state) resolveRefs() {
-	s.resolveRefRounds()
-	// Go warns about the internal fields once the references of the resources are resolved, so a
-	// field written through a variable is one too (ProcessStaticResources)
-	if !s.failed() {
-		s.reportInternalFields()
-	}
-}
-
-func (s *state) resolveRefRounds() {
 	if !s.hasRefs() {
 		return
 	}

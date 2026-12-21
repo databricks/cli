@@ -56,8 +56,15 @@ func (d *sdec) internalField(k int32, name string) {
 	d.meta.internal = append(d.meta.internal, internalHit{path: path, pos: d.spos(k)})
 }
 
-// reportInternalFields warns about the internal fields the files wrote, each path once.
-func (s *state) reportInternalFields() {
+// stepInternalFields warns about the internal fields the files wrote, each path once, after the
+// references of the resources are resolved (Go ProcessStaticResources), so a field that a resource
+// written as one reference brings in is one too. The decoder left their values out: the managed
+// value is absent. The thumbnail of an app and the triggers state of a job run are internal fields
+// as well, with the same warning on their own rules, whose values are not the engine's yet.
+//
+//spec:claims {resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id}#managed#1
+//spec:writes resources.*.*.url resources.*.*.modified_status resources.apps.*.source_code_digest resources.postgres_projects.*.uid resources.job_runs.*.resolved_job_id
+func (s *state) stepInternalFields() {
 	seen := map[string]bool{}
 	for _, h := range s.meta.internal {
 		paths := structPaths(h.path)

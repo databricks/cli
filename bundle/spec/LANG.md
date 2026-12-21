@@ -34,7 +34,7 @@ let <name> = <expr>
   first steps of Go's Initialize, which run before the others in this order. An error of such a rule ends
   Initialize at that point: the output tree is the tree of the target selection (with the current user, the git
   details and the sync section from `user` on, and the default workspace root at `root`), and no rule past the
-  point reports (spec §13, G5). A warning so marked is of those steps: it is still reported after the error.
+  point reports (spec §7, G5). A warning so marked is of those steps: it is still reported after the error.
   `stop: last` on a `managed` rule or an `xform` is the other end: the rule is of the steps after Go's last check,
   so after any error it has not run (the field is as the files wrote it, and the rule reports nothing).
 - `detail: <text>` after the message of a `check`, a `managed` rule or an `alias`: the detail of the diagnostic,
@@ -136,7 +136,7 @@ writes is not seen by a load check.
   is no separate key-set read. (The targets need none: their fields are input only.)
 - A rule does not read its own field by its path; it reads `.`. In a `default` or `fill` (body and
   guard) `.` is the input value, in `xform` and `drop` the resolved value, in `check` the final value.
-  A read of the own field by path is a cycle (spec §12), and is reported as one. `F@resolved` of
+  A read of the own field by path is a cycle (spec §13), and is reported as one. `F@resolved` of
   the own field in an xform is `.`.
 - A rule of the load that rewrites the value of a file before the files are merged (the shorthand of a target
   variable, L8) reads the paths of that file: Go runs it on the file alone.

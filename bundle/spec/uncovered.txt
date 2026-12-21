@@ -35,15 +35,12 @@ job_runs.*.lifecycle.triggers[*]#check#7
 job_runs.*.lifecycle.triggers[*]#check#8
 artifacts.*#check#3
 apps.*.thumbnail#check#3
-root_file#check#4
-root_file#check#5
-root_file#check#6
 job_runs.*.lifecycle.triggers[*]#check#9
 variables.*.lookup#check#3
 pipelines.*.libraries#check#1
 experimental.scripts.preinit#check#2
 experimental.scripts.postinit#check#2
-res_user#check#1
+resources_as_written#check#1
 include[*]#check#4
 include#check#2
 include#check#3
@@ -61,3 +58,5 @@ python#check#3
 python#check#4
 cluster_policies.*.policy_family_definition_overrides#xform#1
 cluster_policies.*.{definition, policy_family_definition_overrides}#check#1
+bundle.engine#check#2
+bundle.engine#check#3
