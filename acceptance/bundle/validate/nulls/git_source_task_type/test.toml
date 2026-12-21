@@ -1,0 +1,1 @@
+Badness = 'In a job with git_source, an empty (null) task-type block such as "notebook_task:" fails every bundle command with "expected a map to index notebook_task.source, found nil" and no location; it should be skipped, like an absent block.'

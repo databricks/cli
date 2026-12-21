@@ -1,0 +1,6 @@
+# An included resource file named like foo.job.yml whose section has everything under it commented out.
+trace musterr $CLI bundle validate
+
+# The same with a targets section.
+update_file.py resources/empty.job.yml "resources:" "targets:"
+trace musterr $CLI bundle validate
