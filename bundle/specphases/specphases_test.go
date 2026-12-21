@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/logdiag"
 	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
@@ -20,14 +19,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const specEngineVariable = "DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_SPEC_ENGINE"
-
 var specTestUser = &iam.User{UserName: "steve@example.test", DisplayName: "Steve", Id: "1"}
 
 func specTestContext(t *testing.T) context.Context {
 	ctx := logdiag.InitContext(cmdio.MockDiscard(t.Context()))
 	logdiag.SetCollect(ctx, true)
-	return env.Set(ctx, specEngineVariable, "1")
+	return ctx
 }
 
 func specTestBundle(t *testing.T, files map[string]string) *bundle.Bundle {
@@ -123,24 +120,31 @@ func TestSpecLoadKeepsTargets(t *testing.T) {
 	assert.Nil(t, b.Target)
 }
 
-func TestSpecLoadIsOffByDefault(t *testing.T) {
-	ctx := logdiag.InitContext(cmdio.MockDiscard(t.Context()))
-	b := specTestBundle(t, map[string]string{"databricks.yml": specSideStateBundle, "resources/a.yml": specSideStateJob})
-	LoadNamedTarget(ctx, b, "dev")
-	require.False(t, logdiag.HasError(ctx))
-	assert.Nil(t, b.SpecEngine)
-	assert.Equal(t, "dev", b.Config.Bundle.Target)
+// A bundle that loads resources from Python is refused: its phases run between the rules of
+// initialize and the engine does not have them.
+func TestSpecLoadPythonIsRefused(t *testing.T) {
+	for _, text := range []string{
+		"python:\n  resources:\n    - 'resources:load_resources'\n",
+		"experimental:\n  python:\n    mutators:\n      - 'mutators:m'\n",
+		"experimental:\n  pydabs:\n    enabled: true\n",
+	} {
+		ctx := specTestContext(t)
+		b := specTestBundle(t, map[string]string{"databricks.yml": "bundle:\n  name: py\n" + text})
+		LoadDefaultTarget(ctx, b)
+		diags := logdiag.FlushCollected(ctx)
+		require.Len(t, diags, 1, text)
+		assert.Equal(t, pythonUnavailable, diags[0].Summary)
+		assert.Nil(t, b.SpecEngine)
+	}
 }
 
-// A bundle that loads resources from Python stays on the mutators: its phases run between the
-// rules of initialize.
-func TestSpecLoadPythonUsesMutators(t *testing.T) {
+func TestSpecInitializeNeedsALoad(t *testing.T) {
 	ctx := specTestContext(t)
-	b := specTestBundle(t, map[string]string{"databricks.yml": "bundle:\n  name: py\npython:\n  resources:\n    - 'resources:load_resources'\n"})
-	LoadDefaultTarget(ctx, b)
-	require.False(t, logdiag.HasError(ctx), logdiag.FlushCollected(ctx))
-	assert.Nil(t, b.SpecEngine)
-	assert.Equal(t, "default", b.Config.Bundle.Target)
+	b := specTestBundle(t, map[string]string{"databricks.yml": specSideStateBundle})
+	Initialize(ctx, b)
+	diags := logdiag.FlushCollected(ctx)
+	require.Len(t, diags, 1)
+	assert.Equal(t, errNotLoaded.Error(), diags[0].Summary)
 }
 
 func TestSpecLoadReportsDiagnostics(t *testing.T) {

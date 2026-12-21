@@ -28,6 +28,6 @@ paths:
 
 **RULE: A step claims the rules it implements (`//spec:claims <rule id>`) and reports with their ids.** Read the claimed rules next to the step's code: guard, value, message, path and severity must be those of the rule. A step that does more than its rules, or a rule changed to fit a step, is a finding.
 
-**RULE: Run the acceptance tests with the typed engine on.** `DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_SPEC_ENGINE=1 go test ./acceptance -run TestAccept/bundle`. A golden file that changes needs the Δ that explains it; without one the engine is wrong.
+**RULE: Run the bundle acceptance tests.** `go test ./acceptance -run TestAccept/bundle`; the bundle commands run on the typed engine. A golden file that changes needs the Δ that explains it; without one the engine is wrong.
 
 **Review severity:** a rule without a test bundle or without Go evidence, a Δ without a class, a corpus pair that newly differs, and a claimed rule changed without its step are blocking findings.
