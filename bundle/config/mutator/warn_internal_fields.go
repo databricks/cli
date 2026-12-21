@@ -3,9 +3,7 @@ package mutator
 import (
 	"context"
 	"fmt"
-	"maps"
 	"reflect"
-	"slices"
 	"strings"
 	"sync"
 
@@ -103,7 +101,7 @@ func skipInternalFieldWalk(p string) bool {
 	return false
 }
 
-// matchingPaths returns the paths in view, in key order, that match parent, where "*" matches any
+// matchingPaths returns the paths in view, in key order (see [structvar.View.MapItems]), that match parent, where "*" matches any
 // map key, with the views at them.
 func matchingPaths(view structvar.View, parent []string) ([]*structpath.PathNode, []structvar.View) {
 	paths := []*structpath.PathNode{nil}
@@ -119,13 +117,9 @@ func matchingPaths(view structvar.View, parent []string) ([]*structpath.PathNode
 				}
 				continue
 			}
-			items := map[string]structvar.View{}
 			for k, child := range v.MapItems() {
-				items[k] = child
-			}
-			for _, k := range slices.Sorted(maps.Keys(items)) {
 				nextPaths = append(nextPaths, structpath.NewStringKey(paths[i], k))
-				nextViews = append(nextViews, items[k])
+				nextViews = append(nextViews, child)
 			}
 		}
 		paths, views = nextPaths, nextViews
