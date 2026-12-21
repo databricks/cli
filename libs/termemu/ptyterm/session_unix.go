@@ -170,11 +170,13 @@ var signalMu sync.Mutex
 // start is dropped with the others, which is what the ignore would have done.
 // The semantics of Notify, Stop and Ignore are in https://pkg.go.dev/os/signal.
 //
-// A blocked signal also survives exec, and the Go runtime keeps an inherited
-// block on SIGPIPE (it unblocks the others in childSignals at startup), so a
-// child would never see a SIGPIPE sent to it. Go has no option for the child's
-// mask, but fork copies the calling thread's mask, so start runs on a locked
-// thread with childSignals unblocked.
+// exec also keeps the signal mask, and the Go runtime keeps some inherited
+// blocks, SIGPIPE among childSignals (it unblocks INT, QUIT, HUP and TERM at
+// startup). os/exec has no option for the child's mask, but the runtime saves
+// the forking thread's live mask before fork and the child restores it
+// (syscall_runtime_BeforeFork), so start runs on a locked thread with no signal
+// blocked, as a child of a fresh terminal session would start. A signal blocked
+// and pending in the parent can be delivered to that thread while start runs.
 func withDefaultSignals(start func() error) error {
 	// Two starts overlapping here can each read the other's half-finished
 	// disposition: one stops handling a signal while the other reads it as
@@ -184,7 +186,7 @@ func withDefaultSignals(start func() error) error {
 	defer signalMu.Unlock()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	restoreMask, err := unblockOnThread(childSignals)
+	restoreMask, err := clearThreadMask()
 	if err != nil {
 		return err
 	}

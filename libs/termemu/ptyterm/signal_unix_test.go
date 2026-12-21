@@ -20,10 +20,12 @@ import (
 
 // A command started in the background from a non-interactive shell begins with
 // INT and QUIT ignored, and an ignored disposition survives exec. The helper
-// below is started with the same signals ignored, and on Linux also blocked (a
-// blocked signal survives exec too), so Start must give its child the defaults
-// anyway. The list is wider than what a shell sets, so a change that resets
-// only some of them is caught.
+// below is started with the same signals ignored, so Start must give its child
+// the defaults anyway. The list is wider than what a shell sets, so a change
+// that resets only some of them is caught. On Linux the helper is also started
+// with them blocked, since a blocked signal survives exec too; its Go runtime
+// unblocks all but SIGPIPE at startup, so SIGPIPE is the case that checks the
+// mask.
 var inheritedIgnored = []os.Signal{syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGPIPE}
 
 // signalHelperEnv selects the scenario that TestSignalHelper runs in the child
