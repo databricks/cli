@@ -357,6 +357,8 @@ func (d *sdec) anchorContainer(v int32) bool {
 			}
 			n++
 		}
+	default:
+		// a scalar without an anchor is not such a block
 	}
 	return n > 0
 }

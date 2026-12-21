@@ -107,8 +107,8 @@ func (s *state) stepResourceKeys() {
 			rule = stepRule("resources.*.*#check#2")
 		}
 		s.diags = append(s.diags, Diagnostic{
-			Diagnostic: diag.Diagnostic{Severity: diag.Error, Summary: "multiple resources or scripts have been defined with the same key: " + k, Locations: p.locs, Paths: p.paths},
-			Rule:       rule,
+			Severity: diag.Error, Summary: "multiple resources or scripts have been defined with the same key: " + k, Locations: p.locs, Paths: p.paths,
+			Rule: rule,
 		})
 	}
 }

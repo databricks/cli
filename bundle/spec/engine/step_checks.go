@@ -296,10 +296,10 @@ func (s *state) stepTFOnlyReferences() {
 				continue
 			}
 			s.facts.HasTfOnlyReferences = true
-			d := Diagnostic{Diagnostic: diag.Diagnostic{
+			d := Diagnostic{
 				Severity: diag.Error,
-				Summary:  fmt.Sprintf("%q: Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine", ref),
-			}, Rule: rule}
+				Summary:  fmt.Sprintf("%q: Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine", ref), Rule: rule,
+			}
 			if locs := s.meta.Locate(structPaths(s.refPath)[0]); len(locs) > 0 {
 				d.Locations = locs[:1]
 			}
