@@ -598,8 +598,8 @@ func (p *modularPlanner) planCall(
 		plan.Flags = append(plan.Flags, flag)
 	}
 
-	// The classic command skips an argument of the request body with --json, unless it
-	// has a name prompt.
+	// The classic command skips an argument of the request body with --json, also behind
+	// a name prompt, but the modular path plans the skip only on a command without one.
 	skippedWithJSON := m.HasJSONFlag() && !s.HasNamePrompt(m)
 	for _, f := range m.RequiredPositionalArguments {
 		fp, reason := target(f)
@@ -898,7 +898,8 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 // planUnscannable marks fp, a positional argument of a message or a list, Unscannable,
 // when its sdk-go field holds one too: the classic command fails on it without --json,
 // and the modular one fails the same way. skippedWithJSON reports that --json skips the
-// argument; without that, the command always fails, which the template doesn't render.
+// argument on a command without a name prompt. Otherwise the command stays classic-only,
+// also where the classic one skips the argument behind its name prompt.
 func planUnscannable(fp *FieldPlan, skippedWithJSON bool) classicOnly {
 	kind, want := "message", sdkgo.JSONTypeObject
 	if fp.Field.Entity.ArrayValue != nil {
