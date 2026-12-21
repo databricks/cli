@@ -300,6 +300,11 @@ Stack Trace:
 
 	// Run the command
 	cmd, err = cmd.ExecuteContextC(ctx)
+	// Unwrap the status before enriching errors: some enrichers inspect only the outermost error.
+	statusErr, hasStatus := err.(*ExitStatusError) //nolint:errorlint // Preserve other wrappers' text.
+	if hasStatus {
+		err = statusErr.Err
+	}
 	// The error as the command returned it, before the enrichment below.
 	failure := suggestsFeedback(err)
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
@@ -318,6 +323,9 @@ Stack Trace:
 			err = auth.AppendAccountHostHint(cmdctx.WorkspaceClient(cmd.Context()).Config, err)
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", err.Error())
+	}
+	if hasStatus {
+		err = &ExitStatusError{Status: statusErr.Status, Err: err}
 	}
 
 	// A coding agent that hits a CLI defect or a server error gets the pointer to `databricks

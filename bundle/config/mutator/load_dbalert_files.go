@@ -119,6 +119,7 @@ alerts:
 					Detail:    "When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: " + strings.Join(allowedInYAML, ", "),
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, k),
 					Locations: v.Locations(),
+					Cause:     nil,
 				},
 			}
 		}
@@ -141,6 +142,7 @@ alerts:
 					Detail:    "",
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
+					Cause:     nil,
 				},
 			}
 		}
@@ -156,6 +158,7 @@ alerts:
 					Detail:    "",
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
+					Cause:     nil,
 				},
 			}
 		}
@@ -170,6 +173,7 @@ alerts:
 					Detail:    "Please inline the alert configuration in the bundle configuration to use variables",
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
+					Cause:     nil,
 				},
 			}
 		}
@@ -282,6 +286,7 @@ func invalidAlertFileDiag(alertKey, filePath string, alertV dyn.Value, err error
 			ID:        diag.ID(""),
 			Severity:  diag.Error,
 			Summary:   fmt.Sprintf("invalid .dbalert.json file %s: %s", filePath, err),
+			Cause:     err,
 			Detail:    "",
 			Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 			Locations: alertV.Get("file_path").Locations(),

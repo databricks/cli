@@ -125,6 +125,32 @@ func TestExecuteDescribesAndEnrichesSDKGoErrors(t *testing.T) {
 	assert.Contains(t, output, "Next steps:")
 }
 
+func TestExecuteExitStatusPreservesErrorOutput(t *testing.T) {
+	var outputs []string
+	for _, status := range []int{1, 2} {
+		stderr := &bytes.Buffer{}
+		cmd := &cobra.Command{
+			Use:           "test",
+			SilenceUsage:  true,
+			SilenceErrors: true,
+			RunE: func(*cobra.Command, []string) error {
+				err := sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: http.StatusForbidden, Body: []byte(`{"error_code":"PERMISSION_DENIED","message":"no access"}`)})
+				if status == 2 {
+					return &ExitStatusError{Status: status, Err: err}
+				}
+				return err
+			},
+		}
+		cmd.SetErr(stderr)
+		err := execute(t.Context(), cmd, nil)
+		require.Error(t, err)
+		assert.Equal(t, status, ExitStatus(err))
+		outputs = append(outputs, stderr.String())
+	}
+	assert.Equal(t, "Error: no access\n", outputs[0])
+	assert.Equal(t, outputs[0], outputs[1])
+}
+
 func TestExecuteAppendsAccountHostHint(t *testing.T) {
 	tests := []struct {
 		name     string

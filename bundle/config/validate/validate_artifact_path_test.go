@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -53,6 +54,7 @@ func TestValidateArtifactPathWithVolumeInBundle(t *testing.T) {
 	assert.Equal(t, diag.Diagnostics{{
 		Severity: diag.Error,
 		Summary:  "volume catalogN.schemaN.volumeN does not exist",
+		Cause:    &apierr.APIError{StatusCode: 404},
 		Locations: []diag.Location{
 			{File: "file", Line: 1, Column: 1},
 			{File: "file", Line: 2, Column: 2},
@@ -78,11 +80,12 @@ func TestValidateArtifactPath(t *testing.T) {
 	}
 
 	bundletest.SetLocation(b, "workspace.artifact_path", []diag.Location{{File: "file", Line: 1, Column: 1}})
-	assertDiags := func(t *testing.T, diags diag.Diagnostics, expected string) {
+	assertDiags := func(t *testing.T, diags diag.Diagnostics, expected string, cause error) {
 		assert.Len(t, diags, 1)
 		assert.Equal(t, diag.Diagnostics{{
 			Severity:  diag.Error,
 			Summary:   expected,
+			Cause:     cause,
 			Locations: []diag.Location{{File: "file", Line: 1, Column: 1}},
 			Paths:     structpath.NewPathSlice("workspace", "artifact_path"),
 		}}, diags)
@@ -123,7 +126,7 @@ func TestValidateArtifactPath(t *testing.T) {
 		b.SetWorkpaceClient(m.WorkspaceClient)
 
 		diags := ValidateArtifactPath().Apply(ctx, b)
-		assertDiags(t, diags, tc.expectedSummary)
+		assertDiags(t, diags, tc.expectedSummary, tc.err)
 	}
 }
 
@@ -170,6 +173,7 @@ func TestValidateArtifactPathWithInvalidPaths(t *testing.T) {
 		require.Equal(t, diag.Diagnostics{{
 			Severity:  diag.Error,
 			Summary:   "expected UC volume path to be in the format /Volumes/<catalog>/<schema>/<volume>/..., got " + p,
+			Cause:     fmt.Errorf("expected UC volume path to be in the format /Volumes/<catalog>/<schema>/<volume>/..., got %s", p),
 			Locations: []diag.Location{{File: "config.yml", Line: 1, Column: 2}},
 			Paths:     structpath.NewPathSlice("workspace", "artifact_path"),
 		}}, diags)

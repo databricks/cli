@@ -5,6 +5,6 @@
     "command": "bundle_deploy",
     "operating_system": "[OS]",
     "execution_time_ms": SMALL_INT,
-    "exit_code": 1
+    "exit_code": 2
   }
 }

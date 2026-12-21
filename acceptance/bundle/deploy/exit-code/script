@@ -1,0 +1,65 @@
+title "An initialization server failure exits 1"
+# Current-user lookups retry 500 but not 501.
+fault.py "GET /api/2.0/preview/scim/v2/Me" 501 0 1
+trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A dropped connection during initialization exits 1"
+# The CLI retries a cut-off read twice.
+fault.py "GET /api/2.0/preview/scim/v2/Me" truncate 0 3
+trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A validation failure exits 2"
+trace musterr $CLI bundle deploy -t broken
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A returned initialization error exits 2"
+DATABRICKS_BUNDLE_ENGINE=terraform trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A pipeline deploy validation failure exits 2"
+DATABRICKS_BUNDLE_ENGINE=terraform trace musterr $CLI pipelines deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A post-initialization validation failure exits 2"
+trace musterr $CLI bundle deploy -t invalid-artifact
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A validation API failure also exits 2"
+fault.py "GET /api/2.1/unity-catalog/volumes/main.default.validation" 499 0 1 CANCELLED
+trace musterr $CLI bundle deploy -t validation-outage
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A validation server failure exits 1"
+# Reads retry twice on HTTP 500.
+fault.py "GET /api/2.1/unity-catalog/volumes/main.default.validation" 500 0 3 INTERNAL_ERROR
+trace musterr $CLI bundle deploy -t validation-outage
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A terminal error alongside a server failure exits 2"
+# The table_update error is terminal; the volume read fails with 500 after its retries.
+fault.py "GET /api/2.1/unity-catalog/volumes/main.default.validation" 500 0 3 INTERNAL_ERROR
+trace musterr $CLI bundle deploy -t mixed
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A state pull failure between initialization and validation exits 1"
+mkdir -p .databricks/bundle/default
+cp databricks.yml .databricks/bundle/default/resources.json
+trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+rm .databricks/bundle/default/resources.json
+
+title "A failed create exits 1"
+# History retries failed creates, so both requests must fail; matching the name confines the fault.
+fault.py --body-contains foo-outage "POST /api/2.2/jobs/create" 500 0 2 INTERNAL_ERROR
+trace musterr $CLI bundle deploy -t outage
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A rejected create also exits 1"
+fault.py --body-contains foo-rejected "POST /api/2.2/jobs/create" 400 0 2 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy -t rejected
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A successful deploy exits 0"
+trace $CLI bundle deploy

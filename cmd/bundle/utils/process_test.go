@@ -2,12 +2,18 @@ package utils
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -48,6 +54,54 @@ func TestIsNewerVersion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, isNewerVersion(tt.state, tt.current))
+		})
+	}
+}
+
+func TestWorthRetrying(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "bad request",
+			err:  &apierr.APIError{StatusCode: http.StatusBadRequest},
+		},
+		{
+			name: "request timeout",
+			err:  &apierr.APIError{StatusCode: http.StatusRequestTimeout},
+			want: true,
+		},
+		{
+			name: "rate limited",
+			err:  &apierr.APIError{StatusCode: http.StatusTooManyRequests},
+			want: true,
+		},
+		{
+			name: "server error",
+			err:  &apierr.APIError{StatusCode: http.StatusServiceUnavailable},
+			want: true,
+		},
+		{
+			name: "network failure",
+			err:  &url.Error{Op: "Get", URL: "https://databricks.test", Err: errors.New("connection reset by peer")},
+			want: true,
+		},
+		{
+			name: "cut-off body",
+			err:  fmt.Errorf("response body: %w", io.ErrUnexpectedEOF),
+			want: true,
+		},
+		{
+			name: "plain error",
+			err:  errors.New("something failed"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, worthRetrying(t.Context(), tt.err))
 		})
 	}
 }

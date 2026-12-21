@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -34,9 +36,11 @@ import (
 	"github.com/databricks/cli/libs/dyn/dynref"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
@@ -112,6 +116,20 @@ type ProcessOptions struct {
 	IsPipelinesCLI bool
 }
 
+// worthRetrying reports whether err is a server error, a 408 or 429, or a network failure that
+// outlasted the SDK's retries.
+func worthRetrying(ctx context.Context, err error) bool {
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
+		return apiErr.StatusCode >= http.StatusInternalServerError ||
+			apiErr.StatusCode == http.StatusTooManyRequests ||
+			apiErr.StatusCode == http.StatusRequestTimeout
+	}
+	if _, ok := errors.AsType[*url.Error](err); ok {
+		return true
+	}
+	return retry.IsTransientRead(ctx, err)
+}
+
 func ProcessBundle(cmd *cobra.Command, opts ProcessOptions) (*bundle.Bundle, error) {
 	b, _, err := ProcessBundleRet(cmd, opts)
 	return b, err
@@ -150,6 +168,25 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	} else {
 		ctx = logdiag.InitContext(ctx)
 		cmd.SetContext(ctx)
+	}
+
+	validating := true
+	if opts.Deploy {
+		defer func() {
+			if !validating || retErr == nil {
+				return
+			}
+			// Any terminal error means the config must change, even next to a retryable one.
+			// When errors were logged, retErr is only the already-printed sentinel.
+			errs := []error{retErr}
+			if logdiag.HasError(ctx) {
+				errs = logdiag.ErrorCauses(ctx)
+			}
+			if !slices.ContainsFunc(errs, func(err error) bool { return !worthRetrying(ctx, err) }) {
+				return
+			}
+			retErr = &root.ExitStatusError{Status: 2, Err: retErr}
+		}()
 	}
 
 	shouldReadState := opts.ReadState || opts.AlwaysPull || opts.InitIDs || opts.ErrorOnEmptyState || opts.PreDeployChecks || opts.Deploy || opts.ReadPlanPath != ""
@@ -293,6 +330,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// background until the state mode is chosen below.
 	var recordsHistory <-chan phases.HistoryDecision
 
+	// Deploy pulls state between initialization and the shared validation checks.
+	validating = false
 	if shouldReadState {
 		// PullResourcesState depends on stateFiler which needs b.Config.Workspace.StatePath which is set in phases.Initialize
 		stateDesc = statemgmt.PullResourcesState(ctx, b, statemgmt.AlwaysPull(opts.AlwaysPull))
@@ -338,6 +377,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		opts.PreDeployChecks = true
 	}
 
+	validating = true
 	if opts.FastValidate {
 		t1 := time.Now()
 		fastValidate := validate.FastValidate()
@@ -370,6 +410,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
+	validating = false
 	var libs phases.LibLocationMap
 
 	if opts.Build {
