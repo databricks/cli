@@ -75,35 +75,3 @@ func (c configureAppThumbnail) Apply(_ context.Context, b *bundle.Bundle) diag.D
 
 	return diags
 }
-
-type rejectConfiguredAppThumbnail struct{}
-
-// RejectConfiguredAppThumbnail fails on resources.apps.*.thumbnail in the user's config. Only
-// ConfigureAppThumbnail sets it, from thumbnail_path, and a value written by hand would reach the
-// API without its checks. It runs before the Python mutators, which would otherwise fail first on
-// a field the PyDABs App model does not declare.
-func RejectConfiguredAppThumbnail() bundle.Mutator {
-	return &rejectConfiguredAppThumbnail{}
-}
-
-func (r rejectConfiguredAppThumbnail) Name() string {
-	return "RejectConfiguredAppThumbnail"
-}
-
-func (r rejectConfiguredAppThumbnail) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
-	var diags diag.Diagnostics
-	// Written, not WrittenAll: an empty thumbnail sets nothing, and main accepts it.
-	view := b.Config.View().Written()
-	for _, name := range slices.Sorted(maps.Keys(b.Config.Resources.Apps)) {
-		v := view.Lookup(structpath.NewPath(nil, "resources", "apps", name, "thumbnail"))
-		if !v.IsValid() {
-			continue
-		}
-		diags = diags.Append(diag.Diagnostic{
-			Severity:  diag.Error,
-			Summary:   "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead",
-			Locations: v.Locations(),
-		})
-	}
-	return diags
-}
