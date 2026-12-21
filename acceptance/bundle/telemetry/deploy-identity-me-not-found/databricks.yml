@@ -1,7 +1,0 @@
-bundle:
-  name: identity-me-shadow-404
-
-resources:
-  jobs:
-    job_one:
-      name: job one

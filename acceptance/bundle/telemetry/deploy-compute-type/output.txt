@@ -35,8 +35,6 @@ has_serverless_compute true
 has_serverless_compute true
 has_spark_python_task true
 has_spark_python_task true
-identity_me.ok true
-identity_me.ok true
 immutable_snapshot_used false
 immutable_snapshot_used false
 local.cache.attempt true
