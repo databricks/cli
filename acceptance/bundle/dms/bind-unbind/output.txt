@@ -17,7 +17,7 @@ To proceed, use --auto-approve after reviewing the plan above.
 
 >>> print_requests.py --dms //api/2.0/bundle
 
->>> [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+>>> DATABRICKS_AUTO_DEPLOY_ATTEMPT=webhook-triggers/[UUID][0]/attempts/[UUID][1] [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
