@@ -119,6 +119,8 @@ github.com/databricks/sdk-go/uc/artifactallowlists v0.10.0 h1:x/cQUe5C6lQWuxhUvF
 github.com/databricks/sdk-go/uc/artifactallowlists v0.10.0/go.mod h1:12bJ2VSKxBndWIioNOGpHf6IiMHYjcp2LSNCUo4A6qg=
 github.com/databricks/sdk-go/uc/credentials v0.13.0 h1:BCj5K3RqK8XJnkhsSXsmafDjcHJM/FQRt3C2sTj295w=
 github.com/databricks/sdk-go/uc/credentials v0.13.0/go.mod h1:6/9kdgfVYXz3WZwz+RN3hVSp6Np1yCqzx6j4+agqZms=
+github.com/databricks/sdk-go/uc/metastores v0.11.0 h1:yE0DntYQEgFjXt8x8VniNgvMKVUm/FRH8nZi6qfDJWk=
+github.com/databricks/sdk-go/uc/metastores v0.11.0/go.mod h1:5PUzk0uXAUrY1ptHBkFbpsKNgZ4XOhQs5MkYeJ1BK5w=
 github.com/databricks/sdk-go/uc/resourcequotas v0.11.0 h1:NDqR+6ZoJ28j/PWZrw1R2sG+EpNScyJUOsBOobuKbuY=
 github.com/databricks/sdk-go/uc/resourcequotas v0.11.0/go.mod h1:NmaslVtTXLdIjO5TmdwoNwyZKdoLehJqd62iZHB6mY0=
 github.com/databricks/sdk-go/usagedashboards v0.11.0 h1:Bjel7iwW/XWEXpeRMbAJ9n6jGetr045bgU+w3wTdlcI=

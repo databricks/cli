@@ -1,0 +1,4 @@
+# A reference to the app's own id in an internal field is ignored before any cycle check, so
+# validate and plan accept the config.
+trace $CLI bundle validate
+trace $CLI bundle plan
