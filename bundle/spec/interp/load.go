@@ -149,9 +149,6 @@ func (in *Interp) parseFile(path string) (v *Value, ok bool) {
 		return nil, false
 	}
 	if d := targetsShape(path, v); d != nil {
-		if d.Rule.Marker != "" {
-			in.Marks[d.Rule.Marker]++
-		}
 		in.loadError(*d)
 		return nil, false
 	}
@@ -161,11 +158,8 @@ func (in *Interp) parseFile(path string) (v *Value, ok bool) {
 // targetsShape is the error of a file whose targets section the loader cannot take (L2): a scalar, or
 // a target whose variables block is a scalar (Go config/root.go scalarTargetsError and the walk of
 // rewriteTargetShorthands). Under the old name environments those shapes are left to the normalization,
-// as in Go; one written as one whole reference, which the normalization lets through, is the error (Δ61).
+// as in Go.
 func targetsShape(file string, v *Value) *Diag {
-	if e := v.Get("environments"); e.K == scalar && isPureRef(e) {
-		return &Diag{Severity: diag.Error, Summary: "expected map, found " + kindName(e), Path: parsePath("environments"), Loc: e.Loc, Rule: Rule{Marker: "Δ61"}}
-	}
 	t := v.Get("targets")
 	if t.K == scalar {
 		return &Diag{Severity: diag.Error, Summary: "expected map, found " + kindName(t), Path: parsePath("targets"), Loc: t.Loc}
