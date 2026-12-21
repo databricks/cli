@@ -1810,3 +1810,42 @@ func TestNoAnonymousPointerEmbedsInStateAndRemote(t *testing.T) {
 	slices.Sort(offenders)
 	assert.Empty(t, offenders, "embed by value instead")
 }
+
+// creationFieldNames are the names the APIs give fields they set once at creation.
+var creationFieldNames = []string{
+	"create_time",
+	"created_at",
+	"created_at_timestamp",
+	"created_by",
+	"created_time",
+	"creation_time",
+	"creation_timestamp",
+	"creator",
+	"creator_user_name",
+}
+
+// A reference to a backend-set creation field of a resource updated in place
+// must resolve at plan time; delayed, it plans a no-op update or a recreate of
+// every dependent that the deploy only lowers once the value is known.
+func TestCreationFieldsStable(t *testing.T) {
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		if !adapter.HasDoUpdate() {
+			continue
+		}
+
+		for _, name := range creationFieldNames {
+			path := structpath.MustParsePath(name)
+			if structaccess.ValidatePath(adapter.RemoteType(), path) != nil {
+				continue
+			}
+			if structaccess.ValidatePath(adapter.StateType(), path) == nil {
+				// In the config: resolves locally.
+				continue
+			}
+			assert.True(t, adapter.FieldIsStableOutput(path),
+				"%s.%s is set by the backend at creation; declare it under stable_output_fields in configs/%s.yml", resourceType, name, resourceType)
+		}
+	}
+}

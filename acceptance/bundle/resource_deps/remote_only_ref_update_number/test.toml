@@ -1,5 +1,4 @@
-Badness = "The plan still shows the update of jobs.number_ref: the reference to created_time, which only the backend sets, is unknown at plan time while jobs.other is updated. Only the deploy, once the reference resolves to the deployed value, skips it. The plan should show no action for number_ref."
 Cloud = false
-# A plan file stores numbers as JSON numbers; the saved plan must lower the made-up change
-# like a fresh one.
+# A plan file stores numbers as JSON numbers; the saved plan must skip number_ref like a
+# fresh one.
 EnvMatrix.READPLAN = ["", "1"]

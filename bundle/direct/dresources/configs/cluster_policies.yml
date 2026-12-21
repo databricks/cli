@@ -4,3 +4,8 @@ backend_defaults:
   # leaves definition empty, so old/new are nil and backend_defaults skips the
   # server-computed remote value; without this every deploy sees drift and re-Edits.
   - field: definition
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: policy_id
+  - field: created_at_timestamp
+  - field: creator_user_name

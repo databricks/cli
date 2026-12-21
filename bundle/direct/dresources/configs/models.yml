@@ -19,3 +19,5 @@ ignore_local_changes:
 stable_output_fields:
   # model_id (the permissions object ID) is assigned at creation and kept on update.
   - field: model_id
+  # Assigned by the backend at creation and kept on update.
+  - field: creation_timestamp

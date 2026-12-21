@@ -29,3 +29,7 @@ backend_defaults:
   # leaves the remote value alone (set outside the bundle, or by a config that later dropped it)
   # rather than planning an update that cannot change it.
   - field: custom_max_retention_hours
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: created_at
+  - field: created_by

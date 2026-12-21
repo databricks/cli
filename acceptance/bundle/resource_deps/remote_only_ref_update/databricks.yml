@@ -17,6 +17,15 @@ resources:
       name: changed-ref
       description: schema updated at ${resources.schemas.referent.updated_at}
 
+    # Backend-set fields of a pipeline and a schema that their updates keep.
+    pipeline_creator_ref:
+      name: pipeline-creator-ref
+      description: pipeline created by ${resources.pipelines.recreate_to_update.creator_user_name}
+
+    schema_creator_ref:
+      name: schema-creator-ref
+      description: schema created by ${resources.schemas.referent.created_by}
+
     my_job:
       name: my-job
       tasks:
@@ -25,7 +34,7 @@ resources:
             notebook_path: /Workspace/test
 
   job_runs:
-    # job_parameters recreate the run: the made-up change must not run the job again.
+    # job_parameters recreate the run: an unchanged reference must not run the job again.
     params_ref:
       job_id: ${resources.jobs.my_job.id}
       job_parameters:
@@ -38,8 +47,7 @@ resources:
       comment: first
 
   pipelines:
-    # storage is immutable: the made-up change plans a recreate, and the real name change
-    # left over is an update.
+    # storage is immutable: a change to it would recreate; the name change is an update.
     recreate_to_update:
       name: pipeline-first
       storage: /tmp/${resources.jobs.other.creator_user_name}
