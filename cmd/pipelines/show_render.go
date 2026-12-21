@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"golang.org/x/term"
@@ -77,12 +78,19 @@ func renderJSON(w io.Writer, columns []string, rows [][]string) error {
 	if err != nil {
 		return fmt.Errorf("marshal results: %w", err)
 	}
-	fmt.Fprintf(w, "%s\n", output)
-	return nil
+	_, err = fmt.Fprintf(w, "%s\n", output)
+	return err
 }
 
 // renderTable writes a width-aware text table: cells cap at maxColumnWidth, and a positive width that the table exceeds drops trailing columns behind a "..." marker.
 func renderTable(ctx context.Context, columns []string, rows [][]string, width int) error {
+	columns = escapeControls(columns)
+	escaped := make([][]string, len(rows))
+	for i, row := range rows {
+		escaped[i] = escapeControls(row)
+	}
+	rows = escaped
+
 	n := len(columns)
 	colWidth := make([]int, n)
 	for i, col := range columns {
@@ -130,6 +138,36 @@ func renderTable(ctx context.Context, columns []string, rows [][]string, width i
 	data.Footer = append(data.Footer, rowCountLabel(len(rows)))
 
 	return cmdio.RenderWithTemplate(ctx, data, "", rowTemplate)
+}
+
+// escapeControls returns the cells with control characters written as escapes,
+// such as \n, so that a cell stays on one line and its width is measurable, and
+// an escape sequence in a value doesn't reach the terminal.
+func escapeControls(cells []string) []string {
+	out := make([]string, len(cells))
+	for i, cell := range cells {
+		if strings.IndexFunc(cell, unicode.IsControl) < 0 {
+			out[i] = cell
+			continue
+		}
+		var b strings.Builder
+		for _, r := range cell {
+			switch {
+			case r == '\n':
+				b.WriteString(`\n`)
+			case r == '\r':
+				b.WriteString(`\r`)
+			case r == '\t':
+				b.WriteString(`\t`)
+			case unicode.IsControl(r):
+				fmt.Fprintf(&b, `\u%04x`, r)
+			default:
+				b.WriteRune(r)
+			}
+		}
+		out[i] = b.String()
+	}
+	return out
 }
 
 func rowCountLabel(n int) string {
@@ -212,4 +250,16 @@ func detectWidth(out io.Writer) int {
 		return 0
 	}
 	return width
+}
+
+// duplicateColumn returns the first column name that appears more than once.
+func duplicateColumn(columns []string) (string, bool) {
+	seen := map[string]bool{}
+	for _, c := range columns {
+		if seen[c] {
+			return c, true
+		}
+		seen[c] = true
+	}
+	return "", false
 }

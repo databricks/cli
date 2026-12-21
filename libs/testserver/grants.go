@@ -57,13 +57,8 @@ func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string
 		}
 		for _, p := range change.Remove {
 			if addSet[p] {
-				return Response{
-					StatusCode: http.StatusBadRequest,
-					Body: map[string]string{
-						"error_code": "INVALID_PARAMETER_VALUE",
-						"message":    fmt.Sprintf("Duplicate privileges to add and delete for principal %s.", change.Principal),
-					},
-				}
+				return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+					fmt.Sprintf("Duplicate privileges to add and delete for principal %s.", change.Principal))
 			}
 		}
 	}
@@ -137,6 +132,9 @@ func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string
 		}
 	}
 
+	if request.OmitPermissionsInResponse {
+		return Response{Body: catalog.UpdatePermissionsResponse{}}
+	}
 	return Response{Body: catalog.UpdatePermissionsResponse{PrivilegeAssignments: assignments}}
 }
 

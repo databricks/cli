@@ -14,6 +14,8 @@ import (
 	"github.com/databricks/cli/internal/build"
 )
 
+// No Sources: every test subscribes, so a change to this package would select every test
+// and leave no room in the limit for the tests a branch changed.
 var Fixture = internal.Fixture{Run: run}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
@@ -50,6 +52,10 @@ func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExpo
 		Env:   []string{"CLI=" + cli},
 		Repls: versionRepls(version),
 	}, nil
+}
+
+func init() {
+	internal.RegisterFixture("cli", Fixture)
 }
 
 func cliVersion(ctx context.Context, fx *internal.FixtureContext, cli string) (string, error) {

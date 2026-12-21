@@ -493,7 +493,7 @@ func newExecuteCommandSync() *cobra.Command {
 	// TODO: array: args
 	// TODO: map via StringToStringVar: envs
 	var executionTimeoutParam string
-	cmd.Flags().StringVar(&executionTimeoutParam, "execution-timeout", executionTimeoutParam, `Maximum time to wait for the command to finish; expiration returns TIMED_OUT.`)
+	cmd.Flags().StringVar(&executionTimeoutParam, "execution-timeout", executionTimeoutParam, `Maximum execution duration.`)
 
 	cmd.Use = "execute-command-sync NAME CMD"
 	cmd.Short = `*Beta* Run a command in a sandbox and wait for its result.`
@@ -511,7 +511,7 @@ Run a command in a sandbox and wait for its result.
   Arguments:
     NAME: Resource name of the sandbox to run the command in, in the form
       sandboxes/{sandbox_id}. Bound from the URL path.
-    CMD: Executable or command to run (e.g. /bin/echo, python3).`
+    CMD: Program to execute (e.g. /bin/echo).`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"

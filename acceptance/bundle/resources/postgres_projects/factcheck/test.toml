@@ -3,6 +3,9 @@
 # no engine — run once.
 EnvMatrix.DMS = []
 
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
 [[Repls]]
 # * reports the first field missing from the body; which one is not contractual.
 Old = "Field 'spec\\.[a-z_.]+' is in update_mask but not provided"
