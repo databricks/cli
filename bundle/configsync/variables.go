@@ -153,6 +153,14 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unsel
 		resourcemutator.MergePipelineClusters(),
 		resourcemutator.MergeApps(),
 	)
+
+	// Put back the variable references that target selection replaced with the variable's
+	// value to merge a target override into it (for example tasks: ${var.job_tasks}). The
+	// value's nodes are located in the variable's default, which every target reads, so a
+	// change there is left unapplied like any other change under a variable reference.
+	if err := fresh.Config.RestoreInlinedReferences(); err != nil {
+		log.Warnf(ctx, "config-remote-sync: cannot restore the variable references of target overrides: %v", err)
+	}
 	return alignBySource(b.Config.View(), fresh.Config.View()), unselected
 }
 
