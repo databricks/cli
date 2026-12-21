@@ -887,8 +887,9 @@ jobs.*.tasks[*]†.sql_task.file.source : enum?
   check     !is_present(.@userconfig)                                                       E  deployment_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles
 {jobs,pipelines}.*.deployment.version_id
   check     !is_present(.@userconfig)                                                       E  version_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles
+# Go annotate_jobs.go:27-30 replaces the block of a file, silently
 jobs.*.deployment : map
-  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ6a   stop: last
+  xform     {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}   (§10 E15)   stop: last
 jobs.*.format : enum
   xform     MULTI_TASK   (§10 E15)   stop: last
 # Go annotate_jobs.go: EDITABLE only on a Databricks runtime, in /Workspace, in development, with the experimental YAML sync env var set
@@ -945,8 +946,9 @@ pipelines.*.libraries : list
 # before this step (initialize.go:170, 175), so the case is reached under those three commands only.
 pipelines.*.lifecycle.depends_on : list
   xform     len(pipe_waits(path_of("resources.pipelines", key))) == 0 ? . : flatten([is_present(.) ? . : [], pipe_waits(path_of("resources.pipelines", key)).map(t, {resource: replace(t, "^resources[.]", "")})])   when !contains(key, ".") && !contains(key, "[")   (§10 E10)
+# Go annotate_pipelines.go:23-26 replaces the block of a file, silently
 pipelines.*.deployment : map
-  managed   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}  W  user value replaced by the CLI value (Go annotate_pipelines.go)   Δ6a   stop: last
+  xform     {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}   (§10 E15)   stop: last
 
 ### resources: other types
 alerts.*.run_as : map                 default run_as        when !is_present(run_as.group_name) && !legacy_run_as   mutated: skip
@@ -1245,7 +1247,8 @@ E13 K3  artifact files: each source is replaced by its glob matches, and wheels 
         (expandGlobs, patchwheel FilterLatestWheels); a native tgz keeps its files unexpanded
 E14 K3  permission owner fix: the deploying user's CAN_MANAGE becomes IS_OWNER on jobs, pipelines and sql_warehouses
         (and an owner entry is added when there is none); on other types a missing CAN_MANAGE entry is added (owner_fix)
-E15 K3  jobs.*.format and jobs.*.edit_mode: the CLI's value replaces a written one, silently (Go annotate_jobs.go)
+E15 K3  jobs.*.format, jobs.*.edit_mode and the deployment block of a job and of a pipeline: the CLI's value replaces a
+        written one, silently (Go annotate_jobs.go, annotate_pipelines.go)
 E16 K8  a drop applies to a whole reference in a field of a pointer type, an xform does not (§0)
 
 ## 11  LETS

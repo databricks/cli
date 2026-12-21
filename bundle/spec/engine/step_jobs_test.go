@@ -160,3 +160,26 @@ func TestAppResourcesWithoutNameGiveNoDiagnostic(t *testing.T) {
 	require.Len(t, cfg.Resources.Apps["x"].Resources, 1)
 	assert.Equal(t, "second", cfg.Resources.Apps["x"].Resources[0].Description)
 }
+
+// Go replaces the deployment block a file wrote for a job or a pipeline, without a diagnostic
+// (annotate_jobs.go:27-30, annotate_pipelines.go:23-26).
+func TestWrittenDeploymentBlockIsReplacedWithoutDiagnostic(t *testing.T) {
+	cfg, _, ds := loadText(t, refBundleHead+`resources:
+  jobs:
+    j:
+      name: j
+      deployment:
+        kind: BUNDLE
+        metadata_file_path: /tmp/metadata.json
+  pipelines:
+    p:
+      name: p
+      deployment:
+        kind: BUNDLE
+        metadata_file_path: /tmp/metadata.json
+`)
+	assert.Empty(t, ds)
+	want := cfg.Workspace.StatePath + "/metadata.json"
+	assert.Equal(t, want, cfg.Resources.Jobs["j"].Deployment.MetadataFilePath)
+	assert.Equal(t, want, cfg.Resources.Pipelines["p"].Deployment.MetadataFilePath)
+}
