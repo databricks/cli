@@ -1,0 +1,9 @@
+# The --target flag of `pipelines update` is the pipeline's target schema, not a
+# bundle target, so a databricks.yml in the working directory must not claim it.
+pipeline_id=$($CLI pipelines create --json '{"name": "p", "catalog": "main"}' | jq -r .pipeline_id)
+
+title "Update the target schema from a bundle directory"
+trace $CLI pipelines update $pipeline_id --name p --catalog main --target my_schema
+
+title "The pipeline has the new target schema"
+trace $CLI pipelines get $pipeline_id | gron.py | grep spec.target
