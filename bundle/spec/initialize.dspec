@@ -1291,7 +1291,8 @@ Y1  load_resources is given the tree with the entry and settle rules applied to 
 Y2  apply_mutators is given the tree of Y1 with the entry and settle rules applied to the added resources. A value
     below a resource that comes back changed, added or removed is a write: it is the input of its field, in place
     of what the files and the target gave, and a removed key is absent. A list that changed is one write of the
-    whole list. At a write and below it the rules marked `mutated: skip` do not apply: the resource got them
+    whole list, and so is a field of a map type (tags, custom_tags) that gained or lost a key: the rule of such a
+    map is on the map (testdata/142). At a write and below it the rules marked `mutated: skip` do not apply: the resource got them
     before Python saw it (resource_mutator.go:234-257 NormalizeResources). Every other rule applies. A resource
     added or removed → E "unexpected added resources: [...]" or "unexpected deleted resources: [...]".
 Y3  A change outside resources → E "unexpected change at "<path>" (insert | delete | update)". Removing an empty

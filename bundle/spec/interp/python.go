@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -195,6 +196,9 @@ func (in *Interp) pythonAdd(before, after *Value) {
 // epochs applied. Removing an empty map, an empty list or a null is no change (Y3).
 func (in *Interp) pythonDiff(p path, before, after *Value) {
 	switch {
+	case before.K == mapv && after.K == mapv && isMapType(p) && !sameKeys(before, after):
+		// a map (tags) that gained or lost a key: the rules of the map are those of a write
+		in.pythonWrites[p.String()] = after
 	case before.K == mapv && after.K == mapv:
 		for _, k := range before.Keys {
 			b := before.Fields[k]
@@ -216,6 +220,27 @@ func (in *Interp) pythonDiff(p path, before, after *Value) {
 	default:
 		in.pythonWrites[p.String()] = after
 	}
+}
+
+// isMapType reports whether the field p is of a map type of the schema (not a struct).
+func isMapType(p path) bool {
+	t, _ := typeAt(p)
+	return deref(t).Kind() == reflect.Map
+}
+
+// sameKeys reports whether two maps have the same keys with a value.
+func sameKeys(a, b *Value) bool {
+	for _, k := range a.Keys {
+		if a.Fields[k].IsSet() != b.Get(k).IsSet() {
+			return false
+		}
+	}
+	for _, k := range b.Keys {
+		if b.Fields[k].IsSet() != a.Get(k).IsSet() {
+			return false
+		}
+	}
+	return true
 }
 
 func pythonEmpty(v *Value) bool {
