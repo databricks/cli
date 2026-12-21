@@ -53,6 +53,9 @@ type Session struct {
 type OpenInputs struct {
 	// Env is the process environment the engine reads (DATABRICKS_*, BUNDLE_VAR_*), for every stage.
 	Env map[string]string
+	// CLIVersion is the version the constraint of bundle.databricks_cli_version is checked against;
+	// "" is the version of this build.
+	CLIVersion string
 }
 
 // SelectInputs are the inputs of the target selection.
@@ -132,7 +135,7 @@ const nameTargetSuffix = "${bundle.name}/${bundle.target}"
 // is never nil: when the files cannot be read it holds what was merged before the error.
 func Open(ctx context.Context, bundleRoot string, in OpenInputs) (*Session, Diagnostics) {
 	l, err := loadFiles(bundleRoot)
-	s := &state{ctx: ctx, cfg: l.cfg, meta: l.meta, root: l.meta.Root, in: Inputs{Env: in.Env}, dir: bundleRoot}
+	s := &state{ctx: ctx, cfg: l.cfg, meta: l.meta, root: l.meta.Root, in: Inputs{Env: in.Env, CLIVersion: in.CLIVersion}, dir: bundleRoot}
 	se := &Session{s: s, done: 1, dec: l.dec}
 	for _, d := range l.diags {
 		s.diags = append(s.diags, Diagnostic{Diagnostic: d})
@@ -313,7 +316,7 @@ func (se *Session) stopAt(point Stop, mark int) {
 		}
 	}
 	s.diags = kept
-	fresh, _ := Open(s.ctx, s.dir, OpenInputs{Env: s.in.Env})
+	fresh, _ := Open(s.ctx, s.dir, OpenInputs{Env: s.in.Env, CLIVersion: s.in.CLIVersion})
 	if fresh.loadErr || fresh.s.failed() {
 		return
 	}

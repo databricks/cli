@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	semver "github.com/Masterminds/semver/v3"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/rt"
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/notebook"
 )
 
@@ -247,4 +249,38 @@ func (s *state) resRef(v rt.Opt[string]) rt.Opt[string] {
 		return v
 	}
 	return rt.Some(*field)
+}
+
+// satisfies is satisfies(v, c): the Masterminds semver constraint c accepts the version v (Go
+// verify_cli_version.go). A version or a constraint that does not parse is a failure, absent here:
+// the rules check the syntax of c first.
+func (s *state) satisfies(v, c rt.Opt[string]) rt.Opt[bool] {
+	if !v.Ok || !c.Ok {
+		return rt.Opt[bool]{}
+	}
+	version, err := semver.NewVersion(v.V)
+	if err != nil {
+		return rt.Opt[bool]{}
+	}
+	cons, err := semver.NewConstraint(c.V)
+	if err != nil {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(cons.Check(version))
+}
+
+// cliVersion is cli_version(): the version of the CLI of this run.
+func (s *state) cliVersion() rt.Opt[string] {
+	if s.in.CLIVersion != "" {
+		return rt.Some(s.in.CLIVersion)
+	}
+	return rt.Some(build.GetInfo().Version)
+}
+
+// cliIsDev is cli_is_dev(): the prerelease of the version is exactly "dev", as Masterminds reads
+// it (verify_cli_version.go).
+func (s *state) cliIsDev() rt.Opt[bool] {
+	_, pre, _ := strings.Cut(s.cliVersion().V, "-")
+	pre, _, _ = strings.Cut(pre, "+")
+	return rt.Some(pre == "dev")
 }

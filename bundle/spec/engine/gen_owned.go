@@ -10,6 +10,7 @@ var OwnedFields = []string{
 	"artifacts.*.files",
 	"artifacts.*.path",
 	"bundle.cluster_id",
+	"bundle.databricks_cli_version",
 	"bundle.deployment.lock.enabled",
 	"bundle.engine",
 	"bundle.environment",
@@ -275,6 +276,9 @@ var OwnedRules = map[int]bool{
 	502:  true, // targets#alias#1
 	503:  true, // targets#check#1
 	506:  true, // variables.*#default#1
+	509:  true, // bundle.databricks_cli_version#check#1
+	510:  true, // bundle.databricks_cli_version#check#2
+	511:  true, // bundle.databricks_cli_version#check#3
 	519:  true, // resources.*.*#check#1
 	522:  true, // resources.*.*#check#2
 	524:  true, // targets.*.resources.*.*#check#1

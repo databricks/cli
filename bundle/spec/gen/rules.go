@@ -26,6 +26,7 @@ var sliceNodes = []string{
 	"bundle.engine",
 	"bundle.terraform",
 	"bundle.name",
+	"bundle.databricks_cli_version",
 	"bundle",
 	"resources.dashboards.*.parent_path",
 	"resources.genie_spaces.*.parent_path",
@@ -217,6 +218,9 @@ var handBuiltins = map[string]handBuiltin{
 	"overrides_file": {"s.overridesFile", "any"},
 	"bundle_root":    {"s.bundleRoot", "string"},
 	"res_ref":        {"s.resRef", "string"},
+	"satisfies":      {"s.satisfies", "bool"},
+	"cli_version":    {"s.cliVersion", "string"},
+	"cli_is_dev":     {"s.cliIsDev", "bool"},
 }
 
 // compiler turns the rules of the slice into Go. It inlines lets and functions at the AST level, so
