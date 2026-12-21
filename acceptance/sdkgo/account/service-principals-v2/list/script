@@ -1,0 +1,6 @@
+# The stub returns the same page for every startIndex, so --limit ends the listing. The
+# CLI asks for one more item before it checks --limit, so the SDK requests the next page.
+trace $CLI account service-principals-v2 list --attributes id,displayName --excluded-attributes roles --filter 'displayName sw "e"' --sort-by displayName --sort-order descending --limit 2
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

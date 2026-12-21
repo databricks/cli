@@ -1836,7 +1836,7 @@
                         "$ref": "#/$defs/string"
                       },
                       "on_value_change": {
-                        "description": "Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies. A field that only the backend sets is unknown while its resource is updated, so the run re-fires even when that field keeps its value.",
+                        "description": "Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies.",
                         "$ref": "#/$defs/interface"
                       }
                     },
@@ -7449,7 +7449,8 @@
                     "READ_METADATA",
                     "CREATE_FEATURE",
                     "READ_FEATURE",
-                    "EXTERNAL_USE_LOCATION"
+                    "EXTERNAL_USE_LOCATION",
+                    "USE_PATH"
                   ],
                   "enumDescriptions": [
                     "",
@@ -7505,7 +7506,8 @@
                     "",
                     "",
                     "",
-                    "[Public Preview]"
+                    "[Public Preview]",
+                    ""
                   ]
                 },
                 {
@@ -8511,10 +8513,9 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "image_uri": {
-                      "description": "[Private Preview] Customer-provided container image to use as the whole environment for this workload, stored in\nDatabricks Artifact Registry and named by its Unity Catalog name and tag, as\n`catalog.schema.artifact:tag`. Cannot be combined with `environment_version` or\n`base_environment`.",
+                      "description": "[Beta] Customer-provided container image to use as the whole environment for this workload, stored in\nDatabricks Artifact Registry and named by its Unity Catalog name and tag, as\n`catalog.schema.artifact:tag`. Cannot be combined with `environment_version` or\n`base_environment`.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "java_dependencies": {
                       "description": "List of Java dependencies. Each dependency is a string representing a Java library path. For example: `/Volumes/path/to/test.jar`.",
@@ -13044,7 +13045,13 @@
                   "description": "PerformanceTarget defines how performant (lower latency) or cost efficient the execution of run on serverless compute should be.\nThe performance mode on the job or pipeline should map to a performance setting that is passed to Cluster Manager\n(see cluster-common PerformanceTarget).",
                   "enum": [
                     "PERFORMANCE_OPTIMIZED",
+                    "COST_OPTIMIZED",
                     "STANDARD"
+                  ],
+                  "enumDescriptions": [
+                    "",
+                    "[Beta]",
+                    ""
                   ]
                 },
                 {
@@ -14607,6 +14614,11 @@
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
                     },
+                    "overrides": {
+                      "description": "Overrides applied to runs started by this trigger.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.TriggerConfigurationOverrides",
+                      "x-databricks-launch-stage": "GA"
+                    },
                     "pause_status": {
                       "description": "Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.PauseStatus",
@@ -14630,6 +14642,26 @@
                     "table_update": {
                       "description": "Table update trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.TableUpdateTriggerConfiguration",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "jobs.TriggerConfigurationOverrides": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Settings that override job defaults for runs started by this trigger.",
+                  "properties": {
+                    "job_parameters": {
+                      "description": "Job parameter values keyed by name. Keys must be defined on the job.\nOmitted parameters inherit their job defaults. Values support the dynamic value\nreferences available for this trigger type.",
+                      "$ref": "#/$defs/map/string",
                       "x-databricks-launch-stage": "GA"
                     }
                   },
@@ -20511,9 +20543,9 @@
                   "description": "TikTok Ads specific options for ingestion",
                   "properties": {
                     "custom_report_options": {
-                      "description": "[Beta] (Optional) Custom report definition. When set, the table is treated as a\nuser-defined TikTok Ads custom report: the connector synthesizes a report\nrequest from the dimensions, metrics, report type, and data level specified\nhere. Supersedes the deprecated top-level dimensions/metrics/report_type/\ndata_level/query_lifetime fields above.",
+                      "description": "[Public Preview] (Optional) Custom report definition. When set, the table is treated as a\nuser-defined TikTok Ads custom report: the connector synthesizes a report\nrequest from the dimensions, metrics, report type, and data level specified\nhere. Supersedes the deprecated top-level dimensions/metrics/report_type/\ndata_level/query_lifetime fields above.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "data_level": {
                       "description": "[Public Preview] Deprecated. Use custom_report_options.data_level instead.",
@@ -20576,29 +20608,29 @@
                   "description": "User-defined custom report for the TikTok Ads connector. Groups the\ndimensions + metrics + report type + data level that define a TikTok Ads\ncustom report request.",
                   "properties": {
                     "data_level": {
-                      "description": "[Beta] (Optional) Data level for the report.\nIf not specified, defaults to AUCTION_CAMPAIGN.",
+                      "description": "[Public Preview] (Optional) Data level for the report.\nIf not specified, defaults to AUCTION_CAMPAIGN.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.TikTokAdsOptionsTikTokDataLevel",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "dimensions": {
-                      "description": "[Beta] (Optional) Dimensions to include in the report (e.g. \"campaign_id\",\n\"adgroup_id\", \"ad_id\", \"stat_time_day\", \"stat_time_hour\").",
+                      "description": "[Public Preview] (Optional) Dimensions to include in the report (e.g. \"campaign_id\",\n\"adgroup_id\", \"ad_id\", \"stat_time_day\", \"stat_time_hour\").",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "metrics": {
-                      "description": "[Beta] (Optional) Metrics to include in the report (e.g. \"spend\", \"impressions\",\n\"clicks\", \"conversion\", \"cpc\").",
+                      "description": "[Public Preview] (Optional) Metrics to include in the report (e.g. \"spend\", \"impressions\",\n\"clicks\", \"conversion\", \"cpc\").",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "query_lifetime": {
-                      "description": "[Beta] (Optional) Whether to request lifetime metrics (all-time aggregated data).\nWhen true, the report returns all-time data.\nIf not specified, defaults to false.",
+                      "description": "[Public Preview] (Optional) Whether to request lifetime metrics (all-time aggregated data).\nWhen true, the report returns all-time data.\nIf not specified, defaults to false.",
                       "$ref": "#/$defs/bool",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "report_type": {
-                      "description": "[Beta] (Optional) Report type for the TikTok Ads API.\nIf not specified, defaults to BASIC.",
+                      "description": "[Public Preview] (Optional) Report type for the TikTok Ads API.\nIf not specified, defaults to BASIC.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.TikTokAdsOptionsTikTokReportType",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     }
                   },
                   "additionalProperties": false

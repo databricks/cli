@@ -5,7 +5,6 @@
   "path": "/api/compute-migrations/v1/migrations/[UUID]/rejectTranslation",
   "body": {
     "etag": "2",
-    "migration_id": "[UUID]",
     "rejection_reason": "Keep the cluster size."
   }
 }
@@ -13,7 +12,6 @@
   "method": "POST",
   "path": "/api/compute-migrations/v1/migrations/[UUID]/rejectTranslation",
   "body": {
-    "migration_id": "[UUID]",
     "rejection_reason": "Use a smaller node type."
   }
 }

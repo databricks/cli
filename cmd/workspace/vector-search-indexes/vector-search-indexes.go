@@ -22,14 +22,15 @@ var cmdOverrides []func(*cobra.Command)
 // Spec declares the command for this service.
 var Spec = root.CommandSpec{
 	Use:     "vector-search-indexes",
-	Short:   `**Index**: An efficient representation of your embedding vectors that supports real-time and efficient approximate nearest neighbor (ANN) search queries.`,
+	Short:   `**Index**: An efficient representation of your data that supports real-time vector (approximate nearest neighbor, ANN), full-text keyword, and hybrid search queries.`,
 	GroupID: "vectorsearch",
 	Build:   buildCommand,
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
-	cmd.Long = `**Index**: An efficient representation of your embedding vectors that supports
-  real-time and efficient approximate nearest neighbor (ANN) search queries.
+	cmd.Long = `**Index**: An efficient representation of your data that supports real-time
+  vector (approximate nearest neighbor, ANN), full-text keyword, and hybrid
+  search queries.
 
   There are 2 types of AI Search indexes: - **Delta Sync Index**: An index that
   automatically syncs with a source Delta Table, automatically and incrementally
