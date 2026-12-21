@@ -165,8 +165,10 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 				fail(codes.Unavailable),
 				fail(codes.Unavailable),
 			},
-			exitCode: ExitUnavailable,
-			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+			written:             1,
+			exitCode:            ExitPartiallyWritten,
+			progress:            WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
 			wantRetryLines: []string{
 				"batch 1 of 2: attempt 2 of 5",
 				"batch 1 of 2: attempt 3 of 5",
@@ -175,12 +177,13 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 			},
 		},
 		{
-			name:           "a rejection after a retried attempt was not written",
-			written:        1,
-			answers:        []func(context.Context) error{fail(codes.Unavailable), fail(codes.InvalidArgument)},
-			exitCode:       ExitPartiallyWritten,
-			progress:       WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
-			wantRetryLines: []string{"batch 1 of 2: attempt 2 of 5"},
+			name:                "a rejection after an uncertain retry remains unknown",
+			written:             1,
+			answers:             []func(context.Context) error{fail(codes.Unavailable), fail(codes.InvalidArgument)},
+			exitCode:            ExitPartiallyWritten,
+			progress:            WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+			wantRetryLines:      []string{"batch 1 of 2: attempt 2 of 5"},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
 		},
 		{
 			name:     "a first rejection was not written",
@@ -215,10 +218,11 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 				fail(codes.Unavailable),
 				fail(codes.Unauthenticated),
 			},
-			refreshFails:   true,
-			exitCode:       ExitCredentialsRejected,
-			progress:       WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
-			wantRetryLines: []string{"batch 1 of 2: attempt 2 of 5", "batch 1 of 2: attempt 3 of 5"},
+			refreshFails:        true,
+			exitCode:            ExitCredentialsRejected,
+			progress:            WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+			wantRetryLines:      []string{"batch 1 of 2: attempt 2 of 5", "batch 1 of 2: attempt 3 of 5"},
+			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
 		},
 		{
 			name:     "an endpoint without Zerobus",
@@ -325,7 +329,7 @@ func TestIngestUnaryReportsRetryAndDuplicateRange(t *testing.T) {
 
 	count, maybeDuplicated, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, func(line string) {
 		retryLines = append(retryLines, line)
-	})
+	}, func(string) {})
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
 	assert.Equal(t, []string{"batch 1 of 1: attempt 2 of 5"}, retryLines)
@@ -344,7 +348,7 @@ func TestIngestUnarySendsTheCLIUserAgent(t *testing.T) {
 
 	ctx := useragent.InContext(t.Context(), "ingest-test", "1")
 
-	_, _, err := IngestUnary(ctx, endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, discardRetry)
+	_, _, err := IngestUnary(ctx, endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true, discardRetry, func(string) {})
 	require.NoError(t, err)
 	assert.Contains(t, userAgent, useragent.FromContext(ctx))
 }

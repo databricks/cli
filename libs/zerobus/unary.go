@@ -179,6 +179,10 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 			log.Debugf(ctx, "zerobus: batch %d of %d failed: %v", i+1, len(batches), err)
 			f := describeFailure(ctx, err, attempts, endpoint, writtenBatches, firstRecord-1, len(batch))
 			interrupted = f.interrupted
+			if attempts.maybeDuplicated.Load() {
+				// A later rejection cannot prove an earlier attempt was not written.
+				f.outcome = BatchUnknown
+			}
 			if len(batches) > 1 && f.interrupted {
 				// A stop can race with the batch in flight.
 				f.outcome = BatchUnknown
@@ -374,10 +378,8 @@ func describeFailure(ctx context.Context, err error, attempts *attemptTracker, e
 		}
 		return f
 	}
-	// The last attempt got no token, but the SDK retried an earlier attempt
-	// that may have written the batch. A server rejection keeps its outcome: the
-	// same body is rejected the same way, so an earlier attempt was rejected
-	// too or not processed.
+	// The last attempt got no token, but an earlier attempt may have written
+	// the batch.
 	if isTokenErr && attempts.earlierAttemptSent() {
 		f.outcome = BatchUnknown
 	}
