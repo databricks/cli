@@ -6,6 +6,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,4 +65,19 @@ func TestRedactSensitiveConfigValues(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestIsSensitiveResourceField(t *testing.T) {
+	for path, want := range map[string]bool{
+		"resources.secrets.s.value":           true,
+		"resources.secrets.s.effective_value": true,
+		"resources.secrets['a.b'].value":      true,
+		"resources.secrets.s.key":             false,
+		"resources.secrets.s":                 false,
+		"resources.jobs.j.value":              false,
+		"variables.secrets.s.value":           false,
+	} {
+		assert.Equal(t, want, IsSensitiveResourceField(structpath.MustParsePath(path)), path)
+	}
+	assert.False(t, IsSensitiveResourceField(nil))
 }

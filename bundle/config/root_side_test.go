@@ -257,6 +257,59 @@ func TestSetLocations(t *testing.T) {
 	assert.Error(t, root.SetLocations(structpath.NewPath(files, 5, "source"), first))
 }
 
+func TestSetLocationsBatch(t *testing.T) {
+	root := loadSide(t)
+	files := structpath.MustParsePath("artifacts.wheels.files")
+	first := root.GetLocationsOf(structpath.NewPath(files, 0, "source"))
+	second := root.GetLocationsOf(structpath.NewPath(files, 1))
+
+	artifact := root.Artifacts["wheels"]
+	artifact.Files = append(artifact.Files, config.ArtifactFile{Source: "first/a.whl"})
+	require.NoError(t, root.SetLocationsBatch([]config.LocatedPath{
+		{Path: structpath.NewPath(files, 2), Locations: second},
+		{Path: structpath.NewPath(files, 2, "source"), Locations: first},
+	}))
+
+	assert.Equal(t, second, root.GetLocationsOf(structpath.NewPath(files, 2)))
+	assert.Equal(t, first, root.GetLocationsOf(structpath.NewPath(files, 2, "source")))
+	assert.NoError(t, root.SetLocationsBatch(nil))
+}
+
+func TestWalkStrings(t *testing.T) {
+	root := loadSide(t)
+	got := map[string]string{}
+	root.WalkStrings(structpath.MustParsePath("resources.jobs"), func(field *structpath.PathNode, text string) {
+		got[field.String()] = text
+	})
+	assert.Equal(t, "one", got["resources.jobs.a.tasks[0].task_key"])
+	// The text of a reference in a field that is not a string, and a key with a dot.
+	assert.Equal(t, "${resources.jobs.b.max_concurrent_runs}", got["resources.jobs.a.max_concurrent_runs"])
+	assert.Equal(t, "${resources.jobs.b.name}", got["resources.jobs.a.tags['with.dot']"])
+	assert.Equal(t, "escaped $${resources.jobs.a.name}", got["resources.jobs.b.name"])
+	assert.NotContains(t, got, "resources.schemas.s.name")
+
+	root.WalkStrings(structpath.MustParsePath("resources.missing"), func(*structpath.PathNode, string) {
+		t.Error("nothing to visit")
+	})
+}
+
+func TestCheckpointRestore(t *testing.T) {
+	root := loadSide(t)
+	checkpoint := root.Checkpoint()
+	files := structpath.MustParsePath("artifacts.wheels.files")
+	location := root.GetLocationOf(structpath.NewPath(files, 1))
+
+	root.Artifacts["wheels"].Files = []config.ArtifactFile{{Source: "other.whl"}}
+	require.NoError(t, root.MoveListElements(files, []int{-1}))
+	root.Resources.Jobs["a"].Name = "changed"
+	require.Zero(t, root.GetLocationOf(structpath.NewPath(files, 0)))
+
+	require.NoError(t, root.Restore(checkpoint))
+	assert.Equal(t, "job ${resources.schemas.s.name}", root.Resources.Jobs["a"].Name)
+	assert.Equal(t, "second.whl", root.Artifacts["wheels"].Files[1].Source)
+	assert.Equal(t, location, root.GetLocationOf(structpath.NewPath(files, 1)))
+}
+
 func TestPopulateLocationsAndReferences(t *testing.T) {
 	root := loadSide(t)
 	snapshot := root.SnapshotReferences()

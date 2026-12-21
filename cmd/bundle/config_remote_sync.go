@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
@@ -248,7 +249,8 @@ func (e *printedError) Unwrap() error { return root.ErrAlreadyPrinted }
 func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
 	buildCtx := logdiag.IsolatedContext(ctx)
 	logdiag.SetCollect(buildCtx, true)
-	before := b.Config.Value()
+	before := b.Config.Checkpoint()
+	needsArtifacts := refersToArtifacts(b)
 	phases.Build(buildCtx, b)
 	diags := logdiag.FlushCollected(buildCtx)
 
@@ -258,7 +260,7 @@ func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
 	// resolved only by the build, so the plan cannot be computed without it.
 	failed := diags.HasError()
 	fatal := failed && (b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper) ||
-		refersToArtifacts(before))
+		needsArtifacts)
 	for _, d := range diags {
 		if !fatal && d.Severity == diag.Error {
 			d.Severity = diag.Warning
@@ -272,21 +274,16 @@ func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
 		return nil, root.ErrAlreadyPrinted
 	}
 
-	err := b.Config.Mutate(func(dyn.Value) (dyn.Value, error) {
-		return before, nil
-	})
-	if err != nil {
+	if err := b.Config.Restore(before); err != nil {
 		return nil, err
 	}
 	return configsync.LocalLibraryFields(b), nil
 }
 
-func refersToArtifacts(v dyn.Value) bool {
+func refersToArtifacts(b *bundle.Bundle) bool {
 	found := false
-	_ = dyn.WalkReadOnly(v.Get("resources"), func(_ dyn.Path, v dyn.Value) error {
-		s, ok := v.AsString()
-		found = found || ok && strings.Contains(s, "${artifacts.")
-		return nil
+	b.Config.WalkStrings(structpath.NewDotString(nil, "resources"), func(_ *structpath.PathNode, s string) {
+		found = found || strings.Contains(s, "${artifacts.")
 	})
 	return found
 }

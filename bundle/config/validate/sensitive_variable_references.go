@@ -106,7 +106,7 @@ func inferSensitiveVariables(b *bundle.Bundle, refs []variableReference) error {
 		for _, r := range refs {
 			// A reference to an undeclared variable is reported by variable resolution.
 			v, ok := b.Config.Variables[r.name]
-			if !ok || config.IsExplicitlyEnabled(v.Sensitive) || !dresources.IsSensitiveResourceField(r.path) {
+			if !ok || config.IsExplicitlyEnabled(v.Sensitive) || !dresources.IsSensitiveResourceField(dyn.ToStructPath(r.path)) {
 				continue
 			}
 			var err error
@@ -130,7 +130,7 @@ func IsSensitiveLocation(b *bundle.Bundle, p dyn.Path) bool {
 	if len(p) >= 2 && p[0].Key() == "variables" {
 		return isSensitiveVariable(b, p[1].Key())
 	}
-	return dresources.IsSensitiveResourceField(p)
+	return dresources.IsSensitiveResourceField(dyn.ToStructPath(p))
 }
 
 // IsSensitivePath is [IsSensitiveLocation] for a path node.
