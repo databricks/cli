@@ -338,8 +338,10 @@ proc script(hook)          needs script_ok(hook)  (funcs);  exit status script_e
 ## 7  LETS
 let default_targets = keys(targets).filter(k, targets[k].default == true)
 let implied_target  = len(targets) == 1 ? keys(targets)[0] : (len(default_targets) == 1 ? default_targets[0] : absent)
-# cmd/root/bundle.go:22-33, bundle/env/target.go: the flag, else the first of the two variables that is set (to any
-# value: an empty DATABRICKS_BUNDLE_TARGET hides the older variable), else the implied target
+# cmd/root/bundle.go:24-58, bundle/env/target.go: the flag, else the first of the two variables that is set (to any
+# value: an empty DATABRICKS_BUNDLE_TARGET hides the older variable), else the implied target. The flag is the root
+# command's --target, else its deprecated --environment; a --target that the command defines for itself is not it
+# (LANG "Builtins"; testdata/143, 144).
 let target_env      = first_set(env("DATABRICKS_BUNDLE_TARGET"), legacy_target_env)
 let target_name     = first_filled(first_filled(flag("target"), target_env), implied_target)
 let tgt             = is_set(bundle.target) ? targets[bundle.target] : absent

@@ -223,6 +223,11 @@ Meaning where not obvious:
   and every check reads them as slash paths. `os()` is the OS of the run as Go names it (`windows`,
   `linux`, `darwin`): a rule that depends on it says so (the default wheel build command).
 - `flag(name)`, `env(name)` command-line flag and environment variable, absent when not given.
+  `flag("target")` is the bundle target flag: the value of the root command's persistent `--target`, else of its
+  deprecated `--environment` (Go cmd/root/bundle.go targetFlagValue reads the persistent flags of the root, in
+  that order, the first that is not empty). A command that defines a `--target` of its own (`pipelines update`:
+  a schema; `experimental postgres query`: an instance) takes the value on the command line for itself: it is
+  not the bundle target, and `flag("target")` is absent for that run.
 - `stat(p)` one of `absent file notebook dir`. A notebook is a file that `libs/notebook` detects as one: an
   `.ipynb` file, or a `.py`, `.r`, `.scala` or `.sql` file whose first line holds `Databricks notebook source`
   (the header, in the comment syntax of the language). `read(p)` file content. `glob(p)` sorted matches.

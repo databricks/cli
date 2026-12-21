@@ -308,8 +308,13 @@ func targetsOf(rootFile string) []string {
 // inputPairs are the pairs of a test bundle with an inputs file: one per target of its root file, or
 // the single run its inputs describe (a target flag, or a run that finds its root itself).
 func inputPairs(dir, rel string, in *bundleInputs) []pair {
-	if in.Target != nil {
-		return []pair{{dir: dir, rel: rel, target: *in.Target, in: in}}
+	if in.Target != nil || in.Environment != "" {
+		// the run of a command line: the bundle target flag is what the root command reads from it
+		target, err := in.targetFlag()
+		if err != nil {
+			panic(fmt.Sprintf("%s: %v", rel, err))
+		}
+		return []pair{{dir: dir, rel: rel, target: target, in: in}}
 	}
 	if in.discovers() {
 		return []pair{{dir: dir, rel: rel, in: in}}

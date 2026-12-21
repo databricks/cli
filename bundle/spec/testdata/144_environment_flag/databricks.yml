@@ -1,0 +1,17 @@
+# cmd/root/bundle.go targetFlagValue: --environment, the deprecated name of --target, selects the bundle target when
+# --target is not given.
+bundle:
+  name: environment-flag
+workspace:
+  host: https://acme.test
+targets:
+  dev:
+    default: true
+    variables:
+      where: in dev
+  prod:
+    variables:
+      where: in prod
+variables:
+  where:
+    default: nowhere
