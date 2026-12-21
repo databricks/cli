@@ -72,7 +72,9 @@ type pendingField struct {
 // and places the field, so the warnings of the load are those of every target, as the old loader's
 // are.
 func (d *sdec) deferField(v int32, f *reflField, dst, m reflect.Value, fm *FieldMeta) {
+	d.deferred = true
 	d.checkValue(&schemaTypes[f.sch], v, fm, true)
+	d.deferred = false
 	d.pending[dst.Addr().Interface().(*config.Target)] = pendingField{v: v, f: f, dst: dst, m: m, fm: fm, path: slices.Clone(d.path), in: d.in}
 }
 

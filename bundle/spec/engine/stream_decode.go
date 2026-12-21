@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"bytes"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/bundle/spec/yamlevent"
 	"go.yaml.in/yaml/v4"
 )
@@ -44,6 +46,11 @@ type sdec struct {
 	mute bool
 	// pending are the fields of the load whose decode waits until they are read (deferField).
 	pending map[*config.Target]pendingField
+	// deferred is set during the check of a field whose decode waits, and refKeys are the keys of
+	// the resources of the targets that hold a reference, found by that check, with the place of
+	// their value: a rule of the load reports them, for every target (step_keys.go).
+	deferred bool
+	refKeys  []refKey
 	// load is set for the decode of the files of a bundle, merged or not: a set list drops its equal
 	// elements and a written zero follows the presence clause there (refl_sdecode.go). It is not set
 	// for the decode of a value a reference resolved to.
@@ -311,9 +318,49 @@ func (d *sdec) ssequence(v int32, fm *FieldMeta) (int32, bool) {
 	return 0, false
 }
 
+// sunknown warns about the key at k, which the struct it is in does not have. A key whose value is
+// an anchor, or a list or a map of nothing but such values, is a block the file keeps for its
+// aliases and is not reported (Go libs/dyn/convert/normalize.go isAnchorContainer).
 func (d *sdec) sunknown(k int32) {
+	v, ext := d.enter(k + 1)
+	anchors := d.anchorContainer(v)
+	if ext {
+		d.leave()
+	}
+	if anchors {
+		return
+	}
 	n := d.node(k)
 	d.unknown(&n)
+}
+
+// anchorContainer reports whether the value at v is named by an anchor, is an alias of one, or is a
+// list or a map that is not empty and holds only such values.
+func (d *sdec) anchorContainer(v int32) bool {
+	e := &d.ev[v]
+	if e.Flags&yamlevent.FlagAnchor != 0 || e.Kind == yamlevent.KindAlias {
+		return true
+	}
+	n := 0
+	switch e.Kind {
+	case yamlevent.KindSeqStart:
+		for it := v + 1; it < e.End; it = d.after(it) {
+			if !d.anchorContainer(it) {
+				return false
+			}
+			n++
+		}
+	case yamlevent.KindMapStart:
+		for k := v + 1; k < e.End; k = d.after(k + 1) {
+			if !d.anchorContainer(k + 1) {
+				return false
+			}
+			n++
+		}
+	default:
+		// a scalar without an anchor is not such a block
+	}
+	return n > 0
 }
 
 func (d *sdec) sduplicate(k int32, fm *FieldMeta) {
@@ -376,6 +423,21 @@ func (d *sdec) sanyValue(v int32) any {
 	}
 	n := d.node(v)
 	return d.anyValue(&n)
+}
+
+// refKey is a resource of a target whose key holds a reference.
+type refKey struct {
+	target, group, key string
+	pos                Pos
+}
+
+// noteRefKey records the key name of the map the check is at when the map is a resource group of a
+// target and the key holds a reference. vv is the value of the key.
+func (d *sdec) noteRefKey(name []byte, vv int32) {
+	if !d.deferred || len(d.path) != 4 || !bytes.Contains(name, []byte("${")) || len(rt.RefMatches(string(name))) == 0 {
+		return
+	}
+	d.refKeys = append(d.refKeys, refKey{target: d.path[1].text(), group: d.path[3].text(), key: string(name), pos: d.spos(vv)})
 }
 
 // shorthand applies the input rule of a target variable to the entry at v and returns the value to
@@ -471,7 +533,9 @@ func evKeysAmong(n evNode, shapes [][]string) bool {
 	if n.wrap == "" {
 		keys = keys[:0]
 		d := n.d
-		for k, end := n.v+1, d.ev[n.v].End; k < end; k = d.after(k + 1) {
+		// the keys are those of the map with its merge key applied, as the old loader reads it
+		v := d.smerged(n.v)
+		for k, end := v+1, d.ev[v].End; k < end; k = d.after(k + 1) {
 			keys = append(keys, string(d.raw(k)))
 		}
 	}

@@ -86,7 +86,7 @@ func TestPoolClusterMatchesGo(t *testing.T) {
 	}
 }
 
-func TestPoolClusterWarnsAboutWrittenValues(t *testing.T) {
+func TestPoolClusterGivesNoWarningForWrittenValues(t *testing.T) {
 	c := compute.ClusterSpec{InstancePoolId: "p", NodeTypeId: "n", AwsAttributes: &compute.AwsAttributes{ZoneId: "z"}}
 	m := &ClusterSpecMeta{}
 	m.F[fClusterSpec_NodeTypeId] = placed(nil, Pos{File: 1, Line: 4, Col: 3}, Set)
@@ -94,12 +94,9 @@ func TestPoolClusterWarnsAboutWrittenValues(t *testing.T) {
 	cm := specMeta(m)
 	s := &state{meta: &Meta{Files: []string{"", "databricks.yml"}}}
 	s.poolCluster(&c, &cm, "resources", "jobs", "j", "job_clusters", 0, "new_cluster")
-	require.Len(t, s.diags, 2)
-	assert.Equal(t, stepRules[ruleNodeTypeIgnored], s.diags[0].Rule)
-	assert.Equal(t, "resources.jobs.j.job_clusters[0].new_cluster.node_type_id", s.diags[0].Paths[0].String())
-	assert.Equal(t, stepRules[ruleAttributesPruned], s.diags[1].Rule)
-	assert.Equal(t, "resources.jobs.j.job_clusters[0].new_cluster.aws_attributes", s.diags[1].Paths[0].String())
-	assert.NotEmpty(t, s.diags[0].Rule.Marker, "the warning is a deliberate difference from Go")
+	// Go drops these fields without a diagnostic (ModifyRequestOnInstancePool).
+	assert.Empty(t, s.diags)
+	assert.Empty(t, c.NodeTypeId)
 }
 
 func TestSendNumWorkers(t *testing.T) {

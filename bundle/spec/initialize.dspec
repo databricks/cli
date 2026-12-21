@@ -270,10 +270,8 @@ var.*
   alias     variables.*.value
 X3  whole string is one ref → target value with its type. An embedded ref takes the text of a scalar; a map or
       a list → E "cannot interpolate non-primitive value of type <kind> into string" (libs/dyn/dynvar/resolve.go:
-      186-194); an explicit null: formal below.   (kernel)
-# X3: an explicit null in an embedded ref
-** : any
-  check     !is_string(.@userconfig) || is_pure_ref(.@userconfig) || !refs(.@userconfig).exists(rf, ref_mode(rf) == "resolve" && null_ref(rf))   W  embedded ref to an explicit null renders as "" (Go renders "<nil>")   Δ12
+      186-194); an explicit null (a key written with no value) → the text "<nil>", as Go formats it (:196, fmt.Sprint;
+      testdata/146).   (kernel)
 X4  resolution per ref_mode(path) (§11; its table is ref_policy and ref_init, §7): resolve | defer | keep.
       resolve: in rounds, at most 11 (Go resolve_variable_references.go:37, 183-207). A round replaces every reference
       by the value its target had when the round began; a target that is itself a string with references is followed
@@ -528,11 +526,13 @@ bundle.name : Str
   check     !has_ref(.@userconfig)                                                            W  Please do not use variable interpolation in the name of your bundle. The name of your bundle\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\nruntime can have unexpected consequences like duplicate deployments or resources not being\ncleaned up during bundle destroy.   stop: entry
 # Go select_target.go:25-37: the name is set only when the target exists; a failed selection leaves it unset
 # Δ53: Go names the default targets in the order of a Go map, which differs from run to run
-# (select_default_target.go:34-47 ranges over the targets); here they are sorted (K1)
+# (select_default_target.go:37-47 ranges over the targets); here they are sorted (K1). Several default targets are
+# an error only when the default is asked for: with a target named by the flag or the environment Go does not look at
+# the marks (phases LoadNamedTarget), and neither does the rule.
 bundle.target : Str
   managed   target_name   when target_name in keys(targets)
   check     is_set(target_name)                                                         E  please specify target   path: none   location: none
-  check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets are marked as default ({join(sort(default_targets), ", ")})   Δ53
+  check     len(targets) == 1 || len(default_targets) <= 1      when !is_filled(first_filled(flag("target"), target_env))   E  multiple targets are marked as default ({join(sort(default_targets), ", ")})   Δ53
   check     !is_set(target_name) || target_name in keys(targets)                        E  {target_name}: no such target. Available targets: {join(sort(keys(targets)), ", ")}   path: none   location: none
 bundle.environment : Str
   managed   bundle.target
@@ -879,7 +879,6 @@ genie_agents.*.definition.resources.volumes[*].path : Tmpl
 # class cluster_spec: clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster (Go cluster_fixups.go; the pool rules below do NOT reach for_each_task.task)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}
   drop      when is_set(..instance_pool_id)
-  check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  node type ignored: instance_pool_id is set (Go cluster_fixups.go)   Δ50
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id
   drop      when !is_set(..instance_pool_id)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk
@@ -893,8 +892,6 @@ genie_agents.*.definition.resources.volumes[*].path : Tmpl
   xform     {}                                                         when is_set(..instance_pool_id) && is_set(.)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes
   xform     {google_service_account: .google_service_account}          when is_set(..instance_pool_id) && is_set(.)
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}
-  check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)   Δ50
 # Go set_default.go: the pattern stops at a clients key that is not written, so `workload_type: {}` gets none
 {clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients : map
   fill      {notebooks: true, jobs: true}                              when is_set(.)   mutated: skip
@@ -1066,7 +1063,8 @@ pipelines.*.libraries : list
 # the spec reads the earlier pipelines as written, so only a multi-pipeline graph can differ.
 # A node is named by its text and read as a path (:42-47). Go skips a pipeline whose key holds "[" (the text does
 # not parse), and finds nothing for one whose key holds "." (the text names another path): no entry is added
-# (testdata/134). Such a key is an error outside destroy, summary and unbind (resources: all types).
+# (testdata/134). Such a key is an error outside destroy, summary and unbind (resources: all types), and Go checks it
+# before this step (initialize.go:170, 175), so the case is reached under those three commands only.
 pipelines.*.lifecycle.depends_on : list
   xform     len(pipe_waits(path_of("resources.pipelines", key))) == 0 ? . : flatten([is_set(.) ? . : [], pipe_waits(path_of("resources.pipelines", key)).map(t, {resource: replace(t, "^resources[.]", "")})])   when !contains(key, ".") && !contains(key, "[")   (§10 E10)
 pipelines.*.deployment : map
@@ -1717,10 +1715,6 @@ lookup(l)          = !is_set(l) || len(keys(l).filter(k, is_filled(l[k]))) != 1 
 #   lookup(absent) = absent    lookup({job: "etl"}) = "123" when one job is named etl (list_by_name)
 #   lookup({}) = absent    lookup({job: "a", cluster: "b"}) = absent: nothing is looked up, the checks of the field report it
 #   lookup({service_principal: "sp"}) with two principals named sp: the first one's id, no failure (ToSliceN(ctx, it, 1))
-
-# an explicit null (a key written with no value, so defs counts it, while its value is absent) of an untyped path
-null_ref(p)        = defs(p) > 0 && !is_set(at(p)) && !is_set(schema(p).zero)
-#   null_ref("variables.v.value") with `value: ~` written in the file: true    null_ref("bundle.name") with no value written: false
 
 # sensitive_variable_references.go IsSensitiveLocation for one reference site
 sensitive_site(s)  = schema(s).sensitive == true || (segments(s)[0] == "variables" && variables[segments(s)[1]].sensitive == true)

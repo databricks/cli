@@ -49,3 +49,28 @@ func (s *state) stepTargetComputeID() {
 		s.report(stepRule("targets.*.cluster_id#alias#1"), diag.Warning, computeIDDeprecated, pos, "targets", name, "compute_id")
 	}
 }
+
+// stepSelectGit merges the git section of the selected target into bundle.git, the target's values
+// last (Go MergeTargetOverrides: the one section of a target that is merged into a section of
+// another name).
+//
+//spec:phase select
+//spec:claims bundle.git#input#1
+//spec:reads targets bundle.target
+//spec:writes bundle.git
+func (s *state) stepSelectGit() {
+	t, tm := s.cfg.Targets[s.cfg.Bundle.Target], s.root.TargetsMeta[s.cfg.Bundle.Target]
+	if t == nil || tm == nil || tm.GitMeta == nil {
+		return
+	}
+	if s.root.BundleMeta == nil {
+		s.root.BundleMeta = &BundleMeta{}
+	}
+	bm := s.root.BundleMeta
+	if bm.GitMeta == nil {
+		bm.GitMeta = &GitMeta{}
+	}
+	mergeTyped(s.meta, &s.cfg.Bundle.Git, bm.GitMeta, &t.Git, tm.GitMeta)
+	s.meta.kept(&bm.F[fBundle_Git], tm.F[fTarget_Git])
+	s.ver[fRoot_Bundle]++
+}

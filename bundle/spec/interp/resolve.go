@@ -53,6 +53,8 @@ const (
 	refKept
 	// refBadStep is a reference that steps into a value of the wrong kind: an error of the lookup.
 	refBadStep
+	// refNull is a reference to a key written with no value: inside a string it is the text "<nil>" (X3).
+	refNull
 	// refCyclic is a reference to a field on a cycle of references: the string is resolved in rounds (X4).
 	refCyclic
 )
@@ -120,6 +122,9 @@ func (in *Interp) refTarget(name string) (*Value, refKind) {
 		switch {
 		case have.K == scalar, have.K == list && !next.IsIdx, have.K == mapv && next.IsIdx:
 			return in.badStep(p[:n+1], kindName(have))
+		case n+1 == len(p) && !next.IsIdx && in.final(p).Null:
+			// the reference names the null itself, not a step through it
+			return Abs, refNull
 		case next.IsIdx || in.final(p[:n+1]).Null:
 			return Abs, refKept
 		case !isField && in.typed:
@@ -282,6 +287,10 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 		}
 		if kind == refBadStep {
 			return rt.Opt[string]{}, false
+		}
+		if kind == refNull {
+			// X3: Go formats the null with fmt.Sprint (libs/dyn/dynvar/resolve.go:191)
+			return rt.Opt[string]{V: "<nil>", Ok: true}, true
 		}
 		if target.K == mapv || target.K == list {
 			// X3: Go's text for a map or a list in an embedded reference (libs/dyn/dynvar/resolve.go)

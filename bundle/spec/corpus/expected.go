@@ -56,8 +56,8 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ7", compat: "C3", reason: "a secret value that comes from a variable with a default is reported for the ${variables.X.value} spelling too"},
 	{marker: "Δ9", compat: "C4", reason: "a workspace root that is not absolute is an error"},
 	{marker: "Δ11", compat: "C3", reason: "the variable overrides file: not an object is an error, an unknown key is a warning"},
-	{marker: "Δ12", compat: "C2", reason: "an embedded reference to an explicit null is the empty text, with a warning; Go writes <nil>"},
 	{marker: "Δ15", compat: "C4", reason: "a UC name that matches two bundle catalogs or schemas is an error"},
+	{marker: "Δ15", config: lastStepField, reported: true, compat: "C4", reason: "after the error the fields of Go's last steps are not written (G5); Go has no error there and writes them"},
 	{marker: "Δ15", config: firstOfTwoNames, reported: true, compat: "C4", reason: "Go replaces a UC name that two resources have by a reference to the first one in map order; the spec reports the name and keeps it"},
 	{marker: "Δ20", compat: "C3", reason: "a permission entry without a level or a principal is dropped, with a warning"},
 	{marker: "Δ21", compat: "C4", reason: "two apps with one source code path are an error"},
@@ -69,7 +69,6 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ44", compat: "C3", reason: "** in a pipeline library path matches one directory level, with a warning"},
 	{marker: "Δ45", compat: "C3", reason: "a development root path without the user name as a path segment is reported"},
 	{marker: "Δ46", old: upperCaseExtension, compat: "C1", reason: "an included file with its extension in upper case is loaded; Go rejects it"},
-	{marker: "Δ50", compat: "C3", reason: "a cluster field that the pool rules drop is reported"},
 	{marker: "Δ52", config: keptReference, compat: "C2", reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},
 	{marker: "Δ54", old: timeConversion, compat: "C1", reason: "a timestamp in a complex variable is a value; Go fails to convert it back from its typed config"},
 	{marker: "Δ55", old: indexIntoReference, compat: "C1", reason: "a block written as one whole reference to a resource stays a reference; Go fails when it looks for a path below it"},
@@ -220,6 +219,18 @@ func dig(v any, keys ...string) any {
 // (Go dropped the substitutions of the pass) and the new side has it resolved.
 func keptReference(d diff) bool {
 	return strings.HasPrefix(d.Class, "value at ") && strings.Contains(d.Old, "${") && !strings.Contains(d.New, "${")
+}
+
+// lastStepField is the config difference of an error only the spec reports: the fields the rules marked
+// `stop: last` write (the deployment block, format and edit_mode of a job, the deployment block of a
+// pipeline) are in the old config and not in the new one.
+func lastStepField(d diff) bool {
+	for _, f := range []string{"resources.jobs.*.deployment", "resources.jobs.*.format", "resources.jobs.*.edit_mode", "resources.pipelines.*.deployment"} {
+		if d.Class == "missing in new at "+f {
+			return true
+		}
+	}
+	return false
 }
 
 // firstOfTwoNames is the config difference of Δ15: a UC name field where the old side holds a reference

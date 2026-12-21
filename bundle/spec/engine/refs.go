@@ -192,6 +192,9 @@ func (s *state) refKey(key string, seen []string) (any, refStatus) {
 // ${var.X} is ${variables.X.value} (X2). Only bundle, workspace and variables are resolved
 // (ref_policy, Go defaultPrefixes); any other reference stays as written.
 func (s *state) refGet(key string) (any, refStatus) {
+	if s.refVolumes {
+		return s.refVolumePath(key)
+	}
 	root := key
 	if i := strings.IndexAny(key, ".["); i >= 0 {
 		root = key[:i]
@@ -374,11 +377,11 @@ func refKind(v any) string {
 }
 
 // scalarRefText is the text a scalar takes inside a string (Go resolveRef formats it with fmt). A
-// null is the empty text (spec Δ12; Go writes "<nil>"). A map or a list has no text.
+// null is the text "<nil>", as fmt writes it. A map or a list has no text.
 func scalarRefText(v any) (string, bool) {
 	switch x := v.(type) {
 	case nil:
-		return "", true
+		return "<nil>", true
 	case string:
 		return x, true
 	case bool, int64, int, float64, json.Number:
@@ -431,6 +434,10 @@ func (s *state) refText(v, name string) string {
 		s.refPush(name)
 		defer s.refPop()
 	}
+	if s.refSite != nil {
+		s.refSite(v)
+		return v
+	}
 	nv, st := s.refString(v, s.refSeen[:1])
 	if st == refFail {
 		s.reportRef("")
@@ -442,11 +449,22 @@ func (s *state) refText(v, name string) string {
 	if nv == nil {
 		return v
 	}
-	// A map or a list is not the value of a string: Go's normalizer warns and drops the value (X8).
-	s.refWarns = append(s.refWarns, Diagnostic{
-		Severity: diag.Warning, Summary: "expected string, found " + refKind(nv), Paths: structPaths(s.refPath),
-		Rule: Rule{Line: refRuleNormalize},
-	})
+	// A map or a list is not the value of a string: Go's normalizer warns and drops the value (X8),
+	// at the place of the reference. It names an element of a list by its index among the elements
+	// it kept, so the elements dropped before it in the same list are not counted.
+	w := diag.Diagnostic{Severity: diag.Warning, Summary: "expected string, found " + refKind(nv), Locations: s.meta.Locate(structPaths(s.refPath)[0])}
+	path := s.refPath
+	if last := len(path) - 1; last >= 0 && path[last].isIndex {
+		list := structPaths(path[:last])[0].String()
+		if list != s.refDropList {
+			s.refDropList, s.refDrops = list, 0
+		}
+		path = slices.Clone(path)
+		path[last].index -= s.refDrops
+		s.refDrops++
+	}
+	w.Paths = structPaths(path)
+	s.refWarns = append(s.refWarns, Diagnostic{Diagnostic: w, Rule: Rule{Line: refRuleNormalize}})
 	return refDropped
 }
 
@@ -513,6 +531,10 @@ func (s *state) refAny(v any, name string) (any, bool) {
 		if !rt.HasRefText(x) {
 			return v, false
 		}
+		if s.refSite != nil {
+			s.refSite(x)
+			return v, false
+		}
 		nv, st := s.refString(x, s.refSeen[:1])
 		if st == refFail {
 			s.reportRef("")
@@ -568,6 +590,10 @@ func (s *state) refPending(fm *FieldMeta, name string) *sdec {
 	text := s.meta.Refs[fm.Ref(s.meta)]
 	s.refPush(name)
 	defer s.refPop()
+	if s.refSite != nil {
+		s.refSite(text)
+		return nil
+	}
 	v, st := s.refString(text, s.refSeen[:1])
 	if st == refFail {
 		s.reportRef("")
@@ -726,6 +752,7 @@ func (s *state) resolveRefs() {
 		s.refErrs = s.refErrs[:0]
 		s.refWarns = s.refWarns[:0]
 		s.refPath = s.refPath[:0]
+		s.refDropList, s.refDrops = "", 0
 		s.collectRefUpdates()
 		if len(s.refErrs) > 0 {
 			s.reportRefError()
@@ -748,6 +775,46 @@ func (s *state) resolveRefs() {
 			})
 		}
 	}
+}
+
+// resolveVolumePathRefs resolves the references to the path of a volume, which the rule of that
+// field computes after the rounds (spec X4, ref_init; Go ResolveVolumePathReferencesOnlyResources,
+// which runs after InitializeVolumePaths). No other reference resolves in these rounds: one to a
+// field of a resource waits for the deployment.
+func (s *state) resolveVolumePathRefs() {
+	if len(s.cfg.Resources.Volumes) == 0 {
+		return
+	}
+	s.refVolumes = true
+	s.resolveRefs()
+	s.refVolumes = false
+}
+
+// refVolumePath is the lookup of the rounds of resolveVolumePathRefs.
+func (s *state) refVolumePath(key string) (any, refStatus) {
+	segs := rt.RefSegs(key)
+	if len(segs) != 4 || segs[0].Key != "resources" || segs[1].Key != "volumes" || segs[3].Key != "volume_path" || segs[2].IsIndex {
+		return nil, refSkip
+	}
+	v := s.cfg.Resources.Volumes[segs[2].Key]
+	if v == nil || v.VolumePath == "" {
+		return nil, refSkip
+	}
+	return v.VolumePath, refOK
+}
+
+// refSites calls visit for every string of the config that holds a reference, as it is now: the
+// walkers of a round, which resolve nothing while they are asked for the places. The path of the
+// string is s.refPath during the call.
+func (s *state) refSites(visit func(text string)) {
+	if !s.hasRefs() {
+		return
+	}
+	s.refSite = visit
+	s.refPath = s.refPath[:0]
+	s.collectRefUpdates()
+	s.refSite = nil
+	s.refUpd = s.refUpd[:0]
 }
 
 // reportRefError reports one error of the round: Go stops at the first reference that fails, in the

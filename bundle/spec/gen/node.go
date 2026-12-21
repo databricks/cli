@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -291,7 +292,14 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 			if err != nil {
 				return "", err
 			}
-			sets = fmt.Sprintf("if %s {\n\ts.report(%s, %s, %s, Pos{}, %s)\n}\n", c.truthy(userSet), ruleLit(r.Rule), severityGo(sev), m, c.pathParts(sc)) + sets
+			detail, err := c.detailStmt(r.Rule, sc)
+			if err != nil {
+				return "", err
+			}
+			if detail != "" {
+				detail = "\t" + detail
+			}
+			sets = fmt.Sprintf("if %s {\n\ts.report(%s, %s, %s, Pos{}, %s)\n%s}\n", c.truthy(userSet), ruleLit(r.Rule), severityGo(sev), m, c.pathParts(sc), detail) + sets
 		}
 		return head + wrap(sets), nil
 	case "fill":
@@ -441,7 +449,14 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 				return "", err
 			}
 		}
-		fail := fmt.Sprintf("\tif %s {\n\t\ts.report(%s, %s, %s, Pos{}, %s)\n\t}\n", cond, ruleLit(r.Rule), sevName, m, parts)
+		detail, err := c.detailStmt(r.Rule, sc)
+		if err != nil {
+			return "", err
+		}
+		if detail != "" {
+			detail = "\t\t" + detail
+		}
+		fail := fmt.Sprintf("\tif %s {\n\t\ts.report(%s, %s, %s, Pos{}, %s)\n%s\t}\n", cond, ruleLit(r.Rule), sevName, m, parts, detail)
 		return head + wrap(fail), nil
 	}
 	return "", fmt.Errorf("kind %s is not in the slice", r.Rule.Kind)
@@ -465,6 +480,10 @@ func (c *compiler) msgExpr(msg string, sc *scope) (string, error) {
 		if i == len(exprs) {
 			break
 		}
+		if text, ok := c.constHole(exprs[i], sc); ok {
+			pieces = append(pieces, msgText(text))
+			continue
+		}
 		v, err := c.parseAndEval(exprs[i], sc)
 		if err != nil {
 			return "", fmt.Errorf("message hole {%s}: %w", exprs[i], err)
@@ -477,10 +496,40 @@ func (c *compiler) msgExpr(msg string, sc *scope) (string, error) {
 	return strings.Join(pieces, " + "), nil
 }
 
+// constHoleRE is a hole that reads an entry of a let by a segment of the node's own path.
+var constHoleRE = regexp.MustCompile(`^(\w+)\[segments\(field\)\[(\d+)\]\]$`)
+
+// constEntryRE is one entry of a map literal of strings.
+var constEntryRE = regexp.MustCompile(`(\w+):\s*"([^"]*)"`)
+
+// constHole is the text of a hole that is known when the rule is compiled: an entry of a let that
+// is a map literal of strings, named by a segment of the path of a node without keys (the name of
+// the variable an auth field is read from, in the detail of its rule).
+func (c *compiler) constHole(expr string, sc *scope) (string, bool) {
+	m := constHoleRE.FindStringSubmatch(strings.TrimSpace(expr))
+	if m == nil || sc.this == nil || sc.this.path == nil {
+		return "", false
+	}
+	def, ok := c.lets[m[1]]
+	segs := strings.Split(sc.this.path.shape(), ".")
+	n, _ := strconv.Atoi(m[2])
+	if !ok || n >= len(segs) || strings.ContainsAny(segs[n], "*[") || !strings.HasPrefix(strings.TrimSpace(def.Expr), "{") {
+		return "", false
+	}
+	for _, e := range constEntryRE.FindAllStringSubmatch(def.Expr, -1) {
+		if e[1] == segs[n] {
+			return e[2], true
+		}
+	}
+	return "", false
+}
+
 // msgText is the Go string of the literal text of a message: `\n` in the spec is a newline (LANG.md),
 // since a rule is written on one line.
 func msgText(text string) string {
-	return fmt.Sprintf("%q", strings.ReplaceAll(text, `\n`, "\n"))
+	text = strings.ReplaceAll(text, `\n`, "\n")
+	text = strings.ReplaceAll(text, `\{`, "{")
+	return fmt.Sprintf("%q", strings.ReplaceAll(text, `\}`, "}"))
 }
 
 // ruleLit is the engine.Rule of a spec rule: its line and its Δ marker, the id of its diagnostics.
@@ -491,11 +540,56 @@ func ruleLit(r dspec.Rule) string {
 // ruleFields are the fields of the engine's Rule for a spec rule, as a composite literal without its
 // type.
 func ruleFields(r dspec.Rule) string {
-	noPath := ""
+	notes := ""
 	if dspec.NoPath(r.Text) {
-		noPath = ", NoPath: true"
+		notes += ", NoPath: true"
 	}
-	return fmt.Sprintf("{Line: %d, Marker: %q%s}", r.Line, dspec.Marker(r.Text), noPath)
+	if dspec.NoLocation(r.Text) {
+		notes += ", NoLocation: true"
+	}
+	if stop := dspec.Stop(r.Text); stop != "" {
+		notes += ", Stop: Stop" + strings.ToUpper(stop[:1]) + stop[1:]
+	}
+	return fmt.Sprintf("{Line: %d, Marker: %q%s}", r.Line, dspec.Marker(r.Text), notes)
+}
+
+// stepRuleFields are the fields of a rule a step reports with: those of ruleFields and the text of
+// the detail clause, which report gives the diagnostic when it has no hole. A generated rule
+// evaluates its detail itself (detailStmt).
+func stepRuleFields(r dspec.Rule) string {
+	f := ruleFields(r)
+	if d := dspec.Detail(r.Text); d != "" {
+		// the holes of the detail stand between NUL bytes: Rule.detail fills them
+		parts, exprs, err := dspec.Template(d)
+		if err != nil {
+			panic(fmt.Sprintf("line %d: detail: %v", r.Line, err))
+		}
+		var text strings.Builder
+		for i, part := range parts {
+			part = strings.ReplaceAll(part, `\n`, "\n")
+			part = strings.ReplaceAll(part, `\{`, "{")
+			text.WriteString(strings.ReplaceAll(part, `\}`, "}"))
+			if i < len(exprs) {
+				text.WriteString("\x00" + strings.TrimSpace(exprs[i]) + "\x00")
+			}
+		}
+		f = strings.TrimSuffix(f, "}") + fmt.Sprintf(", Detail: %q}", text.String())
+	}
+	return f
+}
+
+// detailStmt is the statement that gives the diagnostic just reported the detail of the rule's
+// detail clause, or "" when the rule has none.
+func (c *compiler) detailStmt(r dspec.Rule, sc *scope) (string, error) {
+	d := dspec.Detail(r.Text)
+	if d == "" {
+		return "", nil
+	}
+	e, err := c.msgExpr(d, sc)
+	if err != nil {
+		return "", fmt.Errorf("detail: %w", err)
+	}
+	return fmt.Sprintf("s.detail(%s)\n", e), nil
 }
 
 // severityGo is the diagnostic severity of a spec severity letter. R is a recommendation: Go's production

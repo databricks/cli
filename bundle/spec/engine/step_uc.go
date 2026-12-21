@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 )
 
@@ -40,6 +41,17 @@ type ucNames struct {
 //spec:claims pipelines.*.{schema,target}#check#1
 //spec:claims quality_monitors.*.output_schema_name#xform#1
 //spec:claims quality_monitors.*.output_schema_name#check#1
+//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1 @ resources.genie_agents.*.definition.resources.tables[*].identifier
+//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1 @ resources.genie_agents.*.definition.resources.sql_functions[*].identifier
+//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1 @ resources.genie_agents.*.definition.instructions.join_specs[*].left.identifier
+//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1 @ resources.genie_agents.*.definition.instructions.join_specs[*].right.identifier
+//spec:claims genie_agents.*.definition.resources.volumes[*].path#xform#1
+//spec:claims {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#xform#1
+//spec:claims {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1
+//spec:claims {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#xform#1
+//spec:claims {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1
+//spec:claims {model_services,mcp_services,model_provider_services}.*.parent#xform#1
+//spec:claims {model_services,mcp_services,model_provider_services}.*.parent#check#1
 //spec:reads resources.catalogs.*.name
 //spec:before resources.schemas.*.name
 //spec:writes resources.volumes.*.catalog_name resources.volumes.*.schema_name resources.secrets.*.catalog_name resources.secrets.*.schema_name resources.registered_models.*.catalog_name resources.registered_models.*.schema_name resources.pipelines.*.catalog resources.pipelines.*.schema resources.pipelines.*.target resources.schemas.*.catalog_name resources.quality_monitors.*.output_schema_name
@@ -62,7 +74,80 @@ func (s *state) stepCaptureUC() {
 	}
 	const catalogRule = "{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1"
 	const schemaRule = "{volumes,secrets,registered_models}.*.schema_name#check#1"
+	const storeCatalogRule = "{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1"
+	const storeSchemaRule = "{materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1"
+	const parentRule = "{model_services,mcp_services,model_provider_services}.*.parent#check#1"
 	n := len(s.diags)
+	// the paths of volumes are matched before the volumes and the schemas lose their names
+	for _, a := range r.GenieAgents {
+		if a == nil {
+			continue
+		}
+		if res := a.Definition.Resources; res != nil {
+			for i := range res.Tables {
+				res.Tables[i].Identifier = uc.triple(res.Tables[i].Identifier)
+			}
+			for i := range res.SqlFunctions {
+				res.SqlFunctions[i].Identifier = uc.triple(res.SqlFunctions[i].Identifier)
+			}
+			for i := range res.Volumes {
+				res.Volumes[i].Path = uc.volumePath(r, res.Volumes[i].Path)
+			}
+		}
+		if ins := a.Definition.Instructions; ins != nil {
+			for i := range ins.JoinSpecs {
+				join := &ins.JoinSpecs[i]
+				join.Left.Identifier = uc.triple(join.Left.Identifier)
+				join.Right.Identifier = uc.triple(join.Right.Identifier)
+			}
+		}
+	}
+	for k, set := range r.MaterializationSets {
+		if set == nil {
+			continue
+		}
+		for i := range set.MaterializedFeatures {
+			f := &set.MaterializedFeatures[i]
+			if c := f.OfflineStoreConfig; c != nil {
+				c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "materialization_sets", k, "materialized_features", i, "offline_store_config", "schema_name")
+				c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "materialization_sets", k, "materialized_features", i, "offline_store_config", "catalog_name")
+			}
+			if c := f.OnlineStoreConfig; c != nil {
+				c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "materialization_sets", k, "materialized_features", i, "online_store_config", "schema_name")
+				c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "materialization_sets", k, "materialized_features", i, "online_store_config", "catalog_name")
+			}
+		}
+	}
+	for k, e := range r.ModelServingEndpoints {
+		if e == nil {
+			continue
+		}
+		if e.AiGateway != nil && e.AiGateway.InferenceTableConfig != nil {
+			c := e.AiGateway.InferenceTableConfig
+			c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "model_serving_endpoints", k, "ai_gateway", "inference_table_config", "schema_name")
+			c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "model_serving_endpoints", k, "ai_gateway", "inference_table_config", "catalog_name")
+		}
+		if e.Config != nil && e.Config.AutoCaptureConfig != nil {
+			c := e.Config.AutoCaptureConfig
+			c.SchemaName = s.ucSchema(uc, c.CatalogName, c.SchemaName, storeSchemaRule, "model_serving_endpoints", k, "config", "auto_capture_config", "schema_name")
+			c.CatalogName = s.ucCatalog(uc, c.CatalogName, storeCatalogRule, "model_serving_endpoints", k, "config", "auto_capture_config", "catalog_name")
+		}
+	}
+	for k, x := range r.ModelServices {
+		if x != nil {
+			x.Parent = s.ucParent(uc, x.Parent, parentRule, "model_services", k, "parent")
+		}
+	}
+	for k, x := range r.McpServices {
+		if x != nil {
+			x.Parent = s.ucParent(uc, x.Parent, parentRule, "mcp_services", k, "parent")
+		}
+	}
+	for k, x := range r.ModelProviderServices {
+		if x != nil {
+			x.Parent = s.ucParent(uc, x.Parent, parentRule, "model_provider_services", k, "parent")
+		}
+	}
 	for k, v := range r.Volumes {
 		if v != nil {
 			v.SchemaName = s.ucSchema(uc, v.CatalogName, v.SchemaName, schemaRule, "volumes", k, "schema_name")
@@ -120,6 +205,54 @@ func (uc ucNames) schema(catalog, name string) string {
 		return "${resources.schemas." + hits[0] + ".name}"
 	}
 	return name
+}
+
+// triple is a name "catalog.schema.object" with its catalog and its schema as references. A name
+// of another shape, or one that holds a reference, stays.
+func (uc ucNames) triple(name string) string {
+	parts := strings.Split(name, ".")
+	if len(parts) != 3 || strings.Contains(name, "${") {
+		return name
+	}
+	return uc.catalog(parts[0]) + "." + uc.schema(parts[0], parts[1]) + "." + parts[2]
+}
+
+// volumePath is a path "/Volumes/<catalog>/<schema>/<volume>[/...]" with the three names as
+// references to the catalog, the schema and the volume of the bundle that have them. The volume is
+// named by its name and not by its path, which is resolved before the deployment and would lose
+// the dependency (Go capture_uc_dependencies.go resolveVolumePath).
+func (uc ucNames) volumePath(r *config.Resources, path string) string {
+	if !strings.HasPrefix(path, "/Volumes/") || strings.Contains(path, "${") {
+		return path
+	}
+	parts := strings.SplitN(path, "/", 6)
+	if len(parts) < 5 || parts[2] == "" || parts[3] == "" || parts[4] == "" {
+		return path
+	}
+	catalog, schema := parts[2], parts[3]
+	for _, k := range slices.Sorted(maps.Keys(r.Volumes)) {
+		if v := r.Volumes[k]; v != nil && v.CatalogName == catalog && v.SchemaName == schema && v.Name == parts[4] {
+			parts[4] = "${resources.volumes." + k + ".name}"
+			break
+		}
+	}
+	parts[2], parts[3] = uc.catalog(catalog), uc.schema(catalog, schema)
+	return strings.Join(parts, "/")
+}
+
+// ucParent is the parent "schemas/<catalog>.<schema>" of an AI Gateway securable with its two names
+// as references.
+func (s *state) ucParent(uc ucNames, parent, rule string, path ...any) string {
+	rest, ok := strings.CutPrefix(parent, "schemas/")
+	if !ok || strings.Contains(parent, "${") {
+		return parent
+	}
+	parts := strings.Split(rest, ".")
+	if len(parts) != 2 {
+		return parent
+	}
+	schema := s.ucSchema(uc, parts[0], parts[1], rule, path...)
+	return "schemas/" + s.ucCatalog(uc, parts[0], rule, path...) + "." + schema
 }
 
 func (s *state) ucCatalog(uc ucNames, name, rule string, path ...any) string {

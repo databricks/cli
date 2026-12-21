@@ -131,11 +131,35 @@ variables:
 	} {
 		assert.Equal(t, want, places(t, meta, dir, path), path)
 	}
-	_, meta, diags = LoadAt(t.Context(), dir, StageInit, Inputs{})
+}
+
+// The elements of a keyed list that have the same key are one element after the initialize phase,
+// with the places of both.
+func TestLocateKeyedElementOfATarget(t *testing.T) {
+	dir := writeBundle(t, map[string]string{
+		"databricks.yml": `bundle:
+  name: b
+resources:
+  jobs:
+    j:
+      tasks:
+        - task_key: t
+          timeout_seconds: 1
+targets:
+  dev:
+    resources:
+      jobs:
+        j:
+          tasks:
+            - task_key: t
+              timeout_seconds: 2
+`,
+	})
+	_, meta, diags := LoadAt(t.Context(), dir, StageInit, Inputs{Target: "dev", User: testUser})
 	require.NotNil(t, meta, "%v", diags)
 	for path, want := range map[string][]string{
-		"resources.jobs.j.tasks[0]":                 {"a.yml:6:11", "b.yml:6:11"},
-		"resources.jobs.j.tasks[0].timeout_seconds": {"b.yml:7:28", "a.yml:7:28"},
+		"resources.jobs.j.tasks[0]":                 {"databricks.yml:7:11", "databricks.yml:15:15"},
+		"resources.jobs.j.tasks[0].timeout_seconds": {"databricks.yml:16:32", "databricks.yml:8:28"},
 	} {
 		assert.Equal(t, want, places(t, meta, dir, path), path)
 	}
