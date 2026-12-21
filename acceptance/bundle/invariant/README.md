@@ -3,7 +3,7 @@ output with a recorded golden. For example, `no_drift` checks that a deploy leav
 and `destroy_idempotent` that a second destroy succeeds. When an invariant fails, the test prints the
 plan or command output that shows why.
 
-They run as `TestInvariant` in `acceptance/invariant_go_test.go`: the CLI runs in the test process,
+They run as `TestInvariant` in `acceptance/invariant_test.go`: the CLI runs in the test process,
 against an in-memory fake server locally or a real workspace on cloud. Each subdir here is one
 suite and holds its `test.toml`; `configs/`, `data/` and `fixtures/` are shared by all of them.
 
