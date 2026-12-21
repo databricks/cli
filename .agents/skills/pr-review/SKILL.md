@@ -110,13 +110,22 @@ can't point to, and re-check it against the code before keeping it. Comment
 on code the change adds or modifies, not on pre-existing issues next to it.
 
 Run scratch CLI and test commands from a bash script, not a zsh chain, so
-a lost `export` or `HOME` override cannot reach your own files. The script
-sets `HOME` and `DATABRICKS_CONFIG_FILE` to a fresh `mktemp -d` directory
-and unsets the `DATABRICKS_*` variables your shell carries, so no run reads
-your credentials or workspace. Use absolute paths after overriding `HOME`,
-since `~` then points into the scratch directory. Keep downloads and build
-output out of the checkout, and delete only the path `mktemp` printed.
-Copy `~/.databrickscfg` first and check it is unchanged afterwards.
+a lost `export` or `HOME` override cannot reach your own files. Before any
+override, save the real paths: `REAL_HOME="$HOME"`, and a checksum of
+`"$REAL_HOME/.databrickscfg"`, or a note that the file is missing. Export
+`GOMODCACHE`, `GOCACHE` and `GIT_CONFIG_GLOBAL` with their current values
+too, so Go does not rebuild from cold and the scratch commit keeps its git
+identity. Then unset the `DATABRICKS_*` variables your shell carries, and
+set `HOME` to a fresh `mktemp -d` directory. Set `USERPROFILE` to the same
+directory, and `DATABRICKS_CONFIG_FILE` to `$scratch/.databrickscfg`, a file
+path rather than the directory. Set `DATABRICKS_AUTH_STORAGE=plaintext`, as
+`acceptance/script.prepare` does, so a run cannot reach the OS keyring. Use
+absolute paths after overriding `HOME`, since `~` then points into the
+scratch directory. Keep downloads and build output out of the checkout, and
+delete only the path `mktemp` printed. Afterwards, compare the real config
+with the saved checksum. The one exception is the cloud run in pass 8: it
+needs a real workspace, so it uses the reviewer's own profile and runs
+outside this script.
 
 1. **Correctness.** For each changed function, trace the main path and the
    edge cases: nil or empty values, errors that are dropped or wrapped
