@@ -12,9 +12,10 @@ Checks, each reported as `FILE:LINE: text`:
   unused       a let or a function that no rule, let, function or clause of the kernel refers to
   duplicate    a let or a function defined twice
   one-rule     two input, xform, expand or managed rules under one header; a managed rule next to
-               a default, fill or xform under one header (spec §12)
+               a default, fill or xform under one header (spec §13)
   marker       a Δ marker of the expected-differences table (corpus/expected.go) that the spec does
-               not have
+               not have, or a Δ marker of the spec that the table does not have: every difference
+               has a compatibility class
 
 The exit status is 1 when there is a finding. -q prints only the findings.
 """
@@ -232,10 +233,17 @@ def lint(path, expected_go=None):
 
     if expected_go and Path(expected_go).exists():
         spec_markers = set(MARKER_RE.findall(src))
+        table_markers = set()
         for n, ln in enumerate(Path(expected_go).read_text(encoding="utf-8").splitlines(), 1):
             m = re.search(r'marker:\s*"(Δ\d+[a-z]?)"', ln)
+            if m:
+                table_markers.add(m.group(1))
             if m and m.group(1) not in spec_markers:
                 findings.append((0, f"marker: {expected_go}:{n}: {m.group(1)} is not in the spec"))
+        for n, ln in enumerate(src.splitlines(), 1):
+            for marker in MARKER_RE.findall(ln):
+                if marker not in table_markers:
+                    report(n, f"marker: {marker} has no entry with a compatibility class in {expected_go}")
     return n_rules, len(defs), sorted(findings)
 
 

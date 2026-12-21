@@ -185,7 +185,7 @@ func New(specSrc, dir string, stage engine.Stage, in engine.Inputs) (*Interp, er
 }
 
 // NewWithLets is New with the values of some lets of the spec given by the caller (a bool, a string or
-// an int64 each): a test gives a let that reads the machine, such as in_ws, where the machine of the
+// an int64 each): a test gives a let that reads the machine, such as in_workspace, where the machine of the
 // test cannot be what the rule needs.
 func NewWithLets(specSrc, dir string, stage engine.Stage, in engine.Inputs, lets map[string]any) (*Interp, error) {
 	given := map[string]*Value{}

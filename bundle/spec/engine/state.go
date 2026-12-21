@@ -28,7 +28,7 @@ type Inputs struct {
 	Env map[string]string
 	// Host is the effect host: the workspace host the SDK resolves for this run (the file's
 	// workspace.host, else DATABRICKS_HOST, else the profile), as the config carries it after
-	// URL normalization. Its cloud picks the tag charset (spec §11 tag_key). "" when none.
+	// URL normalization. Its cloud picks the tag charset (spec §12 tag_key). "" when none.
 	Host string
 	// User is the effect user: the current user as the workspace reports it. nil when unknown.
 	User *iam.User

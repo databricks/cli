@@ -1,6 +1,6 @@
 # apply_sync_mode.go:47-150, permission_diagnostics.go:68-120, translate_paths.go: source-linked deployment (sync mode
 # in-place) inside a Databricks workspace. The old pipeline reads the machine for "inside a workspace" (the runtime
-# version, a /databricks folder, a bundle under /Workspace), which a test cannot make: inputs.json gives the let in_ws
+# version, a /databricks folder, a bundle under /Workspace), which a test cannot make: inputs.json gives the let in_workspace
 # to the interpreter, and the pairs are compared with the expected files.
 bundle:
   name: source-linked

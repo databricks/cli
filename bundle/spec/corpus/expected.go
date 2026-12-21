@@ -40,9 +40,9 @@ type expectedDiff struct {
 	reason string
 }
 
-// expectedDiffs is the table of deliberate differences that the corpus can see. Each entry names a
-// marker of the spec; the marker's own rationale is kept with the spec, not here. A diagnostic whose
-// rule has a marker that is not in the table is a mismatch.
+// expectedDiffs is the table of the differences from the Go pipeline: every Δ marker of the spec has an
+// entry with its compatibility class (the linter checks both ways). The marker's own rationale is kept
+// with the spec, not here. A diagnostic whose rule has a marker that is not in the table is a mismatch.
 var expectedDiffs = []expectedDiff{
 	{marker: "Δ2", compat: "C3", reason: "an app resource without a name is reported; Go merges all such elements into one silently"},
 	{marker: "Δ4", class: "missing in new at targets.*.variables.*.type", compat: "C0", reason: "Go copies type: complex into the target variable when the same file defines the variable; the spec keeps the target as written (the copy depends on the file split)"},
@@ -72,8 +72,6 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ52", config: keptReference, compat: "C2", reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},
 	{marker: "Δ54", old: timeConversion, compat: "C1", reason: "a timestamp in a complex variable is a value; Go fails to convert it back from its typed config"},
 	{marker: "Δ55", old: indexIntoReference, compat: "C1", reason: "a block written as one whole reference to a resource stays a reference; Go fails when it looks for a path below it"},
-	{marker: "Δ53", compat: "C0", reason: "the default targets are named in sorted order"},
-	{marker: "Δ53", old: twoDefaults, reported: true, compat: "C0", reason: "Go names the default targets in map order, which changes from run to run"},
 	{marker: "Δ51", compat: "C3", reason: "top-level permissions that do not reach a resource type are reported"},
 	{marker: "Δ56", old: stepIntoReference, kernel: true, compat: "C1", reason: "a reference that steps into a value written as one whole reference resolves; Go fails with the kind of the reference text"},
 	{marker: "Δ57", compat: "C2", reason: "a workspace.current_user section that a file wrote is ignored, with a warning; Go takes it as the current user"},
@@ -83,6 +81,13 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ58", old: droppedInEnvironments, kernel: true, compat: "C2", reason: "Go's warning for the value it drops"},
 	{marker: "Δ59", compat: "C0", reason: "a pip path outside the sync root has the message of every other local path"},
 	{marker: "Δ59", old: pipOutsideSyncRoot, reported: true, compat: "C0", reason: "Go's message is that of the failed open under the sync root"},
+	// Differences no pair of the corpus shows: the entry gives the marker its class.
+	{marker: "Δ31", compat: "C2", reason: "a pipeline's waits are computed from the other pipelines as written; Go adds them in key order, so a later pipeline sees the waits of an earlier one"},
+	{marker: "Δ34", compat: "C2", reason: "the cloud is read from the host name; the SDK may ask the host's metadata first, so the tag rules differ on a host whose name does not tell its cloud"},
+	{marker: "Δ35", compat: "C0", reason: "an unknown cloud is an error; Go panics"},
+	{marker: "Δ36", compat: "C0", reason: "Go's warning for a file trigger that matches no synced file is not given: it needs the list of synced files"},
+	{marker: "Δ40", compat: "C1", reason: "a bundle root with glob characters in its path works; Go refuses it (the corpus copies a bundle to a folder without them)"},
+	{marker: "Δ47", compat: "C2", reason: "the folder of an artifact is literal text in its default wheel pattern; Go joins it into the pattern unescaped, so glob characters in the folder change what matches"},
 	{marker: "Δ60", compat: "C0", reason: "the app permission warning is given for an app that fails a source check too"},
 }
 
@@ -157,11 +162,6 @@ func timeConversion(o diag.Diagnostic, _ any) bool {
 // is the text of a reference.
 func indexIntoReference(o diag.Diagnostic, _ any) bool {
 	return strings.HasPrefix(o.Summary, "failed to normalize paths: expected a map to index ") && strings.HasSuffix(o.Summary, ", found string")
-}
-
-// twoDefaults is the old diagnostic of Δ53.
-func twoDefaults(o diag.Diagnostic, _ any) bool {
-	return strings.HasPrefix(o.Summary, "multiple targets are marked as default (")
 }
 
 // appsWithoutPath is the old diagnostic of Δ21 in a bundle where no two apps write the same source
