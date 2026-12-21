@@ -27,6 +27,12 @@ func (in *Interp) normalize(t reflect.Type, p path, v *Value) (out *Value, ok bo
 	// type, as Go does (rewriteShorthands, then convert.Normalize).
 	if r := in.loadInput(p); r != nil {
 		if n := in.runValue(r, p, v, true); n.IsSet() {
+			if p[0].Key == "environments" && (v.K == mapv || v.K == list) && n.Get("default") == v {
+				// Δ58: Go's rewrite under the old name leaves a list or a map, unless the variable is complex
+				if typ, _ := in.fileTree.Get("variables").Get(p[len(p)-1].Key).Get("type").Text(); typ != "complex" {
+					in.Marks["Δ58"]++
+				}
+			}
 			v = n
 		}
 	}
@@ -286,6 +292,10 @@ func (in *Interp) warnAt(p path, loc Loc, summary string) {
 
 // loadInput is the input rule of the load phase for the field p, other than the `**` normalization.
 func (in *Interp) loadInput(p path) *rule {
+	if len(p) > 0 && p[0].Key == "environments" {
+		// Δ58: a section under the old name of targets has the rules of targets
+		p = append(path{seg{Key: "targets"}}, p[1:]...)
+	}
 	for _, r := range in.rules {
 		if r.kind == "input" && r.phase == phaseLoad && !onlyDeep(r.pats) && matchAny(r.pats, p) {
 			return r

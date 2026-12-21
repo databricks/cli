@@ -153,8 +153,6 @@ type Interp struct {
 	rootIncludes int
 	// managedFields are the fields a managed rule gave a value, for the report of the values files wrote.
 	managedFields []managedField
-	// userWritten is set when a file wrote workspace.current_user: the effect is not asked (§6).
-	userWritten bool
 	// loadFailed is set when a file could not be read (L2): the tree is not a bundle and no rule runs.
 	loadFailed bool
 	// skippedLines are the executable rules the stage does not run, by reason (for the report).
@@ -823,10 +821,6 @@ func (in *Interp) managedRule(p path, parentExists bool) *rule {
 	if !parentExists || len(in.matching(p, "managed")) == 0 {
 		return nil
 	}
-	if in.userWritten && len(p) > 2 && p[0].Key == "workspace" && p[1].Key == "current_user" {
-		// §6: a current user that a file wrote is taken as written; nothing is derived
-		return nil
-	}
 	return in.pick(p, "managed", in.written(p))
 }
 
@@ -855,21 +849,15 @@ func (in *Interp) exists(p path) bool {
 // its fill: the entries of the fill value that the field does not have are added. An absent field is
 // created by its fill when the fill has an entry to add (Go: `if x == nil { x = make(...) }`).
 func (in *Interp) defaultAndFill(p path, raw, inp *Value) *Value {
-	overRef := isPureRef(raw) && len(p) == 1 && p[0].Key == "targets"
-	if isPureRef(raw) && !overRef {
+	if isPureRef(raw) {
 		return inp
 	}
-	if !inp.IsSet() || overRef {
+	if !inp.IsSet() {
 		for _, r := range in.matching(p, "default") {
 			if !in.guardOK(r, p, inp) {
 				continue
 			}
 			inp = in.runValue(r, p, inp, false)
-			if overRef && in.stage == engine.StageInit {
-				// §0: the default target is defined over a targets section written as one whole
-				// reference; the reference is still looked up, and one that names nothing is reported
-				in.resolveRefs(p, raw)
-			}
 			break
 		}
 	}
@@ -1579,30 +1567,16 @@ func pathParts(p path) []any {
 
 // setCurrentUser writes workspace.current_user as the workspace reports the user: the SDK's JSON of
 // the user (populate_current_user.go). The old pipeline sets it just before Initialize, so it is set
-// at the init stage only, and only when no file wrote the section, in the root or in the selected
-// target: a section a file wrote is the current user (spec §6, §8).
+// at the init stage only. A section a file wrote, in the root or in a target, is not read (spec §6,
+// Δ57): the check of the field reports it from the places that define it.
 func (in *Interp) setCurrentUser() {
 	if in.inputs.User == nil || in.loadFailed {
 		return
 	}
-	if in.written(parsePath("workspace.current_user")).IsSet() {
-		in.userWritten = true
-		return
-	}
 	targets := in.written(parsePath("targets"))
 	for _, k := range targets.Keys {
-		if !targets.Fields[k].Get("workspace").Get("current_user").IsSet() {
-			continue
-		}
-		// A target writes the section: it counts when that target is the selected one, which a run of
-		// the target stage on the same bundle gives (as the load checks are given by a run of the load).
-		sub, err := newInterp(in.specSrc, in.cwd, engine.StageTarget, in.inputs, in.typed, in.given)
-		if err != nil {
-			return
-		}
-		if t, ok := sub.final(parsePath("bundle.target")).Text(); ok && t == k {
-			in.userWritten = true
-			return
+		if ws := targets.Fields[k].Get("workspace"); ws.K == mapv {
+			ws.Delete("current_user")
 		}
 	}
 	b, err := json.Marshal(in.inputs.User)

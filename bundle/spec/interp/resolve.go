@@ -71,11 +71,12 @@ func (in *Interp) badStep(at path, found string) (*Value, refKind) {
 // refTarget is the value a resolved reference takes, and what the reference is when there is none.
 func (in *Interp) refTarget(name string) (*Value, refKind) {
 	p := refPath(name)
-	// A value written as one whole reference is that text for a reference that steps into it: Go looks
-	// a reference up in the tree as the round found it (X7).
+	// A reference that steps into a value written as one whole reference reads what that reference
+	// resolves to (X7 Δ56); Go fails there, so the pair records the marker.
 	for n := 1; n < len(p); n++ {
 		if l := in.layerOf(p[:n]); isPureRef(l.v) && in.refMode(rt.Refs(l.v.Raw)[0]) == "resolve" {
-			return in.badStep(p[:n+1], "string")
+			in.Marks["Δ56"]++
+			return in.stepInto(in.final(p[:n]), p, n)
 		}
 	}
 	if in.busy[p.String()] || in.cyclic[p.String()] {
@@ -133,6 +134,33 @@ func (in *Interp) refTarget(name string) (*Value, refKind) {
 		return Abs, refValue
 	}
 	return Abs, refMissing
+}
+
+// stepInto is the value at p below v, the value of p[:n]: the steps of a reference into a value that
+// was substituted for a whole reference, which has no fields of its own in the tree.
+func (in *Interp) stepInto(v *Value, p path, n int) (*Value, refKind) {
+	for i := n; i < len(p); i++ {
+		s := p[i]
+		switch {
+		case v.IsFail():
+			return v, refValue
+		case !v.IsSet():
+			return Abs, refKept
+		case s.IsIdx && v.K == list:
+			if s.Idx >= len(v.Elems) {
+				return Abs, refKept
+			}
+			v = v.Elems[s.Idx]
+		case !s.IsIdx && v.K == mapv:
+			if !v.Get(s.Key).IsSet() && !v.Get(s.Key).Null {
+				return Abs, refMissing
+			}
+			v = v.Get(s.Key)
+		default:
+			return in.badStep(p[:i+1], kindName(v))
+		}
+	}
+	return v, refValue
 }
 
 // zeroFilled is the value of a struct of the schema as a reference reads it (X7): every field of the

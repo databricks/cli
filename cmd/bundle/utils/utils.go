@@ -26,6 +26,13 @@ func SetForceLock(cmd *cobra.Command, b *bundle.Bundle, forceLock bool) {
 }
 
 func configureVariables(cmd *cobra.Command, b *bundle.Bundle, variables []string) {
+	// The spec engine assigns the variables itself, during initialize. They are still assigned
+	// here: a flag that cannot be assigned is reported now, before the workspace is asked for
+	// anything, and the engine's tree replaces this one.
+	if b.SpecEngine != nil {
+		b.SpecEngine.Vars = variables
+		b.SpecEngine.Command = cmd.Name()
+	}
 	bundle.ApplyFuncContext(cmd.Context(), b, func(ctx context.Context, b *bundle.Bundle) {
 		err := b.Config.InitializeVariables(variables)
 		if err != nil {

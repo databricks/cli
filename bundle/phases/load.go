@@ -33,7 +33,7 @@ func LoadDefaultTarget(ctx context.Context, b *bundle.Bundle) {
 	if logdiag.HasError(ctx) {
 		return
 	}
-	recordConfig(ctx, b)
+	RecordConfig(ctx, b)
 }
 
 func LoadNamedTarget(ctx context.Context, b *bundle.Bundle, target string) {
@@ -48,13 +48,13 @@ func LoadNamedTarget(ctx context.Context, b *bundle.Bundle, target string) {
 	if logdiag.HasError(ctx) {
 		return
 	}
-	recordConfig(ctx, b)
+	RecordConfig(ctx, b)
 }
 
-// recordConfig starts the bundle bitmap from the config as the user wrote it: the
+// RecordConfig starts the bundle bitmap from the config as the user wrote it: the
 // files with the selected target merged in. It runs before command-line flags
 // (--var, --profile, --force-lock, ...) and the initialize phase set any field.
-func recordConfig(ctx context.Context, b *bundle.Bundle) {
+func RecordConfig(ctx context.Context, b *bundle.Bundle) {
 	// Target selection concatenates keyed lists, so a target that overrides a
 	// job task with the same task_key still has the base task next to it until
 	// initialize merges them. Mark the merged result, or the base task's values

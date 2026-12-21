@@ -149,6 +149,9 @@ func (in *Interp) parseFile(path string) (v *Value, ok bool) {
 		return nil, false
 	}
 	if d := targetsShape(path, v); d != nil {
+		if d.Rule.Marker != "" {
+			in.Marks[d.Rule.Marker]++
+		}
 		in.loadError(*d)
 		return nil, false
 	}
@@ -157,19 +160,25 @@ func (in *Interp) parseFile(path string) (v *Value, ok bool) {
 
 // targetsShape is the error of a file whose targets section the loader cannot take (L2): a scalar, or
 // a target whose variables block is a scalar (Go config/root.go scalarTargetsError and the walk of
-// rewriteTargetShorthands; environments is walked only when it is a map with a variables map).
+// rewriteTargetShorthands). A section under the old name environments has the same shapes (Δ61).
 func targetsShape(file string, v *Value) *Diag {
-	t := v.Get("targets")
-	if t.K == scalar {
-		return &Diag{Severity: diag.Error, Summary: "expected map, found " + kindName(t), Path: parsePath("targets"), Loc: t.Loc}
-	}
-	targets := t.Elems
-	for _, k := range t.Keys {
-		targets = append(targets, t.Fields[k])
-	}
-	for _, tg := range targets {
-		if vars := tg.Get("variables"); vars.K == scalar {
-			return &Diag{Severity: diag.Error, Summary: fmt.Sprintf("failed to rewrite %s: expected a map or sequence, found %s", file, kindName(vars))}
+	for _, name := range []string{"targets", "environments"} {
+		var r Rule
+		if name == "environments" {
+			r.Marker = "Δ61"
+		}
+		t := v.Get(name)
+		if t.K == scalar {
+			return &Diag{Severity: diag.Error, Summary: "expected map, found " + kindName(t), Path: parsePath(name), Loc: t.Loc, Rule: r}
+		}
+		targets := t.Elems
+		for _, k := range t.Keys {
+			targets = append(targets, t.Fields[k])
+		}
+		for _, tg := range targets {
+			if vars := tg.Get("variables"); vars.K == scalar {
+				return &Diag{Severity: diag.Error, Summary: fmt.Sprintf("failed to rewrite %s: expected a map or sequence, found %s", file, kindName(vars)), Rule: r}
+			}
 		}
 	}
 	return nil
