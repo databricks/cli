@@ -33,7 +33,7 @@ import (
 // both files take.
 
 // Errors a model command wraps when it stops waiting, as "air models register was
-// interrupted". The server keeps working, and the error says how to continue.
+// interrupted". The server keeps working, and the error says what to do next.
 var (
 	errInterrupted = errors.New("was interrupted")
 	errTimedOut    = errors.New("timed out")
@@ -63,11 +63,13 @@ const (
 var apiErrorCodeRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Z][A-Z_]*$`) })
 
 // modelError carries the JSON error code and retryability of a failure whose
-// message is err's.
+// message is err's. details are what the message names, which the JSON error also
+// carries in its own fields.
 type modelError struct {
 	code      string
 	retryable bool
 	err       error
+	details   errorDetails
 }
 
 func (e *modelError) Error() string { return e.err.Error() }
@@ -124,6 +126,11 @@ var modelProgressInterval = 30 * time.Second
 type waitDisplay struct {
 	// update sets the state the display shows: the spinner's text on a terminal.
 	update func(state string)
+	// annotate sets what the wait shows beyond its state: detail, which follows the state
+	// on a terminal and the time waited in a line, and base, when set, the instant the
+	// line's time waited counts from. A terminal's spinner keeps its own counter, so it
+	// ignores base. A display that is never annotated shows its state and time alone.
+	annotate func(detail string, base time.Time)
 	// note writes a line the command prints during the wait.
 	note func(line string)
 	// done ends the display, and returns once nothing more is written.
@@ -141,13 +148,23 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 	if cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone {
 		note := func(line string) { cmdio.LogString(ctx, line) }
 		if !spinner {
-			return waitDisplay{update: func(string) {}, note: note, done: func() {}}
+			return waitDisplay{update: func(string) {}, annotate: func(string, time.Time) {}, note: note, done: func() {}}
 		}
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-		return waitDisplay{update: sp.Update, note: note, done: sp.Close}
+		// Only the wait's own polls call update and annotate, so they need no lock.
+		var state, detail string
+		show := func() { sp.Update(withDetail(state, detail)) }
+		return waitDisplay{
+			update:   func(s string) { state = s; show() },
+			annotate: func(d string, _ time.Time) { detail = d; show() },
+			note:     note,
+			done:     sp.Close,
+		}
 	}
 	var mu sync.Mutex
 	state := strings.TrimSuffix(waiting, "…")
+	var detail string
+	var base time.Time
 	started := time.Now()
 	quit := make(chan struct{})
 	exited := make(chan struct{})
@@ -161,7 +178,11 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 				return
 			case <-ticker.C:
 				mu.Lock()
-				cmdio.LogProgress(ctx, fmt.Sprintf("%s, %s so far", state, time.Since(started).Round(time.Second)))
+				waited := time.Since(started)
+				if !base.IsZero() {
+					waited = time.Since(base)
+				}
+				cmdio.LogProgress(ctx, progressLine(state, waited, detail))
 				mu.Unlock()
 			}
 		}
@@ -171,6 +192,11 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 			mu.Lock()
 			defer mu.Unlock()
 			state = strings.TrimSuffix(s, "…")
+		},
+		annotate: func(d string, b time.Time) {
+			mu.Lock()
+			defer mu.Unlock()
+			detail, base = d, b
 		},
 		note: func(line string) {
 			mu.Lock()
@@ -182,6 +208,25 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 			<-exited
 		},
 	}
+}
+
+// withDetail is the spinner's text for state and detail: the state, then the detail,
+// which takes the place of the state's ellipsis.
+func withDetail(state, detail string) string {
+	if detail == "" {
+		return state
+	}
+	return strings.TrimSuffix(state, "…") + ": " + detail
+}
+
+// progressLine is the line a wait prints where stderr isn't a terminal: the state, the
+// time waited, then the detail.
+func progressLine(state string, waited time.Duration, detail string) string {
+	line := fmt.Sprintf("%s, %s so far", state, waited.Round(time.Second))
+	if detail != "" {
+		line += ": " + detail
+	}
+	return line
 }
 
 // resumeTimeoutArgs is the --timeout of the command that continues a wait: the
@@ -201,7 +246,7 @@ func resumeTimeoutArgs(stopped error, timeout, defaultTimeout time.Duration) []s
 
 // modelErrorCode classifies a failed model command for the JSON error envelope.
 // Failures that aren't the user's input or the server's answer, such as a lost
-// connection, are worth retrying with the printed command.
+// connection, are worth retrying.
 func modelErrorCode(err error) (code string, retryable bool) {
 	switch {
 	case errors.Is(err, errInterrupted):
@@ -326,8 +371,8 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	if err == nil {
 		return nil
 	}
-	// The error keeps what was done and how to continue, such as the registration's
-	// key, so that after signing in again the same work is continued, not repeated.
+	// The error keeps what was done and what to do next, such as the command that
+	// continues a serve, so that it isn't lost behind the login's failure.
 	if loginRefused(cmd.Context(), err) {
 		return renderError(cmd.Context(), cmd, codeUnauthenticated, "PERMANENT", false, fmt.Errorf("authentication was not successful: %w", err))
 	}
@@ -336,7 +381,11 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	if retryable {
 		kind = "TRANSIENT"
 	}
-	return renderError(cmd.Context(), cmd, code, kind, retryable, err)
+	var details errorDetails
+	if coded, ok := errors.AsType[*modelError](err); ok {
+		details = coded.details
+	}
+	return renderErrorWithDetails(cmd.Context(), cmd, code, kind, retryable, err, details)
 }
 
 // jsonOutput reports whether the command prints JSON. A command built outside root has no

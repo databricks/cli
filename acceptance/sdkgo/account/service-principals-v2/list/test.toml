@@ -1,0 +1,13 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/scim/v2/ServicePrincipals"
+Response.Body = '''
+{
+  "totalResults": 2,
+  "startIndex": 1,
+  "itemsPerPage": 2,
+  "Resources": [
+    {"id": "1234", "applicationId": "app-1", "displayName": "etl", "active": true},
+    {"id": "5678", "applicationId": "app-2", "displayName": "reporting"}
+  ]
+}
+'''

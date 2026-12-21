@@ -105,13 +105,19 @@ func recoverStampedCreate[T, R any](ctx context.Context, rc createRecovery[T, R]
 // up to retry.MaxRetries times.
 func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R], check func(ctx context.Context, found *T, createErr error) error, repeatMayDuplicate bool, createErr error) (R, error) {
 	var zero R
-	if ctx.Err() != nil || !isUncertainCreateError(ctx, createErr) {
+	if ctx.Err() != nil {
+		return zero, createErr
+	}
+	// "Already exists" after an attempt the SDK retried on its own, such as one whose connection was
+	// reset while waiting for the response, may be about the resource that attempt created.
+	sdkRetried := rc.alreadyExists(createErr) && httptransport.WriteMayHaveApplied(ctx)
+	if !sdkRetried && !isUncertainCreateError(ctx, createErr) {
 		return zero, createErr
 	}
 
 	// look returns done with the result or error to return, or not done when the resource is missing.
 	look := func() (R, bool, error) {
-		found, err := retry.With(ctx, isUncertainRead, func(ctx context.Context) (*T, error) {
+		found, err := retry.With(ctx, isUncertainCreateError, func(ctx context.Context) (*T, error) {
 			return rc.get(ctx)
 		})
 		if ctx.Err() != nil {
@@ -217,18 +223,19 @@ func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *
 }
 
 // isUncertainCreateError reports whether a create request failed in a way that leaves it unknown
-// whether the resource was created. Besides the transient errors retry.IsTransient covers, these are:
+// whether the resource was created. Besides the transient errors retry.IsTransientRead covers,
+// including a response cut off after the request was handled (observed on AI Gateway creates as
+// "response body: stream error: stream ID N; INTERNAL_ERROR", 2026-11), these are:
 //   - 499 CANCELLED: the backend canceled its own handling of the request (observed on model
 //     provider service creates, 2026-11), possibly after the resource was written;
-//   - an HTTP/2 stream reset, e.g. "response body: stream error: stream ID N; INTERNAL_ERROR"
-//     (observed on AI Gateway creates, 2026-11). It may come before or after the request was
-//     handled.
+//   - an HTTP/2 stream reset before any response, e.g. `Post "https://...": stream error: stream
+//     ID N; INTERNAL_ERROR`. It may come before or after the request was handled.
 //
 // Recovery looks the resource up right before repeating the request, so treating these as uncertain
 // makes a duplicate only when the earlier request lands after that lookup, and not at all for a
 // resource whose name the API keeps unique.
 func isUncertainCreateError(ctx context.Context, err error) bool {
-	if retry.IsTransient(ctx, err) {
+	if retry.IsTransientRead(ctx, err) {
 		return true
 	}
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
@@ -240,11 +247,6 @@ func isUncertainCreateError(ctx context.Context, err error) bool {
 
 // statusCanceled is the non-standard status the API uses for CANCELLED.
 const statusCanceled = 499
-
-// isUncertainRead reports whether the lookup after a failed create is worth repeating.
-func isUncertainRead(ctx context.Context, err error) bool {
-	return retry.IsTransientRead(ctx, err) || isUncertainCreateError(ctx, err)
-}
 
 // sdkTime converts a create time from an SDK response for createRecovery.createTime.
 func sdkTime(t *sdktime.Time) (time.Time, bool) {

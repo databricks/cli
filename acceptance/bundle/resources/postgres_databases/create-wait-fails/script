@@ -1,0 +1,14 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "The create request for the database succeeds, waiting for its operation fails"
+fault.py "GET /api/2.0/postgres/projects/*/branches/*/databases/*/operations/*" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+
+title "The database is in state, so the next deploy finds it instead of creating it again"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI bundle plan
