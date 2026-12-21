@@ -187,22 +187,6 @@ func (f *inputFlagValue) String() string {
 func (f *inputFlagValue) Type() string {
 	return "string"
 }
-
-// endpointUnreachableBatches reports a multi-batch ingest that wrote nothing
-// because every failed batch could not reach the endpoint.
-func endpointUnreachableBatches(err error) bool {
-	batchErr, ok := errors.AsType[*zb.BatchesError](err)
-	if !ok || batchErr.Written > 0 {
-		return false
-	}
-	for _, failure := range batchErr.Failures {
-		if !zb.IsEndpointUnreachable(failure.Err) {
-			return false
-		}
-	}
-	return true
-}
-
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	var path, records, format inputFlagValue
 	cmd.Long = `Load JSON records into a Unity Catalog table with Zerobus, with no SQL
