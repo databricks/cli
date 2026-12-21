@@ -64,7 +64,8 @@ let <name> = <expr>
 - `check ... at <expr>`: the check is reported at the paths the expression gives, a path as text or a list of
   them, where it would be reported at its field (or at an element, for a list check; `each` is known in the
   clause). Go gives some diagnostics several paths: every place of a key that is defined twice, every resource of
-  a file. The location of the diagnostic is that of the value at the first path. The clause is the text after the
+  a file. An element of the list that is a value of the field (one of its elements, as a `filter` of `.` gives
+  them) stands for its own path. The location of the diagnostic is that of the value at the first path. The clause is the text after the
   last ` at ` (spaces on both sides) before the severity; the builtin `at(path)` is a call and is no clause.
 - `alias <old> [when <expr>]  [both: old]  [W message]`: the when clause is of the report, the old name is folded in
   any case. `both: old` says what the value is when the field and its old name are both written: the old name's

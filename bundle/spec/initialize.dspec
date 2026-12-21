@@ -1138,6 +1138,11 @@ job_runs.*.lifecycle.triggers[*]
   check     !is_present(.on_file_change) || valid_glob(.on_file_change)                     E  lifecycle.triggers.on_file_change: invalid pattern {to_json(.on_file_change)}: syntax error in pattern   path: none
   check     !is_present(.on_file_change) || is_blank(.on_file_change) || is_abs(.on_file_change) || under(abs(bundle_root + "/" + .on_file_change), sync.root)    E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} is not under the sync root   path: none
   check     is_kind(.on_value_change@userconfig, "string") ? refs(.on_value_change@userconfig).filter(r, segments(r)[0] == "resources" && len(segments(r)) >= 3 && schema(r).type in ["map", "list", "object"]) : []    E  lifecycle.triggers.on_value_change cannot watch {ref_text(each)}: it is {schema(each).type == "map" ? "a map" : schema(each).type == "list" ? "a list" : "an object"}; watch one of its fields instead   path: none
+# resourcemutator/normalize_materialization_set_materialized_feature_members.go:42-87 (resource_mutator.go:159): two
+# members with one member key are one member declared twice: one error at every such member, which names their
+# features, sorted (testdata/168)
+materialization_sets.*.materialized_features : list
+  check     len(repeated_members(.)) == 0   at repeated_members(.)   E  Features {join(sort(unique(repeated_members(.).map(m, "'" + m.feature_name + "'"))), ", ")} in materialization set '{key}' each declares more than one materialized feature with the following same fields: feature name, online store name, trigger is streaming mode, which is not allowed.
 
 ### schema-wide
 # Go validate/required.go:38-80: a map of the config is checked for the required fields of its schema type; each one
@@ -1264,11 +1269,17 @@ Y5  Diagnostics. The diagnostics of a run are reported as they are; an error end
     without one → E "python mutator process failed: ...". Output the loader cannot read → E "failed to parse output
     file: <text>". A key Python wrote twice in one mapping → W "duplicate key "k"; the last value is used", at the
     key, with the place of Y4 and the detail "Python code wrote the key twice to one mapping, for example as the
-    keys 1 and "1" of a dict. A future release will reject duplicate keys." (python_mutator.go:525-595).
+    keys 1 and "1" of a dict. A future release will reject duplicate keys." (python_mutator.go:525-595; acceptance
+    python/unicode-support, python/numeric-variable-default/huge, python/duplicate-key). The engines of this spec
+    are given the files of a run, not its exit status: the error of a run that fails is the caller's.
 Y6  Python is not given the fields the CLI writes in the last steps (deployment, edit_mode, format, volume_path,
-    thumbnail, triggers_state), and a value it returns for one is reported by the rule of that field.
+    thumbnail, triggers_state), and a value it returns for one is reported by the rule of that field (acceptance
+    python/apps-thumbnail: W "internal field: thumbnail").
 #   Not modeled: an entry rule that reads a field a mutator wrote was applied by Go before the write, so its value
 #   is that of the tree before the run; here the rule reads the written value. K11 holds with exception E8.
+#   Not implemented by the interpreter, and no bundle has one: the errors of Y1, Y2 and Y3 for a run that changes
+#   what it may not (an existing resource in the first run, the set of resources in the second, a field outside
+#   resources).
 # python_mutator.go:186-226 applyBackwardsCompatibilityFixes: a python section is copied to its old place,
 # experimental.python, which an older databricks-bundles package reads, when that place is not written
 experimental : map
@@ -1605,6 +1616,15 @@ count_nonempty(a, b, c) = (is_nonempty(a) ? 1 : 0) + (is_nonempty(b) ? 1 : 0) + 
 kind_name(v)        = is_kind(v, "list") ? "sequence" : is_kind(v, "map") ? "map" : is_kind(v, "string") ? "string" : is_kind(v, "bool") ? "bool" : is_kind(v, "int") ? "int" : "float"
 # a reference as it is written
 ref_text(r)         = "${" + r + "}"
+
+# the member key of a materialized feature (config/resources/materialization_set.go:53-66): the feature name, in
+# lower case unless it holds a reference, the online store name of a member that has an online store, and whether
+# it is streaming
+same_member(a, b)   = member_name(a) == member_name(b) && is_present(a.online_store_config) == is_present(b.online_store_config) && (a.online_store_config.online_store_name ?? "") == (b.online_store_config.online_store_name ?? "") && is_present(a.streaming_mode) == is_present(b.streaming_mode)
+member_name(m)      = has_ref(m.feature_name) ? m.feature_name : lower(m.feature_name)
+repeated_members(ms) = ms.filter(m, len(ms.filter(o, same_member(m, o))) > 1)
+#   same_member({feature_name: "a.b.F"}, {feature_name: "a.b.f", offline_store_config: {...}}) = true
+#   same_member({feature_name: "f"}, {feature_name: "f", online_store_config: {online_store_name: "s"}}) = false
 
 same_principal(a, b) = (a.user_name ?? "") == (b.user_name ?? "") && (a.group_name ?? "") == (b.group_name ?? "") && (a.service_principal_name ?? "") == (b.service_principal_name ?? "")
 #   same_principal({user_name: "a"}, {user_name: "a"}) = true    same_principal({user_name: "a"}, {group_name: "a"}) = false

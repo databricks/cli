@@ -1389,7 +1389,7 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 				}
 			}
 			d := Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: at, Loc: loc, Rule: r.Rule, elem: i + 1}
-			in.reportAt(ec, r, &d)
+			in.reportAt(ec, r, &d, p, dot)
 			in.report(ec, r, d)
 		}
 		return
@@ -1405,7 +1405,7 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 	}
 	d := Diag{Severity: severityOf(r.sev), Summary: in.message(c, r), Path: p, Loc: in.placeOf(p, dot), Rule: r.Rule}
 
-	in.reportAt(c, r, &d)
+	in.reportAt(c, r, &d, p, dot)
 	in.report(c, r, d)
 }
 
@@ -1437,9 +1437,10 @@ func (in *Interp) placeOf(p path, v *Value) Loc {
 	return in.written(p).Loc
 }
 
-// reportAt gives a diagnostic the paths of the rule's at clause: a path as text, or a list of them.
-// The location is that of the value at the first path.
-func (in *Interp) reportAt(c *ctx, r *rule, d *Diag) {
+// reportAt gives a diagnostic the paths of the rule's at clause: a path as text, or a list of them; a
+// value of the field (dot, at p) in that list stands for its own path. The location is that of the
+// value at the first path.
+func (in *Interp) reportAt(c *ctx, r *rule, d *Diag, p path, dot *Value) {
 	if r.at == nil {
 		return
 	}
@@ -1451,6 +1452,8 @@ func (in *Interp) reportAt(c *ctx, r *rule, d *Diag) {
 	for _, e := range v.Elems {
 		if s, ok := e.Text(); ok {
 			paths = append(paths, parsePath(s))
+		} else if sub, ok := pathOf(dot, e, p); ok {
+			paths = append(paths, sub)
 		}
 	}
 	if len(paths) == 0 {

@@ -40,6 +40,7 @@ job_runs.*.lifecycle.triggers_state#managed#1
 jobs.*.tasks[*]#check#1
 jobs.*.tasks[*]#check#2
 jobs.*.tasks[*]#check#3
+materialization_sets.*.materialized_features#check#1
 pipelines.*.libraries#check#1
 pipelines.*.lifecycle.depends_on#xform#1
 python#check#1

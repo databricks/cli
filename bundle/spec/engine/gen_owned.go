@@ -626,30 +626,30 @@ var OwnedRules = map[int]bool{
 	1109: true, // postgres_data_apis.*#check#1
 	1111: true, // job_runs.*.idempotency_token#managed#1
 	1118: true, // {resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id}#managed#1
-	1147: true, // **#check#1
-	1149: true, // **#check#2
-	1156: true, // artifacts#default#1
-	1162: true, // artifacts.*.path#default#1
-	1167: true, // artifacts.*.dynamic_version#xform#1
-	1171: true, // artifacts.*.build#default#1
-	1181: true, // artifacts.*.files#default#1
-	1182: true, // artifacts.*.files#xform#1
-	1183: true, // artifacts.*.files#check#1
-	1184: true, // artifacts.*.files#check#2
-	1192: true, // artifacts.*#check#1
-	1193: true, // artifacts.*#check#2
-	1194: true, // artifacts.*#check#3
-	1209: true, // targets.*.cluster_id#alias#1
-	1211: true, // bundle.cluster_id#alias#1
-	1216: true, // experimental.immutable_folder#check#1
-	1217: true, // experimental.immutable_folder#check#2
-	1219: true, // presets.source_linked_deployment#check#1
-	1220: true, // presets.source_linked_deployment#check#2
-	1221: true, // presets.source_linked_deployment#check#3
-	1222: true, // presets.source_linked_deployment#check#4
-	1223: true, // presets.source_linked_deployment#check#5
-	1226: true, // run_as#check#11
-	1229: true, // experimental.use_legacy_run_as#check#1
+	1152: true, // **#check#1
+	1154: true, // **#check#2
+	1161: true, // artifacts#default#1
+	1167: true, // artifacts.*.path#default#1
+	1172: true, // artifacts.*.dynamic_version#xform#1
+	1176: true, // artifacts.*.build#default#1
+	1186: true, // artifacts.*.files#default#1
+	1187: true, // artifacts.*.files#xform#1
+	1188: true, // artifacts.*.files#check#1
+	1189: true, // artifacts.*.files#check#2
+	1197: true, // artifacts.*#check#1
+	1198: true, // artifacts.*#check#2
+	1199: true, // artifacts.*#check#3
+	1214: true, // targets.*.cluster_id#alias#1
+	1216: true, // bundle.cluster_id#alias#1
+	1221: true, // experimental.immutable_folder#check#1
+	1222: true, // experimental.immutable_folder#check#2
+	1224: true, // presets.source_linked_deployment#check#1
+	1225: true, // presets.source_linked_deployment#check#2
+	1226: true, // presets.source_linked_deployment#check#3
+	1227: true, // presets.source_linked_deployment#check#4
+	1228: true, // presets.source_linked_deployment#check#5
+	1231: true, // run_as#check#11
+	1234: true, // experimental.use_legacy_run_as#check#1
 }
 
 // stepRules are the rules the steps claim, by rule id: a step reports its diagnostics with them.
@@ -750,20 +750,20 @@ var stepRules = map[string]Rule{
 	"secrets.*.value#check#4":      {Line: 1104, Marker: "Δ7", Stop: StopEntry},
 	"postgres_data_apis.*#check#1": {Line: 1109, Marker: ""},
 	"{resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id}#managed#1": {Line: 1118, Marker: "", Detail: "The CLI sets this field. The value in the configuration is ignored."},
-	"**#check#1":                             {Line: 1147, Marker: ""},
-	"**#check#2":                             {Line: 1149, Marker: ""},
-	"artifacts#default#1":                    {Line: 1156, Marker: ""},
-	"artifacts.*.dynamic_version#xform#1":    {Line: 1167, Marker: ""},
-	"artifacts.*.build#default#1":            {Line: 1171, Marker: ""},
-	"artifacts.*.files#default#1":            {Line: 1181, Marker: "Δ47"},
-	"artifacts.*.files#xform#1":              {Line: 1182, Marker: ""},
-	"artifacts.*.files#check#1":              {Line: 1183, Marker: "", NoPath: true, NoLocation: true},
-	"artifacts.*.files#check#2":              {Line: 1184, Marker: ""},
-	"artifacts.*#check#1":                    {Line: 1192, Marker: "", NoPath: true, NoLocation: true},
-	"artifacts.*#check#2":                    {Line: 1193, Marker: "", NoPath: true, NoLocation: true},
-	"artifacts.*#check#3":                    {Line: 1194, Marker: "", NoPath: true, Detail: "please specify artifact properties"},
-	"targets.*.cluster_id#alias#1":           {Line: 1209, Marker: ""},
-	"bundle.cluster_id#alias#1":              {Line: 1211, Marker: ""},
-	"run_as#check#11":                        {Line: 1226, Marker: "", NoPath: true, NoLocation: true},
-	"experimental.use_legacy_run_as#check#1": {Line: 1229, Marker: ""},
+	"**#check#1":                             {Line: 1152, Marker: ""},
+	"**#check#2":                             {Line: 1154, Marker: ""},
+	"artifacts#default#1":                    {Line: 1161, Marker: ""},
+	"artifacts.*.dynamic_version#xform#1":    {Line: 1172, Marker: ""},
+	"artifacts.*.build#default#1":            {Line: 1176, Marker: ""},
+	"artifacts.*.files#default#1":            {Line: 1186, Marker: "Δ47"},
+	"artifacts.*.files#xform#1":              {Line: 1187, Marker: ""},
+	"artifacts.*.files#check#1":              {Line: 1188, Marker: "", NoPath: true, NoLocation: true},
+	"artifacts.*.files#check#2":              {Line: 1189, Marker: ""},
+	"artifacts.*#check#1":                    {Line: 1197, Marker: "", NoPath: true, NoLocation: true},
+	"artifacts.*#check#2":                    {Line: 1198, Marker: "", NoPath: true, NoLocation: true},
+	"artifacts.*#check#3":                    {Line: 1199, Marker: "", NoPath: true, Detail: "please specify artifact properties"},
+	"targets.*.cluster_id#alias#1":           {Line: 1214, Marker: ""},
+	"bundle.cluster_id#alias#1":              {Line: 1216, Marker: ""},
+	"run_as#check#11":                        {Line: 1231, Marker: "", NoPath: true, NoLocation: true},
+	"experimental.use_legacy_run_as#check#1": {Line: 1234, Marker: ""},
 }
