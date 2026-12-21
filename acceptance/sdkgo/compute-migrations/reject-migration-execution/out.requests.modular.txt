@@ -4,7 +4,6 @@
   "method": "POST",
   "path": "/api/compute-migrations/v1/migrations/[UUID]/rejectExecution",
   "body": {
-    "migration_id": "[UUID]",
     "rejection_reason": "Wait for the release freeze to end."
   }
 }

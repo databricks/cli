@@ -3,9 +3,7 @@
 {
   "method": "POST",
   "path": "/api/2.0/ai-functions/batches/[BATCH_NAME]/cancel",
-  "body": {
-    "name": "[BATCH_NAME]"
-  }
+  "body": {}
 }
 {
   "method": "GET",
