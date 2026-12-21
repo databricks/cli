@@ -3,7 +3,6 @@ package bundletest
 import (
 	"slices"
 
-	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
@@ -12,17 +11,6 @@ import (
 // The helpers of this file serve the differential of bundle/spec/corpus, which compares the bundle
 // loader with the spec engine and the spec interpreter. They hold what the comparison needs of the
 // loader's dynamic values, so that the tool does not import libs/dyn, and go away with the loader.
-
-// ValidateOutput is the configuration of b as "bundle validate -o json" prints it
-// (cmd/bundle/validate.go renderJsonOutput): root, which is b's configuration or a redacted copy
-// of it, converted with the dynamic value of the configuration as the reference.
-func ValidateOutput(b *bundle.Bundle, root *config.Root) (any, error) {
-	converted, err := convert.FromTyped(root, b.Config.Value())
-	if err != nil {
-		return nil, err
-	}
-	return converted.AsAny(), nil
-}
 
 // PlainTree is plain data (maps, lists, scalars, nil) read into the config types the way the
 // loader reads the tree of a file: normalized against the types, then converted.

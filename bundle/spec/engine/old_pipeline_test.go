@@ -28,19 +28,6 @@ type OldDiag struct {
 	Paths    []string      `json:"paths,omitempty"`
 }
 
-// OldDiags is the record form of diagnostics.
-func OldDiags(ds diag.Diagnostics, dir, host string) []OldDiag {
-	var out []OldDiag
-	for _, d := range ds {
-		od := OldDiag{Severity: d.Severity, Summary: NameRun(d.Summary, dir, host)}
-		for _, p := range d.Paths {
-			od.Paths = append(od.Paths, p.String())
-		}
-		out = append(out, od)
-	}
-	return out
-}
-
 // NameRun writes the folder and the host of a run in s as their names.
 func NameRun(s, dir, host string) string {
 	r := strings.NewReplacer(dir, "$DIR", filepath.ToSlash(dir), "$DIR", host, "$HOST")
