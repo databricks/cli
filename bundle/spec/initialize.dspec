@@ -88,10 +88,7 @@ K11 YAML and Python resources get the same rules
 # databricks.yml further up wins over a bundle.yml nearer. bundle_root is a literal folder: glob characters in it are
 # escaped by glob_in, not refused (Δ40). root_file is the let (§11): the root file of that folder.
 root_file : Str
-  check     !is_present(root_env) || (root_env != "" && stat(abs(root_env)) != "absent")             E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": stat {root_env}: no such file or directory   path: none   location: none   detail: The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
-  check     !is_nonempty(root_env) || stat(abs(root_env)) in ["absent", "dir"]                     E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": not a directory   path: none   location: none   detail: The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
-  check     !is_nonempty(root_env) || stat(abs(root_env)) != "dir" || len(root_found) > 0          E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": databricks.yml not found   path: none   location: none   detail: The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
-  check     !is_nonempty(root_env) || len(root_found) < 2                                          E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": multiple bundle root configuration files found in {root_env}   path: none   location: none   detail: The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
+  check     !is_present(root_env_fault)                                                          E  Invalid bundle root DATABRICKS_BUNDLE_ROOT="{root_env}": {root_env_fault}   path: none   location: none   detail: The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
   check     is_present(root_env) || len(root_found) < 2                                              E  multiple bundle root configuration files found in {bundle_root}   path: none   location: none
   check     is_present(root_env) || is_present(.)                                                        E  Unable to locate the bundle root: databricks.yml not found.   path: none   location: none   detail: Run this command from a directory that contains a bundle, or set the DATABRICKS_BUNDLE_ROOT environment variable to the bundle root directory.\nAlternatively, create a new bundle with 'databricks bundle init'.
 L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is one error class:
@@ -1355,6 +1352,8 @@ let sync.root    = !is_present(sync.paths@resolved) ? bundle_root : len(sync_roo
 # bundle/env/root.go: the first of the two variables that is set, to any value (an empty one too)
 let root_env     = first_present(env("DATABRICKS_BUNDLE_ROOT"), legacy_root_env)
 let bundle_root  = is_present(root_env) ? abs(root_env) : nearest_root(".")
+# bundle/root.go:20-45 getRootEnv: what is wrong with the folder the environment names, the first of Go's tests that fails
+let root_env_fault = !is_present(root_env) ? absent : (root_env == "" || stat(abs(root_env)) == "absent") ? "stat " + root_env + ": no such file or directory" : stat(abs(root_env)) != "dir" ? "not a directory" : len(root_found) == 0 ? "databricks.yml not found" : len(root_found) > 1 ? "multiple bundle root configuration files found in " + root_env : absent
 # libs/python/detect.go:15-25 GetExecutable: "python" on Windows (runtime.GOOS), else "python3"
 let python_exe = os() == "windows" ? "python" : "python3"
 # §9: the python section in effect is the one at its old place (a python section is copied there); Python runs when
