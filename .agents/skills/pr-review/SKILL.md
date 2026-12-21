@@ -74,9 +74,9 @@ databaseId,headSha,createdAt` and `gh run list --workflow build --branch
 <baseRefName> --event push -L 1 --json headSha,createdAt`. Check the jobs with
 `gh run view <id> --json jobs`. If the push run's `headSha` is not
 `origin/<baseRefName>`, main has moved since, so run them. When they run, use
-`go vet ./...` in the root module and in each nested module
-(`tools`, `tools/task`), and the touched packages' tests. Do not use
-`git archive` for this:
+`go vet ./...` in the root module and in `tools`, plus the touched
+packages' tests. Skip `tools/task`: it has no Go packages, so vet exits 1
+there. Do not use `git archive` for this:
 acceptance tests and tools such as `tools/list_embeds.py` need a real
 checkout with `.git`. Unlike `go build ./...`, vet also type-checks
 `_test.go` files, so it catches a caller in any package main changed, tests
