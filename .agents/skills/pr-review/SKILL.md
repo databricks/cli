@@ -241,10 +241,13 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      suggest splitting it by category, unless its sections share setup that
      is expensive to repeat in a cloud run (a deploy, a break-glass call).
    - A test that calls its output a bug or known gap in its description or
-     script comment needs a `Badness` line in `test.toml` when neighbouring
-     tests have one, so the known bug is recorded. Minor: first round only.
-   - A `Badness` must name every wrong line in the golden, not only the first,
-     so a second cause does not stay unexplained. Check each one.
+     script comment needs a `Badness` note, so the known bug is recorded; ask
+     for it as a nit. The note can be in `test.toml`, in a parent directory's
+     (`Badness` is inherited, but `out.test.toml` does not list it), or in the
+     script as `# Badness:` or `title "Badness: ..."`.
+   - A test's `Badness` notes together must name every wrong line in the
+     golden, not only the first, so a second cause does not stay unexplained.
+     Check each one.
    - When a PR adds a `Badness`, grep other tests of the same field or rule
      for goldens that pin the same wrong value with no note. A scratch fix to
      the rule, reverted afterwards, shows which goldens it would change.
