@@ -13,7 +13,20 @@
 === without --no-wait, the command waits for the operation and prints what it returns
 
 >>> [CLI] postgres start-migration migrations/mig-wait
-{}
+{
+  "migration": {
+    "database_mappings": [
+      {
+        "source_database": "src",
+        "target_database": "dst"
+      }
+    ],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
+    "name": "migrations/mig-wait",
+    "source_connection": "conn-1",
+    "state": "MIGRATION_STATE_COMPLETED"
+  }
+}
 
 === Recorded requests
 

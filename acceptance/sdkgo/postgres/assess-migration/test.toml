@@ -24,6 +24,12 @@ Response.Body = '''
 {
   "name": "migrations/mig-wait/operations/op-2",
   "done": true,
-  "response": {"name": "migrations/mig-wait/assessments/a-1"}
+  "response": {
+    "assessment": {
+      "name": "migrations/mig-wait/assessments/a-1",
+      "state": "ASSESSMENT_STATE_AWAITING_ACK",
+      "checks": [{"check_id": "long-transaction", "database": "src", "blocks_migration": false, "reason": "A transaction ran for an hour."}]
+    }
+  }
 }
 '''

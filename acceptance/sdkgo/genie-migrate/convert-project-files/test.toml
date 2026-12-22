@@ -20,4 +20,10 @@ Response.Body = '{"name": "projects/proj-wait/operations/op-2", "done": false}'
 
 [[Server]]
 Pattern = "GET /api/2.0/migrations/projects/proj-wait/operations/op-2"
-Response.Body = '{"name": "projects/proj-wait/operations/op-2", "done": true, "response": {}}'
+Response.Body = '''
+{
+  "name": "projects/proj-wait/operations/op-2",
+  "done": true,
+  "response": {"run": {"project": "projects/proj-wait", "state": "CONVERSION_RUN_STATE_COMPLETED"}}
+}
+'''

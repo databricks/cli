@@ -20,7 +20,7 @@ Error: invalid DATABASE_MAPPINGS: [{"source_database": "src"}]
       }
     ],
     "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
-    "state": "CREATED"
+    "state": "MIGRATION_STATE_DRAFT"
   }
 }
 
@@ -37,7 +37,7 @@ Error: invalid DATABASE_MAPPINGS: [{"source_database": "src"}]
   "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
   "name": "migrations/mig-1",
   "source_connection": "conn-1",
-  "state": "CREATED"
+  "state": "MIGRATION_STATE_DRAFT"
 }
 
 === Recorded requests
