@@ -2,9 +2,7 @@ package build
 
 import (
 	"errors"
-	"fmt"
-	"io"
-	"net/http"
+	"iter"
 	"os"
 	"path"
 	"path/filepath"
@@ -20,115 +18,120 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// This test ensures that the OpenAPI SHA the CLI is being generated from matches
-// the OpenAPI SHA of the Go SDK version used in the CLI. We should always upgrade
-// the Go SDK version before generating the CLI because downstream generated assets
-// like the bundle schema depend on the Go SDK itself.
-func TestConsistentDatabricksSdkVersion(t *testing.T) {
-	// Read the go.mod file
-	b, err := os.ReadFile("../../go.mod")
-	require.NoError(t, err)
+const (
+	openAPIMarker = ".codegen/_openapi_sha"
+	sdkGoMarker   = ".codegen/_last_sha"
+	climodMarker  = ".codegen/climod/" + sdkGoMarker
+)
 
-	// Parse the go.mod file to get the databricks-sdk version
-	modFile, err := modfile.Parse("../../go.mod", b, nil)
-	require.NoError(t, err)
-
-	modulePath := "github.com/databricks/databricks-sdk-go"
-	var version string
-	for _, r := range modFile.Require {
-		if r.Mod.Path == modulePath {
-			version = r.Mod.Version
-		}
-	}
-	require.NotEmpty(t, version)
-
-	// Read the OpenAPI SHA from the Go SDK at the version tag.
-	url := fmt.Sprintf("https://raw.githubusercontent.com/databricks/databricks-sdk-go/%s/.codegen/_last_sha", version)
-	resp, err := http.Get(url) //nolint:gosec
-	require.NoError(t, err)
-	defer resp.Body.Close()
-	require.Equal(t, http.StatusOK, resp.StatusCode)
-
-	sdkSha, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-
-	cliSha, err := os.ReadFile("../../.codegen/_openapi_sha")
-	require.NoError(t, err)
-
-	assert.Equal(t, strings.TrimSpace(string(cliSha)), strings.TrimSpace(string(sdkSha)), "please update the SDK version before generating the CLI")
+type goSDK struct {
+	modulePath string
+	marker     string
 }
 
-const sdkGoModulePrefix = "github.com/databricks/sdk-go/"
+var (
+	classicSDK = goSDK{
+		modulePath: "github.com/databricks/databricks-sdk-go",
+		marker:     openAPIMarker,
+	}
+	modularSDK = goSDK{
+		modulePath: "github.com/databricks/sdk-go",
+		marker:     sdkGoMarker,
+	}
+)
 
-// This test ensures that the sdk-go modules the CLI requires are all at their versions in
-// one sdk-go release cut from the Universe commit that .codegen/climod/.codegen/_last_sha
-// names, the commit .codegen/climod/ was generated from. The Go SDK update keeps them
-// aligned, so that .codegen/climod/ describes the sdk-go the CLI builds with.
-func TestConsistentSdkGoVersions(t *testing.T) {
-	marker, err := os.ReadFile("../../.codegen/climod/.codegen/_last_sha")
+func readUniverseSHA(t *testing.T, marker string) string {
+	t.Helper()
+	b, err := os.ReadFile("../../" + marker)
 	require.NoError(t, err)
-	universeSHA := strings.TrimSpace(string(marker))
+	return strings.TrimSpace(string(b))
+}
 
+// Legacy and modular commands must be generated from the same API definitions.
+func TestConsistentDatabricksSdkVersion(t *testing.T) {
+	t.Parallel()
+	openAPI := readUniverseSHA(t, openAPIMarker)
+	climod := readUniverseSHA(t, climodMarker)
+	require.Equalf(t, openAPI, climod,
+		"Go SDKs must use the same Universe commit: %s is %s, %s is %s",
+		openAPIMarker, openAPI, climodMarker, climod)
+	classicSDK.checkVersions(t, openAPI)
+}
+
+func TestConsistentSdkGoVersions(t *testing.T) {
+	t.Parallel()
+	modularSDK.checkVersions(t, readUniverseSHA(t, climodMarker))
+}
+
+func (sdk goSDK) checkVersions(t *testing.T, universeSHA string) {
 	b, err := os.ReadFile("../../go.mod")
 	require.NoError(t, err)
 	modFile, err := modfile.Parse("../../go.mod", b, nil)
 	require.NoError(t, err)
 	var modules []module.Version
 	for _, r := range modFile.Require {
-		if strings.HasPrefix(r.Mod.Path, sdkGoModulePrefix) {
+		if r.Mod.Path == sdk.modulePath ||
+			strings.HasPrefix(r.Mod.Path, sdk.modulePath+"/") {
 			modules = append(modules, r.Mod)
 		}
 	}
+	require.NotEmpty(t, modules, "go.mod must require %s", sdk.modulePath)
 
 	repo := t.TempDir()
-	runGit(t, "", "clone", "--quiet", "--filter=blob:none", "--no-checkout", "https://github.com/databricks/sdk-go", repo)
-	releases := findSdkGoReleases(t, repo, universeSHA)
-	require.NotEmpty(t, releases, "no sdk-go release was cut from the Universe commit %s in .codegen/climod/.codegen/_last_sha", universeSHA)
+	runGit(t, "", "clone", "--quiet", "--filter=blob:none", "--no-checkout",
+		"--single-branch", "--branch", "main", "https://"+sdk.modulePath, repo)
 
-	// sdk-go can tag a later release from the same Universe commit, such as for a fix to a
-	// hand-written module, so go.mod may match any of them, as long as all its sdk-go
-	// modules match the same release.
-	for _, release := range releases {
-		if matchesSdkGoRelease(sdkGoReleaseVersions(t, repo, release), modules) {
+	// Hand-written fixes can produce several releases from one Universe commit.
+	// All modules must match a single release, usually the newest one.
+	var newest string
+	var versions map[string]string
+	for release := range sdk.releases(t, repo, universeSHA) {
+		candidate := sdk.releaseVersions(t, repo, release)
+		if matchesRelease(candidate, modules) {
 			return
 		}
+		if newest == "" {
+			newest, versions = release, candidate
+		}
 	}
-	newest := sdkGoReleaseVersions(t, repo, releases[0])
+	require.NotEmptyf(t, newest, "no %s release on main has %s at Universe commit %s",
+		path.Base(sdk.modulePath), sdk.marker, universeSHA)
 	for _, m := range modules {
-		assert.Equal(t, newest[m.Path], m.Version, "%s must match sdk-go release %s, the newest cut from the Universe commit in .codegen/climod/.codegen/_last_sha; please update them together", m.Path, releases[0][:7])
+		assert.Equalf(t, versions[m.Path], m.Version,
+			"%s must match release %.7s from Universe commit %s",
+			m.Path, newest, universeSHA)
 	}
 }
 
-// findSdkGoReleases returns the commits on sdk-go's main branch that carry a module
-// release tag and whose .codegen/_last_sha is universeSHA, newest first. A release merges
-// before it's tagged, so only a tagged commit is published.
-func findSdkGoReleases(t *testing.T, repo, universeSHA string) []string {
-	// sdk-go writes the marker as the SHA alone, with no newline. Comparing blob IDs reads
-	// each release's marker from the trees that the blobless clone has, without fetching its
-	// blob.
-	markerFile := filepath.Join(t.TempDir(), "_last_sha")
+// releases yields matching first-parent releases newest first, so a match
+// avoids running ls-tree on the rest of the history.
+func (sdk goSDK) releases(t *testing.T, repo, universeSHA string) iter.Seq[string] {
+	// Both SDKs write the SHA without a newline. Comparing blob IDs avoids
+	// fetching marker contents from a blobless clone.
+	markerFile := filepath.Join(t.TempDir(), "marker")
 	require.NoError(t, os.WriteFile(markerFile, []byte(universeSHA), 0o600))
-	markerBlob := strings.TrimSpace(runGit(t, repo, "hash-object", "--no-filters", markerFile))
+	blob := runGit(t, repo, "hash-object", "--no-filters", markerFile)
 
 	tagged := strings.Fields(runGit(t, repo, "rev-list", "--no-walk", "--tags"))
-	var releases []string
-	for commit := range strings.FieldsSeq(runGit(t, repo, "rev-list", "--first-parent", "HEAD")) {
-		if !slices.Contains(tagged, commit) {
-			continue
-		}
-		// Releases from before the marker existed don't have it, so ls-tree prints nothing.
-		if strings.TrimSpace(runGit(t, repo, "ls-tree", "--object-only", commit, ".codegen/_last_sha")) == markerBlob && tagsSdkGoRelease(t, repo, commit) {
-			releases = append(releases, commit)
+	history := runGit(t, repo, "rev-list", "--first-parent", "HEAD")
+	return func(yield func(string) bool) {
+		for commit := range strings.FieldsSeq(history) {
+			if !slices.Contains(tagged, commit) {
+				continue
+			}
+			// ls-tree prints nothing for releases that predate the marker.
+			id := runGit(t, repo, "ls-tree", "--object-only", commit, sdk.marker)
+			if id == blob && sdk.hasReleaseTag(t, repo, commit) && !yield(commit) {
+				return
+			}
 		}
 	}
-	return releases
 }
 
-// tagsSdkGoRelease reports whether commit carries a module release tag. A commit tagged
-// only with prereleases, such as dev builds, is no release.
-func tagsSdkGoRelease(t *testing.T, repo, commit string) bool {
+// A release merges before it is tagged. Only a stable tag marks it as published.
+func (sdk goSDK) hasReleaseTag(t *testing.T, repo, commit string) bool {
 	for tag := range strings.FieldsSeq(runGit(t, repo, "tag", "--points-at", commit)) {
-		if _, _, ok := sdkGoTagVersion(tag); ok {
+		if _, _, ok := sdk.tagVersion(tag); ok {
 			return true
 		}
 	}
@@ -146,18 +149,18 @@ func TestConsistentSdkGoReleasesNeedAReleaseTag(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(marker), 0o755))
 	require.NoError(t, os.WriteFile(marker, []byte("abc123"), 0o600))
 	runGit(t, repo, "add", ".")
-	runGit(t, repo, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "release")
+	runGit(t, repo, "-c", "user.name=Test", "-c", "user.email=test@example.test",
+		"commit", "--quiet", "-m", "release")
 	runGit(t, repo, "tag", "postgres/v0.23.0-rc.1")
-	assert.Empty(t, findSdkGoReleases(t, repo, "abc123"))
+	assert.Empty(t, slices.Collect(modularSDK.releases(t, repo, "abc123")))
 
 	runGit(t, repo, "tag", "postgres/v0.23.0")
 	head := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
-	assert.Equal(t, []string{head}, findSdkGoReleases(t, repo, "abc123"))
+	assert.Equal(t, []string{head},
+		slices.Collect(modularSDK.releases(t, repo, "abc123")))
 }
 
-// matchesSdkGoRelease reports whether every module in modules is at its version in
-// versions.
-func matchesSdkGoRelease(versions map[string]string, modules []module.Version) bool {
+func matchesRelease(versions map[string]string, modules []module.Version) bool {
 	for _, m := range modules {
 		if versions[m.Path] != m.Version {
 			return false
@@ -166,14 +169,11 @@ func matchesSdkGoRelease(versions map[string]string, modules []module.Version) b
 	return true
 }
 
-// sdkGoReleaseVersions returns the version of each sdk-go module in the release at
-// commit, keyed by module path. Go resolves a module's versions by its <dir>/vX.Y.Z tags,
-// so the version is the highest release tag of the module that commit reaches. The tags
-// are refs in the clone, so this fetches no blobs.
-func sdkGoReleaseVersions(t *testing.T, repo, commit string) map[string]string {
+// Each module keeps its highest reachable stable tag until it is released again.
+func (sdk goSDK) releaseVersions(t *testing.T, repo, commit string) map[string]string {
 	versions := map[string]string{}
 	for tag := range strings.FieldsSeq(runGit(t, repo, "tag", "--merged", commit)) {
-		modulePath, version, ok := sdkGoTagVersion(tag)
+		modulePath, version, ok := sdk.tagVersion(tag)
 		if ok && semver.Compare(version, versions[modulePath]) > 0 {
 			versions[modulePath] = version
 		}
@@ -181,22 +181,31 @@ func sdkGoReleaseVersions(t *testing.T, repo, commit string) map[string]string {
 	return versions
 }
 
-// sdkGoTagVersion returns the module path and release version that an sdk-go tag names,
-// or ok false for a tag that names no release.
-func sdkGoTagVersion(tag string) (modulePath, version string, ok bool) {
+func (sdk goSDK) tagVersion(tag string) (modulePath, version string, ok bool) {
 	dir, version := path.Split(tag)
+	// Only the classic SDK publishes its module at the repository root.
+	if (dir == "") != (sdk == classicSDK) {
+		return "", "", false
+	}
 	// A prerelease, such as a release candidate, would otherwise replace the module's
 	// latest release.
 	if !semver.IsValid(version) || semver.Prerelease(version) != "" {
 		return "", "", false
 	}
-	modulePath = sdkGoModulePrefix + strings.TrimSuffix(dir, "/")
+	modulePath = path.Join(sdk.modulePath, dir)
 	// As Go does, take the tags of a module at major version 2 or higher from its
 	// directory without the /vN suffix of its module path.
 	if major := semver.Major(version); major != "v0" && major != "v1" {
 		modulePath += "/" + major
 	}
 	return modulePath, version, true
+}
+
+func TestConsistentClassicSDKTagVersion(t *testing.T) {
+	modulePath, version, ok := classicSDK.tagVersion("v0.215.0")
+	require.True(t, ok)
+	assert.Equal(t, "github.com/databricks/databricks-sdk-go", modulePath)
+	assert.Equal(t, "v0.215.0", version)
 }
 
 func TestConsistentSdkGoTagVersion(t *testing.T) {
@@ -243,7 +252,7 @@ func TestConsistentSdkGoTagVersion(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			modulePath, version, ok := sdkGoTagVersion(tc.tag)
+			modulePath, version, ok := modularSDK.tagVersion(tc.tag)
 			assert.Equal(t, tc.ok, ok)
 			assert.Equal(t, tc.modulePath, modulePath)
 			assert.Equal(t, tc.version, version)
