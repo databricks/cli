@@ -50,9 +50,12 @@ func (m *rewriteSyncPaths) makeRelativeTo(root string) dyn.MapFunc {
 // directory; a trailing one doesn't. filepath.Join cleans "/top.csv", "./a.txt" and
 // "/build/" from a file in the bundle root down to a name without a slash, which
 // matches at any depth, also after SyncInferRoot rebases it.
+// A rewritten pattern that starts with "**", such as "/**" or "./**" cleaned down to
+// "**", gets no slash: go-gitignore compiles a leading "/**" into an expression that
+// matches no relative path.
 func keepAnchor(raw, rewritten string) string {
 	anchored := strings.Contains(strings.TrimRight(filepath.ToSlash(raw), "/"), "/")
-	if anchored && !strings.Contains(rewritten, "/") {
+	if anchored && !strings.Contains(rewritten, "/") && !strings.HasPrefix(rewritten, "**") {
 		return "/" + rewritten
 	}
 	return rewritten

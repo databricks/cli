@@ -253,6 +253,33 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 			atBundleRoot: "src/*.csv",
 			atParentRoot: "app/src/*.csv",
 		},
+		// go-gitignore matches no relative path with a leading "/**",
+		// so "/**" and "./**" stay "**" at the bundle root.
+		{
+			pattern:      "/**",
+			atBundleRoot: "**",
+			atParentRoot: "/app/**/**",
+		},
+		{
+			pattern:      "./**",
+			atBundleRoot: "**",
+			atParentRoot: "/app/**/**",
+		},
+		{
+			pattern:      "/**/x",
+			atBundleRoot: "**/x",
+			atParentRoot: "app/**/x",
+		},
+		{
+			pattern:      "**",
+			atBundleRoot: "**",
+			atParentRoot: "/app/**/**",
+		},
+		{
+			pattern:      "**/x",
+			atBundleRoot: "**/x",
+			atParentRoot: "app/**/x",
+		},
 	}
 
 	for _, tc := range tcases {
