@@ -7,7 +7,12 @@ package sdkgo
 // Universe).
 type Mapping struct {
 	// Schemas holds every message that MarshalJSON writes, keyed by
-	// "<package path>.<Go type>", for example "postgres/v1.BranchSpec".
+	// "<package path>.<Go type>", for example "postgres/v1.BranchSpec". A group's
+	// generated mapping holds a message once for each classic schema that the group's
+	// commands decode it as, and when that is more than one, under that key and the
+	// classic schema, such as
+	// "jobs/v2.NotificationSettings as jobs.TaskNotificationSettings", or "whole" when
+	// no classic schema describes it.
 	Schemas map[string]*Schema `json:"schemas"`
 
 	// Enums holds every enum, keyed like Schemas.
