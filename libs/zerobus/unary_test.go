@@ -271,6 +271,24 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (130)", "not sent: batches 3-5 (records 5-8)"},
 		},
 		{
+			name: "SDK validation error after a failed batch",
+			batches: [][][]byte{
+				{[]byte("1"), []byte("2")},
+				{[]byte("3"), []byte("4")},
+			},
+			errors: map[int]error{
+				0: status.Error(codes.Unavailable, "down"),
+				1: fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationNotJSONObject, RecordIndex: 1}),
+			},
+			wantCode:     ExitPartiallyWritten,
+			wantCalls:    2,
+			wantFailures: []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: ExitUnavailable, Outcome: BatchUnknown}, {Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Outcome: BatchNotSent}},
+			wantLineParts: [][]string{
+				{"batch 1 of 2"},
+				{"batch 2 of 2", "record 4 is not a single JSON object", "Fix record 4"},
+			},
+		},
+		{
 			name: "SDK validation error in batch 2 after a written batch",
 			errors: map[int]error{
 				1: fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationNotJSONObject, RecordIndex: 1}),
@@ -362,10 +380,54 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 	}
 }
 
+func TestWriteBatchesUnavailableEndpointHint(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		errors   map[int]error
+		wantHint []bool
+	}{
+		{
+			name: "both batches unavailable",
+			errors: map[int]error{
+				0: status.Error(codes.Unavailable, "down"),
+				1: status.Error(codes.Unavailable, "down"),
+			},
+			wantHint: []bool{true, true},
+		},
+		{
+			name: "unavailable after a written batch",
+			errors: map[int]error{
+				1: status.Error(codes.Unavailable, "down"),
+			},
+			wantHint: []bool{false},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			attempts := newTestTracker(true)
+			writer := &failingWriter{attempts: attempts, failAt: -1, errors: tc.errors}
+			batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3")}}
+			var lines []string
+			_, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches, func(line string) {
+				lines = append(lines, line)
+			})
+			require.Error(t, err)
+			require.Len(t, lines, len(tc.wantHint))
+			for i, want := range tc.wantHint {
+				if want {
+					assert.Contains(t, lines[i], "If it persists, check zerobus_endpoint in profile SERVICE_PRINCIPAL")
+				} else {
+					assert.NotContains(t, lines[i], "If it persists, check zerobus_endpoint")
+				}
+			}
+		})
+	}
+}
+
 func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		err  error
+		rows [][]byte
 		want string
 	}{
 		{
@@ -379,6 +441,12 @@ func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
 			want: "record 1 failed, so it may or may not have been written: the Zerobus service stayed unavailable. Wait a few minutes. Check the table for record 1 before you run the command again: a new run can write it twice. If it persists, check zerobus_endpoint in profile SERVICE_PRINCIPAL",
 		},
 		{
+			name: "unknown outcome for multiple records",
+			err:  status.Error(codes.Unavailable, "down"),
+			rows: [][]byte{[]byte("1"), []byte("2")},
+			want: "records 1-2 failed, so they may or may not have been written: the Zerobus service stayed unavailable. Wait a few minutes. Check the table for records 1-2 before you run the command again: a new run can write them twice. If it persists, check zerobus_endpoint in profile SERVICE_PRINCIPAL",
+		},
+		{
 			name: "SDK validation error",
 			err:  fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationNotJSONObject}),
 			want: "no records written: record 1 is not a single JSON object. Fix record 1, then run the command again",
@@ -387,8 +455,12 @@ func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			attempts := newTestTracker(true)
 			writer := &failingWriter{attempts: attempts, failAt: 0, err: tc.err}
+			rows := tc.rows
+			if rows == nil {
+				rows = [][]byte{[]byte("1")}
+			}
 			var lines []string
-			written, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{{[]byte("1")}}, func(line string) {
+			written, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{rows}, func(line string) {
 				lines = append(lines, line)
 			})
 			assert.Zero(t, written)

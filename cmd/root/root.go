@@ -146,7 +146,8 @@ func globalPluginRecorded(ctx context.Context, agentName string) bool {
 }
 
 // caughtSignalKey is the context key of the *os.Signal that execute puts in
-// the context. It holds the signal that stopped auto-install, if one did.
+// the context. It holds the signal that the command or auto-install caught
+// (see SetCaughtSignal).
 type caughtSignalKey struct{}
 
 // SetCaughtSignal records sig, a signal that the command caught to finish its

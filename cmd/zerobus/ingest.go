@@ -200,10 +200,11 @@ sent unchanged and the server validates them against the table schema.
 
 Records are sent with the Zerobus SDK unary client, packed into batches of up
 to about 10 MB, one after another. Each batch lands completely or not at all,
-so input up to 10 MB is all-or-nothing. A batch retried after a timeout or lost connection can be
-written twice. If a batch fails with code 15 or 17, the command tries the next
-batch. It stops after any other failure. For multi-batch input, it prints one
-error line per failed batch, then a summary. A rejected batch was not written.
+so input up to 10 MB is all-or-nothing. A batch retried after a timeout or
+lost connection can be written twice. If a batch fails with code 15 or 17, the
+command tries the next batch. It stops after any other failure. For multi-batch
+input, it prints one error line per failed batch, then a summary. A rejected
+batch was not written.
 A failed batch may or may not have been written; the error says which.
 Records are numbered from 1 in input order; this is not the line number.
 

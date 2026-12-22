@@ -30,8 +30,8 @@ const (
 	// or was not sent, or failed batches had different exit codes and none was written.
 	ExitPartiallyWritten = 16
 	// ExitUnavailable is a service or token endpoint that stayed unavailable,
-	// throttled or unreachable after retries. The command tries later batches. A failed
-	// service request may or may not have been written; a token failure was not sent.
+	// throttled or unreachable after retries. The command tries later batches.
+	// The error reports the failed batch's outcome.
 	ExitUnavailable = 17
 	// ExitInterrupted is a stop signal (Ctrl-C, SIGTERM, SIGHUP), by the shell
 	// convention 128+SIGINT.
@@ -113,8 +113,8 @@ func WithExit(code int, err error) error {
 type BatchOutcome string
 
 const (
-	// BatchNotSent means the batch never left the CLI: the token mint, the
-	// client-side validation or the client setup refused it.
+	// BatchNotSent means the batch never left the CLI, for example because of
+	// validation, a token failure, an interruption or a failed connection.
 	BatchNotSent BatchOutcome = "not_sent"
 	// BatchRejected means the server answered and refused the batch.
 	BatchRejected BatchOutcome = "rejected"

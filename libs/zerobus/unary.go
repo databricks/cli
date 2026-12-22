@@ -147,9 +147,9 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 		// The result has no fields yet; a nil error means the batch is durable.
 		if _, err := unary.IngestRecords(ctx, batch); err != nil {
 			log.Debugf(ctx, "zerobus: batch %d of %d failed: %v", i+1, len(batches), err)
-			f := describeFailure(ctx, err, attempts, endpoint, firstRecord-1, len(batch))
+			f := describeFailure(ctx, err, attempts, endpoint, writtenBatches, firstRecord-1, len(batch))
 			if len(batches) == 1 {
-				return 0, failureError(f, err, 0, len(batch), totalRecords, 1, 1)
+				return 0, failureError(f, err, totalRecords)
 			}
 			failure := BatchFailure{
 				Batch: i + 1, First: firstRecord, Last: lastRecord, Code: f.code,
@@ -276,7 +276,7 @@ type batchFailure struct {
 }
 
 // describeFailure reads a failed batch from the typed error and the attempts.
-func describeFailure(ctx context.Context, err error, attempts *attemptTracker, endpoint string, written, count int) batchFailure {
+func describeFailure(ctx context.Context, err error, attempts *attemptTracker, endpoint string, writtenBatches, recordOffset, count int) batchFailure {
 	source, table := attempts.Source, attempts.Table
 	validation, isValidation := errors.AsType[*sdk.ValidationError](err)
 	tokenErr, isTokenErr := errors.AsType[*TokenError](err)
@@ -293,7 +293,7 @@ func describeFailure(ctx context.Context, err error, attempts *attemptTracker, e
 		f = batchFailure{code: ExitInterrupted, outcome: outcome, cause: "the command was interrupted"}
 	case isValidation:
 		// The SDK validates the body before it is sent, so the batch never left the CLI.
-		cause, fix := validationMessage(validation, written, count)
+		cause, fix := validationMessage(validation, recordOffset, count)
 		f = batchFailure{code: ExitInvalidInput, outcome: BatchNotSent, cause: cause, fix: fix}
 	case isTokenErr:
 		// A token error means no request of this attempt reached the endpoint.
@@ -311,7 +311,7 @@ func describeFailure(ctx context.Context, err error, attempts *attemptTracker, e
 		f = describeStatus(err, source, table, endpoint)
 		// A wrong endpoint behind a load balancer can complete TLS and answer
 		// Unavailable; after a written batch, the endpoint is right.
-		if written == 0 && grpcStatus(err).Code() == codes.Unavailable {
+		if writtenBatches == 0 && grpcStatus(err).Code() == codes.Unavailable {
 			f.note = "If it persists, check zerobus_endpoint in " + source
 		}
 	}
@@ -404,8 +404,8 @@ const cliErrorFix = "report this CLI error"
 
 // validationMessage describes a validation error of the SDK and returns the
 // step that precedes a resend of the rejected records.
-func validationMessage(err *sdk.ValidationError, written, count int) (string, string) {
-	record := fmt.Sprintf("record %d", written+err.RecordIndex+1)
+func validationMessage(err *sdk.ValidationError, recordOffset, count int) (string, string) {
+	record := fmt.Sprintf("record %d", recordOffset+err.RecordIndex+1)
 	switch err.Kind {
 	case sdk.ValidationInvalidUTF8:
 		return record + " is not valid UTF-8", "fix " + record
@@ -413,7 +413,7 @@ func validationMessage(err *sdk.ValidationError, written, count int) (string, st
 		return record + " is not a single JSON object", "fix " + record
 	case sdk.ValidationPayloadTooLarge:
 		if count == 1 {
-			record = fmt.Sprintf("record %d", written+1)
+			record = fmt.Sprintf("record %d", recordOffset+1)
 			return fmt.Sprintf("%s exceeds the Zerobus payload size limit of %d bytes, including JSON array brackets", record, maxBatchBytes), "fix " + record
 		}
 		return fmt.Sprintf("the batch exceeds the Zerobus payload size limit of %d bytes", maxBatchBytes), cliErrorFix
@@ -422,76 +422,35 @@ func validationMessage(err *sdk.ValidationError, written, count int) (string, st
 	}
 }
 
-// failureError reports the records written, rejected or not sent, the cause,
-// and the next step. A rejected or not-sent batch was not written; any other
-// failed batch has an unknown outcome, so the next step is to check the table
-// first. It carries the same outcome as typed progress, so the JSON error and
-// the text cannot disagree.
-func failureError(f batchFailure, err error, written, failed, total, batch, batches int) error {
-	end := written + failed
+// failureError reports the outcome and next step for a single failed batch.
+// An unknown outcome requires checking the table before sending again.
+func failureError(f batchFailure, err error, total int) error {
 	var msg string
-	switch {
-	case written == 0 && f.outcome != BatchUnknown && batches > 1:
-		msg = fmt.Sprintf("no records written (batch 1 of %d failed)", batches)
-	case written == 0 && f.outcome != BatchUnknown:
+	if f.outcome == BatchUnknown {
+		msg = recordRange(1, total) + " failed, so " + plural(total, "it", "they") + " may or may not have been written"
+	} else {
 		msg = "no records written"
-	default:
-		if written > 0 {
-			msg = recordRange(1, written) + " written; "
-		}
-		msg += recordRange(written+1, end)
-		if batches > 1 {
-			msg += fmt.Sprintf(" (batch %d of %d)", batch, batches)
-		}
-		msg += " failed"
-		switch {
-		case f.outcome != BatchUnknown:
-			msg += " and " + plural(failed, "was", "were") + " not written"
-		default:
-			msg += ", so " + plural(failed, "it", "they") + " may or may not have been written"
-		}
-		if end < total {
-			msg += "; " + recordRange(end+1, total) + " " + plural(total-end, "was", "were") + " not sent"
-		}
 	}
 	msg += ": " + f.cause + ". "
 
-	failedRange := recordRange(written+1, end)
-	resend := recordRange(written+1, total)
-	switch {
-	case f.outcome != BatchUnknown && written == 0 && f.fix != "":
-		msg += capitalize(f.fix) + ", then run the command again"
-	case f.outcome != BatchUnknown && written == 0:
-		msg += "Run the command again"
-	case f.outcome != BatchUnknown && f.fix != "":
-		msg += capitalize(f.fix) + ", then send only " + resend + " again"
-	case f.outcome != BatchUnknown:
-		msg += "Send only " + resend + " again"
-	default:
+	if f.outcome == BatchUnknown {
 		if f.fix != "" {
 			msg += capitalize(f.fix) + ". "
 		}
-		switch {
-		case written == 0 && end == total:
-			msg += "Check the table for " + failedRange + " before you run the command again: a new run can write " + plural(failed, "it", "them") + " twice"
-		case end == total:
-			msg += "Check the table for " + failedRange + ", then send only " + resend + " if " + plural(failed, "it is", "they are") + " missing"
-		default:
-			msg += "Check the table for " + failedRange + ", then send only " + resend + ", or " + recordRange(end+1, total) + " if " + failedRange + " " + plural(failed, "was", "were") + " written"
-		}
+		msg += "Check the table for " + recordRange(1, total) + " before you run the command again: a new run can write " + plural(total, "it", "them") + " twice"
+	} else if f.fix != "" {
+		msg += capitalize(f.fix) + ", then run the command again"
+	} else {
+		msg += "Run the command again"
 	}
 
 	if f.note != "" {
 		msg += ". " + f.note
 	}
 
-	code := f.code
-	if written > 0 && code != ExitInterrupted {
-		code = ExitPartiallyWritten
-	}
 	return &WriteError{
-		Progress: WriteProgress{Written: written, Failed: failed, Total: total, Outcome: f.outcome},
-		Err:      WithExit(code, &messageError{message: msg, err: err}),
+		Progress: WriteProgress{Failed: total, Total: total, Outcome: f.outcome},
+		Err:      WithExit(f.code, &messageError{message: msg, err: err}),
 	}
 }
 
