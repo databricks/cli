@@ -38,9 +38,9 @@ change belongs in its own PR (`AGENTS.md`: one change per PR), so ask for
 the split.
 
 Check the description's factual claims as you would a doc comment. A claim
-about an input must still hold after the defaults applied during
-`Initialize`, and a "behaves as before" claim must hold on every caller
-path, not only the common one.
+about an input must hold for the value the code sees, after the mutators
+that run before it in `Load` and `Initialize`, and a "behaves as before"
+claim must hold on every caller path, not only the common one.
 
 When the description says the change addresses a review thread on another
 PR, that thread is part of the intent. Still form your own view first, then
