@@ -30,11 +30,11 @@ then replace the remaining placeholders. For example, the full skeleton for
 `entity-tag-assignments create` leaves out the output-only `source_type`,
 `update_time`, and `updated_by`, but keeps the optional `tag_value`.
 
-Strings, enums, timestamps, durations, and base64 data start as `""`; numbers
-start as `0`, and booleans as `false`. Arrays show one example element. Maps use
-`{}` because they have no fixed keys. Recursive types expand twice along each
-branch, then stop at an empty object or array. Arbitrary JSON values use `null`.
-Object keys are sorted for stable output.
+Strings, enums, timestamps, durations, field masks, and base64 data start as
+`""`; numbers start as `0`, and booleans as `false`. Arrays show one example
+element. Maps use `{}` because they have no fixed keys. Recursive types expand
+twice along each branch, then stop at an empty object or array. Arbitrary JSON
+values use `null`. Object keys are sorted for stable output.
 
 Do not combine skeleton generation with positional arguments or command-specific
 input flags such as `--json`, `--no-wait`, an inherited service flag like `--var`,
