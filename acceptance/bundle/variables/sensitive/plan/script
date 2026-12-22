@@ -16,9 +16,9 @@ musterr trace env -u BUNDLE_VAR_api_header $CLI bundle deploy --plan .databricks
 # An empty value counts as missing. The deploy reads the workspace before the check, and the number of
 # those reads differs per DMS variant, so only the state-changing requests are counted.
 title "deploy from the saved plan with an empty sensitive variable"
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --oneline > .databricks/LOG.requests-before
 musterr trace env BUNDLE_VAR_api_credential= $CLI bundle deploy --plan .databricks/plan.json
-echo "state-changing requests sent by the failed deploy: $(tail -n +$((before+1)) "$OUT_REQUESTS" | jq -s 'map(select(.method != "GET" and .path != "/telemetry-ext")) | length')"
+echo "state-changing requests sent by the failed deploy: $(print_requests.py ^//telemetry-ext --oneline | wc -l)"
 
 title "deploy from the saved plan with the sensitive variables supplied"
 trace $CLI bundle deploy --plan .databricks/plan.json | contains.py "${SECRETS[@]}"
@@ -44,4 +44,4 @@ jq -c --arg rotated "$ROTATED" 'select(tostring | contains("dummy-credential") o
 
 # The state dump differs per DMS variant, so only the match is checked, not the output.
 title "no secret value in the local state (the dump differs per DMS variant, so it is not shown)"
-find .databricks -type f -exec cat {} + | contains.py "${SECRETS[@]}" "!$ROTATED" > /dev/null
+find .databricks -type f -exec cat {} + | contains.py "${SECRETS[@]}" "!$ROTATED" > LOG.state
