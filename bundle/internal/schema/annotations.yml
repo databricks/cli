@@ -2092,6 +2092,13 @@ resources:
             Immutable resource name of the agent, in the format `agents/{zero_ops_agent_id}`.
           "x-databricks-field-behaviors_output_only": |-
             true
+        "notifications":
+          "description": |-
+            Existing workspace destinations to notify for each event type. Deployment replaces the entire subscription. Omitting `notifications` or setting it to `[]` clears all destinations, including those added in the workspace.
+          "$fields":
+            "event_type":
+              "description": |-
+                Event that triggers notifications. Each event type may appear only once.
         "permissions":
           "description": |-
             The permissions to apply to this resource.

@@ -769,6 +769,12 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// ZeroOps Agents:
+	server.Handle("GET", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
+		return req.Workspace.ZeroOpsNotificationSubscription(req)
+	})
+	server.Handle("PATCH", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
+		return req.Workspace.ZeroOpsNotificationSubscription(req)
+	})
 	server.Handle("POST", "/api/zero-ops/v1/agents", func(req Request) any {
 		return req.Workspace.ZeroOpsAgentCreate(req)
 	})
