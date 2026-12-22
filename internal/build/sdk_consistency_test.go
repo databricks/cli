@@ -160,6 +160,7 @@ func TestConsistentSdkGoReleasesNeedAReleaseTag(t *testing.T) {
 		slices.Collect(modularSDK.releases(t, repo, "abc123")))
 }
 
+// matchesRelease reports whether every required module matches one SDK release.
 func matchesRelease(versions map[string]string, modules []module.Version) bool {
 	for _, m := range modules {
 		if versions[m.Path] != m.Version {
@@ -169,7 +170,9 @@ func matchesRelease(versions map[string]string, modules []module.Version) bool {
 	return true
 }
 
-// Each module keeps its highest reachable stable tag until it is released again.
+// releaseVersions returns the highest stable tag reachable from commit for each
+// module path. Go uses vX.Y.Z tags at the root and <dir>/vX.Y.Z for submodules.
+// The clone has the tag refs, so this fetches no blobs.
 func (sdk goSDK) releaseVersions(t *testing.T, repo, commit string) map[string]string {
 	versions := map[string]string{}
 	for tag := range strings.FieldsSeq(runGit(t, repo, "tag", "--merged", commit)) {
@@ -181,6 +184,8 @@ func (sdk goSDK) releaseVersions(t *testing.T, repo, commit string) map[string]s
 	return versions
 }
 
+// tagVersion returns the module path and version for a stable release tag of
+// this SDK, or ok false for any other tag.
 func (sdk goSDK) tagVersion(tag string) (modulePath, version string, ok bool) {
 	dir, version := path.Split(tag)
 	// Only the classic SDK publishes its module at the repository root.
@@ -206,6 +211,9 @@ func TestConsistentClassicSDKTagVersion(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "github.com/databricks/databricks-sdk-go", modulePath)
 	assert.Equal(t, "v0.215.0", version)
+
+	_, _, ok = classicSDK.tagVersion("auth/v0.7.0")
+	assert.False(t, ok)
 }
 
 func TestConsistentSdkGoTagVersion(t *testing.T) {
@@ -236,6 +244,10 @@ func TestConsistentSdkGoTagVersion(t *testing.T) {
 			modulePath: "github.com/databricks/sdk-go/clusters/v2",
 			version:    "v2.0.0",
 			ok:         true,
+		},
+		{
+			name: "root module",
+			tag:  "v0.215.0",
 		},
 		{
 			name: "release candidate",
