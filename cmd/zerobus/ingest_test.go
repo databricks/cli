@@ -1015,6 +1015,21 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 	assert.Equal(t, 2, *mints)
 }
 
+// TestNotM2MWithUnknownConfigFile checks that an unknown config file path keeps
+// the M2M refusal and its exit code, and names DATABRICKS_CONFIG_FILE.
+func TestNotM2MWithUnknownConfigFile(t *testing.T) {
+	ctx := libenv.Set(t.Context(), libenv.HomeEnvVar(), "")
+	ctx = libenv.Set(ctx, "DATABRICKS_CONFIG_FILE", "")
+	w := &databricks.WorkspaceClient{Config: &config.Config{Host: "https://ws.test"}}
+	_, _, err := profileCredentials(ctx, w)
+	exitErr, ok := errors.AsType[*zb.ExitError](err)
+	require.True(t, ok, "error %v has no exit code", err)
+	assert.Equal(t, zb.ExitNoCredentials, exitErr.Code)
+	assert.ErrorContains(t, err, "supports only OAuth M2M (service principal) profiles for now, and no profile is selected")
+	assert.ErrorContains(t, err, "Set DATABRICKS_CONFIG_FILE to the config file path")
+	assert.ErrorIs(t, err, libenv.ErrNoHomeEnv)
+}
+
 func TestConfigFilePath(t *testing.T) {
 	// An empty home directory is an unknown one, as when HOME is not set.
 	noHome := libenv.Set(t.Context(), libenv.HomeEnvVar(), "")

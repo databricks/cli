@@ -395,7 +395,7 @@ func resolveClient(cmd *cobra.Command) error {
 	if err != nil {
 		configFile, pathErr := configFilePath(ctx)
 		if pathErr != nil {
-			return zb.WithExit(zb.ExitConfig, pathErr)
+			return zb.WithExit(zb.ExitConfig, fmt.Errorf("%w. %w", err, pathErr))
 		}
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("%w. Check the profile with `databricks auth profiles`, fix it in %s, or unset conflicting DATABRICKS_* variables", err, configFile))
 	}
@@ -627,16 +627,16 @@ func profileCredentials(ctx context.Context, w *databricks.WorkspaceClient) (zb.
 	}
 	example += "  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
 		"  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
+	unsupported := fmt.Sprintf("databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and %s. "+
+		"User logins (databricks auth login) are not supported yet", current)
 	configFile, err := configFilePath(ctx)
 	if err != nil {
-		return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, err)
+		return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf("%s. %w", unsupported, err))
 	}
 	return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
-		"databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and %s. "+
-			"User logins (databricks auth login) are not supported yet. "+
-			"Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to %s, "+
+		"%s. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to %s, "+
 			"and pass it with --profile SERVICE_PRINCIPAL:\n\n%s\nSee %s",
-		current, configFile, example, m2mDocsURL))
+		unsupported, configFile, example, m2mDocsURL))
 }
 
 // authTypeEnvVar returns the environment variable that set auth_type, or "" when
