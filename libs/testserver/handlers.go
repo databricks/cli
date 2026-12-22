@@ -795,7 +795,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/events", func(req Request) any {
-		return req.Workspace.PipelineEvents(req.Vars["pipeline_id"])
+		return req.Workspace.PipelineEvents(req, req.Vars["pipeline_id"])
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}", func(req Request) any {
@@ -955,6 +955,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GrantsList(req, req.Vars["securable_type"], req.Vars["full_name"])
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/effective-privilege-assignments/{securable_type}/{full_name}", func(req Request) any {
+		return req.Workspace.GrantsListEffective(req, req.Vars["securable_type"], req.Vars["full_name"])
+	})
+
 	// Catalogs:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/catalogs/{name}", func(req Request) any {
@@ -1075,6 +1079,22 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/versions", func(req Request) any {
 		return req.Workspace.ModelVersionsList(req, req.Vars["full_name"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsGet(req, req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsUpdate(req, req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsDelete(req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/aliases/{alias}", func(req Request) any {
+		return req.Workspace.ModelVersionsGetByAlias(req, req.Vars["full_name"], req.Vars["alias"])
 	})
 
 	// Model versions of Unity Catalog models are registered through the MLflow registry API.
@@ -1409,6 +1429,14 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
 		return req.Workspace.StableUrlsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryList(req, req.Vars["account_id"])
 	})
 
 	// Marketplace providers:

@@ -44,8 +44,8 @@ func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
 	lower := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "group_name": dyn.V("users")}, viewerLoc)
 	higher := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), "group_name": dyn.V("users")}, managerLoc)
 
-	result, err := useMaximumLevel(dyn.V([]dyn.Value{viewer, lower, higher}), "jobs")
-	require.NoError(t, err)
+	result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{viewer, lower, higher}))
+	require.Empty(t, diags)
 
 	permissions := result.MustSequence()
 	require.Len(t, permissions, 2)
@@ -87,8 +87,8 @@ func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
 			secondLoc := []diag.Location{{File: "second.yml", Line: 2}}
 			first := dyn.NewValue(map[string]dyn.Value{"level": dyn.V(firstLevel), tc.firstKey: dyn.V(principal)}, firstLoc)
 			second := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), tc.secondKey: dyn.V(principal)}, secondLoc)
-			result, err := useMaximumLevel(dyn.V([]dyn.Value{first, second}), "jobs")
-			require.NoError(t, err)
+			result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{first, second}))
+			require.Empty(t, diags)
 			permissions := result.MustSequence()
 			require.Len(t, permissions, 1)
 			assert.Equal(t, "CAN_MANAGE", permissions[0].Get("level").MustString())
