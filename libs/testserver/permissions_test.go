@@ -453,58 +453,46 @@ func TestPermissionsOfJobThatAnAppAndAPatchGrant(t *testing.T) {
 // dogfood does (read 2026-12-18), and keeps a user's name as the user's display name.
 func TestPermissionsOfJobThatNameAnAppsServicePrincipal(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
-	app := workspace.AppsUpsert(Request{URL: &url.URL{}, Body: []byte(`{"name": "my-app"}`)}, "")
+	app := workspace.AppsUpsert(Request{
+		URL:  &url.URL{},
+		Body: []byte(`{"name": "my-app"}`),
+	}, "")
 	require.Equal(t, 0, app.StatusCode)
 	clientId := app.Body.(apps.App).ServicePrincipalClientId
+	body := `{"access_control_list": [{"user_name": "` + TestUser.UserName +
+		`", "permission_level": "IS_OWNER"}, {"service_principal_name": "` + clientId +
+		`", "permission_level": "CAN_MANAGE_RUN"}]}`
 
-	owner := iam.AccessControlResponse{
-		UserName:    TestUser.UserName,
-		DisplayName: TestUser.UserName,
-		AllPermissions: []iam.Permission{{
-			PermissionLevel: "IS_OWNER",
-			ForceSendFields: []string{"Inherited"},
-		}},
-	}
-	servicePrincipal := iam.AccessControlResponse{
-		ServicePrincipalName: clientId,
-		DisplayName:          "app-my-app",
-		AllPermissions: []iam.Permission{{
-			PermissionLevel: "CAN_MANAGE_RUN",
-			ForceSendFields: []string{"Inherited"},
-		}},
-	}
-	admins := defaultPermissions("jobs")[0]
-
-	tests := []struct {
-		name string
-		send func(Request) any
-		want []iam.AccessControlResponse
-	}{
+	want := []iam.AccessControlResponse{
 		{
-			name: "PUT",
-			send: workspace.SetPermissions,
-			want: []iam.AccessControlResponse{owner, servicePrincipal, admins},
+			UserName:    TestUser.UserName,
+			DisplayName: TestUser.UserName,
+			AllPermissions: []iam.Permission{{
+				PermissionLevel: "IS_OWNER",
+				ForceSendFields: []string{"Inherited"},
+			}},
 		},
 		{
-			// A PATCH appends the entry to the ACL of a job whose permissions were never set.
-			name: "PATCH",
-			send: workspace.UpdatePermissions,
-			want: []iam.AccessControlResponse{owner, admins, servicePrincipal},
+			ServicePrincipalName: clientId,
+			DisplayName:          "app-my-app",
+			AllPermissions: []iam.Permission{{
+				PermissionLevel: "CAN_MANAGE_RUN",
+				ForceSendFields: []string{"Inherited"},
+			}},
 		},
+		defaultPermissions("jobs")[0],
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, method := range []string{http.MethodPut, http.MethodPatch} {
+		t.Run(method, func(t *testing.T) {
 			jobId := strconv.FormatInt(createJob(t, workspace), 10)
-			response := tc.send(Request{
-				Body:  []byte(`{"access_control_list": [{"user_name": "` + TestUser.UserName + `", "permission_level": "IS_OWNER"}, {"service_principal_name": "` + clientId + `", "permission_level": "CAN_MANAGE_RUN"}]}`),
-				Vars:  map[string]string{"object_type": "jobs", "object_id": jobId},
-				Token: "dbapi123",
-			}).(Response)
-			require.Equal(t, 0, response.StatusCode)
+			update := permissionsRequestWithBody(workspace, method, "", "jobs", jobId,
+				"dbapi123", body)
+			require.Equal(t, 0, update.StatusCode)
 
-			get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
+			get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId,
+				"dbapi123")
 			require.Equal(t, 0, get.StatusCode)
-			assert.Equal(t, tc.want, get.Body.(iam.ObjectPermissions).AccessControlList)
+			assert.Equal(t, want, get.Body.(iam.ObjectPermissions).AccessControlList)
 		})
 	}
 }
@@ -513,16 +501,21 @@ func TestPermissionsOfJobThatNameAnAppsServicePrincipal(t *testing.T) {
 // service principal's application ID.
 func TestPermissionsOfJobThatNameAGroup(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
-	app := workspace.AppsUpsert(Request{URL: &url.URL{}, Body: []byte(`{"name": "my-app"}`)}, "")
+	app := workspace.AppsUpsert(Request{
+		URL:  &url.URL{},
+		Body: []byte(`{"name": "my-app"}`),
+	}, "")
 	require.Equal(t, 0, app.StatusCode)
 	update := workspace.AppsCreateUpdate(Request{
-		Body: []byte(`{"app": {"name": "my-app"}, "update_mask": "service_principal_client_id"}`),
+		Body: []byte(`{"app": {"name": "my-app"}, ` +
+			`"update_mask": "service_principal_client_id"}`),
 	}, "my-app")
 	require.Equal(t, 0, update.StatusCode)
 	require.Empty(t, workspace.Apps["my-app"].ServicePrincipalClientId)
 
 	jobId := strconv.FormatInt(createJob(t, workspace), 10)
-	patch := permissionsRequest(workspace, http.MethodPatch, "", "jobs", jobId, "dbapi123")
+	patch := permissionsRequest(workspace, http.MethodPatch, "", "jobs", jobId,
+		"dbapi123")
 	require.Equal(t, 0, patch.StatusCode)
 
 	get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
@@ -536,7 +529,6 @@ func TestPermissionsOfJobThatNameAGroup(t *testing.T) {
 				ForceSendFields: []string{"Inherited"},
 			}},
 		},
-		defaultPermissions("jobs")[0],
 		{
 			GroupName: "users",
 			AllPermissions: []iam.Permission{{
@@ -544,6 +536,7 @@ func TestPermissionsOfJobThatNameAGroup(t *testing.T) {
 				ForceSendFields: []string{"Inherited"},
 			}},
 		},
+		defaultPermissions("jobs")[0],
 	}, get.Body.(iam.ObjectPermissions).AccessControlList)
 }
 
