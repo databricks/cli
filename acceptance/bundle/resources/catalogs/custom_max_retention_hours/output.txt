@@ -18,6 +18,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
 === Set the retention window out of band
 
 >>> [CLI] api patch /api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME] --json {"custom_max_retention_hours":240}
@@ -184,6 +187,32 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== A retention window of 0 that the config does not set gets a warning
+
+>>> update_file.py databricks.yml custom_max_retention_hours: 0 # custom_max_retention_hours removed
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Warning: resources.catalogs.catalog1 has custom_max_retention_hours set to 0 in the workspace, so dropped objects cannot be undropped. Set it in the bundle configuration to 168-720 hours (7-30 days), or to 0 if that is intended.
+
+Updated catalogs.catalog1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity-catalog/catalogs
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME]",
+  "body": {
+    "comment": "COMMENT2"
+  }
+}
+
+>>> [CLI] bundle plan
+Warning: resources.catalogs.catalog1 has custom_max_retention_hours set to 0 in the workspace, so dropped objects cannot be undropped. Set it in the bundle configuration to 168-720 hours (7-30 days), or to 0 if that is intended.
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

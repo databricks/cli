@@ -37,7 +37,9 @@ type IResource interface {
 	Configure(resourceType string) error
 
 	// [Optional] PrepareInputConfig converts the bundle config for a node into the value passed to PrepareState,
-	// plus references that complete it but have no source in the config. resourceKey is the full node,
+	// plus references that complete it but have no source in the config. References the config does have are
+	// found by their config path, which must also be valid in the state type; an adapter that moves a config
+	// field to another state path must return the references in it too. resourceKey is the full node,
 	// e.g. "resources.jobs.foo.permissions". Sub-resources use it to reference their parent's id.
 	// Resources that don't implement it receive their config unchanged and contribute no references.
 	// Like the other resource methods, inputConfig is never nil, so it may be declared as a concrete
@@ -105,6 +107,13 @@ type IResource interface {
 	// Example: func (*ResourceApp) StateBeforeWait(state *AppState) *AppState
 	StateBeforeWait(newState any) any
 
+	// [Optional] StateWithoutApply returns the state to record for a resource that is recorded without being
+	// deployed: bind takes over an existing resource, and migrate takes over a terraform deployment. That state
+	// comes from the config, so it claims the config is applied. Leave out the fields the plan cannot check
+	// against the remote (absent from RemoteType) when the CLI may not have applied them, so the next plan applies them.
+	// Example: func (*ResourceApp) StateWithoutApply(state *AppState) *AppState
+	StateWithoutApply(newState any) any
+
 	// [Optional] WaitAfterUpdate waits for the resource to become ready after update. Returns optionally updated remote state.
 	WaitAfterUpdate(ctx context.Context, id string, newState any, entry *PlanEntry) (remoteState any, e error)
 
@@ -149,6 +158,7 @@ type Adapter struct {
 	doUpdateWithID     *calladapt.BoundCaller
 	waitAfterCreate    *calladapt.BoundCaller
 	stateBeforeWait    *calladapt.BoundCaller
+	stateWithoutApply  *calladapt.BoundCaller
 	waitAfterUpdate    *calladapt.BoundCaller
 	waitAfterDelete    *calladapt.BoundCaller
 	overrideChangeDesc *calladapt.BoundCaller
@@ -194,6 +204,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		doUpdateWithID:          nil,
 		waitAfterCreate:         nil,
 		stateBeforeWait:         nil,
+		stateWithoutApply:       nil,
 		waitAfterUpdate:         nil,
 		waitAfterDelete:         nil,
 		overrideChangeDesc:      nil,
@@ -302,6 +313,11 @@ func (a *Adapter) initMethods(resource any) error {
 	}
 
 	a.stateBeforeWait, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "StateBeforeWait")
+	if err != nil {
+		return err
+	}
+
+	a.stateWithoutApply, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "StateWithoutApply")
 	if err != nil {
 		return err
 	}
@@ -424,6 +440,17 @@ func (a *Adapter) validate() error {
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
 	}
+	if a.resourceConfig.ImportOnPlan {
+		if a.idFromState == nil {
+			return errors.New("import_on_plan requires IDFromState")
+		}
+		if a.doUpdate == nil {
+			return errors.New("import_on_plan requires DoUpdate")
+		}
+		if a.doDelete != nil || a.resourceConfig.InternalIDField != "" {
+			return errors.New("import_on_plan is only supported without DoDelete or internal_id_field")
+		}
+	}
 
 	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
 		path, err := structpath.ParsePath(a.resourceConfig.InternalIDField)
@@ -463,6 +490,14 @@ func (a *Adapter) validate() error {
 			validations,
 			"StateBeforeWait newState", a.stateBeforeWait.InTypes[0], stateType,
 			"StateBeforeWait return", a.stateBeforeWait.OutTypes[0], stateType,
+		)
+	}
+
+	if a.stateWithoutApply != nil {
+		validations = append(
+			validations,
+			"StateWithoutApply newState", a.stateWithoutApply.InTypes[0], stateType,
+			"StateWithoutApply return", a.stateWithoutApply.OutTypes[0], stateType,
 		)
 	}
 
@@ -715,6 +750,20 @@ func (a *Adapter) StateBeforeWait(newState any) (any, error) {
 	}
 
 	outs, err := a.stateBeforeWait.Call(newState)
+	if err != nil {
+		return nil, err
+	}
+	return outs[0], nil
+}
+
+// StateWithoutApply returns the state bind and migrate record; newState itself if the resource
+// doesn't implement this method.
+func (a *Adapter) StateWithoutApply(newState any) (any, error) {
+	if a.stateWithoutApply == nil {
+		return newState, nil
+	}
+
+	outs, err := a.stateWithoutApply.Call(newState)
 	if err != nil {
 		return nil, err
 	}

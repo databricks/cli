@@ -11,6 +11,9 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 )
 
+// LoadJSON is repeated as parseJSON in libs/sdkgo/jsontree.go, which doesn't import this
+// package. Keep the positions and the error texts in sync; TestParseJSONMatchesClassic
+// in libs/sdkgo compares the two.
 func LoadJSON(data []byte, source string) (dyn.Value, error) {
 	offset := BuildLineOffsets(data)
 	offset.SetSource(source)

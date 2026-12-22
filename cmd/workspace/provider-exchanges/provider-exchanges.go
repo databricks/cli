@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/marketplace"
+	marketplaces "github.com/databricks/sdk-go/marketplaces/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -38,15 +40,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newAddListingToExchange())
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newDeleteListingFromExchange())
-	cmd.AddCommand(newGet())
-	cmd.AddCommand(newList())
-	cmd.AddCommand(newListExchangesForListing())
-	cmd.AddCommand(newListListingsForExchange())
-	cmd.AddCommand(newUpdate())
+	cmd.AddCommand(newAddListingToExchange(ctx))
+	cmd.AddCommand(newCreate(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newDeleteListingFromExchange(ctx))
+	cmd.AddCommand(newGet(ctx))
+	cmd.AddCommand(newList(ctx))
+	cmd.AddCommand(newListExchangesForListing(ctx))
+	cmd.AddCommand(newListListingsForExchange(ctx))
+	cmd.AddCommand(newUpdate(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -63,7 +65,19 @@ var addListingToExchangeOverrides []func(
 	*marketplace.AddExchangeForListingRequest,
 )
 
-func newAddListingToExchange() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var addListingToExchangeModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.AddExchangeForListingRequest,
+)
+
+func newAddListingToExchange(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "provider-exchanges", newAddListingToExchangeLegacy, newAddListingToExchangeModular)
+}
+
+func newAddListingToExchangeLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var addListingToExchangeReq marketplace.AddExchangeForListingRequest
@@ -137,6 +151,90 @@ func newAddListingToExchange() *cobra.Command {
 	return cmd
 }
 
+func newAddListingToExchangeModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var addListingToExchangeReq marketplaces.AddExchangeForListingRequest
+	var addListingToExchangeJson flags.JsonFlag
+
+	cmd.Flags().Var(&addListingToExchangeJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "add-listing-to-exchange LISTING_ID EXCHANGE_ID"
+	cmd.Short = `Add an exchange for listing.`
+	cmd.Long = `Add an exchange for listing.
+
+  Associate an exchange with a listing`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'listing_id', 'exchange_id' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&addListingToExchangeJson, &addListingToExchangeReq, &climodMapping, "marketplaces/v1.AddExchangeForListingRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			addListingToExchangeReq.ListingId = &args[0]
+		}
+		if !cmd.Flags().Changed("json") {
+			addListingToExchangeReq.ExchangeId = &args[1]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if addListingToExchangeReq.ExchangeId == nil {
+			addListingToExchangeReq.ExchangeId = new(string)
+		}
+		if addListingToExchangeReq.ListingId == nil {
+			addListingToExchangeReq.ListingId = new(string)
+		}
+
+		response, err := c.AddExchangeForListing(ctx, addListingToExchangeReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range addListingToExchangeModularOverrides {
+		fn(cmd, &addListingToExchangeReq)
+	}
+
+	return cmd
+}
+
 // start create command
 
 // Slice with functions to override default command behavior.
@@ -146,7 +244,19 @@ var createOverrides []func(
 	*marketplace.CreateExchangeRequest,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.CreateExchangeRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "provider-exchanges", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq marketplace.CreateExchangeRequest
@@ -204,6 +314,72 @@ func newCreate() *cobra.Command {
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq marketplaces.CreateExchangeRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "create"
+	cmd.Short = `Create an exchange.`
+	cmd.Long = `Create an exchange.
+
+  Create an exchange`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "marketplaces/v1.CreateExchangeRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if createReq.Exchange == nil {
+			createReq.Exchange = new(marketplaces.Exchange)
+		}
+
+		response, err := c.CreateExchange(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -213,7 +389,19 @@ var deleteOverrides []func(
 	*marketplace.DeleteExchangeRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.DeleteExchangeRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "provider-exchanges", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq marketplace.DeleteExchangeRequest
@@ -259,6 +447,55 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq marketplaces.DeleteExchangeRequest
+
+	cmd.Use = "delete ID"
+	cmd.Short = `Delete an exchange.`
+	cmd.Long = `Delete an exchange.
+
+  This removes a listing from marketplace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.Id = &args[0]
+
+		_, err = c.DeleteExchange(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start delete-listing-from-exchange command
 
 // Slice with functions to override default command behavior.
@@ -268,7 +505,19 @@ var deleteListingFromExchangeOverrides []func(
 	*marketplace.RemoveExchangeForListingRequest,
 )
 
-func newDeleteListingFromExchange() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteListingFromExchangeModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.RemoveExchangeForListingRequest,
+)
+
+func newDeleteListingFromExchange(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "provider-exchanges", newDeleteListingFromExchangeLegacy, newDeleteListingFromExchangeModular)
+}
+
+func newDeleteListingFromExchangeLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteListingFromExchangeReq marketplace.RemoveExchangeForListingRequest
@@ -314,6 +563,55 @@ func newDeleteListingFromExchange() *cobra.Command {
 	return cmd
 }
 
+func newDeleteListingFromExchangeModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteListingFromExchangeReq marketplaces.RemoveExchangeForListingRequest
+
+	cmd.Use = "delete-listing-from-exchange ID"
+	cmd.Short = `Remove an exchange for listing.`
+	cmd.Long = `Remove an exchange for listing.
+
+  Disassociate an exchange with a listing`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteListingFromExchangeReq.Id = &args[0]
+
+		_, err = c.RemoveExchangeForListing(ctx, deleteListingFromExchangeReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteListingFromExchangeModularOverrides {
+		fn(cmd, &deleteListingFromExchangeReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -323,7 +621,19 @@ var getOverrides []func(
 	*marketplace.GetExchangeRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.GetExchangeRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "provider-exchanges", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq marketplace.GetExchangeRequest
@@ -368,6 +678,53 @@ func newGet() *cobra.Command {
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq marketplaces.GetExchangeRequest
+
+	cmd.Use = "get ID"
+	cmd.Short = `Get an exchange.`
+	cmd.Long = `Get an exchange.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.Id = &args[0]
+
+		response, err := c.GetExchange(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -377,7 +734,19 @@ var listOverrides []func(
 	*marketplace.ListExchangesRequest,
 )
 
-func newList() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.ListExchangesRequest,
+)
+
+func newList(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "provider-exchanges", newListLegacy, newListModular)
+}
+
+func newListLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listReq marketplace.ListExchangesRequest
@@ -438,6 +807,64 @@ func newList() *cobra.Command {
 	return cmd
 }
 
+func newListModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listReq marketplaces.ListExchangesRequest
+	var listLimit int
+	flags.PtrVar(cmd.Flags(), &listReq.PageSize, "page-size", ``)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list"
+	cmd.Short = `List exchanges.`
+	cmd.Long = `List exchanges.
+
+  List exchanges visible to provider`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+		}
+		if listLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listLimit)
+		}
+		items := c.ListExchangesIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModularOverrides {
+		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
 // start list-exchanges-for-listing command
 
 // Slice with functions to override default command behavior.
@@ -447,7 +874,19 @@ var listExchangesForListingOverrides []func(
 	*marketplace.ListExchangesForListingRequest,
 )
 
-func newListExchangesForListing() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listExchangesForListingModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.ListExchangesForListingRequest,
+)
+
+func newListExchangesForListing(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "provider-exchanges", newListExchangesForListingLegacy, newListExchangesForListingModular)
+}
+
+func newListExchangesForListingLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listExchangesForListingReq marketplace.ListExchangesForListingRequest
@@ -510,6 +949,65 @@ func newListExchangesForListing() *cobra.Command {
 	return cmd
 }
 
+func newListExchangesForListingModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listExchangesForListingReq marketplaces.ListExchangesForListingRequest
+	var listExchangesForListingLimit int
+	flags.PtrVar(cmd.Flags(), &listExchangesForListingReq.PageSize, "page-size", ``)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listExchangesForListingLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listExchangesForListingReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-exchanges-for-listing LISTING_ID"
+	cmd.Short = `List exchanges for listing.`
+	cmd.Long = `List exchanges for listing.
+
+  List exchanges associated with a listing`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		listExchangesForListingReq.ListingId = &args[0]
+
+		if listExchangesForListingLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listExchangesForListingLimit)
+		}
+		if listExchangesForListingLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listExchangesForListingLimit)
+		}
+		items := c.ListExchangesForListingIter(sdkgo.WithPaginationUserAgent(ctx), listExchangesForListingReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listExchangesForListingModularOverrides {
+		fn(cmd, &listExchangesForListingReq)
+	}
+
+	return cmd
+}
+
 // start list-listings-for-exchange command
 
 // Slice with functions to override default command behavior.
@@ -519,7 +1017,19 @@ var listListingsForExchangeOverrides []func(
 	*marketplace.ListListingsForExchangeRequest,
 )
 
-func newListListingsForExchange() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listListingsForExchangeModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.ListListingsForExchangeRequest,
+)
+
+func newListListingsForExchange(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "provider-exchanges", newListListingsForExchangeLegacy, newListListingsForExchangeModular)
+}
+
+func newListListingsForExchangeLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listListingsForExchangeReq marketplace.ListListingsForExchangeRequest
@@ -582,6 +1092,65 @@ func newListListingsForExchange() *cobra.Command {
 	return cmd
 }
 
+func newListListingsForExchangeModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listListingsForExchangeReq marketplaces.ListListingsForExchangeRequest
+	var listListingsForExchangeLimit int
+	flags.PtrVar(cmd.Flags(), &listListingsForExchangeReq.PageSize, "page-size", ``)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listListingsForExchangeLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listListingsForExchangeReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-listings-for-exchange EXCHANGE_ID"
+	cmd.Short = `List listings for exchange.`
+	cmd.Long = `List listings for exchange.
+
+  List listings associated with an exchange`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		listListingsForExchangeReq.ExchangeId = &args[0]
+
+		if listListingsForExchangeLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listListingsForExchangeLimit)
+		}
+		if listListingsForExchangeLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listListingsForExchangeLimit)
+		}
+		items := c.ListListingsForExchangeIter(sdkgo.WithPaginationUserAgent(ctx), listListingsForExchangeReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listListingsForExchangeModularOverrides {
+		fn(cmd, &listListingsForExchangeReq)
+	}
+
+	return cmd
+}
+
 // start update command
 
 // Slice with functions to override default command behavior.
@@ -591,7 +1160,19 @@ var updateOverrides []func(
 	*marketplace.UpdateExchangeRequest,
 )
 
-func newUpdate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.UpdateExchangeRequest,
+)
+
+func newUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "provider-exchanges", newUpdateLegacy, newUpdateModular)
+}
+
+func newUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateReq marketplace.UpdateExchangeRequest
@@ -649,6 +1230,78 @@ func newUpdate() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateOverrides {
+		fn(cmd, &updateReq)
+	}
+
+	return cmd
+}
+
+func newUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateReq marketplaces.UpdateExchangeRequest
+	var updateJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "update ID"
+	cmd.Short = `Update exchange.`
+	cmd.Long = `Update exchange.
+
+  Update an exchange`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "marketplaces/v1.UpdateExchangeRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+		updateReq.Id = &args[0]
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if updateReq.Exchange == nil {
+			updateReq.Exchange = new(marketplaces.Exchange)
+		}
+
+		response, err := c.UpdateExchange(ctx, updateReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateModularOverrides {
 		fn(cmd, &updateReq)
 	}
 

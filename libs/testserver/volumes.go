@@ -26,13 +26,8 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	volume.FullName = volume.CatalogName + "." + volume.SchemaName + "." + volume.Name
 
 	if volume.StorageLocation != "" && volume.VolumeType != catalog.VolumeTypeExternal {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "CreateVolume storage_location can not be provided.",
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"CreateVolume storage_location can not be provided.")
 	}
 
 	volume.VolumeId = nextUUID()
@@ -64,6 +59,19 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	return Response{
 		Body: volume,
 	}
+}
+
+func (s *FakeWorkspace) VolumesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	page, nextPageToken, invalid := pageUC(req, s.Volumes, func(volume catalog.VolumeInfo) bool {
+		return inUCSchema(volume.CatalogName, volume.SchemaName, query.Get("catalog_name"), query.Get("schema_name"))
+	})
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListVolumesResponseContent{Volumes: page, NextPageToken: nextPageToken}}
 }
 
 // VolumesDelete removes the volume and what is stored under its path: the Files API no

@@ -109,6 +109,9 @@ var acceleratorProvisioningNotice = map[string]string{
 type ClientOptions struct {
 	// Id of the cluster to connect to (for dedicated clusters)
 	ClusterID string
+	// The node of a multi-node AI Runtime session to connect to, numbered from 0. A server that
+	// predates multi-node sessions has only node 0.
+	Node int
 	// Connection name (for serverless compute). Used as unique identifier instead of ClusterID.
 	ConnectionName string
 	// GPU accelerator type (for serverless compute)
@@ -180,7 +183,10 @@ type ClientOptions struct {
 	// run) instead of submitting one; an error means that server will never come up. The first
 	// metadata under the connection name is accepted, so a name is reused only for a name read
 	// back from a run that is still up and was started by the caller. Serverless only.
-	ExternalServerCheck func(ctx context.Context) error
+	// A non-empty status says what the wait is for: on a terminal it replaces the spinner text,
+	// otherwise each new status is printed as a line. An empty status shows the default text once
+	// a fetch finds no server.
+	ExternalServerCheck func(ctx context.Context) (status string, err error)
 	// Bounds the wait for an external server, including its run's wait for compute.
 	ExternalServerTimeout time.Duration
 	// The CLI version the external server runs, which names its metadata folder. Empty means this
@@ -213,6 +219,9 @@ func (o *ClientOptions) validateExternalServer() error {
 }
 
 func (o *ClientOptions) Validate() error {
+	if o.Node < 0 {
+		return fmt.Errorf("--node must not be negative, got %d", o.Node)
+	}
 	if o.ExternalServerCheck != nil {
 		return o.validateExternalServer()
 	}
@@ -389,6 +398,9 @@ func (o *ClientOptions) ToProxyCommand() (string, error) {
 	if o.KeepDetachedProcesses {
 		proxyCommand += " --keep-detached-processes"
 	}
+	if o.Node > 0 {
+		proxyCommand += " --node=" + strconv.Itoa(o.Node)
+	}
 
 	// Both of these are fixed when the server job is submitted, and for a host configured by
 	// `ssh setup` the submitting invocation is always the ProxyCommand, so they have to be
@@ -433,6 +445,24 @@ func (o *ClientOptions) ToProxyCommand() (string, error) {
 	return proxyCommand, nil
 }
 
+// cancelOnSignal cancels ctx on the first signal from sigCh. In proxy mode a SIGHUP, which ssh
+// sends its ProxyCommand on every exit, only goes to the debug log; any other signal prints
+// "Received termination signal". It returns once ctx is done.
+func cancelOnSignal(ctx context.Context, sigCh <-chan os.Signal, proxyMode bool, cancel context.CancelFunc) {
+	select {
+	case sig := <-sigCh:
+		if proxyMode && sig == syscall.SIGHUP {
+			// The ProxyCommand's stderr is the user's terminal. Other hangups (ssh killed,
+			// terminal closed) can't be told apart, so they are quiet too.
+			log.Debugf(ctx, "ProxyCommand received %s, cleaning up", sig)
+		} else {
+			cmdio.LogString(ctx, "Received termination signal, cleaning up...")
+		}
+		cancel()
+	case <-ctx.Done():
+	}
+}
+
 func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) (retErr error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -442,14 +472,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// Stopped before cancel runs, so after an in-process Attach returns, Ctrl-C ends the CLI
 	// again during the caller's own cleanup.
 	defer signal.Stop(sigCh)
-	go func() {
-		select {
-		case <-sigCh:
-			cmdio.LogString(ctx, "Received termination signal, cleaning up...")
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
+	go cancelOnSignal(ctx, sigCh, opts.ProxyMode, cancel)
 
 	// Report the outcome of every path below, so a failure is attributable to the step that
 	// caused it. Registered before the first early return -- in particular before the IDE
@@ -655,6 +678,14 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return err
 	}
 
+	// Checked here as well as in the ProxyCommand, so a node out of range fails before ssh starts,
+	// with the session's count, rather than as a closed connection.
+	if !opts.ProxyMode && opts.Node > 0 {
+		if err := checkNode(ctx, client, clusterID, serverPort, opts); err != nil {
+			return err
+		}
+	}
+
 	if !opts.ProxyMode {
 		cmdio.LogString(ctx, "Connected!")
 	}
@@ -714,7 +745,8 @@ func checkLocalPreconditions(ctx context.Context, client *databricks.WorkspaceCl
 	// (as the majority of the localhost ports on the remote side are blocked by iptable rules).
 	// Plus the platform (always linux), and extensions (python and jupyter), to make the initial experience smoother.
 	if opts.IDE != "" && opts.IsServerlessMode() && !opts.ProxyMode && !opts.SkipSettingsCheck {
-		err := vscode.CheckAndUpdateSettings(ctx, opts.IDE, opts.ConnectionName, opts.AutoApprove)
+		// Keyed by the host the IDE window opens, which is a node's own alias for a node other than 0.
+		err := vscode.CheckAndUpdateSettings(ctx, opts.IDE, opts.hostAlias(), opts.AutoApprove)
 		// A Ctrl-C at the settings prompt: the abandoned prompt still reads stdin, so asking again
 		// below would wait for Enter.
 		if err != nil && ctx.Err() != nil {
@@ -722,7 +754,7 @@ func checkLocalPreconditions(ctx context.Context, client *databricks.WorkspaceCl
 		}
 		if err != nil {
 			cmdio.LogString(ctx, fmt.Sprintf("Failed to update IDE settings: %v", err))
-			cmdio.LogString(ctx, vscode.GetManualInstructions(opts.IDE, opts.ConnectionName))
+			cmdio.LogString(ctx, vscode.GetManualInstructions(opts.IDE, opts.hostAlias()))
 			cmdio.LogString(ctx, "Use --skip-settings-check to bypass IDE settings verification.")
 			if opts.AutoApprove {
 				return protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined, fmt.Errorf("aborted: IDE settings need to be updated manually: %w", err)
@@ -767,8 +799,8 @@ func pinServerHostKey(ctx context.Context, client *databricks.WorkspaceClient, s
 }
 
 func runIDE(ctx context.Context, client *databricks.WorkspaceClient, userName, keyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
-	connectionName := opts.SessionIdentifier()
-	if connectionName == "" {
+	connectionName := opts.hostAlias()
+	if opts.SessionIdentifier() == "" {
 		return errors.New("connection name is required for IDE integration")
 	}
 
@@ -813,8 +845,8 @@ func ensureSSHConfigEntry(ctx context.Context, configPath, hostName, userName, k
 	}
 
 	// The host key is pinned under the session ID (see pinServerHostKey), so emit it as
-	// HostKeyAlias to keep the key lookup matching the pinned entry (DECO-27882). Here the
-	// host alias already is the session ID, but passing it explicitly keeps the two in step.
+	// HostKeyAlias to keep the key lookup matching the pinned entry (DECO-27882). The host alias
+	// is the session ID too, except for a node other than 0, which serves the same key.
 	hostConfig := sshconfig.GenerateHostConfig(hostName, userName, keyPath, knownHostsPath, opts.SessionIdentifier(), proxyCommand)
 
 	_, err = sshconfig.CreateOrUpdateHostConfig(ctx, hostName, hostConfig, true)
@@ -1285,6 +1317,9 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 		"-o", "IdentitiesOnly=yes",
 		"-o", "StrictHostKeyChecking=yes",
 		"-o", "UserKnownHostsFile=" + knownHostsPath,
+		// The key is pinned under the session (pinServerHostKey); the host name is a node's alias
+		// on a multi-node session, where every node serves the same key.
+		"-o", "HostKeyAlias=" + opts.SessionIdentifier(),
 		"-o", "ConnectTimeout=360",
 		"-o", "ServerAliveInterval=" + strconv.Itoa(sshconfig.ServerAliveIntervalSeconds),
 		"-o", "ProxyCommand=" + proxyCommand,
@@ -1301,6 +1336,38 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 // spawnSSHClient builds instead of running a real ssh.
 var runSSHClient = (*exec.Cmd).Run
 
+// nodeInRange checks node against a known count; an unknown one (0) leaves it to the server.
+func nodeInRange(node, nodeCount int) error {
+	if nodeCount > 0 && node >= nodeCount {
+		if nodeCount == 1 {
+			return fmt.Errorf("node %d is not in this session, which has only node 0", node)
+		}
+		return fmt.Errorf("node %d is not in this session, which has nodes 0 to %d", node, nodeCount-1)
+	}
+	return nil
+}
+
+// checkNode checks opts.Node against the session's node count. A server that doesn't answer
+// leaves the check to the server, which refuses an unknown node.
+func checkNode(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, opts ClientOptions) error {
+	caps, err := capabilitiesWhileOffline(ctx, client, clusterID, serverPort, opts)
+	if err != nil {
+		log.Debugf(ctx, "Failed to read the session's node count: %v", err)
+		return nil
+	}
+	return nodeInRange(opts.Node, caps.NodeCount)
+}
+
+// hostAlias is the SSH host name of the connection: the session, or for a node other than 0 of a
+// multi-node session, that node, so an IDE window per node gets its own host entry. Every node
+// serves the same host key, pinned under the session (HostKeyAlias).
+func (o *ClientOptions) hostAlias() string {
+	if o.Node > 0 {
+		return o.SessionIdentifier() + "-node-" + strconv.Itoa(o.Node)
+	}
+	return o.SessionIdentifier()
+}
+
 // spawnSSHClient runs ssh and reports whether it ran, with its error.
 func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) (bool, error) {
 	// Create a copy with metadata for the ProxyCommand
@@ -1312,7 +1379,7 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 		return false, fmt.Errorf("failed to generate ProxyCommand: %w", err)
 	}
 
-	hostName := opts.SessionIdentifier()
+	hostName := opts.hostAlias()
 
 	// For an interactive session (no remote command supplied), land the shell in
 	// the --folder value, or else the user's workspace home folder
@@ -1422,22 +1489,21 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 	// Retried while offline: a probe that never reached the server would leave the whole session
 	// without resume, and the next network drop would end it. Any other failure to get an answer
 	// reads as no resume support, because resume is an optimization.
-	var resumable bool
-	err := RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
-		var err error
-		resumable, err = serverSupportsResume(ctx, client, clusterID, serverPort, opts.Liteswap)
-		return err
-	})
+	// Without an answer, a node out of range is left to the server, which refuses it.
+	caps, err := capabilitiesWhileOffline(ctx, client, clusterID, serverPort, opts)
 	if err != nil {
 		log.Debugf(ctx, "Failed to query the server capabilities: %v", err)
+	} else if err := nodeInRange(opts.Node, caps.NodeCount); err != nil {
+		return err
 	}
+	resumable := caps.Resumable
 	if !resumable {
 		log.Infof(ctx, "The SSH server does not support session resume, a dropped connection will end the session")
 	}
 	// Nothing has been read from stdin before the initial dial completes, so redialing it is safe.
 	createConn := retryInitialDialWhileOffline(opts.StartupDeadline, func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
 		req.ResumeCapable = resumable
-		return createWebsocketConnection(ctx, client, req, clusterID, serverPort, opts.Liteswap)
+		return createWebsocketConnection(ctx, client, req, clusterID, serverPort, opts.Node, opts.Liteswap)
 	})
 	requestHandoverTick := func() <-chan time.Time {
 		return time.After(opts.HandoverTimeout)
@@ -1450,13 +1516,33 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 // A var so tests can shorten it.
 var capabilitiesProbeTimeout = 10 * time.Second
 
-// serverSupportsResume reports whether the running SSH server speaks the resume protocol. The
-// error is the failure to get an answer from the server; any answer other than a supported
-// resume version reads as false with no error.
-func serverSupportsResume(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, liteswap string) (bool, error) {
+// capabilities are the optional parts of the tunnel protocol the session's SSH server speaks.
+type capabilities struct {
+	// Resumable says the server speaks the session resume protocol.
+	Resumable bool
+	// NodeCount is the session's node count. An answer without one is one node; no answer (an
+	// older server, or one not serving yet) is an unknown count, 0.
+	NodeCount int
+}
+
+// capabilitiesWhileOffline is serverCapabilities, retried while this machine is offline, so a probe
+// that never reached the server doesn't decide the session.
+func capabilitiesWhileOffline(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, opts ClientOptions) (capabilities, error) {
+	var caps capabilities
+	err := RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
+		var err error
+		caps, err = serverCapabilities(ctx, client, clusterID, serverPort, opts.Liteswap)
+		return err
+	})
+	return caps, err
+}
+
+// serverCapabilities asks the running SSH server for its capabilities. The error is the failure
+// to get an answer from the server.
+func serverCapabilities(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, liteswap string) (capabilities, error) {
 	req, err := newDriverProxyRequest(ctx, client, clusterID, serverPort, "capabilities", liteswap)
 	if err != nil {
-		return false, fmt.Errorf("failed to build the server capabilities request: %w", err)
+		return capabilities{}, fmt.Errorf("failed to build the server capabilities request: %w", err)
 	}
 	// Bounded on its own: this probe runs before the tunnel is dialed, and resume is an
 	// optimization, so a driver proxy that accepts the request and never answers must cost a
@@ -1464,21 +1550,26 @@ func serverSupportsResume(ctx context.Context, client *databricks.WorkspaceClien
 	httpClient := &http.Client{Transport: httptransport.WithoutReadRetries(client.Config.HTTPTransport), Timeout: capabilitiesProbeTimeout}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return false, err
+		return capabilities{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		log.Debugf(ctx, "The server does not serve /capabilities (status %d)", resp.StatusCode)
-		return false, nil
+		// An older server, or one that isn't serving yet: the node count is unknown.
+		return capabilities{}, nil
 	}
-	var capabilities struct {
+	var answer struct {
 		ResumeVersion int `json:"resume_version"`
+		NodeCount     int `json:"node_count"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&capabilities); err != nil {
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
 		log.Debugf(ctx, "Failed to decode the server capabilities: %v", err)
-		return false, nil
+		return capabilities{}, nil
 	}
-	return capabilities.ResumeVersion == proxy.ResumeProtocolVersion, nil
+	return capabilities{
+		Resumable: answer.ResumeVersion == proxy.ResumeProtocolVersion,
+		NodeCount: max(answer.NodeCount, 1),
+	}, nil
 }
 
 // accessModeUILabel maps a cluster's access mode to the name shown in the Databricks UI.
@@ -1928,8 +2019,7 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 		}
 		// The wait can last as long as the run waits for compute, so show that time passes.
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-		sp.Update("Waiting for the SSH server to start...")
-		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, opts.ExternalServerTimeout, serverMetadataPollInterval)
+		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, waitStatusUpdater(ctx, sp.Update), opts.ExternalServerTimeout, serverMetadataPollInterval)
 		sp.Close()
 		if err != nil {
 			return "", 0, "", err
@@ -1981,7 +2071,7 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 		defer sp.Close()
-		sp.Update("Waiting for the SSH server to start...")
+		sp.Update(externalServerWaitStatus)
 		lookup := func() (serverMetadata, error) {
 			return getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
 		}
@@ -2266,23 +2356,61 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 	}
 }
 
+// externalServerWaitStatus is the wait's text when its check has no status of its own, and the
+// text of `ssh connect`'s wait for a server it submitted.
+const externalServerWaitStatus = "Waiting for the SSH server to start..."
+
+// waitStatusUpdater shows each new wait status on the spinner, which shows only the elapsed time
+// until there is one. A non-interactive stderr (agents, CI, pipes) gets no spinner, so
+// there each new status is printed as one line instead, as `air run --watch` does.
+func waitStatusUpdater(ctx context.Context, spinnerUpdate func(string)) func(string) {
+	// TODO(CNXT-2892): pin the non-terminal lines in an acceptance test once libs/testserver
+	// models the ai-training config check and a pending run with a status message.
+	interactive := cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone
+	var last string
+	return func(status string) {
+		if status == last {
+			return
+		}
+		last = status
+		if interactive {
+			spinnerUpdate(status)
+		} else {
+			cmdio.LogProgress(ctx, status)
+		}
+	}
+}
+
 // waitForExternalServer polls fetch until the server's metadata appears. As after a submit, every
-// fetch error but errDriverProxyForbidden is retried.
-func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) error, timeout, interval time.Duration) (serverMetadata, error) {
+// fetch error but errDriverProxyForbidden is retried. Each check's status, or the default text when
+// it has none, goes to update.
+func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) (string, error), update func(string), timeout, interval time.Duration) (serverMetadata, error) {
 	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var lastErr error
+	// The check's last status, which says what the wait was for if it times out.
+	var lastStatus string
 	for waitCtx.Err() == nil {
-		if err := check(waitCtx); err != nil {
+		status, err := check(waitCtx)
+		if err != nil {
 			if waitCtx.Err() != nil {
 				break
 			}
 			return serverMetadata{}, fmt.Errorf("the SSH server will not start: %w", err)
 		}
+		// The check's own status says what the wait is for as soon as it is known. The default text
+		// waits for a fetch that found no server, so a server that is already up prints nothing.
+		if status != "" {
+			update(status)
+		}
+		lastStatus = status
 		meta, err := fetch(waitCtx)
 		if err == nil || errors.Is(err, errDriverProxyForbidden) {
 			return meta, err
+		}
+		if status == "" {
+			update(externalServerWaitStatus)
 		}
 		// A fetch cut off by the deadline says nothing about the server; keep an earlier cause.
 		if waitCtx.Err() == nil || lastErr == nil {
@@ -2298,6 +2426,10 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 	}
 	if lastErr == nil {
 		lastErr = context.DeadlineExceeded
+	}
+	if lastStatus != "" {
+		// A status ends in "..." on screen, which would land mid-sentence here.
+		return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s (last status: %s): %w", timeout, strings.TrimSuffix(lastStatus, "..."), lastErr)
 	}
 	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
 }

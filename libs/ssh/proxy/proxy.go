@@ -39,6 +39,10 @@ const ResumeProtocolVersion = 2
 
 const ResumeVersionParameter = "resume_version"
 
+// NodeQueryParameter names the node of a multi-node AI Runtime session an /ssh request is for.
+// Absent means node 0.
+const NodeQueryParameter = "node"
+
 var (
 	errProxyEOF             = errors.New("proxy EOF error")
 	errSendingLoopStopped   = errors.New("sending loop stopped")
@@ -381,6 +385,12 @@ func (pc *proxyConnection) runSendingLoop(ctx context.Context, src io.Reader) er
 			// Meanwhile the "src" (sshd server stdout or ssh client stdin) will be buffered/blocked on the OS side until we start reading from it again.
 			err := pc.sendMessage(websocket.BinaryMessage, b[:n])
 			switch {
+			case err != nil && ctx.Err() != nil:
+				// The teardown, not a drop: start closes the connection to unblock the loops
+				// once the context is done. Checked first so neither the drop error nor the
+				// reattach log fires for our own teardown.
+				log.Debugf(ctx, "Send failed after the session was canceled: %v", err)
+				return ctx.Err()
 			case errors.Is(err, errSendFailedResumable):
 				// Buffered for replay, and sendMessage has closed the connection so the
 				// receiving loop starts the reattach. Carry on reading src: its bytes accumulate
@@ -412,6 +422,13 @@ func (pc *proxyConnection) runSendingLoop(ctx context.Context, src io.Reader) er
 				}
 				return errors.Join(errProxyEOF, readErr)
 			} else {
+				if ctx.Err() != nil {
+					// start closes src to unblock this read once the session ends, so the read
+					// error is our own doing. Report the cancellation, the way the receiving loop
+					// does, or it can win start's first-error race and fail a clean exit.
+					log.Debugf(ctx, "Source read failed after the session was canceled: %v", readErr)
+					return ctx.Err()
+				}
 				return fmt.Errorf("failed to read from source: %w", readErr)
 			}
 		}

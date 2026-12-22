@@ -77,7 +77,8 @@ type Metrics struct {
 	TargetCount            int64
 	DeploymentId           uuid.UUID
 	// BoolValues holds bool keys that are not fields of Telemetry: the dynamic
-	// has_<task_type> keys and the local.cache.* keys written by libs/cache.
+	// has_<task_type> keys, the local.cache.* keys written by libs/cache, and
+	// the identity_me.* keys written by the current-user shadow call.
 	BoolValues               []protos.BoolMapEntry
 	ExecutionTimes           []protos.IntMapEntry
 	LocalCacheMeasurementsMs []protos.IntMapEntry // Local cache measurements stored as milliseconds
@@ -220,6 +221,10 @@ type Bundle struct {
 	// which lists everything tracked, this counts only what actually changed.
 	FileCounts libsync.FileCounts
 
+	// DeletedFiles are the remote names, relative to workspace.file_path, that the
+	// deploy's file sync deleted.
+	DeletedFiles []string
+
 	// Stores the locker responsible for acquiring/releasing a deployment lock.
 	Locker *locker.Locker
 
@@ -245,8 +250,8 @@ type Bundle struct {
 	// (bundle summary) so users can still inspect a bundle that pins the removed engine.
 	AllowTerraformEngineConfig bool
 
-	// AllowStarInResourceKey reports a resource key containing "*" as a warning instead
-	// of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
+	// AllowStarInResourceKey reports a resource key containing "*", "." or "[", and a library
+	// entry that sets no library type, as a warning instead of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
 	// a bundle that already has such a resource can still be removed, unbound or inspected.
 	AllowStarInResourceKey bool
 
@@ -262,6 +267,8 @@ type Bundle struct {
 	// locally. Path translation is still needed to produce fully resolved paths for
 	// comparison with remote state, but local file validation would incorrectly fail.
 	// An artifact file that matches nothing is reported as a warning and kept as written.
+	// Also used by destroy, which uploads nothing and must work from a checkout
+	// where these files were deleted or never built.
 	SkipLocalFileValidation bool
 
 	// Tagging is used to normalize tag keys and values.
@@ -271,6 +278,11 @@ type Bundle struct {
 	// Cache is used for caching API responses (e.g., current user).
 	// By default, caching is enabled. Set DATABRICKS_CACHE_ENABLED=false to disable caching.
 	Cache *cache.Cache
+
+	// CurrentUserReadFromSCIM records that the current-user read went to the
+	// service rather than the cache. Deploy measures the identity/me shadow
+	// call against it: a cache hit is nothing to measure.
+	CurrentUserReadFromSCIM bool
 
 	Metrics Metrics
 

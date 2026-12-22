@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -570,4 +571,74 @@ func runSelectionGit(t *testing.T, args ...string) string {
 	out, err := exec.Command("git", args...).CombinedOutput()
 	require.NoError(t, err, "git %v: %s", args, out)
 	return string(out)
+}
+
+func TestFromDiffFixtureNarrowsInvariantTests(t *testing.T) {
+	// The invariant tests subscribe for the configs that use the fixture: those configs are
+	// the variants a change to it selects, unless the test's own script uses it as well.
+	root := t.TempDir()
+	matrix := "EnvMatrix.INPUT_CONFIG = [\"job.yml.tmpl\", \"py.yml.tmpl\"]\n"
+	for path, contents := range map[string]string{
+		"bundle/invariant/test.toml":                   "Fixtures.wheel = true\n",
+		"bundle/invariant/configs/job.yml.tmpl":        "",
+		"bundle/invariant/configs/py.yml.tmpl":         "",
+		"bundle/invariant/configs/py.yml.tmpl-init.sh": "uv pip install \"$DATABRICKS_BUNDLES_WHEEL\"\n",
+		"bundle/invariant/no_drift/script":             "",
+		"bundle/invariant/no_drift/out.test.toml":      matrix,
+		"bundle/invariant/bitmap/script":               "python -m x < $DATABRICKS_BUNDLES_WHEEL\n",
+		"bundle/invariant/bitmap/out.test.toml":        matrix,
+		"bundle/invariant/job_only/script":             "",
+		"bundle/invariant/job_only/out.test.toml":      "EnvMatrix.INPUT_CONFIG = [\"job.yml.tmpl\"]\n",
+	} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, path), []byte(contents), 0o644))
+	}
+	dirs := map[string]bool{"bundle/invariant/no_drift": true, "bundle/invariant/bitmap": true, "bundle/invariant/job_only": true}
+	diff := diffLines("M\tpython/databricks/bundles/core.py")
+
+	wheel := internal.Fixture{Sources: []string{"python/databricks/"}, Uses: regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`)}
+	result := selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, map[string][]string{
+		"bundle/invariant/no_drift": {"INPUT_CONFIG=py.yml.tmpl"},
+		"bundle/invariant/bitmap":   nil,
+	}, result.Tests())
+
+	// Each variant scores for what selected it: the changed config as a change, the config
+	// that uses the fixture as a subscription.
+	both := diffLines("M\tpython/databricks/bundles/core.py", "M\tacceptance/bundle/invariant/configs/job.yml.tmpl")
+	result = selection.FromDiff(root, both, map[string]bool{"bundle/invariant/no_drift": true}, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, []selection.Test{
+		{Dir: "bundle/invariant/no_drift", Filter: "INPUT_CONFIG=job.yml.tmpl", Score: 5},
+		{Dir: "bundle/invariant/no_drift", Filter: "INPUT_CONFIG=py.yml.tmpl", Score: 2},
+	}, result.Selected)
+
+	// A script.prepare above the tests that uses the fixture runs with every variant.
+	require.NoError(t, os.WriteFile(filepath.Join(root, "bundle/invariant/script.prepare"), []byte("ls $DATABRICKS_BUNDLES_WHEEL\n"), 0o644))
+	result = selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, map[string][]string{
+		"bundle/invariant/no_drift": nil,
+		"bundle/invariant/bitmap":   nil,
+		"bundle/invariant/job_only": nil,
+	}, result.Tests())
+	require.NoError(t, os.Remove(filepath.Join(root, "bundle/invariant/script.prepare")))
+
+	// Without a pattern to tell which configs use it, every variant runs.
+	wheel.Uses = nil
+	result = selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, map[string][]string{
+		"bundle/invariant/no_drift": nil,
+		"bundle/invariant/bitmap":   nil,
+		"bundle/invariant/job_only": nil,
+	}, result.Tests())
+}
+
+func TestResultKeep(t *testing.T) {
+	// The limit applies after the tests a run skips are dropped, which don't count as cut.
+	result := selection.Result{Selected: []selection.Test{
+		{Dir: "a", Score: 5}, {Dir: "local", Score: 5}, {Dir: "b", Filter: "X=1", Score: 2}, {Dir: "b", Filter: "X=2", Score: 2}, {Dir: "c", Score: 1},
+	}, Limit: math.MaxInt}
+	kept := result.Keep(func(dir string) bool { return dir != "local" }, 3)
+	assert.Equal(t, selection.Result{Selected: []selection.Test{
+		{Dir: "a", Score: 5}, {Dir: "b", Filter: "X=1", Score: 2}, {Dir: "b", Filter: "X=2", Score: 2},
+	}, Dropped: 1, Limit: 3}, kept)
 }

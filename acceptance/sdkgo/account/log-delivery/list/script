@@ -1,0 +1,13 @@
+$CLI account log-delivery create --json '{"log_delivery_configuration": {"config_name": "audit", "credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON", "workspace_ids_filter": [1234, 5678]}}' > LOG.audit
+$CLI account log-delivery create --json '{"log_delivery_configuration": {"credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "BILLABLE_USAGE", "output_format": "CSV"}}' > LOG.usage
+$CLI account log-delivery create --json '{"log_delivery_configuration": {"config_name": "audit-prefixed", "credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON", "delivery_path_prefix": "audit"}}' > LOG.audit-prefixed
+# The status filter leaves this configuration out.
+$CLI account log-delivery create --json '{"log_delivery_configuration": {"credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON", "status": "DISABLED"}}' > LOG.disabled
+rm -f "$OUT_REQUESTS"
+
+# The API takes no page size, and the test server pages at two configurations, so the
+# command requests the second page.
+trace $CLI account log-delivery list --status ENABLED --credentials-id creds-1 --storage-configuration-id storage-1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/
