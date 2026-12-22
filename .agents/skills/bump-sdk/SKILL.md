@@ -117,7 +117,7 @@ The helper scans only `sdk-go-*.md` and does nothing if none exist. It matches f
 
 If modules share a version in the entry but have different requirements in `go.mod`, repeat the original version after each name and rerun. If a target URL names a different version, the helper stops before writing. Resolve that mismatch manually, preserve the existing link, and include the bump PR once on any entry you correct by hand.
 
-`--check` prints each matched version alongside its `go.mod` requirement and fails on a mismatch. The helper skips absent modules in removal entries. Investigate other missing full SDK paths, unmatched short names, and entries without a recognized version. `./task check-changelog` checks format and links only.
+`--check` prints each matched version alongside its `go.mod` requirement and fails on a mismatch. The helper preserves the version recorded in a removal entry even if the module remains in `go.mod` as an indirect dependency. Investigate missing full SDK paths, unmatched short names, and entries without a recognized version. `./task check-changelog` checks format and links only.
 
 Review the diff before committing. Only stale versions should change, with the bump PR link appended once to each corrected entry's trailing link group. Preserve all prose and existing links. Commit and push the corrections with the SDK fragment's PR link.
 

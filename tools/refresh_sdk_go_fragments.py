@@ -20,7 +20,7 @@ VERSION_REF = rf"(?:{VERSION}|\[{VERSION}\](?:\([^)]+\))?)"
 # Keep the source version in the label so only the target tracks go.mod.
 CHANGE = rf"(?:(?:from\s+)?{VERSION_REF}\s+)?to\s+"
 PIN = re.compile(rf"(({NAMES})\s+(?:modules?\s+)?(?:{CHANGE})?)({VERSION_REF})")
-REMOVAL = re.compile(r"^\s*\*\s+(?:removed?|drop(?:ped)?)\b", re.IGNORECASE)
+REMOVAL = re.compile(r"^\s*\*\s+(?:remove[ds]?|drop(?:s|ped)?)\b", re.IGNORECASE)
 
 
 def refresh(text, versions, pr):
@@ -107,14 +107,23 @@ def refresh(text, versions, pr):
     >>> dropped = removed.replace("Remove", "Drop")
     >>> refresh(dropped, versions, 9) == dropped
     True
-    >>> for verb in ("Removed", "Dropped", "remove", "DROP"):
+    >>> for verb in ("Removed", "Dropped", "Removes", "Drops", "remove", "DROP"):
     ...     entry = removed.replace("Remove", verb)
     ...     assert refresh(entry, versions, 9) == entry
+    >>> entry = f"* Remove the direct dependency on `{PREFIX}jobs` v0.1.0. ({old})"
+    >>> refresh(entry, versions, 9) == entry
+    True
+    >>> refresh(entry, versions, None) == entry
+      github.com/databricks/sdk-go/jobs: skipped removed version v0.1.0
+    True
     >>> refresh(f"* Add `{PREFIX}missing` v0.1.0.", versions, None)
     Traceback (most recent call last):
         ...
     ValueError: github.com/databricks/sdk-go/missing v0.1.0 has no requirement in go.mod
     """
+
+    # A removed direct dependency can still appear in go.mod as an indirect one.
+    removal = REMOVAL.match(text)
 
     def replace(match):
         label, names, target = match.groups()
@@ -122,14 +131,15 @@ def refresh(text, versions, pr):
         requirements = set()
         for token in re.findall(NAME, names):
             name = token[1:-1]
+            if removal:
+                if pr is None:
+                    print(f"  {name}: skipped removed version {version}")
+                continue
             expected = versions.get(name.removeprefix(PREFIX))
             if expected is None:
-                if REMOVAL.match(text):
-                    if pr is None:
-                        print(f"  {name}: skipped removed version {version}")
-                elif name.startswith(PREFIX):
+                if name.startswith(PREFIX):
                     raise ValueError(f"{name} {version} has no requirement in go.mod")
-                elif pr is None:
+                if pr is None:
                     print(f"  {name}: unmatched version {version}")
                 continue
             if pr is None:
