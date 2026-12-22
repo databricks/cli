@@ -339,7 +339,10 @@ func TestPlanBindsEachInput(t *testing.T) {
 	assert.Equal(t, "widgets", plan.Group)
 	assert.Equal(t, "CreateWidget", plan.Method.Method)
 	assert.Nil(t, plan.Body)
-	assert.Equal(t, "widgets/v1.CreateWidgetRequest", plan.JSONSchema)
+	assert.Equal(t, jsonView{
+		Climod:  "widgets/v1.CreateWidgetRequest",
+		Classic: "compute.CreateWidget",
+	}, plan.JSONRoot)
 
 	type flag struct {
 		name, goField, goType string
@@ -947,7 +950,8 @@ func TestPlanSkipsTheRequestBodyField(t *testing.T) {
 	require.Empty(t, reason)
 	require.NotNil(t, plan.Body)
 	assert.Equal(t, "Widget", plan.Body.Climod.Go)
-	assert.Equal(t, "widgets/v1.Widget", plan.JSONSchema)
+	assert.Equal(t, jsonView{Climod: "widgets/v1.Widget", Classic: "compute.Widget"},
+		plan.JSONRoot)
 	require.Len(t, plan.Required, 1)
 	assert.True(t, plan.Required[0].InBody)
 	assert.Equal(t, "Name", plan.Required[0].Climod.Go)
@@ -1047,10 +1051,11 @@ func TestPlanKeepsTheFieldsOfAMessageThatNoClassicSchemaDescribes(t *testing.T) 
 	assert.Equal(t, []string{"label"}, got.JSONViews[part].Omits)
 }
 
-// Create reaches widgets/v1.Part through a classic message with label, and replace through
-// one without it, as jobs create and reset reach jobs/v2.JobSettings through classic
-// messages with other fields. Both commands stay modular, and the group's mapping holds
-// one schema of the message for each.
+// Create's --json reaches widgets/v1.Part through a classic message with label, and
+// replace's decodes into it as one without label, as the jobs commands reach
+// jobs/v2.NotificationSettings through classic messages with other fields. Both commands
+// stay modular, the group's mapping holds one schema of the message for each, and replace
+// decodes with the key of its own view.
 func TestPlanModularGroupsKeepsEachCommandsFieldsOfAMessage(t *testing.T) {
 	p := testPlanner()
 	cm := &climodMethod{
@@ -1068,31 +1073,30 @@ func TestPlanModularGroupsKeepsEachCommandsFieldsOfAMessage(t *testing.T) {
 	p.byKey[cm.JoinKey] = cm
 	p.climod.Schemas[cm.Request] = &sdkgo.Schema{Fields: map[string]*sdkgo.Field{
 		"id": str("Id"),
-		"parts": {
-			Go:    "Parts",
-			Type:  sdkgo.JSONTypeArray,
-			Items: sdkgo.JSONTypeObject,
-			Ref:   "widgets/v1.Part",
+		"part": {
+			Go:      "Part",
+			Pointer: true,
+			Type:    sdkgo.JSONTypeObject,
+			Ref:     "widgets/v1.Part",
 		},
 	}}
-	p.classic["compute.ReplaceWidget"] = &clijson.SchemaJSON{
-		Fields: map[string]*clijson.SchemaFieldJSON{
-			"parts": {ItemsRef: "compute.ReplacePart"},
-		},
-	}
 	p.classic["compute.ReplacePart"] = &clijson.SchemaJSON{}
 	id := idField()
+	part := &FieldJSON{
+		Name:               "part",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{PascalName: "ReplacePart", IsObject: true},
+	}
 	replace := &MethodJSON{
-		Name:       "Replace",
-		Verb:       "PUT",
-		Path:       "/api/2.0/widgets/{id}",
-		CanUseJson: true,
-		Request:    &EntityJSON{PascalName: "ReplaceWidget"},
-		Response:   &EntityJSON{PascalName: "Widget"},
-		AllFields: []*FieldJSON{
-			id,
-			{Name: "parts", Entity: &EntityJSON{ArrayValue: &EntityJSON{IsObject: true}}},
-		},
+		Name:                        "Replace",
+		Verb:                        "PUT",
+		Path:                        "/api/2.0/widgets/{id}",
+		CanUseJson:                  true,
+		Request:                     &EntityJSON{PascalName: "ReplaceWidget"},
+		RequestBodyField:            part,
+		Response:                    &EntityJSON{PascalName: "Widget"},
+		AllFields:                   []*FieldJSON{id, part},
 		RequiredPositionalArguments: []*FieldJSON{id},
 	}
 	create := createWidgetWithoutTimestamp()
@@ -1104,29 +1108,26 @@ func TestPlanModularGroupsKeepsEachCommandsFieldsOfAMessage(t *testing.T) {
 	require.NotNil(t, create.Modular)
 	require.NotNil(t, replace.Modular)
 	assert.Equal(t, "widgets/v1.CreateWidgetRequest", create.Modular.JSONKey)
-	assert.Equal(t, "widgets/v1.ReplaceWidgetRequest", replace.Modular.JSONKey)
+	assert.Equal(t, "widgets/v1.Part as compute.ReplacePart", replace.Modular.JSONKey)
 
 	mapping := string(files["cmd/workspace/widgets/climod.go"])
-	// Each request's parts refer to the schema of their own view of widgets/v1.Part. Only
-	// the create request has a field as long as expire_time, which gofmt aligns to.
+	// Create's parts refer to the schema of its view of widgets/v1.Part, aligned by gofmt to
+	// expire_time.
 	assert.Contains(t, mapping, "\t\t\t\"parts\":       {Go: \"Parts\", Type: \"array\", "+
 		"Items: \"object\", Ref: \"widgets/v1.Part as compute.Part\"},\n")
-	assert.Contains(t, mapping, "\t\t\"widgets/v1.ReplaceWidgetRequest\": "+
-		"{Fields: map[string]*sdkgo.Field{\n"+
-		"\t\t\t\"parts\": {Go: \"Parts\", Type: \"array\", "+
-		"Items: \"object\", Ref: \"widgets/v1.Part as compute.ReplacePart\"},\n")
 	assert.Contains(t, mapping, "\t\t\"widgets/v1.Part as compute.Part\": "+
 		"{Fields: map[string]*sdkgo.Field{\n"+
 		"\t\t\t\"label\": {Go: \"Label\", Pointer: true, Type: \"string\"},\n\t\t}},\n")
 	assert.Contains(t, mapping, "\t\t\"widgets/v1.Part as compute.ReplacePart\": "+
 		"{Fields: map[string]*sdkgo.Field{}},\n")
 	assert.NotContains(t, mapping, `"widgets/v1.Part":`)
+	assert.NotContains(t, mapping, `"widgets/v1.ReplaceWidgetRequest":`)
 
 	var sb strings.Builder
 	require.NoError(t, tmpl.ExecuteTemplate(&sb, "service.go.tmpl", s))
 	src := sb.String()
 	assert.Contains(t, src, `&climodMapping, "widgets/v1.CreateWidgetRequest")`)
-	assert.Contains(t, src, `&climodMapping, "widgets/v1.ReplaceWidgetRequest")`)
+	assert.Contains(t, src, `&climodMapping, "widgets/v1.Part as compute.ReplacePart")`)
 }
 
 // viewAsA and viewAsB return the views of climod as two classic schemas.
@@ -1135,38 +1136,20 @@ func viewAsB(climod string) jsonView { return jsonView{Climod: climod, Classic: 
 
 func TestJSONKeys(t *testing.T) {
 	views := map[jsonView]*jsonViewFields{
-		// Two views that omit the same fields share the message's key.
-		viewAsA("v1.Same"): {Omits: []string{"x"}},
-		viewAsB("v1.Same"): {Omits: []string{"x"}},
-		// So do two views of a message that holds itself, which keep the same fields.
-		viewAsA("v1.Loop"): {Refs: map[string]jsonView{"next": viewAsA("v1.Loop")}},
-		viewAsB("v1.Loop"): {Refs: map[string]jsonView{"next": viewAsB("v1.Loop")}},
-		// Views that keep other fields, or the whole message, take keys of their own.
+		// A message that the group sees in one way keeps its climod key.
+		viewAsA("v1.Single"): {Omits: []string{"x"}},
+		{Climod: "v1.Whole"}: {},
+		// Otherwise each view takes a key of its own, even beside one with the same fields.
 		viewAsA("v1.Part"):  {Omits: []string{"size"}},
-		viewAsB("v1.Part"):  {Omits: []string{"label"}},
+		viewAsB("v1.Part"):  {Omits: []string{"size"}},
 		{Climod: "v1.Part"}: {},
-		// A view that omits nothing shares the key of the whole message.
-		viewAsA("v1.Full"):  {},
-		{Climod: "v1.Full"}: {},
-		viewAsB("v1.Full"):  {Omits: []string{"label"}},
-		// Views that keep the same fields take keys of their own when the views of their
-		// fields' messages do.
-		viewAsA("v1.Holder"): {Refs: map[string]jsonView{"part": viewAsA("v1.Part")}},
-		viewAsB("v1.Holder"): {Refs: map[string]jsonView{"part": viewAsB("v1.Part")}},
 	}
 	assert.Equal(t, map[jsonView]string{
-		viewAsA("v1.Same"):   "v1.Same",
-		viewAsB("v1.Same"):   "v1.Same",
-		viewAsA("v1.Loop"):   "v1.Loop",
-		viewAsB("v1.Loop"):   "v1.Loop",
+		viewAsA("v1.Single"): "v1.Single",
+		{Climod: "v1.Whole"}: "v1.Whole",
 		viewAsA("v1.Part"):   "v1.Part as pkg.A",
 		viewAsB("v1.Part"):   "v1.Part as pkg.B",
 		{Climod: "v1.Part"}:  "v1.Part whole",
-		viewAsA("v1.Full"):   "v1.Full whole",
-		{Climod: "v1.Full"}:  "v1.Full whole",
-		viewAsB("v1.Full"):   "v1.Full as pkg.B",
-		viewAsA("v1.Holder"): "v1.Holder as pkg.A",
-		viewAsB("v1.Holder"): "v1.Holder as pkg.B",
 	}, jsonKeys(views))
 }
 

@@ -179,11 +179,8 @@ type ModularPlan struct {
 	// or nil when the request itself is the body.
 	Body *FieldPlan
 
-	// JSONSchema is the climod key of the message that --json decodes into, or "" for a
-	// command without --json.
-	JSONSchema string
-
-	// JSONRoot is the view of JSONSchema as the legacy command's --json schema, and
+	// JSONRoot is the view of the message that --json decodes into as the legacy
+	// command's --json schema, or the zero view for a command without --json, and
 	// JSONViews holds it and each view of a message that its fields reach. The group's
 	// mapping leaves out the fields that a view omits, such as the account_id of an
 	// account request or a field of the path or the query, so --json warns about each one
@@ -577,7 +574,6 @@ func (p *modularPlanner) planCall(
 		if reason != "" {
 			return nil, reason
 		}
-		plan.JSONSchema = bodySchema
 		plan.JSONRoot = jsonView{Climod: bodySchema, Classic: classicJSON}
 		// The classic schema names the request's query fields, but the classic request
 		// tags them `json:"-"`, so the legacy --json drops each one.
@@ -1369,10 +1365,6 @@ func (p *modularPlanner) keepAll(key string, views map[jsonView]*jsonViewFields)
 		return
 	}
 	s := p.climod.Schemas[key]
-	// renderMapping reports a schema that climod lacks.
-	if s == nil {
-		return
-	}
 	view := &jsonViewFields{Refs: map[string]jsonView{}}
 	views[v] = view
 	for _, name := range slices.Sorted(maps.Keys(s.Fields)) {

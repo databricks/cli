@@ -363,7 +363,7 @@ func renderGroupMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 
 // jsonPlan returns the plan of a command whose --json decodes root, a view of views.
 func jsonPlan(root jsonView, views map[jsonView]*jsonViewFields) *MethodJSON {
-	plan := &ModularPlan{JSONSchema: root.Climod, JSONRoot: root, JSONViews: views}
+	plan := &ModularPlan{JSONRoot: root, JSONViews: views}
 	return &MethodJSON{Modular: &ModularJSON{ModularPlan: plan}}
 }
 

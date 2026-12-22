@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -22,63 +21,66 @@ import (
 // DATABRICKS_CLI_GO_SDK selects it. A command of such a group without a plan keeps only
 // its legacy constructor.
 var modularGroups = map[string]bool{
-	"access-control":                          true,
-	"account access-control":                  true,
-	"account custom-app-integration":          true,
-	"account endpoints":                       true,
-	"account groups-v2":                       true,
-	"account metastores":                      true,
-	"account network-policies":                true,
-	"account o-auth-published-apps":           true,
-	"account published-app-integration":       true,
-	"account service-principals-v2":           true,
-	"account settings-v2":                     true,
-	"account usage-dashboards":                true,
-	"account users-v2":                        true,
-	"account workspace-assignment":            true,
-	"account workspace-network-configuration": true,
-	"agent-bricks":                            true,
-	"ai-functions":                            true,
-	"artifact-allowlists":                     true,
-	"assume-group":                            true,
-	"clean-room-asset-revisions":              true,
-	"clean-room-task-runs":                    true,
-	"cluster-policies":                        true,
-	"compute-migrations":                      true,
-	"consumer-fulfillments":                   true,
-	"consumer-installations":                  true,
-	"consumer-listings":                       true,
-	"consumer-personalization-requests":       true,
-	"consumer-providers":                      true,
-	"credentials-manager":                     true,
-	"current-user":                            true,
-	"groups-v2":                               true,
-	"jobs":                                    true,
-	"lakeview-embedded":                       true,
-	"notification-destinations":               true,
-	"permission-migration":                    true,
-	"permissions":                             true,
-	"pipelines":                               true,
-	"policy-compliance-for-clusters":          true,
-	"policy-compliance-for-jobs":              true,
-	"policy-families":                         true,
-	"provider-exchange-filters":               true,
-	"provider-exchanges":                      true,
-	"provider-files":                          true,
-	"provider-listings":                       true,
-	"provider-personalization-requests":       true,
-	"provider-provider-analytics-dashboards":  true,
-	"provider-providers":                      true,
-	"recipient-activation":                    true,
-	"recipient-federation-policies":           true,
-	"resource-quotas":                         true,
-	"service-principals-v2":                   true,
-	"statement-execution-v2":                  true,
-	"temporary-path-credentials":              true,
-	"temporary-table-credentials":             true,
-	"temporary-volume-credentials":            true,
-	"users-v2":                                true,
-	"workspace-settings-v2":                   true,
+	"access-control":                              true,
+	"account access-control":                      true,
+	"account custom-app-integration":              true,
+	"account endpoints":                           true,
+	"account federation-policy":                   true,
+	"account groups-v2":                           true,
+	"account metastores":                          true,
+	"account network-connectivity":                true,
+	"account network-policies":                    true,
+	"account o-auth-published-apps":               true,
+	"account published-app-integration":           true,
+	"account service-principal-federation-policy": true,
+	"account service-principals-v2":               true,
+	"account settings-v2":                         true,
+	"account usage-dashboards":                    true,
+	"account users-v2":                            true,
+	"account workspace-assignment":                true,
+	"account workspace-network-configuration":     true,
+	"agent-bricks":                                true,
+	"ai-functions":                                true,
+	"artifact-allowlists":                         true,
+	"assume-group":                                true,
+	"clean-room-asset-revisions":                  true,
+	"clean-room-task-runs":                        true,
+	"cluster-policies":                            true,
+	"compute-migrations":                          true,
+	"consumer-fulfillments":                       true,
+	"consumer-installations":                      true,
+	"consumer-listings":                           true,
+	"consumer-personalization-requests":           true,
+	"consumer-providers":                          true,
+	"credentials-manager":                         true,
+	"current-user":                                true,
+	"groups-v2":                                   true,
+	"jobs":                                        true,
+	"lakeview-embedded":                           true,
+	"notification-destinations":                   true,
+	"permission-migration":                        true,
+	"permissions":                                 true,
+	"pipelines":                                   true,
+	"policy-compliance-for-clusters":              true,
+	"policy-compliance-for-jobs":                  true,
+	"policy-families":                             true,
+	"provider-exchange-filters":                   true,
+	"provider-exchanges":                          true,
+	"provider-files":                              true,
+	"provider-listings":                           true,
+	"provider-personalization-requests":           true,
+	"provider-provider-analytics-dashboards":      true,
+	"provider-providers":                          true,
+	"recipient-activation":                        true,
+	"recipient-federation-policies":               true,
+	"resource-quotas":                             true,
+	"service-principals-v2":                       true,
+	"statement-execution-v2":                      true,
+	"temporary-path-credentials":                  true,
+	"temporary-table-credentials":                 true,
+	"temporary-volume-credentials":                true,
+	"users-v2":                                    true,
+	"workspace-settings-v2":                       true,
 }
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with
@@ -280,7 +282,7 @@ func planModularGroups(
 		views := serviceJSONViews(s)
 		keys := jsonKeys(views)
 		for _, m := range s.Methods {
-			if m.Modular != nil && m.Modular.JSONSchema != "" {
+			if m.Modular != nil && m.Modular.JSONRoot.Climod != "" {
 				m.Modular.JSONKey = keys[m.Modular.JSONRoot]
 			}
 		}
@@ -659,7 +661,7 @@ func renderMapping(
 		return nil
 	}
 	for _, m := range s.Methods {
-		if m.Modular != nil && m.Modular.JSONSchema != "" {
+		if m.Modular != nil && m.Modular.JSONRoot.Climod != "" {
 			if err := visit(m.Modular.JSONRoot); err != nil {
 				return nil, err
 			}
@@ -717,82 +719,27 @@ func serviceJSONViews(s *ServiceJSON) map[jsonView]*jsonViewFields {
 	return views
 }
 
-// jsonKeys returns the key in the group's mapping of each of views. Views of a message
-// that keep the same fields, whose fields' messages have views that share keys too, share
-// a key. That is the message's climod key when all its views share one, so a message
-// that the group's commands see in one way keeps its key. Otherwise it is the climod key
-// with the first classic schema of the views that share it, or with "whole" when one of
-// them keeps the whole message.
+// jsonKeys returns the key in the group's mapping of each of views. A message that the
+// group's commands see in one way keeps its climod key. Otherwise each view takes the
+// climod key with its classic schema, or with "whole" when it keeps the whole message,
+// since a view's fields follow from that pair.
 func jsonKeys(views map[jsonView]*jsonViewFields) map[jsonView]string {
-	// Split the views by message and omitted fields, then by the classes of the views
-	// that their fields refer to, until no class splits, as in minimizing an automaton.
-	class, count := classifyJSONViews(views, func(v jsonView) string {
-		return v.Climod + "\x00" + strings.Join(views[v].Omits, ",")
-	})
-	for {
-		previous := class
-		next, n := classifyJSONViews(views, func(v jsonView) string {
-			var sig strings.Builder
-			sig.WriteString(strconv.Itoa(previous[v]))
-			refs := views[v].Refs
-			for _, name := range slices.Sorted(maps.Keys(refs)) {
-				fmt.Fprintf(&sig, "\x00%s=%d", name, previous[refs[name]])
-			}
-			return sig.String()
-		})
-		class = next
-		if n == count {
-			break
-		}
-		count = n
-	}
-
-	// names gives each class the first classic schema of its views, and classes the
-	// classes of each message.
-	names := map[int]string{}
-	classes := map[string]map[int]bool{}
-	for _, v := range slices.SortedFunc(maps.Keys(views), compareJSONViews) {
-		if _, ok := names[class[v]]; !ok {
-			names[class[v]] = v.Classic
-		}
-		if classes[v.Climod] == nil {
-			classes[v.Climod] = map[int]bool{}
-		}
-		classes[v.Climod][class[v]] = true
+	perMessage := map[string]int{}
+	for v := range views {
+		perMessage[v.Climod]++
 	}
 	keys := map[jsonView]string{}
 	for v := range views {
 		switch {
-		case len(classes[v.Climod]) == 1:
+		case perMessage[v.Climod] == 1:
 			keys[v] = v.Climod
-		case names[class[v]] == "":
+		case v.Classic == "":
 			keys[v] = v.Climod + " whole"
 		default:
-			keys[v] = v.Climod + " as " + names[class[v]]
+			keys[v] = v.Climod + " as " + v.Classic
 		}
 	}
 	return keys
-}
-
-// classifyJSONViews numbers views so that two share a number when signature gives them
-// the same text, and returns the numbers and how many there are.
-func classifyJSONViews(
-	views map[jsonView]*jsonViewFields, signature func(jsonView) string,
-) (map[jsonView]int, int) {
-	ids := map[string]int{}
-	class := map[jsonView]int{}
-	for v := range views {
-		sig := signature(v)
-		if _, ok := ids[sig]; !ok {
-			ids[sig] = len(ids)
-		}
-		class[v] = ids[sig]
-	}
-	return class, len(ids)
-}
-
-func compareJSONViews(a, b jsonView) int {
-	return cmp.Or(strings.Compare(a.Climod, b.Climod), strings.Compare(a.Classic, b.Classic))
 }
 
 // fieldLiteral returns the keyed elements of an sdkgo.Field literal with f's non-zero
