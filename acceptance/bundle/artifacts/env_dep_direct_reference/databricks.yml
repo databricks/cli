@@ -17,3 +17,5 @@ resources:
             dependencies:
               - "my_pkg @ file:///Volumes/main/default/vol/my_pkg-0.1-py3-none-any.whl"
               - "other @ https://example.test/other-0.1-py3-none-any.whl"
+              - "my.dotted_pkg[extra]@file:///Volumes/main/default/vol/my_dotted_pkg-0.1-py3-none-any.whl"
+              - "nospace@https://example.test/nospace-0.1-py3-none-any.whl"
