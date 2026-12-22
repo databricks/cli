@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
 // IterateAllResources calls fn for every resource, in the order of the resource type
@@ -425,6 +426,15 @@ func (r *Resources) IterateAllResources(fn func(typ, name string, res ConfigReso
 			return
 		}
 	}
+	for _, name := range sortedKeys(r.ZeroOpsAgents) {
+		var res ConfigResource
+		if x := r.ZeroOpsAgents[name]; x != nil {
+			res = x
+		}
+		if !fn("zero_ops_agents", name, res) {
+			return
+		}
+	}
 }
 
 // Select returns the resources of r whose names are in keys (by type): new maps that
@@ -788,6 +798,14 @@ func (r *Resources) Select(keys map[string]map[string]struct{}) Resources {
 		for name := range names {
 			if x, ok := r.Volumes[name]; ok {
 				out.Volumes[name] = x
+			}
+		}
+	}
+	if names, ok := keys["zero_ops_agents"]; ok {
+		out.ZeroOpsAgents = make(map[string]*resources.ZeroOpsAgent, len(names))
+		for name := range names {
+			if x, ok := r.ZeroOpsAgents[name]; ok {
+				out.ZeroOpsAgents[name] = x
 			}
 		}
 	}
@@ -1248,6 +1266,16 @@ func (r *Resources) CopyResource(src *Resources, typ, name string) bool {
 		}
 		r.Volumes[name] = x
 		return true
+	case "zero_ops_agents":
+		x, ok := src.ZeroOpsAgents[name]
+		if !ok {
+			return false
+		}
+		if r.ZeroOpsAgents == nil {
+			r.ZeroOpsAgents = map[string]*resources.ZeroOpsAgent{}
+		}
+		r.ZeroOpsAgents[name] = x
+		return true
 	}
 	return false
 }
@@ -1436,6 +1464,10 @@ func (r *Resources) GetResource(typ, name string) (res ConfigResource, ok bool) 
 		if x := r.Volumes[name]; x != nil {
 			return x, true
 		}
+	case "zero_ops_agents":
+		if x := r.ZeroOpsAgents[name]; x != nil {
+			return x, true
+		}
 	}
 	return nil, false
 }
@@ -1533,6 +1565,11 @@ func (r *Resources) IterateAllPermissions(fn func(typ, name string, perms Permis
 			return
 		}
 	}
+	for _, name := range sortedKeys(r.ZeroOpsAgents) {
+		if x := r.ZeroOpsAgents[name]; x != nil && !fn("zero_ops_agents", name, permissionList[resources.ZeroOpsAgentPermission, zeroops.ZeroOpsAgentPermissionLevel]{&x.Permissions}) {
+			return
+		}
+	}
 }
 
 // PermissionsOf returns the permissions of the resource name of type typ. ok is false
@@ -1610,6 +1647,10 @@ func (r *Resources) PermissionsOf(typ, name string) (perms PermissionList, ok bo
 	case "vector_search_endpoints":
 		if x := r.VectorSearchEndpoints[name]; x != nil {
 			return permissionList[resources.VectorSearchEndpointPermission, vectorsearch.VectorSearchEndpointPermissionLevel]{&x.Permissions}, true
+		}
+	case "zero_ops_agents":
+		if x := r.ZeroOpsAgents[name]; x != nil {
+			return permissionList[resources.ZeroOpsAgentPermission, zeroops.ZeroOpsAgentPermissionLevel]{&x.Permissions}, true
 		}
 	}
 	return nil, false
@@ -1835,6 +1876,11 @@ func (r *Resources) IterateAllResourceStates(fn func(typ, name string, id *strin
 	}
 	for _, name := range sortedKeys(r.Volumes) {
 		if x := r.Volumes[name]; x != nil && !fn("volumes", name, &x.ID, &x.ModifiedStatus) {
+			return
+		}
+	}
+	for _, name := range sortedKeys(r.ZeroOpsAgents) {
+		if x := r.ZeroOpsAgents[name]; x != nil && !fn("zero_ops_agents", name, &x.ID, &x.ModifiedStatus) {
 			return
 		}
 	}
@@ -2283,6 +2329,16 @@ func (r *Resources) GetOrCreateState(typ, name string) (id *string, status *stri
 			}
 			x = &resources.Volume{}
 			r.Volumes[name] = x
+		}
+		return &x.ID, &x.ModifiedStatus, !exists, true
+	case "zero_ops_agents":
+		x, exists := r.ZeroOpsAgents[name]
+		if x == nil {
+			if r.ZeroOpsAgents == nil {
+				r.ZeroOpsAgents = map[string]*resources.ZeroOpsAgent{}
+			}
+			x = &resources.ZeroOpsAgent{}
+			r.ZeroOpsAgents[name] = x
 		}
 		return &x.ID, &x.ModifiedStatus, !exists, true
 	default:
