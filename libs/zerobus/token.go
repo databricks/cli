@@ -56,10 +56,18 @@ type TokenSource struct {
 	token         string
 	invalidated   bool
 	pendingDelete bool
+	// storeTimedOut is set after a store timeout. Each later store call would wait
+	// for the keyring again, so the run goes on without the store.
+	storeTimedOut bool
 }
 
 // Cached tokens need enough lifetime to avoid expiring during a command.
 const minTokenLifetime = 5 * time.Minute
+
+// useStore reports whether the run can still call the store.
+func (s *TokenSource) useStore() bool {
+	return s.Store != nil && !s.storeTimedOut
+}
 
 // The key has no secret and no endpoint: after a secret rotation, a cached
 // token is still used until it expires. Bump the version if the request changes.
@@ -73,7 +81,7 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 	if s.token != "" {
 		return s.token, nil
 	}
-	if s.Store != nil && !s.invalidated {
+	if s.useStore() && !s.invalidated {
 		e, err := s.Store.Lookup(s.cacheKey())
 		if err != nil && !errors.Is(err, storage.ErrNotFound) {
 			s.reportCacheError(ctx, "lookup", err)
@@ -94,6 +102,9 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 
 func (s *TokenSource) reportCacheError(ctx context.Context, operation string, err error) {
 	log.Debugf(ctx, "zerobus token cache: %s: %v", operation, err)
+	if _, ok := errors.AsType[*storage.TimeoutError](err); ok {
+		s.storeTimedOut = true
+	}
 	if s.CacheError != nil {
 		s.CacheError(ctx, err)
 	}
@@ -103,7 +114,7 @@ func (s *TokenSource) reportCacheError(ctx context.Context, operation string, er
 // found expired. Token calls it before a lookup and IngestUnary at the end,
 // because the SDK may stop on a rejection before it asks for another token.
 func (s *TokenSource) deleteRejected(ctx context.Context) {
-	if s.Store == nil || !s.pendingDelete {
+	if !s.useStore() || !s.pendingDelete {
 		return
 	}
 	if err := s.Store.Delete(s.cacheKey()); err != nil {
@@ -166,7 +177,7 @@ func (s *TokenSource) refresh(ctx context.Context) (string, error) {
 	s.token = r.AccessToken
 	var seconds int64
 	// Do not store a new token while a failed delete could still remove it.
-	if s.Store != nil && !s.pendingDelete && json.Unmarshal(r.ExpiresIn, &seconds) == nil && seconds > 0 && seconds <= math.MaxInt64/int64(time.Second) {
+	if s.useStore() && !s.pendingDelete && json.Unmarshal(r.ExpiresIn, &seconds) == nil && seconds > 0 && seconds <= math.MaxInt64/int64(time.Second) {
 		expiry := requestedAt.Add(time.Duration(seconds) * time.Second)
 		if time.Until(expiry) > minTokenLifetime {
 			// Cache failures do not change the result of the token request.
