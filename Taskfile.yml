@@ -1016,6 +1016,9 @@ tasks:
         "$BUILD_DIR/universe/bazel-bin/deco/genkit/genkit_/genkit" experimental-update-sdk \
           --dir "{{.ROOT_DIR}}/.codegen/climod" \
           --descriptor-set "$BUILD_DIR/universe/bazel-bin/deco/public_proto/public_proto_sdk_go_with_source_info.pb"
+
+        # Genkit receives only the descriptor set, so record its source commit here.
+        printf '%s\n' "$OPENAPI_SHA" > "{{.ROOT_DIR}}/.codegen/climod/.codegen/_last_sha"
       # The SDK-version consistency check runs here for fast feedback when
       # generate-clijson is invoked manually. Cleanup of genkit's output is
       # delegated to generate-clijson-post so the SDK bumper can reuse it.
