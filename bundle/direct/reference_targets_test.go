@@ -6,6 +6,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsIDReference(t *testing.T) {
@@ -68,4 +69,22 @@ func TestCheckReferenceTargetsReportsIDReferencesWithFieldReference(t *testing.T
 	err := checkReferenceTargets(&config.Root{}, plan)
 	assert.ErrorContains(t, err, "cannot plan resources.jobs.by_name: ${resources.jobs.gone.name} refers to resources.jobs.gone")
 	assert.ErrorContains(t, err, "cannot plan resources.jobs.by_id: ${resources.jobs.gone.id} refers to resources.jobs.gone")
+}
+
+// A target is read by its node key, so a key with a space is found when it is in the
+// config and reported when it is not.
+func TestCheckReferenceTargetsReadsSpacedKeys(t *testing.T) {
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.jobs.live"] = &deployplan.PlanEntry{
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.my job", Label: "${resources.jobs.my job.name}"}},
+	}
+	err := checkReferenceTargets(&config.Root{}, plan)
+	assert.ErrorContains(t, err, "refers to resources.jobs.my job, which is not defined in the bundle configuration")
+
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`resources:
+  jobs:
+    "my job": {name: "x"}
+`))
+	require.NoError(t, diags.Error())
+	assert.NoError(t, checkReferenceTargets(root, plan))
 }
