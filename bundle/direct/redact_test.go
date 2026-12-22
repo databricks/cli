@@ -410,10 +410,26 @@ func TestUnplannedReference(t *testing.T) {
 		want string
 		ok   bool
 	}{
-		{"planned resource", "${resources.jobs.j.id}", "", false},
-		{"resource the plan does not depend on", "${resources.secrets.s.value}", "resources.secrets.s", true},
-		{"build output is not a plan dependency", "${artifacts.test_artifact.build}", "", false},
-		{"not a resource", "${bundle.name}", "bundle.name", true},
+		{
+			name: "planned resource",
+			ref:  "${resources.jobs.j.id}",
+		},
+		{
+			name: "resource the plan does not depend on",
+			ref:  "${resources.secrets.s.value}",
+			want: "resources.secrets.s",
+			ok:   true,
+		},
+		{
+			name: "build output is not a plan dependency",
+			ref:  "${artifacts.test_artifact.build}",
+		},
+		{
+			name: "not a resource",
+			ref:  "${bundle.name}",
+			want: "bundle.name",
+			ok:   true,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -660,7 +676,7 @@ func TestCheckSensitivePlanValuesRefusesUploadedEnvironmentDependency(t *testing
 	assert.EqualError(t, errs[0], "resource resources.secrets.s: field value references resources.jobs.j.environments[0].spec.dependencies[1], which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan")
 }
 
-// appEntry returns the config and plan entry of an unchanged app whose env value holds a build output,
+// unchangedApp returns the config and plan entry of an unchanged app whose env value holds a build output,
 // a field the API does not return: the shape a reference must be refused for.
 func unchangedApp() (*resources.App, *deployplan.PlanEntry) {
 	return &resources.App{
