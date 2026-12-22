@@ -23,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/logdiag"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -751,13 +752,15 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 func TestCacheWarningNamesKeyring(t *testing.T) {
 	var stderr bytes.Buffer
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
+	ctx = logdiag.InitContext(ctx)
 	warning := &cacheWarning{mode: storage.StorageModeSecure}
 	warning.report(ctx, errors.New("locked"))
 	warning.report(ctx, errors.New("locked again"))
 	assert.Equal(t, 1, strings.Count(stderr.String(), "Warning:"))
 	assert.Contains(t, stderr.String(), "OS keyring")
 	assert.Contains(t, stderr.String(), "Unlock the keyring")
-	assert.Contains(t, stderr.String(), "locked")
+	// The store's error is in the debug log, not in the warning.
+	assert.NotContains(t, stderr.String(), "locked")
 }
 
 func TestRunIngestStorageErrors(t *testing.T) {
@@ -789,10 +792,10 @@ func TestRunIngestStorageErrors(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, 1, *mints)
 			if tc.corrupt {
-				assert.Equal(t, 1, strings.Count(stderr, "Warning: the token cache"))
+				assert.Equal(t, 1, strings.Count(stderr, "Warning: the Zerobus token cache"))
 				assert.Contains(t, stderr, "~/.databricks/token-cache.json")
 				assert.Contains(t, stderr, "Fix or delete the file")
-				assert.Contains(t, stderr, "The command continues.")
+				assert.Contains(t, stderr, "the command continues without it")
 				data, err := os.ReadFile(filepath.Join(home, ".databricks", "token-cache.json"))
 				require.NoError(t, err)
 				assert.Equal(t, "not json", string(data))

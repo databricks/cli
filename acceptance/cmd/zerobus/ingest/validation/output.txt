@@ -442,7 +442,8 @@ Exit code: 10
 === a corrupt token cache file gives a warning, and the run goes on to reject the secret
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
-Warning: the token cache ~/.databricks/token-cache.json failed (open file token cache: load: parse: invalid character 'o' in literal null (expecting 'u')). Fix or delete the file. The command continues.
+Warning: the Zerobus token cache in ~/.databricks/token-cache.json can't be used, so the command continues without it. Fix or delete the file, or run the command with --debug to see the error
+
 Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
 
 Exit code: 12
