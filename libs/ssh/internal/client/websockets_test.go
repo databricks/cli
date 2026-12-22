@@ -18,18 +18,57 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestServerSupportsResume(t *testing.T) {
+// An answer without a node count is one node; no answer is an unknown count.
+func TestServerCapabilities(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		status int
 		body   string
-		want   bool
+		want   capabilities
 	}{
-		{"old server", http.StatusNotFound, "not found", false},
-		{"faulty v1 server", http.StatusOK, `{"resume":true}`, false},
-		{"corrected protocol", http.StatusOK, `{"resume_version":2}`, true},
-		{"unknown protocol", http.StatusOK, `{"resume_version":3}`, false},
-		{"invalid response", http.StatusOK, `{`, false},
+		{
+			// An older server, or a node whose server isn't up yet: unknown, left to the server.
+			name:   "old server",
+			status: http.StatusNotFound,
+			body:   "not found",
+			want:   capabilities{},
+		},
+		{
+			name:   "server not serving yet",
+			status: http.StatusBadGateway,
+			body:   "bad gateway",
+			want:   capabilities{},
+		},
+		{
+			name:   "faulty v1 server",
+			status: http.StatusOK,
+			body:   `{"resume":true}`,
+			want:   capabilities{NodeCount: 1},
+		},
+		{
+			name:   "single-node server",
+			status: http.StatusOK,
+			body:   `{"resume_version":2}`,
+			want:   capabilities{Resumable: true, NodeCount: 1},
+		},
+		{
+			name:   "unknown protocol",
+			status: http.StatusOK,
+			body:   `{"resume_version":3}`,
+			want:   capabilities{NodeCount: 1},
+		},
+		{
+			name:   "multi-node server",
+			status: http.StatusOK,
+			body:   `{"resume_version":2,"node_count":4}`,
+			want:   capabilities{Resumable: true, NodeCount: 4},
+		},
+		{
+			name:   "invalid response",
+			status: http.StatusOK,
+			body:   `{`,
+			want:   capabilities{},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mux := http.NewServeMux()
@@ -41,9 +80,9 @@ func TestServerSupportsResume(t *testing.T) {
 			defer server.Close()
 			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
 			require.NoError(t, err)
-			resumable, err := serverSupportsResume(t.Context(), client, "cluster", 7772, "")
+			got, err := serverCapabilities(t.Context(), client, "cluster", 7772, "")
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, resumable)
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }
@@ -72,7 +111,7 @@ func TestCreateWebsocketConnectionReattachRejected(t *testing.T) {
 			require.NoError(t, err)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
-			_, err = createWebsocketConnection(ctx, client, proxy.DialRequest{ConnID: "test", ResumeCapable: true, Reattach: true}, "cluster", 7772, "")
+			_, err = createWebsocketConnection(ctx, client, proxy.DialRequest{ConnID: "test", ResumeCapable: true, Reattach: true}, "cluster", 7772, 0, "")
 			require.Error(t, err)
 			if tc.rejected {
 				assert.ErrorIs(t, err, proxy.ErrReattachRejected)
@@ -136,7 +175,7 @@ func TestCreateWebsocketConnectionRetriesRequestTimeout(t *testing.T) {
 	var output bytes.Buffer
 	err = proxy.RunClientProxy(ctx, input, &output, func() <-chan time.Time { return nil }, time.Hour, true,
 		func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
-			return createWebsocketConnection(ctx, client, req, "cluster", 7772, "")
+			return createWebsocketConnection(ctx, client, req, "cluster", 7772, 0, "")
 		})
 	// The client dials nothing more once RunClientProxy returns, so no handler can start after
 	// this Wait begins.
@@ -176,9 +215,18 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 	tests := []struct {
 		name string
 		host string
+		node int
 		dial proxy.DialRequest
 		want string
 	}{
+		{
+			// The server of a multi-node AI Runtime session passes the connection on to that node.
+			name: "a node other than 0 is named",
+			host: "http://127.0.0.1:8080",
+			node: 2,
+			dial: proxy.DialRequest{ConnID: "conn-1", ResumeCapable: true},
+			want: "ws://127.0.0.1:8080/driver-proxy-api/o/900800700600/1234-567890-abc/7772/ssh?delivered=0&id=conn-1&node=2&resume_version=2",
+		},
 		{
 			name: "https host is dialed over wss",
 			host: "https://my-workspace.cloud.databricks.test",
@@ -217,9 +265,59 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := buildProxyWebsocketURL(tt.host, "900800700600", "1234-567890-abc", 7772, tt.dial)
+			got, err := buildProxyWebsocketURL(tt.host, "900800700600", "1234-567890-abc", 7772, tt.node, tt.dial)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// Before ssh starts, a node out of the session's range fails with the count; no answer leaves the
+// node to the server.
+func TestCheckNode(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		status  int
+		body    string
+		node    int
+		wantErr string
+	}{
+		{
+			name:   "in range",
+			status: http.StatusOK,
+			body:   `{"resume_version":2,"node_count":2}`,
+			node:   1,
+		},
+		{
+			name:    "out of range",
+			status:  http.StatusOK,
+			body:    `{"resume_version":2,"node_count":2}`,
+			node:    2,
+			wantErr: "node 2 is not in this session, which has nodes 0 to 1",
+		},
+		{
+			name:   "no answer",
+			status: http.StatusNotFound,
+			body:   "not found",
+			node:   2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /driver-proxy-api/o/123/cluster/7772/capabilities", func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
+			require.NoError(t, err)
+			err = checkNode(t.Context(), client, "cluster", 7772, ClientOptions{Node: tc.node})
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.wantErr)
+			}
 		})
 	}
 }

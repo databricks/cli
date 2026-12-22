@@ -297,7 +297,7 @@ func hasReferringDependents(g *dagrun.Graph, key string) bool {
 }
 
 func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
-	targetResourceKey, fieldPath, err := dabsReference(path)
+	targetResourceKey, _, fieldPath, err := referenceTarget(path)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,6 @@
+# pipeline_acl_fields projects a permissions GET response to the entries that deploy
+# manages, each as its principal and first permission level. Entries whose permissions
+# are all inherited, such as admins', aren't managed by deploy, so they are dropped.
+pipeline_acl_fields() {
+    jq -c '[.access_control_list[] | select(any(.all_permissions[]; .inherited | not)) | {user_name, group_name, level: .all_permissions[0].permission_level}]'
+}
