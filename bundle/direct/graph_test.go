@@ -21,7 +21,7 @@ func TestMakeGraphDeletesWithParentAfterItsParent(t *testing.T) {
 	// Verified under the moved schema: deleted as itself, before the schema.
 	plan.Plan[volumeKey] = &deployplan.PlanEntry{Action: deployplan.Delete, ID: "main.moved.v", DependsOn: []deployplan.DependsOnEntry{schemaDep}}
 	// Goes with the schema's delete: its state is dropped only once that delete succeeded.
-	plan.Plan[modelKey] = &deployplan.PlanEntry{Action: deployplan.Delete, Gone: true, WithParent: schemaKey, DependsOn: []deployplan.DependsOnEntry{schemaDep}}
+	plan.Plan[modelKey] = &deployplan.PlanEntry{Action: deployplan.Delete, WithParent: schemaKey, DependsOn: []deployplan.DependsOnEntry{schemaDep}}
 
 	for _, schemaFails := range []bool{false, true} {
 		g, err := makeGraph(plan)
@@ -63,7 +63,7 @@ func TestMakeGraphWithParentReferencingASibling(t *testing.T) {
 	// volume2 names its schema through volume1: deleted before volume1 as usual, it would close a
 	// cycle through the schema it goes with.
 	plan.Plan[volume2Key] = &deployplan.PlanEntry{
-		Action: deployplan.Delete, Gone: true, WithParent: schemaKey,
+		Action: deployplan.Delete, WithParent: schemaKey,
 		DependsOn: []deployplan.DependsOnEntry{{Node: volume1Key}, {Node: schemaKey}},
 	}
 
@@ -87,7 +87,7 @@ func TestMakeGraphDependentOfWithParentWaitsForItsParent(t *testing.T) {
 	)
 	plan := deployplan.NewPlanDirect()
 	plan.Plan[schemaKey] = &deployplan.PlanEntry{Action: deployplan.Delete, ID: "main.moved"}
-	plan.Plan[volumeKey] = &deployplan.PlanEntry{Action: deployplan.Delete, Gone: true, WithParent: schemaKey, DependsOn: []deployplan.DependsOnEntry{{Node: schemaKey}}}
+	plan.Plan[volumeKey] = &deployplan.PlanEntry{Action: deployplan.Delete, WithParent: schemaKey, DependsOn: []deployplan.DependsOnEntry{{Node: schemaKey}}}
 	// The job names only the volume, whose removal is the schema's delete.
 	plan.Plan[jobKey] = &deployplan.PlanEntry{Action: deployplan.Delete, DependsOn: []deployplan.DependsOnEntry{{Node: volumeKey}}}
 
@@ -130,7 +130,7 @@ func TestMakeGraphParentOfWithParentWaitsForItsDependencies(t *testing.T) {
 	plan.Plan[schemaKey] = &deployplan.PlanEntry{Action: deployplan.Delete, ID: "main.moved"}
 	// An external volume whose storage_location names the location: the schema's delete removes it.
 	plan.Plan[volumeKey] = &deployplan.PlanEntry{
-		Action: deployplan.Delete, Gone: true, WithParent: schemaKey,
+		Action: deployplan.Delete, WithParent: schemaKey,
 		DependsOn: []deployplan.DependsOnEntry{{Node: schemaKey}, {Node: locationKey}},
 	}
 
@@ -172,10 +172,10 @@ func TestMakeGraphWithParentDependingOnAnotherWithParent(t *testing.T) {
 	plan := deployplan.NewPlanDirect()
 	plan.Plan[schemaAKey] = &deployplan.PlanEntry{Action: deployplan.Delete, ID: "main.moved_a"}
 	plan.Plan[schemaBKey] = &deployplan.PlanEntry{Action: deployplan.Delete, ID: "main.moved_b"}
-	plan.Plan[modelBKey] = &deployplan.PlanEntry{Action: deployplan.Delete, Gone: true, WithParent: schemaBKey, DependsOn: []deployplan.DependsOnEntry{{Node: schemaBKey}}}
+	plan.Plan[modelBKey] = &deployplan.PlanEntry{Action: deployplan.Delete, WithParent: schemaBKey, DependsOn: []deployplan.DependsOnEntry{{Node: schemaBKey}}}
 	// Model A depends on model B, which only schema B's delete removes.
 	plan.Plan[modelAKey] = &deployplan.PlanEntry{
-		Action: deployplan.Delete, Gone: true, WithParent: schemaAKey,
+		Action: deployplan.Delete, WithParent: schemaAKey,
 		DependsOn: []deployplan.DependsOnEntry{{Node: schemaAKey}, {Node: modelBKey}},
 	}
 
