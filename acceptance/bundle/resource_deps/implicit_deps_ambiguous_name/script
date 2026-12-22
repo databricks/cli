@@ -1,6 +1,6 @@
-# Without the warning the result depended on Go map order and changed between runs.
+# Without the fix the result depended on Go map order and changed between runs.
 for i in 1 2 3 4 5 6 7 8; do
-  $CLI bundle validate -o json 2>/dev/null | jq -c '[.resources.volumes.my_volume.schema_name, .resources.volumes.other_volume.catalog_name]' >> out.runs.txt
+  $CLI bundle validate -o json 2>> LOG.validate | gron.py | grep -E 'volumes\.(my_volume\.schema_name|other_volume\.catalog_name) =' >> out.runs.txt
 done
 title "Every run gives the same result"
 sort -u out.runs.txt
@@ -8,6 +8,7 @@ rm out.runs.txt
 
 trace $CLI bundle validate
 
-# Two resources with one UC name cannot both be created.
+# Two resources with one UC name cannot both be created; which one fails depends on
+# the order of parallel creates, so the key is masked.
 title "Deploy fails on the second create"
 musterr $CLI bundle deploy 2>&1 | grep '^Error:' | sed -E 's/(cat|schema)_[ab]/\1_?/' | sort

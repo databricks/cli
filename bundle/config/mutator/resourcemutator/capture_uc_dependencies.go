@@ -23,7 +23,8 @@ type captureUCDependencies struct{}
 // the `${resources.catalogs.<catalog_key>.name}` syntax. This captures the deploy time
 // dependency the resource has on the catalog.
 //
-// This mutator translates any implicit catalog or schema references to the explicit syntax.
+// This mutator translates implicit catalog or schema references to the explicit syntax
+// when exactly one bundle resource defines the name.
 func CaptureUCDependencies() bundle.Mutator {
 	return &captureUCDependencies{}
 }
@@ -42,7 +43,7 @@ func catalogNameRef(key string) string {
 
 // matchedKey returns the key of the only bundle resource that matched a UC name.
 // When several resources match, none is captured: picking one would depend on Go
-// map order, and Apply reports the duplicates in a warning.
+// map order. WarnDuplicateUCNames reports such names.
 func matchedKey(keys []string) string {
 	if len(keys) != 1 {
 		return ""
@@ -94,8 +95,52 @@ func findCatalog(b *bundle.Bundle, catalogName string) string {
 	return matchedKey(catalogKeys(b, catalogName))
 }
 
-// duplicateUCNames warns about every UC name that several bundle resources of one
-// type define. Such names are not captured as references (see matchedKey).
+type warnDuplicateUCNames struct{}
+
+// WarnDuplicateUCNames warns about every UC name that several bundle resources of one
+// type define. It runs once on the final configuration, after Python code added its
+// resources, because CaptureUCDependencies also runs on just the resources that
+// Python added or changed.
+func WarnDuplicateUCNames() bundle.Mutator {
+	return &warnDuplicateUCNames{}
+}
+
+func (m *warnDuplicateUCNames) Name() string {
+	return "WarnDuplicateUCNames"
+}
+
+func (m *warnDuplicateUCNames) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	return duplicateUCNames(b)
+}
+
+// ucNameOf returns the name that a ${resources.<kind>.<key>.name} reference written by
+// CaptureUCDependencies stands for, and any other value unchanged.
+func ucNameOf(b *bundle.Bundle, value string) string {
+	rest, ok := strings.CutPrefix(value, "${resources.")
+	if !ok {
+		return value
+	}
+	rest, ok = strings.CutSuffix(rest, ".name}")
+	if !ok {
+		return value
+	}
+	kind, key, ok := strings.Cut(rest, ".")
+	if !ok {
+		return value
+	}
+	switch kind {
+	case "catalogs":
+		if c := b.Config.Resources.Catalogs[key]; c != nil {
+			return c.Name
+		}
+	case "schemas":
+		if s := b.Config.Resources.Schemas[key]; s != nil {
+			return s.Name
+		}
+	}
+	return value
+}
+
 func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
 	// ucName is a resource type and its UC name; unused parts stay empty.
 	type ucName struct{ kind, catalog, schema, name string }
@@ -108,13 +153,13 @@ func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
 	}
 	for k, s := range b.Config.Resources.Schemas {
 		if s != nil && s.CatalogName != "" && s.Name != "" {
-			n := ucName{kind: "schemas", catalog: s.CatalogName, name: s.Name}
+			n := ucName{kind: "schemas", catalog: ucNameOf(b, s.CatalogName), name: s.Name}
 			groups[n] = append(groups[n], k)
 		}
 	}
 	for k, v := range b.Config.Resources.Volumes {
 		if v != nil && v.CatalogName != "" && v.SchemaName != "" && v.Name != "" {
-			n := ucName{kind: "volumes", catalog: v.CatalogName, schema: v.SchemaName, name: v.Name}
+			n := ucName{kind: "volumes", catalog: ucNameOf(b, v.CatalogName), schema: ucNameOf(b, v.SchemaName), name: v.Name}
 			groups[n] = append(groups[n], k)
 		}
 	}
@@ -142,7 +187,7 @@ func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
 			names = append(names, p.String())
 		}
 		d := diag.Warningf("%s is defined by several resources: %s", fullName, strings.Join(names, ", "))[0]
-		d.Detail = "Resources that refer to this name directly instead of with a ${resources...} reference do not get a deploy-time dependency on any of them."
+		d.Detail = "Unity Catalog names are unique, so deploy fails when it creates the second one. A resource that uses this name without a ${resources...} reference does not depend on any of them."
 		d.Paths = paths
 		for _, p := range paths {
 			d.Locations = append(d.Locations, b.Config.GetLocationsOf(p)...)
@@ -154,7 +199,7 @@ func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
 }
 
 // resolveSchema returns the explicit schema reference if the given catalogName
-// and schemaName match a schema defined in the bundle. Otherwise returns schemaName
+// and schemaName match exactly one schema defined in the bundle. Otherwise returns schemaName
 // unchanged. Must be called before resolveCatalog on the same resource since
 // findSchema needs the original (unmutated) catalogName.
 func resolveSchema(b *bundle.Bundle, catalogName, schemaName string) string {
@@ -165,7 +210,7 @@ func resolveSchema(b *bundle.Bundle, catalogName, schemaName string) string {
 }
 
 // resolveCatalog returns the explicit catalog reference if catalogName matches
-// a catalog defined in the bundle. Otherwise returns catalogName unchanged.
+// exactly one catalog defined in the bundle. Otherwise returns catalogName unchanged.
 func resolveCatalog(b *bundle.Bundle, catalogName string) string {
 	if k := findCatalog(b, catalogName); k != "" {
 		return catalogNameRef(k)
@@ -238,9 +283,6 @@ func resolveVolumePath(b *bundle.Bundle, path string) string {
 }
 
 func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	// Report duplicates before schemas lose their original catalog names below.
-	diags := duplicateUCNames(b)
-
 	// Match volume paths before volumes and schemas lose their original names.
 	for _, agent := range b.Config.Resources.GenieAgents {
 		if agent == nil {
@@ -403,5 +445,5 @@ func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) dia
 		}
 		s.CatalogName = resolveCatalog(b, s.CatalogName)
 	}
-	return diags
+	return nil
 }
