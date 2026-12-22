@@ -358,118 +358,139 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 	var snap snapshotResult
 	defer func() { logRunEvent(ctx, cfg, snap, runID, time.Since(start), err) }()
 
-	// Compute and validate the actual submission path before creating artifacts.
-	base, freshDir, freshCommandPath, err := prospectiveLaunchPaths(ctx, w, cfg)
-	if err != nil {
-		return 0, "", err
-	}
 	items, err := buildArtifacts(cfg)
 	if err != nil {
 		return 0, "", err
 	}
-	// Without a snapshot, a relaunch with identical files can reuse the launch dir
-	// an earlier launch from this machine uploaded. A first launch of any content
-	// takes the unchanged path below, with no extra server call. launchDir is where
-	// the files are uploaded and submitted from; it goes back to freshDir if the
-	// recorded dir does not hold them.
-	var indexKey *launchIndexKey
-	var remembered *launchIndexEntry
-	launchIndex := newLaunchIndex(ctx)
-	launchDir, commandPath := freshDir, freshCommandPath
-	if cfg.CodeSource == nil || cfg.CodeSource.Snapshot == nil {
-		key := launchIndexKey{Host: w.Config.Host, Base: base, Content: launchContentHash(items)}
-		indexKey = &key
-		if entry, ok := cache.Get[launchIndexEntry](ctx, launchIndex, key); ok {
-			remembered = &entry
-			launchDir = entry.Dir
-			commandPath = path.Join(launchDir, commandScriptName)
-		}
-	}
-	containers := submittedContainers(cfg, launchDir)
 	token := effectiveIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
-
 	deps, _ := cfg.inlineDependencies()
-
-	fc, err := filer.NewWorkspaceFilesClient(w, launchDir)
+	override, err := workspaceDirOverride(ctx, w)
 	if err != nil {
 		return 0, "", err
+	}
+
+	// Without a snapshot, a relaunch with identical files can reuse the launch dir
+	// an earlier launch from this machine uploaded. A first launch of any content
+	// takes the unchanged path below, with no extra server call.
+	cacheable := cfg.CodeSource == nil || cfg.CodeSource.Snapshot == nil
+	launchIndex := newLaunchIndex(ctx)
+	var indexKey *launchIndexKey
+	var record launchIndexRecord
+	if cacheable {
+		key := launchIndexKey{Host: w.Config.Host, Content: launchContentHash(items)}
+		indexKey = &key
+		record, _ = cache.Get[launchIndexRecord](ctx, launchIndex, key)
+	}
+
+	// The last home's dir is checked before Me returns: a probe and a dry run, both
+	// reads. Me then confirms the home, and every write and the submit wait for it.
+	// Without an override, that is the only dir worth checking before Me.
+	var spec *launchChecks
+	defer func() { spec.abort() }()
+	if last, ok := record.Homes[record.Last]; ok && record.Last != "" && override == "" {
+		spec = startLaunchChecks(ctx, w, cfg, items, last.Dir, last.UploadedAt, true, token)
+	}
+
+	base, err := userWorkspaceDir(ctx, w)
+	if err != nil {
+		return 0, "", err
+	}
+	// A remembered entry for this home, if any, is reused. The speculative checks
+	// count only when they were started on that same entry.
+	var reuse *launchIndexEntry
+	if entry, ok := record.Homes[base]; ok && cacheable {
+		reuse = &entry
+	}
+	launchDir := launchDirFor(base, cfg)
+	if reuse != nil {
+		launchDir = reuse.Dir
+	}
+	checks := spec
+	if checks != nil && (reuse == nil || record.Last != base) {
+		// Started on another home's dir: discard it and check this home's own dir.
+		checks.abort()
+		checks = nil
+	}
+	if checks == nil {
+		var uploadedAt int64
+		if reuse != nil {
+			uploadedAt = reuse.UploadedAt
+		}
+		checks = startLaunchChecks(ctx, w, cfg, items, launchDir, uploadedAt, reuse != nil, token)
+		defer checks.abort()
 	}
 
 	// Package and upload the code snapshot, if any; the remote code_source_path
 	// rides the ai_runtime_task. A run with no code_source leaves it empty.
 	// Snapshot is the only code_source type.
-	var stageSnapshot func(context.Context) (snapshotResult, error)
-	if cfg.CodeSource != nil && cfg.CodeSource.Snapshot != nil {
-		// Default snapshot tarballs land in the user's shared repo_snapshots dir;
-		// uploadSnapshot replaces this when remote_volume is configured.
-		snapshotArtifactPath := path.Join(base, ".air", "repo_snapshots")
-		stageSnapshot = func(ctx context.Context) (snapshotResult, error) {
-			// Sidecars land in the run's launch dir (launchDir) via fc, next to command.sh.
-			return uploadSnapshot(ctx, w, cfg.CodeSource.Snapshot, configPath, snapshotArtifactPath, fc, launchDir)
-		}
-	}
+	snapshotArtifactPath := path.Join(base, ".air", "repo_snapshots")
 
-	// Validate server-side while the run artifacts upload. The backend check does
-	// not read the uploaded files, so the two can overlap; submission waits for
-	// both, so an invalid config is never submitted. The first failure cancels
-	// the other side and is the one reported.
+	// Validation and staging run together, and submission waits for both, so an
+	// invalid config is never submitted. The first failure cancels the other side.
 	group, stagingCtx := errgroup.WithContext(ctx)
-	var validationUnavailable, staged bool
-	var uploadedAt time.Time
-	// Validation reads only the config, so it runs on the dir the launch expects to
-	// submit from. Staging may move that dir to freshDir below; the values are copied
-	// here so the two goroutines never share them.
-	validateCommandPath, validateContainers := commandPath, containers
+	var unavailable, staged bool
+	var uploadedAt int64
+	var workspaceID int64
 	group.Go(func() (err error) {
-		validationUnavailable, err = preflightValidate(stagingCtx, w, cfg, validateCommandPath, validateContainers, token)
+		unavailable, workspaceID, err = checks.validated()
 		return err
 	})
 	group.Go(func() error {
 		return withSpinner(ctx, showProgress, "Staging run artifacts…", func() error {
-			// A recorded dir whose files all exist with their local sizes, and no newer
-			// modified time than our upload, is staged. A missing file or a 404 for a dir
-			// that was deleted is a miss.
-			if remembered != nil && launchFilesStaged(stagingCtx, w, launchDir, items, remembered.UploadedAt) {
+			// Only the probe decides whether the dir is staged; validation may still be
+			// running. A miss, including a 404 for a dir that was deleted, uploads into
+			// a fresh dir. The recorded dir belongs to an earlier run, whose command_path
+			// may point there, so it is never written to.
+			if checks.staged() {
 				staged = true
 				return nil
 			}
-			// A miss uploads into freshDir, not the recorded dir: the recorded dir
-			// belongs to an earlier run, and its command_path may point there.
-			if remembered != nil {
-				launchDir, commandPath = freshDir, freshCommandPath
-				containers = submittedContainers(cfg, launchDir)
-				var clientErr error
-				fc, clientErr = filer.NewWorkspaceFilesClient(w, launchDir)
-				if clientErr != nil {
-					return clientErr
+			if reuse != nil {
+				launchDir = launchDirFor(base, cfg)
+			}
+			fc, err := filer.NewWorkspaceFilesClient(w, launchDir)
+			if err != nil {
+				return err
+			}
+			var stageSnapshot func(context.Context) (snapshotResult, error)
+			if cfg.CodeSource != nil && cfg.CodeSource.Snapshot != nil {
+				// Default snapshot tarballs land in the user's shared repo_snapshots dir;
+				// uploadSnapshot replaces this when remote_volume is configured.
+				stageSnapshot = func(ctx context.Context) (snapshotResult, error) {
+					// Sidecars land in the run's launch dir via fc, next to command.sh.
+					return uploadSnapshot(ctx, w, cfg.CodeSource.Snapshot, configPath, snapshotArtifactPath, fc, launchDir)
 				}
 			}
 			var stageErr error
 			snap, stageErr = stageRunArtifacts(stagingCtx, fc, items, stageSnapshot)
 			if stageErr != nil {
+				// Stop the dry run now rather than let the error wait out its timeout.
+				checks.abort()
 				return stageErr
 			}
-			// Taken before validation and the workspace ID finish, so an edit made in
-			// that window still reads as newer than the upload.
-			uploadedAt = time.Now()
+			// Taken before validation finishes, so an edit made after the upload still
+			// reads as newer than it.
+			uploadedAt = time.Now().UnixMilli()
 			return nil
 		})
-	})
-	var workspaceID int64
-	group.Go(func() error {
-		workspaceID = workspaceIDForRunLink(stagingCtx, w)
-		return nil
 	})
 	if err := group.Wait(); err != nil {
 		return 0, "", err
 	}
-	// Refresh the entry only after an upload: a probe hit changed nothing, so
-	// its TTL should keep counting from the upload that created the dir.
+	commandPath := path.Join(launchDir, commandScriptName)
+	containers := submittedContainers(cfg, launchDir)
+	// Refresh the entry only after an upload: a probe hit changed nothing, so its
+	// TTL should keep counting from the upload that created the dir.
 	if indexKey != nil && !staged {
-		cache.Put(ctx, launchIndex, *indexKey, launchIndexEntry{Dir: launchDir, UploadedAt: uploadedAt.UnixMilli()})
+		if record.Homes == nil {
+			record.Homes = map[string]launchIndexEntry{}
+		}
+		record.Homes[base] = launchIndexEntry{Dir: launchDir, UploadedAt: uploadedAt}
+		record.Last = base
+		cache.Put(ctx, launchIndex, *indexKey, record)
 	}
 	// Warn only after staging so the warning doesn't interleave with the spinner.
-	if validationUnavailable && cmdio.HasIO(ctx) {
+	if unavailable && cmdio.HasIO(ctx) {
 		cmdio.LogString(ctx, "Warning: server-side config validation was unavailable; continuing with submission.")
 	}
 
