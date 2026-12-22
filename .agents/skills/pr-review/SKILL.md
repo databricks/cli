@@ -269,31 +269,35 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      since Actions echoes each step's script and `env:` and Task echoes each
      command. If the new path prints nothing, ask in the review body how it
      was verified.
-     Go splits `-run` at each `/` outside parentheses and matches each part
-     against one level of the test name, so `TestAccept/(a|c)/(b|d)` works
-     but `TestAccept/(a/b|c/d)` matches `(a/b|c/d)` against `a` alone.
-     That selects nothing, prints `ok ... [no tests to run]` and exits 0, so
-     it looks green.
-     Take the patterns from `go run ./acceptance/internal/selection/cmd`,
-     which anchors every element and prints one or more per changed test. Under
-     its `Selected N changed tests` header each line is a score and a pattern
-     without the `TestAccept/` prefix, so drop the score, put `TestAccept/`
-     before the pattern and run it with `-v`. `./task local-select` runs the
-     same selection in one go. Both select at most 50 tests by default and
-     count the rest only as `K not selected` in their `Selected` line, so
-     unless it says `0 not selected`, rerun with a higher `-limit`
-     (`DATABRICKS_TEST_SELECT_CHANGED` for `./task local-select`).
+     Run the changed acceptance tests with
+     `GOTOOLCHAIN=goX.Y.Z ./task local-select`: the harness selects the
+     changed tests and variants itself, names them in its
+     `Selected N changed tests` line and runs them with `-v`. It selects at
+     most 50 tests by default and counts the rest only as `K not selected`
+     in that line, so unless it says `0 not selected`, rerun with a higher
+     `DATABRICKS_TEST_SELECT_CHANGED`.
+     To rerun one test, take its patterns from
+     `go run ./acceptance/internal/selection/cmd` (it has the same limit,
+     set with `-limit`), which anchors every element and prints one or more
+     per changed test, each as a score and a pattern without the
+     `TestAccept/` prefix: drop the score and run
+     `go test ./acceptance -run 'TestAccept/<pattern>' -v`. Don't write the
+     pattern by hand: Go matches each part between `/` outside parentheses
+     against one level of the test name, so `TestAccept/(a/b|c/d)` matches
+     `(a/b|c/d)` against `a` alone, and that or a misspelled dir selects
+     nothing and still exits 0.
      Before trusting the run, find each changed test's own subtest:
      `--- PASS: TestAccept/<dir> (`, and for an EnvMatrix dir a `--- PASS`
-     line for each variant under each printed pattern: a pattern can end at
-     the dir or at the variable the change names, and the dir's own line
-     passes even when all of its variants were skipped. The tool ignores
-     `EnvMatrixExclude` rules that combine variables, and the harness never
-     creates a variant they exclude, so check the rules in the dir's and its
-     parents' `test.toml` before calling a variant unrun. A `--- SKIP` line
-     is not a run. A bare `--- PASS: TestAccept` is printed even when every directory
-     was filtered out, and the `Summary (dirs)` line counts skips as runs,
-     so neither proves that a change ran.
+     line for each variant that a name on the `Selected` line or a printed
+     pattern covers: either can end at the dir or at the variable the change
+     names, and the dir's own line passes even when all of its variants were
+     skipped. The tool ignores `EnvMatrixExclude` rules that combine
+     variables, and the harness never creates a variant they exclude, so
+     check the rules in the dir's and its parents' `test.toml` before calling
+     a variant unrun. A `--- SKIP` line is not a run. A bare
+     `--- PASS: TestAccept` is printed even when every directory was filtered
+     out, and the `Summary (dirs)` line counts skips as runs, so neither
+     proves that a change ran.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
