@@ -2,6 +2,7 @@ package resourcemutator
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -70,17 +71,58 @@ func (p permission) user() string {
 	return p.servicePrincipalName
 }
 
-// principal returns the principal in the form "<field>:<name>", or "" if there is none.
-func (p permission) principal() string {
-	switch {
-	case p.userName != "":
-		return "user_name:" + p.userName
-	case p.servicePrincipalName != "":
-		return "service_principal_name:" + p.servicePrincipalName
-	case p.groupName != "":
-		return "group_name:" + p.groupName
+// principalFields are the principal fields of a permission, in the order principal prefers them.
+var principalFields = []string{"user_name", "service_principal_name", "group_name"}
+
+const (
+	referenceSummary         = "permission given as a reference to another entry is ignored"
+	referenceDetail          = "Write the entry out with level and one of user_name, group_name or service_principal_name"
+	noLevelSummary           = "permission without a level is ignored"
+	noLevelDetail            = "Set level"
+	noPrincipalSummary       = "permission without a principal is ignored"
+	noPrincipalDetail        = "Set one of user_name, group_name or service_principal_name"
+	severalPrincipalsSummary = "permission names more than one principal"
+	onePrincipalPerEntry     = "Use one entry per principal."
+)
+
+// choosePrincipal returns the first of principalFields that is set (empty if none) and the
+// other principal fields that are set, which the permission ignores.
+func choosePrincipal(value func(field string) string) (field string, ignored []string) {
+	for _, f := range principalFields {
+		if value(f) == "" {
+			continue
+		}
+		if field == "" {
+			field = f
+		} else {
+			ignored = append(ignored, f)
+		}
 	}
-	return field + ":" + value(field), field, ignored
+	return field, ignored
+}
+
+// value returns the principal field f of p.
+func (p permission) value(f string) string {
+	switch f {
+	case "user_name":
+		return p.userName
+	case "service_principal_name":
+		return p.servicePrincipalName
+	case "group_name":
+		return p.groupName
+	}
+	return ""
+}
+
+// principal returns the principal in the form "<field>:<name>" ("" if there is none), the
+// field it is taken from, and the other principal fields that are set (the permission
+// ignores them).
+func (p permission) principal() (principal, field string, ignored []string) {
+	field, ignored = choosePrincipal(p.value)
+	if field == "" {
+		return "", "", nil
+	}
+	return field + ":" + p.value(field), field, ignored
 }
 
 // processPermissions returns the processed permissions and, for each of them, the index of
@@ -145,14 +187,13 @@ func useMaximumLevel(permissions []permission) ([]permission, []int) {
 	levelPerPrincipal := make(map[string]string)
 	maxIndex := make(map[string]int)
 	var principals []string
-	var diags diag.Diagnostics
 
 	for i, p := range permissions {
 		if p.level == "" {
 			continue
 		}
 
-		principal := p.principal()
+		principal, _, _ := p.principal()
 		if principal == "" {
 			continue
 		}
@@ -200,6 +241,43 @@ func createPermissionFromPrincipal(principal, level string) permission {
 	return p
 }
 
+// ignoredEntryWarnings reports what useMaximumLevel ignores in the entries of the permissions
+// at path, as written. Entries without a location are copies of top-level permissions
+// (WarnIgnoredBundlePermissions reports those) or were added by a mutator, so there is
+// nothing to point the user at.
+func ignoredEntryWarnings(b *bundle.Bundle, path *structpath.PathNode, permissions []permission) diag.Diagnostics {
+	var diags diag.Diagnostics
+	for i, p := range permissions {
+		entryPath := structpath.NewIndex(path, i)
+		locations := b.Config.GetLocationsOfExact(entryPath)
+		if len(locations) == 0 {
+			continue
+		}
+		var summary, detail string
+		principal, field, ignored := p.principal()
+		switch {
+		case b.Config.IsReferenceAt(entryPath):
+			// A whole-entry reference is still unresolved here, and this drops it.
+			summary, detail = referenceSummary, referenceDetail
+		case p.level == "":
+			summary, detail = noLevelSummary, noLevelDetail
+		case principal == "":
+			summary, detail = noPrincipalSummary, noPrincipalDetail
+		case len(ignored) > 0:
+			summary = severalPrincipalsSummary
+			detail = fmt.Sprintf("Only %s is used; %s ignored. %s", field, strings.Join(ignored, ", "), onePrincipalPerEntry)
+		default:
+			continue
+		}
+		d := diag.Warningf("%s", summary)
+		d[0].Detail = detail
+		d[0].Locations = locations
+		d[0].Paths = []*structpath.PathNode{entryPath}
+		diags = diags.Extend(d)
+	}
+	return diags
+}
+
 func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// CurrentUser is populated by PopulateCurrentUser early in the initialize phase.
 	// It can be nil when this mutator runs outside that phase (e.g. NormalizeResources
@@ -209,6 +287,7 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	}
 	currentUser := b.Config.Workspace.CurrentUser.UserName
 
+	var diags diag.Diagnostics
 	b.Config.Resources.IterateAllPermissions(func(typ, name string, perms config.PermissionList) bool {
 		if ignoredResources[typ] || perms.IsNil() {
 			return true
@@ -224,6 +303,9 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 				groupName:            p.GroupName,
 			})
 		}
+
+		path := structpath.NewPath(nil, "resources", typ, name, "permissions")
+		diags = diags.Extend(ignoredEntryWarnings(b, path, permissions))
 
 		processed, sources := processPermissions(currentUser, typ, permissions)
 		out := make([]resources.Permission, 0, len(processed))
@@ -244,9 +326,15 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 				seq[i] = []int{k}
 			}
 		}
-		b.Config.UpdateSequence(structpath.NewPath(nil, "resources", typ, name, "permissions"), seq)
+		b.Config.UpdateSequence(path, seq)
 		return true
 	})
 
-	return nil
+	// Report resources in path order, independent of the order they are visited in; the
+	// stable sort keeps a resource's entries in index order.
+	slices.SortStableFunc(diags, func(a, b diag.Diagnostic) int {
+		return strings.Compare(a.Paths[0].Parent().String(), b.Paths[0].Parent().String())
+	})
+
+	return diags
 }

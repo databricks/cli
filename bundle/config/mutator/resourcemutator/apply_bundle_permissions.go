@@ -132,6 +132,59 @@ func (m *bundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diag
 	return nil
 }
 
+type warnIgnoredBundlePermissions struct{}
+
+// WarnIgnoredBundlePermissions warns about top-level permissions that name no principal or
+// more than one. ApplyBundlePermissions copies them to the resources, where FixPermissions
+// drops them or keeps one principal; it doesn't warn about the copies, which have no location.
+// This is a separate mutator because ApplyBundlePermissions runs again for Python resources.
+func WarnIgnoredBundlePermissions() bundle.Mutator {
+	return &warnIgnoredBundlePermissions{}
+}
+
+func (m *warnIgnoredBundlePermissions) Name() string {
+	return "WarnIgnoredBundlePermissions"
+}
+
+func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	for i, p := range b.Config.Permissions {
+		// validatePermissions rejects these.
+		if !slices.Contains(allowedLevels, string(p.Level)) {
+			continue
+		}
+		values := map[string]string{
+			"user_name":              p.UserName,
+			"service_principal_name": p.ServicePrincipalName,
+			"group_name":             p.GroupName,
+		}
+		field, ignored := choosePrincipal(func(f string) string { return values[f] })
+		// The workspace folder permissions get the entry as written; only the resource
+		// permissions drop it or keep one principal.
+		var summary, detail string
+		switch {
+		case field == "":
+			// Its copy in a secret scope fails validation with a principal error already.
+			if _, copied := levelsMap["secret_scopes"][string(p.Level)]; copied && len(b.Config.Resources.SecretScopes) > 0 {
+				continue
+			}
+			summary, detail = noPrincipalSummary+" for resources", noPrincipalDetail
+		case len(ignored) > 0:
+			// Secret scopes prefer another principal than the other resources, so don't name one.
+			summary, detail = severalPrincipalsSummary, "Resource permissions use only one of them. "+onePrincipalPerEntry
+		default:
+			continue
+		}
+		path := structpath.NewPath(nil, "permissions", i)
+		d := diag.Warningf("%s", summary)
+		d[0].Detail = detail
+		d[0].Locations = b.Config.GetLocationsOf(path)
+		d[0].Paths = []*structpath.PathNode{path}
+		diags = diags.Extend(d)
+	}
+	return diags
+}
+
 func validatePermissions(b *bundle.Bundle) error {
 	for _, p := range b.Config.Permissions {
 		if !slices.Contains(allowedLevels, string(p.Level)) {
