@@ -335,15 +335,22 @@ func newListStrategy(ctx context.Context, w *databricks.WorkspaceClient, q listQ
 	}
 	idx := newIndexStrategy(ctx, w, q, q.limit)
 	if err := idx.load(); err != nil {
-		log.Debugf(ctx, "air list: could not load the AI Runtime run index: %v", describeEmptyAPIError(err))
-		reason := " (" + strings.TrimSpace(err.Error()) + ")"
+		reason := err.Error()
 		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && strings.TrimSpace(apiErr.Message) == "" {
+			log.Debugf(ctx, "air list: could not load the AI Runtime run index: %v", describeEmptyAPIError(err))
 			reason = ""
 		}
-		log.Warnf(ctx, "air list: Could not list training workflows from the AI Runtime run index%s. Falling back to a slower scan of up to %d recent Jobs runs. Older runs may be missing.", reason, maxFallbackListScan)
+		log.Warn(ctx, formatListIndexFallbackWarning(reason))
 		return newJobsScanStrategy(ctx, w, q, maxFallbackListScan)
 	}
 	return idx
+}
+
+func formatListIndexFallbackWarning(reason string) string {
+	if reason = strings.TrimSpace(reason); reason != "" {
+		reason = " (" + reason + ")"
+	}
+	return fmt.Sprintf("air list: could not list training workflows from the AI Runtime run index%s. Falling back to a slower scan of up to %d recent Jobs runs.", reason, maxFallbackListScan)
 }
 
 // next pulls the next batch from the strategy, enriches it with MLflow links for

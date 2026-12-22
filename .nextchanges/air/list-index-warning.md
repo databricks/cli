@@ -1,1 +1,1 @@
-* Explain that older runs may be missing when `databricks air list` falls back to scanning recent Jobs runs. ([#9320](https://github.com/databricks/cli/pull/9320))
+* Fix blank error reasons in the `databricks air list` fallback warning. ([#9320](https://github.com/databricks/cli/pull/9320))
