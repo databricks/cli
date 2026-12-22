@@ -15,14 +15,7 @@ title "Add compute_type: PROVISIONED to the config"
 trace update_file.py databricks.yml '#ADD_COMPUTE_TYPE#' ''
 trace $CLI bundle plan
 
-# Deploy gets no --auto-approve and does not ask: apps are not among the resources whose
-# deletion or recreation needs approval.
-title "Deploy deletes the app and creates it again"
+title "Deploy leaves the app alone"
 trace $CLI bundle deploy
-# --unique: the create is repeated until the old app is gone, which takes a few seconds
-# on a real workspace.
-trace print_requests.py //apps --unique
+trace print_requests.py //apps
 $CLI apps get $UNIQUE_NAME -o json | app_fields
-
-title "Plan again with no change"
-trace $CLI bundle plan

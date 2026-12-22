@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -520,7 +521,7 @@ func hasAppChanges(entry *PlanEntry) bool {
 // git_source) while the app has no active deployment. DoRead reads them only from the
 // active deployment, so before the first deploy (or once a stop clears it) the remote
 // side is empty and the diff is spurious; it applies on the next start (manageLifecycle).
-func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, remote *AppRemote) error {
+func (*ResourceApp) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *AppRemote) error {
 	// Prefix(1) so a nested diff (e.g. config.command) matches its top-level field.
 	switch path.Prefix(1).String() {
 	case "source_code_path", "config", "git_source":
@@ -529,6 +530,14 @@ func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathN
 		if remote != nil && remote.ActiveDeployment == nil {
 			change.Action = deployplan.Skip
 			change.Reason = "no active deployment"
+		}
+	case "compute_type":
+		// compute_type takes effect only when the app is created (ignore_local_changes in
+		// apps.yml), so a value the config changes later is skipped. Say so, because the
+		// plan shows nothing for it. Old is the value the app was created with.
+		if change.Old != nil && change.New != nil && !structdiff.IsEqual(change.Old, change.New) {
+			log.Warnf(ctx, "compute_type cannot change after the app is created: the app was created with %q, "+
+				"so %q is not applied. To change it, delete the app and deploy again", change.Old, change.New)
 		}
 	}
 	return nil
