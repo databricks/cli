@@ -253,9 +253,10 @@ def del_query(requests, keys):
     A volatile parameter such as expire_time is masked in the output, but --sort compares raw
     records, so two files' requests would sort by the second their URL was minted in.
 
-    >>> reqs = [{"method": "POST", "q": {"expire_time": "T2", "path": "/a"}}, {"method": "POST", "q": {"expire_time": "T1", "path": "/b"}}]
-    >>> [r["q"] for r in filter_requests(del_query(reqs, ["expire_time"]), [], True, True)]
-    [{'path': '/a'}, {'path': '/b'}]
+    acceptance/selftest/print_requests_del_query checks that main() deletes them before sorting.
+
+    >>> del_query([{"method": "POST", "q": {"expire_time": "T", "path": "/a"}}, {"method": "GET"}], ["expire_time"])
+    [{'method': 'POST', 'q': {'path': '/a'}}, {'method': 'GET'}]
     """
     for req in requests:
         query = req.get("q")
