@@ -5,4 +5,5 @@
 Ignore = [
     "home",
     "invalid_bundle",
+    "no_bundle",
 ]
