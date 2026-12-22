@@ -1,42 +1,48 @@
 package bundletest
 
 import (
+	"encoding/json"
+	"maps"
 	"slices"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/convert"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // The helpers of this file serve the differential of bundle/spec/corpus, which compares the bundle
-// loader with the spec engine and the spec interpreter. They hold what the comparison needs of the
-// loader's dynamic values, so that the tool does not import libs/dyn, and go away with the loader.
+// loader with the spec engine and the spec interpreter.
 
 // PlainTree is plain data (maps, lists, scalars, nil) read into the config types the way the
-// loader reads the tree of a file: normalized against the types, then converted.
+// loader reads the tree of a file.
 type PlainTree struct {
-	Root            config.Root
-	raw, normalized dyn.Value
+	Root config.Root
+	raw  any
+	sv   *structvar.StructVar
 }
 
 // ReadPlainTree reads tree into the config types.
 func ReadPlainTree(tree any) (*PlainTree, error) {
-	t := &PlainTree{raw: plainValue(tree)}
-	t.normalized, _ = convert.Normalize(&t.Root, t.raw)
-	if err := convert.ToTyped(&t.Root, t.normalized); err != nil {
+	text, err := json.Marshal(tree)
+	if err != nil {
+		return nil, err
+	}
+	node, err := structvar.ParseJSON("", text)
+	if err != nil {
+		return nil, err
+	}
+	t := &PlainTree{raw: tree}
+	// What the types cannot hold is dropped with a warning, as for a file.
+	t.sv, _, err = structvar.DecodeYAMLNode("", node, &t.Root, nil)
+	if err != nil {
 		return nil, err
 	}
 	return t, nil
 }
 
 // Output is root, which is t.Root or a redacted copy of it, as "bundle validate -o json" prints
-// it, with the tree as the reference: a value of the tree that the types cannot hold is kept.
+// it: a reference the types cannot hold is kept as the tree has it.
 func (t *PlainTree) Output(root *config.Root) (any, error) {
-	converted, err := convert.FromTyped(root, t.normalized)
-	if err != nil {
-		return nil, err
-	}
-	return converted.AsAny(), nil
+	return structvar.NewView(root, t.sv.Refs, t.sv.Locations).Written().AsAny(), nil
 }
 
 // PlainConversion is a value of a plain tree that the config types read as another kind (To), or
@@ -50,64 +56,62 @@ type PlainConversion struct {
 // Conversions are the values of the tree that reading it into the config types changed.
 func (t *PlainTree) Conversions() []PlainConversion {
 	var out []PlainConversion
-	plainConversions(nil, t.raw, t.normalized, &out)
+	plainConversions(nil, t.raw, t.sv.View().WrittenAll(), &out)
 	return out
 }
 
-func plainConversions(path []any, a, b dyn.Value, out *[]PlainConversion) {
-	switch a.Kind() {
-	case dyn.KindMap:
-		if b.Kind() != dyn.KindMap {
+func plainConversions(path []any, a any, b structvar.View, out *[]PlainConversion) {
+	switch a := a.(type) {
+	case map[string]any:
+		if b.Kind() != structvar.KindMap {
 			break
 		}
-		bm := b.MustMap()
-		for _, p := range a.MustMap().Pairs() {
-			k := p.Key.MustString()
+		for _, k := range slices.Sorted(maps.Keys(a)) {
 			at := append(slices.Clip(path), k)
-			bv, ok := bm.GetByString(k)
-			if !ok {
-				if p.Value.Kind() != dyn.KindNil {
-					*out = append(*out, PlainConversion{Path: at, From: p.Value.Kind().String()})
+			bv := b.Get(k)
+			if !bv.IsValid() {
+				if a[k] != nil {
+					*out = append(*out, PlainConversion{Path: at, From: plainKind(a[k]).String()})
 				}
 				continue
 			}
-			plainConversions(at, p.Value, bv, out)
+			plainConversions(at, a[k], bv, out)
 		}
 		return
-	case dyn.KindSequence:
-		if b.Kind() != dyn.KindSequence {
+	case []any:
+		if b.Kind() != structvar.KindSequence {
 			break
 		}
-		for i, e := range a.MustSequence() {
-			if i < len(b.MustSequence()) {
-				plainConversions(append(slices.Clip(path), i), e, b.MustSequence()[i], out)
+		for i, e := range a {
+			if bv := b.Index(i); bv.IsValid() {
+				plainConversions(append(slices.Clip(path), i), e, bv, out)
 			}
 		}
 		return
-	default:
 	}
-	if a.Kind() != b.Kind() && a.Kind() != dyn.KindNil {
-		*out = append(*out, PlainConversion{Path: path, From: a.Kind().String(), To: b.Kind().String(), Value: a.AsAny()})
+	if k := plainKind(a); k != b.Kind() && k != structvar.KindNil {
+		*out = append(*out, PlainConversion{Path: path, From: k.String(), To: b.Kind().String(), Value: a})
 	}
 }
 
-// plainValue is plain data as a dynamic value without locations.
-func plainValue(x any) dyn.Value {
-	switch x := x.(type) {
+// plainKind is the kind of a value of plain data.
+func plainKind(x any) structvar.Kind {
+	switch x.(type) {
 	case nil:
-		return dyn.NilValue
+		return structvar.KindNil
 	case map[string]any:
-		m := make(map[string]dyn.Value, len(x))
-		for k, v := range x {
-			m[k] = plainValue(v)
-		}
-		return dyn.V(m)
+		return structvar.KindMap
 	case []any:
-		l := make([]dyn.Value, len(x))
-		for i, v := range x {
-			l[i] = plainValue(v)
-		}
-		return dyn.V(l)
+		return structvar.KindSequence
+	case string:
+		return structvar.KindString
+	case bool:
+		return structvar.KindBool
+	case int, int32, int64:
+		return structvar.KindInt
+	case float32, float64:
+		return structvar.KindFloat
+	default:
+		return structvar.KindInvalid
 	}
-	return dyn.V(x)
 }
