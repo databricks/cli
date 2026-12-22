@@ -235,9 +235,12 @@ func TestInstallUninstallThroughSymlink(t *testing.T) {
 	content, err := os.ReadFile(dotfile)
 	require.NoError(t, err)
 	assert.Contains(t, string(content), BeginMarker)
-	info, err := os.Stat(dotfile)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		// Windows does not keep unix modes; it reports writable files as 0666.
+		info, err := os.Stat(dotfile)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	}
 
 	_, wasInstalled, err := Uninstall(Zsh, home)
 	require.NoError(t, err)
