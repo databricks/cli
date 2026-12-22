@@ -1,19 +1,31 @@
 state_file=".databricks/bundle/default/resources.json"
 
 # Keys containing "[" or "." can't be deployed anymore, so deploy under plain keys and
-# rename them in config and state, like a bundle deployed with an earlier CLI.
+# rename them in state, like a bundle deployed with an earlier CLI.
+rename_state_keys() {
+    jq '.state |= with_entries(.key |= sub("(?<k>foo|bar)_job"; "\(.k)[job]") | .key |= sub("baz_job"; "baz.job"))' "$state_file" > state.tmp && mv state.tmp "$state_file"
+}
+
 trace $CLI bundle deploy
-jq '.state |= with_entries(.key |= sub("(?<k>foo|bar)_job"; "\(.k)[job]") | .key |= sub("baz_job"; "baz.job"))' "$state_file" > state.tmp && mv state.tmp "$state_file"
+rename_state_keys
+jq -c '.state | keys' "$state_file"
+print_requests.py > LOG.deploy_requests
+
+title "Deploy with the keys renamed in config deletes each job and creates it again under the new key"
+trace $CLI bundle deploy --auto-approve
+print_requests.py --sort --oneline //jobs/delete //permissions
+
+title "Rename the keys in config as well; destroy only warns about them"
+rename_state_keys
 update_file.py databricks.yml foo_job: 'foo[job]:'
 update_file.py databricks.yml bar_job: 'bar[job]:'
 update_file.py databricks.yml baz_job: 'baz.job:'
 jq -c '.state | keys' "$state_file"
-print_requests.py > /dev/null
 
 title "Destroy finds lifecycle.prevent_destroy of a key with \".\""
 musterr trace $CLI bundle destroy --auto-approve
 update_file.py databricks.yml 'prevent_destroy: true' 'prevent_destroy: false'
 
-title "Destroy only warns about the keys and deletes every resource"
+title "Destroy deletes every resource"
 trace $CLI bundle destroy --auto-approve
-print_requests.py //jobs/delete //permissions | jq -c '[.method, .path, .body]'
+print_requests.py --sort --oneline //jobs/delete //permissions

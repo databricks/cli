@@ -4,11 +4,35 @@ Bundle "path-syntax-in-resource-key" path: /Workspace/Users/[USERNAME]/.bundle/p
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/path-syntax-in-resource-key/default/files...
 Created jobs.bar_job
 Created jobs.baz_job
+Created jobs.baz_job.permissions
 Created jobs.foo_job
 Created jobs.foo_job.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
-["resources.jobs.bar[job]","resources.jobs.baz.job","resources.jobs.foo[job]","resources.jobs.foo[job].permissions"]
+Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
+["resources.jobs.bar[job]","resources.jobs.baz.job","resources.jobs.baz.job.permissions","resources.jobs.foo[job]","resources.jobs.foo[job].permissions"]
+
+=== Deploy with the keys renamed in config deletes each job and creates it again under the new key
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/path-syntax-in-resource-key/default/files...
+Created jobs.bar_job
+Created jobs.baz_job
+Created jobs.baz_job.permissions
+Created jobs.foo_job
+Created jobs.foo_job.permissions
+Deleted jobs.bar[job]
+Deleted jobs.baz.job
+Deleted jobs.foo[job]
+Files: 1 uploaded, 0 deleted
+Resources: 5 created, 0 changed, 3 deleted, 0 unchanged
+{"method": "POST", "path": "/api/2.2/jobs/delete", "body": {"job_id": [JOB_ID]}}
+{"method": "POST", "path": "/api/2.2/jobs/delete", "body": {"job_id": [JOB_ID]}}
+{"method": "POST", "path": "/api/2.2/jobs/delete", "body": {"job_id": [JOB_ID]}}
+{"method": "PUT", "path": "/api/2.0/permissions/jobs/[JOB_ID]", "body": {"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}, {"permission_level": "IS_OWNER", "user_name": "[USERNAME]"}]}}
+{"method": "PUT", "path": "/api/2.0/permissions/jobs/[JOB_ID]", "body": {"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}, {"permission_level": "IS_OWNER", "user_name": "[USERNAME]"}]}}
+
+=== Rename the keys in config as well; destroy only warns about them
+["resources.jobs.bar[job]","resources.jobs.baz.job","resources.jobs.baz.job.permissions","resources.jobs.foo[job]","resources.jobs.foo[job].permissions"]
 
 === Destroy finds lifecycle.prevent_destroy of a key with "."
 
@@ -34,7 +58,7 @@ Rename the key. Renaming a deployed resource deletes it and creates it again und
 Error: resources.jobs.baz.job has lifecycle.prevent_destroy set, but the plan calls for this resource to be recreated or destroyed. To avoid this error, disable lifecycle.prevent_destroy for resources.jobs.baz.job
 
 
-=== Destroy only warns about the keys and deletes every resource
+=== Destroy deletes every resource
 
 >>> [CLI] bundle destroy --auto-approve
 Warning: resource key "bar[job]" must not contain "." or "["
@@ -63,6 +87,6 @@ The following resources will be deleted:
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/path-syntax-in-resource-key/default
 
 Destroy: 3 deleted
-["POST","/api/2.2/jobs/delete",{"job_id":[JOB_ID]}]
-["POST","/api/2.2/jobs/delete",{"job_id":[JOB_ID]}]
-["POST","/api/2.2/jobs/delete",{"job_id":[JOB_ID]}]
+{"method": "POST", "path": "/api/2.2/jobs/delete", "body": {"job_id": [JOB_ID]}}
+{"method": "POST", "path": "/api/2.2/jobs/delete", "body": {"job_id": [JOB_ID]}}
+{"method": "POST", "path": "/api/2.2/jobs/delete", "body": {"job_id": [JOB_ID]}}

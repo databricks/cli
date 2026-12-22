@@ -2226,7 +2226,7 @@ func walkReferences(root dyn.Value, node string, stateType reflect.Type, fn func
 
 	err = dyn.WalkReadOnly(val, func(p dyn.Path, v dyn.Value) error {
 		fullPath := append(path, p...)
-		targetType := config.GetResourceTypeFromKey(fullPath.String())
+		_, targetType := config.GetNodeAndType(fullPath)
 		if targetType != nodeType {
 			// Make sure these are associated with different nodes:
 			// resources.jobs.foo...

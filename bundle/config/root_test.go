@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/variable"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
@@ -456,6 +457,11 @@ func TestResourceKeyPath(t *testing.T) {
 			ok:   true,
 		},
 		{
+			key:  "resources.jobs.a.b.permissions",
+			want: []string{"resources", "jobs", "a.b", "permissions"},
+			ok:   true,
+		},
+		{
 			key: "resources.jobs",
 		},
 		{
@@ -473,11 +479,24 @@ func TestResourceKeyPath(t *testing.T) {
 				}
 				assert.Equal(t, tc.want, keys)
 			}
+			// deployplan.Action.IsChildResource splits keys the same way.
+			assert.Equal(t, ok && len(path) == 4, deployplan.Action{ResourceKey: tc.key}.IsChildResource())
 		})
 	}
 }
 
 func TestGetResourceTypeFromKeyWithPathSyntax(t *testing.T) {
-	assert.Equal(t, "jobs", GetResourceTypeFromKey("resources.jobs.foo[x]"))
-	assert.Equal(t, "jobs.permissions", GetResourceTypeFromKey("resources.jobs.foo[x].permissions"))
+	tests := map[string]string{
+		"resources.jobs.foo[x]":             "jobs",
+		"resources.jobs.foo[x].permissions": "jobs.permissions",
+		"resources.jobs.foo[0].permissions": "jobs.permissions",
+		"resources.jobs.a.b":                "jobs",
+		"resources.jobs.a.b.permissions":    "jobs.permissions",
+		"resources.schemas.a.b.grants":      "schemas.grants",
+		"resources.jobs":                    "",
+		"variables.foo":                     "",
+	}
+	for key, want := range tests {
+		assert.Equal(t, want, GetResourceTypeFromKey(key), key)
+	}
 }

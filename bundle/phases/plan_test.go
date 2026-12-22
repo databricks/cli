@@ -220,31 +220,3 @@ func TestCheckForPreventDestroyWhenFirstHasNoPreventDestroy(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "resources.apps.test_app has lifecycle.prevent_destroy set")
 }
-
-func TestCheckPreventDestroyForKeyWithDot(t *testing.T) {
-	b := &bundle.Bundle{}
-	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-		return dyn.Set(v, "resources", dyn.NewValue(map[string]dyn.Value{
-			"jobs": dyn.NewValue(map[string]dyn.Value{
-				"a.b": dyn.NewValue(map[string]dyn.Value{
-					"lifecycle": dyn.NewValue(map[string]dyn.Value{
-						"prevent_destroy": dyn.NewValue(true, nil),
-					}, nil),
-				}, nil),
-			}, nil),
-		}, nil))
-	})
-	require.NoError(t, err)
-
-	// A state written by an earlier CLI can hold such a key; it names the job "a.b", not field "b" of job "a".
-	actions := []deployplan.Action{
-		{
-			ResourceKey: "resources.jobs.a.b",
-			ActionType:  deployplan.Delete,
-		},
-	}
-
-	err = checkForPreventDestroy(b, actions)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "resources.jobs.a.b has lifecycle.prevent_destroy set")
-}

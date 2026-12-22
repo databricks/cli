@@ -840,26 +840,26 @@ func GetNodeAndType(path dyn.Path) (dyn.Path, string) {
 	return path[:3], path[1].Key()
 }
 
-// GetResourceTypeFromKey extracts the resource group from a resource path.
-// For example, "resources.jobs.foo" returns "jobs".
-// Returns empty string if the path is not in the expected format.
-func GetResourceTypeFromKey(path string) string {
-	dp, err := dyn.NewPathFromString(path)
-	if err != nil {
-		var ok bool
-		dp, ok = ResourceKeyPath(path)
-		if !ok {
-			return ""
-		}
+// GetResourceTypeFromKey returns the resource type of a node key from the plan or the state, e.g.
+// "jobs" for "resources.jobs.foo" and "jobs.permissions" for "resources.jobs.foo.permissions", or
+// "" if the key is not in that format. The key is split as text (see [ResourceKeyPath]), not parsed,
+// so it must be a node key: for a field path such as "resources.jobs.foo.permissions[0].level" it
+// returns "jobs". For a field path, call [GetNodeAndType] on the parsed path instead.
+func GetResourceTypeFromKey(key string) string {
+	path, ok := ResourceKeyPath(key)
+	if !ok {
+		return ""
 	}
-	_, rType := GetNodeAndType(dp)
+	_, rType := GetNodeAndType(path)
 	return rType
 }
 
-// ResourceKeyPath returns the config path of a node key from the deployment state, e.g.
+// ResourceKeyPath returns the config path of a node key from the plan or the state, e.g.
 // "resources.jobs.foo" or "resources.jobs.foo.permissions". The key is split as text, not parsed
 // as a path: a state written by an earlier CLI can hold a resource key containing "." or "[", such
-// as "resources.jobs.foo[x]", and destroy must still find that resource.
+// as "resources.jobs.foo[x]" or "resources.jobs.a.b.permissions", and destroy must still find that
+// resource. A resource keyed literally "x.permissions" or "x.grants" reads as a child node, as it
+// does when the key is parsed.
 func ResourceKeyPath(key string) (dyn.Path, bool) {
 	rest, ok := strings.CutPrefix(key, "resources.")
 	if !ok {

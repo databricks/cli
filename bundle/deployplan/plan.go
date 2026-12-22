@@ -520,8 +520,9 @@ func (p *Plan) ReadUnlockEntry(resourceKey string) {
 // unqualified selector is never falsely ambiguous against itself.
 func ResolveSelectors(resourceKeys iter.Seq[string], selectors []string) ([]string, error) {
 	// Index top-level resource keys by name and as qualified "type.name". Keys look like
-	// "resources.<type>.<name>" (names have no dots, see Action.IsChildResource), so
-	// sub-nodes (4 parts: grants/permissions) are skipped as not --select-addressable.
+	// "resources.<type>.<name>", so sub-nodes (4 parts: grants/permissions) are skipped as not
+	// --select-addressable. So is a key whose name contains "." (only a state written by an
+	// earlier CLI can hold one; see Action.IsChildResource).
 	byName := map[string][]string{}
 	known := map[string]struct{}{}
 	for key := range resourceKeys {

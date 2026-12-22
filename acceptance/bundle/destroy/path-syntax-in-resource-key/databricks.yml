@@ -12,5 +12,8 @@ resources:
       name: bar
     baz_job:
       name: baz
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
       lifecycle:
         prevent_destroy: true
