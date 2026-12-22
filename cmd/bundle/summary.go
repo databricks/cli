@@ -41,7 +41,7 @@ Useful after deployment to see what was created and where to find it.`,
 			IncludeReferences: includeReferences,
 			InitIDs:           true,
 			// Let users inspect a bundle that pins the removed Terraform engine, or one
-			// with a "*" resource key (its ID is needed to bind it again under a new key).
+			// with a "*", "." or "[" resource key (its ID is needed to bind it again under a new key).
 			InitFunc: func(b *bundle.Bundle) {
 				b.AllowTerraformEngineConfig = true
 				b.AllowStarInResourceKey = true
@@ -54,7 +54,7 @@ Useful after deployment to see what was created and where to find it.`,
 		if logdiag.HasError(cmd.Context()) {
 			return root.ErrAlreadyPrinted
 		}
-		err = showSummary(cmd, b)
+		err = showSummary(cmd, b, includeLocations)
 		if err != nil {
 			return err
 		}
@@ -69,12 +69,12 @@ Useful after deployment to see what was created and where to find it.`,
 	return cmd
 }
 
-func showSummary(cmd *cobra.Command, b *bundle.Bundle) error {
+func showSummary(cmd *cobra.Command, b *bundle.Bundle, includeLocations bool) error {
 	if root.OutputType(cmd) == flags.OutputText {
 		return render.RenderSummary(cmd.Context(), cmd.OutOrStdout(), b)
 	}
 	if root.OutputType(cmd) == flags.OutputJSON {
-		return renderJsonOutput(cmd, b)
+		return renderJsonOutput(cmd, b, includeLocations)
 	}
 	return nil
 }

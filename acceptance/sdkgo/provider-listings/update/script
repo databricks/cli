@@ -1,0 +1,29 @@
+$CLI provider-listings create --json "$(listing_json 'Daily Weather' DRAFT)" > LOG.create
+ID=$(jq -r .listing_id LOG.create)
+rm -f "$OUT_REQUESTS"
+
+title "update sends the full listing, here to publish it"
+trace $CLI provider-listings update $ID --json '{"listing": {"summary": {"name": "Daily Weather", "subtitle": "Observations from 500 stations", "provider_id": "'$PROVIDER_ID'", "listingType": "STANDARD", "status": "PUBLISHED", "setting": {"visibility": "PUBLIC"}, "share": {"name": "marketplace_share", "type": "FULL"}}, "detail": {"cost": "FREE", "assets": ["ASSET_TYPE_DATA_TABLE"]}}}'
+
+title "an unknown field in --json warns"
+trace $CLI provider-listings update $ID --json '{"listing": {"summary": {"name": "Daily Weather", "provider_id": "'$PROVIDER_ID'", "listingType": "STANDARD", "status": "PUBLISHED", "setting": {"visibility": "PUBLIC"}, "share": {"name": "marketplace_share", "type": "FULL"}}, "detail": {"assets": ["ASSET_TYPE_DATA_TABLE"]}}, "not_a_field": true}'
+
+title "the listing type can't change"
+trace musterr $CLI provider-listings update $ID --json "$(listing_json 'Daily Weather' PUBLISHED PERSONALIZED)"
+
+title "a listing that doesn't exist"
+trace musterr $CLI provider-listings update missing-listing --json "$(listing_json 'Daily Weather' PUBLISHED)"
+
+title "without --json"
+trace musterr $CLI provider-listings update $ID
+
+title "Recorded requests"
+trace print_requests.py //marketplace-provider
+
+title "An update whose --json leaves out the required listing"
+trace musterr $CLI provider-listings update $ID --json '{}'
+
+# KD-14: the legacy command sends the listing's required strings as "", and the modular
+# command sends an empty listing.
+title "Its request"
+trace print_requests.py //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

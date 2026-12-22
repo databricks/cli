@@ -90,6 +90,11 @@ jobs:
 
     env:
       TASK_CONCURRENCY: ${{ matrix.os.name == 'windows' && '1' || '' }}
+      # Each Windows test runs ~6x slower than on Linux, and the same suite takes up to
+      # 1.4x longer on some runners than on others, so a full Windows run of the
+      # acceptance package (52-60m in December 2026) no longer fits in test-acc's 60m.
+      # Per-test timeouts still catch a hung test.
+      ACCEPTANCE_TIMEOUT: ${{ matrix.os.name == 'windows' && '90m' || '' }}
 
     strategy:
       fail-fast: false

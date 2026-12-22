@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -61,10 +63,10 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	}
 	cols, rows := opts.Cols, opts.Rows
 	if cols == 0 {
-		cols = defaultCols
+		cols = DefaultCols
 	}
 	if rows == 0 {
-		rows = defaultRows
+		rows = DefaultRows
 	}
 	if err := checkSize(cols, rows); err != nil {
 		return nil, err
@@ -75,8 +77,11 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	}
 	env := opts.Env
 	if env == nil {
-		// The inherited TERM must not win over Term, so it is dropped here.
-		env = slices.DeleteFunc(ScrubEnv(os.Environ()), isTermVar)
+		// The inherited TERM must not win over Term, so it is dropped here. A
+		// shell exports COLUMNS and LINES with its own window's size, so they are
+		// set to the PTY's, after the inherited values so that they win.
+		env = slices.DeleteFunc(os.Environ(), isTermVar)
+		env = append(env, "COLUMNS="+strconv.Itoa(cols), "LINES="+strconv.Itoa(rows))
 	}
 	if !slices.ContainsFunc(env, isTermVar) {
 		// Clip keeps the append from writing into the caller's spare capacity.
@@ -155,15 +160,23 @@ var signalMu sync.Mutex
 // exec resets a caught signal to its default action and keeps an ignored one
 // ignored (https://pubs.opengroup.org/onlinepubs/9699919799/functions/exec.html).
 // So only a signal the parent ignores needs work: Notify makes the runtime catch
-// it while start runs, and exec then resets it to the default. Other signals are
-// left alone, so a parent's handler sees every signal during start exactly as it
-// would otherwise, and nothing is re-sent.
+// it while start runs, and exec then resets it to the default. Other signals'
+// dispositions are left alone, so a parent's handler sees a signal that arrives
+// during start as it would otherwise, and nothing is re-sent.
 //
 // The parent's ignores go back before Stop. Stop can drop the last subscription,
 // and until Ignore runs the parent's ignored signal would have the default action,
 // so a signal arriving then would end the parent. A signal that arrives during
 // start is dropped with the others, which is what the ignore would have done.
 // The semantics of Notify, Stop and Ignore are in https://pkg.go.dev/os/signal.
+//
+// exec also keeps the signal mask, and the Go runtime keeps some inherited
+// blocks, SIGPIPE among childSignals (it unblocks INT, QUIT, HUP and TERM at
+// startup). os/exec has no option for the child's mask, but the runtime saves
+// the forking thread's live mask before fork and the child restores it
+// (syscall_runtime_BeforeFork), so start runs on a locked thread with no signal
+// blocked, as a child of a fresh terminal session would start. A signal blocked
+// and pending in the parent can be delivered to that thread while start runs.
 func withDefaultSignals(start func() error) error {
 	// Two starts overlapping here can each read the other's half-finished
 	// disposition: one stops handling a signal while the other reads it as
@@ -171,6 +184,13 @@ func withDefaultSignals(start func() error) error {
 	// lock covers the whole window, including the restore.
 	signalMu.Lock()
 	defer signalMu.Unlock()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	restoreMask, err := clearThreadMask()
+	if err != nil {
+		return err
+	}
+	defer restoreMask()
 	var ignored []os.Signal
 	for _, sig := range childSignals {
 		if signal.Ignored(sig) {
@@ -184,7 +204,7 @@ func withDefaultSignals(start func() error) error {
 	// ignores, and the restored ignore drops them.
 	c := make(chan os.Signal, 1)
 	signal.Notify(c, ignored...)
-	err := start()
+	err = start()
 	signal.Ignore(ignored...)
 	signal.Stop(c)
 	return err

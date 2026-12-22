@@ -1,0 +1,7 @@
+trace $CLI credentials-manager exchange-token --json '{"partitionId": {"workspaceId": 900800700600}, "scopes": ["https://storage.azure.com/.default"], "tokenType": ["AZURE_ACTIVE_DIRECTORY_TOKEN", "ARCLIGHT_AZURE_EXCHANGE_TOKEN"]}'
+
+title "An exchange whose --json leaves out the required partitionId"
+trace $CLI credentials-manager exchange-token --json '{"scopes": ["https://storage.azure.com/.default"], "tokenType": ["AZURE_ACTIVE_DIRECTORY_TOKEN"]}'
+
+title "Recorded requests"
+trace print_requests.py --get //credentials-manager

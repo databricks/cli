@@ -36,6 +36,7 @@ type Resources struct {
 	Dashboards                map[string]*resources.Dashboard                `json:"dashboards,omitempty"`
 	GenieSpaces               map[string]*resources.GenieSpace               `json:"genie_spaces,omitempty"`
 	GenieAgents               map[string]*resources.GenieAgent               `json:"genie_agents,omitempty"`
+	ZeroOpsAgents             map[string]*resources.ZeroOpsAgent             `json:"zero_ops_agents,omitempty"`
 	Apps                      map[string]*resources.App                      `json:"apps,omitempty"`
 	SecretScopes              map[string]*resources.SecretScope              `json:"secret_scopes,omitempty"`
 	Alerts                    map[string]*resources.Alert                    `json:"alerts,omitempty"`
@@ -137,6 +138,7 @@ func (r *Resources) AllResources() []ResourceGroup {
 		collectResourceMap(descriptions["dashboards"], r.Dashboards),
 		collectResourceMap(descriptions["genie_spaces"], r.GenieSpaces),
 		collectResourceMap(descriptions["genie_agents"], r.GenieAgents),
+		collectResourceMap(descriptions["zero_ops_agents"], r.ZeroOpsAgents),
 		collectResourceMap(descriptions["volumes"], r.Volumes),
 		collectResourceMap(descriptions["apps"], r.Apps),
 		collectResourceMap(descriptions["alerts"], r.Alerts),
@@ -249,6 +251,7 @@ func SupportedResources() map[string]resources.ResourceDescription {
 		"dashboards":                   (&resources.Dashboard{}).ResourceDescription(),
 		"genie_spaces":                 (&resources.GenieSpace{}).ResourceDescription(),
 		"genie_agents":                 (&resources.GenieAgent{}).ResourceDescription(),
+		"zero_ops_agents":              (&resources.ZeroOpsAgent{}).ResourceDescription(),
 		"volumes":                      (&resources.Volume{}).ResourceDescription(),
 		"apps":                         (&resources.App{}).ResourceDescription(),
 		"secret_scopes":                (&resources.SecretScope{}).ResourceDescription(),

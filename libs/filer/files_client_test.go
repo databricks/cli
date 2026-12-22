@@ -158,28 +158,51 @@ func TestFilesClientMkdirWhenFileExists(t *testing.T) {
 // non-seekable stream (e.g. a remote download body).
 type onlyReader struct{ io.Reader }
 
-func TestIsSeekable(t *testing.T) {
+func TestUseUploadEngine(t *testing.T) {
+	ctx := env.Set(t.Context(), multipartUploadEnvVar, "true")
 	in := []byte("hello, files API")
 
-	if !isSeekable(bytes.NewReader(in)) {
-		t.Fatal("bytes.Reader should be seekable")
-	}
-
-	// The position must be left at the start so a subsequent read covers every byte.
+	// A reader at its start goes to the engine, still at its start.
 	r := bytes.NewReader(in)
-	if !isSeekable(r) {
-		t.Fatal("bytes.Reader should be seekable")
-	}
+	require.True(t, useUploadEngine(ctx, r))
 	b, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(b, in) {
-		t.Errorf("read %q after isSeekable, want %q (position not left at start)", b, in)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, in, b)
 
-	if isSeekable(onlyReader{bytes.NewReader(in)}) {
-		t.Error("a non-seekable reader should report false")
+	// A non-seekable stream, and multipart upload turned off, take the single-shot
+	// path.
+	assert.False(t, useUploadEngine(ctx, onlyReader{bytes.NewReader(in)}))
+	assert.False(t, useUploadEngine(env.Set(ctx, multipartUploadEnvVar, "false"), bytes.NewReader(in)))
+
+	// A reader past its start takes the single-shot path and keeps its offset,
+	// with or without random access, and past its end too.
+	for _, tc := range []struct {
+		name   string
+		reader io.ReadSeeker
+		offset int64
+	}{
+		{
+			name:   "with random access",
+			reader: bytes.NewReader(in),
+			offset: 6,
+		},
+		{
+			name:   "without random access",
+			reader: seekerOnly{bytes.NewReader(in)},
+			offset: 6,
+		},
+		{
+			name:   "past its end",
+			reader: bytes.NewReader(in),
+			offset: 100,
+		},
+	} {
+		_, err := tc.reader.Seek(tc.offset, io.SeekStart)
+		require.NoError(t, err)
+		assert.False(t, useUploadEngine(ctx, tc.reader), tc.name)
+		pos, err := tc.reader.Seek(0, io.SeekCurrent)
+		require.NoError(t, err)
+		assert.Equal(t, tc.offset, pos, tc.name)
 	}
 }
 
@@ -483,11 +506,11 @@ func TestFilesClientDescribesErrorWithoutMessage(t *testing.T) {
 }
 
 func TestDescribeFilesErrorLeavesOtherErrors(t *testing.T) {
-	withMessage := apierr.FromHTTPError(500, nil, []byte(`{"error_code":"INTERNAL_ERROR","message":"boom"}`))
+	withMessage := apierr.FromHTTP(apierr.HTTPInput{StatusCode: 500, Body: []byte(`{"error_code":"INTERNAL_ERROR","message":"boom"}`)})
 	assert.Equal(t, "databricks-api error: boom", describeFilesError(withMessage, "stat", "/p").Error())
 
 	// A wrapped error already has context from its wrapper.
-	wrapped := fmt.Errorf("context: %w", apierr.FromHTTPError(500, nil, nil))
+	wrapped := fmt.Errorf("context: %w", apierr.FromHTTP(apierr.HTTPInput{StatusCode: 500}))
 	assert.Equal(t, wrapped, describeFilesError(wrapped, "stat", "/p"))
 
 	assert.NoError(t, describeFilesError(nil, "stat", "/p"))
@@ -510,16 +533,16 @@ func TestFilesClientStopsRetrying500(t *testing.T) {
 }
 
 func TestFilesAPIErrorText(t *testing.T) {
-	errorCodeOnly := apierr.FromHTTPError(403, nil, []byte(`{"error_code":"PERMISSION_DENIED"}`))
+	errorCodeOnly := apierr.FromHTTP(apierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code":"PERMISSION_DENIED"}`)})
 	assert.EqualError(t, describeFilesError(errorCodeOnly, "read", "/p"), "read /p: Files API returned HTTP 403 Forbidden (PERMISSION_DENIED)")
 
-	nonStandard := apierr.FromHTTPError(520, nil, []byte("<html>oops</html>"))
+	nonStandard := apierr.FromHTTP(apierr.HTTPInput{StatusCode: 520, Body: []byte("<html>oops</html>")})
 	assert.EqualError(t, describeFilesError(nonStandard, "read", "/p"), "read /p: Files API returned HTTP 520")
 
-	legacyCode := apierr.FromHTTPError(400, nil, []byte(`{"error_code": 400}`))
+	legacyCode := apierr.FromHTTP(apierr.HTTPInput{StatusCode: 400, Body: []byte(`{"error_code": 400}`)})
 	assert.EqualError(t, describeFilesError(legacyCode, "read", "/p"), "read /p: Files API returned HTTP 400 Bad Request (400)")
 
-	whitespaceMessage := apierr.FromHTTPError(500, nil, []byte(`{"message": "\n"}`))
+	whitespaceMessage := apierr.FromHTTP(apierr.HTTPInput{StatusCode: 500, Body: []byte(`{"message": "\n"}`)})
 	assert.EqualError(t, describeFilesError(whitespaceMessage, "read", "/p"), "read /p: Files API returned HTTP 500 Internal Server Error")
 }
 
@@ -573,9 +596,9 @@ func TestDescribeAndEnrichFilesError(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			original := apierr.FromHTTPError(tc.status, nil, tc.body)
+			original := apierr.FromHTTP(apierr.HTTPInput{StatusCode: tc.status, Body: tc.body})
 			err := describeFilesError(original, tc.op, tc.path)
-			err = sdkgo.DescribeAPIError(err)
+			err = sdkgo.DescribeAPIError(t.Context(), err)
 			err = cliauth.EnrichAuthError(t.Context(), cfg, err)
 			assert.EqualError(t, err, tc.want)
 			assert.ErrorIs(t, err, original)
@@ -626,5 +649,34 @@ func TestFilesClientDeleteNotFoundAfterRetry(t *testing.T) {
 				assert.ErrorIs(t, dirErr, fs.ErrNotExist)
 			}
 		})
+	}
+}
+
+// seekerOnly hides a reader's io.ReaderAt.
+type seekerOnly struct{ io.ReadSeeker }
+
+func TestFilesClientUploadEngineSendsFromStartOffset(t *testing.T) {
+	ctx := env.Set(t.Context(), multipartUploadEnvVar, "true")
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	f := newFilesClientWithFastRetries(t, server)
+	require.NoError(t, f.Mkdir(ctx, ""))
+
+	// A reader past its start takes the single-shot path, with or without random
+	// access, and sends only what follows the offset.
+	for name, reader := range map[string]io.ReadSeeker{
+		"readerat": strings.NewReader("skip:abc"),
+		"seeker":   seekerOnly{strings.NewReader("skip:abc")},
+	} {
+		_, err := reader.Seek(5, io.SeekStart)
+		require.NoError(t, err)
+		require.NoError(t, f.Write(ctx, name, reader, CreateParentDirectories))
+
+		r, err := f.Read(ctx, name)
+		require.NoError(t, err)
+		data, err := io.ReadAll(r)
+		require.NoError(t, err)
+		require.NoError(t, r.Close())
+		assert.Equal(t, "abc", string(data), name)
 	}
 }

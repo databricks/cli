@@ -144,7 +144,7 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 			if target == nil {
 				continue
 			}
-			// Drop a configured or stale URL so only a resolved URL or "(URL unavailable)" is shown.
+			// Drop a stale URL so only a resolved URL or "(URL unavailable)" is shown.
 			*target = ""
 			if id == "" {
 				continue

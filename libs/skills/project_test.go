@@ -216,7 +216,6 @@ func TestLocalProjectScan(t *testing.T) {
 	writeProjectFiles(t, project, "databricks.yml")
 
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
 	assert.Equal(t, []string{"alpha"}, LocalProjectScan(ctx, project).Skills)
@@ -235,7 +234,6 @@ func TestLocalProjectScanOfTheHomeFolder(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(catalogDir, "manifest.json"), []byte(manifest), 0o644))
 	home := t.TempDir()
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
 	ctx = env.Set(ctx, env.HomeEnvVar(), home)
@@ -261,7 +259,6 @@ func TestLocalProjectScanFromASubfolderOfABundle(t *testing.T) {
 	writeProjectFiles(t, bundle, "databricks.yml", "src/app.yaml", "src/app/app.yaml")
 
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
 	scan := LocalProjectScan(ctx, filepath.Join(bundle, "src"))
@@ -286,7 +283,7 @@ func TestLocalProjectScanIgnoresABundleFileAtOrAboveHome(t *testing.T) {
 	writeProjectFiles(t, home, "databricks.yml", "a/b/app.yaml")
 
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
 	ctx = env.WithUserHomeDir(ctx, home)

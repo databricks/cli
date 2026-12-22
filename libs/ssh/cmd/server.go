@@ -5,6 +5,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/ssh/internal/server"
 	"github.com/spf13/cobra"
 )
@@ -34,6 +35,8 @@ and proxies them to local SSH daemon processes.`,
 	var baseEnvironment string
 	var environmentVersion int
 	var accelerator string
+	var acceleratorPoolID string
+	var jobRunID string
 
 	cmd.Flags().StringVar(&clusterID, "cluster", "", "Databricks cluster ID")
 	cmd.MarkFlagRequired("cluster")
@@ -53,6 +56,8 @@ and proxies them to local SSH daemon processes.`,
 	cmd.Flags().StringVar(&baseEnvironment, "base-environment", "", "Serverless base environment the job was submitted with")
 	cmd.Flags().IntVar(&environmentVersion, "environment-version", 0, "Serverless environment version the job was submitted with")
 	cmd.Flags().StringVar(&accelerator, "accelerator", "", "Hardware accelerator the job was submitted with")
+	cmd.Flags().StringVar(&acceleratorPoolID, "accelerator-pool-id", "", "GPU pool the job was submitted with")
+	cmd.Flags().StringVar(&jobRunID, "job-run-id", "", "ID of the job run that started the server")
 
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		// The server can be executed under a directory with an invalid bundle configuration.
@@ -67,6 +72,11 @@ and proxies them to local SSH daemon processes.`,
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		wsc := cmdctx.WorkspaceClient(ctx)
+		// Set by the AI Runtime launcher on every node of a multi-node `air ssh` session.
+		nodes, err := server.NodesFromEnv(func(key string) string { return env.Get(ctx, key) })
+		if err != nil {
+			return err
+		}
 		opts := server.ServerOptions{
 			ClusterID:               clusterID,
 			SessionID:               sessionID,
@@ -86,6 +96,9 @@ and proxies them to local SSH daemon processes.`,
 			BaseEnvironment:         baseEnvironment,
 			EnvironmentVersion:      environmentVersion,
 			Accelerator:             accelerator,
+			Nodes:                   nodes,
+			AcceleratorPoolID:       acceleratorPoolID,
+			JobRunID:                jobRunID,
 		}
 		return server.Run(ctx, wsc, opts)
 	}

@@ -1,0 +1,25 @@
+MODEL="main.default.mymodel"
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+trace register_model_version "$MODEL"
+rm -f "$OUT_REQUESTS"
+
+title "The model update succeeds, setting the alias fails"
+update_file.py databricks.yml "comment: first" "comment: second"
+update_file.py databricks.yml "#ADD_ALIAS#" ""
+fault.py "PUT /api/2.1/unity-catalog/models/*/aliases/*" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+trace print_requests.py //unity-catalog/models
+
+title "The next deploy"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //unity-catalog/models
+trace $CLI registered-models get "$MODEL" --include-aliases | alias_fields
+trace $CLI bundle plan

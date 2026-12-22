@@ -115,7 +115,6 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "path": "/api/2.1/unity-catalog/schemas/main.schema_sql_owner_[UNIQUE_NAME]",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "properties": {
       "team": "data"
     }

@@ -103,14 +103,14 @@ func TestPostgresDataApiCreateErrors(t *testing.T) {
 	spec := Request{Body: []byte(`{"spec": {"db_schemas": ["public"]}}`)}
 
 	resp := workspace.PostgresDataApiCreate(Request{Body: []byte(`{"spec": {}}`)}, testDataApiDatabase)
-	assert.Equal(t, postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", "Field 'data_api' is required and must contain at least one subfield with a non-default value!"), resp)
+	assert.Equal(t, apiError(400, "INVALID_PARAMETER_VALUE", "Field 'data_api' is required and must contain at least one subfield with a non-default value!"), resp)
 
 	resp = workspace.PostgresDataApiCreate(spec, testDataApiBranch+"/databases/missing")
 	assert.Equal(t, 404, resp.StatusCode)
 
 	require.Equal(t, 0, workspace.PostgresDataApiCreate(spec, testDataApiDatabase).StatusCode)
 	resp = workspace.PostgresDataApiCreate(spec, testDataApiDatabase)
-	assert.Equal(t, postgresErrorResponse(409, "ALREADY_EXISTS", "Data API is already enabled for this database"), resp)
+	assert.Equal(t, apiError(409, "ALREADY_EXISTS", "Data API is already enabled for this database"), resp)
 }
 
 func TestPostgresDataApiRequiresReadWriteEndpoint(t *testing.T) {

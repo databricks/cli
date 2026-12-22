@@ -39,6 +39,10 @@ from databricks.bundles.jobs._models.table_update_trigger_configuration import (
     TableUpdateTriggerConfiguration,
     TableUpdateTriggerConfigurationParam,
 )
+from databricks.bundles.jobs._models.trigger_configuration_overrides import (
+    TriggerConfigurationOverrides,
+    TriggerConfigurationOverridesParam,
+)
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -55,16 +59,12 @@ class TriggerConfiguration:
 
     continuous: VariableOrOptional[ContinuousTriggerConfiguration] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Continuous trigger configuration.
+    Continuous trigger configuration.
     """
 
     file_arrival: VariableOrOptional[FileArrivalTriggerConfiguration] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] File arrival trigger configuration.
+    File arrival trigger configuration.
     """
 
     job_completion: VariableOrOptional[JobCompletionTriggerConfiguration] = None
@@ -81,26 +81,25 @@ class TriggerConfiguration:
     [Private Preview] Model trigger configuration.
     """
 
+    overrides: VariableOrOptional[TriggerConfigurationOverrides] = None
+    """
+    Overrides applied to runs started by this trigger.
+    """
+
     pause_status: VariableOrOptional[PauseStatus] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.
+    Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.
     """
 
     periodic: VariableOrOptional[PeriodicTriggerConfiguration] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Trigger type: exactly one must be set; mutual exclusivity is enforced in the API handler
+    Trigger type: exactly one must be set; mutual exclusivity is enforced in the API handler
     Periodic trigger configuration.
     """
 
     schedule: VariableOrOptional[CronTriggerConfiguration] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Cron schedule trigger configuration.
+    Cron schedule trigger configuration.
     """
 
     sql_condition: VariableOrOptional[SqlConditionConfiguration] = None
@@ -112,9 +111,7 @@ class TriggerConfiguration:
 
     table_update: VariableOrOptional[TableUpdateTriggerConfiguration] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Table update trigger configuration.
+    Table update trigger configuration.
     """
 
     @classmethod
@@ -130,16 +127,12 @@ class TriggerConfigurationDict(TypedDict, total=False):
 
     continuous: VariableOrOptional[ContinuousTriggerConfigurationParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Continuous trigger configuration.
+    Continuous trigger configuration.
     """
 
     file_arrival: VariableOrOptional[FileArrivalTriggerConfigurationParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] File arrival trigger configuration.
+    File arrival trigger configuration.
     """
 
     job_completion: VariableOrOptional[JobCompletionTriggerConfigurationParam]
@@ -156,26 +149,25 @@ class TriggerConfigurationDict(TypedDict, total=False):
     [Private Preview] Model trigger configuration.
     """
 
+    overrides: VariableOrOptional[TriggerConfigurationOverridesParam]
+    """
+    Overrides applied to runs started by this trigger.
+    """
+
     pause_status: VariableOrOptional[PauseStatusParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.
+    Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.
     """
 
     periodic: VariableOrOptional[PeriodicTriggerConfigurationParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Trigger type: exactly one must be set; mutual exclusivity is enforced in the API handler
+    Trigger type: exactly one must be set; mutual exclusivity is enforced in the API handler
     Periodic trigger configuration.
     """
 
     schedule: VariableOrOptional[CronTriggerConfigurationParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Cron schedule trigger configuration.
+    Cron schedule trigger configuration.
     """
 
     sql_condition: VariableOrOptional[SqlConditionConfigurationParam]
@@ -187,9 +179,7 @@ class TriggerConfigurationDict(TypedDict, total=False):
 
     table_update: VariableOrOptional[TableUpdateTriggerConfigurationParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Table update trigger configuration.
+    Table update trigger configuration.
     """
 
 

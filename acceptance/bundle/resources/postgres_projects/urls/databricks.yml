@@ -18,7 +18,6 @@ resources:
       project_id: project-slug
       display_name: Workspace URL test
       pg_version: 16
-      url: https://configured-url.test/not-a-postgres-url
     second_project:
       project_id: second-project-slug
       display_name: Second workspace URL test
