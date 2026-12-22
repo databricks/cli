@@ -20,10 +20,10 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> musterr [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.registered_models.model1
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
@@ -56,10 +56,10 @@ Destroy: 0 deleted, 2 failed
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.registered_models.model1
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 

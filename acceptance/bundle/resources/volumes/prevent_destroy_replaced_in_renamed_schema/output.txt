@@ -41,10 +41,10 @@ Error: resources.volumes.volume1 has lifecycle.prevent_destroy set, but the plan
 Warning: resources.volumes.volume1: id="main.test-schema-renamed-[UNIQUE_NAME].myvolume" holds another object: its volume_id is "[OTHER_VOLUME_ID]", not "[VOLUME_ID]" as recorded, so no delete is sent for it, and its entry is dropped from the deployment state. If it is the bundle's (deleted and created again outside the bundle), delete it outside the bundle.
 
 The following resources will be deleted:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-renamed-[UNIQUE_NAME])
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-renamed-[UNIQUE_NAME])
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 

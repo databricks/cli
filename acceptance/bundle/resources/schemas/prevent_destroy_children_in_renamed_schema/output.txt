@@ -17,6 +17,10 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
   "schema_id": "[UUID]"
 }
 
+=== Out of band, delete the MCP service: it stands in for one that is no longer at the name the schema's rename gave it
+
+>>> [CLI] ai-gateway delete-mcp-service mcp-services/main.test-schema-renamed.myservice
+
 === Destroy finds the schema at its new name and would delete it with everything in it, so prevent_destroy of each resource in it stops destroy
 
 >>> musterr [CLI] bundle destroy --auto-approve
@@ -33,17 +37,17 @@ resources.mcp_services.mcp1 has lifecycle.prevent_destroy set, but the plan call
   "schema_id": "[UUID]"
 }
 
-=== Without it, destroy deletes the schema, and the resources in it go with it
+=== Without it, destroy deletes the schema, and the resources in it go with it. Each is read after the schema's delete: the read of the feature fails, so it is only removed from the state
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.feature_specs.spec1
   delete resources.features.feature1
   delete resources.mcp_services.mcp1
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
 
 This action will result in the deletion of the following Feature Views.
 Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:
@@ -55,7 +59,8 @@ Feature Serving endpoints and training code that use them can no longer load the
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Destroy: 4 deleted
+Warn: Removed features.feature1 from state (id=main.test-schema-renamed.myfeature), as its parent was deleted; could not confirm remote deletion: Fault injected by test.
+Destroy: 3 deleted, 1 removed from state
 
 >>> print_requests.py //unity-catalog
 {

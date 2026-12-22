@@ -20,9 +20,15 @@ type Action struct {
 	StateOnly bool
 	// ChangesID mirrors PlanEntry.ChangesID: the update may give the resource a new ID.
 	ChangesID bool
+	// FoundAt is, for a Delete, the ID the plan found the resource at after a rename out of band,
+	// where the delete goes (PlanEntry.ID); empty for its recorded ID.
+	FoundAt string
 }
 
 func (a Action) String() string {
+	if a.FoundAt != "" {
+		return fmt.Sprintf("  %s %s (found at %s)", a.ActionType, a.ResourceKey, a.FoundAt)
+	}
 	return fmt.Sprintf("  %s %s", a.ActionType, a.ResourceKey)
 }
 

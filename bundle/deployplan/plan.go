@@ -528,6 +528,10 @@ func (c *Changes) HasOnlySingleReason(reason string) bool {
 func (p *Plan) GetActions() []Action {
 	actions := make([]Action, 0, len(p.Plan))
 	for key, entry := range p.Plan {
+		foundAt := ""
+		if entry.Action == Delete {
+			foundAt = entry.ID
+		}
 		actions = append(actions, Action{
 			ResourceKey: key,
 			ActionType:  entry.Action,
@@ -535,6 +539,7 @@ func (p *Plan) GetActions() []Action {
 			OtherObject: entry.OtherObject,
 			StateOnly:   entry.StateOnly,
 			ChangesID:   entry.ChangesID,
+			FoundAt:     foundAt,
 		})
 	}
 
