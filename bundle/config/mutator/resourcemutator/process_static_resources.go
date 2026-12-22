@@ -44,6 +44,9 @@ func (p processStaticResources) Apply(ctx context.Context, b *bundle.Bundle) dia
 		// Record on_value_change expressions before variable resolution replaces them.
 		mutator.SnapshotJobRunValueTriggers(),
 
+		// Reads (typed): b.Config.Permissions (warns about entries that name no principal or several)
+		WarnIgnoredBundlePermissions(),
+
 		// Reads (dynamic): * (strings) (searches for variable references in string values)
 		// Updates (dynamic): resources.* (strings) (resolves variable references to their actual values)
 		// Resolves variable references in 'resources' using bundle, workspace, and variables prefixes
