@@ -20,6 +20,7 @@ require (
 	github.com/databricks/sdk-go/accessmanagement v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.19.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/authentication v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/cleanrooms v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusters v0.16.0 // Apache-2.0

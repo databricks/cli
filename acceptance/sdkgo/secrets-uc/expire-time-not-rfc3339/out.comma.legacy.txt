@@ -8,7 +8,7 @@
   "effective_value": "value",
   "expire_time": "3030-01-02T03:04:05.500Z",
   "full_name": "main.default.comma",
-  "metastore_id": "test-metastore-id",
+  "metastore_id": "[UUID]",
   "name": "comma",
   "owner": "[USERNAME]",
   "schema_name": "default",

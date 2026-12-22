@@ -1,0 +1,20 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/federationPolicies/policy-2"
+Response.Body = '''
+{
+  "name": "accounts/abc-123/federationPolicies/policy-2",
+  "policy_id": "policy-2",
+  "create_time": "1999-01-02T03:04:05.5Z",
+  "update_time": "1999-01-02T08:34:05+05:30"
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/federationPolicies/policy-3"
+Response.Body = '''
+{
+  "name": "accounts/abc-123/federationPolicies/policy-3",
+  "policy_id": "policy-3",
+  "create_time": "1999-01-02 03:04:05"
+}
+'''
