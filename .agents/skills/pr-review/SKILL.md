@@ -82,7 +82,8 @@ databaseId,headSha,createdAt`, the same with `--workflow check`, and
 `gh run list --workflow build --branch <baseRefName> --event push -L 1 --json
 headSha,createdAt`. Check the jobs with `gh run view <id> --json jobs`. If the
 push run's `headSha` is not `origin/<baseRefName>`, main has moved since, so
-run them. When they run, use
+run them. For a stacked PR, always run them: `build` runs on push only for
+main, so there is no push run to compare. When they run, use
 `go vet ./...` in the root module and in `tools`, plus the touched
 packages' tests. Skip `tools/task`: it has no Go packages, so vet exits 1
 there. Do not use `git archive` for this:
