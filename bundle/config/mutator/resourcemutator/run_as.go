@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -187,7 +188,7 @@ func setRunAsForAlerts(b *bundle.Bundle) {
 func setRunAsForZeroOpsAgents(b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	var inheritsGroup bool
-	agents := b.Config.Value().Get("resources").Get("zero_ops_agents")
+	agents := b.Config.View().Written().Get("resources").Get("zero_ops_agents")
 	for _, key := range slices.Sorted(maps.Keys(b.Config.Resources.ZeroOpsAgents)) {
 		agent := b.Config.Resources.ZeroOpsAgents[key]
 		if agent == nil {
@@ -195,7 +196,7 @@ func setRunAsForZeroOpsAgents(b *bundle.Bundle) diag.Diagnostics {
 		}
 
 		if override := agents.Get(key).Get("run_as"); override.IsValid() {
-			if ref, ok := override.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+			if ref, ok := override.AsString(); ok && structvar.IsPureVariableReference(ref) {
 				continue
 			}
 			if agent.RunAs == nil || (agent.RunAs.UserName == "") == (agent.RunAs.ServicePrincipalName == "") {
@@ -203,7 +204,7 @@ func setRunAsForZeroOpsAgents(b *bundle.Bundle) diag.Diagnostics {
 					Severity:  diag.Error,
 					Summary:   "run_as must specify exactly one non-empty identity: user_name or service_principal_name",
 					Paths:     structpath.NewPathSlice("resources", "zero_ops_agents", key, "run_as"),
-					Locations: override.Locations(),
+					Locations: b.Config.GetLocationsOf(structpath.NewPath(nil, "resources", "zero_ops_agents", key, "run_as")),
 				})
 			}
 			continue
@@ -217,7 +218,7 @@ func setRunAsForZeroOpsAgents(b *bundle.Bundle) diag.Diagnostics {
 				Summary:   "run_as is required for ZeroOps agents",
 				Detail:    "Set run_as on the agent, the bundle, or the selected target.",
 				Paths:     structpath.NewPathSlice("resources", "zero_ops_agents", key),
-				Locations: agents.Get(key).Locations(),
+				Locations: b.Config.GetLocationsOf(structpath.NewPath(nil, "resources", "zero_ops_agents", key)),
 			})
 		case runAs.GroupName != "":
 			inheritsGroup = true
@@ -267,6 +268,10 @@ func (m *setRunAs) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// Track whether top level run_as is set.
 	b.Telemetry.RunAsSet = new(b.Config.RunAs != nil)
+
+	if diags := setRunAsForZeroOpsAgents(b); diags.HasError() {
+		return diags
+	}
 
 	// Mutator is a no-op if run_as is not specified in the bundle
 	if b.Config.RunAs == nil {
