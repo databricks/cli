@@ -13,7 +13,7 @@ title "Names on the server after the renames"
 MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/sandboxes | sandbox_fields
 
 title "Delete by the name the server now gives sad-otter-5678"
-$CLI sandbox delete my-project --auto-approve
+musterr $CLI sandbox delete my-project --auto-approve
 
 title "Which sandboxes are left"
 MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/sandboxes | sandbox_fields
