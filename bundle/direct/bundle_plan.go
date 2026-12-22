@@ -1216,7 +1216,9 @@ const otherObjectDeleteAdvice = "If it is the bundle's (deleted and created agai
 // takes it along. One that the search did not find in the parent, or that cannot be renamed by
 // itself (a secret) and is missing, was deleted: it stays Gone. Under a parent that stays, it stays
 // Gone: what is there without its internal ID to check (a model, a feature) may be another object
-// created under the name, so it is left in place with a warning.
+// created under the name, so it is left in place with a warning. A MovesWithParent resource still
+// found at its recorded ID, and not under the parent's new one, is deleted at its recorded ID, in
+// case its type does not follow the parent's rename.
 func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployplan.Plan) error {
 	parents, err := b.movedParents(plan)
 	if err != nil || len(parents) == 0 {
