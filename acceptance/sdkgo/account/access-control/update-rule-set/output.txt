@@ -35,3 +35,21 @@
     }
   }
 }
+
+=== An update whose --json leaves out the required rule_set
+
+>>> [CLI] account access-control update-rule-set --json {"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default"}
+{
+  "etag": "RENUAAABs+M/2w==",
+  "grant_rules": [
+    {
+      "principals": [
+        "users/someone@example.com"
+      ],
+      "role": "roles/servicePrincipal.manager"
+    }
+  ],
+  "name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default"
+}
+
+=== Its request

@@ -113,7 +113,7 @@ trace $CLI bundle config-remote-sync -o json | jq '{status, changes, skippedChan
 
 title "Retrying permissions keeps the remote owner and grant"
 $CLI bundle deploy --auto-approve > LOG.retry_deploy 2>&1
-trace $CLI permissions get pipelines $pipeline_id | jq -c '[.access_control_list[] | {user_name, group_name, level: .all_permissions[0].permission_level}]'
+trace $CLI permissions get pipelines $pipeline_id | pipeline_acl_fields
 
 title "Change a level, add and remove principals remotely"
 $CLI permissions set jobs $job_id --json '{"access_control_list":[

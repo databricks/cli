@@ -108,10 +108,10 @@ func assignVariable(ctx context.Context, v dyn.Value, vr *variable.Variable, nam
 	return dyn.InvalidValue, nil, fmt.Errorf(`no value assigned to required variable %s. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the %s environment variable, or %s`, name, VariableEnvPrefix+name, VariableOverridesPath("<target>"))
 }
 
-func readVariablesFromFile(b *bundle.Bundle) (dyn.Value, diag.Diagnostics) {
+func readVariablesFromFile(b *bundle.Bundle, target string) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
-	filePath := filepath.Join(b.BundleRootPath, VariableOverridesPath(b.Config.Bundle.Target))
+	filePath := filepath.Join(b.BundleRootPath, VariableOverridesPath(target))
 	if _, err := os.Stat(filePath); err != nil {
 		return dyn.InvalidValue, nil
 	}
@@ -138,7 +138,7 @@ func readVariablesFromFile(b *bundle.Bundle) (dyn.Value, diag.Diagnostics) {
 }
 
 func (m *setVariables) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	defaults, diags := readVariablesFromFile(b)
+	defaults, diags := readVariablesFromFile(b, b.Config.Bundle.Target)
 	if diags.HasError() {
 		return diags
 	}

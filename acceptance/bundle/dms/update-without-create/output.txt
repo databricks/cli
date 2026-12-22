@@ -99,7 +99,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   "body": {
     "error_message": "updating id=/jobs/[JOB_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
     "resource_id": "/jobs/[JOB_ID]",
-    "state": "{\"state\":{\"object_id\":\"/jobs/[JOB_ID]\"},\"depends_on\":[{\"node\":\"resources.jobs.job\",\"label\":\"${resources.jobs.job.id}\"}],\"adoption_pending\":true}",
+    "state": "{\"state\":{\"object_id\":\"/jobs/[JOB_ID]\",\"__embed__\":[{\"level\":\"IS_OWNER\",\"user_name\":\"[USERNAME]\"}]},\"depends_on\":[{\"node\":\"resources.jobs.job\",\"label\":\"${resources.jobs.job.id}\"}],\"adoption_pending\":true}",
     "status": "OPERATION_STATUS_FAILED"
   }
 }
@@ -121,7 +121,13 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
     "error_message": "updating id=/jobs/[JOB_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
     "state": {
       "state": {
-        "object_id": "/jobs/[JOB_ID]"
+        "object_id": "/jobs/[JOB_ID]",
+        "__embed__": [
+          {
+            "level": "IS_OWNER",
+            "user_name": "[USERNAME]"
+          }
+        ]
       },
       "depends_on": [
         {
@@ -145,7 +151,8 @@ true
 
 >>> [CLI] bundle plan
 update jobs.job.permissions
-  + [{level: "CAN_VIEW", user_name: "viewer@example.test"}, {level: "IS_OWNER", user_name: "[USERNAME]"}]
+  + [user_name='viewer@example.test']:
+      + {level: "CAN_VIEW", user_name: "viewer@example.test"}
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
@@ -265,7 +272,8 @@ true
 
 >>> [CLI] bundle plan
 update jobs.job.permissions
-  + [{level: "CAN_VIEW", user_name: "viewer@example.test"}, {level: "IS_OWNER", user_name: "[USERNAME]"}]
+  + [user_name='viewer@example.test']:
+      + {level: "CAN_VIEW", user_name: "viewer@example.test"}
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

@@ -3,9 +3,8 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Created jobs.my_job
 Created pipelines.my_pipeline
 Created secret_scopes.my_scope
-Updated secret_scopes.my_scope.permissions
 Files: 4 uploaded, 0 deleted
-Resources: 3 created, 1 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Add permissions remotely to resources that declare none
 

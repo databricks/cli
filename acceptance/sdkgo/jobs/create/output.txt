@@ -15,10 +15,17 @@
 
 === an unknown field in --json warns
 
->>> [CLI] jobs create --json {"name": "unknown", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}}
+>>> [CLI] jobs create --json {"name": "unknown", "max_retries": 1, "notification_settings": {"alert_on_last_attempt": true, "no_alert_for_skipped_runs": true}, "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}, "tasks": [{"task_key": "main", "max_retries": 2, "notification_settings": {"alert_on_last_attempt": true}, "notebook_task": {"notebook_path": "notebooks/main"}}]}
+Warning: unknown field: max_retries
+  in (inline):1:22
+
+Warning: unknown field: alert_on_last_attempt
+  at notification_settings
+  in (inline):1:66
+
 Warning: unknown field: not_a_field
   at git_source
-  in (inline):1:111
+  in (inline):1:222
 
 {
   "job_id": [UNKNOWN_JOB_ID]
@@ -35,68 +42,3 @@ Error: git_source.git_provider must be one of: github,gitlab,bitbucketcloud,gitl
 Error: please provide command input in JSON format by specifying the --json flag
 
 === Recorded requests
-
->>> print_requests.py //jobs/create
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/create",
-  "body": {
-    "git_source": {
-      "git_branch": "main",
-      "git_provider": "gitHub",
-      "git_url": "https://github.com/databricks/cli"
-    },
-    "name": "listed",
-    "tasks": [
-      {
-        "notebook_task": {
-          "notebook_path": "notebooks/main"
-        },
-        "task_key": "main"
-      }
-    ]
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/create",
-  "body": {
-    "git_source": {
-      "git_branch": "main",
-      "git_provider": "github",
-      "git_url": "https://github.com/databricks/cli"
-    },
-    "name": "unlisted",
-    "tasks": [
-      {
-        "notebook_task": {
-          "notebook_path": "notebooks/main"
-        },
-        "task_key": "main"
-      }
-    ]
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/create",
-  "body": {
-    "git_source": {
-      "git_provider": "gitHub",
-      "git_url": "https://github.com/databricks/cli"
-    },
-    "name": "unknown"
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/create",
-  "body": {
-    "git_source": {
-      "git_branch": "main",
-      "git_provider": "",
-      "git_url": "https://github.com/databricks/cli"
-    },
-    "name": "no-provider"
-  }
-}

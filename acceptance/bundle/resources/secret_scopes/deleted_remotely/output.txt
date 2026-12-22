@@ -69,6 +69,10 @@ test-scope
           "scope_name": "",
           "acls": [
             {
+              "permission": "READ",
+              "principal": "users"
+            },
+            {
               "permission": "MANAGE",
               "principal": "[USERNAME]"
             }

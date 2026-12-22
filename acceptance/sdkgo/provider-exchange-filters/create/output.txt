@@ -19,3 +19,10 @@
     }
   }
 }
+
+=== A create whose --json leaves out the required filter
+
+>>> musterr [CLI] provider-exchange-filters create --json {}
+Error: No exchange record(s) found for id  with the given account and metastore information.
+
+=== Its request

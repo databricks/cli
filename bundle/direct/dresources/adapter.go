@@ -37,7 +37,9 @@ type IResource interface {
 	Configure(resourceType string) error
 
 	// [Optional] PrepareInputConfig converts the bundle config for a node into the value passed to PrepareState,
-	// plus references that complete it but have no source in the config. resourceKey is the full node,
+	// plus references that complete it but have no source in the config. References the config does have are
+	// found by their config path, which must also be valid in the state type; an adapter that moves a config
+	// field to another state path must return the references in it too. resourceKey is the full node,
 	// e.g. "resources.jobs.foo.permissions". Sub-resources use it to reference their parent's id.
 	// Resources that don't implement it receive their config unchanged and contribute no references.
 	// Like the other resource methods, inputConfig is never nil, so it may be declared as a concrete

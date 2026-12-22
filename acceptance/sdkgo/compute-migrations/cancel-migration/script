@@ -7,6 +7,5 @@ trace $CLI compute-migrations cancel-migration $ID --cancellation-reason 'No lon
 title "A migration that ended can't be canceled"
 trace musterr $CLI compute-migrations cancel-migration $ID
 
-# KD-20: the request body also holds the path parameter migration_id.
 title "Recorded requests"
-trace print_requests.py //compute-migrations &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py //compute-migrations
