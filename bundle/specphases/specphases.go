@@ -153,8 +153,6 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 	specArtifactFacts(b)
-	// As PopulateCurrentUser, which needs only the client for it.
-	b.Tagging = tags.ForCloud(b.WorkspaceClient(ctx).Config)
 
 	// What the command wrote to the configuration since the target was selected: the profile and the
 	// normalized host, and the values of its flags. The engine's tree is its own.
@@ -172,7 +170,7 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 	if b.Config.Workspace.CurrentUser != nil {
 		user = b.Config.Workspace.CurrentUser.User
 	}
-	var readFromSCIM atomic.Bool
+	var readFromSCIM, userFetched atomic.Bool
 	specLog(ctx, se.Init(engine.InitInputs{
 		Command: st.Command,
 		Vars:    st.Vars,
@@ -183,12 +181,14 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 		// that fails before one is read means it is not waited for.
 		CurrentUser: func(ctx context.Context) (*iam.User, error) {
 			w := b.WorkspaceClient(ctx)
-			return cache.GetOrCompute(ctx, b.Cache, b.GetUserFingerprint(ctx), func(ctx context.Context) (*iam.User, error) {
+			me, err := cache.GetOrCompute(ctx, b.Cache, b.GetUserFingerprint(ctx), func(ctx context.Context) (*iam.User, error) {
 				// Deploy measures the identity/me shadow call against this read; a read served
 				// from the cache is nothing to measure.
 				readFromSCIM.Store(true)
 				return iamutil.GetCurrentUser(ctx, w)
 			})
+			userFetched.Store(err == nil)
+			return me, err
 		},
 		GitDetails: func(ctx context.Context) (*engine.GitInfo, error) {
 			info, err := git.FetchRepositoryInfo(ctx, b.BundleRoot.Native(), b.WorkspaceClient(ctx))
@@ -202,6 +202,10 @@ func specInitialize(ctx context.Context, b *bundle.Bundle) {
 		},
 	}))
 	b.CurrentUserReadFromSCIM = b.CurrentUserReadFromSCIM || readFromSCIM.Load()
+	if userFetched.Load() {
+		// As PopulateCurrentUser: the client is known to be valid once the user is read.
+		b.Tagging = tags.ForCloud(b.WorkspaceClient(ctx).Config)
+	}
 	specBridge(ctx, b, se)
 
 	res := se.Result()
