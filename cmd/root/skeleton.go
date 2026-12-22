@@ -27,6 +27,10 @@ const flagGenerateSkeleton = "generate-skeleton"
 // RegisterGenerateSkeleton adds offline JSON-body generation for the classic SDK
 // body type T. Register after constructing the command and applying its overrides.
 func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
+	registerGenerateSkeleton(cmd, reflect.TypeFor[T]())
+}
+
+func registerGenerateSkeleton(cmd *cobra.Command, bodyType reflect.Type) {
 	var mode string
 	flags.EnumVar(cmd.Flags(), &mode, flagGenerateSkeleton, "mode",
 		`Print a JSON template and exit without authentication (full includes every field you can set; required includes only fields the request type never omits; the API may require more).`,
@@ -80,7 +84,7 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 		apiCall := cmd.RunE
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
 			cmd.RunE = apiCall
-			skeleton, err := jsonSkeleton(reflect.TypeFor[T](), mode == "required", skeletonOutputOnlyFields)
+			skeleton, err := jsonSkeleton(bodyType, mode == "required", skeletonOutputOnlyFields)
 			if err != nil {
 				return err
 			}
