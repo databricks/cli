@@ -59,8 +59,12 @@ A clean `git merge-tree` proves only that there is no text conflict. It does
 not prove the merged tree builds: main can remove or rename a symbol the
 change calls, or the change can delete one that main now calls, and neither
 shows as a conflict. So when main has commits since `$BASE`, check the merged
-tree, whatever files those commits touch. Check out `TARGET` detached in a
-throwaway worktree (`git worktree add --detach <dir> "$TARGET"`) and run
+tree, whatever files those commits touch. Skip this check when every file the
+change touches matches `ignoredPatterns` in `tools/testmask/targets.go`, such
+as `.agents/**`: those never affect test results, and CI skips
+`task test (...)` for such a change, so vet would only check main. Check out
+`TARGET` detached in a throwaway worktree
+(`git worktree add --detach <dir> "$TARGET"`) and run
 `git merge --no-commit --no-ff origin/<baseRefName>` there. Grep each symbol
 the PR deletes or renames, and each existing symbol it newly calls, in that
 merged tree: `git -C <dir> grep <symbol>`. Any caller of a deleted symbol
