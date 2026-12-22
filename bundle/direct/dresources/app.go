@@ -530,8 +530,29 @@ func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathN
 			change.Action = deployplan.Skip
 			change.Reason = "no active deployment"
 		}
+	case "compute_type":
+		// compute_type is immutable (recreate_on_changes in apps.yml), but a config value
+		// the remote lacks is not a change of compute: the API returns the field only if
+		// the client set it, and some workspaces accept it on create and return nothing.
+		if change.Action == deployplan.Recreate && remote != nil && !appComputeTypeChanged(change.New, remote) {
+			change.Action = deployplan.Skip
+			change.Reason = "compute type not changed"
+		}
 	}
 	return nil
+}
+
+// appComputeTypeChanged reports whether the config names a compute type other than the one
+// the app reports: effective_compute_type, the compute it runs on, or else compute_type,
+// the value it was created with. An app that reports neither (a workspace without compute
+// types, or a micro app in a space) has nothing to compare with, so it is not recreated.
+func appComputeTypeChanged(configured any, remote *AppRemote) bool {
+	want, _ := configured.(apps.AppComputeType)
+	have := remote.EffectiveComputeType
+	if have == "" {
+		have = remote.ComputeType
+	}
+	return want != "" && have != "" && want != have
 }
 
 func isComputeStopped(app *apps.App) bool {
