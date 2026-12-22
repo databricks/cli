@@ -20,9 +20,6 @@ type Action struct {
 	StateOnly bool
 	// ChangesID mirrors PlanEntry.ChangesID: the update may give the resource a new ID.
 	ChangesID bool
-	// WithParent mirrors PlanEntry.WithParent: the resource goes with its parent's delete, so the
-	// action is shown and approved as a deletion, though it sends no delete call of its own.
-	WithParent bool
 }
 
 func (a Action) String() string {
