@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 
@@ -43,6 +44,20 @@ func (m *rewriteSyncPaths) makeRelativeTo(root string) dyn.MapFunc {
 	}
 }
 
+// keepAnchor returns the rewritten include or exclude pattern with a leading slash
+// when the raw pattern is anchored but rewriting removed all of its slashes.
+// In gitignore syntax, a slash at the start or in the middle anchors a pattern to its
+// directory; a trailing one doesn't. filepath.Join cleans "/top.csv", "./a.txt" and
+// "/build/" from a file in the bundle root down to a name without a slash, which
+// matches at any depth, also after SyncInferRoot rebases it.
+func keepAnchor(raw, rewritten string) string {
+	anchored := strings.Contains(strings.TrimRight(filepath.ToSlash(raw), "/"), "/")
+	if anchored && !strings.Contains(rewritten, "/") {
+		return "/" + rewritten
+	}
+	return rewritten
+}
+
 func (m *rewriteSyncPaths) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
 		return dyn.Map(v, "sync", func(_ dyn.Path, v dyn.Value) (nv dyn.Value, err error) {
@@ -65,7 +80,7 @@ func (m *rewriteSyncPaths) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 				if !ok {
 					return dyn.InvalidValue, fmt.Errorf("expected string value but got %s", relPath.Kind())
 				}
-				return dyn.NewValue(filepath.ToSlash(str), relPath.Locations()), nil
+				return dyn.NewValue(keepAnchor(val.MustString(), filepath.ToSlash(str)), relPath.Locations()), nil
 			}))
 			if err != nil {
 				return dyn.InvalidValue, err
@@ -80,7 +95,7 @@ func (m *rewriteSyncPaths) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 				if !ok {
 					return dyn.InvalidValue, fmt.Errorf("expected string value but got %s", relPath.Kind())
 				}
-				return dyn.NewValue(filepath.ToSlash(str), relPath.Locations()), nil
+				return dyn.NewValue(keepAnchor(val.MustString(), filepath.ToSlash(str)), relPath.Locations()), nil
 			}))
 			if err != nil {
 				return dyn.InvalidValue, err

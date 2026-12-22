@@ -13,6 +13,8 @@ sync:
     - missing/**
     - "*.pem"
     - scratch.txt
+    - /top.txt
+    - ./local.txt
     - ${var.legacy}
 
 variables:

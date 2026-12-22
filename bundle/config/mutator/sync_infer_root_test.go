@@ -197,3 +197,90 @@ func TestSyncInferRoot_Error(t *testing.T) {
 	assert.Equal(t, "databricks.yml:0:0", diags[1].Locations[0].String())
 	assert.Equal(t, "sync.paths[2]", diags[1].Paths[0].String())
 }
+
+// RewriteSyncPaths cleans each pattern before SyncInferRoot rebases it, so whether
+// a pattern is anchored has to survive both mutators.
+func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
+	tcases := []struct {
+		pattern string
+		// The pattern relative to the sync root, when it is the bundle root
+		// and when sync.paths reaches into the parent directory.
+		atBundleRoot string
+		atParentRoot string
+	}{
+		{
+			pattern:      "*.csv",
+			atBundleRoot: "*.csv",
+			atParentRoot: "/app/**/*.csv",
+		},
+		{
+			pattern:      "__pycache__/",
+			atBundleRoot: "__pycache__",
+			atParentRoot: "/app/**/__pycache__",
+		},
+		{
+			pattern:      "build/",
+			atBundleRoot: "build",
+			atParentRoot: "/app/**/build",
+		},
+		{
+			pattern:      "!x",
+			atBundleRoot: "!x",
+			atParentRoot: "!/app/**/x",
+		},
+		{
+			pattern:      "/top.csv",
+			atBundleRoot: "/top.csv",
+			atParentRoot: "/app/top.csv",
+		},
+		{
+			pattern:      "/build/",
+			atBundleRoot: "/build",
+			atParentRoot: "/app/build",
+		},
+		{
+			pattern:      "./a.txt",
+			atBundleRoot: "/a.txt",
+			atParentRoot: "/app/a.txt",
+		},
+		{
+			pattern:      "!/keep.csv",
+			atBundleRoot: "!/keep.csv",
+			atParentRoot: "!/app/keep.csv",
+		},
+		{
+			pattern:      "src/*.csv",
+			atBundleRoot: "src/*.csv",
+			atParentRoot: "app/src/*.csv",
+		},
+	}
+
+	for _, tc := range tcases {
+		got := rewriteSyncPatterns(t, []string{"."}, tc.pattern)
+		assert.Equal(t, []string{tc.atBundleRoot}, got.Include, tc.pattern)
+		assert.Equal(t, []string{tc.atBundleRoot}, got.Exclude, tc.pattern)
+
+		got = rewriteSyncPatterns(t, []string{".", "../shared"}, tc.pattern)
+		assert.Equal(t, []string{tc.atParentRoot}, got.Include, tc.pattern)
+		assert.Equal(t, []string{tc.atParentRoot}, got.Exclude, tc.pattern)
+	}
+}
+
+// rewriteSyncPatterns runs RewriteSyncPaths and SyncInferRoot, like the initialize
+// phase does, on a bundle whose databricks.yml has pattern in sync.include and sync.exclude.
+func rewriteSyncPatterns(t *testing.T, paths []string, pattern string) config.Sync {
+	b := &bundle.Bundle{
+		BundleRootPath: "/tmp/some/app",
+		Config: config.Root{
+			Sync: config.Sync{
+				Paths:   paths,
+				Include: []string{pattern},
+				Exclude: []string{pattern},
+			},
+		},
+	}
+	bundletest.SetLocation(b, "sync", []diag.Location{{File: "/tmp/some/app/databricks.yml"}})
+	diags := bundle.ApplySeq(t.Context(), b, mutator.RewriteSyncPaths(), mutator.SyncInferRoot())
+	require.NoError(t, diags.Error())
+	return b.Config.Sync
+}
