@@ -336,6 +336,7 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	if err != nil {
 		// The read resolver can fail to open only the file cache, including when
 		// the default keyring falls back to the file.
+		log.Debugf(ctx, "zerobus token cache: open: %v", err)
 		(&cacheWarning{mode: storage.StorageModePlaintext}).report(ctx, err)
 	} else {
 		cacheError = (&cacheWarning{mode: mode}).report
