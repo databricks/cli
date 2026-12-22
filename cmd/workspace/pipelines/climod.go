@@ -6,8 +6,9 @@ package pipelines
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"pipelines/v2.PipelineTestOptions": {Fields: map[string]*sdkgo.Field{
@@ -43,7 +44,6 @@ var climodMapping = sdkgo.Mapping{
 			"full_refresh_selection":         {Go: "FullRefreshSelection", Type: "array", Items: "string"},
 			"full_refresh_selection_by_path": {Go: "FullRefreshSelectionByPath", Type: "array", Items: "string"},
 			"parameters":                     {Go: "Parameters", Type: "map", Items: "string"},
-			"pipeline_id":                    {Go: "PipelineId", Pointer: true, Type: "string"},
 			"refresh_selection":              {Go: "RefreshSelection", Type: "array", Items: "string"},
 			"refresh_selection_by_path":      {Go: "RefreshSelectionByPath", Type: "array", Items: "string"},
 			"repair_requests":                {Go: "RepairRequests", Type: "array", Items: "object", Ref: "pipelines/v2.RepairRequest"},

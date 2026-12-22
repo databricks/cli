@@ -15,10 +15,18 @@
 
 === --json with pipeline_id
 
+>>> [CLI] pipelines start-update [UUID][0] --json {"pipeline_id": "other"}
+Warning: unknown field: pipeline_id
+  in (inline):1:3
+
+{
+  "update_id": "[UUID][3]"
+}
+
 === a pipeline that doesn't exist
 
->>> musterr [CLI] pipelines start-update [UUID][3]
-Error: The specified pipeline [UUID][3] was not found.
+>>> musterr [CLI] pipelines start-update [UUID][4]
+Error: The specified pipeline [UUID][4] was not found.
 
 === Recorded requests
 
@@ -49,7 +57,7 @@ Error: The specified pipeline [UUID][3] was not found.
 }
 {
   "method": "POST",
-  "path": "/api/2.0/pipelines/[UUID][3]/updates",
+  "path": "/api/2.0/pipelines/[UUID][4]/updates",
   "body": {}
 }
 
@@ -57,9 +65,9 @@ Error: The specified pipeline [UUID][3] was not found.
 
 >>> [CLI] pipelines start-update [UUID][0] --wait --timeout 1m
 {
-  "update_id": "[UUID][4]"
+  "update_id": "[UUID][5]"
 }
-Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][4]
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][5]
 
 
 >>> print_requests.py //pipelines --get
@@ -72,32 +80,32 @@ Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][4]
   "method": "GET",
   "path": "/api/2.0/pipelines/[UUID][0]/events",
   "q": {
-    "filter": "update_id = '[UUID][4]'",
+    "filter": "update_id = '[UUID][5]'",
     "max_results": "100"
   }
 }
 {
   "method": "GET",
-  "path": "/api/2.0/pipelines/[UUID][0]/updates/[UUID][4]"
+  "path": "/api/2.0/pipelines/[UUID][0]/updates/[UUID][5]"
 }
 
 === --wait on a response without update_id waits for an empty update ID
 
->>> musterr [CLI] pipelines start-update [UUID][5] --wait --timeout 1m
+>>> musterr [CLI] pipelines start-update [UUID][6] --wait --timeout 1m
 {}
-Update URL: [DATABRICKS_URL]/pipelines/[UUID][5]/updates/
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][6]/updates/
 
-Error: The specified pipeline [UUID][5] was not found.
+Error: The specified pipeline [UUID][6] was not found.
 
 >>> print_requests.py //pipelines --get
 {
   "method": "POST",
-  "path": "/api/2.0/pipelines/[UUID][5]/updates",
+  "path": "/api/2.0/pipelines/[UUID][6]/updates",
   "body": {}
 }
 {
   "method": "GET",
-  "path": "/api/2.0/pipelines/[UUID][5]/events",
+  "path": "/api/2.0/pipelines/[UUID][6]/events",
   "q": {
     "filter": "update_id = ''",
     "max_results": "100"
