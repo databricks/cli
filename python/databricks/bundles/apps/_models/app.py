@@ -3,6 +3,10 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, TypedDict
 
+from databricks.bundles.apps._models.app_compute_type import (
+    AppComputeType,
+    AppComputeTypeParam,
+)
 from databricks.bundles.apps._models.app_config import AppConfig, AppConfigParam
 from databricks.bundles.apps._models.app_permission import (
     AppPermission,
@@ -74,6 +78,17 @@ class App(Resource):
     CPU and memory at a higher hourly cost. Leave unset for an app in a space: apps in a space always
     run on space compute and reject any other size. See
     https://docs.databricks.com/aws/en/dev-tools/databricks-apps/compute-size.
+    """
+
+    compute_type: VariableOrOptional[AppComputeType] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available
+    outside a space and is the default there. Omitting this field in a space creates a micro app.
+    The kind of compute can't change after the app is created. This field returns the last value
+    the client set and is omitted if the client never set it; effective_compute_type has the kind
+    of compute the app runs on.
     """
 
     config: VariableOrOptional[AppConfig] = None
@@ -201,6 +216,17 @@ class AppDict(TypedDict, total=False):
     CPU and memory at a higher hourly cost. Leave unset for an app in a space: apps in a space always
     run on space compute and reject any other size. See
     https://docs.databricks.com/aws/en/dev-tools/databricks-apps/compute-size.
+    """
+
+    compute_type: VariableOrOptional[AppComputeTypeParam]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available
+    outside a space and is the default there. Omitting this field in a space creates a micro app.
+    The kind of compute can't change after the app is created. This field returns the last value
+    the client set and is omitted if the client never set it; effective_compute_type has the kind
+    of compute the app runs on.
     """
 
     config: VariableOrOptional[AppConfigParam]

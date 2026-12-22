@@ -333,6 +333,15 @@ var climodMapping = sdkgo.Mapping{
 			"job_source":      {Go: "JobSource", Pointer: true, Type: "object", Ref: "jobs/v2.JobSource"},
 			"sparse_checkout": {Go: "SparseCheckout", Pointer: true, Type: "object", Ref: "jobs/v2.SparseCheckout"},
 		}},
+		"jobs/v2.IncrementalRefreshConfig": {Fields: map[string]*sdkgo.Field{
+			"archive_window_granularity":    {Go: "ArchiveWindowGranularity", Type: "string", Enum: "jobs/v2.RefreshGranularity"},
+			"archive_window_periods":        {Go: "ArchiveWindowPeriods", Pointer: true, Type: "integer"},
+			"detect_data_changes":           {Go: "DetectDataChanges", Pointer: true, Type: "boolean"},
+			"mode":                          {Go: "Mode", Type: "string", Enum: "jobs/v2.RefreshPolicyMode"},
+			"only_refresh_complete_periods": {Go: "OnlyRefreshCompletePeriods", Pointer: true, Type: "boolean"},
+			"refresh_window_granularity":    {Go: "RefreshWindowGranularity", Type: "string", Enum: "jobs/v2.RefreshGranularity"},
+			"refresh_window_periods":        {Go: "RefreshWindowPeriods", Pointer: true, Type: "integer"},
+		}},
 		"jobs/v2.InitScriptInfo": {Fields: map[string]*sdkgo.Field{
 			"abfss":     {Go: "StorageInfo.Abfss", OneofVariant: "InitScriptInfo_StorageInfo_Abfss", Type: "object", Ref: "jobs/v2.Adlsgen2Info"},
 			"dbfs":      {Go: "StorageInfo.Dbfs", OneofVariant: "InitScriptInfo_StorageInfo_Dbfs", Type: "object", Ref: "jobs/v2.DbfsStorageInfo"},
@@ -520,17 +529,20 @@ var climodMapping = sdkgo.Mapping{
 			"workspace_name":        {Go: "WorkspaceName", Pointer: true, Type: "string"},
 		}},
 		"jobs/v2.PowerBiTable": {Fields: map[string]*sdkgo.Field{
-			"catalog":      {Go: "Catalog", Pointer: true, Type: "string"},
-			"name":         {Go: "Name", Pointer: true, Type: "string"},
-			"schema":       {Go: "Schema", Pointer: true, Type: "string"},
-			"storage_mode": {Go: "StorageMode", Type: "string", Enum: "jobs/v2.StorageMode"},
+			"catalog":                             {Go: "Catalog", Pointer: true, Type: "string"},
+			"detect_data_changes_column":          {Go: "DetectDataChangesColumn", Pointer: true, Type: "string"},
+			"incremental_refresh_datetime_column": {Go: "IncrementalRefreshDatetimeColumn", Pointer: true, Type: "string"},
+			"name":                                {Go: "Name", Pointer: true, Type: "string"},
+			"schema":                              {Go: "Schema", Pointer: true, Type: "string"},
+			"storage_mode":                        {Go: "StorageMode", Type: "string", Enum: "jobs/v2.StorageMode"},
 		}},
 		"jobs/v2.PowerBiTask": {Fields: map[string]*sdkgo.Field{
-			"connection_resource_name": {Go: "ConnectionResourceName", Pointer: true, Type: "string"},
-			"power_bi_model":           {Go: "PowerBiModel", Pointer: true, Type: "object", Ref: "jobs/v2.PowerBiModel"},
-			"refresh_after_update":     {Go: "RefreshAfterUpdate", Pointer: true, Type: "boolean"},
-			"tables":                   {Go: "Tables", Type: "array", Items: "object", Ref: "jobs/v2.PowerBiTable"},
-			"warehouse_id":             {Go: "WarehouseId", Pointer: true, Type: "string"},
+			"connection_resource_name":   {Go: "ConnectionResourceName", Pointer: true, Type: "string"},
+			"incremental_refresh_config": {Go: "IncrementalRefreshConfig", Pointer: true, Type: "object", Ref: "jobs/v2.IncrementalRefreshConfig"},
+			"power_bi_model":             {Go: "PowerBiModel", Pointer: true, Type: "object", Ref: "jobs/v2.PowerBiModel"},
+			"refresh_after_update":       {Go: "RefreshAfterUpdate", Pointer: true, Type: "boolean"},
+			"tables":                     {Go: "Tables", Type: "array", Items: "object", Ref: "jobs/v2.PowerBiTable"},
+			"warehouse_id":               {Go: "WarehouseId", Pointer: true, Type: "string"},
 		}},
 		"jobs/v2.PythonOperatorTask": {Fields: map[string]*sdkgo.Field{
 			"main":       {Go: "Main", Pointer: true, Type: "string"},
@@ -916,6 +928,7 @@ var climodMapping = sdkgo.Mapping{
 		}},
 		"jobs/v2.PerformanceTarget_PerformanceTarget": {Go: "PerformanceTarget_PerformanceTarget", Values: []sdkgo.EnumValue{
 			{Wire: "PERFORMANCE_OPTIMIZED", Go: "PerformanceTarget_PerformanceTarget_PerformanceOptimized"},
+			{Wire: "COST_OPTIMIZED", Go: "PerformanceTarget_PerformanceTarget_CostOptimized"},
 			{Wire: "STANDARD", Go: "PerformanceTarget_PerformanceTarget_Standard"},
 		}},
 		"jobs/v2.PeriodicTriggerConfiguration_TimeUnit": {Go: "PeriodicTriggerConfiguration_TimeUnit", Values: []sdkgo.EnumValue{
@@ -923,6 +936,16 @@ var climodMapping = sdkgo.Mapping{
 			{Wire: "DAYS", Go: "PeriodicTriggerConfiguration_TimeUnit_Days"},
 			{Wire: "WEEKS", Go: "PeriodicTriggerConfiguration_TimeUnit_Weeks"},
 			{Wire: "MINUTES", Go: "PeriodicTriggerConfiguration_TimeUnit_Minutes"},
+		}},
+		"jobs/v2.RefreshGranularity": {Go: "RefreshGranularity", Values: []sdkgo.EnumValue{
+			{Wire: "REFRESH_GRANULARITY_DAY", Go: "RefreshGranularity_RefreshGranularityDay"},
+			{Wire: "REFRESH_GRANULARITY_MONTH", Go: "RefreshGranularity_RefreshGranularityMonth"},
+			{Wire: "REFRESH_GRANULARITY_QUARTER", Go: "RefreshGranularity_RefreshGranularityQuarter"},
+			{Wire: "REFRESH_GRANULARITY_YEAR", Go: "RefreshGranularity_RefreshGranularityYear"},
+		}},
+		"jobs/v2.RefreshPolicyMode": {Go: "RefreshPolicyMode", Values: []sdkgo.EnumValue{
+			{Wire: "REFRESH_POLICY_MODE_HYBRID", Go: "RefreshPolicyMode_RefreshPolicyModeHybrid"},
+			{Wire: "REFRESH_POLICY_MODE_IMPORT_ONLY", Go: "RefreshPolicyMode_RefreshPolicyModeImportOnly"},
 		}},
 		"jobs/v2.RuntimeEngine": {Go: "RuntimeEngine", Values: []sdkgo.EnumValue{
 			{Wire: "STANDARD", Go: "RuntimeEngine_Standard"},
