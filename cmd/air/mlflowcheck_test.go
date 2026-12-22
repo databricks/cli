@@ -129,7 +129,7 @@ func TestTrainerMLflowRunWarning(t *testing.T) {
 			}
 			cfg := writeTorchRunConfig(t, dir, env)
 
-			got := trainerMLflowRunWarning(t.Context(), cfg, filepath.Join(dir, "run.yaml"))
+			got := trainerMLflowRunWarning(t.Context(), cfg, newCodeSourceScan(cfg, filepath.Join(dir, "run.yaml")))
 			if tc.want {
 				assert.Contains(t, got, "Warning: train.py passes a run ID to mlflow.start_run() and has a Hugging Face Trainer report to MLflow")
 			} else {
@@ -147,7 +147,24 @@ func TestTrainerMLflowRunWarningScansPinnedCommit(t *testing.T) {
 	writeRepoFile(t, repo, "train.py", "args = TrainingArguments(report_to=['mlflow'])\n")
 	cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n")
 
-	assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")), "train.py passes a run ID to mlflow.start_run()")
+	assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, newCodeSourceScan(cfg, filepath.Join(repo, "run.yaml"))), "train.py passes a run ID to mlflow.start_run()")
+}
+
+func TestSourceChecksShareOneCodeSourceScan(t *testing.T) {
+	repo := newTestRepo(t)
+	writeRepoFile(t, repo, "train.py", "import mlflow\nmlflow.start_run(run_id=rid)\nargs = TrainingArguments(report_to=['mlflow'])\ntrainer.train()\n")
+	cfg := writeTorchRunConfig(t, repo, "")
+	path := filepath.Join(repo, "run.yaml")
+
+	scan := newCodeSourceScan(cfg, path)
+	assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, scan), "train.py passes a run ID to mlflow.start_run()")
+	require.True(t, scan.ok)
+	require.NotNil(t, scan.files, "the first check lists the working tree")
+	files := scan.files
+
+	// The torch check of the same run reuses the resolution and the listing.
+	missingTorchWarning(t.Context(), cfg, scan)
+	assert.Equal(t, files, scan.files)
 }
 
 func TestTrainerMLflowRunWarningPinnedCommitIgnoresDocstrings(t *testing.T) {
@@ -156,5 +173,5 @@ func TestTrainerMLflowRunWarningPinnedCommitIgnoresDocstrings(t *testing.T) {
 	sha := commitAll(t, repo, "fixed")
 	cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n")
 
-	assert.Empty(t, trainerMLflowRunWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")))
+	assert.Empty(t, trainerMLflowRunWarning(t.Context(), cfg, newCodeSourceScan(cfg, filepath.Join(repo, "run.yaml"))))
 }

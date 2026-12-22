@@ -237,10 +237,11 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
 
-		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
+		scan := newCodeSourceScan(cfg, file)
+		if msg := missingTorchWarning(ctx, cfg, scan); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
-		if msg := trainerMLflowRunWarning(ctx, cfg, file); msg != "" {
+		if msg := trainerMLflowRunWarning(ctx, cfg, scan); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
 		if msg := envIngressDeliveryWarning(cfg); msg != "" {
