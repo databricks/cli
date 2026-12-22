@@ -1,0 +1,34 @@
+# resource_mutator.go applyToResources: the steps of the resources run for a bundle without any resource too, so the
+# run_as section is validated and the permission levels are checked, as are the presets; the warnings about the
+# access of the run_as identity and the recommendation about the permissions are given as well.
+bundle:
+  name: no-resources
+workspace:
+  host: https://acme.test
+targets:
+  run_as_two:
+    run_as:
+      user_name: a@example.com
+      service_principal_name: 3f2504e0-4f89-11d3-9a0c-0305e82c3301
+  run_as_group:
+    run_as:
+      group_name: admins
+  run_as_other:
+    run_as:
+      user_name: other@example.com
+  permission_level:
+    permissions:
+      - level: CAN_FLY
+        user_name: a@example.com
+  permissions_other:
+    permissions:
+      - level: CAN_VIEW
+        group_name: readers
+  dev_prefix:
+    mode: development
+    presets:
+      name_prefix: "fixed_"
+  dev_unpaused:
+    mode: development
+    presets:
+      trigger_pause_status: UNPAUSED

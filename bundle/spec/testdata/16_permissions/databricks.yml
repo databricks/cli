@@ -1,0 +1,87 @@
+bundle:
+  name: permissions
+workspace:
+  host: https://acme.test
+variables:
+  viewers:
+    default: viewers
+permissions:
+  - level: CAN_VIEW
+    group_name: ${var.viewers}
+  - level: CAN_RUN
+    user_name: runner@example.com
+resources:
+  jobs:
+    plain:
+      name: plain
+    own:
+      name: own
+      permissions:
+        - level: CAN_MANAGE
+          user_name: ${workspace.current_user.userName}
+        - level: CAN_VIEW
+          group_name: viewers
+        - level: CAN_MANAGE_RUN
+          group_name: viewers
+        - level: CAN_VIEW
+          service_principal_name: 6a6ffa73-af58-4f47-94cd-bed9ffcc1234
+    other_owner:
+      name: other owner
+      permissions:
+        - level: IS_OWNER
+          user_name: owner@example.com
+    empty:
+      name: empty
+      permissions: []
+    several:
+      name: several
+      permissions:
+        - level: CAN_VIEW
+          user_name: a@example.com
+          group_name: g
+        - level: CAN_MANAGE_RUN
+          group_name: g
+        - user_name: nolevel@example.com
+        - level: CAN_VIEW
+  pipelines:
+    p:
+      name: p
+      permissions:
+        - level: CAN_VIEW
+          user_name: runner@example.com
+  experiments:
+    e:
+      name: /Shared/e
+  sql_warehouses:
+    w:
+      name: w
+      permissions:
+        - level: CAN_USE
+          group_name: users
+  secret_scopes:
+    s:
+      name: s
+      permissions:
+        - level: READ
+          group_name: readers
+  cluster_policies:
+    c:
+      name: c
+      permissions:
+        - level: CAN_USE
+          group_name: users
+targets:
+  dev:
+    mode: development
+  prod:
+    permissions:
+      - level: CAN_MANAGE
+        group_name: admins
+      - level: CAN_MANAGE
+        user_name: steve@example.com
+  shared:
+    workspace:
+      root_path: /Workspace/Shared/permissions
+    permissions:
+      - level: CAN_MANAGE
+        group_name: admins

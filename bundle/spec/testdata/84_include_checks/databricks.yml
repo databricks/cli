@@ -1,0 +1,12 @@
+# process_root_includes.go: an include entry is a relative path. A file named *.<type>.yml holds one
+# resource of that type (the spec recommends; Go validateSingleResourceDefined).
+bundle:
+  name: include-checks
+workspace:
+  host: https://acme.test
+include:
+  - resources/*.yml
+targets:
+  absolute:
+    workspace:
+      root_path: /Workspace/x

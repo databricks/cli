@@ -10,7 +10,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/env"
-	"github.com/databricks/cli/bundle/phases"
+	"github.com/databricks/cli/bundle/specphases"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
@@ -162,9 +162,9 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 	// Load bundle and select target.
 	ctx := cmd.Context()
 	if target := getTarget(cmd); target == "" {
-		phases.LoadDefaultTarget(ctx, b)
+		specphases.LoadDefaultTarget(ctx, b)
 	} else {
-		phases.LoadNamedTarget(ctx, b, target)
+		specphases.LoadNamedTarget(ctx, b, target)
 	}
 
 	if logdiag.HasError(ctx) {
@@ -252,7 +252,7 @@ func targetCompletion(cmd *cobra.Command, args []string, toComplete string) ([]s
 	}
 
 	// Load bundle but don't select a target (we're completing those).
-	phases.Load(ctx, b)
+	specphases.Load(ctx, b)
 	if logdiag.HasError(ctx) {
 		return nil, cobra.ShellCompDirectiveError
 	}

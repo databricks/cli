@@ -1,0 +1,5 @@
+# bundle/env/root.go: BUNDLE_ROOT is the older name of the variable (the spec warns: Δ43).
+bundle:
+  name: root-env-legacy
+workspace:
+  host: https://acme.test

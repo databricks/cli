@@ -1,0 +1,9 @@
+# set_variables.go:51-55: the environment cannot give a complex variable its value.
+bundle:
+  name: var-env-complex
+workspace:
+  host: https://acme.test
+variables:
+  c:
+    type: complex
+    default: {a: 1}

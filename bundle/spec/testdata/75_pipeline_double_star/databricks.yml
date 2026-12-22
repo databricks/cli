@@ -1,0 +1,25 @@
+# expand_pipeline_glob_paths.go:59-62, 92-100: a local notebook or file library path with ** gets a warning at the
+# path: ** matches one directory level, as *. A remote path gets none. The third path gets its ** from a variable:
+# Go reads the path after the references are resolved.
+bundle:
+  name: double-star
+workspace:
+  host: https://acme.test
+variables:
+  pattern:
+    default: ./src/**/plain.py
+resources:
+  pipelines:
+    p:
+      name: p
+      libraries:
+        - notebook:
+            path: ./src/**/nb.py
+        - file:
+            path: ./src/**/plain.py
+        - file:
+            path: ${var.pattern}
+        - file:
+            path: /Workspace/Users/someone/**/remote.py
+        - file:
+            path: ./src/a/plain.py

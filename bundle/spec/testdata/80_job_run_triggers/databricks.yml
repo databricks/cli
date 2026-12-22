@@ -1,0 +1,85 @@
+# validate_job_run_triggers.go, resolve_job_run_file_triggers.go: the triggers of a job run.
+bundle:
+  name: job-run-triggers
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      tags:
+        a: b
+targets:
+  two_kinds:
+    resources:
+      job_runs:
+        r:
+          job_id: ${resources.jobs.j.id}
+          lifecycle:
+            triggers:
+              - on_bundle_deploy: true
+                on_file_change: src/*.py
+  none:
+    resources:
+      job_runs:
+        r:
+          job_id: ${resources.jobs.j.id}
+          lifecycle:
+            triggers:
+              - {}
+  deploy_false:
+    resources:
+      job_runs:
+        r:
+          job_id: ${resources.jobs.j.id}
+          lifecycle:
+            triggers:
+              - on_bundle_deploy: false
+  blank:
+    resources:
+      job_runs:
+        r:
+          job_id: ${resources.jobs.j.id}
+          lifecycle:
+            triggers:
+              - on_file_change: " "
+  double_star:
+    resources:
+      job_runs:
+        r:
+          job_id: ${resources.jobs.j.id}
+          lifecycle:
+            triggers:
+              - on_file_change: src/**/a.py
+  absolute:
+    resources:
+      job_runs:
+        r:
+          job_id: ${resources.jobs.j.id}
+          lifecycle:
+            triggers:
+              - on_file_change: /src/a.py
+  bad_pattern:
+    resources:
+      job_runs:
+        r:
+          job_id: ${resources.jobs.j.id}
+          lifecycle:
+            triggers:
+              - on_file_change: "src/[a.py"
+  outside:
+    resources:
+      job_runs:
+        r:
+          job_id: ${resources.jobs.j.id}
+          lifecycle:
+            triggers:
+              - on_file_change: ../x/*.py
+  value_map:
+    resources:
+      job_runs:
+        r:
+          job_id: ${resources.jobs.j.id}
+          lifecycle:
+            triggers:
+              - on_value_change: ${resources.jobs.j.tags}

@@ -1,0 +1,38 @@
+# configure_app_thumbnail.go: the thumbnail of an app is the image at thumbnail_path. One target per
+# case: an image that is sent, a GIF, a PNG one byte over the limit, a missing file, and a thumbnail
+# written by hand.
+bundle:
+  name: app-thumbnail
+workspace:
+  host: https://acme.test
+resources:
+  apps:
+    a:
+      name: app
+      source_code_path: ./app
+targets:
+  ok:
+    resources:
+      apps:
+        a:
+          thumbnail_path: ./ok.png
+  gif:
+    resources:
+      apps:
+        a:
+          thumbnail_path: ./thumbnail.gif
+  large:
+    resources:
+      apps:
+        a:
+          thumbnail_path: ./large.png
+  missing:
+    resources:
+      apps:
+        a:
+          thumbnail_path: ./missing.png
+  direct:
+    resources:
+      apps:
+        a:
+          thumbnail: ./ok.png

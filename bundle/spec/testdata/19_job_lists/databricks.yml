@@ -1,0 +1,94 @@
+bundle:
+  name: job-lists
+workspace:
+  host: https://acme.test
+resources:
+  clusters:
+    pooled:
+      cluster_name: pooled
+      spark_version: 15.4.x-scala2.12
+      instance_pool_id: pool-1
+      driver_instance_pool_id: pool-2
+      node_type_id: i3.xlarge
+      enable_elastic_disk: true
+      num_workers: 1
+      aws_attributes:
+        instance_profile_arn: arn:aws:iam::1:instance-profile/p
+        zone_id: us-east-1a
+      workload_type:
+        clients:
+          jobs: false
+    plain:
+      cluster_name: plain
+      policy_id: ""
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      driver_instance_pool_id: pool-2
+      num_workers: 1
+  jobs:
+    j:
+      name: j
+      job_clusters:
+        - job_cluster_key: pooled
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            instance_pool_id: pool-1
+            driver_node_type_id: i3.2xlarge
+            azure_attributes:
+              availability: ON_DEMAND_AZURE
+            gcp_attributes:
+              google_service_account: sa@example.com
+              zone_id: us-central1-a
+        - job_cluster_key: no_workers
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            workload_type:
+              clients:
+                notebooks: false
+      tasks:
+        - task_key: zeta
+          job_cluster_key: pooled
+          notebook_task:
+            notebook_path: /Workspace/n
+        - task_key: alpha
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            instance_pool_id: pool-1
+            node_type_id: i3.xlarge
+            num_workers: 2
+          notebook_task:
+            notebook_path: /Workspace/n
+        - task_key: mid
+          existing_cluster_id: abc
+          notebook_task:
+            notebook_path: /Workspace/n
+        - task_key: alpha2
+          existing_cluster_id: abc
+          notebook_task:
+            notebook_path: /Workspace/n
+    sorted:
+      name: sorted
+      description: ""
+      max_concurrent_runs: 0
+      triggers:
+        - periodic:
+            interval: 1
+            unit: DAYS
+        - pause_status: UNPAUSED
+          periodic:
+            interval: 2
+            unit: DAYS
+      tasks:
+        - task_key: a
+          existing_cluster_id: abc
+          notebook_task:
+            notebook_path: /Workspace/n
+        - task_key: b
+          existing_cluster_id: abc
+          notebook_task:
+            notebook_path: /Workspace/n
+targets:
+  dev:
+    mode: development
+  prod: {}

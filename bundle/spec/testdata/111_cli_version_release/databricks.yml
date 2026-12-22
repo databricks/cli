@@ -1,0 +1,7 @@
+# verify_cli_version.go: a release build that does not meet the constraint is an error (a development build
+# only warns: 57_cli_version).
+bundle:
+  name: cli-version-release
+  databricks_cli_version: ">= 0.300.0"
+workspace:
+  host: https://acme.test

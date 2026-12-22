@@ -1,0 +1,13 @@
+# resolve_variable_references.go:152-160: the name of a lookup may refer to a variable, but not to one that is
+# itself looked up.
+bundle:
+  name: lookup-chain
+workspace:
+  host: https://acme.test
+variables:
+  a:
+    lookup:
+      cluster: first
+  b:
+    lookup:
+      cluster: ${var.a}

@@ -1,0 +1,13 @@
+# X7: a reference to a whole struct of the schema takes every field of it, the ones no file wrote as their zero
+# value (libs/dyn/convert/normalize.go:208-250).
+bundle:
+  name: whole-struct
+workspace:
+  host: https://acme.test
+variables:
+  deployment:
+    type: complex
+    default: ${bundle.deployment}
+  lock:
+    type: complex
+    default: ${bundle.deployment.lock}

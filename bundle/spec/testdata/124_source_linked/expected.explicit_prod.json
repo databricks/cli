@@ -1,0 +1,55 @@
+{
+  "config": {
+    "bundle": {
+      "environment": "explicit_prod",
+      "name": "source-linked",
+      "target": "explicit_prod"
+    },
+    "experimental": {
+      "python_wheel_wrapper": true
+    },
+    "resources": {
+      "jobs": {
+        "j": {
+          "deployment": {
+            "kind": "BUNDLE",
+            "metadata_file_path": "/Workspace/Users/steve@example.com/.bundle/source-linked/state/metadata.json"
+          },
+          "edit_mode": "UI_LOCKED",
+          "format": "MULTI_TASK",
+          "max_concurrent_runs": 1,
+          "name": "j",
+          "queue": {
+            "enabled": true
+          }
+        }
+      }
+    },
+    "sync": {
+      "paths": [
+        "."
+      ]
+    },
+    "workspace": {
+      "artifact_path": "/Workspace/Users/steve@example.com/.bundle/source-linked/artifacts",
+      "current_user": {
+        "displayName": "Steve",
+        "domain_friendly_name": "steve",
+        "id": "1",
+        "short_name": "steve",
+        "userName": "steve@example.com"
+      },
+      "file_path": "/Workspace/Users/steve@example.com/files",
+      "host": "$HOST",
+      "resource_path": "/Workspace/Users/steve@example.com/.bundle/source-linked/resources",
+      "root_path": "/Workspace/Users/steve@example.com/.bundle/source-linked",
+      "state_path": "/Workspace/Users/steve@example.com/.bundle/source-linked/state",
+      "sync_mode": "in-place"
+    }
+  },
+  "diagnostics": [
+    "warning experimental.python_wheel_wrapper: Python wheel notebook wrapper is not available when using source-linked deployment mode. You can disable this mode by setting 'workspace.sync_mode: overwrite'",
+    "warning workspace.file_path: workspace.file_path setting will be ignored in source-linked deployment mode",
+    "warning workspace.sync_mode: source-linked deployment in non-development mode is deprecated and will not be supported in a future release"
+  ]
+}

@@ -1,0 +1,13 @@
+# translate_paths.go:151: a file path outside the sync root.
+bundle:
+  name: bundle
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      tasks:
+        - task_key: t
+          spark_python_task:
+            python_file: ../outside/a.py

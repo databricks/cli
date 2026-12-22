@@ -1,0 +1,53 @@
+# configure_cluster_policy_definition.go: the two JSON fields of a cluster policy, definition and
+# policy_family_definition_overrides, may be written as a map, which becomes its JSON text; a string stays as it
+# is written, and any other kind is an error.
+bundle:
+  name: policy-json-fields
+workspace:
+  host: https://acme.test
+targets:
+  maps:
+    resources:
+      cluster_policies:
+        own:
+          name: own
+          definition:
+            spark_version:
+              type: fixed
+              value: 15.4.x-scala2.12
+            autotermination_minutes:
+              type: fixed
+              value: 30
+        family:
+          name: family
+          policy_family_id: personal-vm
+          policy_family_definition_overrides:
+            enable_elastic_disk:
+              type: fixed
+              value: true
+            autotermination_minutes:
+              type: fixed
+              value: 30
+  strings:
+    resources:
+      cluster_policies:
+        own:
+          name: own
+          definition: '{"autotermination_minutes":{"type":"fixed","value":30}}'
+        family:
+          name: family
+          policy_family_id: personal-vm
+          policy_family_definition_overrides: '{"autotermination_minutes":{"type":"fixed","value":30}}'
+  list_definition:
+    resources:
+      cluster_policies:
+        own:
+          name: own
+          definition: [1, 2]
+  list_overrides:
+    resources:
+      cluster_policies:
+        family:
+          name: family
+          policy_family_id: personal-vm
+          policy_family_definition_overrides: [1, 2]
