@@ -1,6 +1,7 @@
 package completion
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -185,16 +186,13 @@ func TestInstallEmptyFile(t *testing.T) {
 }
 
 func TestInstallFishDanglingSymlinkRefused(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("creating symlinks needs extra privileges on Windows")
-	}
 	home := t.TempDir()
 	filePath := TargetFilePath(Fish, home)
 	require.NoError(t, os.MkdirAll(filepath.Dir(filePath), 0o755))
-	require.NoError(t, os.Symlink(filepath.Join(home, "dotfiles", "databricks.fish"), filePath))
+	symlinkOrSkip(t, filepath.Join(home, "dotfiles", "databricks.fish"), filePath)
 
 	_, _, err := Install(t.Context(), Fish, home)
-	assert.ErrorContains(t, err, "is a symlink to a file that does not exist")
+	assert.ErrorContains(t, err, "which does not exist")
 
 	info, err := os.Lstat(filePath)
 	require.NoError(t, err)
@@ -202,12 +200,9 @@ func TestInstallFishDanglingSymlinkRefused(t *testing.T) {
 }
 
 func TestInstallSymlinkLoopRefused(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("creating symlinks needs extra privileges on Windows")
-	}
 	home := t.TempDir()
 	rcPath := filepath.Join(home, ".zshrc")
-	require.NoError(t, os.Symlink(rcPath, rcPath))
+	symlinkOrSkip(t, rcPath, rcPath)
 
 	_, _, err := Install(t.Context(), Zsh, home)
 	assert.ErrorContains(t, err, "resolve ")
@@ -215,4 +210,69 @@ func TestInstallSymlinkLoopRefused(t *testing.T) {
 	info, err := os.Lstat(rcPath)
 	require.NoError(t, err)
 	assert.NotZero(t, info.Mode()&os.ModeSymlink, "the link must not be replaced")
+}
+
+// symlinkOrSkip skips the test where the OS refuses to create links (Windows
+// without developer mode), so the symlink tests still run where it allows them.
+func symlinkOrSkip(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks are unavailable: %v", err)
+	}
+}
+
+func TestInstallUninstallThroughSymlink(t *testing.T) {
+	home := t.TempDir()
+	dotfile := filepath.Join(home, "dotfiles", "zshrc")
+	require.NoError(t, os.MkdirAll(filepath.Dir(dotfile), 0o755))
+	require.NoError(t, os.WriteFile(dotfile, []byte("# user config\n"), 0o600))
+	rcPath := filepath.Join(home, ".zshrc")
+	symlinkOrSkip(t, dotfile, rcPath)
+
+	_, _, err := Install(t.Context(), Zsh, home)
+	require.NoError(t, err)
+	assertSymlink(t, rcPath)
+	content, err := os.ReadFile(dotfile)
+	require.NoError(t, err)
+	assert.Contains(t, string(content), BeginMarker)
+	info, err := os.Stat(dotfile)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	_, wasInstalled, err := Uninstall(Zsh, home)
+	require.NoError(t, err)
+	assert.True(t, wasInstalled)
+	assertSymlink(t, rcPath)
+	content, err = os.ReadFile(dotfile)
+	require.NoError(t, err)
+	assert.Equal(t, "# user config\n", string(content))
+}
+
+func TestInstallSymlinkChainTooLongRefused(t *testing.T) {
+	home := t.TempDir()
+	target := TargetFilePath(Fish, home)
+	require.NoError(t, os.MkdirAll(filepath.Dir(target), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(home, "user.fish"), []byte("# user completions\n"), 0o644))
+	// Longer than any OS follows (Linux 40, macOS 32, Windows 63), shorter than EvalSymlinks (255).
+	prev := filepath.Join(home, "user.fish")
+	for i := range 70 {
+		link := filepath.Join(home, fmt.Sprintf("link%d", i))
+		symlinkOrSkip(t, prev, link)
+		prev = link
+	}
+	symlinkOrSkip(t, prev, target)
+
+	_, _, err := Install(t.Context(), Fish, home)
+	assert.ErrorContains(t, err, "resolve ")
+	content, err := os.ReadFile(filepath.Join(home, "user.fish"))
+	require.NoError(t, err)
+	assert.Equal(t, "# user completions\n", string(content))
+	assertSymlink(t, target)
+}
+
+func assertSymlink(t *testing.T, path string) {
+	t.Helper()
+	info, err := os.Lstat(path)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink, "%s must stay a symlink", path)
 }

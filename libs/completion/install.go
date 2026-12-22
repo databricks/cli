@@ -78,20 +78,36 @@ func installRC(filePath string, shell Shell) (string, bool, error) {
 // resolveSymlinks returns the file a write to path must replace. RC files are
 // often symlinks into a dotfiles repo, and an atomic write renames over the
 // path entry itself, so writing to the link would turn it into a regular file
-// and leave the dotfile unchanged. A path that does not exist (yet) is
-// returned as is; a link whose target does not exist is refused, since there
-// is no file to edit and replacing the link would silently detach it.
+// and leave the dotfile unchanged. Only a path that is itself a link is
+// resolved: resolving every path would fail on Windows junctions above a plain
+// file. A link the OS cannot follow (a missing target, a loop, a chain longer
+// than the OS allows) is refused, since the shell could not read it either.
 func resolveSymlinks(path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err == nil {
-		return resolved, nil
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return path, nil
 	}
-	if !errors.Is(err, fs.ErrNotExist) {
-		// Writing to the path as given would replace a link we could not resolve.
+	if err != nil {
+		return "", fmt.Errorf("inspect %s: %w", filepath.ToSlash(path), err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return path, nil
+	}
+
+	// EvalSymlinks follows more links than the OS does, so check with Stat first.
+	if _, err := os.Stat(path); err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("resolve %s: %w", filepath.ToSlash(path), err)
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return "", fmt.Errorf("resolve %s: %w", filepath.ToSlash(path), err)
+		}
+		return "", fmt.Errorf("%s links to %s, which does not exist", filepath.ToSlash(path), filepath.ToSlash(target))
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
 		return "", fmt.Errorf("resolve %s: %w", filepath.ToSlash(path), err)
 	}
-	if info, lerr := os.Lstat(path); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
-		return "", fmt.Errorf("%s is a symlink to a file that does not exist: %w", filepath.ToSlash(path), err)
-	}
-	return path, nil
+	return resolved, nil
 }

@@ -160,12 +160,9 @@ func TestInstallThenUninstallRoundTrip(t *testing.T) {
 }
 
 func TestUninstallDanglingSymlinkNotInstalled(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("creating symlinks needs extra privileges on Windows")
-	}
 	home := t.TempDir()
 	rcPath := filepath.Join(home, ".zshrc")
-	require.NoError(t, os.Symlink(filepath.Join(home, "dotfiles", "zshrc"), rcPath))
+	symlinkOrSkip(t, filepath.Join(home, "dotfiles", "zshrc"), rcPath)
 
 	_, wasInstalled, err := Uninstall(Zsh, home)
 	require.NoError(t, err)
