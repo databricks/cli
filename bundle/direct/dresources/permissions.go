@@ -2,12 +2,14 @@ package dresources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
 
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -22,6 +24,7 @@ var permissionResourceToObjectType = map[string]string{
 	"dashboards":              "/dashboards/",
 	"genie_spaces":            "/genie/",
 	"genie_agents":            "/genie/",
+	"zero_ops_agents":         "/zero-ops-agents/",
 	"database_instances":      "/database-instances/",
 	"postgres_projects":       "/database-projects/",
 	"jobs":                    "/jobs/",
@@ -200,6 +203,13 @@ func (r *ResourcePermissions) DoRead(ctx context.Context, id string) (*Permissio
 		RequestObjectType: extractedType,
 	})
 	if err != nil {
+		// The permissions endpoint also returns 403 for a missing ZeroOps agent.
+		if extractedType == "zero-ops-agents" && errors.Is(err, apierr.ErrPermissionDenied) {
+			agent := ResourceZeroOpsAgent{client: r.client}
+			if _, readErr := agent.DoRead(ctx, extractedID); apierr.IsMissing(readErr) {
+				return nil, readErr
+			}
+		}
 		return nil, err
 	}
 

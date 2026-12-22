@@ -8,7 +8,7 @@
   "effective_value": "value",
   "expire_time": "3030-01-02T03:04:05Z",
   "full_name": "main.default.one-digit-hour",
-  "metastore_id": "test-metastore-id",
+  "metastore_id": "[UUID]",
   "name": "one-digit-hour",
   "owner": "[USERNAME]",
   "schema_name": "default",

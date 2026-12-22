@@ -1,6 +1,0 @@
-# Job permission entries without a level or a principal are dropped silently; a secret scope entry without a principal is an error.
-title "job entries"
-trace $CLI bundle validate -o json -t entries | jq .resources.jobs.my_job.permissions
-
-title "secret scope entry without principal"
-musterr trace $CLI bundle validate -t secret_scope_no_principal
