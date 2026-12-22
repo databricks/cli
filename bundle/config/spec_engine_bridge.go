@@ -26,34 +26,51 @@ func (r *Root) SetSpecEngineResult(encoded []byte, locate func(*structpath.PathN
 	if err != nil {
 		return err
 	}
-	var root Root
-	// The engine reported what the files got wrong.
-	sv, _, err := structvar.DecodeYAMLNode("", node, &root, func(path *structpath.PathNode, _ []diag.Location) []diag.Location {
-		return locate(path)
-	})
+	root, sv, err := decodeSpecEngineResult(node, locate, nil)
 	if err != nil {
 		return err
 	}
-	root.variableProvenance = r.variableProvenance
-	root.targetOverrides = r.targetOverrides
-	root.inlinedReferences = r.inlinedReferences
-	*r = root
-	r.store(sv)
 
 	var zeros []*structpath.PathNode
 	zeroScalars(node, nil, &zeros)
-	view := r.View()
+	view := structvar.NewView(root, sv.Refs, sv.Locations).Written()
+	absent := map[string]bool{}
 	for _, path := range zeros {
-		if view.Lookup(path).IsValid() {
-			continue
+		if !presentIn(view, path) {
+			absent[path.String()] = true
 		}
-		var locs []diag.Location
+	}
+	if len(absent) > 0 {
+		root, sv, err = decodeSpecEngineResult(node, locate, absent)
+		if err != nil {
+			return err
+		}
+	}
+
+	root.variableProvenance = r.variableProvenance
+	root.targetOverrides = r.targetOverrides
+	root.inlinedReferences = r.inlinedReferences
+	*r = *root
+	r.store(sv)
+	return nil
+}
+
+// decodeSpecEngineResult decodes the engine's JSON document node with the locations locate gives.
+// A path in absent has none of its own and gets the locations of the nearest value above it.
+func decodeSpecEngineResult(node *yaml.Node, locate func(*structpath.PathNode) []diag.Location, absent map[string]bool) (*Root, *structvar.StructVar, error) {
+	var root Root
+	// The engine reported what the files got wrong.
+	sv, _, err := structvar.DecodeYAMLNode("", node, &root, func(path *structpath.PathNode, _ []diag.Location) []diag.Location {
+		locs := locate(path)
+		if len(locs) > 0 || !absent[path.String()] {
+			return locs
+		}
 		for p := path.Parent(); p != nil && len(locs) == 0; p = p.Parent() {
 			locs = locate(p)
 		}
-		r.SetLocations(path, locs)
-	}
-	return nil
+		return locs
+	})
+	return &root, sv, err
 }
 
 // zeroScalars appends the paths of the zero scalars (false, 0, "") in the JSON document node to out.
@@ -76,4 +93,19 @@ func zeroScalars(node *yaml.Node, path *structpath.PathNode, out *[]*structpath.
 		}
 	default:
 	}
+}
+
+// presentIn reports whether the value at path is an entry of its parent in view: a zero that the
+// view does not show is still found by a lookup.
+func presentIn(view structvar.View, path *structpath.PathNode) bool {
+	key, ok := path.StringKey()
+	if !ok {
+		return true
+	}
+	for k := range view.Lookup(path.Parent()).MapItems() {
+		if k == key {
+			return true
+		}
+	}
+	return false
 }
