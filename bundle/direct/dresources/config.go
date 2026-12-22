@@ -225,6 +225,9 @@ type ResourceLifecycleConfig struct {
 
 	// SensitiveFields: fields that are sensitive and should not be logged.
 	SensitiveFields []FieldRule `yaml:"sensitive_fields,omitempty"`
+
+	// FilledOnRead: input-only fields populated by the resource's remote read from other fields.
+	FilledOnRead []FieldRule `yaml:"filled_on_read,omitempty"`
 }
 
 // Config is the root configuration structure for resource lifecycle behavior.
@@ -265,6 +268,7 @@ var empty = ResourceLifecycleConfig{
 	StableOutputFields:    nil,
 	HashedFields:          nil,
 	SensitiveFields:       nil,
+	FilledOnRead:          nil,
 }
 
 // loadConfigs parses every embedded YAML file into the hand-written or the generated

@@ -1511,6 +1511,9 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	for _, p := range cfg.StableOutputFields {
 		assert.NoError(t, structaccess.ValidatePattern(remoteType, p.Field), "StableOutputFields %s: must be a valid RemoteType path", p.Field)
 	}
+	for _, p := range cfg.FilledOnRead {
+		assert.NoError(t, structaccess.ValidatePattern(remoteType, p.Field), "FilledOnRead %s: must be a valid RemoteType path", p.Field)
+	}
 }
 
 // TestOverrideChangeDescNilRemote: the planner passes a nil remote state when a resource in

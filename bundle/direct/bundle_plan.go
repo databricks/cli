@@ -462,7 +462,7 @@ func (b *DeploymentBundle) checkInputOnlyRefs(plan *deployplan.Plan, states map[
 				if err != nil {
 					continue
 				}
-				if !isInputOnlyField(adapter, fieldPath) || dresources.FilledOnRead(config.GetResourceTypeFromKey(targetKey), fieldPath) {
+				if !isInputOnlyField(adapter, fieldPath) || adapter.FieldFilledOnRead(fieldPath) {
 					continue
 				}
 				errs = append(errs, fmt.Errorf("resource %s: field %s references %s, which the API does not return for the unchanged %s; deploy --plan cannot resolve it, so run 'bundle deploy' without --plan", resourceKey, path, target, targetKey))
