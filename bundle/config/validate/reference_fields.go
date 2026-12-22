@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/bundle/trampoline"
 	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -69,8 +68,8 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			continue
 		}
 		d := diag.Errorf("cannot resolve %q: %s", "${"+f.Reference+"}", f.Err)
-		d[0].Locations = f.Value.Locations()
-		d[0].Paths = dyn.ToStructPaths(f.Path)
+		d[0].Locations = f.Locations
+		d[0].Paths = []*structpath.PathNode{f.Path}
 		diags = append(diags, d...)
 	}
 	return diags
@@ -84,7 +83,7 @@ func cycleDiags(b *bundle.Bundle, cycle *dagrun.CycleError) diag.Diagnostics {
 	// Point at the resource the message names first: the one holding the reference that starts
 	// the cycle (in a cycle of one, Nodes[0] refers to itself).
 	node := cycle.Nodes[min(1, len(cycle.Nodes)-1)]
-	if path, err := structpath.ParsePath(node); err == nil {
+	if path, err := structpath.ParseKey(node); err == nil {
 		diags[0].Locations = b.Config.GetLocationsOf(path)
 		diags[0].Paths = []*structpath.PathNode{path}
 	}
@@ -93,17 +92,18 @@ func cycleDiags(b *bundle.Bundle, cycle *dagrun.CycleError) diag.Diagnostics {
 
 // isInWheelTask reports whether path is in a job task field that the python wheel wrapper moves out
 // of the tasks it wraps.
-func isInWheelTask(path dyn.Path) bool {
-	if len(path) < 6 || path[0].Key() != "resources" || path[1].Key() != "jobs" || path[3].Key() != "tasks" {
+func isInWheelTask(path *structpath.PathNode) bool {
+	if path.Len() < 6 || path.KeyAt(0) != "resources" || path.KeyAt(1) != "jobs" || path.KeyAt(3) != "tasks" {
 		return false
 	}
-	return trampoline.IsMovedTaskField(path[5:])
+	return trampoline.IsMovedTaskField(path.SkipPrefix(5))
 }
 
 // mayBeWrapped reports whether the python wheel wrapper may wrap the job task at path. The wrapper
 // decides after the build, which may upload a local library to the workspace, so a Python wheel
 // task with a local library may be wrapped too.
-func mayBeWrapped(b *bundle.Bundle, path dyn.Path) bool {
-	task := b.Config.Resources.Jobs[path[2].Key()].Tasks[path[4].Index()]
+func mayBeWrapped(b *bundle.Bundle, path *structpath.PathNode) bool {
+	index, _ := path.AsSlice()[4].Index()
+	task := b.Config.Resources.Jobs[path.KeyAt(2)].Tasks[index]
 	return trampoline.WrapsTask(task) || (task.PythonWheelTask != nil && libraries.IsTaskWithLocalLibraries(task))
 }
