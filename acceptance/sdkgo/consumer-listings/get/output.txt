@@ -59,7 +59,12 @@
 === a draft
 
 >>> musterr [CLI] consumer-listings get [UUID][4]
-Error: Resource marketplace.Listing not found: [UUID][4]
+Error: Listing [UUID][4] has been removed by the provider. This operation cannot be performed.
+
+=== a listing that doesn't exist
+
+>>> musterr [CLI] consumer-listings get missing-listing
+Error: Listing missing-listing has been removed by the provider. This operation cannot be performed.
 
 === without an ID, the command loads the names for a prompt, which needs a terminal
 
@@ -80,6 +85,10 @@ Error: expected to have
 {
   "method": "GET",
   "path": "/api/2.1/marketplace-consumer/listings/[UUID][4]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/missing-listing"
 }
 {
   "method": "GET",
