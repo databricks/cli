@@ -1,0 +1,8 @@
+title "Deploy a schema with a model service in it, and rename the schema out of band"
+trace $CLI bundle deploy
+trace $CLI schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "The model service is still at its recorded name and not under the schema's new one, so destroy deletes it there"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
