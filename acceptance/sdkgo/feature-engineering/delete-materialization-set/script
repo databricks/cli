@@ -1,0 +1,12 @@
+NOWAIT_ID=$($CLI feature-engineering create-materialization-set --json '{"materialized_features": [{"feature_name": "main.myschema.feat_nowait", "offline_store_config": {"catalog_name": "main", "schema_name": "myschema", "table_name_prefix": "nowait"}, "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}}]}' | jq -r .materialization_set_id)
+WAIT_ID=$($CLI feature-engineering create-materialization-set --json '{"materialized_features": [{"feature_name": "main.myschema.feat_wait", "offline_store_config": {"catalog_name": "main", "schema_name": "myschema", "table_name_prefix": "wait"}, "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}}]}' | jq -r .materialization_set_id)
+rm -f "$OUT_REQUESTS"
+
+title "with --no-wait, the command starts the operation and gets it once"
+trace $CLI feature-engineering delete-materialization-set $NOWAIT_ID --no-wait
+
+title "without --no-wait, the command waits for the operation"
+trace $CLI feature-engineering delete-materialization-set $WAIT_ID
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

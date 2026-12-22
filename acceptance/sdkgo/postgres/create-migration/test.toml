@@ -1,0 +1,25 @@
+# The test server models no migration.
+[[Server]]
+Pattern = "POST /api/2.0/postgres/migrations"
+Response.Body = '''
+{
+  "name": "migrations/mig-1/operations/op-1",
+  "done": false
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/postgres/migrations/mig-1/operations/op-1"
+Response.Body = '''
+{
+  "name": "migrations/mig-1/operations/op-1",
+  "done": true,
+  "response": {
+    "name": "migrations/mig-1",
+    "source_connection": "conn-1",
+    "database_mappings": [{"source_database": "src", "target_database": "dst"}],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
+    "state": "CREATED"
+  }
+}
+'''

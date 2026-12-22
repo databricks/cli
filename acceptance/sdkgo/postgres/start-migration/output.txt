@@ -1,0 +1,38 @@
+
+=== with --no-wait, the command starts the operation and gets it once, still running
+
+>>> [CLI] postgres start-migration migrations/mig-nowait --no-wait
+{
+  "done": false,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.MigrationOperationMetadata"
+  },
+  "name": "migrations/mig-nowait/operations/op-1"
+}
+
+=== without --no-wait, the command waits for the operation
+
+>>> [CLI] postgres start-migration migrations/mig-wait
+{}
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/migrations/mig-nowait/start",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/migrations/mig-nowait/operations/op-1"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/migrations/mig-wait/start",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/migrations/mig-wait/operations/op-2"
+}

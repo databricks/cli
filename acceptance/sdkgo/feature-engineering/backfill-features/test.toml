@@ -1,0 +1,8 @@
+# The test server models no backfill.
+[[Server]]
+Pattern = "POST /api/2.0/feature-engineering/features:backfill"
+Response.Body = '{"name": "operations/op-1", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/feature-engineering/operations/op-1"
+Response.Body = '{"name": "operations/op-1", "done": true, "response": {}}'
