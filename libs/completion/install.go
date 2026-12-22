@@ -87,9 +87,8 @@ func resolveSymlinks(path string) (string, error) {
 		return resolved, nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
-		// EvalSymlinks can fail on paths a plain open handles (e.g. some
-		// Windows mapped or subst drives); keep the path as given then.
-		return path, nil
+		// Writing to the path as given would replace a link we could not resolve.
+		return "", fmt.Errorf("resolve %s: %w", filepath.ToSlash(path), err)
 	}
 	if info, lerr := os.Lstat(path); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
 		return "", fmt.Errorf("%s is a symlink to a file that does not exist: %w", filepath.ToSlash(path), err)

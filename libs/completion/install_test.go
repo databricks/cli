@@ -200,3 +200,19 @@ func TestInstallFishDanglingSymlinkRefused(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotZero(t, info.Mode()&os.ModeSymlink, "the link must not be replaced")
 }
+
+func TestInstallSymlinkLoopRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs extra privileges on Windows")
+	}
+	home := t.TempDir()
+	rcPath := filepath.Join(home, ".zshrc")
+	require.NoError(t, os.Symlink(rcPath, rcPath))
+
+	_, _, err := Install(t.Context(), Zsh, home)
+	assert.ErrorContains(t, err, "resolve ")
+
+	info, err := os.Lstat(rcPath)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink, "the link must not be replaced")
+}
