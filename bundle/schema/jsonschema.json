@@ -4098,6 +4098,10 @@
                         "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
                       },
+                      "notifications": {
+                        "description": "Existing workspace destinations to notify for each event type. Deployment replaces the entire subscription. Omitting `notifications` or setting it to `[]` clears all destinations, including those added in the workspace.",
+                        "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/zeroops.EventSubscription"
+                      },
                       "pause_status": {
                         "description": "[Beta] Controls whether the agent investigates new issues. When unspecified, the behavior\ndefaults to `UNPAUSED`. If the agent was previously unpaused, pausing it does not\nautomatically disable data quality monitoring for referenced schemas.",
                         "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.ZeroOpsAgentPauseStatus",
@@ -4119,7 +4123,7 @@
                         "x-databricks-launch-stage": "PUBLIC_BETA"
                       },
                       "zero_ops_agent_id": {
-                        "description": "Agent ID. If omitted, the service assigns one. Changing it recreates the agent and permanently deletes its insights.",
+                        "description": "Agent ID. If omitted, the service assigns one. Changing it recreates the agent and permanently deletes its insights.\nDevelopment mode does not prefix this ID. To deploy separate agents to the same workspace, omit the ID or use a different ID for each target.",
                         "$ref": "#/$defs/string"
                       }
                     },
@@ -23974,6 +23978,35 @@
                 }
               ]
             },
+            "zeroops.EventSubscription": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Receivers to notify when one type of ZeroOps event occurs.",
+                  "properties": {
+                    "event_type": {
+                      "description": "[Beta] Event that triggers notifications. Each event type may appear only once.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.NotificationEventType",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "receivers": {
+                      "description": "[Beta] A list of 1 to 25 unique notification destinations.\nTo stop notifying everyone about this event type, remove its entry.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/zeroops.Receiver",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "event_type",
+                    "receivers"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "zeroops.ExcludeAssetSelector": {
               "oneOf": [
                 {
@@ -24064,6 +24097,24 @@
                 }
               ]
             },
+            "zeroops.NotificationEventType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "ZeroOps events that can trigger notifications.",
+                  "enum": [
+                    "ZERO_OPS_NEW_INSIGHT"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "zeroops.OwnerSelector": {
               "oneOf": [
                 {
@@ -24105,6 +24156,26 @@
                   "enumDescriptions": [
                     "[Beta]"
                   ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.Receiver": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A destination for ZeroOps notifications.",
+                  "properties": {
+                    "destination_id": {
+                      "description": "[Beta] ID of an existing notification destination the caller is allowed to use.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
                 },
                 {
                   "type": "string",
@@ -26736,6 +26807,20 @@
                   }
                 ]
               },
+              "zeroops.EventSubscription": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.EventSubscription"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
               "zeroops.ExcludeAssetSelector": {
                 "oneOf": [
                   {
@@ -26770,6 +26855,20 @@
                     "type": "array",
                     "items": {
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.OwnerSelectorResourceType"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "zeroops.Receiver": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.Receiver"
                     }
                   },
                   {

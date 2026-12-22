@@ -2170,6 +2170,13 @@ resources:
             Immutable resource name of the agent, in the format `agents/{zero_ops_agent_id}`.
           "x-databricks-field-behaviors_output_only": |-
             true
+        "notifications":
+          "description": |-
+            Existing workspace destinations to notify for each event type. Deployment replaces the entire subscription. Omitting `notifications` or setting it to `[]` clears all destinations, including those added in the workspace.
+          "$fields":
+            "event_type":
+              "description": |-
+                Event that triggers notifications. Each event type may appear only once.
         "permissions":
           "description": |-
             The permissions to apply to this resource.
@@ -2206,6 +2213,7 @@ resources:
         "zero_ops_agent_id":
           "description": |-
             Agent ID. If omitted, the service assigns one. Changing it recreates the agent and permanently deletes its insights.
+            Development mode does not prefix this ID. To deploy separate agents to the same workspace, omit the ID or use a different ID for each target.
 run_as:
   "description": |-
     The identity to use when running Declarative Automation Bundles resources.
