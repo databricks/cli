@@ -12,5 +12,8 @@ trace musterr $CLI notification-destinations update $DESTINATION_ID --json '{}'
 title "a config of another destination type"
 trace musterr $CLI notification-destinations update $DESTINATION_ID --json '{"config": {"slack": {"url": "https://hooks.slack.test/services/T0/B0/secret"}}}'
 
+title "an id in --json, which the path holds"
+trace $CLI notification-destinations update $DESTINATION_ID --json '{"id": "other-destination", "display_name": "Pager"}'
+
 title "Recorded requests"
 trace print_requests.py --get //notification-destinations
