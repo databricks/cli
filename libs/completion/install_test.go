@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -278,4 +279,30 @@ func assertSymlink(t *testing.T, path string) {
 	info, err := os.Lstat(path)
 	require.NoError(t, err)
 	assert.NotZero(t, info.Mode()&os.ModeSymlink, "%s must stay a symlink", path)
+}
+
+func TestInstallUninstallUnderWindowsJunction(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("junctions exist only on Windows")
+	}
+	dir := t.TempDir()
+	realHome := filepath.Join(dir, "real")
+	require.NoError(t, os.Mkdir(realHome, 0o755))
+	home := filepath.Join(dir, "junction")
+	out, err := exec.Command("cmd", "/c", "mklink", "/J", home, realHome).CombinedOutput()
+	require.NoError(t, err, string(out))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".zshrc"), []byte("# user config\n"), 0o644))
+
+	_, _, err = Install(t.Context(), Zsh, home)
+	require.NoError(t, err)
+	content, err := os.ReadFile(filepath.Join(realHome, ".zshrc"))
+	require.NoError(t, err)
+	assert.Contains(t, string(content), BeginMarker)
+
+	_, wasInstalled, err := Uninstall(Zsh, home)
+	require.NoError(t, err)
+	assert.True(t, wasInstalled)
+	content, err = os.ReadFile(filepath.Join(realHome, ".zshrc"))
+	require.NoError(t, err)
+	assert.Equal(t, "# user config\n", string(content))
 }

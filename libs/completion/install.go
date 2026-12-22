@@ -82,6 +82,9 @@ func installRC(filePath string, shell Shell) (string, bool, error) {
 // resolved: resolving every path would fail on Windows junctions above a plain
 // file. A link the OS cannot follow (a missing target, a loop, a chain longer
 // than the OS allows) is refused, since the shell could not read it either.
+// Known limit: on Windows, EvalSymlinks also fails when a junction lies above
+// a symlinked profile or above its target, so such a link is refused too
+// rather than replaced.
 func resolveSymlinks(path string) (string, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
