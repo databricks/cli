@@ -63,8 +63,14 @@ func TestWorkspaceFilesClientWriteNotebookOtherNameNotExists(t *testing.T) {
 		name    string
 		content string
 	}{
-		{"dup.ipynb", jupyter},
-		{"dup.PY", "# Databricks notebook source\nprint(1)"},
+		{
+			name:    "dup.ipynb",
+			content: jupyter,
+		},
+		{
+			name:    "dup.PY",
+			content: "# Databricks notebook source\nprint(1)",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
