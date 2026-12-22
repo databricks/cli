@@ -499,7 +499,7 @@ func TestWriteBatchesReportsProgress(t *testing.T) {
 }
 
 // TestIngestUnarySetupErrorsReportProgress checks that a client setup failure
-// reports the first batch as failed and not sent, so the JSON error names it.
+// reports every record as not sent, so the JSON error names them all.
 func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
 	rows := []json.RawMessage{json.RawMessage(`{"id":1}`), json.RawMessage(`{"id":2}`)}
 	for _, tc := range []struct {
@@ -508,12 +508,12 @@ func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
 		table    string
 	}{
 		{
-			name:     "an SDK constructor failure reports batch 1 as not sent",
+			name:     "an SDK constructor failure reports every record as not sent",
 			endpoint: "",
 			table:    "main.default.events",
 		},
 		{
-			name:     "a unary client constructor failure reports batch 1 as not sent",
+			name:     "a unary client constructor failure reports every record as not sent",
 			endpoint: "https://1.zerobus.region.cloud.databricks.test",
 			table:    "",
 		},
@@ -524,7 +524,7 @@ func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
 			require.Error(t, err)
 			writeErr, ok := errors.AsType[*WriteError](err)
 			require.True(t, ok)
-			assert.Equal(t, WriteProgress{Failed: len(rows), Total: len(rows), Outcome: BatchNotSent}, writeErr.Progress)
+			assert.Equal(t, WriteProgress{Total: len(rows)}, writeErr.Progress)
 		})
 	}
 }

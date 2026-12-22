@@ -26,22 +26,22 @@ func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *Tok
 	batches := splitBatches(rows, maxBatchBytes)
 	client, err := sdk.New(endpoint, workspaceURL, sdkOptions(insecureSkipVerify)...)
 	if err != nil {
-		return 0, setupError(err, batches, len(rows))
+		return 0, setupError(err, len(rows))
 	}
 	defer client.Close()
 	defer tokens.deleteRejected(ctx)
 	unary, err := client.NewUnaryClientWithProvider(tokens.Table, tokens, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
 	if err != nil {
-		return 0, setupError(err, batches, len(rows))
+		return 0, setupError(err, len(rows))
 	}
 
 	return writeBatches(ctx, unary, batches, onBatchError)
 }
 
-// setupError marks a client setup failure before any batch was sent: the first
-// batch failed and the rest were not sent. Nothing reached the endpoint.
-func setupError(err error, batches [][][]byte, total int) error {
-	return &WriteError{Progress: WriteProgress{Failed: len(batches[0]), Total: total, Outcome: BatchNotSent}, Err: err}
+// setupError marks a client setup failure before any batch was sent. Nothing
+// reached the endpoint, so every record is reported as not sent.
+func setupError(err error, total int) error {
+	return &WriteError{Progress: WriteProgress{Total: total}, Err: err}
 }
 
 func sdkOptions(insecureSkipVerify bool) []sdk.Option {
