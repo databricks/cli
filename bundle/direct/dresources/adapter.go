@@ -142,8 +142,10 @@ type IResource interface {
 	// [Optional] IDFromState returns the ID the state gives the resource, for resource types whose ID
 	// is built from their own fields (a UC full name). With it, an update that changes the ID only to
 	// follow a parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
-	// The ID must be a UC full name: dot-joined, parent first, compared case-insensitively; the plan
-	// finds the resources in a renamed parent by it (see findInMovedParents).
+	// For a UC parent (a schema, a volume) and the resources in it (parent_id_fields,
+	// moves_with_parent), it is a UC full name: dot-joined, parent first, compared
+	// case-insensitively; the plan finds the resources in a renamed parent by it (see
+	// findInMovedParents). Another form (grants: schemas/main.s) is the prefix of no resource ID.
 	// Example: func (*ResourceVolume) IDFromState(state *VolumeState) string
 	IDFromState(state any) string
 

@@ -310,7 +310,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			}
 		case parent.Unbound:
 			entry.Unbound = true
-			log.Warnf(ctx, "%s, as %s was; remote deletion not confirmed", deployplan.RemovedFromStateLine(action.ResourceKey), entry.WithParent)
+			log.Warnf(ctx, "%s, as %s was; remote deletion not confirmed", deployplan.RemovedFromStateLine(action.ResourceKey), strings.TrimPrefix(entry.WithParent, "resources."))
 		}
 	}
 }

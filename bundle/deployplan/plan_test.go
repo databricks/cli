@@ -505,7 +505,7 @@ func TestChangesHasIDChange(t *testing.T) {
 
 func TestWithParentIsADeleteThatSendsNoCall(t *testing.T) {
 	gone := &deployplan.PlanEntry{Action: deployplan.Delete, Gone: true}
-	withParent := &deployplan.PlanEntry{Action: deployplan.Delete, Gone: true, WithParent: "resources.schemas.s"}
+	withParent := &deployplan.PlanEntry{Action: deployplan.Delete, WithParent: "resources.schemas.s"}
 
 	// A resource already gone is hidden and needs no call.
 	assert.True(t, gone.IsStateOnly())

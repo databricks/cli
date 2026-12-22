@@ -1299,6 +1299,7 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 			// Not verified, or not found: a 404 cannot tell a resource renamed too (or moved by the
 			// parent's rename and then renamed) from one deleted, with or without an internal ID. The
 			// parent's delete removes it if it is there, so it is listed with it.
+			entry.Gone = false
 			entry.WithParent = parent.key
 		default:
 			if remote != nil {

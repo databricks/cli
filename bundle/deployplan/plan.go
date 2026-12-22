@@ -236,7 +236,7 @@ type PlanEntry struct {
 	// Gone is set on Delete entries when planning did not find the resource remotely, or the state
 	// entry has an empty ID (left by a recreate in an older CLI whose create step failed after the
 	// delete). Applying such an entry only removes it from the state, without calling the delete
-	// API, and approval prompts do not list it as a deletion unless WithParent is set.
+	// API, and approval prompts do not list it as a deletion.
 	// A resource with an internal ID is not found when it is not at its recorded ID (another object
 	// may be there), not found by findByInternalID (a search the user may not run finds nothing),
 	// and not under a renamed parent (see findInMovedParents).
@@ -245,7 +245,7 @@ type PlanEntry struct {
 	// bundle's own may still exist under another name, so lifecycle.prevent_destroy still blocks
 	// it. Destroy plans afresh, so this is not saved in a plan.
 	OtherObject bool `json:"-"`
-	// WithParent is set on a Gone Delete entry whose resource is inside a parent this plan deletes
+	// WithParent is set on a Delete entry (not Gone) whose resource is inside a parent this plan deletes
 	// at the new ID a rename out of band gave it (a volume in a renamed schema), but could not be
 	// verified there by its internal ID. Applying it sends no delete for it, which could hit another
 	// object under the guessed name, and only removes it from the state; the parent's delete
@@ -310,16 +310,15 @@ type PlanEntry struct {
 // IsStateOnly reports whether applying this entry has no backend effect and only changes the
 // state: a delete of a resource already gone remotely (Gone) or without a delete operation, or a
 // re-key (StateOnly). Such entries need no approval, and human output omits them, except for a
-// re-key, which the textual plan shows with -v, marked "(state only)". A Gone
-// entry with WithParent is not: its parent's delete removes it.
+// re-key, which the textual plan shows with -v, marked "(state only)".
 func (e *PlanEntry) IsStateOnly() bool {
-	return (e.Gone || e.StateOnly) && e.WithParent == ""
+	return e.Gone || e.StateOnly
 }
 
 // SendsNoDelete reports whether applying this Delete entry only removes it from the state, without
 // calling the delete API: it is state-only, or its parent's delete removes it (WithParent).
 func (e *PlanEntry) SendsNoDelete() bool {
-	return e.Gone || e.StateOnly
+	return e.IsStateOnly() || e.WithParent != ""
 }
 
 // KeepsID reports whether the resource has the same ID after this entry is applied, so a
