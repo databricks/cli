@@ -288,7 +288,7 @@ func (b *DeploymentBundle) applyBindPlan(ctx context.Context, client *databricks
 
 	err = b.InitForApply(ctx, client, bindPlan)
 	if err == nil {
-		b.Apply(ctx, client, bindPlan, currentUser, false)
+		b.apply(ctx, client, bindPlan, currentUser, false, maxWaitUnset)
 	}
 
 	// Finalize even if Apply failed, so the state stays consistent with what was applied.

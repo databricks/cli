@@ -1,0 +1,12 @@
+title "Create the job to bind"
+job_id=$($CLI jobs create --json '{"name": "external job"}' | jq -r '.job_id')
+add_repl "$job_id" JOB_ID
+
+export DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=soon
+
+title "Bind never waits, so a malformed max wait does not stop it"
+trace $CLI bundle deployment bind foo $job_id --auto-approve
+trace jq '.state | keys' .databricks/bundle/default/resources.json
+
+title "Deploy still rejects it"
+trace musterr $CLI bundle deploy --auto-approve
