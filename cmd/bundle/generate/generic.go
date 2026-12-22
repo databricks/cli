@@ -91,8 +91,8 @@ func newResourceCommand(group string, desc resources.ResourceDescription) *cobra
 
 The %s is read from the workspace and written as a bundle resource to
 <config-dir>/<key>.%s.yml so that you can deploy it to other targets or manage
-it as code. --existing-id takes the identifier that "databricks bundle deployment
-bind" uses for this resource type.
+it as code. Its permissions and grants are not included. --existing-id takes the
+identifier that "databricks bundle deployment bind" uses for this resource type.
 
 Example:
   databricks bundle generate %s --existing-id ID --key my_%s`,

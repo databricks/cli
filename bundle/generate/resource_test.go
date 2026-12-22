@@ -5,6 +5,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/database"
@@ -54,6 +55,17 @@ func TestConvertResourceToValueSortsMapsInLists(t *testing.T) {
 			keys = append(keys, k.MustString())
 		}
 		assert.Equal(t, []string{"A", "B", "C", "D", "E", "F", "G", "H"}, keys)
+	}
+}
+
+func TestConvertResourceToValueEscapesReferences(t *testing.T) {
+	for _, comment := range []string{"built by ${bundle.name}", "uses $${var.x} and ${1}"} {
+		v, err := ConvertResourceToValue("catalogs", &resources.Catalog{Name: "main", Comment: comment})
+		require.NoError(t, err)
+		s := v.Get("comment").MustString()
+		_, isRef := dynvar.NewRef(v.Get("comment"))
+		assert.False(t, isRef, s)
+		assert.Equal(t, comment, dynvar.Unescape(s))
 	}
 }
 
@@ -127,6 +139,15 @@ func TestConvertResourceToValueDropsWorkspaceSetFields(t *testing.T) {
 				Aliases: []catalog.RegisteredModelAlias{{AliasName: "champion", VersionNum: 1, CatalogName: "main", Id: "5678"}},
 			},
 			keys: []string{"catalog_name", "name", "schema_name"},
+		},
+		{
+			name:        "registered model owner someone chose",
+			resourceKey: "registered_models",
+			resource: &resources.RegisteredModel{
+				CatalogName: "main", SchemaName: "s", Name: "m",
+				Owner: "ml-admins", CreatedBy: "someone@example.com",
+			},
+			keys: []string{"catalog_name", "name", "owner", "schema_name"},
 		},
 		{
 			name:        "cluster libraries",

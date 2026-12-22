@@ -3,6 +3,7 @@ EnvMatrix.DMS = []
 EnvMatrix.INPUT_CONFIG = [
   "alert.yml.tmpl",
   "app.yml.tmpl",
+  "app_lifecycle_ref.yml.tmpl",
   "app_thumbnail.yml.tmpl",
   "catalog.yml.tmpl",
   "catalog_optional_fields.yml.tmpl",
@@ -32,7 +33,10 @@ EnvMatrix.INPUT_CONFIG = [
   "job_table_update_trigger.yml.tmpl",
   "job_with_depends_on.yml.tmpl",
   "job_with_task.yml.tmpl",
+  "materialization_set.yml.tmpl",
+  "mcp_service.yml.tmpl",
   "model.yml.tmpl",
+  "model_provider_service.yml.tmpl",
   "model_with_permissions.yml.tmpl",
   "model_serving_endpoint.yml.tmpl",
   "model_serving_endpoint_telemetry.yml.tmpl",
@@ -46,6 +50,7 @@ EnvMatrix.INPUT_CONFIG = [
   "postgres_endpoint.yml.tmpl",
   "postgres_project.yml.tmpl",
   "postgres_role.yml.tmpl",
+  "postgres_snapshot_schedule.yml.tmpl",
   "registered_model.yml.tmpl",
   "schema.yml.tmpl",
   "schema_tf_compat.yml.tmpl",
@@ -60,5 +65,7 @@ EnvMatrix.INPUT_CONFIG = [
   "volume_external.yml.tmpl",
   "volume_path_job_ref.yml.tmpl",
   "volume_uppercase_name.yml.tmpl",
-  "model_service.yml.tmpl"
+  "model_service.yml.tmpl",
+  "zero_ops_agent.yml.tmpl",
+  "zero_ops_agent_notifications.yml.tmpl"
 ]

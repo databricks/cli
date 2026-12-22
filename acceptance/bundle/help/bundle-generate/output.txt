@@ -64,6 +64,7 @@ Available Commands:
   synced-database-table      Generate bundle configuration for a synced database table
   vector-search-endpoint     Generate bundle configuration for a vector search endpoint
   volume                     Generate bundle configuration for a volume
+  zero-ops-agent             Generate bundle configuration for a zeroops agent
 
 Flags:
   -h, --help[=true|false]   help for generate

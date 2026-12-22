@@ -132,10 +132,19 @@ func TestGenerateResourceUnwrapsExperimentResponse(t *testing.T) {
 
 func TestGenerateResourceKeepsChosenSingleUser(t *testing.T) {
 	for _, tc := range []struct {
-		name, singleUser, want string
+		name       string
+		singleUser string
+		want       string
 	}{
-		{name: "creator", singleUser: "creator@example.com"},
-		{name: "service principal", singleUser: "6b7a5f1e-0000-0000-0000-000000000000", want: "      single_user_name: 6b7a5f1e-0000-0000-0000-000000000000\n"},
+		{
+			name:       "creator",
+			singleUser: "creator@example.com",
+		},
+		{
+			name:       "service principal",
+			singleUser: "6b7a5f1e-0000-0000-0000-000000000000",
+			want:       "      single_user_name: 6b7a5f1e-0000-0000-0000-000000000000\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, b, m := testBundle(t)

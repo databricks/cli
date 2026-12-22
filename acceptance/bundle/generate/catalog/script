@@ -1,4 +1,4 @@
-$CLI catalogs create my_catalog --comment "primary catalog" > /dev/null
+$CLI catalogs create my_catalog --comment "primary catalog" > LOG.create
 
 trace $CLI bundle generate catalog --existing-id my_catalog
 

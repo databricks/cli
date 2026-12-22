@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/bundle/internal/validation/generated"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/jsonloader"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
@@ -62,6 +62,11 @@ func ConvertResourceToValue(resourceKey string, resource any) (dyn.Value, error)
 	v, err = dyn.Walk(v, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 		if len(p) > 0 && slices.ContainsFunc(computed, dyn.ToStructPath(p).HasPatternPrefix) {
 			return dyn.InvalidValue, dyn.ErrDrop
+		}
+		// Text from the workspace is literal: escaped, a ${...} in it is not resolved as a
+		// bundle reference, and dynvar.Unescape gives back the original on deploy.
+		if s, ok := v.AsString(); ok && strings.Contains(s, "${") {
+			return dyn.NewValue(strings.ReplaceAll(s, "${", "$${"), v.Locations()), nil
 		}
 		// ConvertToMapValue sorts only maps outside lists; inside them, Go map order would
 		// change the file on every run.
@@ -130,39 +135,14 @@ func restoreReturnedFields(resource any, v dyn.Value, paths []string) (dyn.Value
 }
 
 // missingRequiredFields returns the paths, relative to v, of the fields the schema
-// requires of v or of an object in it that v leaves out, as bundle validate reports them.
+// requires of v or of an object in it that v leaves out, as bundle validate warns about them.
 func missingRequiredFields(resourceKey string, v dyn.Value) ([]string, error) {
-	prefix := "resources." + resourceKey + ".*"
-	trie := &dyn.TrieNode{}
-	for k := range generated.RequiredFields {
-		if k != prefix && !strings.HasPrefix(k, prefix+".") {
-			continue
-		}
-		pattern, err := dyn.NewPatternFromString(k)
-		if err != nil {
-			return nil, err
-		}
-		err = trie.Insert(pattern)
-		if err != nil {
-			return nil, err
-		}
-	}
-
 	root := dyn.V(map[string]dyn.Value{"resources": dyn.V(map[string]dyn.Value{
 		resourceKey: dyn.V(map[string]dyn.Value{"generated": v}),
 	})})
 	var missing []string
-	err := dyn.WalkReadOnly(root, func(p dyn.Path, v dyn.Value) error {
-		pattern, ok := trie.SearchPath(p)
-		if !ok {
-			return nil
-		}
-		for _, field := range generated.RequiredFields[pattern.String()] {
-			if f := v.Get(field); f.Kind() == dyn.KindInvalid || f.Kind() == dyn.KindNil {
-				missing = append(missing, p[3:].Append(dyn.Key(field)).String())
-			}
-		}
-		return nil
+	err := validate.WalkMissingRequiredFields(root, func(p dyn.Path, _ dyn.Value, field string) {
+		missing = append(missing, p[3:].Append(dyn.Key(field)).String())
 	})
 	slices.Sort(missing)
 	return missing, err
@@ -208,12 +188,18 @@ func assignedFields(resource any) []string {
 			return []string{"storage_location"}
 		}
 	case *resources.RegisteredModel:
-		// The workspace derives the full name and metastore, places the model in its
-		// schema's managed storage and makes its creator the owner; create sends them all.
-		// A storage location set on create reads back the same, so it is dropped as well.
-		// Aliases point at versions, which another target does not have, and without an
-		// aliases section deploy leaves the ones MLflow clients move alone.
-		return []string{"aliases", "full_name", "metastore_id", "owner", "storage_location"}
+		// The workspace derives the full name and metastore and places the model in its
+		// schema's managed storage; create sends them all. A storage location set on
+		// create reads back the same, so it is dropped as well. Aliases point at
+		// versions, which another target does not have, and without an aliases section
+		// deploy leaves the ones MLflow clients move alone.
+		fields := []string{"aliases", "full_name", "metastore_id", "storage_location"}
+		// A model created without an owner is owned by its creator, whom a deploy to
+		// another target would make the owner. Any other owner was chosen.
+		if r.Owner == r.CreatedBy {
+			fields = append(fields, "owner")
+		}
+		return fields
 	case *resources.Cluster:
 		// What the cluster reports includes the libraries job runs installed on it; without
 		// a libraries section deploy leaves them alone.

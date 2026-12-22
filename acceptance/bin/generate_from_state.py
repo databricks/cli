@@ -48,12 +48,17 @@ def main():
     bound = []
     for key in sorted(state):
         parts = key.split(".")
-        # Sub-resources such as resources.jobs.foo.permissions are generated with their parent.
+        # Sub-resources such as resources.jobs.foo.permissions and grants are not generated, only
+        # their parent: generate reads the parent alone and its configuration has neither.
         if len(parts) != 3:
             continue
         _, group, name = parts
         id = state[key]["__id__"]
-        run([CLI, "bundle", "generate", group, "--existing-id", id, "--key", name], args.bundle_dir)
+        cmd = [CLI, "bundle", "generate", group, "--existing-id", id, "--key", name]
+        # Each app's files go to a directory of their own, so two apps do not collide.
+        if group == "apps":
+            cmd += ["--source-dir", f"src/{name}"]
+        run(cmd, args.bundle_dir)
         if group not in OWN_GENERATORS:
             run([CLI, "bundle", "deployment", "bind", name, id, "--auto-approve"], args.bundle_dir)
             bound.append(key)
