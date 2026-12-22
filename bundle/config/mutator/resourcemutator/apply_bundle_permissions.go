@@ -193,7 +193,12 @@ func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle
 func secretScopeHasEntryWithoutPrincipal(b *bundle.Bundle, level string) bool {
 	for _, scope := range b.Config.Resources.SecretScopes {
 		for _, perm := range scope.Permissions {
-			if string(perm.Level) == level && perm.UserName == "" && perm.ServicePrincipalName == "" && perm.GroupName == "" {
+			values := map[string]string{
+				"user_name":              perm.UserName,
+				"service_principal_name": perm.ServicePrincipalName,
+				"group_name":             perm.GroupName,
+			}
+			if field, _ := choosePrincipal(func(f string) string { return values[f] }); string(perm.Level) == level && field == "" {
 				return true
 			}
 		}
