@@ -571,3 +571,25 @@ func TestTablesExistsUpdateDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, listed)
 }
+
+func TestTablesGetAfterSchemaRenameAndForcedDelete(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.Schemas.Create(ctx, catalog.CreateSchema{Name: "default", CatalogName: "main"})
+	require.NoError(t, err)
+	created, err := w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "t", CatalogName: "main", SchemaName: "default", TableType: catalog.TableTypeExternal})
+	require.NoError(t, err)
+
+	_, err = w.Schemas.Update(ctx, catalog.UpdateSchema{FullName: "main.default", NewName: "other"})
+	require.NoError(t, err)
+	table, err := w.Tables.Get(ctx, catalog.GetTableRequest{FullName: "main.other.t"})
+	require.NoError(t, err)
+	assert.Equal(t, created.TableId, table.TableId)
+	// Get makes up no table for the name the rename moved the table away from.
+	_, err = w.Tables.Get(ctx, catalog.GetTableRequest{FullName: "main.default.t"})
+	assert.ErrorIs(t, err, apierr.ErrNotFound)
+
+	require.NoError(t, w.Schemas.Delete(ctx, catalog.DeleteSchemaRequest{FullName: "main.other", Force: true}))
+	_, err = w.Tables.Get(ctx, catalog.GetTableRequest{FullName: "main.other.t"})
+	assert.ErrorIs(t, err, apierr.ErrNotFound)
+}

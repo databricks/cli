@@ -1179,7 +1179,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 		{
 			name:        "empty response",
 			response:    `{}`,
-			wantOptions: "    No accelerator types are currently available for AI Runtime in this workspace.",
+			wantOptions: "    No accelerator types are supported for AI Runtime in this workspace.",
 		},
 		{
 			name:        "endpoint unavailable warns and omits the list",
@@ -1216,7 +1216,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 			if tt.wantOptions == "" {
 				assert.NotContains(t, out.String(), "Supported accelerator types")
 			} else {
-				options, found := strings.CutPrefix(out.String(), "config.compute\n  Which accelerators to run on and how many.\n\n  Supported accelerator types:\n")
+				options, found := strings.CutPrefix(out.String(), "config.compute\n  Which accelerators to run on and how many.\n\n  Supported accelerator types in this workspace:\n")
 				require.True(t, found)
 				options, _, found = strings.Cut(options, "\n\n  Fields:")
 				require.True(t, found)
@@ -1328,6 +1328,10 @@ token = token
 bundle:
   name: compute-help-test
 targets:
+  other:
+    default: true
+    workspace:
+      profile: DEFAULT
   selected:
     workspace:
       profile: TARGET
@@ -1335,7 +1339,7 @@ targets:
 
 	var out strings.Builder
 	cmd := newRunCommand(true)
-	cmd.Flags().String("target", "", "bundle target")
+	cmd.PersistentFlags().String("target", "", "bundle target")
 	cmd.SetContext(t.Context())
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"--target", "selected", "-h", "config.compute"})

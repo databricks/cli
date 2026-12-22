@@ -1,0 +1,28 @@
+bundle:
+  name: test-bundle
+
+permissions:
+  - group_name: my-group
+    level: CAN_RUN
+
+resources:
+  jobs:
+    my_job:
+      name: my-job
+  pipelines:
+    my_pipeline:
+      name: my-pipeline
+      catalog: main
+      schema: default
+  experiments:
+    my_experiment:
+      name: /Workspace/Users/someone@databricks.com/my-experiment
+  dashboards:
+    my_dashboard:
+      display_name: my dashboard
+      warehouse_id: abc123
+      file_path: dashboard.lvdash.json
+  cluster_policies:
+    my_policy:
+      name: my-policy
+      definition: '{}'

@@ -1,0 +1,5 @@
+title "create with another account_id in --json"
+trace $CLI account groups-v2 create --json '{"account_id": "other-456", "displayName": "group"}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

@@ -1,0 +1,14 @@
+bundle:
+  name: test-bundle
+
+resources:
+  secret_scopes:
+    # Plan and deploy add a MANAGE permission for the deploying user to these.
+    s:
+      name: my-scope
+      permissions:
+        - level: READ
+          group_name: users
+  jobs:
+    j:
+      name: ${resources.secret_scopes.s.permissions[0].nope}

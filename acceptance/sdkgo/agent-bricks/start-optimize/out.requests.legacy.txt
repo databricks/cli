@@ -1,7 +1,0 @@
-
->>> print_requests.py --get //custom-llms
-{
-  "method": "POST",
-  "path": "/api/2.0/custom-llms/[UUID]/optimize",
-  "body": {}
-}
