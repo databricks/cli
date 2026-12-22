@@ -1,1 +1,1 @@
-* Print `databricks zerobus ingest` errors as JSON with `--output json`, including failed batches and the written, failed and not sent record ranges. ([#9095](https://github.com/databricks/cli/pull/9095))
+* Print `databricks zerobus ingest` errors as JSON with `--output json`, including failed batches and the written, failed and not sent record ranges. When the Zerobus client can't start, the JSON error lists every record under `not_sent`. ([#9095](https://github.com/databricks/cli/pull/9095))
