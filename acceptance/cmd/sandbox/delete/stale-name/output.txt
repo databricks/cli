@@ -5,6 +5,10 @@
   sad-otter-5678      scratch       creating…   never       
 
 
+=== Names on the server after the renames
+sandboxes/happy-panda-1234 old-project
+sandboxes/sad-otter-5678 my-project
+
 === Delete by the name the server now gives sad-otter-5678
   ✓ Removed happy-panda-1234
 
