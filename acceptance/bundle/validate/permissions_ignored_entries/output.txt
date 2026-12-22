@@ -130,6 +130,47 @@ Write the entry out with level and one of user_name, group_name or service_princ
 json.resources.jobs.ref_job.permissions[0].level = "IS_OWNER";
 json.resources.jobs.ref_job.permissions[0].user_name = "[USERNAME]";
 
+=== top-level CAN_RUN without principal and a scope entry without principal: both reported
+
+>>> [CLI] bundle validate -t top_level_can_run_with_scope
+Warning: permission without a principal is ignored
+  at resources.jobs.a_job.permissions[0]
+  in databricks.yml:17:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a principal is ignored
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a level is ignored
+  at resources.jobs.my_job.permissions[1]
+  in databricks.yml:10:11
+
+Set level
+
+Warning: permission without a principal is ignored for resources
+  at permissions[0]
+  in databricks.yml:42:9
+
+Set one of user_name, group_name or service_principal_name
+
+Error: permission principal is required
+  at resources.secret_scopes.run_scope.permissions[0]
+  in databricks.yml:48:15
+
+Set one of user_name, group_name or service_principal_name
+
+Name: test-bundle
+Target: top_level_can_run_with_scope
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/top_level_can_run_with_scope
+
+Found 1 error and 4 warnings
+
 === secret scope entry without principal
 
 >>> [CLI] bundle validate -t secret_scope_no_principal
@@ -153,7 +194,7 @@ Set level
 
 Error: permission principal is required
   at resources.secret_scopes.my_scope.permissions[0]
-  in databricks.yml:44:15
+  in databricks.yml:55:15
 
 Set one of user_name, group_name or service_principal_name
 
