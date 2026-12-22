@@ -306,7 +306,7 @@ downstream of it, and <cite>+my_task+</cite> runs both. A task key with no <cite
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.job_runs.JobRunTrigger.on_value_change">
 <span class="sig-name descname"><span class="pre">on_value_change</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/typing.html#typing.Any" title="(in Python v3.10)"><span class="pre">Any</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.job_runs.JobRunTrigger.on_value_change" title="Link to this definition">¶</a></dt>
-<dd><p>Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies. A field that only the backend sets is unknown while its resource is updated, so the run re-fires even when that field keeps its value.</p>
+<dd><p>Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -342,6 +342,11 @@ The performance mode on the job or pipeline should map to a performance setting 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.job_runs.PerformanceTarget.PERFORMANCE_OPTIMIZED">
 <span class="sig-name descname"><span class="pre">PERFORMANCE_OPTIMIZED</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'PERFORMANCE_OPTIMIZED'</span></em><a class="headerlink" href="#databricks.bundles.job_runs.PerformanceTarget.PERFORMANCE_OPTIMIZED" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.job_runs.PerformanceTarget.COST_OPTIMIZED">
+<span class="sig-name descname"><span class="pre">COST_OPTIMIZED</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'COST_OPTIMIZED'</span></em><a class="headerlink" href="#databricks.bundles.job_runs.PerformanceTarget.COST_OPTIMIZED" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">

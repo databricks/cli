@@ -3756,6 +3756,16 @@ It must be in DBSQL format.</p>
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">TikTokAdsOptions</span></span><a class="headerlink" href="#databricks.bundles.pipelines.TikTokAdsOptions" title="Link to this definition">¶</a></dt>
 <dd><p>TikTok Ads specific options for ingestion</p>
 <dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.TikTokAdsOptions.custom_report_options">
+<span class="sig-name descname"><span class="pre">custom_report_options</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions" title="databricks.bundles.pipelines._models.tik_tok_ads_options_tik_tok_ads_custom_report_options.TikTokAdsOptionsTikTokAdsCustomReportOptions"><span class="pre">TikTokAdsOptionsTikTokAdsCustomReportOptions</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.TikTokAdsOptions.custom_report_options" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Custom report definition. When set, the table is treated as a
+user-defined TikTok Ads custom report: the connector synthesizes a report
+request from the dimensions, metrics, report type, and data level specified
+here. Supersedes the deprecated top-level dimensions/metrics/report_type/
+data_level/query_lifetime fields above.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.TikTokAdsOptions.data_level">
 <span class="sig-name descname"><span class="pre">data_level</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.TikTokAdsOptionsTikTokDataLevel" title="databricks.bundles.pipelines._models.tik_tok_ads_options_tik_tok_data_level.TikTokAdsOptionsTikTokDataLevel"><span class="pre">TikTokAdsOptionsTikTokDataLevel</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.TikTokAdsOptions.data_level" title="Link to this definition">¶</a></dt>
 <dd><p>[DEPRECATED] [Public Preview] Deprecated. Use custom_report_options.data_level instead.</p>
@@ -3829,6 +3839,42 @@ This determines the earliest date from which to sync historical data.</p>
 <dd><p>User-defined custom report for the TikTok Ads connector. Groups the
 dimensions + metrics + report type + data level that define a TikTok Ads
 custom report request.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.data_level">
+<span class="sig-name descname"><span class="pre">data_level</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.TikTokAdsOptionsTikTokDataLevel" title="databricks.bundles.pipelines._models.tik_tok_ads_options_tik_tok_data_level.TikTokAdsOptionsTikTokDataLevel"><span class="pre">TikTokAdsOptionsTikTokDataLevel</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.data_level" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Data level for the report.
+If not specified, defaults to AUCTION_CAMPAIGN.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.dimensions">
+<span class="sig-name descname"><span class="pre">dimensions</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.dimensions" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Dimensions to include in the report (e.g. “campaign_id”,
+“adgroup_id”, “ad_id”, “stat_time_day”, “stat_time_hour”).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.metrics">
+<span class="sig-name descname"><span class="pre">metrics</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.metrics" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Metrics to include in the report (e.g. “spend”, “impressions”,
+“clicks”, “conversion”, “cpc”).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.query_lifetime">
+<span class="sig-name descname"><span class="pre">query_lifetime</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#bool" title="(in Python v3.10)"><span class="pre">bool</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.query_lifetime" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Whether to request lifetime metrics (all-time aggregated data).
+When true, the report returns all-time data.
+If not specified, defaults to false.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.report_type">
+<span class="sig-name descname"><span class="pre">report_type</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.TikTokAdsOptionsTikTokReportType" title="databricks.bundles.pipelines._models.tik_tok_ads_options_tik_tok_report_type.TikTokAdsOptionsTikTokReportType"><span class="pre">TikTokAdsOptionsTikTokReportType</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.report_type" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Report type for the TikTok Ads API.
+If not specified, defaults to BASIC.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions.from_dict">
 <em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>

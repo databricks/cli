@@ -2718,6 +2718,88 @@ that need to specify hardware accelerator requirements for AI compute workloads.
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">IncrementalRefreshConfig</span></span><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig" title="Link to this definition">¶</a></dt>
+<dd><p>Configuration for Power BI incremental refresh applied to all IMPORT mode tables.
+When set, IMPORT tables with incremental_refresh_datetime_column will use
+date-based partitioning for incremental imports instead of full refreshes.
+The refresh windows and mode are shared across all tables; the partition
+column is specified per-table on PowerBiTable.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig.archive_window_granularity">
+<span class="sig-name descname"><span class="pre">archive_window_granularity</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.RefreshGranularity" title="databricks.bundles.jobs._models.refresh_granularity.RefreshGranularity"><span class="pre">RefreshGranularity</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig.archive_window_granularity" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Granularity for the archive window. Default: MONTH</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig.archive_window_periods">
+<span class="sig-name descname"><span class="pre">archive_window_periods</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig.archive_window_periods" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Number of periods in the archive window (total data retained).
+Must be greater than the refresh window when using the same granularity.
+Default: 3 (with YEAR granularity = 3 years)</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig.detect_data_changes">
+<span class="sig-name descname"><span class="pre">detect_data_changes</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#bool" title="(in Python v3.10)"><span class="pre">bool</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig.detect_data_changes" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] If true, Power BI will check whether data has changed in each partition
+before reimporting. Partitions with unchanged data are skipped, reducing
+refresh cost further. Uses MAX(datetime_column) as the change detector.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig.mode">
+<span class="sig-name descname"><span class="pre">mode</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.RefreshPolicyMode" title="databricks.bundles.jobs._models.refresh_policy_mode.RefreshPolicyMode"><span class="pre">RefreshPolicyMode</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig.mode" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] The refresh policy mode. Hybrid adds a real-time DirectQuery partition
+for the most recent data; Import uses only batch-imported partitions.
+Default: HYBRID</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig.only_refresh_complete_periods">
+<span class="sig-name descname"><span class="pre">only_refresh_complete_periods</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#bool" title="(in Python v3.10)"><span class="pre">bool</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig.only_refresh_complete_periods" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] If true, only refresh complete periods (e.g., skip today’s partial data).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig.refresh_window_granularity">
+<span class="sig-name descname"><span class="pre">refresh_window_granularity</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.RefreshGranularity" title="databricks.bundles.jobs._models.refresh_granularity.RefreshGranularity"><span class="pre">RefreshGranularity</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig.refresh_window_granularity" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Granularity for the refresh window. Default: DAY</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig.refresh_window_periods">
+<span class="sig-name descname"><span class="pre">refresh_window_periods</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig.refresh_window_periods" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Number of periods in the rolling refresh window.
+Partitions within this window are re-imported on each refresh.
+Default: 1</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.IncrementalRefreshConfig.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.jobs.IncrementalRefreshConfig.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.InitScriptInfo">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">InitScriptInfo</span></span><a class="headerlink" href="#databricks.bundles.jobs.InitScriptInfo" title="Link to this definition">¶</a></dt>
 <dd><p>Config for an individual init script</p>
@@ -4094,6 +4176,11 @@ The performance mode on the job or pipeline should map to a performance setting 
 <dd></dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.PerformanceTarget.COST_OPTIMIZED">
+<span class="sig-name descname"><span class="pre">COST_OPTIMIZED</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'COST_OPTIMIZED'</span></em><a class="headerlink" href="#databricks.bundles.jobs.PerformanceTarget.COST_OPTIMIZED" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.PerformanceTarget.STANDARD">
 <span class="sig-name descname"><span class="pre">STANDARD</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'STANDARD'</span></em><a class="headerlink" href="#databricks.bundles.jobs.PerformanceTarget.STANDARD" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
@@ -4353,6 +4440,29 @@ options (refresh_selection, full_refresh_selection) to determine the final set o
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.PowerBiTable.detect_data_changes_column">
+<span class="sig-name descname"><span class="pre">detect_data_changes_column</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.PowerBiTable.detect_data_changes_column" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] The column used for Power BI’s “detect data changes” polling expression
+on this table. When the task’s IncrementalRefreshConfig.detect_data_changes
+is true, Power BI evaluates MAX(this_column) per partition and skips
+partitions whose value hasn’t changed since the previous refresh.
+Falls back to incremental_refresh_datetime_column when unset, which is
+fine for the common case where the partition column is also a good
+change-detection signal. Set this explicitly when you want to partition
+on one column (e.g., event_date) but detect changes on another (e.g.,
+last_modified_at).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.PowerBiTable.incremental_refresh_datetime_column">
+<span class="sig-name descname"><span class="pre">incremental_refresh_datetime_column</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.PowerBiTable.incremental_refresh_datetime_column" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] The datetime column used for incremental refresh partitioning on this table.
+e.g., “order_date”, “updated_at”
+Only applicable when the task has incremental_refresh_config set and
+this table uses IMPORT storage mode.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.PowerBiTable.name">
 <span class="sig-name descname"><span class="pre">name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.PowerBiTable.name" title="Link to this definition">¶</a></dt>
 <dd><p>[Public Preview] The table name in Databricks</p>
@@ -4401,6 +4511,13 @@ options (refresh_selection, full_refresh_selection) to determine the final set o
 <dt class="sig sig-object py" id="databricks.bundles.jobs.PowerBiTask.connection_resource_name">
 <span class="sig-name descname"><span class="pre">connection_resource_name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.PowerBiTask.connection_resource_name" title="Link to this definition">¶</a></dt>
 <dd><p>[Public Preview] The resource name of the UC connection to authenticate from Databricks to Power BI</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.PowerBiTask.incremental_refresh_config">
+<span class="sig-name descname"><span class="pre">incremental_refresh_config</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.IncrementalRefreshConfig" title="databricks.bundles.jobs._models.incremental_refresh_config.IncrementalRefreshConfig"><span class="pre">IncrementalRefreshConfig</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.PowerBiTask.incremental_refresh_config" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Incremental refresh policy applied to all IMPORT mode tables in the model.
+Windows and mode are shared; partition columns are set per-table on PowerBiTable.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -4693,6 +4810,48 @@ used.</p>
 </dl>
 
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.jobs.RCranLibrary.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.RefreshGranularity">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">RefreshGranularity</span></span><a class="headerlink" href="#databricks.bundles.jobs.RefreshGranularity" title="Link to this definition">¶</a></dt>
+<dd><p>Granularity for incremental refresh windows.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.RefreshGranularity.REFRESH_GRANULARITY_DAY">
+<span class="sig-name descname"><span class="pre">REFRESH_GRANULARITY_DAY</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'REFRESH_GRANULARITY_DAY'</span></em><a class="headerlink" href="#databricks.bundles.jobs.RefreshGranularity.REFRESH_GRANULARITY_DAY" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.RefreshGranularity.REFRESH_GRANULARITY_MONTH">
+<span class="sig-name descname"><span class="pre">REFRESH_GRANULARITY_MONTH</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'REFRESH_GRANULARITY_MONTH'</span></em><a class="headerlink" href="#databricks.bundles.jobs.RefreshGranularity.REFRESH_GRANULARITY_MONTH" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.RefreshGranularity.REFRESH_GRANULARITY_QUARTER">
+<span class="sig-name descname"><span class="pre">REFRESH_GRANULARITY_QUARTER</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'REFRESH_GRANULARITY_QUARTER'</span></em><a class="headerlink" href="#databricks.bundles.jobs.RefreshGranularity.REFRESH_GRANULARITY_QUARTER" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.RefreshGranularity.REFRESH_GRANULARITY_YEAR">
+<span class="sig-name descname"><span class="pre">REFRESH_GRANULARITY_YEAR</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'REFRESH_GRANULARITY_YEAR'</span></em><a class="headerlink" href="#databricks.bundles.jobs.RefreshGranularity.REFRESH_GRANULARITY_YEAR" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.RefreshPolicyMode">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">RefreshPolicyMode</span></span><a class="headerlink" href="#databricks.bundles.jobs.RefreshPolicyMode" title="Link to this definition">¶</a></dt>
+<dd><p>The refresh policy mode for incremental refresh.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.RefreshPolicyMode.REFRESH_POLICY_MODE_HYBRID">
+<span class="sig-name descname"><span class="pre">REFRESH_POLICY_MODE_HYBRID</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'REFRESH_POLICY_MODE_HYBRID'</span></em><a class="headerlink" href="#databricks.bundles.jobs.RefreshPolicyMode.REFRESH_POLICY_MODE_HYBRID" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.RefreshPolicyMode.REFRESH_POLICY_MODE_IMPORT_ONLY">
+<span class="sig-name descname"><span class="pre">REFRESH_POLICY_MODE_IMPORT_ONLY</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'REFRESH_POLICY_MODE_IMPORT_ONLY'</span></em><a class="headerlink" href="#databricks.bundles.jobs.RefreshPolicyMode.REFRESH_POLICY_MODE_IMPORT_ONLY" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 </dd></dl>
@@ -6290,6 +6449,12 @@ serialization across SDKs and Terraform behave consistently.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfiguration.overrides">
+<span class="sig-name descname"><span class="pre">overrides</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.TriggerConfigurationOverrides" title="databricks.bundles.jobs._models.trigger_configuration_overrides.TriggerConfigurationOverrides"><span class="pre">TriggerConfigurationOverrides</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfiguration.overrides" title="Link to this definition">¶</a></dt>
+<dd><p>Overrides applied to runs started by this trigger.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfiguration.pause_status">
 <span class="sig-name descname"><span class="pre">pause_status</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.PauseStatus" title="databricks.bundles.jobs._models.pause_status.PauseStatus"><span class="pre">PauseStatus</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfiguration.pause_status" title="Link to this definition">¶</a></dt>
 <dd><p>Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.</p>
@@ -6334,6 +6499,42 @@ Periodic trigger configuration.</p>
 </dl>
 
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfiguration.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfigurationOverrides">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">TriggerConfigurationOverrides</span></span><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfigurationOverrides" title="Link to this definition">¶</a></dt>
+<dd><p>Settings that override job defaults for runs started by this trigger.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfigurationOverrides.job_parameters">
+<span class="sig-name descname"><span class="pre">job_parameters</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfigurationOverrides.job_parameters" title="Link to this definition">¶</a></dt>
+<dd><p>Job parameter values keyed by name. Keys must be defined on the job.
+Omitted parameters inherit their job defaults. Values support the dynamic value
+references available for this trigger type.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfigurationOverrides.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfigurationOverrides.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfigurationOverrides.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfigurationOverrides.as_dict" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 </dd></dl>
