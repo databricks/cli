@@ -204,9 +204,10 @@ type ModularPlan struct {
 	// command without --json.
 	JSONSchema string
 
-	// Flags, Args and Required are the request fields that the flags and the positional
-	// arguments set, and the required scalar and bytes fields that the request sends as
-	// their zero value when nothing sets them, as the classic SDK sends them.
+	// Flags and Args are the request fields that the flags and the positional arguments
+	// set; an Unscannable argument sets nothing. Required is the required scalar, bytes
+	// and message fields that the request sends as their zero value or an empty message
+	// when nothing sets them, as the classic SDK sends them.
 	Flags    []FlagPlan
 	Args     []FieldPlan
 	Required []FieldPlan
@@ -249,7 +250,9 @@ type WaitBinding struct {
 	Request *sdkgo.Field
 }
 
-// FieldPlan is a scalar field of an sdk-go request that an input sets.
+// FieldPlan is a field of an sdk-go request: a scalar that an input sets, a message or a
+// list that a positional argument names but can't set, or a required field that the
+// request sends when nothing sets it.
 type FieldPlan struct {
 	// Field is cli_v1's field.
 	Field *FieldJSON
@@ -268,10 +271,15 @@ type FieldPlan struct {
 	Climod *sdkgo.Field
 
 	// GoType is the field's Go type, a scalar type, bytesGoType or the climod key of an
-	// enum, or sdkGoTime for a timestamp. Decoder is the libs/flags function that decodes
-	// the base64 text of a bytes field.
+	// enum, or sdkGoTime for a timestamp, or the climod key of the message for a required
+	// message field, or "" when Unscannable. Decoder is the libs/flags function that
+	// decodes the base64 text of a bytes field.
 	GoType  string
 	Decoder string
+
+	// Unscannable reports a positional argument of a message or a list, which the classic
+	// command reads with fmt.Sscan, which fails on it.
+	Unscannable bool
 }
 
 // sameField reports whether fp and other set the same field of sdk-go's request.
@@ -377,6 +385,15 @@ type classicOnly string
 
 func classicOnlyf(format string, args ...any) classicOnly {
 	return classicOnly(fmt.Sprintf(format, args...))
+}
+
+// classicPagedReads gives, by join key, why a command stays classic-only when the
+// classic SDK's method reads every page of the response and merges them, where sdk-go's
+// method returns one page, so the modular command would print only part of it.
+var classicPagedReads = map[string]classicOnly{
+	// The API returns 100 elements of each of a job's arrays a page.
+	"GET /api/2.2/jobs/get": "the classic SDK's Jobs.Get merges every page of the job's " +
+		"tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one",
 }
 
 // modularPlanner plans the commands of one batch.
@@ -507,6 +524,9 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 		return nil, classicOnlyf(
 			"the override hook in %s has no modular counterpart", file)
 	}
+	if reason, ok := classicPagedReads[joinKey(m.Verb, m.Path)]; ok {
+		return nil, reason
+	}
 	plan, reason := p.planCall(s, m)
 	if reason != "" {
 		return nil, reason
@@ -612,6 +632,9 @@ func (p *modularPlanner) planCall(
 		plan.Flags = append(plan.Flags, flag)
 	}
 
+	// The classic command skips an argument of the request body with --json, also behind
+	// a name prompt, but the modular path plans the skip only on a command without one.
+	skippedWithJSON := m.HasJSONFlag() && !s.HasNamePrompt(m)
 	for _, f := range m.RequiredPositionalArguments {
 		fp, reason := target(f)
 		if reason != "" {
@@ -626,7 +649,12 @@ func (p *modularPlanner) planCall(
 					"which flag --%s also sets", f.Name, pathFields[f.Name], flag.Name)
 			}
 		}
-		if reason := p.planScalar(&fp); reason != "" {
+		if f.Entity.IsObject || f.Entity.ArrayValue != nil {
+			reason = planUnscannable(&fp, skippedWithJSON && f.IsRequestBodyField)
+		} else {
+			reason = p.planScalar(&fp)
+		}
+		if reason != "" {
 			return nil, classicOnlyf("positional argument %s: %s", f.Name, reason)
 		}
 		plan.Args = append(plan.Args, fp)
@@ -650,6 +678,8 @@ func (p *modularPlanner) planCall(
 		switch {
 		case fp.Climod.Pointer && isScalar(fp.Climod):
 			fp.GoType = goType(fp.Climod)
+		case fp.Climod.Pointer && isMessage(fp.Climod):
+			fp.GoType = fp.Climod.Ref
 		case fp.Climod.Type == sdkgo.JSONTypeBytes:
 			fp.GoType = bytesGoType
 		default:
@@ -921,6 +951,28 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		return typeMismatch(fp.Field.Name, classic, describe(fp.Climod))
 	}
 	fp.GoType = sdkGo
+	return ""
+}
+
+// planUnscannable marks fp, a positional argument of a message or a list, Unscannable,
+// when its sdk-go field holds one too: the classic command fails on it without --json,
+// and the modular one fails the same way. skippedWithJSON reports that --json skips the
+// argument on a command without a name prompt. Otherwise the command stays classic-only,
+// also where the classic one skips the argument behind its name prompt.
+func planUnscannable(fp *FieldPlan, skippedWithJSON bool) classicOnly {
+	kind, want := "message", sdkgo.JSONTypeObject
+	if fp.Field.Entity.ArrayValue != nil {
+		kind, want = "list", sdkgo.JSONTypeArray
+	}
+	if fp.Climod.Type != want {
+		return typeMismatch(fp.Field.Name, kind, describe(fp.Climod))
+	}
+	if !skippedWithJSON {
+		return classicOnlyf("request field %s is a %s, which the modular path plans only "+
+			"as a request body field of a command with --json and no name prompt",
+			fp.Field.Name, kind)
+	}
+	fp.Unscannable = true
 	return ""
 }
 
@@ -1439,4 +1491,9 @@ func describe(f *sdkgo.Field) string {
 
 func isScalar(f *sdkgo.Field) bool {
 	return goType(f) != ""
+}
+
+// isMessage reports whether f holds a message, and not a Struct, which has no Ref.
+func isMessage(f *sdkgo.Field) bool {
+	return f.Type == sdkgo.JSONTypeObject && f.Ref != ""
 }

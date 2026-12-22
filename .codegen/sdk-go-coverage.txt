@@ -24,7 +24,7 @@ account custom-app-integration delete: modular
 account custom-app-integration get: modular
 account custom-app-integration list: modular
 account custom-app-integration update: modular
-account disaster-recovery create-failover-group: classic-only: positional argument regions: request field regions has type non-scalar in the classic SDK and array in sdk-go
+account disaster-recovery create-failover-group: modular
 account disaster-recovery create-stable-url: modular
 account disaster-recovery delete-failover-group: modular
 account disaster-recovery delete-stable-url: modular
@@ -128,11 +128,11 @@ account network-connectivity list-network-connectivity-configurations: modular
 account network-connectivity list-private-endpoint-rules: modular
 account network-connectivity update-network-connectivity-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 account network-connectivity update-private-endpoint-rule: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
-account network-policies create-network-policy-rpc: classic-only: request field ingress.public_access.allow_rules[*].origin.managed_client_application isn't in sdk-go's networking/v1.IngressNetworkPolicy_PublicRequestOrigin
+account network-policies create-network-policy-rpc: modular
 account network-policies delete-network-policy-rpc: modular
-account network-policies get-network-policy-rpc: classic-only: response field ingress.public_access.allow_rules[*].origin.managed_client_application isn't in sdk-go's networking/v1.IngressNetworkPolicy_PublicRequestOrigin
-account network-policies list-network-policies-rpc: classic-only: response field items[*].ingress.public_access.allow_rules[*].origin.managed_client_application isn't in sdk-go's networking/v1.IngressNetworkPolicy_PublicRequestOrigin
-account network-policies update-network-policy-rpc: classic-only: request field ingress.public_access.allow_rules[*].origin.managed_client_application isn't in sdk-go's networking/v1.IngressNetworkPolicy_PublicRequestOrigin
+account network-policies get-network-policy-rpc: modular
+account network-policies list-network-policies-rpc: modular
+account network-policies update-network-policy-rpc: modular
 account networks create: modular
 account networks delete: modular
 account networks get: modular
@@ -296,20 +296,20 @@ ai-gateway update-mcp-service: classic-only: request field etag is a string in t
 ai-gateway update-model-provider-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64, and cligen doesn't know which base64 text its server takes
 ai-gateway update-model-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64, and cligen doesn't know which base64 text its server takes
 ai-gateway update-skill: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64, and cligen doesn't know which base64 text its server takes
-ai-search create-endpoint: classic-only: request field guidance.target_qps_increase isn't in sdk-go's aisearch/v1.EndpointGuidance
+ai-search create-endpoint: modular
 ai-search create-index: modular
 ai-search delete-endpoint: modular
 ai-search delete-index: modular
-ai-search get-endpoint: classic-only: request field include_target_qps_recommendation isn't in sdk-go's aisearch/v1.GetEndpointRequest
+ai-search get-endpoint: modular
 ai-search get-index: modular
-ai-search list-endpoints: classic-only: response field endpoints[*].guidance.target_qps_increase isn't in sdk-go's aisearch/v1.EndpointGuidance
+ai-search list-endpoints: modular
 ai-search list-indexes: modular
 ai-search metrics-endpoint: classic-only: flag --granularity is a duration, which the modular path doesn't parse yet
 ai-search query-index: classic-only: the items of request field query_vector are float32s in sdk-go, which round some values, such as 0.30000001 to 0.3, and refuse others, such as 1e39
 ai-search remove-data: modular
 ai-search scan-index: modular
 ai-search sync-index: modular
-ai-search update-endpoint: classic-only: request field guidance.target_qps_increase isn't in sdk-go's aisearch/v1.EndpointGuidance
+ai-search update-endpoint: classic-only: path parameter name is endpoint.name in sdk-go, which flag --name also sets
 ai-search upsert-data: modular
 alerts create: modular
 alerts delete: modular
@@ -321,7 +321,7 @@ alerts-legacy delete: classic-only: no sdk-go method for DELETE /api/2.0/preview
 alerts-legacy get: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts/{}
 alerts-legacy list: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts
 alerts-legacy update: classic-only: no sdk-go method for PUT /api/2.0/preview/sql/alerts/{}
-alerts-v2 create-alert: classic-only: positional argument evaluation: request field evaluation has type non-scalar in the classic SDK and object in sdk-go
+alerts-v2 create-alert: modular
 alerts-v2 get-alert: modular
 alerts-v2 list-alerts: modular
 alerts-v2 trash-alert: modular
@@ -333,32 +333,32 @@ apps delete-app-thumbnail: modular
 apps delete-space: classic-only: sdk-go exports no operation for --no-wait to print
 apps delete: classic-only: the override hook in overrides.go has no modular counterpart
 apps deploy: classic-only: the override hook in overrides.go has no modular counterpart
-apps get-app-deployment-scan-finding: classic-only: response field aliases isn't in sdk-go's apps/v1.AppDeploymentScanFinding
-apps get-deployment: classic-only: response field scan_integrity_protected isn't in sdk-go's apps/v1.AppDeployment
+apps get-app-deployment-scan-finding: modular
+apps get-deployment: modular
 apps get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/apps/{}/permissionLevels
 apps get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/apps/{}
 apps get-space-operation: modular
 apps get-space: modular
 apps get-update: modular
-apps get: classic-only: response field active_deployment.scan_integrity_protected isn't in sdk-go's apps/v1.AppDeployment
-apps list-app-deployment-scan-findings: classic-only: response field app_deployment_scan_findings[*].aliases isn't in sdk-go's apps/v1.AppDeploymentScanFinding
+apps get: modular
+apps list-app-deployment-scan-findings: modular
 apps list-deployments: classic-only: the override hook in overrides.go has no modular counterpart
 apps list-spaces: modular
 apps list: classic-only: the override hook in overrides.go has no modular counterpart
-apps rollback: classic-only: response field scan_integrity_protected isn't in sdk-go's apps/v1.AppDeployment
+apps rollback: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 apps set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/apps/{}
 apps start: classic-only: the override hook in overrides.go has no modular counterpart
 apps stop: classic-only: the override hook in overrides.go has no modular counterpart
-apps update-app-deployment-scan-finding: classic-only: request field aliases isn't in sdk-go's apps/v1.AppDeploymentScanFinding
+apps update-app-deployment-scan-finding: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 apps update-app-thumbnail: modular
 apps update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/apps/{}
 apps update-space: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 apps update: classic-only: the override hook in git_flags.go has no modular counterpart
-apps-settings create-custom-template: classic-only: positional argument manifest: request field manifest has type non-scalar in the classic SDK and object in sdk-go
+apps-settings create-custom-template: modular
 apps-settings delete-custom-template: modular
 apps-settings get-custom-template: modular
 apps-settings list-custom-templates: modular
-apps-settings update-custom-template: classic-only: positional argument manifest: request field manifest has type non-scalar in the classic SDK and object in sdk-go
+apps-settings update-custom-template: modular
 artifact-allowlists get: modular
 artifact-allowlists update: modular
 assume-group create-restricted-sharing-group: modular
@@ -592,7 +592,7 @@ experiments update-experiment: modular
 experiments update-issue: classic-only: path parameter name is issue.name in sdk-go, which flag --name also sets
 experiments update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/experiments/{}
 experiments update-run: modular
-external-lineage create-external-lineage-relationship: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
+external-lineage create-external-lineage-relationship: modular
 external-lineage delete-external-lineage-relationship: modular
 external-lineage list-external-lineage-relationships: modular
 external-lineage update-external-lineage-relationship: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
@@ -609,11 +609,11 @@ external-metadata update-external-metadata: classic-only: positional argument up
 feature-engineering backfill-features: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
 feature-engineering create-feature-spec: modular
-feature-engineering create-feature: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
-feature-engineering create-kafka-config: classic-only: positional argument subscription_mode: request field subscription_mode has type non-scalar in the classic SDK and object in sdk-go
+feature-engineering create-feature: modular
+feature-engineering create-kafka-config: modular
 feature-engineering create-materialization-set: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering create-materialized-feature: modular
-feature-engineering create-stream: classic-only: positional argument source_config: request field source_config has type non-scalar in the classic SDK and object in sdk-go
+feature-engineering create-stream: modular
 feature-engineering delete-feature-spec: modular
 feature-engineering delete-feature: modular
 feature-engineering delete-kafka-config: modular
@@ -682,7 +682,7 @@ genie send-message-feedback: modular
 genie start-conversation: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 genie trash-space: modular
 genie update-space: modular
-genie-agents create-genie-agent: classic-only: positional argument definition: request field definition has type non-scalar in the classic SDK and object in sdk-go
+genie-agents create-genie-agent: modular
 genie-agents delete-genie-agent: modular
 genie-agents get-genie-agent: modular
 genie-agents list-genie-agents: modular
@@ -690,7 +690,7 @@ genie-agents update-genie-agent: classic-only: path parameter name is genie_agen
 genie-migrate add-files: modular
 genie-migrate cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
 genie-migrate convert-project-files: classic-only: sdk-go exports no operation for --no-wait to print
-genie-migrate create: classic-only: positional argument project_config: request field project_config has type non-scalar in the classic SDK and object in sdk-go
+genie-migrate create: modular
 genie-migrate delete: modular
 genie-migrate get-file: modular
 genie-migrate get-operation: modular
@@ -751,7 +751,7 @@ jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/perm
 jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
 jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
 jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs get: modular
+jobs get: classic-only: the classic SDK's Jobs.Get merges every page of the job's tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
 jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
@@ -806,13 +806,13 @@ lakeview publish: classic-only: the override hook in overrides.go has no modular
 lakeview revert: modular
 lakeview trash: modular
 lakeview unpublish: modular
-lakeview update-schedule: classic-only: positional argument cron_schedule: request field cron_schedule has type non-scalar in the classic SDK and object in sdk-go
+lakeview update-schedule: modular
 lakeview update: modular
 lakeview-embedded get-published-dashboard-token-info: modular
-lakewatch create-datasource: classic-only: request field effective_event_recovery_queue isn't in sdk-go's lakewatch/v1.Datasource
+lakewatch create-datasource: modular
 lakewatch create-parser-version: modular
 lakewatch create-parser: modular
-lakewatch create-rule: classic-only: positional argument output: request field output has type non-scalar in the classic SDK and object in sdk-go
+lakewatch create-rule: modular
 lakewatch delete-datasource: modular
 lakewatch delete-parser-version: modular
 lakewatch delete-parser: modular
@@ -823,7 +823,7 @@ lakewatch get-builtin-parser: modular
 lakewatch get-common-config: modular
 lakewatch get-content-library-rule: modular
 lakewatch get-datasource-config: modular
-lakewatch get-datasource: classic-only: response field effective_event_recovery_queue isn't in sdk-go's lakewatch/v1.Datasource
+lakewatch get-datasource: modular
 lakewatch get-parser-version: modular
 lakewatch get-parser: modular
 lakewatch get-rule-config: modular
@@ -831,14 +831,14 @@ lakewatch get-rule: modular
 lakewatch list-builtin-parser-versions: modular
 lakewatch list-builtin-parsers: modular
 lakewatch list-content-library-rules: modular
-lakewatch list-datasources: classic-only: response field datasources[*].effective_event_recovery_queue isn't in sdk-go's lakewatch/v1.Datasource
+lakewatch list-datasources: modular
 lakewatch list-parser-versions: modular
 lakewatch list-parsers: modular
 lakewatch list-rules: modular
 lakewatch update-alert-config: classic-only: path parameter name is alert_config.name in sdk-go, which flag --name also sets
 lakewatch update-common-config: classic-only: path parameter name is common_config.name in sdk-go, which flag --name also sets
 lakewatch update-datasource-config: classic-only: path parameter name is datasource_config.name in sdk-go, which flag --name also sets
-lakewatch update-datasource: classic-only: request field effective_event_recovery_queue isn't in sdk-go's lakewatch/v1.Datasource
+lakewatch update-datasource: classic-only: path parameter name is datasource.name in sdk-go, which flag --name also sets
 lakewatch update-rule-config: classic-only: path parameter name is rule_config.name in sdk-go, which flag --name also sets
 lakewatch update-rule: classic-only: path parameter name is rule.name in sdk-go, which flag --name also sets
 libraries all-cluster-statuses: modular
@@ -933,7 +933,7 @@ pipelines start-update: classic-only: the override hook in overrides.go has no m
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
 pipelines update: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
-policies create-policy: classic-only: positional argument to_principals: request field to_principals has type non-scalar in the classic SDK and array in sdk-go
+policies create-policy: modular
 policies delete-policy: modular
 policies get-policy: modular
 policies list-policies: modular
@@ -955,7 +955,7 @@ postgres create-cdf-config: classic-only: sdk-go exports no operation for --no-w
 postgres create-data-api: classic-only: sdk-go exports no operation for --no-wait to print
 postgres create-database: classic-only: sdk-go exports no operation for --no-wait to print
 postgres create-endpoint: classic-only: sdk-go exports no operation for --no-wait to print
-postgres create-migration: classic-only: positional argument database_mappings: request field database_mappings has type non-scalar in the classic SDK and array in sdk-go
+postgres create-migration: classic-only: sdk-go exports no operation for --no-wait to print
 postgres create-project: classic-only: sdk-go exports no operation for --no-wait to print
 postgres create-role: classic-only: the override hook in overrides.go has no modular counterpart
 postgres create-snapshot: classic-only: sdk-go exports no operation for --no-wait to print
@@ -1262,7 +1262,7 @@ storage-credentials get: modular
 storage-credentials list: classic-only: the override hook in overrides.go has no modular counterpart
 storage-credentials update: classic-only: path parameter name is name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
 storage-credentials validate: classic-only: flag --storage-credential-name sets a member of a oneof
-supervisor-agents create-example: classic-only: positional argument guidelines: request field guidelines has type non-scalar in the classic SDK and array in sdk-go
+supervisor-agents create-example: modular
 supervisor-agents create-supervisor-agent: modular
 supervisor-agents create-tool: modular
 supervisor-agents delete-example: modular

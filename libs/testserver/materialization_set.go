@@ -672,7 +672,8 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 					"set, and feature '%s' does not match any member of this set. Recreate the "+
 					"set instead.", member.FeatureName))
 		}
-		if isCronScheduleChangeRequested(member.CronScheduleTrigger, stored.CronScheduleTrigger) {
+		if (member.ExternalTrigger != nil) != (stored.ExternalTrigger != nil) ||
+			isCronScheduleChangeRequested(member.CronScheduleTrigger, stored.CronScheduleTrigger) {
 			return materializedFeatureFieldCannotBeChanged(member.FeatureName,
 				stored.MaterializedFeatureId, "trigger")
 		}
