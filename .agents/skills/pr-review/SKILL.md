@@ -38,11 +38,6 @@ along with the main change belongs in its own PR (`AGENTS.md`: one change
 per PR), so ask for the split. A hunk that follows from the stated change
 needs no mention in the description.
 
-Check the description's factual claims as you would a doc comment. A claim
-about an input must hold for the value the code sees, after the mutators
-that run before it, and a "behaves as before" claim must hold on every
-caller path, not only the common one.
-
 When the description says the change addresses a review thread on another
 PR, that thread is part of the intent. Still form your own view first, then
 read it and check the new text answers the ask made there; if it answers a
@@ -437,11 +432,14 @@ on code the change adds or modifies, not on pre-existing issues next to it.
     change makes them wrong. When the change is user-visible and adds no
     `.nextchanges/` fragment, ask for one.
 11. **The PR description.** Check it against the diff at `TARGET` with the
-    rules in `.agents/skills/pr-checklist/SKILL.md` ("PR description"). A
-    claim the code no longer matches, or a user-visible change it doesn't
-    mention, is a finding. If it is too long by that file's measure (over
-    3,000 characters, or one of the patterns it lists), write the
-    replacement in the review body: the template's sections, every linked
+    rules in `.agents/skills/pr-checklist/SKILL.md` ("PR description"). Check
+    its factual claims as you would a doc comment. A claim about an input must
+    hold for the value the code sees, after the mutators that run before it,
+    and a "behaves as before" claim must hold on every caller path, not only
+    the common one. A claim the code no longer matches, or a user-visible
+    change it doesn't mention, is a finding. If it is too long by that file's
+    measure (over 3,000 characters, or one of the patterns it lists), write
+    the replacement in the review body: the template's sections, every linked
     issue and URL kept, nothing the diff doesn't support.
 
 Skip formatting, naming of internal identifiers, anything a linter catches,
