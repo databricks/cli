@@ -555,7 +555,7 @@ tasks:
           --jsonfile test-output-acc.json \
           --rerun-fails \
           --packages ./acceptance/... \
-          -- -timeout=${LOCAL_TIMEOUT:-60m}{{if .ACCEPTANCE_TEST_FILTER}} -run "{{.ACCEPTANCE_TEST_FILTER}}"{{end}}
+          -- -timeout=${LOCAL_TIMEOUT:-${ACCEPTANCE_TIMEOUT:-60m}}{{if .ACCEPTANCE_TEST_FILTER}} -run "{{.ACCEPTANCE_TEST_FILTER}}"{{end}}
 
   local-select:
     desc: Run selection of local tests (tests changed in this branch)
