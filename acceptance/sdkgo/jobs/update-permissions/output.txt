@@ -26,6 +26,16 @@
     {
       "all_permissions": [
         {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE_RUN"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    },
+    {
+      "all_permissions": [
+        {
           "inherited": true,
           "inherited_from_object": [
             "/jobs/"
@@ -34,16 +44,6 @@
         }
       ],
       "group_name": "admins"
-    },
-    {
-      "all_permissions": [
-        {
-          "inherited": false,
-          "permission_level": "CAN_MANAGE_RUN"
-        }
-      ],
-      "display_name": "[UUID]",
-      "service_principal_name": "[UUID]"
     }
   ],
   "object_id": "/jobs/[JOB_ID]",
@@ -77,6 +77,16 @@
     {
       "all_permissions": [
         {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE_RUN"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    },
+    {
+      "all_permissions": [
+        {
           "inherited": true,
           "inherited_from_object": [
             "/jobs/"
@@ -85,16 +95,6 @@
         }
       ],
       "group_name": "admins"
-    },
-    {
-      "all_permissions": [
-        {
-          "inherited": false,
-          "permission_level": "CAN_MANAGE_RUN"
-        }
-      ],
-      "display_name": "[UUID]",
-      "service_principal_name": "[UUID]"
     }
   ],
   "object_id": "/jobs/[JOB_ID]",
