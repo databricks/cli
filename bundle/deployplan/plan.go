@@ -225,8 +225,8 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 type PlanEntry struct {
 	// ID is set when adopting a resource without owned state (including a pending observation),
 	// or when it is at another ID: a rename moved it there (see findMoved), or a parent renamed
-	// in this plan moves it before it is recreated (see addParentMoves). Applying the entry
-	// addresses the resource at ID.
+	// in this plan moves it before it is recreated (see addParentMoves), or a bind records it at
+	// the ID it was bound to. Applying the entry addresses the resource at ID.
 	ID        string           `json:"id,omitempty"`
 	DependsOn []DependsOnEntry `json:"depends_on,omitempty"`
 	Action    ActionType       `json:"action,omitempty"`
@@ -271,6 +271,8 @@ type PlanEntry struct {
 	//     the edges and keeps the saved state. It is likewise left out of the textual plan and counted
 	//     as unchanged.
 	//   - an Update adopting a resource that already matches the desired config.
+	//   - an Update of the resource a bind plan records: applying it saves the config as the
+	//     resource's state at ID, which the state does not have yet.
 	//   - set at apply, not plan: an Update or Recreate lowered to a skip once delayed references
 	//     resolved to the deployed values. Applying it writes the saved state again with the
 	//     current dependencies, and it is not reported as applied.

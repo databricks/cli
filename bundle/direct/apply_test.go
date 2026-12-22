@@ -352,6 +352,39 @@ func TestRecordStateStateOnlyUpdate(t *testing.T) {
 	})
 }
 
+// A bind's state-only update records a resource the state has no entry for, or only a legacy one
+// with an empty ID: the config-derived state is saved, also for a resource without an internal ID,
+// which has no stale ID to detect.
+func TestRecordStateSavesTheConfigForAResourceTheStateLacks(t *testing.T) {
+	adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", nil)
+	require.NoError(t, err)
+	require.False(t, adapter.HasInternalID())
+
+	const key = "resources.fakes.foo"
+	for name, seed := range map[string]bool{"no entry": false, "legacy entry with an empty ID": true} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "resources.json")
+			if seed {
+				seedDeploymentState(t, path, key, "", &emptyIDState{Name: "old"}, nil)
+			}
+			db := &dstate.DeploymentState{}
+			require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+			if seed {
+				_, ok := db.GetResourceEntry(key)
+				require.True(t, ok)
+			}
+			d := &DeploymentUnit{ResourceKey: key, Adapter: adapter}
+			require.NoError(t, d.RecordState(t.Context(), db, "bound-id", &emptyIDState{Name: "foo"}, &deployplan.PlanEntry{}))
+
+			entry := finalizedStateEntry(t, db, path, key)
+			assert.Equal(t, "bound-id", entry.ID)
+			var got emptyIDState
+			require.NoError(t, json.Unmarshal(entry.State, &got))
+			assert.Equal(t, "foo", got.Name)
+		})
+	}
+}
+
 func TestDeletePermissionWarningFollowsStateRemoval(testingT *testing.T) {
 	denied := &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: "PERMISSION_DENIED", Message: "not allowed"}
 	resource := &goneAfterDeleteResource{
@@ -655,5 +688,34 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 			assert.Equal(t, test.wantWaitCalls, resource.waitCalls)
 			assert.Equal(t, test.wantID, db.GetResourceID(d.ResourceKey))
 		})
+	}
+}
+
+func TestDeployRefusesAnEntryWhoseResourceLeftTheState(t *testing.T) {
+	adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", nil)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
+
+	// A saved plan's entry carries the ID a rename moved the resource to, but an unbind removed
+	// the resource from the state since: applying it must not update or recreate that ID.
+	for name, entry := range map[string]*deployplan.PlanEntry{
+		"update":                     {Action: deployplan.Update, ID: "123"},
+		"update that changes the ID": {Action: deployplan.Update, ChangesID: true, ID: "123"},
+		"recreate":                   {Action: deployplan.Recreate, ID: "123"},
+	} {
+		err := d.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, entry.Action, entry)
+		require.EqualError(t, err, "state entry not found", name)
+	}
+
+	// Only a state-only update that carries an ID (a bind) may address a resource the state lacks:
+	// a state-only rekey with an ID, or a state-only update without one, is refused as well.
+	for name, entry := range map[string]*deployplan.PlanEntry{
+		"state-only rekey with an ID":  {Action: deployplan.Update, ChangesID: true, StateOnly: true, ID: "123"},
+		"state-only update without ID": {Action: deployplan.Update, StateOnly: true},
+	} {
+		err := d.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, entry.Action, entry)
+		require.EqualError(t, err, "state entry not found", name)
 	}
 }

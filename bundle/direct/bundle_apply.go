@@ -40,15 +40,21 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 	if plan == nil {
 		panic("Planning is not done")
 	}
-	ctx = dresources.WithCurrentUser(ctx, currentUser)
 
-	// Read before the early return below so a malformed value is reported even when there is
+	// Read before the early return in apply so a malformed value is reported even when there is
 	// nothing to deploy.
 	maxWait, err := resourceMaxWait(ctx)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
 	}
+	b.apply(ctx, client, plan, currentUser, reportApplied, maxWait)
+}
+
+// apply is Apply with the cap on waiting for resources (see resourceMaxWait) given. A bind, whose
+// plan only records state and never waits, applies with maxWaitUnset, so the variable can't fail it.
+func (b *DeploymentBundle) apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool, maxWait time.Duration) {
+	ctx = dresources.WithCurrentUser(ctx, currentUser)
 
 	if len(plan.Plan) == 0 {
 		// Avoid creating state file if nothing to deploy
@@ -236,6 +242,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		if action == deployplan.Skip {
 			// A skipped node changes nothing. Its dependents read the remote state planning made, without
 			// another request; for a field it lacks, they read the configured value (see resolveSkippedReferences).
+			// A bind plan relies on this: the dependencies it skips may be undeployed or deleted remotely.
 			b.RemoteStateCache.Store(resourceKey, entry.RemoteState)
 			if err := b.resolveSkippedReferences(ctx, resourceKey); err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
