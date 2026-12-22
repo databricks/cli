@@ -35,8 +35,8 @@ func TestAppDoCreate_RetriesWhenAppIsDeleting(t *testing.T) {
 			return testserver.Response{
 				StatusCode: 409,
 				Body: map[string]string{
-					"error_code": "RESOURCE_ALREADY_EXISTS",
-					"message":    "An app with the same name already exists.",
+					"error_code": "ALREADY_EXISTS",
+					"message":    "Failed to create app test-app. An app with the same name already exists.",
 				},
 			}
 		}
@@ -135,8 +135,8 @@ func TestAppDoCreate_RetriesWhenGetReturnsNotFound(t *testing.T) {
 			return testserver.Response{
 				StatusCode: 409,
 				Body: map[string]string{
-					"error_code": "RESOURCE_ALREADY_EXISTS",
-					"message":    "An app with the same name already exists.",
+					"error_code": "ALREADY_EXISTS",
+					"message":    "Failed to create app test-app. An app with the same name already exists.",
 				},
 			}
 		}

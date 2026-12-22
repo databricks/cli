@@ -383,7 +383,12 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		}
 		// Check if app already exists on create. An app that is DELETING still holds its
 		// name. The error is the real API's (seen on AWS, 2026-12-22).
-		if _, exists := s.Apps[name]; exists {
+		if existing, exists := s.Apps[name]; exists {
+			// A deleted app is gone a few seconds after the delete. The fake has no clock, so
+			// the teardown ends with the first create it rejects: the retry finds the name free.
+			if existing.ComputeStatus != nil && existing.ComputeStatus.State == apps.ComputeStateDeleting {
+				delete(s.Apps, name)
+			}
 			return apiError(http.StatusConflict, "ALREADY_EXISTS",
 				"Failed to create app "+name+". An app with the same name already exists.")
 		}

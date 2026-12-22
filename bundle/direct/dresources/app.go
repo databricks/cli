@@ -151,7 +151,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
 		waiter, err := r.client.Apps.Create(ctx, request)
 		if err != nil {
-			if errors.Is(err, apierr.ErrResourceAlreadyExists) {
+			if isAlreadyExists(err) {
 				// Check if the app is in DELETING state - only then should we retry
 				existingApp, getErr := r.client.Apps.GetByName(ctx, config.Name)
 				if getErr != nil {
