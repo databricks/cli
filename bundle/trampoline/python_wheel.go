@@ -11,7 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
@@ -102,15 +102,15 @@ func WrapsTask(task jobs.Task) bool {
 
 // IsMovedTaskField reports whether field, a path within a job task, is one that the python wheel
 // wrapper moves out of a task it wraps: the python_wheel_task and the wheel libraries (see CleanUp).
-func IsMovedTaskField(field dyn.Path) bool {
-	if len(field) == 0 {
+func IsMovedTaskField(field *structpath.PathNode) bool {
+	if field.Len() == 0 {
 		return false
 	}
-	switch field[0].Key() {
+	switch field.KeyAt(0) {
 	case "python_wheel_task":
 		return true
 	case "libraries":
-		return len(field) >= 3 && field[2].Key() == "whl"
+		return field.Len() >= 3 && field.KeyAt(2) == "whl"
 	}
 	return false
 }

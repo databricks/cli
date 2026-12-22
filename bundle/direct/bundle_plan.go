@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
+	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -2130,9 +2131,8 @@ func ExtractReferences(root *config.Root, node string, stateType reflect.Type) (
 }
 
 func extractReferences(root *config.Root, node string, stateType reflect.Type) (map[string]string, error) {
-	nodeType := config.GetResourceTypeFromKey(node)
 	refs := make(map[string]string)
-	err := walkReferences(root, node, stateType, func(_ dyn.Path, fieldPath *structpath.PathNode, _ dyn.Value, ref dynvar.Ref) {
+	err := walkReferences(root, node, stateType, func(_, fieldPath *structpath.PathNode, ref structvar.Ref) {
 		// Store the original string that contains references, not individual references.
 		refs[fieldPath.String()] = ref.Str
 	})
@@ -2144,7 +2144,7 @@ func extractReferences(root *config.Root, node string, stateType reflect.Type) (
 
 // walkReferences calls fn for every value with references in the config subtree rooted at node
 // that extractReferences keeps, with its path in the config and its field path within the resource.
-func walkReferences(root dyn.Value, node string, stateType reflect.Type, fn func(path dyn.Path, fieldPath *structpath.PathNode, v dyn.Value, ref dynvar.Ref)) error {
+func walkReferences(root *config.Root, node string, stateType reflect.Type, fn func(path, fieldPath *structpath.PathNode, ref structvar.Ref)) error {
 	nodeType := config.GetResourceTypeFromKey(node)
 
 	path, err := structpath.ParseKey(node)
@@ -2153,53 +2153,50 @@ func walkReferences(root dyn.Value, node string, stateType reflect.Type, fn func
 	}
 
 	if _, ok := root.Resources.GetResource(path.KeyAt(1), path.KeyAt(2)); !ok {
-		return nil, fmt.Errorf("no value at %s", node)
+		return fmt.Errorf("no value at %s", node)
+	}
+
+	visit := func(fullPath *structpath.PathNode, s string) {
+		if !fullPath.HasPrefix(path) {
+			return
+		}
+		_, targetType := config.GetNodeAndType(fullPath)
+		if targetType != nodeType {
+			// Make sure these are associated with different nodes:
+			// resources.jobs.foo...
+			// resources.jobs.foo.permissions...
+			// resources.jobs.foo.grants...
+			return
+		}
+		ref, ok := structvar.NewRef(s)
+		if !ok {
+			return
+		}
+		// ValidatePath and the refs keys both operate on structpath (keys are
+		// re-parsed and applied to the typed state in structvar.ResolveRef).
+		// structpath's bracket notation (['key.with.dots']) also round-trips
+		// keys with dots.
+		fieldPath := fullPath.SkipPrefix(path.Len())
+
+		// References resolve against the state type, not the input config (see PlanResources
+		// and dresources.TestInputSubset). A field in input but not in state — e.g. a
+		// bundle:"readonly" field like volumes' volume_path — is dropped before deploy, so a
+		// reference it carries cannot resolve into state and is not a dependency here. Such
+		// references are still resolved earlier during initialize.
+		if structaccess.ValidatePath(stateType, fieldPath) == nil {
+			fn(fullPath, fieldPath, ref)
+		}
 	}
 
 	// The walk covers the whole resource: keep the strings under node.
 	walk.ResourceStringsOf(root, path.KeyAt(1), path.KeyAt(2), walk.WithReferences, func(n *walk.Node, s string) (string, bool) {
-		addReference(refs, path, nodeType, n.Path(), s, stateType)
+		visit(n.Path(), s)
 		return "", false
 	})
 	for p, ref := range root.ReferencesUnder(path) {
-		addReference(refs, path, nodeType, p, ref, stateType)
+		visit(p, ref)
 	}
 	return nil
-}
-
-// addReference records in refs the string s with references at fullPath, keyed by its
-// path relative to the node at path, if it belongs to that node.
-func addReference(refs map[string]string, path *structpath.PathNode, nodeType string, fullPath *structpath.PathNode, s string, stateType reflect.Type) {
-	if !fullPath.HasPrefix(path) {
-		return
-	}
-	_, targetType := config.GetNodeAndType(fullPath)
-	if targetType != nodeType {
-		// Make sure these are associated with different nodes:
-		// resources.jobs.foo...
-		// resources.jobs.foo.permissions...
-		// resources.jobs.foo.grants...
-		return
-	}
-	ref, ok := structvar.NewRef(s)
-	if !ok {
-		return
-	}
-	// ValidatePath and the refs keys both operate on structpath (keys are
-	// re-parsed and applied to the typed state in structvar.ResolveRef).
-	// structpath's bracket notation (['key.with.dots']) also round-trips
-	// keys with dots.
-	fieldPath := fullPath.SkipPrefix(path.Len())
-
-	// References resolve against the state type, not the input config (see PlanResources
-	// and dresources.TestInputSubset). A field in input but not in state — e.g. a
-	// bundle:"readonly" field like volumes' volume_path — is dropped before deploy, so a
-	// reference it carries cannot resolve into state and is not a dependency here. Such
-	// references are still resolved earlier during initialize.
-	if structaccess.ValidatePath(stateType, fieldPath) == nil {
-		// Store the original string that contains references, not individual references.
-		refs[fieldPath.String()] = ref.Str
-	}
 }
 
 func (b *DeploymentBundle) getAdapterForKey(resourceKey string) (*dresources.Adapter, error) {
