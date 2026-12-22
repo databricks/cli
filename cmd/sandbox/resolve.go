@@ -38,8 +38,9 @@ func cacheProfile(w *databricks.WorkspaceClient) string {
 //
 // This is intentionally an offline shortcut, so a cached name can be
 // stale: after a rename elsewhere it may map to a sandbox that no longer
-// has that name. Callers that already read the sandbox can check it with
-// checkCachedName. Run `sandbox list` to refresh.
+// has that name. Callers that already read the sandbox can use
+// resolveLocalIDByName and checkCachedName instead. Run `sandbox list` to
+// refresh.
 func resolveLocalID(ctx context.Context, profile, arg string) (string, error) {
 	id, _, err := resolveLocalIDByName(ctx, profile, arg)
 	return id, err
@@ -94,11 +95,21 @@ func resolveLocalIDByName(ctx context.Context, profile, arg string) (string, boo
 // checkCachedName returns an error when sb, found through the cached name,
 // no longer has that name on the server. The cache may hold the trimmed
 // label (list) or the name as typed (create), so either form matches.
-func checkCachedName(name string, sb *sdk.Sandbox) error {
+//
+// On a mismatch it clears the cached name, so the stale name stops
+// resolving to sb. It doesn't cache the server's name instead: that name
+// can be another sandbox's ID the cache hasn't seen, and caching it would
+// send commands by that ID to sb.
+func checkCachedName(ctx context.Context, profile, name string, sb *sdk.Sandbox) error {
 	if name == sandboxLabel(sb) || name == sb.DisplayName {
 		return nil
 	}
-	return fmt.Errorf("the local cache maps %q to sandbox %s, which is now named %q — run `databricks sandbox list` to refresh the cache, or pass sandboxes/<id>", name, sandboxResourceID(sb), sandboxLabel(sb))
+	_ = upsertSandbox(ctx, profile, sandboxResourceID(sb), "")
+	now := fmt.Sprintf("is now named %q", sandboxLabel(sb))
+	if strings.TrimSpace(sb.DisplayName) == "" {
+		now = "no longer has a name"
+	}
+	return fmt.Errorf("the local cache maps %q to sandbox %s, which %s — run `databricks sandbox list` to refresh the cache, or pass sandboxes/<id>", name, sandboxResourceID(sb), now)
 }
 
 // defaultSandboxHint ends the errors for a missing or stale default sandbox.

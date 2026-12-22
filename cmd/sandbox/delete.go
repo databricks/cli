@@ -54,9 +54,7 @@ Examples:
 			}
 
 			if byName {
-				if err := checkCachedName(args[0], entry); err != nil {
-					// Store the server's name so the stale one stops resolving here.
-					_ = upsertSandbox(ctx, profile, sandboxID, sandboxLabel(entry))
+				if err := checkCachedName(ctx, profile, args[0], entry); err != nil {
 					return err
 				}
 			}
