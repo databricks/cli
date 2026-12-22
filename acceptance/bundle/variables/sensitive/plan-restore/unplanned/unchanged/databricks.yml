@@ -8,11 +8,6 @@ variables:
 
 resources:
   secrets:
-    c:
-      name: c
-      catalog_name: main
-      schema_name: default
-      value: ${var.c_value}
     #ADD_D#d:
     #ADD_D#  name: d
     #ADD_D#  catalog_name: main
@@ -21,3 +16,8 @@ resources:
     #ADD_D#  lifecycle:
     #ADD_D#    depends_on:
     #ADD_D#      - resource: secrets.c
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}

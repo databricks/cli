@@ -15,19 +15,21 @@ $CLI bundle plan -o json > .databricks/plan-secret.json
 trace jq -S '.plan | map_values(.action)' .databricks/plan-secret.json
 print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
 trace $CLI bundle deploy --plan .databricks/plan-secret.json
-print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort > .databricks/saved.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/saved.json
+jq -e --arg id "$(read_id.py test-job)" '.value == $id' .databricks/saved.json > .databricks/LOG.saved-id
 
 title "a plain deploy creates the same secret"
 trace $CLI bundle destroy --auto-approve
 print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
 trace $CLI bundle deploy
-print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort > .databricks/plain.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/plain.json
+jq -e --arg id "$(read_id.py test-job)" '.value == $id' .databricks/plain.json > .databricks/LOG.plain-id
 
 # A recreated job gets a new ID, so compare the shape of its reference.
 sed -E 's/"value":"[0-9]+"/"value":"ID"/' .databricks/saved.json > .databricks/saved-masked.json
 sed -E 's/"value":"[0-9]+"/"value":"ID"/' .databricks/plain.json > .databricks/plain-masked.json
 diff .databricks/plain-masked.json .databricks/saved-masked.json
-cat .databricks/saved-masked.json
+jq -c '{name, value}' .databricks/saved-masked.json
 
 update_file.py databricks.yml '#ADD_BUILD#' ''
 title "a secret whose value is a build output: deploy --plan is refused before any upload"
