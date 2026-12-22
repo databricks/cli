@@ -1,0 +1,161 @@
+
+=== settled in CI: enable installs on the next command
+
+>>> CI=true [CLI] jobs list
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"SKIPPED_CI","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+>>> print_consent_events
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
+
+>>> auto_install_state
+{
+  "consented": true,
+  "id": "treatment-machine"
+}
+
+>>> [CLI] jobs list --log-file LOG.ci --log-level debug
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_install_event":{"agents":["CURSOR"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","trigger":"AUTO_FIRST_RUN"}}
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> cursor_skills
+databricks-test
+
+>>> auto_install_state
+{
+  "last_version": "1.30.0",
+  "last_run": "[LAST_RUN]",
+  "consented": true,
+  "id": "treatment-machine"
+}
+
+=== settled by DATABRICKS_AITOOLS_AUTO_INSTALL=false: enable installs on the next command
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL=false [CLI] jobs list
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"SKIPPED_OPTOUT","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+>>> print_consent_events
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
+
+>>> [CLI] jobs list --log-file LOG.env --log-level debug
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_install_event":{"agents":["CURSOR"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","trigger":"AUTO_FIRST_RUN"}}
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> cursor_skills
+databricks-test
+
+=== settled after auto-install disable: enable installs on the next command
+
+>>> [CLI] aitools auto-install disable
+Automatic installation of Databricks AI tools is disabled.
+
+>>> print_consent_events
+{"command":"aitools_auto-install_disable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_DISABLE","answer":"OPTED_OUT","previous":"UNKNOWN"}}
+
+>>> [CLI] jobs list
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"SKIPPED_OPTOUT","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+>>> print_consent_events
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"OPTED_OUT"}}
+
+>>> [CLI] jobs list --log-file LOG.disable --log-level debug
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_install_event":{"agents":["CURSOR"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","trigger":"AUTO_FIRST_RUN"}}
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> cursor_skills
+databricks-test
+
+=== an enable that changes nothing keeps the settled version
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+>>> print_consent_events
+
+>>> auto_install_state
+{
+  "last_version": "1.30.0",
+  "last_run": "[LAST_RUN]",
+  "consented": true,
+  "id": "treatment-machine"
+}
+
+>>> [CLI] jobs list --log-file LOG.again --log-level debug
+
+>>> print_telemetry
+
+=== CI between enable and the next command: the next command installs
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+>>> print_consent_events
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
+
+>>> CI=true [CLI] jobs list
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"SKIPPED_CI","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> auto_install_state
+{
+  "last_version": "1.30.0",
+  "consented": true,
+  "id": "treatment-machine"
+}
+
+>>> [CLI] jobs list --log-file LOG.ci-between --log-level debug
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_install_event":{"agents":["CURSOR"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","trigger":"AUTO_FIRST_RUN"}}
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> cursor_skills
+databricks-test
+
+=== DATABRICKS_AITOOLS_AUTO_INSTALL=false between enable and the next command: the next command installs
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+>>> print_consent_events
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL=false [CLI] jobs list
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"SKIPPED_OPTOUT","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> [CLI] jobs list --log-file LOG.env-between --log-level debug
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_install_event":{"agents":["CURSOR"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","trigger":"AUTO_FIRST_RUN"}}
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> cursor_skills
+databricks-test

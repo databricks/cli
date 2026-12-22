@@ -1155,7 +1155,7 @@ func TestAutoInstallStopsAtAnOptOutStoredWhileItDecides(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
 	state, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, OptedOut: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", OptedOut: true, ID: "treatment-machine"}, state)
 	var outcomes []protos.AitoolsAutoInstallOutcome
 	for _, e := range telemetry.BufferedEvents(ctx) {
 		if e := e.AitoolsAutoInstallEvent; e != nil {

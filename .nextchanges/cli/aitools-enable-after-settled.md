@@ -1,0 +1,1 @@
+* Fix `databricks aitools auto-install enable` installing nothing until the next CLI version or the next day when a command ran in CI or with the automatic installation turned off, before or after the `enable`.

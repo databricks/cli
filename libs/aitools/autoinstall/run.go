@@ -114,6 +114,20 @@ func StartAttempt(ctx context.Context, version string, attempt int, id string, n
 	return started, err
 }
 
+// RecordSkipped settles version for a run that CI or an opt-out skipped. Such
+// a run installed nothing, so it does not start a cooldown: it keeps the one
+// version had, if any, and the next eligible run of version installs, such as
+// the first one after `databricks aitools auto-install enable`.
+func RecordSkipped(ctx context.Context, version, id string) error {
+	return updateState(ctx, func(s *State) {
+		var last time.Time
+		if s.LastVersion == version {
+			last = s.lastActivity()
+		}
+		record(s, version, 0, id, last)
+	})
+}
+
 // record is the change of Record.
 func record(s *State, version string, attempts int, id string, now time.Time) {
 	s.LastVersion = version
