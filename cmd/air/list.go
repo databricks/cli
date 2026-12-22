@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
@@ -334,7 +335,12 @@ func newListStrategy(ctx context.Context, w *databricks.WorkspaceClient, q listQ
 	}
 	idx := newIndexStrategy(ctx, w, q, q.limit)
 	if err := idx.load(); err != nil {
-		log.Warnf(ctx, "air list: the AI Runtime run index is unavailable (%v); falling back to a slower scan of up to %d recent job runs", err, maxFallbackListScan)
+		log.Debugf(ctx, "air list: could not load the AI Runtime run index: %v", describeEmptyAPIError(err))
+		reason := " (" + strings.TrimSpace(err.Error()) + ")"
+		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && strings.TrimSpace(apiErr.Message) == "" {
+			reason = ""
+		}
+		log.Warnf(ctx, "air list: Could not list training workflows from the AI Runtime run index%s. Falling back to a slower scan of up to %d recent Jobs runs. Older runs may be missing.", reason, maxFallbackListScan)
 		return newJobsScanStrategy(ctx, w, q, maxFallbackListScan)
 	}
 	return idx

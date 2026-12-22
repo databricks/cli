@@ -2,7 +2,7 @@
 === list --all-status falls back to a bounded Jobs scan when the index fails (text)
 
 >>> [CLI] air list --all-status
-Warn: air list: the AI Runtime run index is unavailable (failed to list training workflows: index unavailable); falling back to a slower scan of up to 250 recent job runs
+Warn: air list: Could not list training workflows from the AI Runtime run index (index unavailable). Falling back to a slower scan of up to 250 recent Jobs runs. Older runs may be missing.
    Run ID           Experiment  Status     Started              Duration  Progress  MLflow                  User                   Accelerators
    334747067049496  qwen-train  ● SUCCESS  [TIMESTAMP]       12s         -  qwen-train-001          [USERNAME]  8x H100
 
@@ -29,3 +29,10 @@ Warn: air list: the AI Runtime run index is unavailable (failed to list training
     ]
   }
 }
+
+=== list --all-status explains the fallback when the index error has no message
+
+>>> [CLI] air list --all-status -o json --limit 50
+Warn: air list: Could not list training workflows from the AI Runtime run index. Falling back to a slower scan of up to 250 recent Jobs runs. Older runs may be missing.
+
+=== list --all-status debug logs describe the empty index error
