@@ -1,7 +1,6 @@
 # An account command sends its requests to the host it is configured with, with the
 # account ID in the path. A metastores command sends no workspace routing header, even
-# with DATABRICKS_WORKSPACE_ID set, while an endpoints command on the modular SDK sends
-# one, as KD-36 records. The first command also fetches the host's metadata, which
+# with DATABRICKS_WORKSPACE_ID set. The first command also fetches the host's metadata, which
 # the cache then serves to the other two. The cache stays on even when the environment
 # turns it off, so that count is fixed. The case runs metastores commands, so it takes
 # the matrix of the metastores group and follows that group onto the modular SDK.

@@ -754,6 +754,12 @@ func newUpdateModular() *cobra.Command {
 		updateReq.ListingId = &args[0]
 		updateReq.InstallationId = &args[1]
 
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if updateReq.Installation == nil {
+			updateReq.Installation = new(marketplaces.InstallationDetail)
+		}
+
 		response, err := c.UpdateInstallationDetail(ctx, updateReq)
 		if err != nil {
 			return err

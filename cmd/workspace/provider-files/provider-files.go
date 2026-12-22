@@ -182,6 +182,10 @@ func newCreateModular() *cobra.Command {
 		}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if createReq.FileParent == nil {
+			createReq.FileParent = new(marketplaces.FileParent)
+		}
 		if createReq.MimeType == nil {
 			createReq.MimeType = new(string)
 		}
