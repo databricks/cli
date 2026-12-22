@@ -19,7 +19,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     "effective_owner": "[USERNAME]",
     "effective_value": "[redacted]",
     "full_name": "main.default.u",
-    "metastore_id": "test-metastore-id",
+    "metastore_id": "[UUID]",
     "name": "u",
     "owner": "[USERNAME]",
     "schema_name": "default",
