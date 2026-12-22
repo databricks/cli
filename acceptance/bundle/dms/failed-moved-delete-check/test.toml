@@ -1,0 +1,2 @@
+# Local only: the check itself runs on cloud in bundle/resources/schemas/saved_plan_delete_after_second_rename.
+Cloud = false

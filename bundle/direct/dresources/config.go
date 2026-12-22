@@ -164,9 +164,9 @@ type ResourceLifecycleConfig struct {
 	ParentIDFields []FieldRule `yaml:"parent_id_fields,omitempty"`
 
 	// MovesWithParent: the resource lives in a UC schema and moves with it on a rename, but its
-	// parent is only part of its full-name ID, so it has no ParentIDFields (a feature). A Delete of
-	// it is looked for under a parent renamed out of band, as for a resource with ParentIDFields
-	// (see findInMovedParents).
+	// parent is only part of its full-name ID, so it has no ParentIDFields (a feature, a vector
+	// search index, a quality monitor on a table). A Delete of it is looked for under a parent
+	// renamed out of band, as for a resource with ParentIDFields (see findInMovedParents).
 	MovesWithParent bool `yaml:"moves_with_parent,omitempty"`
 
 	// NormalizeSlash: string field patterns the UC API strips trailing slashes from.

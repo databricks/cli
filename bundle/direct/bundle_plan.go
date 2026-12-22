@@ -1208,14 +1208,15 @@ const otherObjectDeleteAdvice = "If it is the bundle's (deleted and created agai
 // findInMovedParents handles a Delete of a resource not found at its recorded ID (Gone) while its
 // parent was found at another ID in this plan: renamed out of band (see findMoved and
 // findByInternalID). Only a resource that lives in a UC parent (ParentIDFields, MovesWithParent)
-// moves with it, so it is looked for under the parent's new ID. It is deleted there as itself if it
-// has its recorded internal ID, or, having none to check (a model, a secret, a feature), if it is
-// found there inside the bundle's parent, which stays. Otherwise, under a parent that is deleted, it
+// moves with it, so it is looked for under the parent's new ID, and searched for there by its
+// internal ID if another name holds it (a volume, see searchUnderMovedParent). It is deleted there
+// as itself only if it has its recorded internal ID. Otherwise, under a parent that is deleted, it
 // is marked WithParent, found or not (a 404 cannot tell a resource renamed too from one deleted): no
 // delete is sent for it, but approval and lifecycle.prevent_destroy see that the parent's delete
-// takes it along. One missing there that is searched for under the parent's new ID and not found (a
-// volume, see searchUnderMovedParent), or that cannot be renamed by itself (a secret), was deleted:
-// it stays Gone. Under a parent that stays, it stays Gone.
+// takes it along. One that the search did not find in the parent, or that cannot be renamed by
+// itself (a secret) and is missing, was deleted: it stays Gone. Under a parent that stays, it stays
+// Gone: what is there without its internal ID to check (a model, a feature) may be another object
+// created under the name, so it is left in place with a warning.
 func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployplan.Plan) error {
 	parents, err := b.movedParents(plan)
 	if err != nil || len(parents) == 0 {
@@ -1259,12 +1260,12 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 		if parent == nil {
 			continue
 		}
-		remote, verified, missing, err := b.readUnderMovedParent(ctx, adapter, dbentry, id)
+		remote, verified, missing, other, err := b.readUnderMovedParent(ctx, adapter, dbentry, id)
 		if err != nil {
 			return fmt.Errorf("%s: %w", resourceKey, err)
 		}
 		searched := false
-		if missing {
+		if missing || other {
 			// Renamed inside the parent too, perhaps: look for it there by its internal ID.
 			var foundID string
 			foundID, remote, searched, err = searchUnderMovedParent(ctx, adapter, dbentry, parent.id)
@@ -1272,16 +1273,14 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 				return fmt.Errorf("%s: %w", resourceKey, err)
 			}
 			if foundID != "" {
-				id, verified, missing = foundID, true, false
+				id, verified, missing, other = foundID, true, false, false
 			}
 		}
 		// Whatever is at the recorded ID now is not in the bundle's parent, so it is never the target.
 		entry.Gone = true
 		entry.RemoteState = nil
 		switch {
-		case verified || (remote != nil && !parent.deleted):
-			// Verified by its internal ID; or, without one to check, found at the name the rename gave it
-			// inside the bundle's own parent, which stays: deleted there as itself.
+		case verified:
 			entry.ID = id
 			entry.RemoteState = remote
 			entry.Gone = false
@@ -1292,7 +1291,7 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 			// It cannot be renamed by itself (a secret): missing at the name the parent's rename gave
 			// it, it was deleted, and the parent's delete takes nothing of it along.
 			continue
-		case missing && searched:
+		case (missing || other) && searched:
 			// Not in the parent under any name (see searchUnderMovedParent): deleted, or moved out of
 			// it, where the parent's delete does not take it along.
 			continue
@@ -1302,6 +1301,10 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 			// parent's delete removes it if it is there, so it is listed with it.
 			entry.WithParent = parent.key
 		default:
+			if remote != nil {
+				logdiag.LogDiag(ctx, diag.Warningf("%s: found at id=%q under its renamed parent, but without an internal ID to check that it is the bundle's, so no delete is sent for it, and its entry is dropped from the deployment state. If it is the bundle's, delete it outside the bundle.",
+					resourceKey, id)[0])
+			}
 			continue
 		}
 		if parent.deleted && !slices.ContainsFunc(entry.DependsOn, func(d deployplan.DependsOnEntry) bool { return d.Node == parent.key }) {
@@ -1363,18 +1366,18 @@ func underMovedParent(parents []*movedParent, id string) (*movedParent, string) 
 
 // readUnderMovedParent reads the resource recorded in dbentry at id, under its parent's new ID. It
 // returns what it read there (nil if nothing, or if the read is forbidden), whether that is
-// verified (it has the recorded internal ID), and whether the read found nothing there (missing).
-// Something else there (another internal ID) is not returned. A read that fails other than with a
-// missing resource or a permission error fails the plan.
-func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dresources.Adapter, dbentry dstate.ResourceEntry, id string) (remote any, verified, missing bool, err error) {
+// verified (it has the recorded internal ID), whether the read found nothing there (missing), and
+// whether another object is there (other: another internal ID), which is not returned. A read that
+// fails other than with a missing resource or a permission error fails the plan.
+func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dresources.Adapter, dbentry dstate.ResourceEntry, id string) (remote any, verified, missing, other bool, err error) {
 	savedInternalID := ""
 	if hasRecordedInternalID(adapter, dbentry) {
 		state, err := parseState(adapter.StateType(), dbentry.State)
 		if err != nil {
-			return nil, false, false, fmt.Errorf("interpreting state: %w", err)
+			return nil, false, false, false, fmt.Errorf("interpreting state: %w", err)
 		}
 		if savedInternalID, err = adapter.InternalID(state); err != nil {
-			return nil, false, false, err
+			return nil, false, false, false, err
 		}
 	}
 	remote, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
@@ -1382,18 +1385,21 @@ func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dr
 	})
 	if err != nil {
 		if apierr.IsMissing(err) {
-			return nil, false, true, nil
+			return nil, false, true, false, nil
 		}
-		return nil, false, false, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("reading id=%q under its renamed parent", id))
+		return nil, false, false, false, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("reading id=%q under its renamed parent", id))
 	}
 	if savedInternalID == "" {
-		return remote, false, false, nil
+		return remote, false, false, false, nil
 	}
 	ok, err := hasInternalIDOf(adapter, remote, savedInternalID)
-	if err != nil || !ok {
-		return nil, false, false, err
+	if err != nil {
+		return nil, false, false, false, err
 	}
-	return remote, true, false, nil
+	if !ok {
+		return nil, false, false, true, nil
+	}
+	return remote, true, false, false, nil
 }
 
 // searchUnderMovedParent looks for the resource recorded in dbentry by its internal ID under its

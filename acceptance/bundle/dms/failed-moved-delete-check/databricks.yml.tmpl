@@ -1,0 +1,13 @@
+bundle:
+  name: dms-moved-delete-check-$UNIQUE_NAME
+experimental:
+  deployment_history: true
+
+resources:
+  schemas:
+    schema1: # REMOVE_SCHEMA
+      catalog_name: main # REMOVE_SCHEMA
+      name: test-schema-$UNIQUE_NAME # REMOVE_SCHEMA
+    schema2:
+      catalog_name: main
+      name: test-schema-kept-$UNIQUE_NAME

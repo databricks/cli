@@ -1,0 +1,32 @@
+OLD_SCHEMA="main.test-schema"
+NEW_SCHEMA="main.test-schema-renamed"
+
+title "Deploy a schema with a volume in it, and rename both out of band"
+trace $CLI bundle deploy
+trace $CLI schemas update "$OLD_SCHEMA" --new-name "test-schema-renamed" | schema_fields
+trace $CLI volumes update "$NEW_SCHEMA.myvolume" --new-name myvolume2 | volume_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+# Destroy reads the volume under the schema's new name, then lists the volumes there, then reads the
+# one it found. Each step fails one of them once. 400 is not retried, so each fault fires once.
+title "Reading the volume under the schema's new name fails, so destroy fails without deleting anything"
+fault.py "GET /api/2.1/unity-catalog/volumes/main.test-schema-renamed.myvolume" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+
+title "Listing the volumes in the renamed schema fails, so destroy fails without deleting anything"
+# The first list is the search in the schema's recorded name.
+fault.py "GET /api/2.1/unity-catalog/volumes" 400 1 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+
+title "Rereading the volume the search found fails, so destroy fails without deleting anything"
+fault.py "GET /api/2.1/unity-catalog/volumes/main.test-schema-renamed.myvolume2" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace summary_ids
+
+title "Then destroy finds the volume at its new name and deletes it with the schema"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace musterr $CLI volumes read "$NEW_SCHEMA.myvolume2"

@@ -1,0 +1,16 @@
+title "Deploy a schema with a feature, a feature spec and an MCP service in it that must not be destroyed"
+trace $CLI bundle deploy
+trace $CLI schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Destroy finds the schema at its new name and would delete it with everything in it, so prevent_destroy of each resource in it stops destroy"
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace $CLI schemas get "main.test-schema-renamed" | schema_fields
+
+grep -v PROTECTED databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+
+title "Without it, destroy deletes the schema, and the resources in it go with it"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace musterr $CLI schemas get "main.test-schema-renamed"

@@ -38,6 +38,8 @@ func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState
 
 	if entry.ID != "" && !strings.EqualFold(entry.ID, id) {
 		if err := d.checkMovedDeleteTarget(ctx, db, entry.ID); err != nil {
+			// Recorded at its recorded ID: the resource was not found at entry.ID.
+			db.RecordFailure(d.ResourceKey, id, nil, err)
 			return err
 		}
 	}
@@ -45,8 +47,10 @@ func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState
 }
 
 // checkMovedDeleteTarget fails a delete at movedID, where the plan found the resource after a rename
-// out of band, if another object is there now: a saved plan can be applied after the resource moved
-// again and something else took that name. Nothing there is fine: the delete finds it gone.
+// out of band, unless the resource is still there: a saved plan can be applied after the resource
+// moved again, and another object may have taken that name. With nothing there, the delete would
+// drop the state entry of a resource that may still exist under a third name, so a new plan has to
+// look for it.
 func (d *DeploymentUnit) checkMovedDeleteTarget(ctx context.Context, db *dstate.DeploymentState, movedID string) error {
 	savedState, err := d.loadPersistedState(db)
 	if err != nil {
@@ -60,7 +64,7 @@ func (d *DeploymentUnit) checkMovedDeleteTarget(ctx context.Context, db *dstate.
 		return d.Adapter.DoRead(ctx, movedID)
 	})
 	if apierr.IsMissing(err) {
-		return nil
+		return fmt.Errorf("id=%q, where the plan found this resource, holds nothing now; plan again", movedID)
 	}
 	if err != nil {
 		return fmt.Errorf("checking id=%q before deleting it: %w", movedID, err)
