@@ -76,6 +76,51 @@ func TestAppDoCreate_RetriesWhenAppIsDeleting(t *testing.T) {
 	assert.Equal(t, 1, getCallCount, "expected Get to be called once to check app state")
 }
 
+// TestAppDoCreate_StopsWhenAppIsActive verifies that DoCreate does not retry when an app
+// with the same name exists and is not being deleted.
+func TestAppDoCreate_StopsWhenAppIsActive(t *testing.T) {
+	server := testserver.New(t)
+
+	createCallCount := 0
+	getCallCount := 0
+
+	server.Handle("POST", "/api/2.0/apps", func(req testserver.Request) any {
+		createCallCount++
+		return testserver.Response{
+			StatusCode: 409,
+			Body: map[string]string{
+				"error_code": "RESOURCE_ALREADY_EXISTS",
+				"message":    "An app with the same name already exists.",
+			},
+		}
+	})
+
+	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+		getCallCount++
+		return apps.App{
+			Name: req.Vars["name"],
+			ComputeStatus: &apps.ComputeStatus{
+				State: apps.ComputeStateActive,
+			},
+		}
+	})
+
+	testserver.AddDefaultHandlers(server)
+
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:  server.URL,
+		Token: "testtoken",
+	})
+	require.NoError(t, err)
+
+	r := (&ResourceApp{}).New(client)
+	_, _, err = r.DoCreate(t.Context(), &AppState{Name: "test-app"})
+
+	require.ErrorIs(t, err, apierr.ErrResourceAlreadyExists)
+	assert.Equal(t, 1, createCallCount, "expected Create to be called once")
+	assert.Equal(t, 1, getCallCount, "expected Get to be called once to check app state")
+}
+
 // TestAppDoCreate_RetriesWhenGetReturnsNotFound verifies that DoCreate retries
 // when the app was just deleted between the create call and the get call.
 func TestAppDoCreate_RetriesWhenGetReturnsNotFound(t *testing.T) {
