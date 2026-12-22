@@ -1,0 +1,1 @@
+* `bundle deploy` now asks for approval before it deletes or recreates an app, and without a terminal needs `--auto-approve`: a recreated app gets a new service principal and loses its deployment history.

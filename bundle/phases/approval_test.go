@@ -24,5 +24,5 @@ func TestApprovalTableEntries(t *testing.T) {
 	}
 
 	// approvalTable says why each of these has none.
-	assert.ElementsMatch(t, []string{"pipelines", "dashboards", "materialization_sets"}, noDestroyMessage)
+	assert.ElementsMatch(t, []string{"pipelines", "dashboards", "apps", "materialization_sets"}, noDestroyMessage)
 }

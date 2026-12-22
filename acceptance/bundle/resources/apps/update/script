@@ -19,7 +19,7 @@ title "Update name and re-deploy"
 trace update_file.py databricks.yml myappname mynewappname
 trace $CLI bundle plan
 trace $CLI bundle summary
-trace $CLI bundle deploy
+trace $CLI bundle deploy --auto-approve
 trace print_requests >> out.requests.json
 
 trace $CLI bundle plan
