@@ -93,6 +93,12 @@ For every new type, function, flag, env var, config field, or code path:
   it do something (a file, a directory, an API response, a config value) and
   confirm that input can still be produced at `TARGET`. A mechanism whose
   trigger no longer exists is a finding.
+- When the change touches a resource in `bundle/direct/dresources`, read that
+  directory's `README.md`, "Partial failures". For each step of `DoCreate`
+  after the resource exists, and for a failed or skipped `WaitAfterCreate`
+  (the `StateBeforeWait` state), check that when the next plan schedules an
+  update from the state it leaves, `DoUpdate` finishes the resource and is
+  idempotent: the framework never repeats the create of a recorded resource.
 - When the change configures a pinned third-party action or tool, read that
   tool's README or source at the pinned version
   (`gh api repos/<owner>/<repo>/contents/README.md?ref=<sha>`) and verify

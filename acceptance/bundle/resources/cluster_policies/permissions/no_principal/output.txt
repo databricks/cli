@@ -1,50 +1,30 @@
 
-=== Deploy a cluster policy with a permission that names no principal
+=== A cluster policy permission that names no principal is rejected before anything is created
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
+Error: permission principal is required
+  at resources.cluster_policies.mypolicy.permissions[0]
+  in databricks.yml:10:11
+
+Set one of user_name, group_name or service_principal_name
+
 Name: test-bundle-[UNIQUE_NAME]
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Validation OK!
+Found 1 error
 
 >>> musterr [CLI] bundle deploy
-Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Created cluster_policies.mypolicy
-Error: cannot create resources.cluster_policies.mypolicy.permissions: Principal name not defined (400 INVALID_PARAMETER_VALUE)
+Error: permission principal is required
+  at resources.cluster_policies.mypolicy.permissions[0]
+  in databricks.yml:10:11
 
-Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/cluster-policies/[MYPOLICY_ID]
-HTTP Status: 400 Bad Request
-API error_code: INVALID_PARAMETER_VALUE
-API message: Principal name not defined
+Set one of user_name, group_name or service_principal_name
 
-Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
->>> print_requests.py //permissions
-{
-  "method": "PUT",
-  "path": "/api/2.0/permissions/cluster-policies/[MYPOLICY_ID]",
-  "body": {
-    "access_control_list": [
-      {
-        "permission_level": "CAN_USE"
-      },
-      {
-        "group_name": "users",
-        "permission_level": "CAN_USE"
-      }
-    ]
-  }
-}
+>>> print_requests.py //policies //permissions
 
 >>> [CLI] bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.cluster_policies.mypolicy
-
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
-
-Destroy: 1 deleted
+No active deployment found to destroy!

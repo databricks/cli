@@ -1,6 +1,9 @@
 provided_id_fields:
   - field: name
     reason: id_field
+recreate_on_changes:
+  - field: compute_type
+    reason: immutable
 backend_defaults:
   # Backend sets it "MEDIUM" when not specified in the config
   - field: compute_size

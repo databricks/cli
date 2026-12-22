@@ -67,6 +67,7 @@ Open a specific folder in the IDE and the shell:
 	var autoStartCluster bool
 	var knownHostsDir string
 	var liteswap string
+	var node int
 	var skipSettingsCheck bool
 	var environmentVersion int
 	var baseEnvironment string
@@ -104,6 +105,10 @@ Open a specific folder in the IDE and the shell:
 
 	cmd.Flags().StringVar(&liteswap, "liteswap", "", "Liteswap header value for traffic routing (dev/test only)")
 	cmd.Flags().MarkHidden("liteswap")
+
+	// Set by `air ssh --node` in the ProxyCommand of a multi-node AI Runtime session.
+	cmd.Flags().IntVar(&node, "node", 0, "Node of a multi-node AI Runtime session to connect to")
+	cmd.Flags().MarkHidden("node")
 
 	cmd.Flags().BoolVar(&skipSettingsCheck, "skip-settings-check", false, "Skip checking and updating IDE settings")
 	cmd.Flags().MarkHidden("skip-settings-check")
@@ -195,6 +200,7 @@ Open a specific folder in the IDE and the shell:
 			ServerPublicKeyName:   serverPublicKeyName,
 			KnownHostsDir:         knownHostsDir,
 			Liteswap:              liteswap,
+			Node:                  node,
 			SkipSettingsCheck:     skipSettingsCheck,
 			EnvironmentVersion:    environmentVersion,
 			BaseEnvironment:       baseEnvironment,
