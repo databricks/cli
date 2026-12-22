@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
 
@@ -173,44 +174,36 @@ func errorForInvalidGrants(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 func errorForPermissionsWithoutPrincipal(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := diag.Diagnostics{}
 
-	_, err := dyn.MapByPattern(
-		b.Config.Value(),
-		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("permissions"), dyn.AnyIndex()),
-		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			// A whole-entry reference (e.g. "${resources.cluster_policies.base.permissions[0]}")
-			// is checked where the referenced entry is defined. Not for secret scopes:
-			// SecretScopeFixups reads their permissions before references are resolved, so such
-			// an entry fails deploy there.
-			if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) && p[1].Key() != "secret_scopes" {
-				return v, nil
+	for typ, group := range b.Config.View().Get("resources").MapItems() {
+		for name, resource := range group.MapItems() {
+			resourcePath := structpath.NewPath(nil, "resources", typ, name)
+			for i, v := range resource.Get("permissions").Sequence() {
+				p := structpath.NewPath(resourcePath, "permissions", i)
+				// A whole-entry reference (e.g. "${resources.cluster_policies.base.permissions[0]}")
+				// is checked where the referenced entry is defined. Not for secret scopes:
+				// SecretScopeFixups reads their permissions before references are resolved, so such
+				// an entry fails deploy there.
+				if s, ok := v.AsString(); ok && structvar.IsPureVariableReference(s) && typ != "secret_scopes" {
+					continue
+				}
+				if hasString(v, "user_name") || hasString(v, "group_name") || hasString(v, "service_principal_name") {
+					continue
+				}
+				// Entries that ApplyBundlePermissions copies from the top-level permissions have no
+				// location of their own; point at the resource.
+				locations := b.Config.GetLocationsOfExact(p)
+				if len(locations) == 0 {
+					locations = b.Config.GetLocationsOf(resourcePath)
+				}
+				diags = diags.Append(diag.Diagnostic{
+					Severity:  diag.Error,
+					Summary:   "permission principal is required",
+					Detail:    "Set one of user_name, group_name or service_principal_name",
+					Locations: locations,
+					Paths:     []*structpath.PathNode{p},
+				})
 			}
-			if !isMissingOrEmptyString(v.Get("user_name")) ||
-				!isMissingOrEmptyString(v.Get("group_name")) ||
-				!isMissingOrEmptyString(v.Get("service_principal_name")) {
-				return v, nil
-			}
-			// Entries that ApplyBundlePermissions copies from the top-level permissions have no
-			// location of their own; point at the resource.
-			locations := v.Locations()
-			if len(locations) == 0 {
-				locations = b.Config.GetLocationsOf(dyn.ToStructPath(p[:3]))
-			}
-			scopePath := structpath.NewPath(nil, "resources", "secret_scopes", key)
-			path := structpath.NewPath(scopePath, "permissions", i)
-			// ApplyBundlePermissions rebuilds permissions via convert.FromTyped and drops
-			// per-entry locations, so point at the scope.
-			diags = diags.Append(diag.Diagnostic{
-				Severity:  diag.Error,
-				Summary:   "permission principal is required",
-				Detail:    "Set one of user_name, group_name or service_principal_name",
-				Locations: b.Config.GetLocationsOf(scopePath),
-				Paths:     []*structpath.PathNode{path},
-			})
-			return v, nil
-		},
-	)
-	if err != nil {
-		return diag.FromErr(err)
+		}
 	}
 
 	sortDiagnostics(diags)
@@ -264,4 +257,10 @@ func (f *required) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	}
 	diags = diags.Extend(warnForMissingFields(ctx, b))
 	return diags
+}
+
+// hasString reports whether the field k of v is a non-empty string.
+func hasString(v structvar.View, k string) bool {
+	s, ok := v.Get(k).AsString()
+	return ok && s != ""
 }
