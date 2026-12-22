@@ -76,14 +76,17 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 		}
 	}
 
-	// The real API rejects any other field in update_mask, such as the immutable
-	// compute_type, with this error.
-	if updateReq.UpdateMask != "" {
-		for field := range strings.SplitSeq(updateReq.UpdateMask, ",") {
-			if !slices.Contains(appUpdateMaskFields, strings.TrimSpace(field)) {
+	// The real API rejects any other field in update_mask with this error: the immutable
+	// compute_type, a dotted path, a field with a space around it. It takes "*", which the
+	// fake accepts without applying anything, and an empty mask, which changes nothing
+	// (seen on AWS, 2026-12-22).
+	if updateReq.UpdateMask != "" && updateReq.UpdateMask != "*" {
+		fields := strings.Split(updateReq.UpdateMask, ",")
+		for _, field := range fields {
+			if !slices.Contains(appUpdateMaskFields, field) {
 				return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 					"Invalid update mask. Only "+strings.Join(appUpdateMaskFields, ", ")+
-						" are allowed. Supplied update mask: "+updateReq.UpdateMask)
+						" are allowed. Supplied update mask: "+strings.Join(fields, ", "))
 			}
 		}
 	}

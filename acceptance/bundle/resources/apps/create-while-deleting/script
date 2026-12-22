@@ -1,7 +1,7 @@
 title "Deploy an app, then destroy it"
 trace $CLI bundle deploy
 trace $CLI bundle destroy --auto-approve
-$CLI apps get test-app-create-while-deleting -o json | jq '{name, compute_status: .compute_status.state}'
+$CLI apps get test-app-create-while-deleting -o json | app_fields
 
 title "Deploy again while the app is deleting"
 rm -f "$OUT_REQUESTS"
