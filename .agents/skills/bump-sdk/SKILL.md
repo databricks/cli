@@ -107,13 +107,13 @@ The trailing PR link is missing until the PR exists, and the `Changelog Preview`
 For both manual and bumper PRs, refresh the versions already named in `.nextchanges/dependency-updates/sdk-go-*.md` from the final `go.mod`. Run these commands from the repository root on the bump branch once the PR number is known. For a manual bump, return here after opening the PR in step 10.
 
 ```bash
-python3 tools/refresh_sdk_go_fragments.py --pr "$(gh pr view --json number -q .number)"
-python3 tools/refresh_sdk_go_fragments.py --check
+uv run --script tools/refresh_sdk_go_fragments.py --pr "$(gh pr view --json number -q .number)"
+uv run --script tools/refresh_sdk_go_fragments.py --check
 git diff -- '.nextchanges/dependency-updates/sdk-go-*.md'
 ./task check-changelog
 ```
 
-The helper scans only `sdk-go-*.md` and does nothing if none exist. It matches full paths like `github.com/databricks/sdk-go/jobs` and short names like `pipelines` and `uc/resourcequotas`, skipping the old version in `vX to vY` comparisons. If a full SDK path is missing from `go.mod`, resolve the discrepancy and rerun.
+The helper scans only `sdk-go-*.md` and does nothing if none exist. It matches full paths like `github.com/databricks/sdk-go/jobs` and short names like `pipelines` and `uc/resourcequotas`. In `vX to vY` and `from vX to vY` comparisons, it checks and updates only `vY`. If a full SDK path is missing from `go.mod`, resolve the discrepancy and rerun.
 
 `--check` prints each version alongside its `go.mod` requirement and fails on a mismatch. `./task check-changelog` checks format and links only.
 

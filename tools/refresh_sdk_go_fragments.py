@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# ///
 """Check pending sdk-go changelog versions or refresh them for a bump PR."""
 
 import argparse
@@ -10,7 +13,10 @@ from pathlib import Path
 from validate_nextchanges import TRAILING_GROUP_RE
 
 PREFIX = "github.com/databricks/sdk-go/"
-PIN = re.compile(r"(`([^`\s]+)`[ \t]+)(v\d+\.\d+\.\d+(?:[-+][\w.+-]+)?\b)")
+VERSION = r"v\d+\.\d+\.\d+(?:[-+][\w.+-]+)?\b"
+# Keep the source version in the label so only the target tracks go.mod.
+PREVIOUS = rf"(?:from\s+)?{VERSION}\s+to\s+"
+PIN = re.compile(rf"(`([^`\s]+)`\s+(?:{PREVIOUS})?)({VERSION})")
 
 
 def refresh(text, versions, pr):
@@ -39,6 +45,18 @@ def refresh(text, versions, pr):
     >>> history = "* Bump `jobs` v0.1.0 to v0.2.0."
     >>> refresh(history, versions, 9) == history
     True
+    >>> versions["jobs"] = "v0.3.0"
+    >>> refresh(history, versions, None)
+      jobs: fragment v0.2.0, go.mod v0.3.0
+    '* Bump `jobs` v0.1.0 to v0.3.0.'
+    >>> refresh(history, versions, 9) == f"* Bump `jobs` v0.1.0 to v0.3.0. ({bump})"
+    True
+    >>> entry = "* Bump `uc/credentials` from v0.1.0 to v0.2.0."
+    >>> fixed = refresh(entry, versions, 9)
+    >>> fixed == f"* Bump `uc/credentials` from v0.1.0 to v0.3.0. ({bump})"
+    True
+    >>> refresh(fixed, versions, 9) == fixed
+    True
     >>> refresh(f"* Add `{PREFIX}missing` v0.1.0.", versions, None)
     Traceback (most recent call last):
         ...
@@ -46,9 +64,6 @@ def refresh(text, versions, pr):
     """
 
     def replace(match):
-        # The first version in "vX to vY" records the previous release.
-        if re.match(r"\s+to\s+v\d", text[match.end() :]):
-            return match[0]
         label, name, version = match.groups()
         expected = versions.get(name.removeprefix(PREFIX))
         if expected is None:
@@ -90,7 +105,7 @@ def main():
     # Read pins without resolving dependencies (https://go.dev/ref/mod#go-mod-edit).
     mod = json.loads(subprocess.check_output(["go", "mod", "edit", "-json"]))
     versions = {}
-    for dep in mod["Require"] or []:
+    for dep in mod["Require"]:
         if dep["Path"].startswith(PREFIX):
             versions[dep["Path"].removeprefix(PREFIX)] = dep["Version"]
 
