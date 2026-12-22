@@ -16,10 +16,11 @@ PREFIX = "github.com/databricks/sdk-go/"
 NAME = r"`[^`\s]+`"
 NAMES = rf"{NAME}(?:(?:,\s+|,?\s+and\s+){NAME})*"
 VERSION = r"v\d+\.\d+\.\d+(?:[-+][\w.+-]+)?\b"
-VERSION_TEXT = rf"(?:{VERSION}|\[{VERSION}\])"
+VERSION_REF = rf"(?:{VERSION}|\[{VERSION}\](?:\([^)]+\))?)"
 # Keep the source version in the label so only the target tracks go.mod.
-PREVIOUS = rf"(?:from\s+)?{VERSION_TEXT}(?:\([^)]+\))?\s+"
-PIN = re.compile(rf"(({NAMES})\s+(?:(?:{PREVIOUS})?to\s+)?)({VERSION_TEXT})")
+CHANGE = rf"(?:(?:from\s+)?{VERSION_REF}\s+)?to\s+"
+PIN = re.compile(rf"(({NAMES})\s+(?:modules?\s+)?(?:{CHANGE})?)({VERSION_REF})")
+REMOVAL = re.compile(r"^\s*\*\s+(?:removed?|drop(?:ped)?)\b", re.IGNORECASE)
 
 
 def refresh(text, versions, pr):
@@ -41,6 +42,7 @@ def refresh(text, versions, pr):
     >>> corrected = refresh(short, versions, None)
       jobs: fragment v0.1.0, go.mod v0.2.0
       uc/credentials: fragment v0.3.0, go.mod v0.3.0
+      other: unmatched version v0.1.0
     >>> corrected == short.replace("v0.1.0", "v0.2.0", 1)
     True
     >>> refresh(short, versions, 9) == f"{corrected} ({bump})"
@@ -63,11 +65,26 @@ def refresh(text, versions, pr):
     >>> update = f"* Update `{PREFIX}jobs` to v0.2.0."
     >>> refresh(update, versions, 9) == update.replace("v0.2.0", "v0.3.0") + f" ({bump})"
     True
-    >>> url = "https://example.test/v0.1.0"
+    >>> module = f"* Bump the `{PREFIX}jobs` module to v0.2.0."
+    >>> refresh(module, versions, None)
+      github.com/databricks/sdk-go/jobs: fragment v0.2.0, go.mod v0.3.0
+    '* Bump the `github.com/databricks/sdk-go/jobs` module to v0.3.0.'
+    >>> refresh("* Update the SDK.", versions, None)
+      Warning: no version matched. Review this entry manually.
+    '* Update the SDK.'
+    >>> url = "https://example.test/releases"
     >>> linked = f"* Add `jobs` [v0.1.0]({url}). ({old})"
     >>> refresh(linked, versions, 9) == f"* Add `jobs` [v0.3.0]({url}). ({old}, {bump})"
     True
-    >>> source = f"* Update `jobs` from [v0.1.0]({url}) to "
+    >>> pinned = f"* Add `jobs` [v0.1.0]({url}/v0.1.0)."
+    >>> refresh(pinned, versions, 9)
+    Traceback (most recent call last):
+        ...
+    ValueError: `jobs` links to v0.1.0 but go.mod requires v0.3.0. Review the link.
+    >>> current = pinned.replace("v0.1.0", "v0.3.0")
+    >>> refresh(current, versions, 9) == current
+    True
+    >>> source = f"* Update `jobs` from [v0.1.0]({url}/v0.1.0) to "
     >>> refresh(source + "v0.2.0.", versions, 9) == source + f"v0.3.0. ({bump})"
     True
     >>> shared = "* Bump `jobs` and `pipelines` from v0.1.0 to v0.2.0."
@@ -90,6 +107,9 @@ def refresh(text, versions, pr):
     >>> dropped = removed.replace("Remove", "Drop")
     >>> refresh(dropped, versions, 9) == dropped
     True
+    >>> for verb in ("Removed", "Dropped", "remove", "DROP"):
+    ...     entry = removed.replace("Remove", verb)
+    ...     assert refresh(entry, versions, 9) == entry
     >>> refresh(f"* Add `{PREFIX}missing` v0.1.0.", versions, None)
     Traceback (most recent call last):
         ...
@@ -98,17 +118,19 @@ def refresh(text, versions, pr):
 
     def replace(match):
         label, names, target = match.groups()
-        version = target.strip("[]")
+        version, *linked_versions = re.findall(VERSION, target)
         requirements = set()
         for token in re.findall(NAME, names):
             name = token[1:-1]
             expected = versions.get(name.removeprefix(PREFIX))
             if expected is None:
-                if text.startswith(("* Remove ", "* Drop ")):
+                if REMOVAL.match(text):
                     if pr is None:
                         print(f"  {name}: skipped removed version {version}")
                 elif name.startswith(PREFIX):
                     raise ValueError(f"{name} {version} has no requirement in go.mod")
+                elif pr is None:
+                    print(f"  {name}: unmatched version {version}")
                 continue
             if pr is None:
                 print(f"  {name}: fragment {version}, go.mod {expected}")
@@ -118,9 +140,16 @@ def refresh(text, versions, pr):
             return match[0]
         if len(requirements) > 1:
             raise ValueError(f"{names} require different versions. List each separately.")
-        return label + target.replace(version, requirements.pop())
+        expected = requirements.pop()
+        for linked in linked_versions:
+            if linked != expected:
+                error = f"{names} links to {linked} but go.mod requires {expected}."
+                raise ValueError(f"{error} Review the link.")
+        return label + target.replace(version, expected, 1)
 
-    updated = PIN.sub(replace, text)
+    updated, matches = PIN.subn(replace, text)
+    if pr is None and not matches:
+        print("  Warning: no version matched. Review this entry manually.")
     if updated == text or pr is None:
         return updated
 

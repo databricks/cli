@@ -43,7 +43,7 @@ Always bump the spec SHA together with the SDK; they are expected to move as a p
 **2. Apply the core bump.**
 Run `go get github.com/databricks/databricks-sdk-go@vX.Y.Z` to update `go.mod`/`go.sum`.
 Write the new SHA with `echo ${SHA} > .codegen/_openapi_sha`; `generate` reformats the file afterward, so a trailing newline here does not matter.
-Run `go mod tidy` and review the `go.mod` and `go.sum` diff for unrelated changes. A bumper PR can also update `github.com/databricks/sdk-go/*` modules. Use the final versions in step 9.
+Run `go mod tidy` and review the `go.mod` and `go.sum` diff for unrelated changes. The bump can also update `github.com/databricks/sdk-go/*` modules. Use the final versions in step 9.
 
 **3. Regenerate cli.json via genkit.**
 Run `./task generate-clijson`, which clones `$UNIVERSE_DIR` (default `$HOME/universe`) into a temporary directory and builds genkit and the OpenAPI spec at `.codegen/_openapi_sha`. If that commit is absent locally, the task fetches `master` from the Universe checkout's `origin` remote into the temporary clone.
@@ -115,9 +115,9 @@ git diff -- '.nextchanges/dependency-updates/sdk-go-*.md'
 
 The helper scans only `sdk-go-*.md` and does nothing if none exist. It matches full paths like `github.com/databricks/sdk-go/jobs` and short names like `pipelines` and `uc/resourcequotas`. It updates plain and linked versions, including `to vY`, `vX to vY` and `from vX to vY`, preserving source versions and link destinations.
 
-If modules share a version in the entry but have different requirements in `go.mod`, repeat the original version after each name and rerun. The helper skips absent modules in `Remove` and `Drop` entries. Investigate any other missing full SDK path before continuing.
+If modules share a version in the entry but have different requirements in `go.mod`, repeat the original version after each name and rerun. If a target URL names a different version, the helper stops before writing. Resolve that mismatch manually, preserve the existing link, and include the bump PR once on any entry you correct by hand.
 
-`--check` prints each version alongside its `go.mod` requirement and fails on a mismatch. `./task check-changelog` checks format and links only.
+`--check` prints each matched version alongside its `go.mod` requirement and fails on a mismatch. The helper skips absent modules in removal entries. Investigate other missing full SDK paths, unmatched short names, and entries without a recognized version. `./task check-changelog` checks format and links only.
 
 Review the diff before committing. Only stale versions should change, with the bump PR link appended once to each corrected entry's trailing link group. Preserve all prose and existing links. Commit and push the corrections with the SDK fragment's PR link.
 
