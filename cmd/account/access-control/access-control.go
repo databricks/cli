@@ -512,6 +512,10 @@ Update a rule set.
 		if updateRuleSetReq.Name == nil {
 			updateRuleSetReq.Name = new(string)
 		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if updateRuleSetReq.RuleSet == nil {
+			updateRuleSetReq.RuleSet = new(accessmanagement.RuleSetUpdateRequest)
+		}
 
 		response, err := c.UpdateRuleSet(ctx, updateRuleSetReq)
 		if err != nil {

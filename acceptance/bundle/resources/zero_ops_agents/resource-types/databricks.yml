@@ -1,0 +1,27 @@
+bundle:
+  name: test-bundle
+
+resources:
+  zero_ops_agents:
+    agent1:
+      run_as:
+        user_name: ${workspace.current_user.userName}
+      display_name: " my-agent "
+      automatic_maintenance: {mode: BASIC_RETRY_ONLY}
+      scope:
+        include:
+          - owner:
+              user_name: someone@example.com
+              resource_types: [JOB]
+          - tag:
+              key: " team "
+              value: " analytics "
+              resource_types: [JOB]
+          - run_as:
+              user_name: someone@example.com
+              resource_types: [JOB]
+          - all_accessible:
+              resource_types: [JOB]
+        exclude:
+          - job_id: "123"
+          - job_id: "456"

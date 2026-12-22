@@ -724,10 +724,8 @@ func newCancelBatchLegacy() *cobra.Command {
 	var cancelBatchReq aifunctions.CancelBatchRequest
 
 	cmd.Use = "cancel-batch NAME"
-	cmd.Short = `*Beta* Cancel a batch.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Cancel a batch.
+	cmd.Short = `Cancel a batch.`
+	cmd.Long = `Cancel a batch.
 
   Starts the asynchronous cancellation of a batch. Requests in progress are
   stopped, and the results of the requests that finished are kept. Cancellation
@@ -737,8 +735,8 @@ Cancel a batch.
     NAME: Unique identifier of the batch. Format: batch_<id>.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -778,10 +776,8 @@ func newCancelBatchModular() *cobra.Command {
 	var cancelBatchReq aifunctionsv1.CancelBatchRequest
 
 	cmd.Use = "cancel-batch NAME"
-	cmd.Short = `*Beta* Cancel a batch.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Cancel a batch.
+	cmd.Short = `Cancel a batch.`
+	cmd.Long = `Cancel a batch.
 
   Starts the asynchronous cancellation of a batch. Requests in progress are
   stopped, and the results of the requests that finished are kept. Cancellation
@@ -791,8 +787,8 @@ Cancel a batch.
     NAME: Unique identifier of the batch. Format: batch_<id>.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -863,20 +859,35 @@ func newCreateBatchLegacy() *cobra.Command {
 	// TODO: complex arg: request_counts
 
 	cmd.Use = "create-batch ENDPOINT INPUT_REF OUTPUT_REF"
-	cmd.Short = `*Beta* Create a batch.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Create a batch.
+	cmd.Short = `Create a batch.`
+	cmd.Long = `Create a batch.
 
   Creates a batch that runs an AI function on every request in a JSONL file on a
   Unity Catalog volume. The batch runs asynchronously. To follow its progress,
   get the batch.
 
   Arguments:
-    ENDPOINT: The AI function, for example ai_parse_document.
-    INPUT_REF: Unity Catalog volume path of the JSONL input file. Each line is one
-      request, in the form {"custom_id": ..., "body": ...}. The file can hold
-      up to 50,000 requests and be up to 200 MiB.
+    ENDPOINT: The AI function: ai_classify, ai_decide, ai_extract, or
+      ai_parse_document.
+    INPUT_REF: Unity Catalog volume path of the JSONL input file (or a volume directory
+      for ai_parse_document). Each line is one request in the form
+      {"custom_id": ..., "body": ...}, up to 50,000 requests and 200 MiB.
+
+      body holds per-request arguments under their SQL parameter names (see
+      params). Inline binary and base64 media inputs are not supported; pass
+      Unity Catalog volume paths for multimodal media (for example, documents
+      for ai_parse_document and image files for ai_decide).
+
+      For example, a line for ai_classify with per-row labels:
+
+      json {"custom_id": "ticket-1", "body": {"content": "The mug arrived
+      damaged.", "labels": ["refund", "support"]}}
+
+      For example, a line for ai_decide with an image in a volume:
+
+      json {"custom_id": "ticket-1", "body": {"state": [{"type": "text",
+      "text": "The mug arrived damaged."}, {"type": "image", "file":
+      "/Volumes/main/default/batch/ticket-1.png"}]}}
     OUTPUT_REF: Unity Catalog volume path to write the JSONL output file to. If the path
       is a directory, the file is <path>/<name>_output.jsonl. Each line is the
       result of one request, in the form {"custom_id": ..., "response": ...},
@@ -884,8 +895,8 @@ Create a batch.
       request that failed or did not finish.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -956,20 +967,35 @@ func newCreateBatchModular() *cobra.Command {
 	cmd.Flags().Var(&createBatchJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Use = "create-batch ENDPOINT INPUT_REF OUTPUT_REF"
-	cmd.Short = `*Beta* Create a batch.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Create a batch.
+	cmd.Short = `Create a batch.`
+	cmd.Long = `Create a batch.
 
   Creates a batch that runs an AI function on every request in a JSONL file on a
   Unity Catalog volume. The batch runs asynchronously. To follow its progress,
   get the batch.
 
   Arguments:
-    ENDPOINT: The AI function, for example ai_parse_document.
-    INPUT_REF: Unity Catalog volume path of the JSONL input file. Each line is one
-      request, in the form {"custom_id": ..., "body": ...}. The file can hold
-      up to 50,000 requests and be up to 200 MiB.
+    ENDPOINT: The AI function: ai_classify, ai_decide, ai_extract, or
+      ai_parse_document.
+    INPUT_REF: Unity Catalog volume path of the JSONL input file (or a volume directory
+      for ai_parse_document). Each line is one request in the form
+      {"custom_id": ..., "body": ...}, up to 50,000 requests and 200 MiB.
+
+      body holds per-request arguments under their SQL parameter names (see
+      params). Inline binary and base64 media inputs are not supported; pass
+      Unity Catalog volume paths for multimodal media (for example, documents
+      for ai_parse_document and image files for ai_decide).
+
+      For example, a line for ai_classify with per-row labels:
+
+      json {"custom_id": "ticket-1", "body": {"content": "The mug arrived
+      damaged.", "labels": ["refund", "support"]}}
+
+      For example, a line for ai_decide with an image in a volume:
+
+      json {"custom_id": "ticket-1", "body": {"state": [{"type": "text",
+      "text": "The mug arrived damaged."}, {"type": "image", "file":
+      "/Volumes/main/default/batch/ticket-1.png"}]}}
     OUTPUT_REF: Unity Catalog volume path to write the JSONL output file to. If the path
       is a directory, the file is <path>/<name>_output.jsonl. Each line is the
       result of one request, in the form {"custom_id": ..., "response": ...},
@@ -977,8 +1003,8 @@ Create a batch.
       request that failed or did not finish.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -1080,10 +1106,8 @@ func newGetBatchLegacy() *cobra.Command {
 	var getBatchReq aifunctions.GetBatchRequest
 
 	cmd.Use = "get-batch NAME"
-	cmd.Short = `*Beta* Get a batch.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Get a batch.
+	cmd.Short = `Get a batch.`
+	cmd.Long = `Get a batch.
 
   Gets the latest status and progress of a batch.
 
@@ -1091,8 +1115,8 @@ Get a batch.
     NAME: Unique identifier of the batch. Format: batch_<id>.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -1132,10 +1156,8 @@ func newGetBatchModular() *cobra.Command {
 	var getBatchReq aifunctionsv1.GetBatchRequest
 
 	cmd.Use = "get-batch NAME"
-	cmd.Short = `*Beta* Get a batch.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Get a batch.
+	cmd.Short = `Get a batch.`
+	cmd.Long = `Get a batch.
 
   Gets the latest status and progress of a batch.
 
@@ -1143,8 +1165,8 @@ Get a batch.
     NAME: Unique identifier of the batch. Format: batch_<id>.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -1221,16 +1243,14 @@ func newListBatchesLegacy() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-batches"
-	cmd.Short = `*Beta* List batches.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-List batches.
+	cmd.Short = `List batches.`
+	cmd.Long = `List batches.
 
   Lists the batches that the caller created in this workspace.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)
@@ -1278,16 +1298,14 @@ func newListBatchesModular() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-batches"
-	cmd.Short = `*Beta* List batches.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-List batches.
+	cmd.Short = `List batches.`
+	cmd.Long = `List batches.
 
   Lists the batches that the caller created in this workspace.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)

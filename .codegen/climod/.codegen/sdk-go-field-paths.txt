@@ -1364,46 +1364,56 @@ aigateway/v1 UpdateSkillRequest
   Etag                  etag
 
 aisearch/v1 CreateEndpointRequest
-  Parent                                                           parent
-  Endpoint.Name                                                    endpoint.name
-  Endpoint.Creator                                                 endpoint.creator
-  Endpoint.CreateTime                                              endpoint.create_time
-  Endpoint.UpdateTime                                              endpoint.update_time
-  Endpoint.EndpointType                                            endpoint.endpoint_type
-  Endpoint.LastUpdatedUser                                         endpoint.last_updated_user
-  Endpoint.Id                                                      endpoint.id
-  Endpoint.EndpointStatus.State                                    endpoint.endpoint_status.state
-  Endpoint.EndpointStatus.Message                                  endpoint.endpoint_status.message
-  Endpoint.IndexCount                                              endpoint.index_count
-  Endpoint.BudgetPolicyId                                          endpoint.budget_policy_id
-  Endpoint.EffectiveBudgetPolicyId                                 endpoint.effective_budget_policy_id
-  Endpoint.CustomTags[*].Key                                       endpoint.custom_tags[*].key
-  Endpoint.CustomTags[*].Value                                     endpoint.custom_tags[*].value
-  Endpoint.ThroughputInfo.RequestedConcurrency                     endpoint.throughput_info.requested_concurrency
-  Endpoint.ThroughputInfo.CurrentConcurrency                       endpoint.throughput_info.current_concurrency
-  Endpoint.ThroughputInfo.CurrentConcurrencyUtilizationPercentage  endpoint.throughput_info.current_concurrency_utilization_percentage
-  Endpoint.ThroughputInfo.MinimalConcurrencyAllowed                endpoint.throughput_info.minimal_concurrency_allowed
-  Endpoint.ThroughputInfo.MaximumConcurrencyAllowed                endpoint.throughput_info.maximum_concurrency_allowed
-  Endpoint.ThroughputInfo.ChangeRequestState                       endpoint.throughput_info.change_request_state
-  Endpoint.ThroughputInfo.ChangeRequestMessage                     endpoint.throughput_info.change_request_message
-  Endpoint.ThroughputInfo.RequestedNumReplicas                     endpoint.throughput_info.requested_num_replicas
-  Endpoint.ThroughputInfo.CurrentNumReplicas                       endpoint.throughput_info.current_num_replicas
-  Endpoint.ScalingInfo.State                                       endpoint.scaling_info.state
-  Endpoint.ScalingInfo.RequestedTargetQps                          endpoint.scaling_info.requested_target_qps
-  Endpoint.ScalingInfo.EstimatedCompletionTime                     endpoint.scaling_info.estimated_completion_time
-  Endpoint.ScalingInfo.Phase                                       endpoint.scaling_info.phase
-  Endpoint.ScalingInfo.IndexInitializationPercentage               endpoint.scaling_info.index_initialization_percentage
-  Endpoint.ScalingInfo.DelayedReason                               endpoint.scaling_info.delayed_reason
-  Endpoint.ScalingInfo.TargetQpsChangeAllowedAfterTime             endpoint.scaling_info.target_qps_change_allowed_after_time
-  Endpoint.UsagePolicyId                                           endpoint.usage_policy_id
-  Endpoint.ReplicaCount                                            endpoint.replica_count
-  Endpoint.TargetQps                                               endpoint.target_qps
-  Endpoint.Warnings[*].StatusCode                                  endpoint.warnings[*].status_code
-  Endpoint.Warnings[*].Message                                     endpoint.warnings[*].message
-  Endpoint.Warnings[*].IndexNames                                  endpoint.warnings[*].index_names
-  Endpoint.Guidance.ApplicableTypes                                endpoint.guidance.applicable_types
-  Endpoint.Guidance.TargetQpsUpdateTime                            endpoint.guidance.target_qps_update_time
-  EndpointId                                                       endpoint_id
+  Parent                                                            parent
+  Endpoint.Name                                                     endpoint.name
+  Endpoint.Creator                                                  endpoint.creator
+  Endpoint.CreateTime                                               endpoint.create_time
+  Endpoint.UpdateTime                                               endpoint.update_time
+  Endpoint.EndpointType                                             endpoint.endpoint_type
+  Endpoint.LastUpdatedUser                                          endpoint.last_updated_user
+  Endpoint.Id                                                       endpoint.id
+  Endpoint.EndpointStatus.State                                     endpoint.endpoint_status.state
+  Endpoint.EndpointStatus.Message                                   endpoint.endpoint_status.message
+  Endpoint.IndexCount                                               endpoint.index_count
+  Endpoint.BudgetPolicyId                                           endpoint.budget_policy_id
+  Endpoint.EffectiveBudgetPolicyId                                  endpoint.effective_budget_policy_id
+  Endpoint.CustomTags[*].Key                                        endpoint.custom_tags[*].key
+  Endpoint.CustomTags[*].Value                                      endpoint.custom_tags[*].value
+  Endpoint.ThroughputInfo.RequestedConcurrency                      endpoint.throughput_info.requested_concurrency
+  Endpoint.ThroughputInfo.CurrentConcurrency                        endpoint.throughput_info.current_concurrency
+  Endpoint.ThroughputInfo.CurrentConcurrencyUtilizationPercentage   endpoint.throughput_info.current_concurrency_utilization_percentage
+  Endpoint.ThroughputInfo.MinimalConcurrencyAllowed                 endpoint.throughput_info.minimal_concurrency_allowed
+  Endpoint.ThroughputInfo.MaximumConcurrencyAllowed                 endpoint.throughput_info.maximum_concurrency_allowed
+  Endpoint.ThroughputInfo.ChangeRequestState                        endpoint.throughput_info.change_request_state
+  Endpoint.ThroughputInfo.ChangeRequestMessage                      endpoint.throughput_info.change_request_message
+  Endpoint.ThroughputInfo.RequestedNumReplicas                      endpoint.throughput_info.requested_num_replicas
+  Endpoint.ThroughputInfo.CurrentNumReplicas                        endpoint.throughput_info.current_num_replicas
+  Endpoint.ScalingInfo.State                                        endpoint.scaling_info.state
+  Endpoint.ScalingInfo.RequestedTargetQps                           endpoint.scaling_info.requested_target_qps
+  Endpoint.ScalingInfo.EstimatedCompletionTime                      endpoint.scaling_info.estimated_completion_time
+  Endpoint.ScalingInfo.Phase                                        endpoint.scaling_info.phase
+  Endpoint.ScalingInfo.IndexInitializationPercentage                endpoint.scaling_info.index_initialization_percentage
+  Endpoint.ScalingInfo.DelayedReason                                endpoint.scaling_info.delayed_reason
+  Endpoint.ScalingInfo.TargetQpsChangeAllowedAfterTime              endpoint.scaling_info.target_qps_change_allowed_after_time
+  Endpoint.UsagePolicyId                                            endpoint.usage_policy_id
+  Endpoint.ReplicaCount                                             endpoint.replica_count
+  Endpoint.TargetQps                                                endpoint.target_qps
+  Endpoint.Warnings[*].StatusCode                                   endpoint.warnings[*].status_code
+  Endpoint.Warnings[*].Message                                      endpoint.warnings[*].message
+  Endpoint.Warnings[*].IndexNames                                   endpoint.warnings[*].index_names
+  Endpoint.Guidance.ApplicableTypes                                 endpoint.guidance.applicable_types
+  Endpoint.Guidance.TargetQpsUpdateTime                             endpoint.guidance.target_qps_update_time
+  Endpoint.Guidance.TargetQpsRecommendation.SuggestedTargetQps      endpoint.guidance.target_qps_recommendation.suggested_target_qps
+  Endpoint.Guidance.TargetQpsRecommendation.PeakUtilizationPercent  endpoint.guidance.target_qps_recommendation.peak_utilization_percent
+  Endpoint.Guidance.TargetQpsRecommendation.Level                   endpoint.guidance.target_qps_recommendation.level
+  Endpoint.Guidance.TargetQpsRecommendation.PeakQps                 endpoint.guidance.target_qps_recommendation.peak_qps
+  Endpoint.Guidance.TargetQpsIncrease.GuidanceType                  endpoint.guidance.target_qps_increase.guidance_type
+  Endpoint.Guidance.TargetQpsIncrease.SuggestedTargetQps            endpoint.guidance.target_qps_increase.suggested_target_qps
+  Endpoint.Guidance.TargetQpsIncrease.PeakDemandQps                 endpoint.guidance.target_qps_increase.peak_demand_qps
+  Endpoint.Guidance.TargetQpsIncrease.RejectedQueryCount            endpoint.guidance.target_qps_increase.rejected_query_count
+  Endpoint.Guidance.TargetQpsIncrease.PeakUtilizationPercent        endpoint.guidance.target_qps_increase.peak_utilization_percent
+  Endpoint.Guidance.TargetQpsIncrease.Limit                         endpoint.guidance.target_qps_increase.limit
+  EndpointId                                                        endpoint_id
 
 aisearch/v1 CreateIndexRequest
   Parent                                                                                     parent
@@ -1443,47 +1453,59 @@ aisearch/v1 DeleteIndexRequest
   Name  name
 
 aisearch/v1 Endpoint
-  Name                                                    name
-  Creator                                                 creator
-  CreateTime                                              create_time
-  UpdateTime                                              update_time
-  EndpointType                                            endpoint_type
-  LastUpdatedUser                                         last_updated_user
-  Id                                                      id
-  EndpointStatus.State                                    endpoint_status.state
-  EndpointStatus.Message                                  endpoint_status.message
-  IndexCount                                              index_count
-  BudgetPolicyId                                          budget_policy_id
-  EffectiveBudgetPolicyId                                 effective_budget_policy_id
-  CustomTags[*].Key                                       custom_tags[*].key
-  CustomTags[*].Value                                     custom_tags[*].value
-  ThroughputInfo.RequestedConcurrency                     throughput_info.requested_concurrency
-  ThroughputInfo.CurrentConcurrency                       throughput_info.current_concurrency
-  ThroughputInfo.CurrentConcurrencyUtilizationPercentage  throughput_info.current_concurrency_utilization_percentage
-  ThroughputInfo.MinimalConcurrencyAllowed                throughput_info.minimal_concurrency_allowed
-  ThroughputInfo.MaximumConcurrencyAllowed                throughput_info.maximum_concurrency_allowed
-  ThroughputInfo.ChangeRequestState                       throughput_info.change_request_state
-  ThroughputInfo.ChangeRequestMessage                     throughput_info.change_request_message
-  ThroughputInfo.RequestedNumReplicas                     throughput_info.requested_num_replicas
-  ThroughputInfo.CurrentNumReplicas                       throughput_info.current_num_replicas
-  ScalingInfo.State                                       scaling_info.state
-  ScalingInfo.RequestedTargetQps                          scaling_info.requested_target_qps
-  ScalingInfo.EstimatedCompletionTime                     scaling_info.estimated_completion_time
-  ScalingInfo.Phase                                       scaling_info.phase
-  ScalingInfo.IndexInitializationPercentage               scaling_info.index_initialization_percentage
-  ScalingInfo.DelayedReason                               scaling_info.delayed_reason
-  ScalingInfo.TargetQpsChangeAllowedAfterTime             scaling_info.target_qps_change_allowed_after_time
-  UsagePolicyId                                           usage_policy_id
-  ReplicaCount                                            replica_count
-  TargetQps                                               target_qps
-  Warnings[*].StatusCode                                  warnings[*].status_code
-  Warnings[*].Message                                     warnings[*].message
-  Warnings[*].IndexNames                                  warnings[*].index_names
-  Guidance.ApplicableTypes                                guidance.applicable_types
-  Guidance.TargetQpsUpdateTime                            guidance.target_qps_update_time
+  Name                                                     name
+  Creator                                                  creator
+  CreateTime                                               create_time
+  UpdateTime                                               update_time
+  EndpointType                                             endpoint_type
+  LastUpdatedUser                                          last_updated_user
+  Id                                                       id
+  EndpointStatus.State                                     endpoint_status.state
+  EndpointStatus.Message                                   endpoint_status.message
+  IndexCount                                               index_count
+  BudgetPolicyId                                           budget_policy_id
+  EffectiveBudgetPolicyId                                  effective_budget_policy_id
+  CustomTags[*].Key                                        custom_tags[*].key
+  CustomTags[*].Value                                      custom_tags[*].value
+  ThroughputInfo.RequestedConcurrency                      throughput_info.requested_concurrency
+  ThroughputInfo.CurrentConcurrency                        throughput_info.current_concurrency
+  ThroughputInfo.CurrentConcurrencyUtilizationPercentage   throughput_info.current_concurrency_utilization_percentage
+  ThroughputInfo.MinimalConcurrencyAllowed                 throughput_info.minimal_concurrency_allowed
+  ThroughputInfo.MaximumConcurrencyAllowed                 throughput_info.maximum_concurrency_allowed
+  ThroughputInfo.ChangeRequestState                        throughput_info.change_request_state
+  ThroughputInfo.ChangeRequestMessage                      throughput_info.change_request_message
+  ThroughputInfo.RequestedNumReplicas                      throughput_info.requested_num_replicas
+  ThroughputInfo.CurrentNumReplicas                        throughput_info.current_num_replicas
+  ScalingInfo.State                                        scaling_info.state
+  ScalingInfo.RequestedTargetQps                           scaling_info.requested_target_qps
+  ScalingInfo.EstimatedCompletionTime                      scaling_info.estimated_completion_time
+  ScalingInfo.Phase                                        scaling_info.phase
+  ScalingInfo.IndexInitializationPercentage                scaling_info.index_initialization_percentage
+  ScalingInfo.DelayedReason                                scaling_info.delayed_reason
+  ScalingInfo.TargetQpsChangeAllowedAfterTime              scaling_info.target_qps_change_allowed_after_time
+  UsagePolicyId                                            usage_policy_id
+  ReplicaCount                                             replica_count
+  TargetQps                                                target_qps
+  Warnings[*].StatusCode                                   warnings[*].status_code
+  Warnings[*].Message                                      warnings[*].message
+  Warnings[*].IndexNames                                   warnings[*].index_names
+  Guidance.ApplicableTypes                                 guidance.applicable_types
+  Guidance.TargetQpsUpdateTime                             guidance.target_qps_update_time
+  Guidance.TargetQpsRecommendation.SuggestedTargetQps      guidance.target_qps_recommendation.suggested_target_qps
+  Guidance.TargetQpsRecommendation.PeakUtilizationPercent  guidance.target_qps_recommendation.peak_utilization_percent
+  Guidance.TargetQpsRecommendation.Level                   guidance.target_qps_recommendation.level
+  Guidance.TargetQpsRecommendation.PeakQps                 guidance.target_qps_recommendation.peak_qps
+  Guidance.TargetQpsIncrease.GuidanceType                  guidance.target_qps_increase.guidance_type
+  Guidance.TargetQpsIncrease.SuggestedTargetQps            guidance.target_qps_increase.suggested_target_qps
+  Guidance.TargetQpsIncrease.PeakDemandQps                 guidance.target_qps_increase.peak_demand_qps
+  Guidance.TargetQpsIncrease.RejectedQueryCount            guidance.target_qps_increase.rejected_query_count
+  Guidance.TargetQpsIncrease.PeakUtilizationPercent        guidance.target_qps_increase.peak_utilization_percent
+  Guidance.TargetQpsIncrease.Limit                         guidance.target_qps_increase.limit
 
 aisearch/v1 GetEndpointRequest
-  Name  name
+  Name                            name
+  IncludeWarnings                 include_warnings
+  IncludeTargetQpsRecommendation  include_target_qps_recommendation
 
 aisearch/v1 GetIndexRequest
   Name  name
@@ -1523,45 +1545,55 @@ aisearch/v1 ListEndpointsRequest
   PageToken  page_token
 
 aisearch/v1 ListEndpointsResponse
-  Endpoints[*].Name                                                    endpoints[*].name
-  Endpoints[*].Creator                                                 endpoints[*].creator
-  Endpoints[*].CreateTime                                              endpoints[*].create_time
-  Endpoints[*].UpdateTime                                              endpoints[*].update_time
-  Endpoints[*].EndpointType                                            endpoints[*].endpoint_type
-  Endpoints[*].LastUpdatedUser                                         endpoints[*].last_updated_user
-  Endpoints[*].Id                                                      endpoints[*].id
-  Endpoints[*].EndpointStatus.State                                    endpoints[*].endpoint_status.state
-  Endpoints[*].EndpointStatus.Message                                  endpoints[*].endpoint_status.message
-  Endpoints[*].IndexCount                                              endpoints[*].index_count
-  Endpoints[*].BudgetPolicyId                                          endpoints[*].budget_policy_id
-  Endpoints[*].EffectiveBudgetPolicyId                                 endpoints[*].effective_budget_policy_id
-  Endpoints[*].CustomTags[*].Key                                       endpoints[*].custom_tags[*].key
-  Endpoints[*].CustomTags[*].Value                                     endpoints[*].custom_tags[*].value
-  Endpoints[*].ThroughputInfo.RequestedConcurrency                     endpoints[*].throughput_info.requested_concurrency
-  Endpoints[*].ThroughputInfo.CurrentConcurrency                       endpoints[*].throughput_info.current_concurrency
-  Endpoints[*].ThroughputInfo.CurrentConcurrencyUtilizationPercentage  endpoints[*].throughput_info.current_concurrency_utilization_percentage
-  Endpoints[*].ThroughputInfo.MinimalConcurrencyAllowed                endpoints[*].throughput_info.minimal_concurrency_allowed
-  Endpoints[*].ThroughputInfo.MaximumConcurrencyAllowed                endpoints[*].throughput_info.maximum_concurrency_allowed
-  Endpoints[*].ThroughputInfo.ChangeRequestState                       endpoints[*].throughput_info.change_request_state
-  Endpoints[*].ThroughputInfo.ChangeRequestMessage                     endpoints[*].throughput_info.change_request_message
-  Endpoints[*].ThroughputInfo.RequestedNumReplicas                     endpoints[*].throughput_info.requested_num_replicas
-  Endpoints[*].ThroughputInfo.CurrentNumReplicas                       endpoints[*].throughput_info.current_num_replicas
-  Endpoints[*].ScalingInfo.State                                       endpoints[*].scaling_info.state
-  Endpoints[*].ScalingInfo.RequestedTargetQps                          endpoints[*].scaling_info.requested_target_qps
-  Endpoints[*].ScalingInfo.EstimatedCompletionTime                     endpoints[*].scaling_info.estimated_completion_time
-  Endpoints[*].ScalingInfo.Phase                                       endpoints[*].scaling_info.phase
-  Endpoints[*].ScalingInfo.IndexInitializationPercentage               endpoints[*].scaling_info.index_initialization_percentage
-  Endpoints[*].ScalingInfo.DelayedReason                               endpoints[*].scaling_info.delayed_reason
-  Endpoints[*].ScalingInfo.TargetQpsChangeAllowedAfterTime             endpoints[*].scaling_info.target_qps_change_allowed_after_time
-  Endpoints[*].UsagePolicyId                                           endpoints[*].usage_policy_id
-  Endpoints[*].ReplicaCount                                            endpoints[*].replica_count
-  Endpoints[*].TargetQps                                               endpoints[*].target_qps
-  Endpoints[*].Warnings[*].StatusCode                                  endpoints[*].warnings[*].status_code
-  Endpoints[*].Warnings[*].Message                                     endpoints[*].warnings[*].message
-  Endpoints[*].Warnings[*].IndexNames                                  endpoints[*].warnings[*].index_names
-  Endpoints[*].Guidance.ApplicableTypes                                endpoints[*].guidance.applicable_types
-  Endpoints[*].Guidance.TargetQpsUpdateTime                            endpoints[*].guidance.target_qps_update_time
-  NextPageToken                                                        next_page_token
+  Endpoints[*].Name                                                     endpoints[*].name
+  Endpoints[*].Creator                                                  endpoints[*].creator
+  Endpoints[*].CreateTime                                               endpoints[*].create_time
+  Endpoints[*].UpdateTime                                               endpoints[*].update_time
+  Endpoints[*].EndpointType                                             endpoints[*].endpoint_type
+  Endpoints[*].LastUpdatedUser                                          endpoints[*].last_updated_user
+  Endpoints[*].Id                                                       endpoints[*].id
+  Endpoints[*].EndpointStatus.State                                     endpoints[*].endpoint_status.state
+  Endpoints[*].EndpointStatus.Message                                   endpoints[*].endpoint_status.message
+  Endpoints[*].IndexCount                                               endpoints[*].index_count
+  Endpoints[*].BudgetPolicyId                                           endpoints[*].budget_policy_id
+  Endpoints[*].EffectiveBudgetPolicyId                                  endpoints[*].effective_budget_policy_id
+  Endpoints[*].CustomTags[*].Key                                        endpoints[*].custom_tags[*].key
+  Endpoints[*].CustomTags[*].Value                                      endpoints[*].custom_tags[*].value
+  Endpoints[*].ThroughputInfo.RequestedConcurrency                      endpoints[*].throughput_info.requested_concurrency
+  Endpoints[*].ThroughputInfo.CurrentConcurrency                        endpoints[*].throughput_info.current_concurrency
+  Endpoints[*].ThroughputInfo.CurrentConcurrencyUtilizationPercentage   endpoints[*].throughput_info.current_concurrency_utilization_percentage
+  Endpoints[*].ThroughputInfo.MinimalConcurrencyAllowed                 endpoints[*].throughput_info.minimal_concurrency_allowed
+  Endpoints[*].ThroughputInfo.MaximumConcurrencyAllowed                 endpoints[*].throughput_info.maximum_concurrency_allowed
+  Endpoints[*].ThroughputInfo.ChangeRequestState                        endpoints[*].throughput_info.change_request_state
+  Endpoints[*].ThroughputInfo.ChangeRequestMessage                      endpoints[*].throughput_info.change_request_message
+  Endpoints[*].ThroughputInfo.RequestedNumReplicas                      endpoints[*].throughput_info.requested_num_replicas
+  Endpoints[*].ThroughputInfo.CurrentNumReplicas                        endpoints[*].throughput_info.current_num_replicas
+  Endpoints[*].ScalingInfo.State                                        endpoints[*].scaling_info.state
+  Endpoints[*].ScalingInfo.RequestedTargetQps                           endpoints[*].scaling_info.requested_target_qps
+  Endpoints[*].ScalingInfo.EstimatedCompletionTime                      endpoints[*].scaling_info.estimated_completion_time
+  Endpoints[*].ScalingInfo.Phase                                        endpoints[*].scaling_info.phase
+  Endpoints[*].ScalingInfo.IndexInitializationPercentage                endpoints[*].scaling_info.index_initialization_percentage
+  Endpoints[*].ScalingInfo.DelayedReason                                endpoints[*].scaling_info.delayed_reason
+  Endpoints[*].ScalingInfo.TargetQpsChangeAllowedAfterTime              endpoints[*].scaling_info.target_qps_change_allowed_after_time
+  Endpoints[*].UsagePolicyId                                            endpoints[*].usage_policy_id
+  Endpoints[*].ReplicaCount                                             endpoints[*].replica_count
+  Endpoints[*].TargetQps                                                endpoints[*].target_qps
+  Endpoints[*].Warnings[*].StatusCode                                   endpoints[*].warnings[*].status_code
+  Endpoints[*].Warnings[*].Message                                      endpoints[*].warnings[*].message
+  Endpoints[*].Warnings[*].IndexNames                                   endpoints[*].warnings[*].index_names
+  Endpoints[*].Guidance.ApplicableTypes                                 endpoints[*].guidance.applicable_types
+  Endpoints[*].Guidance.TargetQpsUpdateTime                             endpoints[*].guidance.target_qps_update_time
+  Endpoints[*].Guidance.TargetQpsRecommendation.SuggestedTargetQps      endpoints[*].guidance.target_qps_recommendation.suggested_target_qps
+  Endpoints[*].Guidance.TargetQpsRecommendation.PeakUtilizationPercent  endpoints[*].guidance.target_qps_recommendation.peak_utilization_percent
+  Endpoints[*].Guidance.TargetQpsRecommendation.Level                   endpoints[*].guidance.target_qps_recommendation.level
+  Endpoints[*].Guidance.TargetQpsRecommendation.PeakQps                 endpoints[*].guidance.target_qps_recommendation.peak_qps
+  Endpoints[*].Guidance.TargetQpsIncrease.GuidanceType                  endpoints[*].guidance.target_qps_increase.guidance_type
+  Endpoints[*].Guidance.TargetQpsIncrease.SuggestedTargetQps            endpoints[*].guidance.target_qps_increase.suggested_target_qps
+  Endpoints[*].Guidance.TargetQpsIncrease.PeakDemandQps                 endpoints[*].guidance.target_qps_increase.peak_demand_qps
+  Endpoints[*].Guidance.TargetQpsIncrease.RejectedQueryCount            endpoints[*].guidance.target_qps_increase.rejected_query_count
+  Endpoints[*].Guidance.TargetQpsIncrease.PeakUtilizationPercent        endpoints[*].guidance.target_qps_increase.peak_utilization_percent
+  Endpoints[*].Guidance.TargetQpsIncrease.Limit                         endpoints[*].guidance.target_qps_increase.limit
+  NextPageToken                                                         next_page_token
 
 aisearch/v1 ListIndexesRequest
   Parent     parent
@@ -1670,45 +1702,55 @@ aisearch/v1 SyncIndexRequest
   Name  name
 
 aisearch/v1 UpdateEndpointRequest
-  Endpoint.Name                                                    endpoint.name
-  Endpoint.Creator                                                 endpoint.creator
-  Endpoint.CreateTime                                              endpoint.create_time
-  Endpoint.UpdateTime                                              endpoint.update_time
-  Endpoint.EndpointType                                            endpoint.endpoint_type
-  Endpoint.LastUpdatedUser                                         endpoint.last_updated_user
-  Endpoint.Id                                                      endpoint.id
-  Endpoint.EndpointStatus.State                                    endpoint.endpoint_status.state
-  Endpoint.EndpointStatus.Message                                  endpoint.endpoint_status.message
-  Endpoint.IndexCount                                              endpoint.index_count
-  Endpoint.BudgetPolicyId                                          endpoint.budget_policy_id
-  Endpoint.EffectiveBudgetPolicyId                                 endpoint.effective_budget_policy_id
-  Endpoint.CustomTags[*].Key                                       endpoint.custom_tags[*].key
-  Endpoint.CustomTags[*].Value                                     endpoint.custom_tags[*].value
-  Endpoint.ThroughputInfo.RequestedConcurrency                     endpoint.throughput_info.requested_concurrency
-  Endpoint.ThroughputInfo.CurrentConcurrency                       endpoint.throughput_info.current_concurrency
-  Endpoint.ThroughputInfo.CurrentConcurrencyUtilizationPercentage  endpoint.throughput_info.current_concurrency_utilization_percentage
-  Endpoint.ThroughputInfo.MinimalConcurrencyAllowed                endpoint.throughput_info.minimal_concurrency_allowed
-  Endpoint.ThroughputInfo.MaximumConcurrencyAllowed                endpoint.throughput_info.maximum_concurrency_allowed
-  Endpoint.ThroughputInfo.ChangeRequestState                       endpoint.throughput_info.change_request_state
-  Endpoint.ThroughputInfo.ChangeRequestMessage                     endpoint.throughput_info.change_request_message
-  Endpoint.ThroughputInfo.RequestedNumReplicas                     endpoint.throughput_info.requested_num_replicas
-  Endpoint.ThroughputInfo.CurrentNumReplicas                       endpoint.throughput_info.current_num_replicas
-  Endpoint.ScalingInfo.State                                       endpoint.scaling_info.state
-  Endpoint.ScalingInfo.RequestedTargetQps                          endpoint.scaling_info.requested_target_qps
-  Endpoint.ScalingInfo.EstimatedCompletionTime                     endpoint.scaling_info.estimated_completion_time
-  Endpoint.ScalingInfo.Phase                                       endpoint.scaling_info.phase
-  Endpoint.ScalingInfo.IndexInitializationPercentage               endpoint.scaling_info.index_initialization_percentage
-  Endpoint.ScalingInfo.DelayedReason                               endpoint.scaling_info.delayed_reason
-  Endpoint.ScalingInfo.TargetQpsChangeAllowedAfterTime             endpoint.scaling_info.target_qps_change_allowed_after_time
-  Endpoint.UsagePolicyId                                           endpoint.usage_policy_id
-  Endpoint.ReplicaCount                                            endpoint.replica_count
-  Endpoint.TargetQps                                               endpoint.target_qps
-  Endpoint.Warnings[*].StatusCode                                  endpoint.warnings[*].status_code
-  Endpoint.Warnings[*].Message                                     endpoint.warnings[*].message
-  Endpoint.Warnings[*].IndexNames                                  endpoint.warnings[*].index_names
-  Endpoint.Guidance.ApplicableTypes                                endpoint.guidance.applicable_types
-  Endpoint.Guidance.TargetQpsUpdateTime                            endpoint.guidance.target_qps_update_time
-  UpdateMask                                                       update_mask
+  Endpoint.Name                                                     endpoint.name
+  Endpoint.Creator                                                  endpoint.creator
+  Endpoint.CreateTime                                               endpoint.create_time
+  Endpoint.UpdateTime                                               endpoint.update_time
+  Endpoint.EndpointType                                             endpoint.endpoint_type
+  Endpoint.LastUpdatedUser                                          endpoint.last_updated_user
+  Endpoint.Id                                                       endpoint.id
+  Endpoint.EndpointStatus.State                                     endpoint.endpoint_status.state
+  Endpoint.EndpointStatus.Message                                   endpoint.endpoint_status.message
+  Endpoint.IndexCount                                               endpoint.index_count
+  Endpoint.BudgetPolicyId                                           endpoint.budget_policy_id
+  Endpoint.EffectiveBudgetPolicyId                                  endpoint.effective_budget_policy_id
+  Endpoint.CustomTags[*].Key                                        endpoint.custom_tags[*].key
+  Endpoint.CustomTags[*].Value                                      endpoint.custom_tags[*].value
+  Endpoint.ThroughputInfo.RequestedConcurrency                      endpoint.throughput_info.requested_concurrency
+  Endpoint.ThroughputInfo.CurrentConcurrency                        endpoint.throughput_info.current_concurrency
+  Endpoint.ThroughputInfo.CurrentConcurrencyUtilizationPercentage   endpoint.throughput_info.current_concurrency_utilization_percentage
+  Endpoint.ThroughputInfo.MinimalConcurrencyAllowed                 endpoint.throughput_info.minimal_concurrency_allowed
+  Endpoint.ThroughputInfo.MaximumConcurrencyAllowed                 endpoint.throughput_info.maximum_concurrency_allowed
+  Endpoint.ThroughputInfo.ChangeRequestState                        endpoint.throughput_info.change_request_state
+  Endpoint.ThroughputInfo.ChangeRequestMessage                      endpoint.throughput_info.change_request_message
+  Endpoint.ThroughputInfo.RequestedNumReplicas                      endpoint.throughput_info.requested_num_replicas
+  Endpoint.ThroughputInfo.CurrentNumReplicas                        endpoint.throughput_info.current_num_replicas
+  Endpoint.ScalingInfo.State                                        endpoint.scaling_info.state
+  Endpoint.ScalingInfo.RequestedTargetQps                           endpoint.scaling_info.requested_target_qps
+  Endpoint.ScalingInfo.EstimatedCompletionTime                      endpoint.scaling_info.estimated_completion_time
+  Endpoint.ScalingInfo.Phase                                        endpoint.scaling_info.phase
+  Endpoint.ScalingInfo.IndexInitializationPercentage                endpoint.scaling_info.index_initialization_percentage
+  Endpoint.ScalingInfo.DelayedReason                                endpoint.scaling_info.delayed_reason
+  Endpoint.ScalingInfo.TargetQpsChangeAllowedAfterTime              endpoint.scaling_info.target_qps_change_allowed_after_time
+  Endpoint.UsagePolicyId                                            endpoint.usage_policy_id
+  Endpoint.ReplicaCount                                             endpoint.replica_count
+  Endpoint.TargetQps                                                endpoint.target_qps
+  Endpoint.Warnings[*].StatusCode                                   endpoint.warnings[*].status_code
+  Endpoint.Warnings[*].Message                                      endpoint.warnings[*].message
+  Endpoint.Warnings[*].IndexNames                                   endpoint.warnings[*].index_names
+  Endpoint.Guidance.ApplicableTypes                                 endpoint.guidance.applicable_types
+  Endpoint.Guidance.TargetQpsUpdateTime                             endpoint.guidance.target_qps_update_time
+  Endpoint.Guidance.TargetQpsRecommendation.SuggestedTargetQps      endpoint.guidance.target_qps_recommendation.suggested_target_qps
+  Endpoint.Guidance.TargetQpsRecommendation.PeakUtilizationPercent  endpoint.guidance.target_qps_recommendation.peak_utilization_percent
+  Endpoint.Guidance.TargetQpsRecommendation.Level                   endpoint.guidance.target_qps_recommendation.level
+  Endpoint.Guidance.TargetQpsRecommendation.PeakQps                 endpoint.guidance.target_qps_recommendation.peak_qps
+  Endpoint.Guidance.TargetQpsIncrease.GuidanceType                  endpoint.guidance.target_qps_increase.guidance_type
+  Endpoint.Guidance.TargetQpsIncrease.SuggestedTargetQps            endpoint.guidance.target_qps_increase.suggested_target_qps
+  Endpoint.Guidance.TargetQpsIncrease.PeakDemandQps                 endpoint.guidance.target_qps_increase.peak_demand_qps
+  Endpoint.Guidance.TargetQpsIncrease.RejectedQueryCount            endpoint.guidance.target_qps_increase.rejected_query_count
+  Endpoint.Guidance.TargetQpsIncrease.PeakUtilizationPercent        endpoint.guidance.target_qps_increase.peak_utilization_percent
+  Endpoint.Guidance.TargetQpsIncrease.Limit                         endpoint.guidance.target_qps_increase.limit
+  UpdateMask                                                        update_mask
 
 aisearch/v1 UpsertDataRequest
   Name        name
@@ -2041,6 +2083,9 @@ apps/v1 App
   ActiveDeployment.ScanStatus                                           active_deployment.scan_status
   ActiveDeployment.ScanOmittedFindingsCount                             active_deployment.scan_omitted_findings_count
   ActiveDeployment.ScanOmittedCountIsLowerBound                         active_deployment.scan_omitted_count_is_lower_bound
+  ActiveDeployment.ScanSuppressedFindingsCount                          active_deployment.scan_suppressed_findings_count
+  ActiveDeployment.ScanIntegrityProtected                               active_deployment.scan_integrity_protected
+  ActiveDeployment.ScanVulnerabilityDbUpdateTime                        active_deployment.scan_vulnerability_db_update_time
   CreateTime                                                            create_time
   Creator                                                               creator
   UpdateTime                                                            update_time
@@ -2072,6 +2117,9 @@ apps/v1 App
   PendingDeployment.ScanStatus                                          pending_deployment.scan_status
   PendingDeployment.ScanOmittedFindingsCount                            pending_deployment.scan_omitted_findings_count
   PendingDeployment.ScanOmittedCountIsLowerBound                        pending_deployment.scan_omitted_count_is_lower_bound
+  PendingDeployment.ScanSuppressedFindingsCount                         pending_deployment.scan_suppressed_findings_count
+  PendingDeployment.ScanIntegrityProtected                              pending_deployment.scan_integrity_protected
+  PendingDeployment.ScanVulnerabilityDbUpdateTime                       pending_deployment.scan_vulnerability_db_update_time
   Resources[*].Name                                                     resources[*].name
   Resources[*].Description                                              resources[*].description
   Resources[*].Resource.Secret.Scope                                    resources[*].secret.scope
@@ -2173,6 +2221,8 @@ apps/v1 App
   EffectiveResources[*].Resource.Postgres.Database                      effective_resources[*].postgres.database
   EffectiveResources[*].Resource.Postgres.Permission                    effective_resources[*].postgres.permission
   ForwardUserAccessToken                                                forward_user_access_token
+  ComputeType                                                           compute_type
+  EffectiveComputeType                                                  effective_compute_type
 
 apps/v1 AppDeployment
   DeploymentId                                deployment_id
@@ -2202,17 +2252,28 @@ apps/v1 AppDeployment
   ScanStatus                                  scan_status
   ScanOmittedFindingsCount                    scan_omitted_findings_count
   ScanOmittedCountIsLowerBound                scan_omitted_count_is_lower_bound
+  ScanSuppressedFindingsCount                 scan_suppressed_findings_count
+  ScanIntegrityProtected                      scan_integrity_protected
+  ScanVulnerabilityDbUpdateTime               scan_vulnerability_db_update_time
 
 apps/v1 AppDeploymentScanFinding
-  Name         name
-  Status       status
-  FindingId    finding_id
-  RuleId       rule_id
-  FilePath     file_path
-  Line         line
-  Message      message
-  Severity     severity
-  ScannerType  scanner_type
+  Name                name
+  Status              status
+  FindingId           finding_id
+  RuleId              rule_id
+  FilePath            file_path
+  Line                line
+  Message             message
+  Severity            severity
+  ScannerType         scanner_type
+  SuppressedInSource  suppressed_in_source
+  Aliases             aliases
+  Purl                purl
+  InstalledVersion    installed_version
+  FixedVersion        fixed_version
+  CvssScore           cvss_score
+  CvssVector          cvss_vector
+  Category            category
 
 apps/v1 AppThumbnail
   Thumbnail  thumbnail
@@ -2301,6 +2362,9 @@ apps/v1 AsyncUpdateAppRequest
   App.ActiveDeployment.ScanStatus                                           app.active_deployment.scan_status
   App.ActiveDeployment.ScanOmittedFindingsCount                             app.active_deployment.scan_omitted_findings_count
   App.ActiveDeployment.ScanOmittedCountIsLowerBound                         app.active_deployment.scan_omitted_count_is_lower_bound
+  App.ActiveDeployment.ScanSuppressedFindingsCount                          app.active_deployment.scan_suppressed_findings_count
+  App.ActiveDeployment.ScanIntegrityProtected                               app.active_deployment.scan_integrity_protected
+  App.ActiveDeployment.ScanVulnerabilityDbUpdateTime                        app.active_deployment.scan_vulnerability_db_update_time
   App.CreateTime                                                            app.create_time
   App.Creator                                                               app.creator
   App.UpdateTime                                                            app.update_time
@@ -2332,6 +2396,9 @@ apps/v1 AsyncUpdateAppRequest
   App.PendingDeployment.ScanStatus                                          app.pending_deployment.scan_status
   App.PendingDeployment.ScanOmittedFindingsCount                            app.pending_deployment.scan_omitted_findings_count
   App.PendingDeployment.ScanOmittedCountIsLowerBound                        app.pending_deployment.scan_omitted_count_is_lower_bound
+  App.PendingDeployment.ScanSuppressedFindingsCount                         app.pending_deployment.scan_suppressed_findings_count
+  App.PendingDeployment.ScanIntegrityProtected                              app.pending_deployment.scan_integrity_protected
+  App.PendingDeployment.ScanVulnerabilityDbUpdateTime                       app.pending_deployment.scan_vulnerability_db_update_time
   App.Resources[*].Name                                                     app.resources[*].name
   App.Resources[*].Description                                              app.resources[*].description
   App.Resources[*].Resource.Secret.Scope                                    app.resources[*].secret.scope
@@ -2433,6 +2500,8 @@ apps/v1 AsyncUpdateAppRequest
   App.EffectiveResources[*].Resource.Postgres.Database                      app.effective_resources[*].postgres.database
   App.EffectiveResources[*].Resource.Postgres.Permission                    app.effective_resources[*].postgres.permission
   App.ForwardUserAccessToken                                                app.forward_user_access_token
+  App.ComputeType                                                           app.compute_type
+  App.EffectiveComputeType                                                  app.effective_compute_type
   UpdateMask                                                                update_mask
   AppName                                                                   app_name
 
@@ -2465,6 +2534,9 @@ apps/v1 CreateAppDeploymentRequest
   AppDeployment.ScanStatus                                  app_deployment.scan_status
   AppDeployment.ScanOmittedFindingsCount                    app_deployment.scan_omitted_findings_count
   AppDeployment.ScanOmittedCountIsLowerBound                app_deployment.scan_omitted_count_is_lower_bound
+  AppDeployment.ScanSuppressedFindingsCount                 app_deployment.scan_suppressed_findings_count
+  AppDeployment.ScanIntegrityProtected                      app_deployment.scan_integrity_protected
+  AppDeployment.ScanVulnerabilityDbUpdateTime               app_deployment.scan_vulnerability_db_update_time
 
 apps/v1 CreateAppRequest
   App.Name                                                                  app.name
@@ -2503,6 +2575,9 @@ apps/v1 CreateAppRequest
   App.ActiveDeployment.ScanStatus                                           app.active_deployment.scan_status
   App.ActiveDeployment.ScanOmittedFindingsCount                             app.active_deployment.scan_omitted_findings_count
   App.ActiveDeployment.ScanOmittedCountIsLowerBound                         app.active_deployment.scan_omitted_count_is_lower_bound
+  App.ActiveDeployment.ScanSuppressedFindingsCount                          app.active_deployment.scan_suppressed_findings_count
+  App.ActiveDeployment.ScanIntegrityProtected                               app.active_deployment.scan_integrity_protected
+  App.ActiveDeployment.ScanVulnerabilityDbUpdateTime                        app.active_deployment.scan_vulnerability_db_update_time
   App.CreateTime                                                            app.create_time
   App.Creator                                                               app.creator
   App.UpdateTime                                                            app.update_time
@@ -2534,6 +2609,9 @@ apps/v1 CreateAppRequest
   App.PendingDeployment.ScanStatus                                          app.pending_deployment.scan_status
   App.PendingDeployment.ScanOmittedFindingsCount                            app.pending_deployment.scan_omitted_findings_count
   App.PendingDeployment.ScanOmittedCountIsLowerBound                        app.pending_deployment.scan_omitted_count_is_lower_bound
+  App.PendingDeployment.ScanSuppressedFindingsCount                         app.pending_deployment.scan_suppressed_findings_count
+  App.PendingDeployment.ScanIntegrityProtected                              app.pending_deployment.scan_integrity_protected
+  App.PendingDeployment.ScanVulnerabilityDbUpdateTime                       app.pending_deployment.scan_vulnerability_db_update_time
   App.Resources[*].Name                                                     app.resources[*].name
   App.Resources[*].Description                                              app.resources[*].description
   App.Resources[*].Resource.Secret.Scope                                    app.resources[*].secret.scope
@@ -2635,6 +2713,8 @@ apps/v1 CreateAppRequest
   App.EffectiveResources[*].Resource.Postgres.Database                      app.effective_resources[*].postgres.database
   App.EffectiveResources[*].Resource.Postgres.Permission                    app.effective_resources[*].postgres.permission
   App.ForwardUserAccessToken                                                app.forward_user_access_token
+  App.ComputeType                                                           app.compute_type
+  App.EffectiveComputeType                                                  app.effective_compute_type
   NoCompute                                                                 no_compute
 
 apps/v1 CreateCustomTemplateRequest
@@ -2765,16 +2845,24 @@ apps/v1 ListAppDeploymentScanFindingsRequest
   PageToken  page_token
 
 apps/v1 ListAppDeploymentScanFindingsResponse
-  AppDeploymentScanFindings[*].Name         app_deployment_scan_findings[*].name
-  AppDeploymentScanFindings[*].Status       app_deployment_scan_findings[*].status
-  AppDeploymentScanFindings[*].FindingId    app_deployment_scan_findings[*].finding_id
-  AppDeploymentScanFindings[*].RuleId       app_deployment_scan_findings[*].rule_id
-  AppDeploymentScanFindings[*].FilePath     app_deployment_scan_findings[*].file_path
-  AppDeploymentScanFindings[*].Line         app_deployment_scan_findings[*].line
-  AppDeploymentScanFindings[*].Message      app_deployment_scan_findings[*].message
-  AppDeploymentScanFindings[*].Severity     app_deployment_scan_findings[*].severity
-  AppDeploymentScanFindings[*].ScannerType  app_deployment_scan_findings[*].scanner_type
-  NextPageToken                             next_page_token
+  AppDeploymentScanFindings[*].Name                app_deployment_scan_findings[*].name
+  AppDeploymentScanFindings[*].Status              app_deployment_scan_findings[*].status
+  AppDeploymentScanFindings[*].FindingId           app_deployment_scan_findings[*].finding_id
+  AppDeploymentScanFindings[*].RuleId              app_deployment_scan_findings[*].rule_id
+  AppDeploymentScanFindings[*].FilePath            app_deployment_scan_findings[*].file_path
+  AppDeploymentScanFindings[*].Line                app_deployment_scan_findings[*].line
+  AppDeploymentScanFindings[*].Message             app_deployment_scan_findings[*].message
+  AppDeploymentScanFindings[*].Severity            app_deployment_scan_findings[*].severity
+  AppDeploymentScanFindings[*].ScannerType         app_deployment_scan_findings[*].scanner_type
+  AppDeploymentScanFindings[*].SuppressedInSource  app_deployment_scan_findings[*].suppressed_in_source
+  AppDeploymentScanFindings[*].Aliases             app_deployment_scan_findings[*].aliases
+  AppDeploymentScanFindings[*].Purl                app_deployment_scan_findings[*].purl
+  AppDeploymentScanFindings[*].InstalledVersion    app_deployment_scan_findings[*].installed_version
+  AppDeploymentScanFindings[*].FixedVersion        app_deployment_scan_findings[*].fixed_version
+  AppDeploymentScanFindings[*].CvssScore           app_deployment_scan_findings[*].cvss_score
+  AppDeploymentScanFindings[*].CvssVector          app_deployment_scan_findings[*].cvss_vector
+  AppDeploymentScanFindings[*].Category            app_deployment_scan_findings[*].category
+  NextPageToken                                    next_page_token
 
 apps/v1 ListAppDeploymentsRequest
   AppName    app_name
@@ -2809,6 +2897,9 @@ apps/v1 ListAppDeploymentsResponse
   AppDeployments[*].ScanStatus                                  app_deployments[*].scan_status
   AppDeployments[*].ScanOmittedFindingsCount                    app_deployments[*].scan_omitted_findings_count
   AppDeployments[*].ScanOmittedCountIsLowerBound                app_deployments[*].scan_omitted_count_is_lower_bound
+  AppDeployments[*].ScanSuppressedFindingsCount                 app_deployments[*].scan_suppressed_findings_count
+  AppDeployments[*].ScanIntegrityProtected                      app_deployments[*].scan_integrity_protected
+  AppDeployments[*].ScanVulnerabilityDbUpdateTime               app_deployments[*].scan_vulnerability_db_update_time
   NextPageToken                                                 next_page_token
 
 apps/v1 ListAppsRequest
@@ -2853,6 +2944,9 @@ apps/v1 ListAppsResponse
   Apps[*].ActiveDeployment.ScanStatus                                           apps[*].active_deployment.scan_status
   Apps[*].ActiveDeployment.ScanOmittedFindingsCount                             apps[*].active_deployment.scan_omitted_findings_count
   Apps[*].ActiveDeployment.ScanOmittedCountIsLowerBound                         apps[*].active_deployment.scan_omitted_count_is_lower_bound
+  Apps[*].ActiveDeployment.ScanSuppressedFindingsCount                          apps[*].active_deployment.scan_suppressed_findings_count
+  Apps[*].ActiveDeployment.ScanIntegrityProtected                               apps[*].active_deployment.scan_integrity_protected
+  Apps[*].ActiveDeployment.ScanVulnerabilityDbUpdateTime                        apps[*].active_deployment.scan_vulnerability_db_update_time
   Apps[*].CreateTime                                                            apps[*].create_time
   Apps[*].Creator                                                               apps[*].creator
   Apps[*].UpdateTime                                                            apps[*].update_time
@@ -2884,6 +2978,9 @@ apps/v1 ListAppsResponse
   Apps[*].PendingDeployment.ScanStatus                                          apps[*].pending_deployment.scan_status
   Apps[*].PendingDeployment.ScanOmittedFindingsCount                            apps[*].pending_deployment.scan_omitted_findings_count
   Apps[*].PendingDeployment.ScanOmittedCountIsLowerBound                        apps[*].pending_deployment.scan_omitted_count_is_lower_bound
+  Apps[*].PendingDeployment.ScanSuppressedFindingsCount                         apps[*].pending_deployment.scan_suppressed_findings_count
+  Apps[*].PendingDeployment.ScanIntegrityProtected                              apps[*].pending_deployment.scan_integrity_protected
+  Apps[*].PendingDeployment.ScanVulnerabilityDbUpdateTime                       apps[*].pending_deployment.scan_vulnerability_db_update_time
   Apps[*].Resources[*].Name                                                     apps[*].resources[*].name
   Apps[*].Resources[*].Description                                              apps[*].resources[*].description
   Apps[*].Resources[*].Resource.Secret.Scope                                    apps[*].resources[*].secret.scope
@@ -2985,6 +3082,8 @@ apps/v1 ListAppsResponse
   Apps[*].EffectiveResources[*].Resource.Postgres.Database                      apps[*].effective_resources[*].postgres.database
   Apps[*].EffectiveResources[*].Resource.Postgres.Permission                    apps[*].effective_resources[*].postgres.permission
   Apps[*].ForwardUserAccessToken                                                apps[*].forward_user_access_token
+  Apps[*].ComputeType                                                           apps[*].compute_type
+  Apps[*].EffectiveComputeType                                                  apps[*].effective_compute_type
   NextPageToken                                                                 next_page_token
 
 apps/v1 ListCustomTemplatesRequest
@@ -3169,16 +3268,24 @@ apps/v1 StopAppRequest
   Name  name
 
 apps/v1 UpdateAppDeploymentScanFindingRequest
-  AppDeploymentScanFinding.Name         app_deployment_scan_finding.name
-  AppDeploymentScanFinding.Status       app_deployment_scan_finding.status
-  AppDeploymentScanFinding.FindingId    app_deployment_scan_finding.finding_id
-  AppDeploymentScanFinding.RuleId       app_deployment_scan_finding.rule_id
-  AppDeploymentScanFinding.FilePath     app_deployment_scan_finding.file_path
-  AppDeploymentScanFinding.Line         app_deployment_scan_finding.line
-  AppDeploymentScanFinding.Message      app_deployment_scan_finding.message
-  AppDeploymentScanFinding.Severity     app_deployment_scan_finding.severity
-  AppDeploymentScanFinding.ScannerType  app_deployment_scan_finding.scanner_type
-  UpdateMask                            update_mask
+  AppDeploymentScanFinding.Name                app_deployment_scan_finding.name
+  AppDeploymentScanFinding.Status              app_deployment_scan_finding.status
+  AppDeploymentScanFinding.FindingId           app_deployment_scan_finding.finding_id
+  AppDeploymentScanFinding.RuleId              app_deployment_scan_finding.rule_id
+  AppDeploymentScanFinding.FilePath            app_deployment_scan_finding.file_path
+  AppDeploymentScanFinding.Line                app_deployment_scan_finding.line
+  AppDeploymentScanFinding.Message             app_deployment_scan_finding.message
+  AppDeploymentScanFinding.Severity            app_deployment_scan_finding.severity
+  AppDeploymentScanFinding.ScannerType         app_deployment_scan_finding.scanner_type
+  AppDeploymentScanFinding.SuppressedInSource  app_deployment_scan_finding.suppressed_in_source
+  AppDeploymentScanFinding.Aliases             app_deployment_scan_finding.aliases
+  AppDeploymentScanFinding.Purl                app_deployment_scan_finding.purl
+  AppDeploymentScanFinding.InstalledVersion    app_deployment_scan_finding.installed_version
+  AppDeploymentScanFinding.FixedVersion        app_deployment_scan_finding.fixed_version
+  AppDeploymentScanFinding.CvssScore           app_deployment_scan_finding.cvss_score
+  AppDeploymentScanFinding.CvssVector          app_deployment_scan_finding.cvss_vector
+  AppDeploymentScanFinding.Category            app_deployment_scan_finding.category
+  UpdateMask                                   update_mask
 
 apps/v1 UpdateAppRequest
   App.Name                                                                  app.name
@@ -3217,6 +3324,9 @@ apps/v1 UpdateAppRequest
   App.ActiveDeployment.ScanStatus                                           app.active_deployment.scan_status
   App.ActiveDeployment.ScanOmittedFindingsCount                             app.active_deployment.scan_omitted_findings_count
   App.ActiveDeployment.ScanOmittedCountIsLowerBound                         app.active_deployment.scan_omitted_count_is_lower_bound
+  App.ActiveDeployment.ScanSuppressedFindingsCount                          app.active_deployment.scan_suppressed_findings_count
+  App.ActiveDeployment.ScanIntegrityProtected                               app.active_deployment.scan_integrity_protected
+  App.ActiveDeployment.ScanVulnerabilityDbUpdateTime                        app.active_deployment.scan_vulnerability_db_update_time
   App.CreateTime                                                            app.create_time
   App.Creator                                                               app.creator
   App.UpdateTime                                                            app.update_time
@@ -3248,6 +3358,9 @@ apps/v1 UpdateAppRequest
   App.PendingDeployment.ScanStatus                                          app.pending_deployment.scan_status
   App.PendingDeployment.ScanOmittedFindingsCount                            app.pending_deployment.scan_omitted_findings_count
   App.PendingDeployment.ScanOmittedCountIsLowerBound                        app.pending_deployment.scan_omitted_count_is_lower_bound
+  App.PendingDeployment.ScanSuppressedFindingsCount                         app.pending_deployment.scan_suppressed_findings_count
+  App.PendingDeployment.ScanIntegrityProtected                              app.pending_deployment.scan_integrity_protected
+  App.PendingDeployment.ScanVulnerabilityDbUpdateTime                       app.pending_deployment.scan_vulnerability_db_update_time
   App.Resources[*].Name                                                     app.resources[*].name
   App.Resources[*].Description                                              app.resources[*].description
   App.Resources[*].Resource.Secret.Scope                                    app.resources[*].secret.scope
@@ -3349,6 +3462,8 @@ apps/v1 UpdateAppRequest
   App.EffectiveResources[*].Resource.Postgres.Database                      app.effective_resources[*].postgres.database
   App.EffectiveResources[*].Resource.Postgres.Permission                    app.effective_resources[*].postgres.permission
   App.ForwardUserAccessToken                                                app.forward_user_access_token
+  App.ComputeType                                                           app.compute_type
+  App.EffectiveComputeType                                                  app.effective_compute_type
 
 apps/v1 UpdateAppThumbnailRequest
   Name                    name
@@ -11518,6 +11633,8 @@ jobs/v2 CreateJobRequest
   Tasks[*].Task.PowerBiTask.Tables[*].Catalog                                                      tasks[*].power_bi_task.tables[*].catalog
   Tasks[*].Task.PowerBiTask.Tables[*].Schema                                                       tasks[*].power_bi_task.tables[*].schema
   Tasks[*].Task.PowerBiTask.Tables[*].StorageMode                                                  tasks[*].power_bi_task.tables[*].storage_mode
+  Tasks[*].Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                             tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+  Tasks[*].Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                      tasks[*].power_bi_task.tables[*].detect_data_changes_column
   Tasks[*].Task.PowerBiTask.WarehouseId                                                            tasks[*].power_bi_task.warehouse_id
   Tasks[*].Task.PowerBiTask.PowerBiModel.WorkspaceName                                             tasks[*].power_bi_task.power_bi_model.workspace_name
   Tasks[*].Task.PowerBiTask.PowerBiModel.ModelName                                                 tasks[*].power_bi_task.power_bi_model.model_name
@@ -11526,6 +11643,13 @@ jobs/v2 CreateJobRequest
   Tasks[*].Task.PowerBiTask.PowerBiModel.OverwriteExisting                                         tasks[*].power_bi_task.power_bi_model.overwrite_existing
   Tasks[*].Task.PowerBiTask.ConnectionResourceName                                                 tasks[*].power_bi_task.connection_resource_name
   Tasks[*].Task.PowerBiTask.RefreshAfterUpdate                                                     tasks[*].power_bi_task.refresh_after_update
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                          tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                      tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                          tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                      tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                    tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.Mode                                          tasks[*].power_bi_task.incremental_refresh_config.mode
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                             tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes
   Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                tasks[*].dashboard_task.subscription.subscribers[*].user_name
   Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId           tasks[*].dashboard_task.subscription.subscribers[*].destination_id
   Tasks[*].Task.DashboardTask.Subscription.Paused                                                  tasks[*].dashboard_task.subscription.paused
@@ -12041,6 +12165,8 @@ jobs/v2 EnforcePolicyComplianceResponse
   Settings.Tasks[*].Task.PowerBiTask.Tables[*].Catalog                                                      settings.tasks[*].power_bi_task.tables[*].catalog
   Settings.Tasks[*].Task.PowerBiTask.Tables[*].Schema                                                       settings.tasks[*].power_bi_task.tables[*].schema
   Settings.Tasks[*].Task.PowerBiTask.Tables[*].StorageMode                                                  settings.tasks[*].power_bi_task.tables[*].storage_mode
+  Settings.Tasks[*].Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                             settings.tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+  Settings.Tasks[*].Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                      settings.tasks[*].power_bi_task.tables[*].detect_data_changes_column
   Settings.Tasks[*].Task.PowerBiTask.WarehouseId                                                            settings.tasks[*].power_bi_task.warehouse_id
   Settings.Tasks[*].Task.PowerBiTask.PowerBiModel.WorkspaceName                                             settings.tasks[*].power_bi_task.power_bi_model.workspace_name
   Settings.Tasks[*].Task.PowerBiTask.PowerBiModel.ModelName                                                 settings.tasks[*].power_bi_task.power_bi_model.model_name
@@ -12049,6 +12175,13 @@ jobs/v2 EnforcePolicyComplianceResponse
   Settings.Tasks[*].Task.PowerBiTask.PowerBiModel.OverwriteExisting                                         settings.tasks[*].power_bi_task.power_bi_model.overwrite_existing
   Settings.Tasks[*].Task.PowerBiTask.ConnectionResourceName                                                 settings.tasks[*].power_bi_task.connection_resource_name
   Settings.Tasks[*].Task.PowerBiTask.RefreshAfterUpdate                                                     settings.tasks[*].power_bi_task.refresh_after_update
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                          settings.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                      settings.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                          settings.tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                      settings.tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                    settings.tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.Mode                                          settings.tasks[*].power_bi_task.incremental_refresh_config.mode
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                             settings.tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes
   Settings.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                settings.tasks[*].dashboard_task.subscription.subscribers[*].user_name
   Settings.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId           settings.tasks[*].dashboard_task.subscription.subscribers[*].destination_id
   Settings.Tasks[*].Task.DashboardTask.Subscription.Paused                                                  settings.tasks[*].dashboard_task.subscription.paused
@@ -12565,6 +12698,8 @@ jobs/v2 GetJobResponse
   Settings.Tasks[*].Task.PowerBiTask.Tables[*].Catalog                                                      settings.tasks[*].power_bi_task.tables[*].catalog
   Settings.Tasks[*].Task.PowerBiTask.Tables[*].Schema                                                       settings.tasks[*].power_bi_task.tables[*].schema
   Settings.Tasks[*].Task.PowerBiTask.Tables[*].StorageMode                                                  settings.tasks[*].power_bi_task.tables[*].storage_mode
+  Settings.Tasks[*].Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                             settings.tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+  Settings.Tasks[*].Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                      settings.tasks[*].power_bi_task.tables[*].detect_data_changes_column
   Settings.Tasks[*].Task.PowerBiTask.WarehouseId                                                            settings.tasks[*].power_bi_task.warehouse_id
   Settings.Tasks[*].Task.PowerBiTask.PowerBiModel.WorkspaceName                                             settings.tasks[*].power_bi_task.power_bi_model.workspace_name
   Settings.Tasks[*].Task.PowerBiTask.PowerBiModel.ModelName                                                 settings.tasks[*].power_bi_task.power_bi_model.model_name
@@ -12573,6 +12708,13 @@ jobs/v2 GetJobResponse
   Settings.Tasks[*].Task.PowerBiTask.PowerBiModel.OverwriteExisting                                         settings.tasks[*].power_bi_task.power_bi_model.overwrite_existing
   Settings.Tasks[*].Task.PowerBiTask.ConnectionResourceName                                                 settings.tasks[*].power_bi_task.connection_resource_name
   Settings.Tasks[*].Task.PowerBiTask.RefreshAfterUpdate                                                     settings.tasks[*].power_bi_task.refresh_after_update
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                          settings.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                      settings.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                          settings.tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                      settings.tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                    settings.tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.Mode                                          settings.tasks[*].power_bi_task.incremental_refresh_config.mode
+  Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                             settings.tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes
   Settings.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                settings.tasks[*].dashboard_task.subscription.subscribers[*].user_name
   Settings.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId           settings.tasks[*].dashboard_task.subscription.subscribers[*].destination_id
   Settings.Tasks[*].Task.DashboardTask.Subscription.Paused                                                  settings.tasks[*].dashboard_task.subscription.paused
@@ -13352,6 +13494,8 @@ jobs/v2 GetRunOutputResponse
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].Catalog                                                      metadata.tasks[*].for_each_task.task.power_bi_task.tables[*].catalog
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].Schema                                                       metadata.tasks[*].for_each_task.task.power_bi_task.tables[*].schema
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].StorageMode                                                  metadata.tasks[*].for_each_task.task.power_bi_task.tables[*].storage_mode
+  Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                             metadata.tasks[*].for_each_task.task.power_bi_task.tables[*].incremental_refresh_datetime_column
+  Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                      metadata.tasks[*].for_each_task.task.power_bi_task.tables[*].detect_data_changes_column
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.WarehouseId                                                            metadata.tasks[*].for_each_task.task.power_bi_task.warehouse_id
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.WorkspaceName                                             metadata.tasks[*].for_each_task.task.power_bi_task.power_bi_model.workspace_name
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.ModelName                                                 metadata.tasks[*].for_each_task.task.power_bi_task.power_bi_model.model_name
@@ -13360,6 +13504,13 @@ jobs/v2 GetRunOutputResponse
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.OverwriteExisting                                         metadata.tasks[*].for_each_task.task.power_bi_task.power_bi_model.overwrite_existing
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.ConnectionResourceName                                                 metadata.tasks[*].for_each_task.task.power_bi_task.connection_resource_name
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.RefreshAfterUpdate                                                     metadata.tasks[*].for_each_task.task.power_bi_task.refresh_after_update
+  Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                          metadata.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_periods
+  Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                      metadata.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                          metadata.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_periods
+  Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                      metadata.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_granularity
+  Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                    metadata.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.Mode                                          metadata.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.mode
+  Metadata.Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                             metadata.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.detect_data_changes
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                metadata.tasks[*].for_each_task.task.dashboard_task.subscription.subscribers[*].user_name
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId           metadata.tasks[*].for_each_task.task.dashboard_task.subscription.subscribers[*].destination_id
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Paused                                                  metadata.tasks[*].for_each_task.task.dashboard_task.subscription.paused
@@ -13541,6 +13692,8 @@ jobs/v2 GetRunOutputResponse
   Metadata.Tasks[*].Task.PowerBiTask.Tables[*].Catalog                                                                            metadata.tasks[*].power_bi_task.tables[*].catalog
   Metadata.Tasks[*].Task.PowerBiTask.Tables[*].Schema                                                                             metadata.tasks[*].power_bi_task.tables[*].schema
   Metadata.Tasks[*].Task.PowerBiTask.Tables[*].StorageMode                                                                        metadata.tasks[*].power_bi_task.tables[*].storage_mode
+  Metadata.Tasks[*].Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                                                   metadata.tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+  Metadata.Tasks[*].Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                                            metadata.tasks[*].power_bi_task.tables[*].detect_data_changes_column
   Metadata.Tasks[*].Task.PowerBiTask.WarehouseId                                                                                  metadata.tasks[*].power_bi_task.warehouse_id
   Metadata.Tasks[*].Task.PowerBiTask.PowerBiModel.WorkspaceName                                                                   metadata.tasks[*].power_bi_task.power_bi_model.workspace_name
   Metadata.Tasks[*].Task.PowerBiTask.PowerBiModel.ModelName                                                                       metadata.tasks[*].power_bi_task.power_bi_model.model_name
@@ -13549,6 +13702,13 @@ jobs/v2 GetRunOutputResponse
   Metadata.Tasks[*].Task.PowerBiTask.PowerBiModel.OverwriteExisting                                                               metadata.tasks[*].power_bi_task.power_bi_model.overwrite_existing
   Metadata.Tasks[*].Task.PowerBiTask.ConnectionResourceName                                                                       metadata.tasks[*].power_bi_task.connection_resource_name
   Metadata.Tasks[*].Task.PowerBiTask.RefreshAfterUpdate                                                                           metadata.tasks[*].power_bi_task.refresh_after_update
+  Metadata.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                                                metadata.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
+  Metadata.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                                            metadata.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Metadata.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                                                metadata.tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods
+  Metadata.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                                            metadata.tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity
+  Metadata.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                                          metadata.tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Metadata.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.Mode                                                                metadata.tasks[*].power_bi_task.incremental_refresh_config.mode
+  Metadata.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                                                   metadata.tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes
   Metadata.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                                      metadata.tasks[*].dashboard_task.subscription.subscribers[*].user_name
   Metadata.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId                                 metadata.tasks[*].dashboard_task.subscription.subscribers[*].destination_id
   Metadata.Tasks[*].Task.DashboardTask.Subscription.Paused                                                                        metadata.tasks[*].dashboard_task.subscription.paused
@@ -14329,6 +14489,8 @@ jobs/v2 GetRunResponse
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].Catalog                                                      tasks[*].for_each_task.task.power_bi_task.tables[*].catalog
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].Schema                                                       tasks[*].for_each_task.task.power_bi_task.tables[*].schema
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].StorageMode                                                  tasks[*].for_each_task.task.power_bi_task.tables[*].storage_mode
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                             tasks[*].for_each_task.task.power_bi_task.tables[*].incremental_refresh_datetime_column
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                      tasks[*].for_each_task.task.power_bi_task.tables[*].detect_data_changes_column
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.WarehouseId                                                            tasks[*].for_each_task.task.power_bi_task.warehouse_id
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.WorkspaceName                                             tasks[*].for_each_task.task.power_bi_task.power_bi_model.workspace_name
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.ModelName                                                 tasks[*].for_each_task.task.power_bi_task.power_bi_model.model_name
@@ -14337,6 +14499,13 @@ jobs/v2 GetRunResponse
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.OverwriteExisting                                         tasks[*].for_each_task.task.power_bi_task.power_bi_model.overwrite_existing
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.ConnectionResourceName                                                 tasks[*].for_each_task.task.power_bi_task.connection_resource_name
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.RefreshAfterUpdate                                                     tasks[*].for_each_task.task.power_bi_task.refresh_after_update
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                          tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_periods
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                      tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                          tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_periods
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                      tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_granularity
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                    tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.Mode                                          tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.mode
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                             tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.detect_data_changes
   Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                tasks[*].for_each_task.task.dashboard_task.subscription.subscribers[*].user_name
   Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId           tasks[*].for_each_task.task.dashboard_task.subscription.subscribers[*].destination_id
   Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Paused                                                  tasks[*].for_each_task.task.dashboard_task.subscription.paused
@@ -14518,6 +14687,8 @@ jobs/v2 GetRunResponse
   Tasks[*].Task.PowerBiTask.Tables[*].Catalog                                                                            tasks[*].power_bi_task.tables[*].catalog
   Tasks[*].Task.PowerBiTask.Tables[*].Schema                                                                             tasks[*].power_bi_task.tables[*].schema
   Tasks[*].Task.PowerBiTask.Tables[*].StorageMode                                                                        tasks[*].power_bi_task.tables[*].storage_mode
+  Tasks[*].Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                                                   tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+  Tasks[*].Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                                            tasks[*].power_bi_task.tables[*].detect_data_changes_column
   Tasks[*].Task.PowerBiTask.WarehouseId                                                                                  tasks[*].power_bi_task.warehouse_id
   Tasks[*].Task.PowerBiTask.PowerBiModel.WorkspaceName                                                                   tasks[*].power_bi_task.power_bi_model.workspace_name
   Tasks[*].Task.PowerBiTask.PowerBiModel.ModelName                                                                       tasks[*].power_bi_task.power_bi_model.model_name
@@ -14526,6 +14697,13 @@ jobs/v2 GetRunResponse
   Tasks[*].Task.PowerBiTask.PowerBiModel.OverwriteExisting                                                               tasks[*].power_bi_task.power_bi_model.overwrite_existing
   Tasks[*].Task.PowerBiTask.ConnectionResourceName                                                                       tasks[*].power_bi_task.connection_resource_name
   Tasks[*].Task.PowerBiTask.RefreshAfterUpdate                                                                           tasks[*].power_bi_task.refresh_after_update
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                                                tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                                            tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                                                tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                                            tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                                          tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.Mode                                                                tasks[*].power_bi_task.incremental_refresh_config.mode
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                                                   tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes
   Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                                      tasks[*].dashboard_task.subscription.subscribers[*].user_name
   Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId                                 tasks[*].dashboard_task.subscription.subscribers[*].destination_id
   Tasks[*].Task.DashboardTask.Subscription.Paused                                                                        tasks[*].dashboard_task.subscription.paused
@@ -15032,6 +15210,8 @@ jobs/v2 ListJobsResponse
   Jobs[*].Settings.Tasks[*].Task.PowerBiTask.Tables[*].Catalog                                                      jobs[*].settings.tasks[*].power_bi_task.tables[*].catalog
   Jobs[*].Settings.Tasks[*].Task.PowerBiTask.Tables[*].Schema                                                       jobs[*].settings.tasks[*].power_bi_task.tables[*].schema
   Jobs[*].Settings.Tasks[*].Task.PowerBiTask.Tables[*].StorageMode                                                  jobs[*].settings.tasks[*].power_bi_task.tables[*].storage_mode
+  Jobs[*].Settings.Tasks[*].Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                             jobs[*].settings.tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+  Jobs[*].Settings.Tasks[*].Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                      jobs[*].settings.tasks[*].power_bi_task.tables[*].detect_data_changes_column
   Jobs[*].Settings.Tasks[*].Task.PowerBiTask.WarehouseId                                                            jobs[*].settings.tasks[*].power_bi_task.warehouse_id
   Jobs[*].Settings.Tasks[*].Task.PowerBiTask.PowerBiModel.WorkspaceName                                             jobs[*].settings.tasks[*].power_bi_task.power_bi_model.workspace_name
   Jobs[*].Settings.Tasks[*].Task.PowerBiTask.PowerBiModel.ModelName                                                 jobs[*].settings.tasks[*].power_bi_task.power_bi_model.model_name
@@ -15040,6 +15220,13 @@ jobs/v2 ListJobsResponse
   Jobs[*].Settings.Tasks[*].Task.PowerBiTask.PowerBiModel.OverwriteExisting                                         jobs[*].settings.tasks[*].power_bi_task.power_bi_model.overwrite_existing
   Jobs[*].Settings.Tasks[*].Task.PowerBiTask.ConnectionResourceName                                                 jobs[*].settings.tasks[*].power_bi_task.connection_resource_name
   Jobs[*].Settings.Tasks[*].Task.PowerBiTask.RefreshAfterUpdate                                                     jobs[*].settings.tasks[*].power_bi_task.refresh_after_update
+  Jobs[*].Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                          jobs[*].settings.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
+  Jobs[*].Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                      jobs[*].settings.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Jobs[*].Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                          jobs[*].settings.tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods
+  Jobs[*].Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                      jobs[*].settings.tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity
+  Jobs[*].Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                    jobs[*].settings.tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Jobs[*].Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.Mode                                          jobs[*].settings.tasks[*].power_bi_task.incremental_refresh_config.mode
+  Jobs[*].Settings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                             jobs[*].settings.tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes
   Jobs[*].Settings.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                jobs[*].settings.tasks[*].dashboard_task.subscription.subscribers[*].user_name
   Jobs[*].Settings.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId           jobs[*].settings.tasks[*].dashboard_task.subscription.subscribers[*].destination_id
   Jobs[*].Settings.Tasks[*].Task.DashboardTask.Subscription.Paused                                                  jobs[*].settings.tasks[*].dashboard_task.subscription.paused
@@ -15824,6 +16011,8 @@ jobs/v2 ListRunsResponse
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].Catalog                                                      runs[*].tasks[*].for_each_task.task.power_bi_task.tables[*].catalog
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].Schema                                                       runs[*].tasks[*].for_each_task.task.power_bi_task.tables[*].schema
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].StorageMode                                                  runs[*].tasks[*].for_each_task.task.power_bi_task.tables[*].storage_mode
+  Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                             runs[*].tasks[*].for_each_task.task.power_bi_task.tables[*].incremental_refresh_datetime_column
+  Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                      runs[*].tasks[*].for_each_task.task.power_bi_task.tables[*].detect_data_changes_column
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.WarehouseId                                                            runs[*].tasks[*].for_each_task.task.power_bi_task.warehouse_id
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.WorkspaceName                                             runs[*].tasks[*].for_each_task.task.power_bi_task.power_bi_model.workspace_name
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.ModelName                                                 runs[*].tasks[*].for_each_task.task.power_bi_task.power_bi_model.model_name
@@ -15832,6 +16021,13 @@ jobs/v2 ListRunsResponse
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.OverwriteExisting                                         runs[*].tasks[*].for_each_task.task.power_bi_task.power_bi_model.overwrite_existing
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.ConnectionResourceName                                                 runs[*].tasks[*].for_each_task.task.power_bi_task.connection_resource_name
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.RefreshAfterUpdate                                                     runs[*].tasks[*].for_each_task.task.power_bi_task.refresh_after_update
+  Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                          runs[*].tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_periods
+  Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                      runs[*].tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                          runs[*].tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_periods
+  Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                      runs[*].tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_granularity
+  Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                    runs[*].tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.Mode                                          runs[*].tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.mode
+  Runs[*].Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                             runs[*].tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.detect_data_changes
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                runs[*].tasks[*].for_each_task.task.dashboard_task.subscription.subscribers[*].user_name
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId           runs[*].tasks[*].for_each_task.task.dashboard_task.subscription.subscribers[*].destination_id
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Paused                                                  runs[*].tasks[*].for_each_task.task.dashboard_task.subscription.paused
@@ -16013,6 +16209,8 @@ jobs/v2 ListRunsResponse
   Runs[*].Tasks[*].Task.PowerBiTask.Tables[*].Catalog                                                                            runs[*].tasks[*].power_bi_task.tables[*].catalog
   Runs[*].Tasks[*].Task.PowerBiTask.Tables[*].Schema                                                                             runs[*].tasks[*].power_bi_task.tables[*].schema
   Runs[*].Tasks[*].Task.PowerBiTask.Tables[*].StorageMode                                                                        runs[*].tasks[*].power_bi_task.tables[*].storage_mode
+  Runs[*].Tasks[*].Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                                                   runs[*].tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+  Runs[*].Tasks[*].Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                                            runs[*].tasks[*].power_bi_task.tables[*].detect_data_changes_column
   Runs[*].Tasks[*].Task.PowerBiTask.WarehouseId                                                                                  runs[*].tasks[*].power_bi_task.warehouse_id
   Runs[*].Tasks[*].Task.PowerBiTask.PowerBiModel.WorkspaceName                                                                   runs[*].tasks[*].power_bi_task.power_bi_model.workspace_name
   Runs[*].Tasks[*].Task.PowerBiTask.PowerBiModel.ModelName                                                                       runs[*].tasks[*].power_bi_task.power_bi_model.model_name
@@ -16021,6 +16219,13 @@ jobs/v2 ListRunsResponse
   Runs[*].Tasks[*].Task.PowerBiTask.PowerBiModel.OverwriteExisting                                                               runs[*].tasks[*].power_bi_task.power_bi_model.overwrite_existing
   Runs[*].Tasks[*].Task.PowerBiTask.ConnectionResourceName                                                                       runs[*].tasks[*].power_bi_task.connection_resource_name
   Runs[*].Tasks[*].Task.PowerBiTask.RefreshAfterUpdate                                                                           runs[*].tasks[*].power_bi_task.refresh_after_update
+  Runs[*].Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                                                runs[*].tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
+  Runs[*].Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                                            runs[*].tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Runs[*].Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                                                runs[*].tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods
+  Runs[*].Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                                            runs[*].tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity
+  Runs[*].Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                                          runs[*].tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Runs[*].Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.Mode                                                                runs[*].tasks[*].power_bi_task.incremental_refresh_config.mode
+  Runs[*].Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                                                   runs[*].tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes
   Runs[*].Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                                      runs[*].tasks[*].dashboard_task.subscription.subscribers[*].user_name
   Runs[*].Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId                                 runs[*].tasks[*].dashboard_task.subscription.subscribers[*].destination_id
   Runs[*].Tasks[*].Task.DashboardTask.Subscription.Paused                                                                        runs[*].tasks[*].dashboard_task.subscription.paused
@@ -16534,6 +16739,8 @@ jobs/v2 ResetJobRequest
   NewSettings.Tasks[*].Task.PowerBiTask.Tables[*].Catalog                                                      new_settings.tasks[*].power_bi_task.tables[*].catalog
   NewSettings.Tasks[*].Task.PowerBiTask.Tables[*].Schema                                                       new_settings.tasks[*].power_bi_task.tables[*].schema
   NewSettings.Tasks[*].Task.PowerBiTask.Tables[*].StorageMode                                                  new_settings.tasks[*].power_bi_task.tables[*].storage_mode
+  NewSettings.Tasks[*].Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                             new_settings.tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+  NewSettings.Tasks[*].Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                      new_settings.tasks[*].power_bi_task.tables[*].detect_data_changes_column
   NewSettings.Tasks[*].Task.PowerBiTask.WarehouseId                                                            new_settings.tasks[*].power_bi_task.warehouse_id
   NewSettings.Tasks[*].Task.PowerBiTask.PowerBiModel.WorkspaceName                                             new_settings.tasks[*].power_bi_task.power_bi_model.workspace_name
   NewSettings.Tasks[*].Task.PowerBiTask.PowerBiModel.ModelName                                                 new_settings.tasks[*].power_bi_task.power_bi_model.model_name
@@ -16542,6 +16749,13 @@ jobs/v2 ResetJobRequest
   NewSettings.Tasks[*].Task.PowerBiTask.PowerBiModel.OverwriteExisting                                         new_settings.tasks[*].power_bi_task.power_bi_model.overwrite_existing
   NewSettings.Tasks[*].Task.PowerBiTask.ConnectionResourceName                                                 new_settings.tasks[*].power_bi_task.connection_resource_name
   NewSettings.Tasks[*].Task.PowerBiTask.RefreshAfterUpdate                                                     new_settings.tasks[*].power_bi_task.refresh_after_update
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                          new_settings.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                      new_settings.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                          new_settings.tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                      new_settings.tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                    new_settings.tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.Mode                                          new_settings.tasks[*].power_bi_task.incremental_refresh_config.mode
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                             new_settings.tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes
   NewSettings.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                new_settings.tasks[*].dashboard_task.subscription.subscribers[*].user_name
   NewSettings.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId           new_settings.tasks[*].dashboard_task.subscription.subscribers[*].destination_id
   NewSettings.Tasks[*].Task.DashboardTask.Subscription.Paused                                                  new_settings.tasks[*].dashboard_task.subscription.paused
@@ -17111,6 +17325,8 @@ jobs/v2 SubmitRunRequest
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].Catalog                                                      tasks[*].for_each_task.task.power_bi_task.tables[*].catalog
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].Schema                                                       tasks[*].for_each_task.task.power_bi_task.tables[*].schema
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].StorageMode                                                  tasks[*].for_each_task.task.power_bi_task.tables[*].storage_mode
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                             tasks[*].for_each_task.task.power_bi_task.tables[*].incremental_refresh_datetime_column
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                      tasks[*].for_each_task.task.power_bi_task.tables[*].detect_data_changes_column
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.WarehouseId                                                            tasks[*].for_each_task.task.power_bi_task.warehouse_id
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.WorkspaceName                                             tasks[*].for_each_task.task.power_bi_task.power_bi_model.workspace_name
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.ModelName                                                 tasks[*].for_each_task.task.power_bi_task.power_bi_model.model_name
@@ -17119,6 +17335,13 @@ jobs/v2 SubmitRunRequest
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.PowerBiModel.OverwriteExisting                                         tasks[*].for_each_task.task.power_bi_task.power_bi_model.overwrite_existing
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.ConnectionResourceName                                                 tasks[*].for_each_task.task.power_bi_task.connection_resource_name
   Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.RefreshAfterUpdate                                                     tasks[*].for_each_task.task.power_bi_task.refresh_after_update
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                          tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_periods
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                      tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                          tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_periods
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                      tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_granularity
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                    tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.Mode                                          tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.mode
+  Tasks[*].Task.ForEachTask.Task.Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                             tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.detect_data_changes
   Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                tasks[*].for_each_task.task.dashboard_task.subscription.subscribers[*].user_name
   Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId           tasks[*].for_each_task.task.dashboard_task.subscription.subscribers[*].destination_id
   Tasks[*].Task.ForEachTask.Task.Task.DashboardTask.Subscription.Paused                                                  tasks[*].for_each_task.task.dashboard_task.subscription.paused
@@ -17300,6 +17523,8 @@ jobs/v2 SubmitRunRequest
   Tasks[*].Task.PowerBiTask.Tables[*].Catalog                                                                            tasks[*].power_bi_task.tables[*].catalog
   Tasks[*].Task.PowerBiTask.Tables[*].Schema                                                                             tasks[*].power_bi_task.tables[*].schema
   Tasks[*].Task.PowerBiTask.Tables[*].StorageMode                                                                        tasks[*].power_bi_task.tables[*].storage_mode
+  Tasks[*].Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                                                   tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+  Tasks[*].Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                                            tasks[*].power_bi_task.tables[*].detect_data_changes_column
   Tasks[*].Task.PowerBiTask.WarehouseId                                                                                  tasks[*].power_bi_task.warehouse_id
   Tasks[*].Task.PowerBiTask.PowerBiModel.WorkspaceName                                                                   tasks[*].power_bi_task.power_bi_model.workspace_name
   Tasks[*].Task.PowerBiTask.PowerBiModel.ModelName                                                                       tasks[*].power_bi_task.power_bi_model.model_name
@@ -17308,6 +17533,13 @@ jobs/v2 SubmitRunRequest
   Tasks[*].Task.PowerBiTask.PowerBiModel.OverwriteExisting                                                               tasks[*].power_bi_task.power_bi_model.overwrite_existing
   Tasks[*].Task.PowerBiTask.ConnectionResourceName                                                                       tasks[*].power_bi_task.connection_resource_name
   Tasks[*].Task.PowerBiTask.RefreshAfterUpdate                                                                           tasks[*].power_bi_task.refresh_after_update
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                                                tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                                            tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                                                tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                                            tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                                          tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.Mode                                                                tasks[*].power_bi_task.incremental_refresh_config.mode
+  Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                                                   tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes
   Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                                      tasks[*].dashboard_task.subscription.subscribers[*].user_name
   Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId                                 tasks[*].dashboard_task.subscription.subscribers[*].destination_id
   Tasks[*].Task.DashboardTask.Subscription.Paused                                                                        tasks[*].dashboard_task.subscription.paused
@@ -17695,6 +17927,8 @@ jobs/v2 UpdateJobRequest
   NewSettings.Tasks[*].Task.PowerBiTask.Tables[*].Catalog                                                      new_settings.tasks[*].power_bi_task.tables[*].catalog
   NewSettings.Tasks[*].Task.PowerBiTask.Tables[*].Schema                                                       new_settings.tasks[*].power_bi_task.tables[*].schema
   NewSettings.Tasks[*].Task.PowerBiTask.Tables[*].StorageMode                                                  new_settings.tasks[*].power_bi_task.tables[*].storage_mode
+  NewSettings.Tasks[*].Task.PowerBiTask.Tables[*].IncrementalRefreshDatetimeColumn                             new_settings.tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column
+  NewSettings.Tasks[*].Task.PowerBiTask.Tables[*].DetectDataChangesColumn                                      new_settings.tasks[*].power_bi_task.tables[*].detect_data_changes_column
   NewSettings.Tasks[*].Task.PowerBiTask.WarehouseId                                                            new_settings.tasks[*].power_bi_task.warehouse_id
   NewSettings.Tasks[*].Task.PowerBiTask.PowerBiModel.WorkspaceName                                             new_settings.tasks[*].power_bi_task.power_bi_model.workspace_name
   NewSettings.Tasks[*].Task.PowerBiTask.PowerBiModel.ModelName                                                 new_settings.tasks[*].power_bi_task.power_bi_model.model_name
@@ -17703,6 +17937,13 @@ jobs/v2 UpdateJobRequest
   NewSettings.Tasks[*].Task.PowerBiTask.PowerBiModel.OverwriteExisting                                         new_settings.tasks[*].power_bi_task.power_bi_model.overwrite_existing
   NewSettings.Tasks[*].Task.PowerBiTask.ConnectionResourceName                                                 new_settings.tasks[*].power_bi_task.connection_resource_name
   NewSettings.Tasks[*].Task.PowerBiTask.RefreshAfterUpdate                                                     new_settings.tasks[*].power_bi_task.refresh_after_update
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowPeriods                          new_settings.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.RefreshWindowGranularity                      new_settings.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowPeriods                          new_settings.tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.ArchiveWindowGranularity                      new_settings.tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.OnlyRefreshCompletePeriods                    new_settings.tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.Mode                                          new_settings.tasks[*].power_bi_task.incremental_refresh_config.mode
+  NewSettings.Tasks[*].Task.PowerBiTask.IncrementalRefreshConfig.DetectDataChanges                             new_settings.tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes
   NewSettings.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.UserName                new_settings.tasks[*].dashboard_task.subscription.subscribers[*].user_name
   NewSettings.Tasks[*].Task.DashboardTask.Subscription.Subscribers[*].SubscriptionType.DestinationId           new_settings.tasks[*].dashboard_task.subscription.subscribers[*].destination_id
   NewSettings.Tasks[*].Task.DashboardTask.Subscription.Paused                                                  new_settings.tasks[*].dashboard_task.subscription.paused
@@ -18438,9 +18679,10 @@ lakeview/v1 GetPublishedDashboardRequest
   DashboardId  dashboard_id
 
 lakeview/v1 GetPublishedDashboardTokenInfoRequest
-  DashboardId       dashboard_id
-  ExternalValue     external_value
-  ExternalViewerId  external_viewer_id
+  DashboardId         dashboard_id
+  ExternalValue       external_value
+  ExternalViewerId    external_viewer_id
+  ServingEndpointIds  serving_endpoint_ids
 
 lakeview/v1 GetPublishedDashboardTokenInfoResponse
   CustomClaim                                          custom_claim
@@ -18829,6 +19071,11 @@ lakewatch/v1 CreateDatasourceRequest
   Datasource.Parsers[*].EffectiveTargetTable.CatalogName                                  datasource.parsers[*].effective_target_table.catalog_name
   Datasource.Parsers[*].EffectiveTargetTable.SchemaName                                   datasource.parsers[*].effective_target_table.schema_name
   Datasource.Parsers[*].EffectiveTargetTable.TableName                                    datasource.parsers[*].effective_target_table.table_name
+  Datasource.EventRecoveryQueue.Enabled                                                   datasource.event_recovery_queue.enabled
+  Datasource.EffectiveEventRecoveryQueue.Enabled                                          datasource.effective_event_recovery_queue.enabled
+  Datasource.EffectiveEventRecoveryQueue.Table.CatalogName                                datasource.effective_event_recovery_queue.table.catalog_name
+  Datasource.EffectiveEventRecoveryQueue.Table.SchemaName                                 datasource.effective_event_recovery_queue.table.schema_name
+  Datasource.EffectiveEventRecoveryQueue.Table.TableName                                  datasource.effective_event_recovery_queue.table.table_name
   Datasource.Schedule.Timing.AtLeastEvery                                                 datasource.schedule.at_least_every
   Datasource.Schedule.Timing.CronExpression                                               datasource.schedule.cron_expression
   Datasource.Schedule.Timing.Continuous                                                   datasource.schedule.continuous
@@ -18837,6 +19084,10 @@ lakewatch/v1 CreateDatasourceRequest
   Datasource.Schedule.ComputeGroup                                                        datasource.schedule.compute_group
   Datasource.Schedule.Enabled                                                             datasource.schedule.enabled
   Datasource.ComputeMode                                                                  datasource.compute_mode
+  Datasource.HealthChecks.NoDataCheck.Enabled                                             datasource.health_checks.no_data_check.enabled
+  Datasource.HealthChecks.NoDataCheck.Threshold                                           datasource.health_checks.no_data_check.threshold
+  Datasource.EffectiveHealthChecks.NoDataCheck.Enabled                                    datasource.effective_health_checks.no_data_check.enabled
+  Datasource.EffectiveHealthChecks.NoDataCheck.Threshold                                  datasource.effective_health_checks.no_data_check.threshold
   Datasource.Status.IngestionJob.JobId                                                    datasource.status.ingestion_job.job_id
   Datasource.Status.IngestionJob.LifecycleState                                           datasource.status.ingestion_job.lifecycle_state
   Datasource.Status.IngestionJob.RunState                                                 datasource.status.ingestion_job.run_state
@@ -19038,6 +19289,11 @@ lakewatch/v1 Datasource
   Parsers[*].EffectiveTargetTable.CatalogName                                  parsers[*].effective_target_table.catalog_name
   Parsers[*].EffectiveTargetTable.SchemaName                                   parsers[*].effective_target_table.schema_name
   Parsers[*].EffectiveTargetTable.TableName                                    parsers[*].effective_target_table.table_name
+  EventRecoveryQueue.Enabled                                                   event_recovery_queue.enabled
+  EffectiveEventRecoveryQueue.Enabled                                          effective_event_recovery_queue.enabled
+  EffectiveEventRecoveryQueue.Table.CatalogName                                effective_event_recovery_queue.table.catalog_name
+  EffectiveEventRecoveryQueue.Table.SchemaName                                 effective_event_recovery_queue.table.schema_name
+  EffectiveEventRecoveryQueue.Table.TableName                                  effective_event_recovery_queue.table.table_name
   Schedule.Timing.AtLeastEvery                                                 schedule.at_least_every
   Schedule.Timing.CronExpression                                               schedule.cron_expression
   Schedule.Timing.Continuous                                                   schedule.continuous
@@ -19046,6 +19302,10 @@ lakewatch/v1 Datasource
   Schedule.ComputeGroup                                                        schedule.compute_group
   Schedule.Enabled                                                             schedule.enabled
   ComputeMode                                                                  compute_mode
+  HealthChecks.NoDataCheck.Enabled                                             health_checks.no_data_check.enabled
+  HealthChecks.NoDataCheck.Threshold                                           health_checks.no_data_check.threshold
+  EffectiveHealthChecks.NoDataCheck.Enabled                                    effective_health_checks.no_data_check.enabled
+  EffectiveHealthChecks.NoDataCheck.Threshold                                  effective_health_checks.no_data_check.threshold
   Status.IngestionJob.JobId                                                    status.ingestion_job.job_id
   Status.IngestionJob.LifecycleState                                           status.ingestion_job.lifecycle_state
   Status.IngestionJob.RunState                                                 status.ingestion_job.run_state
@@ -19287,6 +19547,11 @@ lakewatch/v1 ListDatasourcesResponse
   Datasources[*].Parsers[*].EffectiveTargetTable.CatalogName                                  datasources[*].parsers[*].effective_target_table.catalog_name
   Datasources[*].Parsers[*].EffectiveTargetTable.SchemaName                                   datasources[*].parsers[*].effective_target_table.schema_name
   Datasources[*].Parsers[*].EffectiveTargetTable.TableName                                    datasources[*].parsers[*].effective_target_table.table_name
+  Datasources[*].EventRecoveryQueue.Enabled                                                   datasources[*].event_recovery_queue.enabled
+  Datasources[*].EffectiveEventRecoveryQueue.Enabled                                          datasources[*].effective_event_recovery_queue.enabled
+  Datasources[*].EffectiveEventRecoveryQueue.Table.CatalogName                                datasources[*].effective_event_recovery_queue.table.catalog_name
+  Datasources[*].EffectiveEventRecoveryQueue.Table.SchemaName                                 datasources[*].effective_event_recovery_queue.table.schema_name
+  Datasources[*].EffectiveEventRecoveryQueue.Table.TableName                                  datasources[*].effective_event_recovery_queue.table.table_name
   Datasources[*].Schedule.Timing.AtLeastEvery                                                 datasources[*].schedule.at_least_every
   Datasources[*].Schedule.Timing.CronExpression                                               datasources[*].schedule.cron_expression
   Datasources[*].Schedule.Timing.Continuous                                                   datasources[*].schedule.continuous
@@ -19295,6 +19560,10 @@ lakewatch/v1 ListDatasourcesResponse
   Datasources[*].Schedule.ComputeGroup                                                        datasources[*].schedule.compute_group
   Datasources[*].Schedule.Enabled                                                             datasources[*].schedule.enabled
   Datasources[*].ComputeMode                                                                  datasources[*].compute_mode
+  Datasources[*].HealthChecks.NoDataCheck.Enabled                                             datasources[*].health_checks.no_data_check.enabled
+  Datasources[*].HealthChecks.NoDataCheck.Threshold                                           datasources[*].health_checks.no_data_check.threshold
+  Datasources[*].EffectiveHealthChecks.NoDataCheck.Enabled                                    datasources[*].effective_health_checks.no_data_check.enabled
+  Datasources[*].EffectiveHealthChecks.NoDataCheck.Threshold                                  datasources[*].effective_health_checks.no_data_check.threshold
   Datasources[*].Status.IngestionJob.JobId                                                    datasources[*].status.ingestion_job.job_id
   Datasources[*].Status.IngestionJob.LifecycleState                                           datasources[*].status.ingestion_job.lifecycle_state
   Datasources[*].Status.IngestionJob.RunState                                                 datasources[*].status.ingestion_job.run_state
@@ -19718,6 +19987,11 @@ lakewatch/v1 UpdateDatasourceRequest
   Datasource.Parsers[*].EffectiveTargetTable.CatalogName                                  datasource.parsers[*].effective_target_table.catalog_name
   Datasource.Parsers[*].EffectiveTargetTable.SchemaName                                   datasource.parsers[*].effective_target_table.schema_name
   Datasource.Parsers[*].EffectiveTargetTable.TableName                                    datasource.parsers[*].effective_target_table.table_name
+  Datasource.EventRecoveryQueue.Enabled                                                   datasource.event_recovery_queue.enabled
+  Datasource.EffectiveEventRecoveryQueue.Enabled                                          datasource.effective_event_recovery_queue.enabled
+  Datasource.EffectiveEventRecoveryQueue.Table.CatalogName                                datasource.effective_event_recovery_queue.table.catalog_name
+  Datasource.EffectiveEventRecoveryQueue.Table.SchemaName                                 datasource.effective_event_recovery_queue.table.schema_name
+  Datasource.EffectiveEventRecoveryQueue.Table.TableName                                  datasource.effective_event_recovery_queue.table.table_name
   Datasource.Schedule.Timing.AtLeastEvery                                                 datasource.schedule.at_least_every
   Datasource.Schedule.Timing.CronExpression                                               datasource.schedule.cron_expression
   Datasource.Schedule.Timing.Continuous                                                   datasource.schedule.continuous
@@ -19726,6 +20000,10 @@ lakewatch/v1 UpdateDatasourceRequest
   Datasource.Schedule.ComputeGroup                                                        datasource.schedule.compute_group
   Datasource.Schedule.Enabled                                                             datasource.schedule.enabled
   Datasource.ComputeMode                                                                  datasource.compute_mode
+  Datasource.HealthChecks.NoDataCheck.Enabled                                             datasource.health_checks.no_data_check.enabled
+  Datasource.HealthChecks.NoDataCheck.Threshold                                           datasource.health_checks.no_data_check.threshold
+  Datasource.EffectiveHealthChecks.NoDataCheck.Enabled                                    datasource.effective_health_checks.no_data_check.enabled
+  Datasource.EffectiveHealthChecks.NoDataCheck.Threshold                                  datasource.effective_health_checks.no_data_check.threshold
   Datasource.Status.IngestionJob.JobId                                                    datasource.status.ingestion_job.job_id
   Datasource.Status.IngestionJob.LifecycleState                                           datasource.status.ingestion_job.lifecycle_state
   Datasource.Status.IngestionJob.RunState                                                 datasource.status.ingestion_job.run_state
@@ -22874,6 +23152,8 @@ networking/v1 AccountNetworkPolicy
   Ingress.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                           ingress.public_access.deny_rules[*].origin.all_ip_ranges
   Ingress.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                             ingress.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   Ingress.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                             ingress.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
+  Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                         ingress.public_access.deny_rules[*].origin.managed_client_application.name
+  Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                      ingress.public_access.deny_rules[*].origin.managed_client_application.regions
   Ingress.PublicAccess.DenyRules[*].Destination.AllDestinations                                         ingress.public_access.deny_rules[*].destination.all_destinations
   Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                             ingress.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                                     ingress.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -22892,6 +23172,8 @@ networking/v1 AccountNetworkPolicy
   Ingress.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                          ingress.public_access.allow_rules[*].origin.all_ip_ranges
   Ingress.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                            ingress.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   Ingress.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                            ingress.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
+  Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                        ingress.public_access.allow_rules[*].origin.managed_client_application.name
+  Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions                     ingress.public_access.allow_rules[*].origin.managed_client_application.regions
   Ingress.PublicAccess.AllowRules[*].Destination.AllDestinations                                        ingress.public_access.allow_rules[*].destination.all_destinations
   Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                            ingress.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                                    ingress.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -22985,6 +23267,8 @@ networking/v1 AccountNetworkPolicy
   IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                     ingress_dry_run.public_access.deny_rules[*].origin.all_ip_ranges
   IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                       ingress_dry_run.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                       ingress_dry_run.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
+  IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                   ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.name
+  IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.regions
   IngressDryRun.PublicAccess.DenyRules[*].Destination.AllDestinations                                   ingress_dry_run.public_access.deny_rules[*].destination.all_destinations
   IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                       ingress_dry_run.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                               ingress_dry_run.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -23003,6 +23287,8 @@ networking/v1 AccountNetworkPolicy
   IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                    ingress_dry_run.public_access.allow_rules[*].origin.all_ip_ranges
   IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                      ingress_dry_run.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                      ingress_dry_run.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
+  IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                  ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.name
+  IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions               ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.regions
   IngressDryRun.PublicAccess.AllowRules[*].Destination.AllDestinations                                  ingress_dry_run.public_access.allow_rules[*].destination.all_destinations
   IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                      ingress_dry_run.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                              ingress_dry_run.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -23279,6 +23565,8 @@ networking/v1 CreateNetworkPolicyRequest
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                           network_policy.ingress.public_access.deny_rules[*].origin.all_ip_ranges
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                             network_policy.ingress.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                             network_policy.ingress.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
+  NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                         network_policy.ingress.public_access.deny_rules[*].origin.managed_client_application.name
+  NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                      network_policy.ingress.public_access.deny_rules[*].origin.managed_client_application.regions
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.AllDestinations                                         network_policy.ingress.public_access.deny_rules[*].destination.all_destinations
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                             network_policy.ingress.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                                     network_policy.ingress.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -23297,6 +23585,8 @@ networking/v1 CreateNetworkPolicyRequest
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                          network_policy.ingress.public_access.allow_rules[*].origin.all_ip_ranges
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                            network_policy.ingress.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                            network_policy.ingress.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
+  NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                        network_policy.ingress.public_access.allow_rules[*].origin.managed_client_application.name
+  NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions                     network_policy.ingress.public_access.allow_rules[*].origin.managed_client_application.regions
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.AllDestinations                                        network_policy.ingress.public_access.allow_rules[*].destination.all_destinations
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                            network_policy.ingress.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                                    network_policy.ingress.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -23390,6 +23680,8 @@ networking/v1 CreateNetworkPolicyRequest
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                     network_policy.ingress_dry_run.public_access.deny_rules[*].origin.all_ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                       network_policy.ingress_dry_run.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                       network_policy.ingress_dry_run.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
+  NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                   network_policy.ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.name
+  NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                network_policy.ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.regions
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.AllDestinations                                   network_policy.ingress_dry_run.public_access.deny_rules[*].destination.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                       network_policy.ingress_dry_run.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                               network_policy.ingress_dry_run.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -23408,6 +23700,8 @@ networking/v1 CreateNetworkPolicyRequest
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                    network_policy.ingress_dry_run.public_access.allow_rules[*].origin.all_ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                      network_policy.ingress_dry_run.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                      network_policy.ingress_dry_run.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
+  NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                  network_policy.ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.name
+  NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions               network_policy.ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.regions
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.AllDestinations                                  network_policy.ingress_dry_run.public_access.allow_rules[*].destination.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                      network_policy.ingress_dry_run.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                              network_policy.ingress_dry_run.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -23876,6 +24170,8 @@ networking/v1 ListNetworkPoliciesResponse
   Items[*].Ingress.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                           items[*].ingress.public_access.deny_rules[*].origin.all_ip_ranges
   Items[*].Ingress.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                             items[*].ingress.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   Items[*].Ingress.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                             items[*].ingress.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
+  Items[*].Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                         items[*].ingress.public_access.deny_rules[*].origin.managed_client_application.name
+  Items[*].Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                      items[*].ingress.public_access.deny_rules[*].origin.managed_client_application.regions
   Items[*].Ingress.PublicAccess.DenyRules[*].Destination.AllDestinations                                         items[*].ingress.public_access.deny_rules[*].destination.all_destinations
   Items[*].Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                             items[*].ingress.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   Items[*].Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                                     items[*].ingress.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -23894,6 +24190,8 @@ networking/v1 ListNetworkPoliciesResponse
   Items[*].Ingress.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                          items[*].ingress.public_access.allow_rules[*].origin.all_ip_ranges
   Items[*].Ingress.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                            items[*].ingress.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   Items[*].Ingress.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                            items[*].ingress.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
+  Items[*].Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                        items[*].ingress.public_access.allow_rules[*].origin.managed_client_application.name
+  Items[*].Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions                     items[*].ingress.public_access.allow_rules[*].origin.managed_client_application.regions
   Items[*].Ingress.PublicAccess.AllowRules[*].Destination.AllDestinations                                        items[*].ingress.public_access.allow_rules[*].destination.all_destinations
   Items[*].Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                            items[*].ingress.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   Items[*].Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                                    items[*].ingress.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -23987,6 +24285,8 @@ networking/v1 ListNetworkPoliciesResponse
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                     items[*].ingress_dry_run.public_access.deny_rules[*].origin.all_ip_ranges
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                       items[*].ingress_dry_run.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                       items[*].ingress_dry_run.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
+  Items[*].IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                   items[*].ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.name
+  Items[*].IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                items[*].ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.regions
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Destination.AllDestinations                                   items[*].ingress_dry_run.public_access.deny_rules[*].destination.all_destinations
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                       items[*].ingress_dry_run.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   Items[*].IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                               items[*].ingress_dry_run.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -24005,6 +24305,8 @@ networking/v1 ListNetworkPoliciesResponse
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                    items[*].ingress_dry_run.public_access.allow_rules[*].origin.all_ip_ranges
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                      items[*].ingress_dry_run.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                      items[*].ingress_dry_run.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
+  Items[*].IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                  items[*].ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.name
+  Items[*].IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions               items[*].ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.regions
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Destination.AllDestinations                                  items[*].ingress_dry_run.public_access.allow_rules[*].destination.all_destinations
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                      items[*].ingress_dry_run.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   Items[*].IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                              items[*].ingress_dry_run.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -24513,6 +24815,8 @@ networking/v1 UpdateNetworkPolicyRequest
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                           network_policy.ingress.public_access.deny_rules[*].origin.all_ip_ranges
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                             network_policy.ingress.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                             network_policy.ingress.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
+  NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                         network_policy.ingress.public_access.deny_rules[*].origin.managed_client_application.name
+  NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                      network_policy.ingress.public_access.deny_rules[*].origin.managed_client_application.regions
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.AllDestinations                                         network_policy.ingress.public_access.deny_rules[*].destination.all_destinations
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                             network_policy.ingress.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.Ingress.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                                     network_policy.ingress.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -24531,6 +24835,8 @@ networking/v1 UpdateNetworkPolicyRequest
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                          network_policy.ingress.public_access.allow_rules[*].origin.all_ip_ranges
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                            network_policy.ingress.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                            network_policy.ingress.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
+  NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                        network_policy.ingress.public_access.allow_rules[*].origin.managed_client_application.name
+  NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions                     network_policy.ingress.public_access.allow_rules[*].origin.managed_client_application.regions
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.AllDestinations                                        network_policy.ingress.public_access.allow_rules[*].destination.all_destinations
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                            network_policy.ingress.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.Ingress.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                                    network_policy.ingress.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -24624,6 +24930,8 @@ networking/v1 UpdateNetworkPolicyRequest
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.AllIpRanges                                     network_policy.ingress_dry_run.public_access.deny_rules[*].origin.all_ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.IncludedIpRanges.IpRanges                       network_policy.ingress_dry_run.public_access.deny_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ExcludedIpRanges.IpRanges                       network_policy.ingress_dry_run.public_access.deny_rules[*].origin.excluded_ip_ranges.ip_ranges
+  NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Name                   network_policy.ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.name
+  NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Origin.Source.ManagedClientApplication.Regions                network_policy.ingress_dry_run.public_access.deny_rules[*].origin.managed_client_application.regions
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.AllDestinations                                   network_policy.ingress_dry_run.public_access.deny_rules[*].destination.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceUi.AllDestinations                       network_policy.ingress_dry_run.public_access.deny_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.DenyRules[*].Destination.WorkspaceApi.Scopes                               network_policy.ingress_dry_run.public_access.deny_rules[*].destination.workspace_api.scopes
@@ -24642,6 +24950,8 @@ networking/v1 UpdateNetworkPolicyRequest
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.AllIpRanges                                    network_policy.ingress_dry_run.public_access.allow_rules[*].origin.all_ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.IncludedIpRanges.IpRanges                      network_policy.ingress_dry_run.public_access.allow_rules[*].origin.included_ip_ranges.ip_ranges
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ExcludedIpRanges.IpRanges                      network_policy.ingress_dry_run.public_access.allow_rules[*].origin.excluded_ip_ranges.ip_ranges
+  NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Name                  network_policy.ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.name
+  NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Origin.Source.ManagedClientApplication.Regions               network_policy.ingress_dry_run.public_access.allow_rules[*].origin.managed_client_application.regions
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.AllDestinations                                  network_policy.ingress_dry_run.public_access.allow_rules[*].destination.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceUi.AllDestinations                      network_policy.ingress_dry_run.public_access.allow_rules[*].destination.workspace_ui.all_destinations
   NetworkPolicy.IngressDryRun.PublicAccess.AllowRules[*].Destination.WorkspaceApi.Scopes                              network_policy.ingress_dry_run.public_access.allow_rules[*].destination.workspace_api.scopes
@@ -31978,6 +32288,7 @@ settings/v2 PatchPublicAccountSettingRequest
   Setting.Value.AibiDashboardEmbeddingAccessPolicy.AccessPolicyType                                                               setting.aibi_dashboard_embedding_access_policy.access_policy_type
   Setting.Value.RestrictWorkspaceAdmins.Status                                                                                    setting.restrict_workspace_admins.status
   Setting.Value.RestrictWorkspaceAdmins.DisableGovTagCreation                                                                     setting.restrict_workspace_admins.disable_gov_tag_creation
+  Setting.Value.RestrictWorkspaceAdmins.DisableDomainCreation                                                                     setting.restrict_workspace_admins.disable_domain_creation
   Setting.Value.PersonalCompute.Value                                                                                             setting.personal_compute.value
   Setting.Value.WorkspaceLabel.Label                                                                                              setting.workspace_label.label
   Setting.Value.WorkspaceLabel.Color                                                                                              setting.workspace_label.color
@@ -32116,6 +32427,7 @@ settings/v2 PatchPublicAccountSettingRequest
   Setting.EffectiveValue.EffectiveAibiDashboardEmbeddingAccessPolicy.AccessPolicyType                                             setting.effective_aibi_dashboard_embedding_access_policy.access_policy_type
   Setting.EffectiveValue.EffectiveRestrictWorkspaceAdmins.Status                                                                  setting.effective_restrict_workspace_admins.status
   Setting.EffectiveValue.EffectiveRestrictWorkspaceAdmins.DisableGovTagCreation                                                   setting.effective_restrict_workspace_admins.disable_gov_tag_creation
+  Setting.EffectiveValue.EffectiveRestrictWorkspaceAdmins.DisableDomainCreation                                                   setting.effective_restrict_workspace_admins.disable_domain_creation
   Setting.EffectiveValue.EffectivePersonalCompute.Value                                                                           setting.effective_personal_compute.value
   Setting.EffectiveValue.EffectiveWorkspaceLabel.Label                                                                            setting.effective_workspace_label.label
   Setting.EffectiveValue.EffectiveWorkspaceLabel.Color                                                                            setting.effective_workspace_label.color
@@ -32269,6 +32581,7 @@ settings/v2 PatchPublicWorkspaceSettingRequest
   Setting.Value.AibiDashboardEmbeddingAccessPolicy.AccessPolicyType                                                               setting.aibi_dashboard_embedding_access_policy.access_policy_type
   Setting.Value.RestrictWorkspaceAdmins.Status                                                                                    setting.restrict_workspace_admins.status
   Setting.Value.RestrictWorkspaceAdmins.DisableGovTagCreation                                                                     setting.restrict_workspace_admins.disable_gov_tag_creation
+  Setting.Value.RestrictWorkspaceAdmins.DisableDomainCreation                                                                     setting.restrict_workspace_admins.disable_domain_creation
   Setting.Value.PersonalCompute.Value                                                                                             setting.personal_compute.value
   Setting.Value.WorkspaceLabel.Label                                                                                              setting.workspace_label.label
   Setting.Value.WorkspaceLabel.Color                                                                                              setting.workspace_label.color
@@ -32407,6 +32720,7 @@ settings/v2 PatchPublicWorkspaceSettingRequest
   Setting.EffectiveValue.EffectiveAibiDashboardEmbeddingAccessPolicy.AccessPolicyType                                             setting.effective_aibi_dashboard_embedding_access_policy.access_policy_type
   Setting.EffectiveValue.EffectiveRestrictWorkspaceAdmins.Status                                                                  setting.effective_restrict_workspace_admins.status
   Setting.EffectiveValue.EffectiveRestrictWorkspaceAdmins.DisableGovTagCreation                                                   setting.effective_restrict_workspace_admins.disable_gov_tag_creation
+  Setting.EffectiveValue.EffectiveRestrictWorkspaceAdmins.DisableDomainCreation                                                   setting.effective_restrict_workspace_admins.disable_domain_creation
   Setting.EffectiveValue.EffectivePersonalCompute.Value                                                                           setting.effective_personal_compute.value
   Setting.EffectiveValue.EffectiveWorkspaceLabel.Label                                                                            setting.effective_workspace_label.label
   Setting.EffectiveValue.EffectiveWorkspaceLabel.Color                                                                            setting.effective_workspace_label.color
@@ -32548,6 +32862,7 @@ settings/v2 Setting
   Value.AibiDashboardEmbeddingAccessPolicy.AccessPolicyType                                                               aibi_dashboard_embedding_access_policy.access_policy_type
   Value.RestrictWorkspaceAdmins.Status                                                                                    restrict_workspace_admins.status
   Value.RestrictWorkspaceAdmins.DisableGovTagCreation                                                                     restrict_workspace_admins.disable_gov_tag_creation
+  Value.RestrictWorkspaceAdmins.DisableDomainCreation                                                                     restrict_workspace_admins.disable_domain_creation
   Value.PersonalCompute.Value                                                                                             personal_compute.value
   Value.WorkspaceLabel.Label                                                                                              workspace_label.label
   Value.WorkspaceLabel.Color                                                                                              workspace_label.color
@@ -32686,6 +33001,7 @@ settings/v2 Setting
   EffectiveValue.EffectiveAibiDashboardEmbeddingAccessPolicy.AccessPolicyType                                             effective_aibi_dashboard_embedding_access_policy.access_policy_type
   EffectiveValue.EffectiveRestrictWorkspaceAdmins.Status                                                                  effective_restrict_workspace_admins.status
   EffectiveValue.EffectiveRestrictWorkspaceAdmins.DisableGovTagCreation                                                   effective_restrict_workspace_admins.disable_gov_tag_creation
+  EffectiveValue.EffectiveRestrictWorkspaceAdmins.DisableDomainCreation                                                   effective_restrict_workspace_admins.disable_domain_creation
   EffectiveValue.EffectivePersonalCompute.Value                                                                           effective_personal_compute.value
   EffectiveValue.EffectiveWorkspaceLabel.Label                                                                            effective_workspace_label.label
   EffectiveValue.EffectiveWorkspaceLabel.Color                                                                            effective_workspace_label.color

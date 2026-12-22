@@ -5,14 +5,20 @@
 {
   "log_delivery_configuration": {
     "account_id": "abc-123",
-    "config_id": "config-1",
+    "config_id": "[UUID][0]",
     "config_name": "audit",
-    "creation_time": 1600000000000,
+    "creation_time": [UNIX_TIME_MILLIS][0],
     "credentials_id": "creds-1",
+    "delivery_path_prefix": "logs",
     "log_type": "AUDIT_LOGS",
     "output_format": "JSON",
     "status": "ENABLED",
-    "storage_configuration_id": "storage-1"
+    "storage_configuration_id": "storage-1",
+    "update_time": [UNIX_TIME_MILLIS][0],
+    "workspace_ids_filter": [
+      1234,
+      5678
+    ]
   }
 }
 
@@ -26,14 +32,14 @@ Warning: unknown field: account_id
 {
   "log_delivery_configuration": {
     "account_id": "abc-123",
-    "config_id": "config-1",
-    "config_name": "audit",
-    "creation_time": 1600000000000,
+    "config_id": "[UUID][1]",
+    "creation_time": [UNIX_TIME_MILLIS][1],
     "credentials_id": "creds-1",
     "log_type": "AUDIT_LOGS",
     "output_format": "JSON",
     "status": "ENABLED",
-    "storage_configuration_id": "storage-1"
+    "storage_configuration_id": "storage-1",
+    "update_time": [UNIX_TIME_MILLIS][1]
   }
 }
 
@@ -46,14 +52,14 @@ Warning: unknown field: not_a_field
 {
   "log_delivery_configuration": {
     "account_id": "abc-123",
-    "config_id": "config-1",
-    "config_name": "audit",
-    "creation_time": 1600000000000,
+    "config_id": "[UUID][2]",
+    "creation_time": [UNIX_TIME_MILLIS][2],
     "credentials_id": "creds-1",
     "log_type": "AUDIT_LOGS",
     "output_format": "JSON",
     "status": "ENABLED",
-    "storage_configuration_id": "storage-1"
+    "storage_configuration_id": "storage-1",
+    "update_time": [UNIX_TIME_MILLIS][2]
   }
 }
 

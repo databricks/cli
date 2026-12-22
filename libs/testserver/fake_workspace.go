@@ -22,6 +22,7 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/service/agentbricks"
 	"github.com/databricks/databricks-sdk-go/service/aifunctions"
+	"github.com/databricks/databricks-sdk-go/service/billing"
 	"github.com/databricks/databricks-sdk-go/service/cleanrooms"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/computemigrations"
@@ -52,6 +53,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
 const (
@@ -260,6 +262,10 @@ type FakeWorkspace struct {
 	// filesAPI is the Files API state other than files (see filesapi).
 	filesAPI filesapi.State
 
+	// tableNames holds every lowercased full name that a stored table has had, so that
+	// TablesGet makes up no table for a name that was deleted or renamed away.
+	tableNames map[string]bool
+
 	// filesWritten counts the imported files and notebooks, for their
 	// Last-Modified.
 	filesWritten int
@@ -280,6 +286,7 @@ type FakeWorkspace struct {
 	JobRunOutputs         map[int64]jobs.RunOutput
 	JobRunIdempotency     map[string]int64
 	JobTaskRunNotebooks   map[int64]string
+	taskPools             map[int64]string // Accelerator pool each task run was submitted with, by task run ID.
 	Pipelines             map[string]pipelines.GetPipelineResponse
 	PipelineGraphs        map[string][]pipelines.GraphElement // By pipelineGraphKey.
 	PipelineUpdates       map[string]pipelines.UpdateInfo
@@ -296,6 +303,8 @@ type FakeWorkspace struct {
 	GenieSpaces           map[string]dashboards.GenieSpace
 	GenieAgents           map[string]genieagents.GenieAgent
 	GenieAgentIDsInTrash  map[string]bool
+	ZeroOpsAgents         map[string]zeroops.ZeroOpsAgent
+	ZeroOpsNotifications  map[string]zeroops.ZeroOpsAgentNotificationSubscription
 	SqlWarehouses         map[string]sql.GetWarehouseResponse
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
@@ -362,8 +371,8 @@ type FakeWorkspace struct {
 	DeletedComputeMigrations map[string]computemigrations.Migration
 	ComputeMigrationRequests map[string]string
 
-	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
-	RegisteredModelVersions map[string]int
+	// RegisteredModelVersions holds the versions registered on each model, keyed by its modelKey.
+	RegisteredModelVersions map[string]registeredModelVersions
 
 	Features              map[string]ml.Feature
 	ServingEndpoints      map[string]serving.ServingEndpointDetailed
@@ -394,6 +403,10 @@ type FakeWorkspace struct {
 	AccountFederationPolicies map[string]oauth2.FederationPolicy
 	FailoverGroups            map[string]disasterrecovery.FailoverGroup
 	StableUrls                map[string]disasterrecovery.StableUrl
+
+	// LogDeliveryConfigurations have no name, so they are keyed by their path,
+	// accounts/{account_id}/log-delivery/{config_id}.
+	LogDeliveryConfigurations map[string]billing.LogDeliveryConfiguration
 
 	NotificationDestinations map[string]settings.NotificationDestination
 
@@ -496,7 +509,8 @@ func parseUpdateFields(body []byte) (map[string]json.RawMessage, *Response) {
 // Verified against a real workspace for schemas, volumes and catalogs: {} and
 // {"comment": null} are rejected, while {"comment": ""} and
 // {"custom_max_retention_hours": 0} are accepted. Registered models accept {} instead, so
-// they use parseUpdateFields.
+// they use parseUpdateFields. UC's model version update handler rejects {} as well, but no
+// real workspace run checked it.
 func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *Response) {
 	fields, errResponse := parseUpdateFields(body)
 	if errResponse != nil {
@@ -670,19 +684,23 @@ func pageUCItems[T any](req Request, items []T) ([]T, string, *Response) {
 
 // MapGetUC is MapGet for Unity Catalog securables. The CLI surfaces the API's
 // message verbatim, and UC words it as "Volume 'main.s.v' does not exist."
-func MapGetUC[T any](w *FakeWorkspace, collection map[string]T, key, securable string) Response {
+func MapGetUC[T any](w *FakeWorkspace, collection map[string]T, key, securable, errorCode string) Response {
 	defer w.LockUnlock()()
 
 	value, ok := collection[key]
 	if !ok {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"message": fmt.Sprintf("%s '%s' does not exist.", securable, key)},
-		}
+		return ucDoesNotExist(errorCode, securable, key)
 	}
 	return Response{
 		Body: value,
 	}
+}
+
+// ucDoesNotExist is UC's 404 for a missing securable, such as TABLE_DOES_NOT_EXIST with
+// "Table 'main.default.t' does not exist.", which names the securable as the request did.
+func ucDoesNotExist(errorCode, securable, name string) Response {
+	return apiError(http.StatusNotFound, errorCode,
+		fmt.Sprintf("%s '%s' does not exist.", securable, name))
 }
 
 func MapList[K comparable, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
@@ -766,12 +784,14 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		files:        make(map[string]FileEntry),
 		repoIdByPath: make(map[string]int64),
 		snapshots:    make(map[string]*snapshotRecord),
+		tableNames:   make(map[string]bool),
 
 		Jobs:                map[int64]jobs.Job{},
 		JobRuns:             map[int64]jobs.Run{},
 		JobRunOutputs:       map[int64]jobs.RunOutput{},
 		JobRunIdempotency:   map[string]int64{},
 		JobTaskRunNotebooks: map[int64]string{},
+		taskPools:           map[int64]string{},
 		Grants:              map[string][]catalog.PrivilegeAssignment{},
 		Pipelines:           map[string]pipelines.GetPipelineResponse{},
 		PipelineGraphs:      map[string][]pipelines.GraphElement{},
@@ -811,6 +831,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		GenieSpaces:           map[string]dashboards.GenieSpace{},
 		GenieAgents:           map[string]genieagents.GenieAgent{},
 		GenieAgentIDsInTrash:  map[string]bool{},
+		ZeroOpsAgents:         map[string]zeroops.ZeroOpsAgent{},
+		ZeroOpsNotifications:  map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
 		SqlWarehouses: map[string]sql.GetWarehouseResponse{
 			TestDefaultWarehouseId: {
 				Id:    TestDefaultWarehouseId,
@@ -830,6 +852,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		AccountFederationPolicies: map[string]oauth2.FederationPolicy{},
 		FailoverGroups:            map[string]disasterrecovery.FailoverGroup{},
 		StableUrls:                map[string]disasterrecovery.StableUrl{},
+		LogDeliveryConfigurations: map[string]billing.LogDeliveryConfiguration{},
 		NotificationDestinations:  map[string]settings.NotificationDestination{},
 		Recipients:                map[string]sharing.RecipientInfo{},
 		RecipientActivationTokens: map[string]string{},
@@ -889,7 +912,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 			"9876": {PolicyId: "9876", Name: "some-test-cluster-policy"},
 		},
 		VectorSearchIndexesPendingDeletion: map[string]int{},
-		RegisteredModelVersions:            map[string]int{},
+		RegisteredModelVersions:            map[string]registeredModelVersions{},
 		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 		MarketplaceProviders:               map[string]marketplace.ProviderInfo{},
