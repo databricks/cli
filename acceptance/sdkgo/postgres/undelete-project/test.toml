@@ -20,10 +20,4 @@ Response.Body = '{"name": "projects/proj-wait/operations/op-2", "done": false}'
 
 [[Server]]
 Pattern = "GET /api/2.0/postgres/projects/proj-wait/operations/op-2"
-Response.Body = '''
-{
-  "name": "projects/proj-wait/operations/op-2",
-  "done": true,
-  "response": {"uid": "uid-1", "name": "projects/proj-wait"}
-}
-'''
+Response.Body = '{"name": "projects/proj-wait/operations/op-2", "done": true, "response": {}}'
