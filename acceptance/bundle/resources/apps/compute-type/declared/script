@@ -18,8 +18,8 @@ trace musterr env MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/apps/$UNIQUE_NAME/up
 title "Plan again with no change"
 trace $CLI bundle plan
 
-# Undefined: whether a new compute_type should recreate an app on a workspace that does not
-# report the compute type. The recreated app would run on the same compute.
+# The workspace does not report the compute type, so there is nothing to compare the new
+# value with: the app is not recreated.
 title "Change compute_type to LIQUID"
 trace update_file.py databricks.yml PROVISIONED LIQUID
 trace $CLI bundle plan

@@ -34,20 +34,14 @@ Error: Invalid update mask. Only [FIELDS] are allowed. Supplied update mask: com
 === Plan again with no change
 
 >>> [CLI] bundle plan
-recreate apps.mykey
-  + compute_type: "PROVISIONED" (remote: not set, forces recreate)
-
-Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Change compute_type to LIQUID
 
 >>> update_file.py databricks.yml PROVISIONED LIQUID
 
 >>> [CLI] bundle plan
-recreate apps.mykey
-  ~ compute_type: "PROVISIONED" → "LIQUID" (forces recreate)
-
-Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Remove compute_type
 
