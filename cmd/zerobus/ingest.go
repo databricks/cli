@@ -404,7 +404,7 @@ func resolveClient(cmd *cobra.Command) error {
 	if err := cfg.EnsureResolved(); err != nil {
 		configFile, pathErr := configFilePath(ctx)
 		if pathErr != nil {
-			return pathErr
+			return zb.WithExit(zb.ExitConfig, pathErr)
 		}
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("%w. Check the profile with `databricks auth profiles`, fix it in %s, or unset conflicting DATABRICKS_* variables", err, configFile))
 	}
