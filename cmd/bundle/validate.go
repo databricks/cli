@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/loctable"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/render"
@@ -18,10 +19,16 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// renderJsonOutput writes the configuration as JSON. withVariableOrigins adds the
-// __variable_origins key, which only summary exposes. The key is left out when no
-// origin was recorded, so a bundle without variables prints what it did before.
-func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins bool) error {
+func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
+	return renderConfigJSON(cmd, b, false, false)
+}
+
+// renderConfigJSON writes the configuration as JSON. With withResources, an empty
+// resources section is written as {} rather than left out: loading the deployment state
+// (summary) adds the resources section even when there are none. withVariableOrigins
+// adds the __variable_origins key, which only summary exposes. The key is left out when
+// no origin was recorded, so a bundle without variables prints what it did before.
+func renderConfigJSON(cmd *cobra.Command, b *bundle.Bundle, withResources, withVariableOrigins bool) error {
 	if b == nil {
 		return nil
 	}
@@ -29,7 +36,7 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins 
 	if withVariableOrigins && b.Config.Locations != nil && len(b.Config.VariableProvenance()) > 0 {
 		var err error
 		// Runs before the conversion below, since it may add files to __locations.
-		origins, err = variableOriginsOutput(b)
+		origins, err = variableOriginsOutput(b, b.Config.Locations)
 		if err != nil {
 			return err
 		}
@@ -38,18 +45,20 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins 
 	if err != nil {
 		return err
 	}
-	tree, err := b.Config.OutputTree(redactedRoot)
-	if err != nil {
-		return err
+	cfg := redactedRoot.View().AsAny()
+	if m, ok := cfg.(map[string]any); ok && withResources {
+		if _, ok := m["resources"]; !ok {
+			m["resources"] = map[string]any{}
+		}
 	}
 	if origins != nil {
-		m, ok := tree.(map[string]any)
+		m, ok := cfg.(map[string]any)
 		if !ok {
 			return errors.New("configuration root is not a map")
 		}
 		m["__variable_origins"] = origins
 	}
-	buf, err := json.MarshalIndent(tree, "", "  ")
+	buf, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -75,16 +84,26 @@ type variableProvenanceOutput struct {
 }
 
 // variableOriginsOutput returns the recorded variable origins with positions that index
-// into the files of __locations. A file that __locations does not list, such as one that
-// only holds a target lookup, is added at the end so the existing indexes stay valid.
-func variableOriginsOutput(b *bundle.Bundle) (map[string]variableProvenanceOutput, error) {
+// into locs.Files. A file that __locations does not list, such as one that only holds a
+// target lookup, is added at the end so the existing indexes stay valid.
+func variableOriginsOutput(b *bundle.Bundle, locs *loctable.Locations) (map[string]variableProvenanceOutput, error) {
+	index := map[string]int{}
+	for i, file := range locs.Files {
+		index[file] = i
+	}
 	position := func(file string, line, column int) ([]int, error) {
 		if file == "" {
 			return nil, nil
 		}
-		i, err := b.Config.LocationFileIndex(b.BundleRootPath, file)
+		rel, err := loctable.RelativePath(b.BundleRootPath, file)
 		if err != nil {
 			return nil, err
+		}
+		i, ok := index[rel]
+		if !ok {
+			i = len(locs.Files)
+			locs.Files = append(locs.Files, rel)
+			index[rel] = i
 		}
 		return []int{i, line, column}, nil
 	}
@@ -172,7 +191,7 @@ Please run this command before deploying to ensure configuration quality.`,
 		}
 
 		if root.OutputType(cmd) == flags.OutputJSON {
-			err1 := renderJsonOutput(cmd, b, false)
+			err1 := renderJsonOutput(cmd, b)
 			if err1 != nil {
 				return err1
 			}

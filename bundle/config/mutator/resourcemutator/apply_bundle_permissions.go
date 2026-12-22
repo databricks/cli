@@ -3,11 +3,10 @@ package resourcemutator
 import (
 	"context"
 	"fmt"
-	"maps"
-	"reflect"
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/permissions"
 
 	"github.com/databricks/cli/bundle"
@@ -111,61 +110,21 @@ func (m *bundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diag
 		return diag.FromErr(err)
 	}
 
-	for _, group := range b.Config.Resources.AllResources() {
-		key := group.Description.PluralName
-		lm, ok := levelsMap[key]
+	b.Config.Resources.IterateAllPermissions(func(typ, _ string, perms config.PermissionList) bool {
+		lm, ok := levelsMap[typ]
 		if !ok {
-			continue
+			return true
 		}
-
-		for _, name := range slices.Sorted(maps.Keys(group.Resources)) {
-			field := reflect.ValueOf(group.Resources[name]).Elem().FieldByName("Permissions")
-			permissions := readPermissions(field)
-			permissions = append(permissions, convertPermissions(
-				b.Config.Permissions,
-				permissions,
-				lm,
-			)...)
-			writePermissions(field, permissions)
+		permissions := make([]resources.Permission, 0, perms.Len())
+		for i := range perms.Len() {
+			permissions = append(permissions, perms.At(i))
 		}
-	}
+		permissions = append(permissions, convertPermissions(b.Config.Permissions, permissions, lm)...)
+		perms.Set(permissions)
+		return true
+	})
 
 	return nil
-}
-
-// readPermissions converts the permissions field of a resource to []resources.Permission.
-// The element type of the field differs between resources, but all have the same fields.
-func readPermissions(field reflect.Value) []resources.Permission {
-	var permissions []resources.Permission
-	for i := range field.Len() {
-		p := field.Index(i)
-		permissions = append(permissions, resources.Permission{
-			Level:                iam.PermissionLevel(p.FieldByName("Level").String()),
-			UserName:             p.FieldByName("UserName").String(),
-			ServicePrincipalName: p.FieldByName("ServicePrincipalName").String(),
-			GroupName:            p.FieldByName("GroupName").String(),
-		})
-	}
-	return permissions
-}
-
-// writePermissions sets the permissions field of a resource to permissions.
-// An empty list is stored as nil, so that the field is absent from the configuration.
-func writePermissions(field reflect.Value, permissions []resources.Permission) {
-	if len(permissions) == 0 {
-		field.SetZero()
-		return
-	}
-
-	out := reflect.MakeSlice(field.Type(), len(permissions), len(permissions))
-	for i, p := range permissions {
-		e := out.Index(i)
-		e.FieldByName("Level").SetString(string(p.Level))
-		e.FieldByName("UserName").SetString(p.UserName)
-		e.FieldByName("ServicePrincipalName").SetString(p.ServicePrincipalName)
-		e.FieldByName("GroupName").SetString(p.GroupName)
-	}
-	field.Set(out)
 }
 
 func validatePermissions(b *bundle.Bundle) error {

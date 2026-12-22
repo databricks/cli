@@ -2,12 +2,16 @@ package mutator
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 type resolveResourceReferencesForDisplay struct{}
@@ -34,16 +38,98 @@ func (m *resolveResourceReferencesForDisplay) Name() string {
 	return "ResolveResourceReferencesForDisplay"
 }
 
+var resourcesPath = structpath.NewPath(nil, "resources")
+
 func (m *resolveResourceReferencesForDisplay) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	// A pure reference to a whole resource (len 3) could include its sensitive fields.
-	skip := func(reference *structpath.PathNode) bool {
-		return reference.Len() < 4 || dresources.IsSensitiveResourceField(reference)
+	view := b.Config.View()
+	lookup := func(path *structpath.PathNode) (structvar.View, error) {
+		// A pure reference to a whole resource (len 3) could include its sensitive fields.
+		if path.Len() < 4 || !path.HasPrefix(resourcesPath) || dresources.IsSensitiveResourceField(path) {
+			return structvar.View{}, structvar.ErrSkipResolution
+		}
+		v := view.Lookup(path)
+		if !v.IsValid() || v.Kind() == structvar.KindNil {
+			return structvar.View{}, structvar.ErrSkipResolution
+		}
+		return v, nil
 	}
-	err := b.Config.ResolveResourceReferencesFromConfig(skip, func(resource, reason string) {
-		log.Debugf(ctx, "Not resolving references in %s for display: %s", resource, reason)
+
+	// Resolve all resources against the configuration before changing it.
+	type update struct {
+		path  *structpath.PathNode
+		value any
+	}
+	var updates []update
+	b.Config.Resources.IterateAllResources(func(group, name string, _ config.ConfigResource) bool {
+		resourcePath := structpath.NewPath(nil, "resources", group, name)
+		templates := map[string]structvar.Template{}
+		paths := map[string]*structpath.PathNode{}
+		add := func(p *structpath.PathNode, s string) {
+			if _, ok := structvar.NewRef(s); ok {
+				key := p.SkipPrefix(3).String()
+				templates[key] = structvar.Template{Value: s}
+				paths[key] = p
+			}
+		}
+		walk.ResourceStringsOf(&b.Config, group, name, walk.WithReferences, func(n *walk.Node, s string) (string, bool) {
+			add(n.Path(), s)
+			return "", false
+		})
+		for p, ref := range b.Config.ReferencesUnder(resourcePath) {
+			add(p, ref)
+		}
+		if len(templates) == 0 {
+			return true
+		}
+
+		resolved, err := structvar.Resolve(templates, lookup)
+		if err != nil {
+			log.Debugf(ctx, "Not resolving references in %s for display: %s", resourcePath.KeyString(), err)
+			return true
+		}
+		values := map[string]any{}
+		for key, v := range resolved {
+			values[key] = v.AsAny()
+		}
+		if !fitsResourceType(view.Lookup(resourcePath), group, values) {
+			log.Debugf(ctx, "Not resolving references in %s for display: resolved values do not match the resource type", resourcePath.KeyString())
+			return true
+		}
+		for key, value := range values {
+			updates = append(updates, update{paths[key], value})
+		}
+		return true
 	})
-	if err != nil {
-		log.Debugf(ctx, "Not resolving resource references for display: %s", err)
+
+	for _, u := range updates {
+		if _, err := b.Config.Decode(u.path, structvar.NewView(&u.value, nil, nil)); err != nil {
+			log.Debugf(ctx, "Not resolving %s for display: %s", u.path, err)
+		}
 	}
 	return nil
+}
+
+// fitsResourceType reports whether the resource (its view) of the given group still
+// converts to the resource's Go type without diagnostics after the values (keyed by
+// path within the resource) are set.
+func fitsResourceType(resource structvar.View, group string, values map[string]any) bool {
+	typ, ok := config.ResourcesTypes()[group]
+	if !ok {
+		return false
+	}
+	scratch := &structvar.StructVar{Value: reflect.New(typ).Interface()}
+	if diags, err := scratch.Assign(nil, resource); err != nil || len(diags) > 0 {
+		return false
+	}
+	for key, value := range values {
+		// The keys are path strings, like the keys of Refs.
+		path, ok := structvar.ParseRefKey(key)
+		if !ok {
+			return false
+		}
+		if diags, err := scratch.Assign(path, structvar.NewView(&value, nil, nil)); err != nil || len(diags) > 0 {
+			return false
+		}
+	}
+	return true
 }

@@ -82,8 +82,7 @@ func appMayBeStarted(b *bundle.Bundle, name string, app *resources.App) bool {
 	if *app.Lifecycle.Started {
 		return true
 	}
-	ref, ok := b.Config.ReferenceAt(structpath.NewPath(nil, "resources", "apps", name, "lifecycle", "started"))
-	return ok && structpath.IsPureReference(ref)
+	return b.Config.IsReferenceAt(structpath.NewPath(nil, "resources", "apps", name, "lifecycle", "started"))
 }
 
 // appSourcePrefix returns the path prefix, relative to the sync root, of the files that file

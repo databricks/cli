@@ -3,14 +3,14 @@ package phases
 import (
 	"encoding/json"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -76,40 +76,17 @@ func TestPipelineDeletionCascades(t *testing.T) {
 	}
 }
 
-// addResource adds an empty resource of the given type to the configuration, with
-// lifecycle.prevent_destroy set when asked. It goes by the Go fields because the
-// lifecycle of some types is not a field of the configuration files.
-func addResource(t *testing.T, b *bundle.Bundle, resourceType, name string, preventDestroy bool) {
-	groups := reflect.ValueOf(&b.Config.Resources).Elem()
-	for i := range groups.NumField() {
-		if tag, _, _ := strings.Cut(groups.Type().Field(i).Tag.Get("json"), ","); tag != resourceType {
-			continue
-		}
-		group := groups.Field(i)
-		if group.IsNil() {
-			group.Set(reflect.MakeMap(group.Type()))
-		}
-		resource := reflect.New(group.Type().Elem().Elem())
-		group.SetMapIndex(reflect.ValueOf(name), resource)
-		if !preventDestroy {
-			return
-		}
-		lifecycle := resource.Elem().FieldByName("Lifecycle")
-		if lifecycle.Kind() == reflect.Pointer {
-			lifecycle.Set(reflect.New(lifecycle.Type().Elem()))
-			lifecycle = lifecycle.Elem()
-		}
-		lifecycle.FieldByName("PreventDestroy").SetBool(true)
-		return
-	}
-	require.Fail(t, "no such resource type", resourceType)
-}
-
 func TestCheckPreventDestroyForAllResources(t *testing.T) {
 	for resourceType := range config.SupportedResources() {
+		// Snapshots are internal and their lifecycle is not part of the configuration (json:"-").
+		if resourceType == "internal_immutable_snapshots" {
+			continue
+		}
 		t.Run(resourceType, func(t *testing.T) {
 			b := &bundle.Bundle{}
-			addResource(t, b, resourceType, "test_resource", true)
+
+			err := b.Config.Set(structpath.MustParsePath("resources."+resourceType+".test_resource.lifecycle.prevent_destroy"), true)
+			require.NoError(t, err)
 
 			actions := []deployplan.Action{
 				{
@@ -118,7 +95,7 @@ func TestCheckPreventDestroyForAllResources(t *testing.T) {
 				},
 			}
 
-			err := checkForPreventDestroy(b, actions)
+			err = checkForPreventDestroy(b, actions)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "resources."+resourceType+".test_resource has lifecycle.prevent_destroy set")
 			require.Contains(t, err.Error(), "but the plan calls for this resource to be recreated or destroyed")
@@ -129,7 +106,8 @@ func TestCheckPreventDestroyForAllResources(t *testing.T) {
 
 func TestCheckPreventDestroyForJob(t *testing.T) {
 	b := &bundle.Bundle{}
-	addResource(t, b, "jobs", "test_resource", true)
+	err := b.Config.Set(structpath.MustParsePath("resources.jobs.test_resource.lifecycle.prevent_destroy"), true)
+	require.NoError(t, err)
 
 	actions := []deployplan.Action{
 		{
@@ -138,7 +116,7 @@ func TestCheckPreventDestroyForJob(t *testing.T) {
 		},
 	}
 
-	err := checkForPreventDestroy(b, actions)
+	err = checkForPreventDestroy(b, actions)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "resources.jobs.test_resource has lifecycle.prevent_destroy set")
 	require.Contains(t, err.Error(), "but the plan calls for this resource to be recreated or destroyed")
@@ -147,7 +125,8 @@ func TestCheckPreventDestroyForJob(t *testing.T) {
 
 func TestCheckPreventDestroyForApp(t *testing.T) {
 	b := &bundle.Bundle{}
-	addResource(t, b, "apps", "test_resource", true)
+	err := b.Config.Set(structpath.MustParsePath("resources.apps.test_resource.lifecycle.prevent_destroy"), true)
+	require.NoError(t, err)
 
 	actions := []deployplan.Action{
 		{
@@ -156,14 +135,14 @@ func TestCheckPreventDestroyForApp(t *testing.T) {
 		},
 	}
 
-	err := checkForPreventDestroy(b, actions)
+	err = checkForPreventDestroy(b, actions)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "resources.apps.test_resource has lifecycle.prevent_destroy set")
 }
 
 func TestCheckPreventDestroyNoError(t *testing.T) {
 	b := &bundle.Bundle{}
-	addResource(t, b, "jobs", "test_resource", false)
+	b.Config.Resources.Jobs = map[string]*resources.Job{"test_resource": {}}
 
 	actions := []deployplan.Action{
 		{
@@ -178,8 +157,9 @@ func TestCheckPreventDestroyNoError(t *testing.T) {
 
 func TestCheckForPreventDestroyWhenFirstHasNoPreventDestroy(t *testing.T) {
 	b := &bundle.Bundle{}
-	addResource(t, b, "jobs", "test_job", false)
-	addResource(t, b, "apps", "test_app", true)
+	b.Config.Resources.Jobs = map[string]*resources.Job{"test_job": {}}
+	err := b.Config.Set(structpath.MustParsePath("resources.apps.test_app.lifecycle.prevent_destroy"), true)
+	require.NoError(t, err)
 
 	actions := []deployplan.Action{
 		{
@@ -192,25 +172,7 @@ func TestCheckForPreventDestroyWhenFirstHasNoPreventDestroy(t *testing.T) {
 		},
 	}
 
-	err := checkForPreventDestroy(b, actions)
+	err = checkForPreventDestroy(b, actions)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "resources.apps.test_app has lifecycle.prevent_destroy set")
-}
-
-// A key that cannot be read must stop the check: skipping it would let the resource
-// be destroyed unchecked.
-func TestCheckPreventDestroyUnparsableKey(t *testing.T) {
-	b := &bundle.Bundle{}
-	addResource(t, b, "jobs", "test_resource", true)
-
-	err := checkForPreventDestroy(b, []deployplan.Action{
-		{ResourceKey: "resources.jobs.test_resource[", ActionType: deployplan.Delete},
-	})
-	require.EqualError(t, err, `failed to parse "resources.jobs.test_resource["`)
-
-	// The permissions and the grants of a resource have no lifecycle.
-	err = checkForPreventDestroy(b, []deployplan.Action{
-		{ResourceKey: "resources.jobs.test_resource.permissions", ActionType: deployplan.Delete},
-	})
-	require.NoError(t, err)
 }

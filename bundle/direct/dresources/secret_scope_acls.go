@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -56,7 +55,7 @@ func (*ResourceSecretScopeAcls) PrepareInputConfig(inputConfig *[]resources.Secr
 		}
 		// The config's principal fields map onto the state's single "principal" field, so
 		// the planner cannot find references in them by path; register them here.
-		if structpath.ContainsReference(acl.Principal) {
+		if structvar.ContainsVariableReference(acl.Principal) {
 			refs[fmt.Sprintf("acls[%d].principal", i)] = acl.Principal
 		}
 		acls = append(acls, acl)
@@ -67,7 +66,8 @@ func (*ResourceSecretScopeAcls) PrepareInputConfig(inputConfig *[]resources.Secr
 			ScopeName: "", // Always a reference, defined in refs above
 			Acls:      acls,
 		},
-		Refs: refs,
+		Refs:      refs,
+		Locations: nil,
 	}, nil
 }
 

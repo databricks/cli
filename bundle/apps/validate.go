@@ -3,14 +3,12 @@ package apps
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"regexp"
-	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 )
@@ -47,10 +45,11 @@ func (v *validate) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 
 		if _, ok := usedSourceCodePaths[app.SourceCodePath]; ok {
 			diags = append(diags, diag.Diagnostic{
-				Severity:  diag.Error,
-				Summary:   "Duplicate app source code path",
-				Detail:    fmt.Sprintf("app resource '%s' has the same source code path as app resource '%s', this will lead to the app configuration being overridden by each other", key, usedSourceCodePaths[app.SourceCodePath]),
-				Locations: b.Config.GetLocationsOf(structpath.NewPath(nil, "resources", "apps", key, "source_code_path")),
+				Severity: diag.Error,
+				Summary:  "Duplicate app source code path",
+				Detail:   fmt.Sprintf("app resource '%s' has the same source code path as app resource '%s', this will lead to the app configuration being overridden by each other", key, usedSourceCodePaths[app.SourceCodePath]),
+				// Where the path is written: with git_source it is not, and there is no location.
+				Locations: b.Config.GetLocationsOfExact(structpath.NewPath(nil, "resources", "apps", key, "source_code_path")),
 			})
 		}
 		usedSourceCodePaths[app.SourceCodePath] = key
@@ -94,29 +93,16 @@ type appResourceReference struct {
 	permission   string
 }
 
-// permissionPrincipals returns the service_principal_name of every permission entry of
-// the resource, and whether the resource has a non-empty permissions list. The entry
-// type differs per resource type, so the list is read by path.
-func permissionPrincipals(b *bundle.Bundle, refType, resourceKey string) ([]string, bool) {
-	list, err := structaccess.Get(&b.Config, structpath.NewPath(nil, "resources", refType, resourceKey, "permissions"))
-	if err != nil || list == nil {
-		return nil, false
-	}
-	entries := reflect.ValueOf(list)
-	if entries.Kind() != reflect.Slice || entries.Len() == 0 {
-		return nil, false
-	}
-	var out []string
-	for i := range entries.Len() {
-		name, err := structaccess.Get(entries.Index(i).Interface(), structpath.NewPath(nil, "service_principal_name"))
-		if err != nil {
-			continue
-		}
-		if s, ok := name.(string); ok {
-			out = append(out, s)
+// hasAppSPInPermissions checks if any permission entry for the given resource
+// references the app's service principal via variable interpolation.
+func hasAppSPInPermissions(perms config.PermissionList, appKey string) bool {
+	appSPRef := fmt.Sprintf("${resources.apps.%s.service_principal_client_id}", appKey)
+	for i := range perms.Len() {
+		if perms.At(i).ServicePrincipalName == appSPRef {
+			return true
 		}
 	}
-	return out, true
+	return false
 }
 
 // warnForAppResourcePermissions warns when an app references a bundle resource
@@ -139,13 +125,12 @@ func warnForAppResourcePermissions(b *bundle.Bundle, appKey string, app *resourc
 		}
 		refType, resourceKey := matches[1], matches[2]
 
-		principals, ok := permissionPrincipals(b, refType, resourceKey)
-		if !ok {
+		perms, ok := b.Config.Resources.PermissionsOf(refType, resourceKey)
+		if !ok || perms.Len() == 0 {
 			continue
 		}
 
-		// The app's service principal is referenced via variable interpolation.
-		if slices.Contains(principals, fmt.Sprintf("${resources.apps.%s.service_principal_client_id}", appKey)) {
+		if hasAppSPInPermissions(perms, appKey) {
 			continue
 		}
 

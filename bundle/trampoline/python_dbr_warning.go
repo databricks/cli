@@ -85,23 +85,18 @@ func hasIncompatibleWheelTasks(ctx context.Context, b *bundle.Bundle) diag.Diagn
 				// So we can get the version from the cluster definition.
 				// It's defined in a form of resources.clusters.<cluster_key>.id
 				if strings.HasPrefix(task.ExistingClusterId, "${") {
-					ref, ok := structpath.PureReferenceToPath(task.ExistingClusterId)
-					p := ref.AsSlice()
-					if !ok || len(p) < 3 {
+					p, ok := structpath.PureReferenceToPath(task.ExistingClusterId)
+					if !ok || p.Len() < 3 {
 						log.Warnf(ctx, "unable to parse cluster key from %s", task.ExistingClusterId)
 						continue
 					}
 
-					if k, _ := p[0].StringKey(); k != "resources" {
-						log.Warnf(ctx, "incorrect variable reference for cluster id %s", task.ExistingClusterId)
-						continue
-					}
-					if k, _ := p[1].StringKey(); k != "clusters" {
+					if p.KeyAt(0) != "resources" || p.KeyAt(1) != "clusters" {
 						log.Warnf(ctx, "incorrect variable reference for cluster id %s", task.ExistingClusterId)
 						continue
 					}
 
-					clusterKey, _ := p[2].StringKey()
+					clusterKey := p.KeyAt(2)
 					cluster, ok := b.Config.Resources.Clusters[clusterKey]
 					if !ok {
 						log.Warnf(ctx, "unable to find cluster with key %s", clusterKey)

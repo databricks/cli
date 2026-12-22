@@ -2,14 +2,16 @@ package resourcemutator
 
 import (
 	"context"
+	"slices"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/merge"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
 
-// Resource types that support grants.
+// grantResourceTypes are the resource types whose grants are merged by principal.
 var grantResourceTypes = []string{
 	"catalogs",
 	"schemas",
@@ -33,58 +35,61 @@ func (m *mergeGrants) Name() string {
 }
 
 func (m *mergeGrants) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	return diag.FromErr(b.Config.Mutate(m.merge))
-}
-
-func (m *mergeGrants) merge(v dyn.Value) (dyn.Value, error) {
-	if v.Kind() == dyn.KindNil {
-		return v, nil
-	}
-
-	for _, resourceType := range grantResourceTypes {
-		var mapErr error
-		v, mapErr = dyn.Map(v, "resources."+resourceType, dyn.Foreach(func(_ dyn.Path, resource dyn.Value) (dyn.Value, error) {
-			// Merge grant entries by principal. This concatenates privileges
-			// for entries with the same principal via the standard merge semantics.
-			resource, err := dyn.Map(resource, "grants", merge.ElementsByKey("principal", func(v dyn.Value) string {
-				s, _ := v.AsString()
-				return s
-			}))
-			if err != nil {
-				return resource, err
-			}
-
-			// Deduplicate privileges within each grant entry.
-			return dyn.Map(resource, "grants", dyn.Foreach(func(_ dyn.Path, grant dyn.Value) (dyn.Value, error) {
-				return dyn.Map(grant, "privileges", deduplicateSequence)
-			}))
-		}))
-		if mapErr != nil {
-			return v, mapErr
+	var err error
+	b.Config.Resources.IterateAllGrants(func(typ, name string, grants *[]catalog.PrivilegeAssignment) bool {
+		if !slices.Contains(grantResourceTypes, typ) {
+			return true
 		}
-	}
-
-	return v, nil
+		err = mergeGrantsOf(b, typ, name, grants)
+		return err == nil
+	})
+	return diag.FromErr(err)
 }
 
-// deduplicateSequence removes duplicate values from a dyn sequence,
-// preserving the order of first appearance.
-func deduplicateSequence(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
-	elements, ok := v.AsSequence()
-	if !ok {
-		return v, nil
+// mergeGrantsOf merges the grants of the resource name of type typ by principal, and
+// deduplicates the privileges of each grant.
+func mergeGrantsOf(b *bundle.Bundle, typ, name string, grants *[]catalog.PrivilegeAssignment) error {
+	if len(*grants) == 0 {
+		return nil
 	}
 
-	seen := make(map[string]bool, len(elements))
-	out := make([]dyn.Value, 0, len(elements))
-	for _, elem := range elements {
-		key, _ := elem.AsString()
-		if seen[key] {
+	// Merge grant entries by principal. This concatenates privileges
+	// for entries with the same principal via the standard merge semantics.
+	path := structpath.NewPath(nil, "resources", typ, name, "grants")
+	err := b.Config.MergeElementsByKey(path, "principal", func(v structvar.View) string {
+		s, _ := v.AsString()
+		return s
+	}, false)
+	if err != nil {
+		return err
+	}
+
+	// Deduplicate privileges within each grant entry (the merge replaced the slice).
+	gs := *grants
+	for i := range gs {
+		privileges, sources := deduplicatePrivileges(gs[i].Privileges)
+		if len(privileges) == len(gs[i].Privileges) {
 			continue
 		}
-		seen[key] = true
-		out = append(out, elem)
+		gs[i].Privileges = privileges
+		b.Config.UpdateSequence(structpath.NewPath(path, i, "privileges"), sources)
 	}
+	return nil
+}
 
-	return dyn.NewValue(out, v.Locations()), nil
+// deduplicatePrivileges removes duplicate privileges, preserving the order of first
+// appearance. It also returns, for every remaining privilege, its index in the input.
+func deduplicatePrivileges(in []catalog.Privilege) ([]catalog.Privilege, [][]int) {
+	seen := make(map[catalog.Privilege]bool, len(in))
+	out := make([]catalog.Privilege, 0, len(in))
+	sources := make([][]int, 0, len(in))
+	for i, p := range in {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+		sources = append(sources, []int{i})
+	}
+	return out, sources
 }

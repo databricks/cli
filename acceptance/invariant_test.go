@@ -109,27 +109,18 @@ func scanInvariantConfigs(t *testing.T) (present, withPermissions, withGrants ma
 		contents, err := os.ReadFile(path)
 		require.NoError(t, err)
 
-		var v map[string]any
-		require.NoError(t, yaml.Unmarshal(contents, &v), "failed to parse %s", path)
-
-		resources, ok := v["resources"].(map[string]any)
-		if !ok {
-			// Some configs (e.g. PyDABs) declare resources outside of YAML.
-			continue
+		var doc struct {
+			Resources map[string]any `yaml:"resources"`
 		}
+		require.NoError(t, yaml.Unmarshal(contents, &doc), "failed to parse %s", path)
 
-		for groupName, group := range resources {
+		// Some configs (e.g. PyDABs) declare resources outside of YAML.
+		for groupName, group := range doc.Resources {
 			present[groupName] = true
 
-			group, ok := group.(map[string]any)
-			if !ok {
-				continue
-			}
-			for _, resource := range group {
-				cfg, ok := resource.(map[string]any)
-				if !ok {
-					continue
-				}
+			resources, _ := group.(map[string]any)
+			for _, resource := range resources {
+				cfg, _ := resource.(map[string]any)
 				if _, ok := cfg["permissions"]; ok {
 					withPermissions[groupName] = true
 				}

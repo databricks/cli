@@ -4,12 +4,16 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 type referenceableResourceKeys struct{ bundle.RO }
@@ -34,28 +38,34 @@ func (*referenceableResourceKeys) Name() string {
 func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	for _, resource := range resourcePaths(b) {
-		if structpath.IsPureReference("${resources." + resource.group + "." + resource.key + "}") {
-			continue
-		}
-		for _, linked := range linkedByReference(b, resource) {
-			diags = diags.Append(diag.Diagnostic{
-				Severity: diag.Error,
-				Summary:  fmt.Sprintf("resource key %q cannot be referenced, so %s cannot be deployed", resource.key, linked),
-				Detail: "Permissions and grants are linked to their resource, resources to the bundle catalog " +
-					"or schema they are in, and genie agents to the bundle volumes they list, with a " +
-					"${resources...} reference. " +
-					"Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, " +
-					"digit or underscore and ending with a letter or a digit. If the resource is already deployed, " +
-					"keep it: before the rename, in every target it is deployed to (-t TARGET), run " +
-					"\"databricks bundle deployment migrate\" if the target still uses Terraform state, note the " +
-					"resource ID from \"databricks bundle summary -o json\" and run " +
-					"\"databricks bundle deployment unbind KEY\" (\"unbind -- KEY\" for a key that starts with a " +
-					"hyphen). After the rename, run \"databricks bundle deployment bind NEW_KEY RESOURCE_ID\" in " +
-					"each of those targets. Otherwise the next deploy deletes the resource and creates a new one.",
-				Locations: b.Config.GetLocationsOf(resource.path),
-				Paths:     []*structpath.PathNode{resource.path},
-			})
+	root := &b.Config
+	view := root.View()
+	for _, g := range root.Resources.AllResources() {
+		group := g.Description.PluralName
+		for key := range g.Resources {
+			if structvar.IsPureVariableReference("${resources." + group + "." + key + "}") {
+				continue
+			}
+			p := structpath.NewPath(nil, "resources", group, key)
+			for _, linked := range linkedByReference(root, group, key, view.Lookup(p)) {
+				diags = diags.Append(diag.Diagnostic{
+					Severity: diag.Error,
+					Summary:  fmt.Sprintf("resource key %q cannot be referenced, so %s cannot be deployed", key, linked),
+					Detail: "Permissions and grants are linked to their resource, resources to the bundle catalog " +
+						"or schema they are in, and genie agents to the bundle volumes they list, with a " +
+						"${resources...} reference. " +
+						"Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, " +
+						"digit or underscore and ending with a letter or a digit. If the resource is already deployed, " +
+						"keep it: before the rename, in every target it is deployed to (-t TARGET), run " +
+						"\"databricks bundle deployment migrate\" if the target still uses Terraform state, note the " +
+						"resource ID from \"databricks bundle summary -o json\" and run " +
+						"\"databricks bundle deployment unbind KEY\" (\"unbind -- KEY\" for a key that starts with a " +
+						"hyphen). After the rename, run \"databricks bundle deployment bind NEW_KEY RESOURCE_ID\" in " +
+						"each of those targets. Otherwise the next deploy deletes the resource and creates a new one.",
+					Locations: root.GetLocationsOfExact(p),
+					Paths:     []*structpath.PathNode{p},
+				})
+			}
 		}
 	}
 
@@ -66,64 +76,58 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 	return diags
 }
 
-type resourcePath struct {
-	group, key string
-	path       *structpath.PathNode
-}
-
-// resourcePaths returns the resources of the configuration, in no particular order.
-func resourcePaths(b *bundle.Bundle) []resourcePath {
-	var out []resourcePath
-	for _, group := range b.Config.Resources.AllResources() {
-		name := group.Description.PluralName
-		for key := range group.Resources {
-			out = append(out, resourcePath{name, key, structpath.NewPath(nil, "resources", name, key)})
-		}
-	}
-	return out
-}
-
-// linkedByReference returns what the CLI links to a resource with a reference to it.
-func linkedByReference(b *bundle.Bundle, resource resourcePath) []string {
+// linkedByReference returns what the CLI links to resources.<group>.<key> with a
+// reference to it.
+func linkedByReference(root *config.Root, group, key string, v structvar.View) []string {
 	var linked []string
 	// The direct engine plans a permissions list even when it is empty. Only on a
 	// cluster policy does an empty list get this far: ApplyBundlePermissions drops it
 	// and FixPermissions fills it for every other group, but both skip cluster policies.
 	// SecretScopeFixups, which runs after this check, drops an empty list on a secret
 	// scope, so only a scope with permissions gets an ACL node.
-	permissions, hasPermissions := b.Config.ListLength(structpath.NewDotString(resource.path, "permissions"))
-	if resource.group == "secret_scopes" {
-		hasPermissions = permissions > 0
+	permissions := v.Get("permissions")
+	hasPermissions := permissions.IsValid() && permissions.Kind() != structvar.KindString
+	if group == "secret_scopes" {
+		hasPermissions = hasItems(v, "permissions")
 	}
 	if hasPermissions {
 		linked = append(linked, "its permissions")
 	}
-	// The direct engine skips a new grants node with an empty list
-	// (ResourceGrants.IsEmptyState), so it needs no reference.
-	if grants, _ := b.Config.ListLength(structpath.NewDotString(resource.path, "grants")); grants > 0 {
+	if hasItems(v, "grants") {
 		linked = append(linked, "its grants")
 	}
-	if resource.group == "catalogs" || resource.group == "schemas" || resource.group == "volumes" {
+	if group == "catalogs" || group == "schemas" || group == "volumes" {
 		// CaptureUCDependencies writes this reference into the resources in the catalog or
 		// schema, and into the genie agent volume paths that list the volume.
-		linked = append(linked, resourcesContaining(b, fmt.Sprintf("${resources.%s.%s.name}", resource.group, resource.key))...)
+		linked = append(linked, resourcesContaining(root, fmt.Sprintf("${resources.%s.%s.name}", group, key))...)
 	}
 	return linked
 }
 
+// hasItems reports whether field is a non-empty list. The direct engine skips a new
+// grants node with an empty list (ResourceGrants.IsEmptyState), so it needs no reference.
+func hasItems(v structvar.View, field string) bool {
+	for range v.Get(field).Sequence() {
+		return true
+	}
+	return false
+}
+
 // resourcesContaining returns the sorted paths of the resources with a string value
 // that contains s.
-func resourcesContaining(b *bundle.Bundle, s string) []string {
-	var paths []string
-	for _, resource := range resourcePaths(b) {
-		found := false
-		b.Config.WalkStrings(resource.path, func(_ *structpath.PathNode, str string) {
-			found = found || strings.Contains(str, s)
-		})
-		if found {
-			paths = append(paths, "resources."+resource.group+"."+resource.key)
+func resourcesContaining(root *config.Root, s string) []string {
+	found := map[string]bool{}
+	add := func(p *structpath.PathNode, str string) {
+		if p.Len() >= 3 && strings.Contains(str, s) {
+			found[p.Prefix(3).KeyString()] = true
 		}
 	}
-	slices.Sort(paths)
-	return paths
+	walk.ResourceStrings(root, walk.WithReferences, func(n *walk.Node, str string) (string, bool) {
+		add(n.Path(), str)
+		return "", false
+	})
+	for p, ref := range root.ReferencesUnder(structpath.NewStringKey(nil, "resources")) {
+		add(p, ref)
+	}
+	return slices.Sorted(maps.Keys(found))
 }

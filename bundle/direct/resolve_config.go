@@ -1,11 +1,18 @@
 package direct
 
 import (
-	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/walk"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
+
+var resourcesPrefix = structpath.NewPath(nil, "resources")
 
 // ResolveConfigAgainstState resolves ${resources.*} references within the resource at
 // target so its runner ("bundle run") sees concrete values rather than references. For a
@@ -22,57 +29,107 @@ import (
 // The state DB holds fields like the immutable snapshot's full_path that never reach the
 // config, so it must be open.
 func (b *DeploymentBundle) ResolveConfigAgainstState(cfg *config.Root, target *structpath.PathNode) error {
-	return cfg.ResolveResourceReferencesAt(target, b.lookupStateField)
+	isResource := target.Len() == 3 && target.HasPrefix(resourcesPrefix)
+	typ, name := target.KeyAt(1), target.KeyAt(2)
+	if _, ok := cfg.Resources.GetResource(typ, name); isResource && !ok {
+		return fmt.Errorf("resource %s not found in configuration", target)
+	}
+	view := cfg.View()
+
+	// Collect every reference string first: resolving them in one call shares the
+	// lookups, and writing back changes the view.
+	templates := map[string]structvar.Template{}
+	paths := map[string]*structpath.PathNode{}
+
+	lookup := func(path *structpath.PathNode) (structvar.View, error) {
+		if !path.HasPrefix(resourcesPrefix) {
+			return structvar.View{}, structvar.ErrSkipResolution
+		}
+		if v, ok := b.lookupStateField(path); ok {
+			return v, nil
+		}
+		// Fall back to the config, including fields that are implied (not explicitly set).
+		if v := view.Lookup(path); v.IsValid() {
+			return v, nil
+		}
+		got, err := structaccess.Get(cfg, path)
+		if err != nil {
+			return structvar.View{}, structvar.ErrSkipResolution
+		}
+		return structvar.NewView(&got, nil, nil), nil
+	}
+
+	if isResource {
+		walk.ResourceStringsOf(cfg, typ, name, walk.WithReferences, func(n *walk.Node, s string) (string, bool) {
+			addTemplate(templates, paths, target, n.Path(), s)
+			return "", false
+		})
+	} else if s, ok := view.Lookup(target).AsString(); ok {
+		// Any other target (e.g. workspace.file_path) is a single string value.
+		addTemplate(templates, paths, target, target, s)
+	}
+	for p, ref := range cfg.ReferencesUnder(target) {
+		addTemplate(templates, paths, target, p, ref)
+	}
+
+	resolved, err := structvar.Resolve(templates, lookup)
+	if err != nil {
+		return err
+	}
+
+	// Snapshot all values before writing: a resolved view may point into the configuration.
+	values := map[string]any{}
+	for key, v := range resolved {
+		values[key] = v.AsAny()
+	}
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		value := values[key]
+		// Decode converts like loading did, e.g. a string id into an int job_id.
+		diags, err := cfg.Decode(paths[key], structvar.NewView(&value, nil, nil))
+		if err != nil {
+			return err
+		}
+		if diags.HasError() {
+			return diags.Error()
+		}
+	}
+	return nil
 }
 
-// lookupStateField returns the JSON of the value at resources.<group>.<name>.<field...>
-// from the resource's persisted state, if that resource is in state and holds the field.
-func (b *DeploymentBundle) lookupStateField(reference *structpath.PathNode) (json.RawMessage, bool) {
-	path := reference.AsSlice()
-	if len(path) < 4 {
-		return nil, false
+// addTemplate adds the string s at path to templates if it has references, keyed by its
+// path relative to target.
+func addTemplate(templates map[string]structvar.Template, paths map[string]*structpath.PathNode, target, path *structpath.PathNode, s string) {
+	if _, ok := structvar.NewRef(s); !ok {
+		return
 	}
-	var keys [3]string
-	for i := range keys {
-		key, ok := path[i].StringKey()
-		if !ok {
-			return nil, false
-		}
-		keys[i] = key
+	key := path.SkipPrefix(target.Len()).String()
+	templates[key] = structvar.Template{Value: s}
+	paths[key] = path
+}
+
+// lookupStateField returns the value at resources.<group>.<name>.<field...> from the
+// resource's persisted state, if that resource is in state and holds the field.
+func (b *DeploymentBundle) lookupStateField(path *structpath.PathNode) (structvar.View, bool) {
+	if path.Len() < 4 || path.KeyAt(0) != "resources" {
+		return structvar.View{}, false
 	}
-	if keys[0] != "resources" {
-		return nil, false
-	}
-	resourceKey := "resources." + keys[1] + "." + keys[2]
+	resourceKey := path.Prefix(3).KeyString()
 	entry, ok := b.StateDB.GetResourceEntry(resourceKey)
 	if !ok || len(entry.State) == 0 {
-		return nil, false
+		return structvar.View{}, false
 	}
-	return jsonField(entry.State, path[3:])
-}
-
-// jsonField returns the JSON of the value at path inside doc.
-func jsonField(doc json.RawMessage, path []*structpath.PathNode) (json.RawMessage, bool) {
-	for _, node := range path {
-		if key, ok := node.StringKey(); ok {
-			var object map[string]json.RawMessage
-			if err := json.Unmarshal(doc, &object); err != nil {
-				return nil, false
-			}
-			if doc, ok = object[key]; !ok {
-				return nil, false
-			}
-			continue
-		}
-		index, ok := node.Index()
-		if !ok {
-			return nil, false
-		}
-		var list []json.RawMessage
-		if err := json.Unmarshal(doc, &list); err != nil || index >= len(list) {
-			return nil, false
-		}
-		doc = list[index]
+	// ParseJSON keeps large ids exact.
+	node, err := structvar.ParseJSON(resourceKey, entry.State)
+	if err != nil {
+		return structvar.View{}, false
 	}
-	return doc, true
+	var state any
+	if _, _, err := structvar.DecodeYAMLNode(resourceKey, node, &state, nil); err != nil {
+		return structvar.View{}, false
+	}
+	v := structvar.NewView(&state, nil, nil).Lookup(path.SkipPrefix(3))
+	if !v.IsValid() {
+		return structvar.View{}, false
+	}
+	return v, true
 }

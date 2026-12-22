@@ -3,13 +3,13 @@ package direct
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/dagrun"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // DetectDependencyCycle reports a cycle in the dependencies between the resources of plan, an
@@ -75,15 +75,16 @@ func PlanOffline(ctx context.Context, configRoot *config.Root, db *dstate.Databa
 }
 
 // hasKeyNotReadableByString reports whether a resource key changes when its path goes through
-// its string form, as a key with a dot does: the string form of a path writes a key as it is,
-// and its parser splits at "." and "[".
+// its string form, as a key with a dot does.
 func hasKeyNotReadableByString(root *config.Root) bool {
-	for _, group := range root.Resources.AllResources() {
-		for key := range group.Resources {
-			if key == "" || strings.ContainsAny(key, ".[]") {
-				return true
-			}
+	found := false
+	root.Resources.IterateAllResources(func(typ, name string, _ config.ConfigResource) bool {
+		parsed, err := structpath.ParsePath(structpath.NewPath(nil, "resources", typ, name).KeyString())
+		if err != nil || parsed.Len() != 3 || parsed.KeyAt(1) != typ || parsed.KeyAt(2) != name {
+			found = true
+			return false
 		}
-	}
-	return false
+		return true
+	})
+	return found
 }

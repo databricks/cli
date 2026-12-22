@@ -3,7 +3,6 @@ package statemgmt
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type (
@@ -100,19 +98,7 @@ func applyState(ctx context.Context, b *bundle.Bundle, state ExportedResourcesMa
 	return nil
 }
 
-// StateToBundle sets the id of every resource that is in the deployment state, adds
-// the resources that are only there as deleted, and marks the ones that are only in
-// the configuration as created.
 func StateToBundle(ctx context.Context, state ExportedResourcesMap, cfg *config.Root) error {
-	// The resources block is in the output of "bundle summary" also when the bundle
-	// has no resources.
-	if err := cfg.MarkWritten(structpath.NewPath(nil, "resources")); err != nil {
-		return err
-	}
-
-	type groupAndName struct{ group, name string }
-	inState := map[groupAndName]bool{}
-
 	for resourceKey, attrs := range state {
 		// Parse resource key like "resources.jobs.foo" or "resources.jobs.foo.permissions"
 		parts := strings.Split(resourceKey, ".")
@@ -128,37 +114,38 @@ func StateToBundle(ctx context.Context, state ExportedResourcesMap, cfg *config.
 			continue
 		}
 
-		deployed, created, ok := cfg.Resources.Deployed(groupName, resourceName, true)
-		if !ok {
-			// A resource type that this version does not know.
+		if !hasID(groupName) {
 			continue
 		}
-		if deployed.Null {
-			return fmt.Errorf("expected a map to index %q, found nil", resourceKey+".id")
+
+		id, status, created, ok := cfg.Resources.GetOrCreateState(groupName, resourceName)
+		if !ok {
+			continue
 		}
-		inState[groupAndName{groupName, resourceName}] = true
-		if deployed.ID != nil {
-			*deployed.ID = attrs.ID
+		if created {
+			*status = resources.ModifiedStatusDeleted
 		}
-		if created && deployed.ModifiedStatus != nil {
-			*deployed.ModifiedStatus = resources.ModifiedStatusDeleted
-		}
+		*id = attrs.ID
 	}
 
-	var err error
-	cfg.Resources.AllDeployed(func(group, name string, deployed config.DeployedResource) {
-		if deployed.Null {
-			err = errors.New(`expected a map to index "modified_status", found nil`)
-			return
+	cfg.Resources.IterateAllResourceStates(func(typ, _ string, id *string, status *resources.ModifiedStatus) bool {
+		if hasID(typ) && *id == "" && *status == "" {
+			*status = resources.ModifiedStatusCreated
 		}
-		if inState[groupAndName{group, name}] || deployed.ModifiedStatus == nil {
-			return
-		}
-		if (deployed.ID == nil || *deployed.ID == "") && *deployed.ModifiedStatus == "" {
-			*deployed.ModifiedStatus = resources.ModifiedStatusCreated
-		}
+		return true
 	})
-	return err
+	return nil
+}
+
+// hasID reports whether resources of group can hold the deployed id and status. Groups
+// that are not part of the configuration, and internal snapshots, cannot.
+func hasID(group string) bool {
+	typ, ok := config.ResourcesTypes()[group]
+	if !ok {
+		return false
+	}
+	_, ok = typ.FieldByName("ID")
+	return ok
 }
 
 func validateLoadedState(state ExportedResourcesMap, modes []LoadMode) error {

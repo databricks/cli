@@ -139,7 +139,7 @@ func specLoadFacts(b *bundle.Bundle, res engine.Result) {
 // specInitialize is Initialize for a bundle that specLoad loaded.
 func specInitialize(ctx context.Context, b *bundle.Bundle) {
 	// Variables have their final values at the end; see phases.Initialize.
-	defer func() { b.Bitmap.ResolveVariables(b.Config.Value()) }()
+	defer func() { b.Bitmap.ResolveVariables(b.Config.View()) }()
 
 	st := b.SpecEngine
 	se := st.Session.(*engine.Session)
@@ -275,7 +275,7 @@ func specResourceFacts(b *bundle.Bundle) {
 	}
 	b.Telemetry.PresetsNamePrefixIsSet = new(b.Config.Presets.NamePrefix != "")
 	b.Telemetry.UseLegacyRunAs = new(b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.UseLegacyRunAs))
-	b.Telemetry.RunAsSet = new(b.Config.Value().Get("run_as").IsValid())
+	b.Telemetry.RunAsSet = new(b.Config.RunAs != nil)
 }
 
 // specArtifactFacts records what artifacts.Prepare records of the artifacts as written, before

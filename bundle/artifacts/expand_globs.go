@@ -12,7 +12,11 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-func createGlobError(source string, loc diag.Location, p *structpath.PathNode, message string) diag.Diagnostic {
+func createGlobError(source string, locs []diag.Location, p *structpath.PathNode, message string) diag.Diagnostic {
+	var loc diag.Location
+	if len(locs) > 0 {
+		loc = locs[0]
+	}
 	// The pattern is an absolute path.
 	// Make it relative to the value's location to make it more readable.
 	if loc.File != "" {
@@ -39,37 +43,33 @@ func (e expandGlobs) Name() string {
 }
 
 func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	// Base path for this mutator.
+	// This path is set with the list of expanded globs when done.
+	base := structpath.NewPath(nil, "artifacts", e.name, "files")
+
 	artifact := b.Config.Artifacts[e.name]
 	if artifact == nil {
 		return nil
 	}
 
-	// Base path for this mutator.
-	// This path is set with the list of expanded globs when done.
-	base := structpath.NewPath(nil, "artifacts", e.name, "files")
-
 	var diags diag.Diagnostics
-	// Not nil: an artifact left without files has an empty list, which the JSON output
-	// shows, not an absent one.
-	output := make([]config.ArtifactFile, 0, len(artifact.Files))
-	// The file that each entry of output is, or -1 for an entry made from a match.
-	var from []int
-	// Where the source of an entry made from a match was written: at its pattern.
-	matchLocations := map[int][]diag.Location{}
-	for i, file := range artifact.Files {
-		// A file without a source is not expanded and not kept.
-		if file.Source == "" {
+	var output []config.ArtifactFile
+	var sources [][]int
+	var locations [][]diag.Location
+	for index, f := range artifact.Files {
+		np := structpath.NewPath(base, index, "source")
+		locs := b.Config.GetLocationsOfExact(np)
+		// An empty source is missing (ArtifactFile has no ForceSendFields), which the
+		// required-field validation reports.
+		if f.Source == "" {
 			continue
 		}
-
-		source := file.Source
-		p := structpath.NewPath(base, i, "source")
-		loc := b.Config.GetLocationOf(p)
+		source := f.Source
 
 		// Expand any glob reference in files source path
 		matches, err := filepath.Glob(source)
 		if err != nil {
-			diags = diags.Append(createGlobError(source, loc, p, err.Error()))
+			diags = diags.Append(createGlobError(source, locs, np, err.Error()))
 
 			// Drop this value from the list; this does not matter since we've raised an error anyway
 			continue
@@ -81,8 +81,10 @@ func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 		//  2. if you have wheels in other artifact type, maybe you still want the filter logic? impossible to say.
 		matches = patchwheel.FilterLatestWheels(ctx, matches)
 
+		// An artifact file that matches nothing is a warning and kept as written when local
+		// files are not validated.
 		if len(matches) == 0 && b.SkipLocalFileValidation {
-			d := createGlobError(source, loc, p, "no matching files")
+			d := createGlobError(source, locs, np, "no matching files")
 			d.Severity = diag.Warning
 			diags = diags.Append(d)
 			matches = []string{source}
@@ -90,38 +92,36 @@ func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 
 		if len(matches) == 1 && matches[0] == source {
 			// No glob expansion was performed.
-			// Keep the file unchanged. We need to ensure that "patched" field remains and not wiped out by code below.
-			output = append(output, file)
-			from = append(from, i)
+			// Keep node unchanged. We need to ensure that "patched" field remains and not wiped out by code below.
+			output = append(output, artifact.Files[index])
+			sources = append(sources, []int{index})
+			locations = append(locations, nil)
 			continue
 		}
 
 		if len(matches) == 0 {
-			diags = diags.Append(createGlobError(source, loc, p, "no matching files"))
+			diags = diags.Append(createGlobError(source, locs, np, "no matching files"))
 
 			// Drop this value from the list; this does not matter since we've raised an error anyway
 			continue
 		}
 
 		for _, match := range matches {
-			matchLocations[len(output)] = b.Config.GetLocationsOf(p)
 			output = append(output, config.ArtifactFile{Source: match})
-			from = append(from, -1)
+			sources = append(sources, []int{index})
+			locations = append(locations, locs)
 		}
 	}
-
 	if diags.HasError() {
 		return diags
 	}
 
 	// Set the expanded globs back into the configuration.
 	artifact.Files = output
-	if err := b.Config.MoveListElements(base, from); err != nil {
-		return diags.Extend(diag.FromErr(err))
-	}
-	for i, locations := range matchLocations {
-		if err := b.Config.SetLocations(structpath.NewPath(base, i, "source"), locations); err != nil {
-			return diags.Extend(diag.FromErr(err))
+	b.Config.UpdateSequence(base, sources)
+	for i, locs := range locations {
+		if locs != nil {
+			b.Config.SetLocations(structpath.NewPath(base, i, "source"), locs)
 		}
 	}
 

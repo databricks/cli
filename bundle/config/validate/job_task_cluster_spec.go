@@ -29,7 +29,7 @@ func (v *jobTaskClusterSpec) Apply(ctx context.Context, b *bundle.Bundle) diag.D
 	jobsPath := structpath.NewPath(nil, "resources", "jobs")
 
 	for resourceName, job := range b.Config.Resources.Jobs {
-		resourcePath := structpath.NewStringKey(jobsPath, resourceName)
+		resourcePath := structpath.NewPath(jobsPath, resourceName)
 
 		for taskIndex, task := range job.Tasks {
 			taskPath := structpath.NewPath(resourcePath, "tasks", taskIndex)
@@ -41,7 +41,7 @@ func (v *jobTaskClusterSpec) Apply(ctx context.Context, b *bundle.Bundle) diag.D
 	return diags
 }
 
-func validateJobTask(b *bundle.Bundle, task jobs.Task, taskNode *structpath.PathNode) diag.Diagnostics {
+func validateJobTask(b *bundle.Bundle, task jobs.Task, taskPath *structpath.PathNode) diag.Diagnostics {
 	diags := diag.Diagnostics{}
 
 	var specified []string
@@ -72,7 +72,7 @@ func validateJobTask(b *bundle.Bundle, task jobs.Task, taskNode *structpath.Path
 	}
 
 	if task.ForEachTask != nil {
-		forEachTaskPath := structpath.NewPath(taskNode, "for_each_task", "task")
+		forEachTaskPath := structpath.NewPath(taskPath, "for_each_task", "task")
 
 		diags = diags.Extend(validateJobTask(b, task.ForEachTask.Task, forEachTaskPath))
 	}
@@ -92,8 +92,8 @@ func validateJobTask(b *bundle.Bundle, task jobs.Task, taskNode *structpath.Path
 				Severity:  diag.Error,
 				Summary:   "Missing required cluster or environment settings",
 				Detail:    detail,
-				Locations: b.Config.GetLocationsOf(taskNode),
-				Paths:     []*structpath.PathNode{taskNode},
+				Locations: b.Config.GetLocationsOf(taskPath),
+				Paths:     []*structpath.PathNode{taskPath},
 			})
 		}
 	}

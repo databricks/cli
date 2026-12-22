@@ -181,7 +181,7 @@ func (r *refreshSelectorResolver) resolve(ctx context.Context, selectors []strin
 		if r.remoteNames == nil {
 			// Refresh uses the deployed snapshot.
 			if b.IsImmutableFolder() {
-				if err := b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, structpath.NewPath(nil, "workspace", "file_path")); err != nil {
+				if err := b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, structpath.MustParsePath("workspace.file_path")); err != nil {
 					return nil, nil, err
 				}
 			}

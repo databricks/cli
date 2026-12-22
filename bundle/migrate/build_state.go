@@ -70,7 +70,7 @@ func BuildStateFromTF(
 	warnPrefix string,
 ) (bool, error) {
 	warningsSeen := false
-	// Collect all resource nodes (the same ones as makePlan).
+	// Collect all resource nodes (same patterns as makePlan).
 	nodes := configRoot.ResourceNodes()
 
 	for _, node := range nodes {
@@ -121,12 +121,17 @@ func BuildStateFromTF(
 		// Same logic as makePlan in bundle/direct/bundle_plan.go.
 		var dependsOn []deployplan.DependsOnEntry //nolint:prealloc
 		for _, refTemplate := range refs {
-			for _, r := range structpath.References(refTemplate) {
-				targetPath := r.Path
-				targetNode, err := config.ResourceNodeOf(targetPath)
+			ref, ok := structvar.NewRef(refTemplate)
+			if !ok {
+				continue
+			}
+			for _, targetPath := range ref.References() {
+				targetPathParsed, err := structpath.ParsePath(targetPath)
 				if err != nil {
 					continue
 				}
+				targetNodeDP, _ := config.GetNodeAndType(targetPathParsed)
+				targetNode := targetNodeDP.String()
 				fullRef := "${" + targetPath + "}"
 				found := false
 				for _, dep := range dependsOn {
@@ -340,13 +345,21 @@ func dropEntriesWithoutPrincipal(value any) {
 
 // referencesUndeployed reports whether refTemplate references a resource that is not in the terraform state.
 func referencesUndeployed(refTemplate string, tfIDs map[string]string) bool {
-	for _, r := range structpath.References(refTemplate) {
-		targetNode, err := config.ResourceNodeOf(r.Path)
-		// Not a resource reference (e.g. ${var.x}).
-		if err != nil || targetNode == "" {
+	ref, ok := structvar.NewRef(refTemplate)
+	if !ok {
+		return false
+	}
+	for _, targetPath := range ref.References() {
+		path, err := structpath.ParsePath(targetPath)
+		if err != nil {
 			continue
 		}
-		if _, ok := tfIDs[targetNode]; !ok {
+		targetNode, _ := config.GetNodeAndType(path)
+		// Not a resource reference (e.g. ${var.x}).
+		if targetNode == nil {
+			continue
+		}
+		if _, ok := tfIDs[targetNode.String()]; !ok {
 			return true
 		}
 	}
@@ -418,7 +431,7 @@ func reconcileIDFields(ctx context.Context, adapter *dresources.Adapter, group, 
 			// scope's name) is never resolved: it stays a literal template here, and the plan
 			// compares that same literal, so there is no config value to reconcile. Other fields
 			// had their references resolved above, and a resolved value may contain "${".
-			if renamed && structpath.ContainsReference(configStr) {
+			if renamed && structvar.ContainsVariableReference(configStr) {
 				continue
 			}
 

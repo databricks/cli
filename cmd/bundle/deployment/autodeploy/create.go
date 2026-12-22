@@ -19,7 +19,7 @@ import (
 	"github.com/databricks/cli/libs/gitwebhooks"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/shellquote"
-	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/spf13/cobra"
 )
@@ -93,7 +93,7 @@ Examples:
 
 		// A git.branch that resolves to "" unsets it, which leaves the current branch.
 		configuredBranch := b.Config.Bundle.Git.Branch
-		if structpath.ContainsReference(configuredBranch) {
+		if structvar.ContainsVariableReference(configuredBranch) {
 			return unresolvedGitReference("bundle.git.branch")
 		}
 		pinned := branchConfigured && configuredBranch != ""

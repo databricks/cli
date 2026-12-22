@@ -23,25 +23,34 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 	var diags diag.Diagnostics
 	libs := make(map[string]*libData)
 
-	for _, field := range localLibraryFields(&b.Config.Resources) {
-		libPath := *field.value
+	err := visitLibraryValues(&b.Config.Resources, false, func(p *structpath.PathNode, s *string, isLocal func(string) bool) error {
+		libPath := *s
+
+		// If not local library, skip the check
+		if !isLocal(libPath) {
+			return nil
+		}
+
 		lib := filepath.Base(libPath)
+		loc := b.Config.GetLocationOfExact(p)
 		// If the same basename was seen already but full path is different
 		// then it's a duplicate. Add the location to the location list.
 		lp, ok := libs[lib]
 		if !ok {
 			libs[lib] = &libData{
 				fullPath:   libPath,
-				locations:  []diag.Location{b.Config.GetLocationOf(field.path)},
-				paths:      []*structpath.PathNode{field.path},
+				locations:  []diag.Location{loc},
+				paths:      []*structpath.PathNode{p},
 				otherPaths: []string{},
 			}
 		} else if lp.fullPath != libPath {
-			lp.locations = append(lp.locations, b.Config.GetLocationOf(field.path))
-			lp.paths = append(lp.paths, field.path)
+			lp.locations = append(lp.locations, loc)
+			lp.paths = append(lp.paths, p)
 			lp.otherPaths = append(lp.otherPaths, libPath)
 		}
-	}
+
+		return nil
+	})
 
 	// Iterate over all the libraries and check if there are any duplicates.
 	// Duplicates will have more than one location.
@@ -56,6 +65,9 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 				Paths:     lv.paths,
 			})
 		}
+	}
+	if err != nil {
+		diags = diags.Extend(diag.FromErr(err))
 	}
 
 	return diags

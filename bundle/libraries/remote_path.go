@@ -2,6 +2,7 @@ package libraries
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"path"
 	"path/filepath"
@@ -105,18 +106,20 @@ func ReplaceWithRemotePath(ctx context.Context, b *bundle.Bundle) (map[string][]
 	sources := slices.Sorted(maps.Keys(libs))
 
 	// Update all the config paths to point to the uploaded location
-	var located []config.LocatedPath
 	for _, source := range sources {
+		locations := libs[source]
 		remotePath := path.Join(uploadPath, filepath.Base(source))
 
-		for _, location := range libs[source] {
+		for _, location := range locations {
 			// Re-append the extras suffix that was stripped before upload.
-			*location.value = remotePath + location.extras
-			located = append(located, config.LocatedPath{Path: location.configPath, Locations: []diag.Location{location.location}})
+			remotePathWithExtras := remotePath + location.extras
+			err = b.Config.Set(location.configPath, remotePathWithExtras)
+			if err != nil {
+				diags = diags.Extend(diag.FromErr(fmt.Errorf("internal error: failed to update path %#v to %#v: %w", source, remotePathWithExtras, err)))
+				return libs, diags
+			}
+			b.Config.SetLocations(location.configPath, []diag.Location{location.location})
 		}
-	}
-	if err := b.Config.SetLocationsBatch(located); err != nil {
-		diags = diags.Extend(diag.FromErr(err))
 	}
 
 	return libs, diags
@@ -132,43 +135,48 @@ func collectLocalLibraries(b *bundle.Bundle) (map[string][]LocationToUpdate, err
 	libs := make(map[string]([]LocationToUpdate))
 
 	// The AI Runtime task's code_source_path is a local archive (typically an
-	// artifact-built .tar.gz) that must be uploaded and referenced by its remote
-	// path, exactly like a wheel or jar library.
-	r := &b.Config.Resources
-	for _, field := range append(localLibraryFields(r), localCodeSources(r)...) {
+	// artifact-built .tar.gz) that must be uploaded and referenced by its remote path,
+	// exactly like a wheel or jar library.
+	err := visitLibraryValues(&b.Config.Resources, true, func(p *structpath.PathNode, s *string, isLocal func(string) bool) error {
+		source := *s
+		if !isLocal(source) {
+			return nil
+		}
+
 		// Split off any pip extras suffix so the upload targets the real
 		// file; the suffix is re-appended to the remote path afterwards.
-		source, extras := patchwheel.SplitWheelExtras(*field.value)
+		source, extras := patchwheel.SplitWheelExtras(source)
 
 		source = filepath.Join(b.SyncRootPath, source)
 		libs[source] = append(libs[source], LocationToUpdate{
-			configPath: field.path,
-			location:   b.Config.GetLocationOf(field.path),
-			value:      field.value,
+			configPath: p,
+			location:   b.Config.GetLocationOfExact(p),
 			extras:     extras,
 		})
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(b.Config.Artifacts)) {
-		artifact := b.Config.Artifacts[name]
-		if artifact == nil {
+		a := b.Config.Artifacts[name]
+		if a == nil {
 			continue
 		}
-		for i := range artifact.Files {
-			file := &artifact.Files[i]
-			source := file.Source
-			if source == "" {
+		for i, f := range a.Files {
+			p := structpath.NewPath(nil, "artifacts", name, "files", i)
+			// An empty source is missing (ArtifactFile has no ForceSendFields).
+			if f.Source == "" {
 				continue
 			}
-			if file.Patched != "" {
-				source = file.Patched
+			source := f.Source
+			if f.Patched != "" {
+				source = f.Patched
 			}
-
-			path := structpath.NewPath(nil, "artifacts", name, "files", i)
 			libs[source] = append(libs[source], LocationToUpdate{
-				configPath: structpath.NewStringKey(path, "remote_path"),
-				location:   b.Config.GetLocationOf(path),
-				value:      &file.RemotePath,
+				configPath: structpath.NewStringKey(p, "remote_path"),
+				location:   b.Config.GetLocationOfExact(p),
 			})
 		}
 	}

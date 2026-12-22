@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/bundle/internal/validation/generated"
 	"github.com/databricks/cli/bundle/spec/dspec"
 	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
@@ -18,43 +17,19 @@ import (
 	"github.com/databricks/cli/bundle/spec/engine"
 )
 
-// schemaPattern is a concrete path as the generated schema tables name it: a key of a Go map is "*"
-// and a list element is "[*]" (the patterns of bundle/internal/validation/generated). ok is false for
-// a path that is not in the config.
-func schemaPattern(p path) (string, bool) {
-	var b strings.Builder
-	t := schemaRoot
-	for i, s := range p {
-		t = deref(t)
-		switch {
-		case s.IsIdx:
-			if t.Kind() != reflect.Slice {
-				return "", false
-			}
-			b.WriteString("[*]")
-			t = t.Elem()
-			continue
-		case t.Kind() == reflect.Map:
-			t = t.Elem()
-			if i > 0 {
-				b.WriteByte('.')
-			}
-			b.WriteByte('*')
-		case t.Kind() == reflect.Struct:
-			f, ok := jsonField(t, s.Key)
-			if !ok {
-				return "", false
-			}
-			t = f.Type
-			if i > 0 {
-				b.WriteByte('.')
-			}
-			b.WriteString(s.Key)
-		default:
-			return "", false
+// schemaAt is the required fields and the enum values of the config at p (engine.SchemaAt, which
+// reads them where Go's validate.Required and validate.Enum do). ok is false for a path that is not
+// in the config.
+func schemaAt(p path) (required, enum []string, ok bool) {
+	var node *structpath.PathNode
+	if len(p) > 0 {
+		var err error
+		if node, err = structpath.ParsePath(p.String()); err != nil {
+			return nil, nil, false
 		}
 	}
-	return b.String(), true
+	required, enum = engine.SchemaAt(node)
+	return required, enum, true
 }
 
 // schemaFacts is schema(path) (LANG builtins): the facts of a field as a map {type, enum, required,
@@ -89,23 +64,21 @@ func (in *Interp) schemaFacts(c *ctx, arg dspec.Expr) *Value {
 	if optionalField(p) {
 		m.Set("optional", Bool(true))
 	}
-	if pat, ok := schemaPattern(p); ok {
-		if fields := generated.RequiredFields[pat]; len(fields) > 0 {
+	if fields, vals, ok := schemaAt(p); ok {
+		if len(fields) > 0 {
 			m.Set("required_fields", StrList(fields))
+		}
+		if vals != nil {
+			m.Set("enum", StrList(vals))
 		}
 	}
 	if len(p) > 0 && !p[len(p)-1].IsIdx {
-		if parent, ok := schemaPattern(p[:len(p)-1]); ok {
-			for _, f := range generated.RequiredFields[parent] {
+		if fields, _, ok := schemaAt(p[:len(p)-1]); ok {
+			for _, f := range fields {
 				if f == p[len(p)-1].Key {
 					m.Set("required", Bool(true))
 				}
 			}
-		}
-	}
-	if pat, ok := schemaPattern(p); ok {
-		if vals, ok := generated.EnumFields[pat]; ok {
-			m.Set("enum", StrList(vals))
 		}
 	}
 	if isSensitiveResourceField(p) {

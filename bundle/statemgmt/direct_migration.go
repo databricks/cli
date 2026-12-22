@@ -273,7 +273,7 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 
 	// The config may use terraform-style references (${databricks_pipeline.x.id}).
 	// BuildStateFromTF expects ${resources.*} references, so rewrite them first.
-	uninterpolatedConfig, err := reverseInterpolate(&b.Config)
+	uninterpolatedConfig, err := reverseInterpolateConfig(&b.Config)
 	if err != nil {
 		return tempStatePath, false, nil, fmt.Errorf("failed to reverse interpolation: %w", err)
 	}

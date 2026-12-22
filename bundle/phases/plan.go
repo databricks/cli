@@ -7,7 +7,6 @@ import (
 	"fmt"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/deploy"
@@ -60,23 +59,24 @@ func checkForPreventDestroy(b *bundle.Bundle, actions []deployplan.Action) error
 			continue
 		}
 
-		// Only a resource has a lifecycle, its permissions and grants have none.
-		group, name, ok, err := config.ResourceKeyParts(action.ResourceKey)
+		path, err := structpath.ParseKey(action.ResourceKey)
 		if err != nil {
-			return err
+			return fmt.Errorf("failed to parse %q", action.ResourceKey)
 		}
+
+		// Only resources have a lifecycle (not e.g. resources.jobs.foo.permissions).
+		if path.Len() != 3 {
+			continue
+		}
+		res, ok := b.Config.Resources.GetResource(path.KeyAt(1), path.KeyAt(2))
 		if !ok {
 			continue
 		}
-		resource, _, err := b.Config.Resources.ResolveKey(group + "." + name)
-		if err != nil {
-			continue
-		}
 
-		if _, ok := b.Config.ReferenceAt(structpath.NewPath(nil, "resources", group, name, "lifecycle", "prevent_destroy")); ok {
+		if b.Config.IsReferenceAt(structpath.NewPath(path, "lifecycle", "prevent_destroy")) {
 			return fmt.Errorf("internal error: prevent_destroy is not a boolean for %s", action.ResourceKey)
 		}
-		if resource.GetLifecycle().HasPreventDestroy() {
+		if res.GetLifecycle().HasPreventDestroy() {
 			errs = append(errs, fmt.Errorf("%s has lifecycle.prevent_destroy set, but the plan calls for this resource to be recreated or destroyed. To avoid this error, disable lifecycle.prevent_destroy for %s", action.ResourceKey, action.ResourceKey))
 		}
 	}

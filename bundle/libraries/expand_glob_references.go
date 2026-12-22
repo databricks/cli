@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -71,129 +70,112 @@ func isGlobPattern(path string) bool {
 	return strings.ContainsAny(path, "*?[")
 }
 
-// expandLibraries replaces the local libraries of a list by one library per matching
-// file. It adds to located where the new libraries are to be located.
-func expandLibraries(ctx context.Context, b *bundle.Bundle, list libraryList, located *[]config.LocatedPath) diag.Diagnostics {
-	var diags diag.Diagnostics
-	output := make([]compute.Library, 0, len(*list.libs))
-	// from[i] is the index of the library that output[i] is, or -1 for a new one.
-	var from []int
-	changed := false
+// expandFunc expands the item at path p into the items it is replaced with.
+// If relocate is not empty, it names the field of each new item that takes the locations of the item.
+type expandFunc[T any] func(ctx context.Context, b *bundle.Bundle, p *structpath.PathNode, item T) (output []T, relocate string, diags diag.Diagnostics)
 
-	for i, lib := range *list.libs {
+// expandSequence replaces the items of the sequence at path p with the items expandFunc returns for them.
+// New items keep the locations of the item they were expanded from.
+func expandSequence[T any](ctx context.Context, b *bundle.Bundle, p *structpath.PathNode, items *[]T, fn expandFunc[T]) diag.Diagnostics {
+	var diags diag.Diagnostics
+	output := make([]T, 0, len(*items))
+	var sources [][]int
+	var relocates []string
+	var locations [][]diag.Location
+	for i, item := range *items {
+		ip := structpath.NewIndex(p, i)
+		expanded, relocate, d := fn(ctx, b, ip, item)
+		diags = diags.Extend(d)
+		locs := b.Config.GetLocationsOfExact(ip)
+		for _, e := range expanded {
+			output = append(output, e)
+			sources = append(sources, []int{i})
+			relocates = append(relocates, relocate)
+			locations = append(locations, locs)
+		}
+	}
+
+	*items = output
+	b.Config.UpdateSequence(p, sources)
+	for i, relocate := range relocates {
+		if relocate != "" {
+			b.Config.SetLocations(structpath.NewPath(p, i, relocate), locations[i])
+		}
+	}
+
+	return diags
+}
+
+func expandLibraries(ctx context.Context, b *bundle.Bundle, p *structpath.PathNode, libs *[]compute.Library) diag.Diagnostics {
+	return expandSequence(ctx, b, p, libs, func(ctx context.Context, b *bundle.Bundle, ip *structpath.PathNode, lib compute.Library) ([]compute.Library, string, diag.Diagnostics) {
 		path, libType, supported := getLibDetails(lib)
 		if !supported || !IsLibraryLocal(path) {
-			output = append(output, lib)
-			from = append(from, i)
-			continue
+			return []compute.Library{lib}, "", nil
 		}
-
-		changed = true
-		lp := structpath.NewIndex(list.path, i)
-		locations := b.Config.GetLocationsOf(lp)
 
 		matches, err := findMatches(ctx, b, path)
 		if err != nil {
-			diags = diags.Append(matchError(structpath.NewStringKey(lp, libType), locations, err.Error()))
-			continue
+			return nil, "", diag.Diagnostics{matchError(structpath.NewStringKey(ip, libType), b.Config.GetLocationsOfExact(ip), err.Error())}
 		}
 
+		var output []compute.Library
 		for _, match := range matches {
-			// The new library and its path are located where the library was written.
-			np := structpath.NewIndex(list.path, len(output))
-			*located = append(*located,
-				config.LocatedPath{Path: np, Locations: locations},
-				config.LocatedPath{Path: structpath.NewStringKey(np, libType), Locations: locations},
-			)
 			if libType == "whl" {
 				output = append(output, compute.Library{Whl: match})
 			} else {
 				output = append(output, compute.Library{Jar: match})
 			}
-			from = append(from, -1)
 		}
-	}
-
-	if !changed {
-		return diags
-	}
-	*list.libs = output
-	if err := b.Config.MoveListElements(list.path, from); err != nil {
-		diags = diags.Extend(diag.FromErr(err))
-	}
-	return diags
+		return output, libType, nil
+	})
 }
 
-// expandEnvironmentDeps replaces the local dependencies of a list by one dependency per
-// matching file, located where the dependency was written.
-func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, list dependencyList) diag.Diagnostics {
-	var diags diag.Diagnostics
-	output := make([]string, 0, len(*list.deps))
-	var from []int
-	changed := false
-
-	for i, dep := range *list.deps {
-		if !IsEnvironmentDependencyLocal(dep) {
-			output = append(output, dep)
-			from = append(from, i)
-			continue
+func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p *structpath.PathNode, deps *[]string) diag.Diagnostics {
+	return expandSequence(ctx, b, p, deps, func(ctx context.Context, b *bundle.Bundle, ip *structpath.PathNode, path string) ([]string, string, diag.Diagnostics) {
+		if !IsEnvironmentDependencyLocal(path) {
+			return []string{path}, "", nil
 		}
 
-		changed = true
-		lp := structpath.NewIndex(list.path, i)
-
 		// Strip extras before globbing so "[...]" isn't read as a glob class, then re-append.
-		path, extras := patchwheel.SplitWheelExtras(dep)
+		path, extras := patchwheel.SplitWheelExtras(path)
 
 		matches, err := findMatches(ctx, b, path)
 		if err != nil {
-			diags = diags.Append(matchError(lp, b.Config.GetLocationsOf(lp), err.Error()))
-			continue
+			return nil, "", diag.Diagnostics{matchError(ip, b.Config.GetLocationsOfExact(ip), err.Error())}
 		}
 
+		var output []string
 		for _, match := range matches {
 			output = append(output, match+extras)
-			from = append(from, i)
 		}
-	}
-
-	if !changed {
-		return diags
-	}
-	*list.deps = output
-	if err := b.Config.MoveListElements(list.path, from); err != nil {
-		diags = diags.Extend(diag.FromErr(err))
-	}
-	return diags
+		return output, "", nil
+	})
 }
 
 func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
-	var located []config.LocatedPath
 	r := &b.Config.Resources
 
-	for _, list := range taskLibraries(r, false) {
-		diags = diags.Extend(expandLibraries(ctx, b, list, &located))
+	// Task libraries, the libraries of tasks in for_each_task, job and pipeline
+	// environment dependencies, then cluster libraries.
+	for _, nested := range []bool{false, true} {
+		r.IterateTaskLibraries(nested, func(p *structpath.PathNode, libs *[]compute.Library) bool {
+			diags = diags.Extend(expandLibraries(ctx, b, p, libs))
+			return true
+		})
 	}
-	for _, list := range taskLibraries(r, true) {
-		diags = diags.Extend(expandLibraries(ctx, b, list, &located))
-	}
-	for _, list := range jobEnvironmentDependencies(r) {
-		diags = diags.Extend(expandEnvironmentDeps(ctx, b, list))
-	}
-	for _, list := range pipelineEnvironmentDependencies(r, false) {
-		diags = diags.Extend(expandEnvironmentDeps(ctx, b, list))
-	}
-	for _, list := range pipelineEnvironmentDependencies(r, true) {
-		diags = diags.Extend(expandEnvironmentDeps(ctx, b, list))
-	}
-	for _, list := range clusterLibraries(r) {
-		diags = diags.Extend(expandLibraries(ctx, b, list, &located))
-	}
-
-	if err := b.Config.SetLocationsBatch(located); err != nil {
-		diags = diags.Extend(diag.FromErr(err))
-	}
+	r.IterateJobEnvironmentDependencies(func(p *structpath.PathNode, deps *[]string) bool {
+		diags = diags.Extend(expandEnvironmentDeps(ctx, b, p, deps))
+		return true
+	})
+	r.IteratePipelineEnvironmentDependencies(func(p *structpath.PathNode, deps *[]string) bool {
+		diags = diags.Extend(expandEnvironmentDeps(ctx, b, p, deps))
+		return true
+	})
+	r.IterateClusterLibraries(func(p *structpath.PathNode, libs *[]compute.Library) bool {
+		diags = diags.Extend(expandLibraries(ctx, b, p, libs))
+		return true
+	})
 
 	return diags
 }

@@ -150,7 +150,7 @@ func bundleJUnitFolder(ctx context.Context, b *bundle.Bundle) string {
 	if b.SyncMode() != config.SyncModeImmutable {
 		return bundleFilesRoot(b)
 	}
-	if err := b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, structpath.NewPath(nil, "workspace", "file_path")); err != nil {
+	if err := b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, structpath.MustParsePath("workspace.file_path")); err != nil {
 		log.Debugf(ctx, "JUnit test names keep the snapshot path: cannot resolve workspace.file_path from the deployed state: %s", err)
 		return ""
 	}

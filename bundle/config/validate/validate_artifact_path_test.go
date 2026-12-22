@@ -208,7 +208,7 @@ func TestFindVolumeInBundle(t *testing.T) {
 		Line:   1,
 		Column: 2,
 	}}, locations)
-	assert.Equal(t, "resources.volumes.foo", path.String())
+	assert.Equal(t, structpath.MustParsePath("resources.volumes.foo"), path)
 
 	// wrong volume name
 	_, _, ok = findVolumeInBundle(b.Config, "main", "my_schema", "doesnotexist")
@@ -237,5 +237,5 @@ func TestFindVolumeInBundle(t *testing.T) {
 		Line:   1,
 		Column: 2,
 	}}, locations)
-	assert.Equal(t, "resources.volumes.foo", path.String())
+	assert.Equal(t, structpath.MustParsePath("resources.volumes.foo"), path)
 }

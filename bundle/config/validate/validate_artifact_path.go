@@ -67,8 +67,8 @@ func findVolumeInBundle(r config.Root, catalogName, schemaName, volumeName strin
 		if v.SchemaName != schemaName && !isSchemaDefinedInBundle {
 			continue
 		}
-		path := structpath.NewPath(nil, "resources", "volumes", k)
-		return path, r.GetLocationsOf(path), true
+		volumePath := structpath.NewPath(nil, "resources", "volumes", k)
+		return volumePath, r.GetLocationsOf(volumePath), true
 	}
 	return nil, nil, false
 }
@@ -117,7 +117,7 @@ this bundle but which has not been deployed yet. Please first deploy
 the volume using 'bundle deploy' and then switch over to using it in
 the artifact_path.`,
 			Locations: slices.Concat(b.Config.GetLocations("workspace.artifact_path"), locations),
-			Paths:     append(structpath.NewPathSlice("workspace", "artifact_path"), path),
+			Paths:     []*structpath.PathNode{structpath.NewPath(nil, "workspace", "artifact_path"), path},
 		}}
 
 	}

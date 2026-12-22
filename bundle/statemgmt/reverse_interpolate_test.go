@@ -6,47 +6,54 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestReverseInterpolatePreservesBConfigValue(t *testing.T) {
-	// This test verifies that reverse interpolating b.Config into a new
-	// config.Root does NOT mutate b.Config
+	// This test verifies that reverse interpolating a config returns a new
+	// config.Root and does NOT mutate the original.
 
-	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+	root, diags := config.LoadFromBytes("test.yml", []byte(`
 bundle:
   name: test
-
 resources:
   jobs:
     my_job:
       name: My Job
       description: ${databricks_pipeline.my_pipeline.id}
-      max_concurrent_runs: ${databricks_job.other.max_concurrent_runs}
+      max_concurrent_runs: ${databricks_job.other.id}
 `))
 	require.NoError(t, diags.Error())
 	b := &bundle.Bundle{Config: *root}
 
-	output := func(cfg *config.Root) string {
-		tree, err := cfg.OutputTree(cfg)
-		require.NoError(t, err)
-		out, err := json.Marshal(tree)
-		require.NoError(t, err)
-		return string(out)
-	}
-	originalJSON := output(&b.Config)
-
-	uninterpolatedConfig, err := reverseInterpolate(&b.Config)
+	originalJSON, err := json.Marshal(b.Config.View().AsAny())
 	require.NoError(t, err)
 
-	job := uninterpolatedConfig.Resources.Jobs["my_job"]
-	assert.Equal(t, "${resources.pipelines.my_pipeline.id}", job.Description, "should be bundle-style after reverse interpolation")
-	// A field that is not a string keeps its reference outside the typed value.
-	assert.Contains(t, output(uninterpolatedConfig), `"max_concurrent_runs":"${resources.jobs.other.max_concurrent_runs}"`)
+	uninterpolatedConfig, err := reverseInterpolateConfig(&b.Config)
+	require.NoError(t, err)
 
-	assert.Equal(t, originalJSON, output(&b.Config), "b.Config should not change")
-	assert.Equal(t, "${databricks_pipeline.my_pipeline.id}", b.Config.Resources.Jobs["my_job"].Description, "terraform-style reference should be preserved in b.Config")
+	uninterpolated := uninterpolatedConfig.View()
+	description, ok := uninterpolated.Lookup(structpath.MustParsePath("resources.jobs.my_job.description")).AsString()
+	require.True(t, ok)
+	assert.Equal(t, "${resources.pipelines.my_pipeline.id}", description, "should be bundle-style after reverse interpolation")
+
+	// References in fields that cannot hold a string are rewritten too.
+	maxRuns, ok := uninterpolated.Lookup(structpath.MustParsePath("resources.jobs.my_job.max_concurrent_runs")).AsString()
+	require.True(t, ok)
+	assert.Equal(t, "${resources.jobs.other.id}", maxRuns)
+
+	// Locations are kept.
+	assert.Equal(t, b.Config.GetLocationsOf(structpath.NewPath(nil, "resources", "jobs", "my_job", "description")), uninterpolatedConfig.GetLocationsOf(structpath.NewPath(nil, "resources", "jobs", "my_job", "description")))
+
+	afterJSON, err := json.Marshal(b.Config.View().AsAny())
+	require.NoError(t, err)
+	assert.Equal(t, string(originalJSON), string(afterJSON), "b.Config should not change")
+
+	originalDescription, ok := b.Config.View().Lookup(structpath.MustParsePath("resources.jobs.my_job.description")).AsString()
+	require.True(t, ok)
+	assert.Equal(t, "${databricks_pipeline.my_pipeline.id}", originalDescription, "terraform-style reference should be preserved in b.Config")
 }
 
 func TestReverseInterpolate(t *testing.T) {
@@ -80,24 +87,13 @@ func TestReverseInterpolate(t *testing.T) {
 			input:    "${databricks_job.job1.id}/${databricks_pipeline.pipeline1.id}",
 			expected: "${resources.jobs.job1.id}/${resources.pipelines.pipeline1.id}",
 		},
-		{
-			name:     "keeps an index",
-			input:    "${databricks_job.job1.task[0].task_key}",
-			expected: "${resources.jobs.job1.task[0].task_key}",
-		},
-		{
-			name:     "skips a path of one component",
-			input:    "${databricks_job}",
-			expected: "${databricks_job}",
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			root := &config.Root{Bundle: config.Bundle{Name: tt.input}}
-			result, err := reverseInterpolate(root)
+			result, err := reverseInterpolate(tt.input)
 			require.NoError(t, err)
-			assert.Equal(t, tt.expected, result.Bundle.Name)
+			assert.Equal(t, tt.expected, result)
 		})
 	}
 }

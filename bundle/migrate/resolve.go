@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // evaluateTemplate evaluates a template string like "${resources.pipelines.bar.cluster[0].label}"
@@ -16,15 +17,14 @@ import (
 // returned only after every reference was checked, so an invalid reference later in the template
 // is reported instead.
 func evaluateTemplate(state TFStateAttrs, template string) (result string, hasNull bool, err error) {
-	refs := structpath.References(template)
-	if len(refs) == 0 {
+	ref, ok := structvar.NewRef(template)
+	if !ok {
 		return template, false, nil
 	}
 
 	var missingErr error
 	result = template
-	for _, r := range refs {
-		pathString := r.Path
+	for _, pathString := range ref.References() {
 		path, err := structpath.ParsePath(pathString)
 		if err != nil {
 			return "", false, fmt.Errorf("cannot parse reference path %q: %w", pathString, err)

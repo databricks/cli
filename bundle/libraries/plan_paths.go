@@ -17,8 +17,8 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/patchwheel"
-	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // PlanLocalLibraryPaths returns the local files to upload when applying a saved plan.
@@ -232,23 +232,19 @@ func newUploadOwners(ctx context.Context, b *bundle.Bundle, uploadPath string) u
 		wrapperWheels: make(map[string][]string),
 	}
 	if libs, err := collectLocalLibraries(b); err == nil {
+		root := b.Config.View()
 		for _, source := range slices.Sorted(maps.Keys(libs)) {
 			pattern := filepath.Base(source)
 			for _, loc := range libs[source] {
-				p := loc.configPath.AsSlice()
-				if len(p) < 4 {
+				p := loc.configPath
+				if p.Len() < 4 || p.KeyAt(0) != "resources" {
 					continue
 				}
-				if k, _ := p[0].StringKey(); k != "resources" {
-					continue
-				}
-				group, _ := p[1].StringKey()
-				name, _ := p[2].StringKey()
-				key := "resources." + group + "." + name
+				key := p.Prefix(3).KeyString()
 				if owners.libraries[key] == nil {
 					owners.libraries[key] = make(map[string][]string)
 				}
-				field := configLocation(&b.Config, p[3:])
+				field := configLocation(root, p.Prefix(3), p.SkipPrefix(3))
 				owners.libraries[key][field] = append(owners.libraries[key][field], pattern)
 			}
 		}
@@ -356,36 +352,31 @@ func (o uploadOwners) isArtifactOutput(name string) bool {
 // position, so that a location in the configuration and in a resource's state agree.
 var listElementKeys = []string{"task_key", "environment_key"}
 
-// configLocation returns the location of the configuration value at the last node of
-// rel, a path inside a resource, in the form forEachField reports for a resource's
-// state (see locationOf).
-func configLocation(root *config.Root, rel []*structpath.PathNode) string {
+// configLocation returns the location of the configuration value at prefix+rel in
+// the form forEachField reports for a resource's state (see locationOf).
+func configLocation(root structvar.View, prefix, rel *structpath.PathNode) string {
 	var parts []string
-	for _, node := range rel {
-		if k, ok := node.StringKey(); ok {
+	current := prefix
+	for _, c := range rel.AsSlice() {
+		if k, ok := c.StringKey(); ok {
+			current = structpath.NewStringKey(current, k)
 			parts = append(parts, k)
 			continue
 		}
-		if id := configElementID(root, node); id != "" && len(parts) > 0 {
+		i, ok := c.Index()
+		if !ok {
+			continue
+		}
+		current = structpath.NewIndex(current, i)
+		v := root.Lookup(current)
+		if !v.IsValid() {
+			continue
+		}
+		if id := elementID(v.AsAny()); id != "" && len(parts) > 0 {
 			parts[len(parts)-1] += "[" + id + "]"
 		}
 	}
 	return strings.Join(parts, ".")
-}
-
-// configElementID returns the identifying key of the list element at path (see
-// listElementKeys).
-func configElementID(root *config.Root, path *structpath.PathNode) string {
-	for _, k := range listElementKeys {
-		v, err := structaccess.Get(root, structpath.NewDotString(path, k))
-		if err != nil {
-			continue
-		}
-		if s, ok := v.(string); ok && s != "" {
-			return k + "=" + s
-		}
-	}
-	return ""
 }
 
 // elementID returns the identifying key of a list element (see listElementKeys).

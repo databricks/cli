@@ -5,82 +5,129 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"maps"
+	"reflect"
 	"slices"
-	"strings"
 	"sync"
 
-	"github.com/databricks/cli/bundle/internal/validation/generated"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structinfo"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // The schema-wide checks of Go's validate.Required and validate.Enum (required.go, enum.go): they
 // walk the config the command gets, which is the JSON the encoder writes, in its order, and look
-// each path up in the tables Go generates from the SDK's annotations.
+// each path up in the information Go reads of the config types (libs/structs/structinfo): the
+// fields without omitempty are required, a string type with a Values method is an enum.
 
-// schemaPatterns is a trie of the patterns of a table: a key, "*" for any key, "[*]" for any index.
-type schemaPatterns struct {
-	children map[string]*schemaPatterns
-	pattern  string
+// schemaNode is the type of the values at a path of the walk; t is nil below a path Go does not
+// check.
+type schemaNode struct {
+	t *structinfo.Type
+	// mapEntry is set for an entry of a map.
+	mapEntry bool
 }
 
-func (t *schemaPatterns) insert(pattern string) {
-	node := t
-	for _, seg := range splitPattern(pattern) {
-		if node.children == nil {
-			node.children = map[string]*schemaPatterns{}
-		}
-		next := node.children[seg]
-		if next == nil {
-			next = &schemaPatterns{}
-			node.children[seg] = next
-		}
-		node = next
+var (
+	rootSchemaType = sync.OnceValue(func() *structinfo.Type { return structinfo.For(reflect.TypeFor[config.Root]()) })
+	// schemaFieldIndex holds, by struct type, the index of each field in Fields by its key.
+	schemaFieldIndex sync.Map
+)
+
+func rootSchema() schemaNode { return schemaNode{t: rootSchemaType()} }
+
+// deref is the type a pointer points to, the type itself for any other.
+func (n schemaNode) deref() *structinfo.Type {
+	t := n.t
+	for t != nil && t.Kind == structinfo.KindPtr {
+		t = t.Elem
 	}
-	node.pattern = pattern
+	return t
 }
 
-// splitPattern splits "a.*.b[*].c" into a, *, b, [*], c.
-func splitPattern(p string) []string {
-	var out []string
-	for part := range strings.SplitSeq(p, ".") {
-		name, rest, _ := strings.Cut(part, "[")
-		out = append(out, name)
-		for rest != "" {
-			out = append(out, "[*]")
-			_, rest, _ = strings.Cut(rest, "[")
+// child is the node of the next step: a field of a struct, an entry of a map, an element of a list.
+func (n schemaNode) child(p pathPart) schemaNode {
+	t := n.deref()
+	if t == nil {
+		return schemaNode{}
+	}
+	switch t.Kind {
+	case structinfo.KindStruct:
+		// Targets and environments are merged into the root.
+		if p.isIndex || t == rootSchemaType() && (p.key == "targets" || p.key == "environments") {
+			return schemaNode{}
 		}
+		i, ok := fieldIndex(t)[p.key]
+		// Go skips the internal and read-only fields and what is below them.
+		if !ok || t.Fields[i].Hidden {
+			return schemaNode{}
+		}
+		return schemaNode{t: t.Fields[i].Type}
+	case structinfo.KindMap:
+		if p.isIndex {
+			return schemaNode{}
+		}
+		return schemaNode{t: t.Elem, mapEntry: true}
+	case structinfo.KindSlice:
+		if !p.isIndex {
+			return schemaNode{}
+		}
+		return schemaNode{t: t.Elem}
+	default:
+		return schemaNode{}
+	}
+}
+
+func fieldIndex(t *structinfo.Type) map[string]int {
+	if m, ok := schemaFieldIndex.Load(t); ok {
+		return m.(map[string]int)
+	}
+	m := make(map[string]int, len(t.Fields))
+	for i := range t.Fields {
+		if _, ok := m[t.Fields[i].Key]; !ok {
+			m[t.Fields[i].Key] = i
+		}
+	}
+	schemaFieldIndex.Store(t, m)
+	return m
+}
+
+// required is the keys of the required fields of a struct at the node.
+func (n schemaNode) required() []string {
+	t := n.deref()
+	if t == nil || t.Kind != structinfo.KindStruct {
+		return nil
+	}
+	var out []string
+	for _, i := range t.Required {
+		out = append(out, t.Fields[i].Key)
 	}
 	return out
 }
 
-// child is the node of the next step: a key, its wildcard, or an index.
-func (t *schemaPatterns) child(p pathPart) *schemaPatterns {
-	if t == nil {
-		return nil
+// enum is the values of an enum at the node, nil for a node that is not one.
+func (n schemaNode) enum() []string {
+	if t := n.deref(); t != nil {
+		return t.Enum
 	}
-	if p.isIndex {
-		return t.children["[*]"]
-	}
-	if c := t.children[p.key]; c != nil {
-		return c
-	}
-	return t.children["*"]
+	return nil
 }
 
-// requiredPatterns and enumPatterns are the tries of Go's tables.
-var (
-	requiredPatterns = sync.OnceValue(func() *schemaPatterns { return patternTrie(generated.RequiredFields) })
-	enumPatterns     = sync.OnceValue(func() *schemaPatterns { return patternTrie(generated.EnumFields) })
-)
-
-func patternTrie(table map[string][]string) *schemaPatterns {
-	t := &schemaPatterns{}
-	for _, k := range slices.Sorted(maps.Keys(table)) {
-		t.insert(k)
+// SchemaAt returns the required fields of the struct at path and the values of the enum at path,
+// as the schema checks read them. The interpreter's schema() reads them here too.
+func SchemaAt(path *structpath.PathNode) (required, enum []string) {
+	n := rootSchema()
+	for _, node := range path.AsSlice() {
+		if i, ok := node.Index(); ok {
+			n = n.child(pathPart{index: i, isIndex: true})
+		} else if k, ok := node.StringKey(); ok {
+			n = n.child(pathPart{key: k})
+		} else {
+			return nil, nil
+		}
 	}
-	return t
+	return n.required(), n.enum()
 }
 
 // stepSchemaChecks warns about a required field that is not set (Go required.go: a map of a type
@@ -105,7 +152,7 @@ func (s *state) stepSchemaChecks() {
 	// The order of the keys of an object is the order the encoder wrote them: decode it again to
 	// keep it, as Go's walk follows the order of its tree.
 	w := schemaWalk{s: s, order: keyOrder(encoded)}
-	w.value(nil, v, requiredPatterns(), enumPatterns())
+	w.value(nil, v, rootSchema())
 	// Go sorts each list, since its walk of a map has no order (required.go sortDiagnostics, enum.go)
 	sortSchemaDiags(w.required, true)
 	sortSchemaDiags(w.enums, false)
@@ -135,41 +182,41 @@ type schemaWalk struct {
 	required, enums Diagnostics
 }
 
-func (w *schemaWalk) value(path []pathPart, v any, req, enum *schemaPatterns) {
+func (w *schemaWalk) value(path []pathPart, v any, node schemaNode) {
 	key := structPaths(path)
 	text := ""
 	if len(path) > 0 {
 		text = key[0].String()
 	}
-	if req != nil && req.pattern != "" {
-		w.checkRequired(path, text, v, req.pattern)
+	if fields := node.required(); len(fields) > 0 {
+		w.checkRequired(path, text, v, fields, node.mapEntry)
 	}
-	if enum != nil && enum.pattern != "" {
-		w.checkEnum(path, v, enum.pattern)
+	if values := node.enum(); values != nil {
+		w.checkEnum(path, v, values)
 	}
 	switch x := v.(type) {
 	case map[string]any:
 		for _, k := range w.order[text] {
 			p := append(slices.Clone(path), pathPart{key: k})
-			w.value(p, x[k], req.child(pathPart{key: k}), enum.child(pathPart{key: k}))
+			w.value(p, x[k], node.child(pathPart{key: k}))
 		}
 	case []any:
 		for i, e := range x {
 			p := append(slices.Clone(path), pathPart{index: i, isIndex: true})
-			w.value(p, e, req.child(pathPart{isIndex: true}), enum.child(pathPart{isIndex: true}))
+			w.value(p, e, node.child(pathPart{isIndex: true}))
 		}
 	}
 }
 
-func (w *schemaWalk) checkRequired(path []pathPart, text string, v any, pattern string) {
+func (w *schemaWalk) checkRequired(path []pathPart, text string, v any, fields []string, mapEntry bool) {
 	if str, ok := v.(string); ok && rt.IsPure(str) {
 		return
 	}
-	if v == nil && len(path) > 0 && !path[len(path)-1].isIndex && !strings.HasSuffix(pattern, "*") {
+	if v == nil && len(path) > 0 && !path[len(path)-1].isIndex && !mapEntry {
 		return
 	}
 	m, _ := v.(map[string]any)
-	for _, field := range generated.RequiredFields[pattern] {
+	for _, field := range fields {
 		if f, ok := m[field]; ok && f != nil {
 			continue
 		}
@@ -183,12 +230,11 @@ func (w *schemaWalk) checkRequired(path []pathPart, text string, v any, pattern 
 	}
 }
 
-func (w *schemaWalk) checkEnum(path []pathPart, v any, pattern string) {
+func (w *schemaWalk) checkEnum(path []pathPart, v any, values []string) {
 	str, ok := v.(string)
 	if !ok || rt.HasRefText(str) {
 		return
 	}
-	values := generated.EnumFields[pattern]
 	if slices.Contains(values, str) {
 		return
 	}

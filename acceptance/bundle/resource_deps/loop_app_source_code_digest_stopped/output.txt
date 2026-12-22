@@ -2,7 +2,7 @@
 >>> [CLI] bundle validate
 Warning: internal field: source_code_digest
   at resources.apps.myapp.source_code_digest
-  in databricks.yml:11:7
+  in databricks.yml:11:27
 
 The CLI sets this field. The value in the configuration is ignored.
 
@@ -17,7 +17,7 @@ Found 1 warning
 >>> [CLI] bundle deploy
 Warning: internal field: source_code_digest
   at resources.apps.myapp.source_code_digest
-  in databricks.yml:11:7
+  in databricks.yml:11:27
 
 The CLI sets this field. The value in the configuration is ignored.
 

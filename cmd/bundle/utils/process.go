@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/reftable"
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/deploy"
 	"github.com/databricks/cli/bundle/deploy/metadata"
@@ -232,9 +233,9 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	// Initialization resolves variable references, so note them before it runs.
-	var references config.ReferenceSnapshot
+	var references reftable.Snapshot
 	if opts.IncludeReferences {
-		references = b.Config.SnapshotReferences()
+		references = reftable.NewSnapshot(b.Config.View())
 	}
 
 	if !opts.SkipInitialize {
@@ -250,21 +251,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	if b != nil {
 		// Include location information in the output if the flag is set.
 		if opts.IncludeLocations {
-			bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
-				// Make all paths relative to the bundle root.
-				if err := b.Config.PopulateLocations(b.BundleRootPath); err != nil {
-					logdiag.LogError(ctx, err)
-				}
-			})
+			bundle.ApplyContext(ctx, b, mutator.PopulateLocations())
 		}
 
 		// Include reference information in the output if the flag is set.
 		if opts.IncludeReferences {
-			bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
-				b.Config.PopulateReferences(references, func(path *structpath.PathNode) bool {
-					return validate.IsSensitivePath(b, path)
-				})
-			})
+			bundle.ApplyContext(ctx, b, mutator.PopulateReferences(references))
 		}
 	}
 
@@ -898,7 +890,7 @@ func isNewerVersion(stateVersion, currentVersion string) bool {
 
 func rejectDefinitions(ctx context.Context, b *bundle.Bundle) {
 	if b.Config.Definitions != nil {
-		loc := b.Config.GetLocations("definitions")
+		loc := b.Config.GetLocationsOf(structpath.NewPath(nil, "definitions"))
 		filename := "input yaml"
 		if len(loc) > 0 {
 			filename = filepath.ToSlash(loc[0].File)

@@ -8,8 +8,8 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // UnknownReferenceField is a reference to a field that the target resource type does not have.
@@ -43,20 +43,10 @@ func FindUnknownReferenceFields(configRoot *config.Root, plan *deployplan.Plan) 
 	for _, node := range slices.Sorted(maps.Keys(planned)) {
 		adapter := adapters[config.GetResourceTypeFromKey(node)]
 		// An error here is the plan's to report.
-		nodePath, err := structpath.ParsePath(node)
-		if err != nil {
-			continue
-		}
-		stateType := adapter.StateType()
-		// An error here is the plan's to report.
-		_ = configRoot.WalkNodeReferences(node, func(fieldPath *structpath.PathNode, text string) {
-			// As ExtractReferences: a reference resolves against the state type.
-			if structaccess.ValidatePath(stateType, fieldPath) != nil {
-				return
-			}
+		_ = walkReferences(configRoot, node, adapter.StateType(), func(fullPath, _ *structpath.PathNode, text string) {
+			ref, _ := structvar.NewRef(text)
 			seen := make(map[string]bool)
-			for _, ref := range structpath.References(text) {
-				target := ref.Path
+			for _, target := range ref.References() {
 				if seen[target] || !strings.HasPrefix(target, "resources.") {
 					continue
 				}
@@ -64,7 +54,7 @@ func FindUnknownReferenceFields(configRoot *config.Root, plan *deployplan.Plan) 
 				if err := checkReference(adapters, planned, target); err != nil {
 					result = append(result, UnknownReferenceField{
 						Reference: target,
-						Path:      joinPath(nodePath, fieldPath),
+						Path:      fullPath,
 						Err:       err,
 					})
 				}
@@ -72,21 +62,6 @@ func FindUnknownReferenceFields(configRoot *config.Root, plan *deployplan.Plan) 
 		})
 	}
 	return result, nil
-}
-
-// joinPath is the path of field below the node at base.
-func joinPath(base, field *structpath.PathNode) *structpath.PathNode {
-	out := base
-	for _, n := range field.AsSlice() {
-		if i, ok := n.Index(); ok {
-			out = structpath.NewIndex(out, i)
-		} else if k, v, ok := n.KeyValue(); ok {
-			out = structpath.NewKeyValue(out, k, v)
-		} else if k, ok := n.StringKey(); ok {
-			out = structpath.NewStringKey(out, k)
-		}
-	}
-	return out
 }
 
 // plannedNodes returns the nodes of plan that it does not delete; none for a nil plan.

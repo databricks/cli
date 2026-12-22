@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -52,7 +52,7 @@ func escapeMemberKeyPart(part string) string {
 // case-sensitive.
 func MaterializedFeatureMemberKey(member ml.MaterializedFeature) (string, string) {
 	featureName := member.FeatureName
-	if !structpath.ContainsReference(featureName) {
+	if !structvar.ContainsVariableReference(featureName) {
 		featureName = strings.ToLower(featureName)
 	}
 	parts := []string{"feature_name=" + escapeMemberKeyPart(featureName)}

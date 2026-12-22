@@ -104,23 +104,37 @@ func (m *expandPipelineGlobPaths) Apply(ctx context.Context, b *bundle.Bundle) d
 
 	// Visit each pipeline's "libraries" field and expand any glob patterns.
 	// Sorted so that warnings come in a stable order.
-	for _, key := range slices.Sorted(maps.Keys(b.Config.Resources.Pipelines)) {
-		pipeline := b.Config.Resources.Pipelines[key]
+	for _, name := range slices.Sorted(maps.Keys(b.Config.Resources.Pipelines)) {
+		pipeline := b.Config.Resources.Pipelines[name]
 		if len(pipeline.Libraries) == 0 {
 			continue
 		}
 
 		var expanded []pipelines.PipelineLibrary
+		// origin[i] is the index of the library that expanded[i] comes from.
+		var origin []int
+		libraries := structpath.NewPath(nil, "resources", "pipelines", name, "libraries")
 		for i, lib := range pipeline.Libraries {
-			libPath := structpath.NewPath(nil, "resources", "pipelines", key, "libraries", i)
-			libs, libDiags, err := m.expandLibrary(ctx, b, libPath, lib)
+			libs, libDiags, err := m.expandLibrary(ctx, b, structpath.NewIndex(libraries, i), lib)
 			diags = diags.Extend(libDiags)
 			if err != nil {
 				return diags.Extend(diag.FromErr(err))
 			}
 			expanded = append(expanded, libs...)
+			for range libs {
+				origin = append(origin, i)
+			}
 		}
 		pipeline.Libraries = expanded
+
+		// An expanded library has the locations of the library it comes from, e.g. the
+		// location of the glob. A library never moves to a lower index, so going from the
+		// last one down copies from locations that are not overwritten yet.
+		for i, o := range slices.Backward(origin) {
+			if o != i {
+				b.Config.CopyMetadataAt(structpath.NewIndex(libraries, o), structpath.NewIndex(libraries, i))
+			}
+		}
 	}
 
 	return diags

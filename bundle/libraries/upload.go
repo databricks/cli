@@ -39,8 +39,6 @@ type upload struct {
 type LocationToUpdate struct {
 	configPath *structpath.PathNode
 	location   diag.Location
-	// value is the field at configPath in the typed configuration (see fields.go).
-	value *string
 	// extras is the pip extras suffix (e.g. "[train]") to re-append to the
 	// rewritten remote path. Empty for libraries that carry no extras.
 	extras string

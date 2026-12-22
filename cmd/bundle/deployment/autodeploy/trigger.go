@@ -17,7 +17,7 @@ import (
 	"github.com/databricks/cli/libs/gitwebhooks"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/shellquote"
-	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/spf13/cobra"
 )
@@ -82,7 +82,7 @@ func resolveTrigger(b *bundle.Bundle) (trigger, error) {
 	}
 	// The errors about the origin leave out its URL: LoadGitDetails strips credentials from a
 	// discovered origin, but not from a configured one.
-	if structpath.ContainsReference(git.OriginURL) {
+	if structvar.ContainsVariableReference(git.OriginURL) {
 		return trigger{}, unresolvedGitReference("bundle.git.origin_url")
 	}
 	u, err := url.Parse(git.OriginURL)

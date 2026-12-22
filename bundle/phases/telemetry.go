@@ -405,9 +405,10 @@ func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
 	}
 
 	resourcesCount := int64(0)
-	for _, group := range b.Config.Resources.AllResources() {
-		resourcesCount += int64(len(group.Resources))
-	}
+	b.Config.Resources.IterateAllResources(func(string, string, config.ConfigResource) bool {
+		resourcesCount++
+		return true
+	})
 
 	var jobsIds []string
 	for _, job := range b.Config.Resources.Jobs {

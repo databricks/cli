@@ -2,17 +2,14 @@ package validate
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 )
-
-// libraryTypeFields are the fields of compute.Library that say what the library is.
-// egg is accepted but not suggested in the error: it is deprecated.
-var libraryTypeFields = []string{"whl", "jar", "pypi", "maven", "cran", "requirements", "egg"}
 
 // LibraryType rejects a library entry that sets none of the library types, for example
 // because of a typo such as "wheel" for "whl" (only a warning, and the field is dropped).
@@ -36,31 +33,42 @@ func (*libraryType) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics 
 		severity = diag.Warning
 	}
 
-	for _, pattern := range libraries.LibraryListPatterns() {
-		_, err := dyn.MapByPattern(b.Config.Value(), pattern.Append(dyn.AnyIndex()), func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+	check := func(p *structpath.PathNode, libs *[]compute.Library) bool {
+		for i, lib := range *libs {
+			ip := structpath.NewIndex(p, i)
 			// A whole-entry reference is checked where the referenced entry is defined.
-			if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) {
-				return v, nil
-			}
-			for _, field := range libraryTypeFields {
-				if !isMissingOrEmptyString(v.Get(field)) {
-					return v, nil
-				}
+			if b.Config.IsReferenceAt(ip) || hasLibraryType(lib) {
+				continue
 			}
 			diags = diags.Append(diag.Diagnostic{
 				Severity:  severity,
 				Summary:   "library type is required",
 				Detail:    "Set one of whl, jar, pypi, maven, cran or requirements",
-				Locations: v.Locations(),
-				Paths:     dyn.ToStructPaths(p),
+				Locations: b.Config.GetLocationsOf(ip),
+				Paths:     []*structpath.PathNode{ip},
 			})
-			return v, nil
-		})
-		if err != nil {
-			diags = diags.Extend(diag.FromErr(err))
+		}
+		return true
+	}
+
+	r := &b.Config.Resources
+	for _, nested := range []bool{false, true} {
+		r.IterateTaskLibraries(nested, check)
+	}
+	r.IterateClusterLibraries(check)
+	for _, name := range slices.Sorted(maps.Keys(r.ClusterPolicies)) {
+		if policy := r.ClusterPolicies[name]; policy != nil && policy.Libraries != nil {
+			check(structpath.NewPath(nil, "resources", "cluster_policies", name, "libraries"), &policy.Libraries)
 		}
 	}
 
 	sortDiagnostics(diags)
 	return diags
+}
+
+// hasLibraryType reports whether lib sets one of the library types (egg is accepted but
+// not suggested in the error: it is deprecated).
+func hasLibraryType(lib compute.Library) bool {
+	return lib.Whl != "" || lib.Jar != "" || lib.Pypi != nil || lib.Maven != nil || lib.Cran != nil ||
+		lib.Requirements != "" || lib.Egg != "" //nolint:staticcheck // a deprecated type still sets the library type
 }

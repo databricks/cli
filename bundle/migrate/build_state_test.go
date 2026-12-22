@@ -20,7 +20,7 @@ import (
 // configuration so BuildStateFromTF can find them via ExtractReferences.
 func rootFromYAML(t *testing.T, yaml string) config.Root {
 	t.Helper()
-	root, diags := config.LoadFromBytes("test.yml", []byte(yaml))
+	root, diags := config.LoadFromBytes("test", []byte(yaml))
 	require.NoError(t, diags.Error())
 	return *root
 }

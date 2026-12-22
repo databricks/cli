@@ -40,7 +40,7 @@ func TestAdoptionProvenanceSavedPlanValidation(test *testing.T) {
 	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "plan serial 2 does not match state serial 3")
 }
 
-// ExtractReferences gates references on the state type: a reference in an input-only field
+// extractReferences gates references on the state type: a reference in an input-only field
 // (e.g. a bundle:"readonly" field like volumes' volume_path) must not become a dependency,
 // while references in state fields (e.g. comment) are still extracted.
 func TestExtractReferences_ExcludesReadonlyFields(t *testing.T) {
@@ -60,15 +60,38 @@ resources:
       comment: "${resources.schemas.kept.name}"
       volume_path: "/Volumes/main/${resources.schemas.dropped.name}/myvol"
 `
-	root, diags := config.LoadFromBytes("test.yml", []byte(yml))
+	root, diags := config.LoadFromBytes("test", []byte(yml))
 	require.NoError(t, diags.Error())
 
-	refs, err := ExtractReferences(root, "resources.volumes.v", stateType)
+	refs, err := extractReferences(root, "resources.volumes.v", stateType)
 	require.NoError(t, err)
 
 	assert.Equal(t, map[string]string{
 		"comment": "${resources.schemas.kept.name}",
 	}, refs)
+}
+
+// A plan key is written by KeyString without quoting, so a resource whose name is also
+// valid path syntax (foo['bar']) must still be read back as one key.
+func TestExtractReferences_ResourceNameWithBrackets(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+
+	const yml = `
+resources:
+  volumes:
+    "v['x']":
+      catalog_name: main
+      schema_name: myschema
+      name: myvol
+      comment: "${resources.schemas.kept.name}"
+`
+	root, diags := config.LoadFromBytes("test", []byte(yml))
+	require.NoError(t, diags.Error())
+
+	refs, err := extractReferences(root, "resources.volumes.v['x']", adapters["volumes"].StateType())
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"comment": "${resources.schemas.kept.name}"}, refs)
 }
 
 func TestShouldSkipBackendDefault_ManagedPropertiesOnly(t *testing.T) {

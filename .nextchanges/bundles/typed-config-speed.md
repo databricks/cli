@@ -1,0 +1,1 @@
+* Speed up bundle commands on large bundles: the configuration is kept as typed structs instead of being converted to and from a dynamic tree after every step (on a bundle with 1000 jobs, `bundle validate` is about 20x faster, `bundle plan` about 16x, and both use about 4.5x less memory). ([#8178](https://github.com/databricks/cli/pull/8178))
