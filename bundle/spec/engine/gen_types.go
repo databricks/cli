@@ -1591,23 +1591,25 @@ const (
 )
 
 type RootMeta struct {
-	Self             FieldMeta
-	F                [16]FieldMeta
-	VariablesMeta    map[string]*VariableMeta // variables
-	BundleMeta       *BundleMeta              // bundle
-	IncludeMeta      []FieldMeta              // include
-	WorkspaceMeta    *WorkspaceMeta           // workspace
-	ArtifactsMeta    map[string]*ArtifactMeta // artifacts
-	ResourcesMeta    *ResourcesMeta           // resources
-	TargetsMeta      map[string]*TargetMeta   // targets
-	EnvironmentsMeta map[string]*TargetMeta   // environments
-	SyncMeta         *SyncMeta                // sync
-	RunAsMeta        *JobRunAsMeta            // run_as
-	PresetsMeta      *PresetsMeta             // presets
-	ExperimentalMeta *ExperimentalMeta        // experimental
-	PermissionsMeta  []PermissionMeta         // permissions
-	ScriptsMeta      map[string]*ScriptMeta   // scripts
-	PythonMeta       *PythonMeta              // python
+	Self               FieldMeta
+	F                  [18]FieldMeta
+	VariablesMeta      map[string]*VariableMeta // variables
+	BundleMeta         *BundleMeta              // bundle
+	IncludeMeta        []FieldMeta              // include
+	WorkspaceMeta      *WorkspaceMeta           // workspace
+	ArtifactsMeta      map[string]*ArtifactMeta // artifacts
+	ResourcesMeta      *ResourcesMeta           // resources
+	TargetsMeta        map[string]*TargetMeta   // targets
+	EnvironmentsMeta   map[string]*TargetMeta   // environments
+	SyncMeta           *SyncMeta                // sync
+	RunAsMeta          *JobRunAsMeta            // run_as
+	PresetsMeta        *PresetsMeta             // presets
+	ExperimentalMeta   *ExperimentalMeta        // experimental
+	PermissionsMeta    []PermissionMeta         // permissions
+	LocationsMeta      *LocationsMeta           // __locations
+	ReferenceTableMeta *ReferencesMeta          // __references
+	ScriptsMeta        map[string]*ScriptMeta   // scripts
+	PythonMeta         *PythonMeta              // python
 }
 
 const (
@@ -1624,6 +1626,8 @@ const (
 	fRoot_Presets
 	fRoot_Experimental
 	fRoot_Permissions
+	fRoot_Locations
+	fRoot_References
 	fRoot_Scripts
 	fRoot_Python
 	fRoot_Definitions
@@ -3562,6 +3566,18 @@ const (
 	fWebhookNotifications_OnStart
 	fWebhookNotifications_OnStreamingBacklogExceeded
 	fWebhookNotifications_OnSuccess
+)
+
+type LocationsMeta struct {
+	Self      FieldMeta
+	F         [3]FieldMeta
+	FilesMeta []FieldMeta // files
+}
+
+const (
+	fLocations_Version = iota
+	fLocations_Files
+	fLocations_Locations
 )
 
 type AggregationFunctionMeta struct {
@@ -5616,6 +5632,20 @@ type WeeklyScheduleMeta struct {
 const (
 	fWeeklySchedule_DayOfWeek = iota
 	fWeeklySchedule_Hour
+)
+
+type ReferencesMeta struct {
+	Self            FieldMeta
+	F               [5]FieldMeta
+	ExpressionsMeta map[string]FieldMeta // expressions
+}
+
+const (
+	fReferences_Version = iota
+	fReferences_Expressions
+	fReferences_Variables
+	fReferences_Resources
+	fReferences_Other
 )
 
 type AlertMeta struct {

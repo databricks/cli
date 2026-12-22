@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -102,12 +103,11 @@ func TestSpecLoadSideState(t *testing.T) {
 	assert.Equal(t, []string{filepath.Join("resources", "a.yml")}, b.Config.Include)
 
 	// The locations are those of the files, and a reference in a field that is not a string is
-	// kept as text in the dynamic value.
+	// kept as text beside the typed value.
 	name := b.Config.GetLocation("resources.jobs.a.name")
 	assert.Equal(t, filepath.Join(b.BundleRootPath, "resources", "a.yml"), name.File)
 	assert.Equal(t, 5, name.Line)
-	runs := b.Config.Value().Get("resources").Get("jobs").Get("a").Get("max_concurrent_runs")
-	assert.Equal(t, "${var.suffix}", runs.MustString())
+	assert.Equal(t, "${var.suffix}", b.Config.ReferenceAt(structpath.NewPath(nil, "resources", "jobs", "a", "max_concurrent_runs")))
 }
 
 func TestSpecLoadKeepsTargets(t *testing.T) {

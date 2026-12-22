@@ -2,7 +2,6 @@ package config_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,26 +11,31 @@ import (
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// valueLocations are the locations of every value of v, by the text of its path.
-func valueLocations(t *testing.T, v dyn.Value) (map[string][]diag.Location, map[string]*structpath.PathNode) {
-	out := map[string][]diag.Location{}
-	paths := map[string]*structpath.PathNode{}
-	_, err := dyn.Walk(v, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		node := dyn.ToStructPath(p)
-		out[node.String()] = v.Locations()
-		paths[node.String()] = node
-		return v, nil
-	})
-	require.NoError(t, err)
-	return out, paths
+// viewLocations are the locations of every value of v, by the text of its path.
+func viewLocations(v structvar.View, path *structpath.PathNode, out map[string][]diag.Location, paths map[string]*structpath.PathNode) {
+	if path != nil {
+		out[path.String()] = v.Locations()
+		paths[path.String()] = path
+	}
+	switch v.Kind() {
+	case structvar.KindMap:
+		for k, e := range v.MapItems() {
+			viewLocations(e, structpath.NewStringKey(path, k), out, paths)
+		}
+	case structvar.KindSequence:
+		for i, e := range v.Sequence() {
+			viewLocations(e, structpath.NewIndex(path, i), out, paths)
+		}
+	default:
+	}
 }
 
 // withoutNulls is the JSON value of text without the members that are null: the conversion to the
@@ -98,9 +102,9 @@ func dropZeroObjects(v any) (any, bool) {
 	return v, v == nil
 }
 
-// The bridge gives the code after the engine the dynamic value it reads: converted to the typed
-// configuration it is the engine's tree, it prints as the engine's encoder does, and every value
-// is at the places the engine's meta has for it.
+// The bridge gives the code after the engine the configuration it reads: the typed configuration
+// is the engine's tree, it prints as the engine's encoder does, and every value is at the places the
+// engine's meta has for it.
 func TestSetSpecEngineResultRoundTrip(t *testing.T) {
 	testdata := filepath.Join("..", "spec", "testdata")
 	user := &iam.User{UserName: "steve@example.test", DisplayName: "Steve", Id: "1"}
@@ -125,7 +129,7 @@ func TestSetSpecEngineResultRoundTrip(t *testing.T) {
 			b := &bundle.Bundle{BundleRootPath: dir}
 			require.NoError(t, b.Config.SetSpecEngineResult(wantOutput, meta.Locate))
 
-			gotOutput, err := json.Marshal(b.Config.Value().AsAny())
+			gotOutput, err := json.Marshal(b.Config.View().AsAny())
 			require.NoError(t, err)
 			assert.Equal(t, withoutNulls(t, wantOutput), withoutNulls(t, gotOutput))
 
@@ -141,18 +145,12 @@ func TestSetSpecEngineResultRoundTrip(t *testing.T) {
 				assert.Equal(t, withoutZeroObjects(t, wantTyped), withoutZeroObjects(t, gotTyped))
 			}
 
-			// A mutator converts the dynamic value to the typed tree and back: nothing is lost.
-			before, paths := valueLocations(t, b.Config.Value())
-			bundle.ApplyFuncContext(ctx, b, func(context.Context, *bundle.Bundle) {})
-			after, err := json.Marshal(b.Config.Value().AsAny())
-			require.NoError(t, err)
-			assert.JSONEq(t, string(gotOutput), string(after))
-			after2, _ := valueLocations(t, b.Config.Value())
-			assert.Equal(t, before, after2)
-
+			before := map[string][]diag.Location{}
+			paths := map[string]*structpath.PathNode{}
+			viewLocations(b.Config.View(), nil, before, paths)
 			for path, locations := range before {
 				assert.Equal(t, meta.Locate(paths[path]), locations, path)
-				assert.Equal(t, locations, b.Config.GetLocationsOf(paths[path]), path)
+				assert.Equal(t, locations, b.Config.GetLocationsOfExact(paths[path]), path)
 			}
 		})
 	}

@@ -5,3549 +5,3564 @@ package engine
 const schemaRoot = 0
 
 var schemaTypes = [...]schemaType{
-	{kind: skObj, flags: 0, n: 16, ref: 2618},
-	{kind: skObj, flags: 0, n: 8, ref: 5},
-	{kind: skString, flags: 0, n: 0, ref: 0},
-	{kind: skBool, flags: 0, n: 0, ref: 0},
+	{kind: skObj, flags: 0, n: 18, ref: 2626},
 	{kind: skObj, flags: 0, n: 3, ref: 0},
-	{kind: skList, flags: 0, n: 0, ref: 4},
-	{kind: skObj, flags: 0, n: 2, ref: 3},
+	{kind: skString, flags: 0, n: 0, ref: 0},
 	{kind: skList, flags: 0, n: 0, ref: 2},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 1},
-	{kind: skObj, flags: 0, n: 13, ref: 25},
-	{kind: skObj, flags: 0, n: 4, ref: 15},
 	{kind: skInt, flags: 0, n: 0, ref: 0},
-	{kind: skObj, flags: 0, n: 2, ref: 13},
-	{kind: skObj, flags: 0, n: 5, ref: 19},
-	{kind: skObj, flags: 0, n: 1, ref: 24},
-	{kind: skAny, flags: 0, n: 0, ref: 0},
-	{kind: skObj, flags: 0, n: 14, ref: 2583},
-	{kind: skObj, flags: 0, n: 4, ref: 38},
-	{kind: skList, flags: 0, n: 0, ref: 17},
-	{kind: skObj, flags: 0, n: 7, ref: 42},
+	{kind: skList, flags: 0, n: 0, ref: 4},
+	{kind: skList, flags: 0, n: 0, ref: 5},
+	{kind: skMap, flags: 0, n: 0, ref: 6},
+	{kind: skObj, flags: 0, n: 5, ref: 3},
 	{kind: skMap, flags: 0, n: 0, ref: 2},
-	{kind: skObj, flags: 0, n: 45, ref: 2474},
-	{kind: skObj, flags: 0, n: 23, ref: 80},
-	{kind: skObj, flags: 0, n: 2, ref: 49},
-	{kind: skObj, flags: 0, n: 7, ref: 64},
-	{kind: skObj, flags: 0, n: 3, ref: 53},
-	{kind: skObj, flags: 0, n: 2, ref: 51},
-	{kind: skList, flags: 0, n: 0, ref: 26},
-	{kind: skObj, flags: 0, n: 3, ref: 56},
-	{kind: skObj, flags: 0, n: 2, ref: 62},
-	{kind: skObj, flags: 0, n: 3, ref: 59},
+	{kind: skMap, flags: 0, n: 0, ref: 3},
+	{kind: skObj, flags: 0, n: 8, ref: 13},
+	{kind: skBool, flags: 0, n: 0, ref: 0},
+	{kind: skObj, flags: 0, n: 3, ref: 8},
+	{kind: skList, flags: 0, n: 0, ref: 13},
+	{kind: skObj, flags: 0, n: 2, ref: 11},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 11},
+	{kind: skObj, flags: 0, n: 13, ref: 33},
+	{kind: skObj, flags: 0, n: 4, ref: 23},
+	{kind: skObj, flags: 0, n: 2, ref: 21},
+	{kind: skObj, flags: 0, n: 5, ref: 27},
+	{kind: skObj, flags: 0, n: 1, ref: 32},
+	{kind: skAny, flags: 0, n: 0, ref: 0},
+	{kind: skObj, flags: 0, n: 14, ref: 2591},
+	{kind: skObj, flags: 0, n: 4, ref: 46},
+	{kind: skList, flags: 0, n: 0, ref: 24},
+	{kind: skObj, flags: 0, n: 7, ref: 50},
+	{kind: skObj, flags: 0, n: 45, ref: 2482},
+	{kind: skObj, flags: 0, n: 23, ref: 88},
+	{kind: skObj, flags: 0, n: 2, ref: 57},
+	{kind: skObj, flags: 0, n: 7, ref: 72},
+	{kind: skObj, flags: 0, n: 3, ref: 61},
+	{kind: skObj, flags: 0, n: 2, ref: 59},
+	{kind: skList, flags: 0, n: 0, ref: 32},
+	{kind: skObj, flags: 0, n: 3, ref: 64},
+	{kind: skObj, flags: 0, n: 2, ref: 70},
+	{kind: skObj, flags: 0, n: 3, ref: 67},
 	{kind: skFloat, flags: 0, n: 0, ref: 0},
-	{kind: skObj, flags: 0, n: 2, ref: 72},
-	{kind: skObj, flags: 0, n: 1, ref: 71},
-	{kind: skList, flags: 0, n: 0, ref: 33},
-	{kind: skObj, flags: 0, n: 3, ref: 74},
-	{kind: skList, flags: 0, n: 0, ref: 35},
-	{kind: skObj, flags: 0, n: 3, ref: 77},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 22},
-	{kind: skObj, flags: 0, n: 44, ref: 199},
-	{kind: skObj, flags: 0, n: 18, ref: 121},
-	{kind: skObj, flags: 0, n: 1, ref: 103},
-	{kind: skObj, flags: 0, n: 3, ref: 104},
-	{kind: skList, flags: 0, n: 0, ref: 42},
-	{kind: skObj, flags: 0, n: 6, ref: 111},
-	{kind: skObj, flags: 0, n: 4, ref: 107},
-	{kind: skObj, flags: 0, n: 2, ref: 117},
-	{kind: skObj, flags: 0, n: 2, ref: 119},
-	{kind: skObj, flags: 0, n: 3, ref: 139},
-	{kind: skObj, flags: 0, n: 3, ref: 142},
-	{kind: skObj, flags: 0, n: 2, ref: 148},
-	{kind: skObj, flags: 0, n: 3, ref: 145},
-	{kind: skList, flags: 0, n: 0, ref: 51},
-	{kind: skObj, flags: 0, n: 12, ref: 176},
-	{kind: skObj, flags: 0, n: 2, ref: 150},
-	{kind: skObj, flags: 0, n: 3, ref: 152},
-	{kind: skObj, flags: 0, n: 2, ref: 155},
-	{kind: skObj, flags: 0, n: 3, ref: 157},
-	{kind: skObj, flags: 0, n: 2, ref: 160},
-	{kind: skObj, flags: 0, n: 3, ref: 162},
+	{kind: skObj, flags: 0, n: 2, ref: 80},
+	{kind: skObj, flags: 0, n: 1, ref: 79},
+	{kind: skList, flags: 0, n: 0, ref: 39},
+	{kind: skObj, flags: 0, n: 3, ref: 82},
+	{kind: skList, flags: 0, n: 0, ref: 41},
+	{kind: skObj, flags: 0, n: 3, ref: 85},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 28},
+	{kind: skObj, flags: 0, n: 44, ref: 207},
+	{kind: skObj, flags: 0, n: 18, ref: 129},
+	{kind: skObj, flags: 0, n: 1, ref: 111},
+	{kind: skObj, flags: 0, n: 3, ref: 112},
+	{kind: skList, flags: 0, n: 0, ref: 48},
+	{kind: skObj, flags: 0, n: 6, ref: 119},
+	{kind: skObj, flags: 0, n: 4, ref: 115},
+	{kind: skObj, flags: 0, n: 2, ref: 125},
+	{kind: skObj, flags: 0, n: 2, ref: 127},
+	{kind: skObj, flags: 0, n: 3, ref: 147},
+	{kind: skObj, flags: 0, n: 3, ref: 150},
+	{kind: skObj, flags: 0, n: 2, ref: 156},
+	{kind: skObj, flags: 0, n: 3, ref: 153},
+	{kind: skList, flags: 0, n: 0, ref: 57},
+	{kind: skObj, flags: 0, n: 12, ref: 184},
+	{kind: skObj, flags: 0, n: 2, ref: 158},
+	{kind: skObj, flags: 0, n: 3, ref: 160},
+	{kind: skObj, flags: 0, n: 2, ref: 163},
 	{kind: skObj, flags: 0, n: 3, ref: 165},
 	{kind: skObj, flags: 0, n: 2, ref: 168},
-	{kind: skObj, flags: 0, n: 2, ref: 170},
-	{kind: skObj, flags: 0, n: 4, ref: 172},
-	{kind: skList, flags: 0, n: 0, ref: 53},
-	{kind: skObj, flags: 0, n: 3, ref: 188},
-	{kind: skObj, flags: 0, n: 4, ref: 191},
-	{kind: skList, flags: 0, n: 0, ref: 66},
-	{kind: skObj, flags: 0, n: 1, ref: 198},
-	{kind: skObj, flags: 0, n: 3, ref: 195},
-	{kind: skList, flags: 0, n: 0, ref: 68},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 39},
-	{kind: skObj, flags: 0, n: 16, ref: 251},
-	{kind: skObj, flags: 0, n: 2, ref: 243},
-	{kind: skList, flags: 0, n: 0, ref: 73},
-	{kind: skObj, flags: 0, n: 3, ref: 248},
-	{kind: skObj, flags: 0, n: 3, ref: 245},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 72},
-	{kind: skObj, flags: 0, n: 12, ref: 285},
-	{kind: skObj, flags: 0, n: 7, ref: 274},
-	{kind: skObj, flags: 0, n: 2, ref: 267},
-	{kind: skObj, flags: 0, n: 3, ref: 269},
-	{kind: skObj, flags: 0, n: 2, ref: 272},
+	{kind: skObj, flags: 0, n: 3, ref: 170},
+	{kind: skObj, flags: 0, n: 3, ref: 173},
+	{kind: skObj, flags: 0, n: 2, ref: 176},
+	{kind: skObj, flags: 0, n: 2, ref: 178},
+	{kind: skObj, flags: 0, n: 4, ref: 180},
+	{kind: skList, flags: 0, n: 0, ref: 59},
+	{kind: skObj, flags: 0, n: 3, ref: 196},
+	{kind: skObj, flags: 0, n: 4, ref: 199},
+	{kind: skList, flags: 0, n: 0, ref: 72},
+	{kind: skObj, flags: 0, n: 1, ref: 206},
+	{kind: skObj, flags: 0, n: 3, ref: 203},
+	{kind: skList, flags: 0, n: 0, ref: 74},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 45},
+	{kind: skObj, flags: 0, n: 16, ref: 259},
+	{kind: skObj, flags: 0, n: 2, ref: 251},
 	{kind: skList, flags: 0, n: 0, ref: 79},
-	{kind: skObj, flags: 0, n: 4, ref: 281},
-	{kind: skList, flags: 0, n: 0, ref: 84},
+	{kind: skObj, flags: 0, n: 3, ref: 256},
+	{kind: skObj, flags: 0, n: 3, ref: 253},
 	{kind: skMap, flags: stNullEntry, n: 0, ref: 78},
-	{kind: skObj, flags: 0, n: 41, ref: 360},
-	{kind: skObj, flags: 0, n: 2, ref: 297},
-	{kind: skObj, flags: 0, n: 10, ref: 299},
-	{kind: skObj, flags: 0, n: 5, ref: 311},
-	{kind: skObj, flags: 0, n: 2, ref: 309},
-	{kind: skObj, flags: 0, n: 3, ref: 325},
-	{kind: skObj, flags: 0, n: 1, ref: 316},
-	{kind: skObj, flags: 0, n: 7, ref: 317},
+	{kind: skObj, flags: 0, n: 12, ref: 293},
+	{kind: skObj, flags: 0, n: 7, ref: 282},
+	{kind: skObj, flags: 0, n: 2, ref: 275},
+	{kind: skObj, flags: 0, n: 3, ref: 277},
+	{kind: skObj, flags: 0, n: 2, ref: 280},
+	{kind: skList, flags: 0, n: 0, ref: 85},
+	{kind: skObj, flags: 0, n: 4, ref: 289},
+	{kind: skList, flags: 0, n: 0, ref: 90},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 84},
+	{kind: skObj, flags: 0, n: 41, ref: 368},
+	{kind: skObj, flags: 0, n: 2, ref: 305},
+	{kind: skObj, flags: 0, n: 10, ref: 307},
+	{kind: skObj, flags: 0, n: 5, ref: 319},
+	{kind: skObj, flags: 0, n: 2, ref: 317},
+	{kind: skObj, flags: 0, n: 3, ref: 333},
 	{kind: skObj, flags: 0, n: 1, ref: 324},
-	{kind: skObj, flags: 0, n: 2, ref: 330},
-	{kind: skObj, flags: 0, n: 2, ref: 328},
-	{kind: skObj, flags: 0, n: 2, ref: 332},
-	{kind: skObj, flags: 0, n: 8, ref: 334},
-	{kind: skObj, flags: 0, n: 7, ref: 346},
-	{kind: skObj, flags: 0, n: 1, ref: 342},
-	{kind: skObj, flags: 0, n: 1, ref: 343},
-	{kind: skObj, flags: 0, n: 1, ref: 344},
-	{kind: skObj, flags: 0, n: 1, ref: 345},
-	{kind: skList, flags: 0, n: 0, ref: 100},
-	{kind: skObj, flags: 0, n: 4, ref: 353},
+	{kind: skObj, flags: 0, n: 7, ref: 325},
+	{kind: skObj, flags: 0, n: 1, ref: 332},
+	{kind: skObj, flags: 0, n: 2, ref: 338},
+	{kind: skObj, flags: 0, n: 2, ref: 336},
+	{kind: skObj, flags: 0, n: 2, ref: 340},
+	{kind: skObj, flags: 0, n: 8, ref: 342},
+	{kind: skObj, flags: 0, n: 7, ref: 354},
+	{kind: skObj, flags: 0, n: 1, ref: 350},
+	{kind: skObj, flags: 0, n: 1, ref: 351},
+	{kind: skObj, flags: 0, n: 1, ref: 352},
+	{kind: skObj, flags: 0, n: 1, ref: 353},
 	{kind: skList, flags: 0, n: 0, ref: 106},
-	{kind: skObj, flags: 0, n: 1, ref: 359},
-	{kind: skObj, flags: 0, n: 2, ref: 357},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 87},
-	{kind: skObj, flags: 0, n: 19, ref: 401},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 111},
-	{kind: skObj, flags: 0, n: 8, ref: 463},
-	{kind: skObj, flags: 0, n: 2, ref: 425},
-	{kind: skObj, flags: 0, n: 2, ref: 423},
-	{kind: skObj, flags: 0, n: 3, ref: 420},
-	{kind: skList, flags: 0, n: 0, ref: 11},
-	{kind: skObj, flags: 0, n: 20, ref: 443},
-	{kind: skObj, flags: 0, n: 5, ref: 427},
-	{kind: skList, flags: 0, n: 0, ref: 119},
-	{kind: skObj, flags: 0, n: 6, ref: 432},
-	{kind: skObj, flags: 0, n: 3, ref: 438},
-	{kind: skObj, flags: 0, n: 0, ref: 441},
-	{kind: skObj, flags: 0, n: 2, ref: 441},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 113},
-	{kind: skObj, flags: 0, n: 9, ref: 471},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 126},
-	{kind: skObj, flags: 0, n: 31, ref: 487},
-	{kind: skObj, flags: 0, n: 5, ref: 480},
-	{kind: skList, flags: 0, n: 0, ref: 129},
-	{kind: skObj, flags: 0, n: 2, ref: 485},
-	{kind: skList, flags: 0, n: 0, ref: 131},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 128},
-	{kind: skObj, flags: 0, n: 9, ref: 529},
-	{kind: skObj, flags: 0, n: 4, ref: 518},
-	{kind: skList, flags: 0, n: 0, ref: 135},
-	{kind: skObj, flags: 0, n: 2, ref: 522},
-	{kind: skList, flags: 0, n: 0, ref: 137},
-	{kind: skObj, flags: 0, n: 1, ref: 528},
-	{kind: skObj, flags: 0, n: 4, ref: 524},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 134},
-	{kind: skObj, flags: 0, n: 16, ref: 555},
-	{kind: skObj, flags: 0, n: 6, ref: 546},
-	{kind: skObj, flags: 0, n: 4, ref: 538},
-	{kind: skObj, flags: 0, n: 2, ref: 542},
-	{kind: skObj, flags: 0, n: 2, ref: 544},
-	{kind: skObj, flags: 0, n: 1, ref: 554},
+	{kind: skObj, flags: 0, n: 4, ref: 361},
+	{kind: skList, flags: 0, n: 0, ref: 112},
+	{kind: skObj, flags: 0, n: 1, ref: 367},
+	{kind: skObj, flags: 0, n: 2, ref: 365},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 93},
+	{kind: skObj, flags: 0, n: 19, ref: 409},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 117},
+	{kind: skObj, flags: 0, n: 8, ref: 471},
+	{kind: skObj, flags: 0, n: 2, ref: 433},
+	{kind: skObj, flags: 0, n: 2, ref: 431},
+	{kind: skObj, flags: 0, n: 3, ref: 428},
+	{kind: skObj, flags: 0, n: 20, ref: 451},
+	{kind: skObj, flags: 0, n: 5, ref: 435},
+	{kind: skList, flags: 0, n: 0, ref: 124},
+	{kind: skObj, flags: 0, n: 6, ref: 440},
+	{kind: skObj, flags: 0, n: 3, ref: 446},
+	{kind: skObj, flags: 0, n: 0, ref: 449},
+	{kind: skObj, flags: 0, n: 2, ref: 449},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 119},
+	{kind: skObj, flags: 0, n: 9, ref: 479},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 131},
+	{kind: skObj, flags: 0, n: 31, ref: 495},
+	{kind: skObj, flags: 0, n: 5, ref: 488},
+	{kind: skList, flags: 0, n: 0, ref: 134},
+	{kind: skObj, flags: 0, n: 2, ref: 493},
+	{kind: skList, flags: 0, n: 0, ref: 136},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 133},
+	{kind: skObj, flags: 0, n: 9, ref: 537},
+	{kind: skObj, flags: 0, n: 4, ref: 526},
+	{kind: skList, flags: 0, n: 0, ref: 140},
+	{kind: skObj, flags: 0, n: 2, ref: 530},
+	{kind: skList, flags: 0, n: 0, ref: 142},
+	{kind: skObj, flags: 0, n: 1, ref: 536},
+	{kind: skObj, flags: 0, n: 4, ref: 532},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 139},
+	{kind: skObj, flags: 0, n: 16, ref: 563},
+	{kind: skObj, flags: 0, n: 6, ref: 554},
+	{kind: skObj, flags: 0, n: 4, ref: 546},
+	{kind: skObj, flags: 0, n: 2, ref: 550},
 	{kind: skObj, flags: 0, n: 2, ref: 552},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 142},
-	{kind: skObj, flags: 0, n: 9, ref: 592},
-	{kind: skObj, flags: 0, n: 1, ref: 571},
-	{kind: skObj, flags: 0, n: 3, ref: 589},
-	{kind: skObj, flags: 0, n: 1, ref: 572},
-	{kind: skObj, flags: 0, n: 3, ref: 575},
-	{kind: skObj, flags: 0, n: 2, ref: 573},
-	{kind: skList, flags: 0, n: 0, ref: 155},
-	{kind: skObj, flags: 0, n: 7, ref: 582},
-	{kind: skObj, flags: 0, n: 2, ref: 578},
-	{kind: skList, flags: 0, n: 0, ref: 158},
-	{kind: skObj, flags: 0, n: 2, ref: 580},
+	{kind: skObj, flags: 0, n: 1, ref: 562},
+	{kind: skObj, flags: 0, n: 2, ref: 560},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 147},
+	{kind: skObj, flags: 0, n: 9, ref: 600},
+	{kind: skObj, flags: 0, n: 1, ref: 579},
+	{kind: skObj, flags: 0, n: 3, ref: 597},
+	{kind: skObj, flags: 0, n: 1, ref: 580},
+	{kind: skObj, flags: 0, n: 3, ref: 583},
+	{kind: skObj, flags: 0, n: 2, ref: 581},
 	{kind: skList, flags: 0, n: 0, ref: 160},
-	{kind: skList, flags: 0, n: 0, ref: 152},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 150},
-	{kind: skObj, flags: 0, n: 20, ref: 750},
-	{kind: skObj, flags: 0, n: 1, ref: 601},
+	{kind: skObj, flags: 0, n: 7, ref: 590},
+	{kind: skObj, flags: 0, n: 2, ref: 586},
+	{kind: skList, flags: 0, n: 0, ref: 163},
+	{kind: skObj, flags: 0, n: 2, ref: 588},
 	{kind: skList, flags: 0, n: 0, ref: 165},
-	{kind: skObj, flags: 0, n: 7, ref: 691},
-	{kind: skObj, flags: 0, n: 18, ref: 657},
-	{kind: skObj, flags: 0, n: 3, ref: 602},
-	{kind: skObj, flags: 0, n: 4, ref: 605},
+	{kind: skList, flags: 0, n: 0, ref: 157},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 155},
+	{kind: skObj, flags: 0, n: 20, ref: 758},
 	{kind: skObj, flags: 0, n: 1, ref: 609},
-	{kind: skObj, flags: 0, n: 1, ref: 610},
-	{kind: skObj, flags: 0, n: 2, ref: 611},
-	{kind: skObj, flags: 0, n: 3, ref: 613},
-	{kind: skObj, flags: 0, n: 3, ref: 616},
+	{kind: skList, flags: 0, n: 0, ref: 170},
+	{kind: skObj, flags: 0, n: 7, ref: 699},
+	{kind: skObj, flags: 0, n: 18, ref: 665},
+	{kind: skObj, flags: 0, n: 3, ref: 610},
+	{kind: skObj, flags: 0, n: 4, ref: 613},
+	{kind: skObj, flags: 0, n: 1, ref: 617},
+	{kind: skObj, flags: 0, n: 1, ref: 618},
 	{kind: skObj, flags: 0, n: 2, ref: 619},
 	{kind: skObj, flags: 0, n: 3, ref: 621},
 	{kind: skObj, flags: 0, n: 3, ref: 624},
-	{kind: skObj, flags: 0, n: 1, ref: 627},
-	{kind: skObj, flags: 0, n: 1, ref: 628},
-	{kind: skObj, flags: 0, n: 1, ref: 629},
-	{kind: skObj, flags: 0, n: 1, ref: 630},
-	{kind: skObj, flags: 0, n: 1, ref: 631},
-	{kind: skObj, flags: 0, n: 6, ref: 649},
-	{kind: skObj, flags: 0, n: 2, ref: 632},
-	{kind: skObj, flags: 0, n: 2, ref: 634},
-	{kind: skObj, flags: 0, n: 6, ref: 636},
-	{kind: skObj, flags: 0, n: 4, ref: 642},
-	{kind: skObj, flags: 0, n: 3, ref: 646},
-	{kind: skObj, flags: 0, n: 1, ref: 655},
-	{kind: skObj, flags: 0, n: 1, ref: 656},
-	{kind: skObj, flags: 0, n: 1, ref: 675},
-	{kind: skObj, flags: 0, n: 2, ref: 678},
-	{kind: skObj, flags: 0, n: 2, ref: 676},
-	{kind: skList, flags: 0, n: 0, ref: 194},
-	{kind: skObj, flags: 0, n: 2, ref: 680},
-	{kind: skList, flags: 0, n: 0, ref: 196},
+	{kind: skObj, flags: 0, n: 2, ref: 627},
+	{kind: skObj, flags: 0, n: 3, ref: 629},
+	{kind: skObj, flags: 0, n: 3, ref: 632},
+	{kind: skObj, flags: 0, n: 1, ref: 635},
+	{kind: skObj, flags: 0, n: 1, ref: 636},
+	{kind: skObj, flags: 0, n: 1, ref: 637},
+	{kind: skObj, flags: 0, n: 1, ref: 638},
+	{kind: skObj, flags: 0, n: 1, ref: 639},
+	{kind: skObj, flags: 0, n: 6, ref: 657},
+	{kind: skObj, flags: 0, n: 2, ref: 640},
+	{kind: skObj, flags: 0, n: 2, ref: 642},
+	{kind: skObj, flags: 0, n: 6, ref: 644},
+	{kind: skObj, flags: 0, n: 4, ref: 650},
+	{kind: skObj, flags: 0, n: 3, ref: 654},
+	{kind: skObj, flags: 0, n: 1, ref: 663},
+	{kind: skObj, flags: 0, n: 1, ref: 664},
+	{kind: skObj, flags: 0, n: 1, ref: 683},
 	{kind: skObj, flags: 0, n: 2, ref: 686},
 	{kind: skObj, flags: 0, n: 2, ref: 684},
-	{kind: skObj, flags: 0, n: 1, ref: 683},
-	{kind: skObj, flags: 0, n: 1, ref: 682},
 	{kind: skList, flags: 0, n: 0, ref: 199},
-	{kind: skObj, flags: 0, n: 3, ref: 688},
-	{kind: skObj, flags: 0, n: 2, ref: 700},
-	{kind: skObj, flags: 0, n: 2, ref: 698},
-	{kind: skObj, flags: 0, n: 8, ref: 741},
-	{kind: skObj, flags: 0, n: 7, ref: 704},
-	{kind: skObj, flags: 0, n: 2, ref: 702},
-	{kind: skObj, flags: 0, n: 1, ref: 711},
+	{kind: skObj, flags: 0, n: 2, ref: 688},
 	{kind: skList, flags: 0, n: 0, ref: 201},
-	{kind: skObj, flags: 0, n: 5, ref: 712},
-	{kind: skObj, flags: 0, n: 4, ref: 718},
-	{kind: skObj, flags: 0, n: 1, ref: 717},
-	{kind: skList, flags: 0, n: 0, ref: 213},
-	{kind: skObj, flags: 0, n: 1, ref: 722},
-	{kind: skObj, flags: 0, n: 2, ref: 726},
+	{kind: skObj, flags: 0, n: 2, ref: 694},
+	{kind: skObj, flags: 0, n: 2, ref: 692},
+	{kind: skObj, flags: 0, n: 1, ref: 691},
+	{kind: skObj, flags: 0, n: 1, ref: 690},
+	{kind: skList, flags: 0, n: 0, ref: 204},
+	{kind: skObj, flags: 0, n: 3, ref: 696},
+	{kind: skObj, flags: 0, n: 2, ref: 708},
+	{kind: skObj, flags: 0, n: 2, ref: 706},
+	{kind: skObj, flags: 0, n: 8, ref: 749},
+	{kind: skObj, flags: 0, n: 7, ref: 712},
+	{kind: skObj, flags: 0, n: 2, ref: 710},
+	{kind: skObj, flags: 0, n: 1, ref: 719},
+	{kind: skList, flags: 0, n: 0, ref: 206},
+	{kind: skObj, flags: 0, n: 5, ref: 720},
+	{kind: skObj, flags: 0, n: 4, ref: 726},
 	{kind: skObj, flags: 0, n: 1, ref: 725},
-	{kind: skObj, flags: 0, n: 2, ref: 723},
 	{kind: skList, flags: 0, n: 0, ref: 218},
-	{kind: skObj, flags: 0, n: 8, ref: 728},
-	{kind: skObj, flags: 0, n: 5, ref: 736},
-	{kind: skObj, flags: 0, n: 1, ref: 749},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 164},
-	{kind: skObj, flags: 0, n: 16, ref: 851},
-	{kind: skObj, flags: 0, n: 4, ref: 847},
-	{kind: skObj, flags: 0, n: 1, ref: 776},
-	{kind: skObj, flags: 0, n: 4, ref: 772},
-	{kind: skObj, flags: 0, n: 2, ref: 770},
-	{kind: skList, flags: 0, n: 0, ref: 228},
-	{kind: skList, flags: 0, n: 0, ref: 227},
-	{kind: skObj, flags: 0, n: 1, ref: 779},
-	{kind: skObj, flags: 0, n: 2, ref: 777},
+	{kind: skObj, flags: 0, n: 1, ref: 730},
+	{kind: skObj, flags: 0, n: 2, ref: 734},
+	{kind: skObj, flags: 0, n: 1, ref: 733},
+	{kind: skObj, flags: 0, n: 2, ref: 731},
+	{kind: skList, flags: 0, n: 0, ref: 223},
+	{kind: skObj, flags: 0, n: 8, ref: 736},
+	{kind: skObj, flags: 0, n: 5, ref: 744},
+	{kind: skObj, flags: 0, n: 1, ref: 757},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 169},
+	{kind: skObj, flags: 0, n: 16, ref: 859},
+	{kind: skObj, flags: 0, n: 4, ref: 855},
+	{kind: skObj, flags: 0, n: 1, ref: 784},
+	{kind: skObj, flags: 0, n: 4, ref: 780},
+	{kind: skObj, flags: 0, n: 2, ref: 778},
+	{kind: skList, flags: 0, n: 0, ref: 233},
 	{kind: skList, flags: 0, n: 0, ref: 232},
-	{kind: skObj, flags: 0, n: 4, ref: 824},
-	{kind: skObj, flags: 0, n: 5, ref: 788},
-	{kind: skObj, flags: 0, n: 4, ref: 784},
-	{kind: skObj, flags: 0, n: 2, ref: 782},
-	{kind: skObj, flags: 0, n: 2, ref: 780},
-	{kind: skList, flags: 0, n: 0, ref: 236},
-	{kind: skList, flags: 0, n: 0, ref: 235},
-	{kind: skObj, flags: 0, n: 7, ref: 795},
-	{kind: skObj, flags: 0, n: 2, ref: 793},
+	{kind: skObj, flags: 0, n: 1, ref: 787},
+	{kind: skObj, flags: 0, n: 2, ref: 785},
+	{kind: skList, flags: 0, n: 0, ref: 237},
+	{kind: skObj, flags: 0, n: 4, ref: 832},
+	{kind: skObj, flags: 0, n: 5, ref: 796},
+	{kind: skObj, flags: 0, n: 4, ref: 792},
+	{kind: skObj, flags: 0, n: 2, ref: 790},
+	{kind: skObj, flags: 0, n: 2, ref: 788},
 	{kind: skList, flags: 0, n: 0, ref: 241},
-	{kind: skObj, flags: 0, n: 3, ref: 819},
-	{kind: skObj, flags: 0, n: 6, ref: 802},
-	{kind: skList, flags: 0, n: 0, ref: 245},
-	{kind: skObj, flags: 0, n: 5, ref: 808},
-	{kind: skList, flags: 0, n: 0, ref: 247},
-	{kind: skObj, flags: 0, n: 6, ref: 813},
-	{kind: skList, flags: 0, n: 0, ref: 249},
-	{kind: skObj, flags: 0, n: 2, ref: 822},
-	{kind: skObj, flags: 0, n: 4, ref: 843},
-	{kind: skObj, flags: 0, n: 1, ref: 828},
-	{kind: skList, flags: 0, n: 0, ref: 253},
-	{kind: skObj, flags: 0, n: 2, ref: 829},
-	{kind: skList, flags: 0, n: 0, ref: 255},
-	{kind: skObj, flags: 0, n: 3, ref: 838},
-	{kind: skObj, flags: 0, n: 7, ref: 831},
+	{kind: skList, flags: 0, n: 0, ref: 240},
+	{kind: skObj, flags: 0, n: 7, ref: 803},
+	{kind: skObj, flags: 0, n: 2, ref: 801},
+	{kind: skList, flags: 0, n: 0, ref: 246},
+	{kind: skObj, flags: 0, n: 3, ref: 827},
+	{kind: skObj, flags: 0, n: 6, ref: 810},
+	{kind: skList, flags: 0, n: 0, ref: 250},
+	{kind: skObj, flags: 0, n: 5, ref: 816},
+	{kind: skList, flags: 0, n: 0, ref: 252},
+	{kind: skObj, flags: 0, n: 6, ref: 821},
+	{kind: skList, flags: 0, n: 0, ref: 254},
+	{kind: skObj, flags: 0, n: 2, ref: 830},
+	{kind: skObj, flags: 0, n: 4, ref: 851},
+	{kind: skObj, flags: 0, n: 1, ref: 836},
 	{kind: skList, flags: 0, n: 0, ref: 258},
-	{kind: skList, flags: 0, n: 0, ref: 257},
-	{kind: skObj, flags: 0, n: 2, ref: 841},
-	{kind: skList, flags: 0, n: 0, ref: 261},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 224},
-	{kind: skObj, flags: 0, n: 12, ref: 867},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 264},
-	{kind: skObj, flags: 0, n: 21, ref: 900},
-	{kind: skObj, flags: 0, n: 4, ref: 879},
-	{kind: skObj, flags: 0, n: 3, ref: 883},
-	{kind: skObj, flags: 0, n: 5, ref: 888},
-	{kind: skObj, flags: 0, n: 2, ref: 886},
-	{kind: skObj, flags: 0, n: 3, ref: 893},
-	{kind: skObj, flags: 0, n: 4, ref: 896},
-	{kind: skList, flags: 0, n: 0, ref: 272},
-	{kind: skList, flags: 0, n: 0, ref: 96},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 266},
-	{kind: skObj, flags: 0, n: 5, ref: 928},
-	{kind: skObj, flags: 0, n: 4, ref: 921},
+	{kind: skObj, flags: 0, n: 2, ref: 837},
+	{kind: skList, flags: 0, n: 0, ref: 260},
+	{kind: skObj, flags: 0, n: 3, ref: 846},
+	{kind: skObj, flags: 0, n: 7, ref: 839},
+	{kind: skList, flags: 0, n: 0, ref: 263},
+	{kind: skList, flags: 0, n: 0, ref: 262},
+	{kind: skObj, flags: 0, n: 2, ref: 849},
+	{kind: skList, flags: 0, n: 0, ref: 266},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 229},
+	{kind: skObj, flags: 0, n: 12, ref: 875},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 269},
+	{kind: skObj, flags: 0, n: 21, ref: 908},
+	{kind: skObj, flags: 0, n: 4, ref: 887},
+	{kind: skObj, flags: 0, n: 3, ref: 891},
+	{kind: skObj, flags: 0, n: 5, ref: 896},
+	{kind: skObj, flags: 0, n: 2, ref: 894},
+	{kind: skObj, flags: 0, n: 3, ref: 901},
+	{kind: skObj, flags: 0, n: 4, ref: 904},
 	{kind: skList, flags: 0, n: 0, ref: 277},
-	{kind: skObj, flags: 0, n: 3, ref: 925},
-	{kind: skList, flags: 0, n: 0, ref: 279},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 276},
-	{kind: skObj, flags: 0, n: 20, ref: 949},
-	{kind: skObj, flags: 0, n: 4, ref: 939},
+	{kind: skList, flags: 0, n: 0, ref: 102},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 271},
+	{kind: skObj, flags: 0, n: 5, ref: 936},
+	{kind: skObj, flags: 0, n: 4, ref: 929},
+	{kind: skList, flags: 0, n: 0, ref: 282},
 	{kind: skObj, flags: 0, n: 3, ref: 933},
 	{kind: skList, flags: 0, n: 0, ref: 284},
-	{kind: skObj, flags: 0, n: 3, ref: 936},
-	{kind: skObj, flags: 0, n: 5, ref: 943},
-	{kind: skObj, flags: 0, n: 1, ref: 948},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 282},
-	{kind: skObj, flags: 0, n: 34, ref: 1357},
-	{kind: skObj, flags: 0, n: 3, ref: 972},
-	{kind: skObj, flags: 0, n: 3, ref: 969},
-	{kind: skObj, flags: 0, n: 4, ref: 975},
-	{kind: skObj, flags: 0, n: 8, ref: 979},
-	{kind: skObj, flags: 0, n: 2, ref: 989},
-	{kind: skObj, flags: 0, n: 2, ref: 987},
-	{kind: skList, flags: 0, n: 0, ref: 295},
-	{kind: skObj, flags: 0, n: 2, ref: 998},
-	{kind: skObj, flags: 0, n: 7, ref: 991},
-	{kind: skList, flags: 0, n: 0, ref: 298},
-	{kind: skObj, flags: 0, n: 8, ref: 1005},
-	{kind: skObj, flags: 0, n: 1, ref: 1000},
-	{kind: skObj, flags: 0, n: 3, ref: 1001},
-	{kind: skObj, flags: 0, n: 1, ref: 1004},
-	{kind: skObj, flags: 0, n: 1, ref: 1016},
-	{kind: skObj, flags: 0, n: 3, ref: 1013},
-	{kind: skList, flags: 0, n: 0, ref: 306},
-	{kind: skObj, flags: 0, n: 4, ref: 1053},
-	{kind: skObj, flags: 0, n: 35, ref: 1017},
-	{kind: skObj, flags: 0, n: 1, ref: 1052},
-	{kind: skList, flags: 0, n: 0, ref: 308},
-	{kind: skObj, flags: 0, n: 2, ref: 1057},
-	{kind: skObj, flags: 0, n: 2, ref: 1059},
-	{kind: skList, flags: 0, n: 0, ref: 313},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 281},
+	{kind: skObj, flags: 0, n: 20, ref: 957},
+	{kind: skObj, flags: 0, n: 4, ref: 947},
+	{kind: skObj, flags: 0, n: 3, ref: 941},
+	{kind: skList, flags: 0, n: 0, ref: 289},
+	{kind: skObj, flags: 0, n: 3, ref: 944},
+	{kind: skObj, flags: 0, n: 5, ref: 951},
+	{kind: skObj, flags: 0, n: 1, ref: 956},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 287},
+	{kind: skObj, flags: 0, n: 34, ref: 1365},
+	{kind: skObj, flags: 0, n: 3, ref: 980},
+	{kind: skObj, flags: 0, n: 3, ref: 977},
+	{kind: skObj, flags: 0, n: 4, ref: 983},
+	{kind: skObj, flags: 0, n: 8, ref: 987},
+	{kind: skObj, flags: 0, n: 2, ref: 997},
+	{kind: skObj, flags: 0, n: 2, ref: 995},
+	{kind: skList, flags: 0, n: 0, ref: 300},
+	{kind: skObj, flags: 0, n: 2, ref: 1006},
+	{kind: skObj, flags: 0, n: 7, ref: 999},
+	{kind: skList, flags: 0, n: 0, ref: 303},
+	{kind: skObj, flags: 0, n: 8, ref: 1013},
+	{kind: skObj, flags: 0, n: 1, ref: 1008},
+	{kind: skObj, flags: 0, n: 3, ref: 1009},
+	{kind: skObj, flags: 0, n: 1, ref: 1012},
+	{kind: skObj, flags: 0, n: 1, ref: 1024},
+	{kind: skObj, flags: 0, n: 3, ref: 1021},
+	{kind: skList, flags: 0, n: 0, ref: 311},
 	{kind: skObj, flags: 0, n: 4, ref: 1061},
-	{kind: skList, flags: 0, n: 0, ref: 315},
-	{kind: skObj, flags: 0, n: 3, ref: 1065},
-	{kind: skObj, flags: 0, n: 4, ref: 1074},
-	{kind: skObj, flags: 0, n: 4, ref: 1070},
-	{kind: skObj, flags: 0, n: 2, ref: 1068},
-	{kind: skObj, flags: 0, n: 42, ref: 1275},
-	{kind: skObj, flags: 0, n: 6, ref: 1104},
-	{kind: skObj, flags: 0, n: 6, ref: 1081},
-	{kind: skObj, flags: 0, n: 1, ref: 1080},
-	{kind: skObj, flags: 0, n: 2, ref: 1078},
-	{kind: skList, flags: 0, n: 0, ref: 325},
-	{kind: skObj, flags: 0, n: 6, ref: 1087},
-	{kind: skObj, flags: 0, n: 4, ref: 1093},
-	{kind: skObj, flags: 0, n: 3, ref: 1097},
-	{kind: skObj, flags: 0, n: 3, ref: 1100},
-	{kind: skObj, flags: 0, n: 1, ref: 1103},
-	{kind: skObj, flags: 0, n: 9, ref: 1117},
-	{kind: skObj, flags: 0, n: 3, ref: 1114},
-	{kind: skObj, flags: 0, n: 4, ref: 1110},
-	{kind: skList, flags: 0, n: 0, ref: 333},
-	{kind: skObj, flags: 0, n: 5, ref: 1128},
-	{kind: skObj, flags: 0, n: 2, ref: 1126},
-	{kind: skList, flags: 0, n: 0, ref: 337},
-	{kind: skObj, flags: 0, n: 4, ref: 1133},
-	{kind: skObj, flags: 0, n: 1, ref: 1137},
-	{kind: skObj, flags: 0, n: 3, ref: 1138},
-	{kind: skObj, flags: 0, n: 4, ref: 1156},
-	{kind: skObj, flags: 0, n: 4, ref: 1152},
-	{kind: skObj, flags: 0, n: 2, ref: 1148},
-	{kind: skObj, flags: 0, n: 3, ref: 1143},
-	{kind: skObj, flags: 0, n: 2, ref: 1141},
-	{kind: skList, flags: 0, n: 0, ref: 346},
-	{kind: skObj, flags: 0, n: 2, ref: 1146},
-	{kind: skObj, flags: 0, n: 2, ref: 1150},
-	{kind: skList, flags: 0, n: 0, ref: 349},
-	{kind: skObj, flags: 0, n: 2, ref: 1160},
-	{kind: skObj, flags: 0, n: 2, ref: 1162},
-	{kind: skObj, flags: 0, n: 7, ref: 1164},
-	{kind: skObj, flags: 0, n: 2, ref: 1171},
+	{kind: skObj, flags: 0, n: 35, ref: 1025},
+	{kind: skObj, flags: 0, n: 1, ref: 1060},
+	{kind: skList, flags: 0, n: 0, ref: 313},
+	{kind: skObj, flags: 0, n: 2, ref: 1065},
+	{kind: skObj, flags: 0, n: 2, ref: 1067},
+	{kind: skList, flags: 0, n: 0, ref: 318},
+	{kind: skObj, flags: 0, n: 4, ref: 1069},
+	{kind: skList, flags: 0, n: 0, ref: 320},
+	{kind: skObj, flags: 0, n: 3, ref: 1073},
+	{kind: skObj, flags: 0, n: 4, ref: 1082},
+	{kind: skObj, flags: 0, n: 4, ref: 1078},
+	{kind: skObj, flags: 0, n: 2, ref: 1076},
+	{kind: skObj, flags: 0, n: 42, ref: 1283},
+	{kind: skObj, flags: 0, n: 6, ref: 1112},
+	{kind: skObj, flags: 0, n: 6, ref: 1089},
+	{kind: skObj, flags: 0, n: 1, ref: 1088},
+	{kind: skObj, flags: 0, n: 2, ref: 1086},
+	{kind: skList, flags: 0, n: 0, ref: 330},
+	{kind: skObj, flags: 0, n: 6, ref: 1095},
+	{kind: skObj, flags: 0, n: 4, ref: 1101},
+	{kind: skObj, flags: 0, n: 3, ref: 1105},
+	{kind: skObj, flags: 0, n: 3, ref: 1108},
+	{kind: skObj, flags: 0, n: 1, ref: 1111},
+	{kind: skObj, flags: 0, n: 9, ref: 1125},
+	{kind: skObj, flags: 0, n: 3, ref: 1122},
+	{kind: skObj, flags: 0, n: 4, ref: 1118},
+	{kind: skList, flags: 0, n: 0, ref: 338},
+	{kind: skObj, flags: 0, n: 5, ref: 1136},
+	{kind: skObj, flags: 0, n: 2, ref: 1134},
+	{kind: skList, flags: 0, n: 0, ref: 342},
+	{kind: skObj, flags: 0, n: 4, ref: 1141},
+	{kind: skObj, flags: 0, n: 1, ref: 1145},
+	{kind: skObj, flags: 0, n: 3, ref: 1146},
+	{kind: skObj, flags: 0, n: 4, ref: 1164},
+	{kind: skObj, flags: 0, n: 4, ref: 1160},
+	{kind: skObj, flags: 0, n: 2, ref: 1156},
+	{kind: skObj, flags: 0, n: 3, ref: 1151},
+	{kind: skObj, flags: 0, n: 2, ref: 1149},
+	{kind: skList, flags: 0, n: 0, ref: 351},
+	{kind: skObj, flags: 0, n: 2, ref: 1154},
+	{kind: skObj, flags: 0, n: 2, ref: 1158},
 	{kind: skList, flags: 0, n: 0, ref: 354},
-	{kind: skObj, flags: 0, n: 8, ref: 1173},
-	{kind: skObj, flags: 0, n: 3, ref: 1181},
-	{kind: skObj, flags: 0, n: 8, ref: 1187},
-	{kind: skObj, flags: 0, n: 3, ref: 1184},
-	{kind: skObj, flags: 0, n: 4, ref: 1195},
-	{kind: skObj, flags: 0, n: 3, ref: 1199},
-	{kind: skObj, flags: 0, n: 7, ref: 1202},
-	{kind: skObj, flags: 0, n: 5, ref: 1218},
-	{kind: skObj, flags: 0, n: 5, ref: 1209},
-	{kind: skObj, flags: 0, n: 4, ref: 1214},
-	{kind: skList, flags: 0, n: 0, ref: 365},
-	{kind: skObj, flags: 0, n: 2, ref: 1225},
-	{kind: skObj, flags: 0, n: 2, ref: 1223},
-	{kind: skList, flags: 0, n: 0, ref: 368},
-	{kind: skObj, flags: 0, n: 4, ref: 1227},
-	{kind: skObj, flags: 0, n: 10, ref: 1231},
-	{kind: skObj, flags: 0, n: 4, ref: 1241},
-	{kind: skObj, flags: 0, n: 3, ref: 1245},
-	{kind: skObj, flags: 0, n: 1, ref: 1248},
-	{kind: skObj, flags: 0, n: 6, ref: 1261},
-	{kind: skObj, flags: 0, n: 3, ref: 1251},
-	{kind: skObj, flags: 0, n: 2, ref: 1249},
-	{kind: skList, flags: 0, n: 0, ref: 377},
-	{kind: skObj, flags: 0, n: 4, ref: 1254},
-	{kind: skObj, flags: 0, n: 2, ref: 1258},
-	{kind: skObj, flags: 0, n: 1, ref: 1260},
-	{kind: skObj, flags: 0, n: 7, ref: 1268},
-	{kind: skObj, flags: 0, n: 1, ref: 1267},
-	{kind: skList, flags: 0, n: 0, ref: 383},
-	{kind: skList, flags: 0, n: 0, ref: 321},
-	{kind: skObj, flags: 0, n: 7, ref: 1335},
-	{kind: skObj, flags: 0, n: 3, ref: 1317},
-	{kind: skObj, flags: 0, n: 2, ref: 1322},
-	{kind: skObj, flags: 0, n: 2, ref: 1320},
-	{kind: skList, flags: 0, n: 0, ref: 389},
-	{kind: skObj, flags: 0, n: 5, ref: 1324},
-	{kind: skObj, flags: 0, n: 2, ref: 1329},
-	{kind: skObj, flags: 0, n: 4, ref: 1331},
-	{kind: skObj, flags: 0, n: 10, ref: 1347},
-	{kind: skObj, flags: 0, n: 2, ref: 1342},
-	{kind: skObj, flags: 0, n: 1, ref: 1344},
-	{kind: skObj, flags: 0, n: 2, ref: 1345},
+	{kind: skObj, flags: 0, n: 2, ref: 1168},
+	{kind: skObj, flags: 0, n: 2, ref: 1170},
+	{kind: skObj, flags: 0, n: 7, ref: 1172},
+	{kind: skObj, flags: 0, n: 2, ref: 1179},
+	{kind: skList, flags: 0, n: 0, ref: 359},
+	{kind: skObj, flags: 0, n: 8, ref: 1181},
+	{kind: skObj, flags: 0, n: 3, ref: 1189},
+	{kind: skObj, flags: 0, n: 8, ref: 1195},
+	{kind: skObj, flags: 0, n: 3, ref: 1192},
+	{kind: skObj, flags: 0, n: 4, ref: 1203},
+	{kind: skObj, flags: 0, n: 3, ref: 1207},
+	{kind: skObj, flags: 0, n: 7, ref: 1210},
+	{kind: skObj, flags: 0, n: 5, ref: 1226},
+	{kind: skObj, flags: 0, n: 5, ref: 1217},
+	{kind: skObj, flags: 0, n: 4, ref: 1222},
+	{kind: skList, flags: 0, n: 0, ref: 370},
+	{kind: skObj, flags: 0, n: 2, ref: 1233},
+	{kind: skObj, flags: 0, n: 2, ref: 1231},
+	{kind: skList, flags: 0, n: 0, ref: 373},
+	{kind: skObj, flags: 0, n: 4, ref: 1235},
+	{kind: skObj, flags: 0, n: 10, ref: 1239},
+	{kind: skObj, flags: 0, n: 4, ref: 1249},
+	{kind: skObj, flags: 0, n: 3, ref: 1253},
+	{kind: skObj, flags: 0, n: 1, ref: 1256},
+	{kind: skObj, flags: 0, n: 6, ref: 1269},
+	{kind: skObj, flags: 0, n: 3, ref: 1259},
+	{kind: skObj, flags: 0, n: 2, ref: 1257},
+	{kind: skList, flags: 0, n: 0, ref: 382},
+	{kind: skObj, flags: 0, n: 4, ref: 1262},
+	{kind: skObj, flags: 0, n: 2, ref: 1266},
+	{kind: skObj, flags: 0, n: 1, ref: 1268},
+	{kind: skObj, flags: 0, n: 7, ref: 1276},
+	{kind: skObj, flags: 0, n: 1, ref: 1275},
+	{kind: skList, flags: 0, n: 0, ref: 388},
+	{kind: skList, flags: 0, n: 0, ref: 326},
+	{kind: skObj, flags: 0, n: 7, ref: 1343},
+	{kind: skObj, flags: 0, n: 3, ref: 1325},
+	{kind: skObj, flags: 0, n: 2, ref: 1330},
+	{kind: skObj, flags: 0, n: 2, ref: 1328},
 	{kind: skList, flags: 0, n: 0, ref: 394},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 290},
-	{kind: skObj, flags: 0, n: 6, ref: 1444},
-	{kind: skObj, flags: 0, n: 21, ref: 1423},
-	{kind: skObj, flags: 0, n: 4, ref: 1391},
-	{kind: skObj, flags: 0, n: 0, ref: 1395},
-	{kind: skObj, flags: 0, n: 3, ref: 1402},
-	{kind: skObj, flags: 0, n: 3, ref: 1395},
-	{kind: skObj, flags: 0, n: 2, ref: 1398},
-	{kind: skObj, flags: 0, n: 2, ref: 1400},
-	{kind: skObj, flags: 0, n: 3, ref: 1405},
-	{kind: skObj, flags: 0, n: 5, ref: 1409},
-	{kind: skObj, flags: 0, n: 1, ref: 1408},
-	{kind: skObj, flags: 0, n: 1, ref: 1414},
-	{kind: skObj, flags: 0, n: 4, ref: 1415},
-	{kind: skObj, flags: 0, n: 4, ref: 1419},
-	{kind: skList, flags: 0, n: 0, ref: 401},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 400},
-	{kind: skObj, flags: 0, n: 9, ref: 1461},
-	{kind: skObj, flags: 0, n: 3, ref: 1458},
-	{kind: skObj, flags: 0, n: 5, ref: 1450},
-	{kind: skList, flags: 0, n: 0, ref: 418},
-	{kind: skObj, flags: 0, n: 3, ref: 1455},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 416},
-	{kind: skObj, flags: 0, n: 9, ref: 1537},
-	{kind: skObj, flags: 0, n: 17, ref: 1520},
-	{kind: skObj, flags: 0, n: 1, ref: 1479},
-	{kind: skObj, flags: 0, n: 3, ref: 1476},
-	{kind: skObj, flags: 0, n: 2, ref: 1473},
-	{kind: skObj, flags: 0, n: 2, ref: 1471},
-	{kind: skObj, flags: 0, n: 1, ref: 1470},
-	{kind: skObj, flags: 0, n: 1, ref: 1475},
+	{kind: skObj, flags: 0, n: 5, ref: 1332},
+	{kind: skObj, flags: 0, n: 2, ref: 1337},
+	{kind: skObj, flags: 0, n: 4, ref: 1339},
+	{kind: skObj, flags: 0, n: 10, ref: 1355},
+	{kind: skObj, flags: 0, n: 2, ref: 1350},
+	{kind: skObj, flags: 0, n: 1, ref: 1352},
+	{kind: skObj, flags: 0, n: 2, ref: 1353},
+	{kind: skList, flags: 0, n: 0, ref: 399},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 295},
+	{kind: skObj, flags: 0, n: 6, ref: 1452},
+	{kind: skObj, flags: 0, n: 21, ref: 1431},
+	{kind: skObj, flags: 0, n: 4, ref: 1399},
+	{kind: skObj, flags: 0, n: 0, ref: 1403},
+	{kind: skObj, flags: 0, n: 3, ref: 1410},
+	{kind: skObj, flags: 0, n: 3, ref: 1403},
+	{kind: skObj, flags: 0, n: 2, ref: 1406},
+	{kind: skObj, flags: 0, n: 2, ref: 1408},
+	{kind: skObj, flags: 0, n: 3, ref: 1413},
+	{kind: skObj, flags: 0, n: 5, ref: 1417},
+	{kind: skObj, flags: 0, n: 1, ref: 1416},
+	{kind: skObj, flags: 0, n: 1, ref: 1422},
+	{kind: skObj, flags: 0, n: 4, ref: 1423},
+	{kind: skObj, flags: 0, n: 4, ref: 1427},
+	{kind: skList, flags: 0, n: 0, ref: 406},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 405},
+	{kind: skObj, flags: 0, n: 9, ref: 1469},
+	{kind: skObj, flags: 0, n: 3, ref: 1466},
+	{kind: skObj, flags: 0, n: 5, ref: 1458},
+	{kind: skList, flags: 0, n: 0, ref: 423},
+	{kind: skObj, flags: 0, n: 3, ref: 1463},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 421},
+	{kind: skObj, flags: 0, n: 9, ref: 1545},
+	{kind: skObj, flags: 0, n: 17, ref: 1528},
+	{kind: skObj, flags: 0, n: 1, ref: 1487},
+	{kind: skObj, flags: 0, n: 3, ref: 1484},
 	{kind: skObj, flags: 0, n: 2, ref: 1481},
-	{kind: skObj, flags: 0, n: 1, ref: 1480},
-	{kind: skObj, flags: 0, n: 0, ref: 1481},
-	{kind: skObj, flags: 0, n: 1, ref: 1490},
-	{kind: skObj, flags: 0, n: 4, ref: 1486},
-	{kind: skObj, flags: 0, n: 3, ref: 1483},
-	{kind: skObj, flags: 0, n: 1, ref: 1496},
-	{kind: skObj, flags: 0, n: 3, ref: 1493},
-	{kind: skObj, flags: 0, n: 2, ref: 1491},
-	{kind: skObj, flags: 0, n: 1, ref: 1501},
-	{kind: skObj, flags: 0, n: 4, ref: 1497},
-	{kind: skObj, flags: 0, n: 5, ref: 1502},
-	{kind: skObj, flags: 0, n: 1, ref: 1511},
-	{kind: skObj, flags: 0, n: 4, ref: 1507},
-	{kind: skObj, flags: 0, n: 1, ref: 1515},
-	{kind: skObj, flags: 0, n: 3, ref: 1512},
-	{kind: skObj, flags: 0, n: 1, ref: 1516},
-	{kind: skObj, flags: 0, n: 3, ref: 1517},
-	{kind: skList, flags: 0, n: 0, ref: 447},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 422},
-	{kind: skObj, flags: 0, n: 9, ref: 1564},
-	{kind: skObj, flags: 0, n: 3, ref: 1561},
-	{kind: skObj, flags: 0, n: 2, ref: 1559},
-	{kind: skObj, flags: 0, n: 7, ref: 1551},
-	{kind: skObj, flags: 0, n: 2, ref: 1546},
-	{kind: skObj, flags: 0, n: 1, ref: 1548},
-	{kind: skObj, flags: 0, n: 2, ref: 1549},
-	{kind: skList, flags: 0, n: 0, ref: 453},
-	{kind: skObj, flags: 0, n: 1, ref: 1558},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 450},
-	{kind: skObj, flags: 0, n: 15, ref: 1715},
-	{kind: skObj, flags: 0, n: 5, ref: 1591},
-	{kind: skObj, flags: 0, n: 1, ref: 1573},
-	{kind: skObj, flags: 0, n: 2, ref: 1579},
-	{kind: skObj, flags: 0, n: 4, ref: 1575},
-	{kind: skObj, flags: 0, n: 1, ref: 1574},
-	{kind: skObj, flags: 0, n: 4, ref: 1581},
-	{kind: skObj, flags: 0, n: 5, ref: 1585},
-	{kind: skList, flags: 0, n: 0, ref: 467},
-	{kind: skObj, flags: 0, n: 1, ref: 1590},
-	{kind: skObj, flags: 0, n: 4, ref: 1690},
-	{kind: skObj, flags: 0, n: 4, ref: 1596},
-	{kind: skObj, flags: 0, n: 17, ref: 1655},
-	{kind: skObj, flags: 0, n: 12, ref: 1643},
-	{kind: skObj, flags: 0, n: 2, ref: 1600},
-	{kind: skObj, flags: 0, n: 8, ref: 1602},
-	{kind: skObj, flags: 0, n: 2, ref: 1610},
-	{kind: skObj, flags: 0, n: 3, ref: 1612},
-	{kind: skObj, flags: 0, n: 3, ref: 1620},
-	{kind: skObj, flags: 0, n: 3, ref: 1615},
-	{kind: skObj, flags: 0, n: 2, ref: 1618},
-	{kind: skObj, flags: 0, n: 3, ref: 1623},
-	{kind: skObj, flags: 0, n: 4, ref: 1626},
-	{kind: skObj, flags: 0, n: 11, ref: 1630},
-	{kind: skObj, flags: 0, n: 2, ref: 1641},
+	{kind: skObj, flags: 0, n: 2, ref: 1479},
+	{kind: skObj, flags: 0, n: 1, ref: 1478},
+	{kind: skObj, flags: 0, n: 1, ref: 1483},
+	{kind: skObj, flags: 0, n: 2, ref: 1489},
+	{kind: skObj, flags: 0, n: 1, ref: 1488},
+	{kind: skObj, flags: 0, n: 0, ref: 1489},
+	{kind: skObj, flags: 0, n: 1, ref: 1498},
+	{kind: skObj, flags: 0, n: 4, ref: 1494},
+	{kind: skObj, flags: 0, n: 3, ref: 1491},
+	{kind: skObj, flags: 0, n: 1, ref: 1504},
+	{kind: skObj, flags: 0, n: 3, ref: 1501},
+	{kind: skObj, flags: 0, n: 2, ref: 1499},
+	{kind: skObj, flags: 0, n: 1, ref: 1509},
+	{kind: skObj, flags: 0, n: 4, ref: 1505},
+	{kind: skObj, flags: 0, n: 5, ref: 1510},
+	{kind: skObj, flags: 0, n: 1, ref: 1519},
+	{kind: skObj, flags: 0, n: 4, ref: 1515},
+	{kind: skObj, flags: 0, n: 1, ref: 1523},
+	{kind: skObj, flags: 0, n: 3, ref: 1520},
+	{kind: skObj, flags: 0, n: 1, ref: 1524},
+	{kind: skObj, flags: 0, n: 3, ref: 1525},
+	{kind: skList, flags: 0, n: 0, ref: 452},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 427},
+	{kind: skObj, flags: 0, n: 9, ref: 1572},
+	{kind: skObj, flags: 0, n: 3, ref: 1569},
+	{kind: skObj, flags: 0, n: 2, ref: 1567},
+	{kind: skObj, flags: 0, n: 7, ref: 1559},
+	{kind: skObj, flags: 0, n: 2, ref: 1554},
+	{kind: skObj, flags: 0, n: 1, ref: 1556},
+	{kind: skObj, flags: 0, n: 2, ref: 1557},
+	{kind: skList, flags: 0, n: 0, ref: 458},
+	{kind: skObj, flags: 0, n: 1, ref: 1566},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 455},
+	{kind: skObj, flags: 0, n: 15, ref: 1723},
+	{kind: skObj, flags: 0, n: 5, ref: 1599},
+	{kind: skObj, flags: 0, n: 1, ref: 1581},
+	{kind: skObj, flags: 0, n: 2, ref: 1587},
+	{kind: skObj, flags: 0, n: 4, ref: 1583},
+	{kind: skObj, flags: 0, n: 1, ref: 1582},
+	{kind: skObj, flags: 0, n: 4, ref: 1589},
+	{kind: skObj, flags: 0, n: 5, ref: 1593},
 	{kind: skList, flags: 0, n: 0, ref: 472},
-	{kind: skObj, flags: 0, n: 14, ref: 1672},
-	{kind: skList, flags: 0, n: 0, ref: 486},
-	{kind: skObj, flags: 0, n: 1, ref: 1689},
-	{kind: skObj, flags: 0, n: 3, ref: 1686},
-	{kind: skList, flags: 0, n: 0, ref: 489},
-	{kind: skObj, flags: 0, n: 2, ref: 1694},
-	{kind: skObj, flags: 0, n: 4, ref: 1696},
-	{kind: skList, flags: 0, n: 0, ref: 492},
-	{kind: skObj, flags: 0, n: 3, ref: 1700},
+	{kind: skObj, flags: 0, n: 1, ref: 1598},
+	{kind: skObj, flags: 0, n: 4, ref: 1698},
+	{kind: skObj, flags: 0, n: 4, ref: 1604},
+	{kind: skObj, flags: 0, n: 17, ref: 1663},
+	{kind: skObj, flags: 0, n: 12, ref: 1651},
+	{kind: skObj, flags: 0, n: 2, ref: 1608},
+	{kind: skObj, flags: 0, n: 8, ref: 1610},
+	{kind: skObj, flags: 0, n: 2, ref: 1618},
+	{kind: skObj, flags: 0, n: 3, ref: 1620},
+	{kind: skObj, flags: 0, n: 3, ref: 1628},
+	{kind: skObj, flags: 0, n: 3, ref: 1623},
+	{kind: skObj, flags: 0, n: 2, ref: 1626},
+	{kind: skObj, flags: 0, n: 3, ref: 1631},
+	{kind: skObj, flags: 0, n: 4, ref: 1634},
+	{kind: skObj, flags: 0, n: 11, ref: 1638},
+	{kind: skObj, flags: 0, n: 2, ref: 1649},
+	{kind: skList, flags: 0, n: 0, ref: 477},
+	{kind: skObj, flags: 0, n: 14, ref: 1680},
+	{kind: skList, flags: 0, n: 0, ref: 491},
+	{kind: skObj, flags: 0, n: 1, ref: 1697},
+	{kind: skObj, flags: 0, n: 3, ref: 1694},
 	{kind: skList, flags: 0, n: 0, ref: 494},
-	{kind: skObj, flags: 0, n: 2, ref: 1703},
-	{kind: skList, flags: 0, n: 0, ref: 496},
-	{kind: skObj, flags: 0, n: 4, ref: 1711},
-	{kind: skObj, flags: 0, n: 2, ref: 1705},
-	{kind: skObj, flags: 0, n: 4, ref: 1707},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 460},
-	{kind: skObj, flags: 0, n: 8, ref: 1736},
-	{kind: skObj, flags: 0, n: 4, ref: 1730},
-	{kind: skList, flags: 0, n: 0, ref: 503},
-	{kind: skObj, flags: 0, n: 2, ref: 1734},
-	{kind: skList, flags: 0, n: 0, ref: 505},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 502},
-	{kind: skObj, flags: 0, n: 40, ref: 2035},
-	{kind: skObj, flags: 0, n: 19, ref: 1747},
-	{kind: skObj, flags: 0, n: 3, ref: 1744},
-	{kind: skList, flags: 0, n: 0, ref: 509},
-	{kind: skObj, flags: 0, n: 4, ref: 1766},
-	{kind: skObj, flags: 0, n: 2, ref: 1770},
-	{kind: skObj, flags: 0, n: 3, ref: 1772},
-	{kind: skObj, flags: 0, n: 2, ref: 1775},
-	{kind: skObj, flags: 0, n: 6, ref: 1778},
-	{kind: skObj, flags: 0, n: 1, ref: 1777},
-	{kind: skObj, flags: 0, n: 11, ref: 1995},
-	{kind: skObj, flags: 0, n: 3, ref: 1784},
-	{kind: skObj, flags: 0, n: 3, ref: 1787},
-	{kind: skObj, flags: 0, n: 3, ref: 1982},
-	{kind: skObj, flags: 0, n: 5, ref: 1814},
-	{kind: skObj, flags: 0, n: 14, ref: 1800},
-	{kind: skObj, flags: 0, n: 2, ref: 1790},
+	{kind: skObj, flags: 0, n: 2, ref: 1702},
+	{kind: skObj, flags: 0, n: 4, ref: 1704},
+	{kind: skList, flags: 0, n: 0, ref: 497},
+	{kind: skObj, flags: 0, n: 3, ref: 1708},
+	{kind: skList, flags: 0, n: 0, ref: 499},
+	{kind: skObj, flags: 0, n: 2, ref: 1711},
+	{kind: skList, flags: 0, n: 0, ref: 501},
+	{kind: skObj, flags: 0, n: 4, ref: 1719},
+	{kind: skObj, flags: 0, n: 2, ref: 1713},
+	{kind: skObj, flags: 0, n: 4, ref: 1715},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 465},
+	{kind: skObj, flags: 0, n: 8, ref: 1744},
+	{kind: skObj, flags: 0, n: 4, ref: 1738},
+	{kind: skList, flags: 0, n: 0, ref: 508},
+	{kind: skObj, flags: 0, n: 2, ref: 1742},
+	{kind: skList, flags: 0, n: 0, ref: 510},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 507},
+	{kind: skObj, flags: 0, n: 40, ref: 2043},
+	{kind: skObj, flags: 0, n: 19, ref: 1755},
+	{kind: skObj, flags: 0, n: 3, ref: 1752},
+	{kind: skList, flags: 0, n: 0, ref: 514},
+	{kind: skObj, flags: 0, n: 4, ref: 1774},
+	{kind: skObj, flags: 0, n: 2, ref: 1778},
+	{kind: skObj, flags: 0, n: 3, ref: 1780},
+	{kind: skObj, flags: 0, n: 2, ref: 1783},
+	{kind: skObj, flags: 0, n: 6, ref: 1786},
+	{kind: skObj, flags: 0, n: 1, ref: 1785},
+	{kind: skObj, flags: 0, n: 11, ref: 2003},
 	{kind: skObj, flags: 0, n: 3, ref: 1792},
-	{kind: skObj, flags: 0, n: 3, ref: 1797},
-	{kind: skObj, flags: 0, n: 2, ref: 1795},
-	{kind: skList, flags: 0, n: 0, ref: 527},
-	{kind: skObj, flags: 0, n: 7, ref: 1967},
-	{kind: skObj, flags: 0, n: 18, ref: 1947},
-	{kind: skObj, flags: 0, n: 3, ref: 1825},
-	{kind: skObj, flags: 0, n: 6, ref: 1819},
-	{kind: skObj, flags: 0, n: 1, ref: 1828},
-	{kind: skObj, flags: 0, n: 1, ref: 1829},
-	{kind: skObj, flags: 0, n: 3, ref: 1844},
-	{kind: skObj, flags: 0, n: 11, ref: 1833},
-	{kind: skObj, flags: 0, n: 3, ref: 1830},
-	{kind: skList, flags: 0, n: 0, ref: 537},
-	{kind: skObj, flags: 0, n: 4, ref: 1851},
-	{kind: skObj, flags: 0, n: 4, ref: 1847},
-	{kind: skObj, flags: 0, n: 1, ref: 1855},
-	{kind: skObj, flags: 0, n: 7, ref: 1880},
-	{kind: skObj, flags: 0, n: 6, ref: 1874},
-	{kind: skObj, flags: 0, n: 4, ref: 1860},
-	{kind: skObj, flags: 0, n: 3, ref: 1857},
-	{kind: skObj, flags: 0, n: 1, ref: 1856},
-	{kind: skObj, flags: 0, n: 5, ref: 1864},
-	{kind: skObj, flags: 0, n: 5, ref: 1869},
-	{kind: skObj, flags: 0, n: 3, ref: 1891},
-	{kind: skObj, flags: 0, n: 4, ref: 1887},
-	{kind: skObj, flags: 0, n: 1, ref: 1894},
-	{kind: skObj, flags: 0, n: 9, ref: 1901},
-	{kind: skObj, flags: 0, n: 6, ref: 1895},
-	{kind: skObj, flags: 0, n: 3, ref: 1910},
-	{kind: skObj, flags: 0, n: 10, ref: 1913},
-	{kind: skObj, flags: 0, n: 1, ref: 1923},
-	{kind: skObj, flags: 0, n: 3, ref: 1926},
-	{kind: skObj, flags: 0, n: 2, ref: 1924},
-	{kind: skObj, flags: 0, n: 3, ref: 1929},
-	{kind: skObj, flags: 0, n: 1, ref: 1932},
-	{kind: skObj, flags: 0, n: 8, ref: 1938},
-	{kind: skObj, flags: 0, n: 5, ref: 1933},
-	{kind: skObj, flags: 0, n: 1, ref: 1946},
-	{kind: skObj, flags: 0, n: 2, ref: 1965},
-	{kind: skList, flags: 0, n: 0, ref: 543},
-	{kind: skObj, flags: 0, n: 8, ref: 1974},
-	{kind: skList, flags: 0, n: 0, ref: 521},
-	{kind: skObj, flags: 0, n: 3, ref: 1992},
-	{kind: skObj, flags: 0, n: 1, ref: 1985},
-	{kind: skObj, flags: 0, n: 2, ref: 1989},
-	{kind: skObj, flags: 0, n: 1, ref: 1988},
-	{kind: skObj, flags: 0, n: 2, ref: 1986},
-	{kind: skObj, flags: 0, n: 1, ref: 1991},
-	{kind: skList, flags: 0, n: 0, ref: 568},
-	{kind: skObj, flags: 0, n: 6, ref: 2009},
-	{kind: skObj, flags: 0, n: 1, ref: 2006},
-	{kind: skObj, flags: 0, n: 1, ref: 2007},
-	{kind: skObj, flags: 0, n: 1, ref: 2008},
-	{kind: skList, flags: 0, n: 0, ref: 575},
-	{kind: skObj, flags: 0, n: 2, ref: 2015},
+	{kind: skObj, flags: 0, n: 3, ref: 1795},
+	{kind: skObj, flags: 0, n: 3, ref: 1990},
+	{kind: skObj, flags: 0, n: 5, ref: 1822},
+	{kind: skObj, flags: 0, n: 14, ref: 1808},
+	{kind: skObj, flags: 0, n: 2, ref: 1798},
+	{kind: skObj, flags: 0, n: 3, ref: 1800},
+	{kind: skObj, flags: 0, n: 3, ref: 1805},
+	{kind: skObj, flags: 0, n: 2, ref: 1803},
+	{kind: skList, flags: 0, n: 0, ref: 532},
+	{kind: skObj, flags: 0, n: 7, ref: 1975},
+	{kind: skObj, flags: 0, n: 18, ref: 1955},
+	{kind: skObj, flags: 0, n: 3, ref: 1833},
+	{kind: skObj, flags: 0, n: 6, ref: 1827},
+	{kind: skObj, flags: 0, n: 1, ref: 1836},
+	{kind: skObj, flags: 0, n: 1, ref: 1837},
+	{kind: skObj, flags: 0, n: 3, ref: 1852},
+	{kind: skObj, flags: 0, n: 11, ref: 1841},
+	{kind: skObj, flags: 0, n: 3, ref: 1838},
+	{kind: skList, flags: 0, n: 0, ref: 542},
+	{kind: skObj, flags: 0, n: 4, ref: 1859},
+	{kind: skObj, flags: 0, n: 4, ref: 1855},
+	{kind: skObj, flags: 0, n: 1, ref: 1863},
+	{kind: skObj, flags: 0, n: 7, ref: 1888},
+	{kind: skObj, flags: 0, n: 6, ref: 1882},
+	{kind: skObj, flags: 0, n: 4, ref: 1868},
+	{kind: skObj, flags: 0, n: 3, ref: 1865},
+	{kind: skObj, flags: 0, n: 1, ref: 1864},
+	{kind: skObj, flags: 0, n: 5, ref: 1872},
+	{kind: skObj, flags: 0, n: 5, ref: 1877},
+	{kind: skObj, flags: 0, n: 3, ref: 1899},
+	{kind: skObj, flags: 0, n: 4, ref: 1895},
+	{kind: skObj, flags: 0, n: 1, ref: 1902},
+	{kind: skObj, flags: 0, n: 9, ref: 1909},
+	{kind: skObj, flags: 0, n: 6, ref: 1903},
+	{kind: skObj, flags: 0, n: 3, ref: 1918},
+	{kind: skObj, flags: 0, n: 10, ref: 1921},
+	{kind: skObj, flags: 0, n: 1, ref: 1931},
+	{kind: skObj, flags: 0, n: 3, ref: 1934},
+	{kind: skObj, flags: 0, n: 2, ref: 1932},
+	{kind: skObj, flags: 0, n: 3, ref: 1937},
+	{kind: skObj, flags: 0, n: 1, ref: 1940},
+	{kind: skObj, flags: 0, n: 8, ref: 1946},
+	{kind: skObj, flags: 0, n: 5, ref: 1941},
+	{kind: skObj, flags: 0, n: 1, ref: 1954},
+	{kind: skObj, flags: 0, n: 2, ref: 1973},
+	{kind: skList, flags: 0, n: 0, ref: 548},
+	{kind: skObj, flags: 0, n: 8, ref: 1982},
+	{kind: skList, flags: 0, n: 0, ref: 526},
+	{kind: skObj, flags: 0, n: 3, ref: 2000},
+	{kind: skObj, flags: 0, n: 1, ref: 1993},
+	{kind: skObj, flags: 0, n: 2, ref: 1997},
+	{kind: skObj, flags: 0, n: 1, ref: 1996},
+	{kind: skObj, flags: 0, n: 2, ref: 1994},
+	{kind: skObj, flags: 0, n: 1, ref: 1999},
+	{kind: skList, flags: 0, n: 0, ref: 573},
+	{kind: skObj, flags: 0, n: 6, ref: 2017},
+	{kind: skObj, flags: 0, n: 1, ref: 2014},
+	{kind: skObj, flags: 0, n: 1, ref: 2015},
+	{kind: skObj, flags: 0, n: 1, ref: 2016},
 	{kind: skList, flags: 0, n: 0, ref: 580},
-	{kind: skObj, flags: 0, n: 4, ref: 2017},
-	{kind: skList, flags: 0, n: 0, ref: 582},
-	{kind: skObj, flags: 0, n: 3, ref: 2021},
-	{kind: skObj, flags: 0, n: 3, ref: 2024},
-	{kind: skObj, flags: 0, n: 2, ref: 2029},
-	{kind: skObj, flags: 0, n: 1, ref: 2027},
-	{kind: skObj, flags: 0, n: 1, ref: 2028},
-	{kind: skList, flags: 0, n: 0, ref: 588},
-	{kind: skObj, flags: 0, n: 2, ref: 2033},
-	{kind: skObj, flags: 0, n: 2, ref: 2031},
-	{kind: skObj, flags: 0, n: 0, ref: 2033},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 508},
-	{kind: skObj, flags: 0, n: 16, ref: 2075},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 594},
-	{kind: skObj, flags: 0, n: 8, ref: 2091},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 596},
-	{kind: skObj, flags: 0, n: 14, ref: 2099},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 598},
-	{kind: skObj, flags: 0, n: 9, ref: 2113},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 600},
-	{kind: skObj, flags: 0, n: 15, ref: 2126},
-	{kind: skObj, flags: 0, n: 3, ref: 2122},
-	{kind: skObj, flags: 0, n: 1, ref: 2125},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 602},
-	{kind: skObj, flags: 0, n: 16, ref: 2148},
-	{kind: skObj, flags: 0, n: 2, ref: 2141},
-	{kind: skList, flags: 0, n: 0, ref: 607},
-	{kind: skObj, flags: 0, n: 5, ref: 2143},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 606},
-	{kind: skObj, flags: 0, n: 12, ref: 2167},
-	{kind: skObj, flags: 0, n: 3, ref: 2164},
+	{kind: skObj, flags: 0, n: 2, ref: 2023},
+	{kind: skList, flags: 0, n: 0, ref: 585},
+	{kind: skObj, flags: 0, n: 4, ref: 2025},
+	{kind: skList, flags: 0, n: 0, ref: 587},
+	{kind: skObj, flags: 0, n: 3, ref: 2029},
+	{kind: skObj, flags: 0, n: 3, ref: 2032},
+	{kind: skObj, flags: 0, n: 2, ref: 2037},
+	{kind: skObj, flags: 0, n: 1, ref: 2035},
+	{kind: skObj, flags: 0, n: 1, ref: 2036},
+	{kind: skList, flags: 0, n: 0, ref: 593},
+	{kind: skObj, flags: 0, n: 2, ref: 2041},
+	{kind: skObj, flags: 0, n: 2, ref: 2039},
+	{kind: skObj, flags: 0, n: 0, ref: 2041},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 513},
+	{kind: skObj, flags: 0, n: 16, ref: 2083},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 599},
+	{kind: skObj, flags: 0, n: 8, ref: 2099},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 601},
+	{kind: skObj, flags: 0, n: 14, ref: 2107},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 603},
+	{kind: skObj, flags: 0, n: 9, ref: 2121},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 605},
+	{kind: skObj, flags: 0, n: 15, ref: 2134},
+	{kind: skObj, flags: 0, n: 3, ref: 2130},
+	{kind: skObj, flags: 0, n: 1, ref: 2133},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 607},
+	{kind: skObj, flags: 0, n: 16, ref: 2156},
+	{kind: skObj, flags: 0, n: 2, ref: 2149},
+	{kind: skList, flags: 0, n: 0, ref: 612},
+	{kind: skObj, flags: 0, n: 5, ref: 2151},
 	{kind: skMap, flags: stNullEntry, n: 0, ref: 611},
-	{kind: skObj, flags: 0, n: 6, ref: 2188},
-	{kind: skObj, flags: 0, n: 4, ref: 2184},
-	{kind: skObj, flags: 0, n: 1, ref: 2179},
-	{kind: skObj, flags: 0, n: 2, ref: 2180},
-	{kind: skObj, flags: 0, n: 2, ref: 2182},
-	{kind: skList, flags: 0, n: 0, ref: 615},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 614},
-	{kind: skObj, flags: 0, n: 17, ref: 2205},
-	{kind: skObj, flags: 0, n: 4, ref: 2194},
-	{kind: skList, flags: 0, n: 0, ref: 622},
-	{kind: skObj, flags: 0, n: 4, ref: 2198},
-	{kind: skObj, flags: 0, n: 3, ref: 2202},
-	{kind: skList, flags: 0, n: 0, ref: 625},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 621},
-	{kind: skObj, flags: 0, n: 19, ref: 2243},
-	{kind: skObj, flags: 0, n: 5, ref: 2222},
-	{kind: skList, flags: 0, n: 0, ref: 629},
-	{kind: skObj, flags: 0, n: 1, ref: 2227},
-	{kind: skObj, flags: 0, n: 7, ref: 2228},
-	{kind: skObj, flags: 0, n: 2, ref: 2236},
+	{kind: skObj, flags: 0, n: 12, ref: 2175},
+	{kind: skObj, flags: 0, n: 3, ref: 2172},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 616},
+	{kind: skObj, flags: 0, n: 6, ref: 2196},
+	{kind: skObj, flags: 0, n: 4, ref: 2192},
+	{kind: skObj, flags: 0, n: 1, ref: 2187},
+	{kind: skObj, flags: 0, n: 2, ref: 2188},
+	{kind: skObj, flags: 0, n: 2, ref: 2190},
+	{kind: skList, flags: 0, n: 0, ref: 620},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 619},
+	{kind: skObj, flags: 0, n: 17, ref: 2213},
+	{kind: skObj, flags: 0, n: 4, ref: 2202},
+	{kind: skList, flags: 0, n: 0, ref: 627},
+	{kind: skObj, flags: 0, n: 4, ref: 2206},
+	{kind: skObj, flags: 0, n: 3, ref: 2210},
+	{kind: skList, flags: 0, n: 0, ref: 630},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 626},
+	{kind: skObj, flags: 0, n: 19, ref: 2251},
+	{kind: skObj, flags: 0, n: 5, ref: 2230},
+	{kind: skList, flags: 0, n: 0, ref: 634},
 	{kind: skObj, flags: 0, n: 1, ref: 2235},
-	{kind: skObj, flags: 0, n: 3, ref: 2238},
-	{kind: skObj, flags: 0, n: 0, ref: 2241},
-	{kind: skObj, flags: 0, n: 2, ref: 2241},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 628},
-	{kind: skObj, flags: 0, n: 19, ref: 2268},
-	{kind: skObj, flags: 0, n: 6, ref: 2262},
-	{kind: skList, flags: 0, n: 0, ref: 640},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 639},
-	{kind: skObj, flags: 0, n: 12, ref: 2289},
-	{kind: skObj, flags: 0, n: 2, ref: 2287},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 643},
-	{kind: skObj, flags: 0, n: 8, ref: 2307},
-	{kind: skObj, flags: 0, n: 2, ref: 2301},
-	{kind: skObj, flags: 0, n: 4, ref: 2303},
-	{kind: skList, flags: 0, n: 0, ref: 648},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 646},
-	{kind: skObj, flags: 0, n: 20, ref: 2315},
+	{kind: skObj, flags: 0, n: 7, ref: 2236},
+	{kind: skObj, flags: 0, n: 2, ref: 2244},
+	{kind: skObj, flags: 0, n: 1, ref: 2243},
+	{kind: skObj, flags: 0, n: 3, ref: 2246},
+	{kind: skObj, flags: 0, n: 0, ref: 2249},
+	{kind: skObj, flags: 0, n: 2, ref: 2249},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 633},
+	{kind: skObj, flags: 0, n: 19, ref: 2276},
+	{kind: skObj, flags: 0, n: 6, ref: 2270},
+	{kind: skList, flags: 0, n: 0, ref: 645},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 644},
+	{kind: skObj, flags: 0, n: 12, ref: 2297},
+	{kind: skObj, flags: 0, n: 2, ref: 2295},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 648},
+	{kind: skObj, flags: 0, n: 8, ref: 2315},
+	{kind: skObj, flags: 0, n: 2, ref: 2309},
+	{kind: skObj, flags: 0, n: 4, ref: 2311},
+	{kind: skList, flags: 0, n: 0, ref: 653},
 	{kind: skMap, flags: stNullEntry, n: 0, ref: 651},
-	{kind: skObj, flags: 0, n: 22, ref: 2344},
-	{kind: skObj, flags: 0, n: 2, ref: 2335},
-	{kind: skObj, flags: 0, n: 4, ref: 2337},
-	{kind: skList, flags: 0, n: 0, ref: 655},
-	{kind: skObj, flags: 0, n: 1, ref: 2343},
-	{kind: skObj, flags: 0, n: 2, ref: 2341},
-	{kind: skList, flags: 0, n: 0, ref: 658},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 653},
-	{kind: skObj, flags: 0, n: 12, ref: 2409},
-	{kind: skObj, flags: 0, n: 8, ref: 2386},
-	{kind: skObj, flags: 0, n: 3, ref: 2372},
-	{kind: skObj, flags: 0, n: 6, ref: 2366},
-	{kind: skObj, flags: 0, n: 2, ref: 2375},
-	{kind: skObj, flags: 0, n: 3, ref: 2379},
-	{kind: skObj, flags: 0, n: 2, ref: 2377},
-	{kind: skObj, flags: 0, n: 1, ref: 2382},
-	{kind: skObj, flags: 0, n: 3, ref: 2383},
-	{kind: skObj, flags: 0, n: 9, ref: 2400},
-	{kind: skObj, flags: 0, n: 3, ref: 2394},
-	{kind: skObj, flags: 0, n: 3, ref: 2397},
-	{kind: skList, flags: 0, n: 0, ref: 672},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 661},
-	{kind: skObj, flags: 0, n: 10, ref: 2425},
-	{kind: skObj, flags: 0, n: 4, ref: 2421},
-	{kind: skList, flags: 0, n: 0, ref: 676},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 675},
-	{kind: skObj, flags: 0, n: 12, ref: 2450},
-	{kind: skObj, flags: 0, n: 7, ref: 2440},
-	{kind: skObj, flags: 0, n: 3, ref: 2435},
+	{kind: skObj, flags: 0, n: 20, ref: 2323},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 656},
+	{kind: skObj, flags: 0, n: 22, ref: 2352},
+	{kind: skObj, flags: 0, n: 2, ref: 2343},
+	{kind: skObj, flags: 0, n: 4, ref: 2345},
+	{kind: skList, flags: 0, n: 0, ref: 660},
+	{kind: skObj, flags: 0, n: 1, ref: 2351},
+	{kind: skObj, flags: 0, n: 2, ref: 2349},
+	{kind: skList, flags: 0, n: 0, ref: 663},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 658},
+	{kind: skObj, flags: 0, n: 12, ref: 2417},
+	{kind: skObj, flags: 0, n: 8, ref: 2394},
+	{kind: skObj, flags: 0, n: 3, ref: 2380},
+	{kind: skObj, flags: 0, n: 6, ref: 2374},
+	{kind: skObj, flags: 0, n: 2, ref: 2383},
+	{kind: skObj, flags: 0, n: 3, ref: 2387},
+	{kind: skObj, flags: 0, n: 2, ref: 2385},
+	{kind: skObj, flags: 0, n: 1, ref: 2390},
+	{kind: skObj, flags: 0, n: 3, ref: 2391},
+	{kind: skObj, flags: 0, n: 9, ref: 2408},
+	{kind: skObj, flags: 0, n: 3, ref: 2402},
+	{kind: skObj, flags: 0, n: 3, ref: 2405},
+	{kind: skList, flags: 0, n: 0, ref: 677},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 666},
+	{kind: skObj, flags: 0, n: 10, ref: 2433},
+	{kind: skObj, flags: 0, n: 4, ref: 2429},
 	{kind: skList, flags: 0, n: 0, ref: 681},
-	{kind: skObj, flags: 0, n: 2, ref: 2438},
-	{kind: skList, flags: 0, n: 0, ref: 683},
-	{kind: skObj, flags: 0, n: 3, ref: 2447},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 679},
-	{kind: skObj, flags: 0, n: 12, ref: 2462},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 687},
-	{kind: skObj, flags: 0, n: 3, ref: 2519},
-	{kind: skObj, flags: 0, n: 6, ref: 2535},
-	{kind: skObj, flags: 0, n: 13, ref: 2522},
-	{kind: skMap, flags: stNullEntry | stShorthand, n: 0, ref: 690},
-	{kind: skObj, flags: 0, n: 22, ref: 2561},
-	{kind: skObj, flags: 0, n: 13, ref: 2548},
-	{kind: skObj, flags: 0, n: 5, ref: 2541},
-	{kind: skList, flags: 0, n: 0, ref: 695},
-	{kind: skObj, flags: 0, n: 2, ref: 2546},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 16},
-	{kind: skObj, flags: 0, n: 9, ref: 2601},
-	{kind: skObj, flags: 0, n: 1, ref: 2597},
-	{kind: skObj, flags: 0, n: 3, ref: 2598},
-	{kind: skObj, flags: 0, n: 2, ref: 2610},
-	{kind: skMap, flags: 0, n: 0, ref: 702},
-	{kind: skObj, flags: 0, n: 6, ref: 2612},
-	{kind: skMap, flags: stNullEntry, n: 0, ref: 704},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 680},
+	{kind: skObj, flags: 0, n: 12, ref: 2458},
+	{kind: skObj, flags: 0, n: 7, ref: 2448},
+	{kind: skObj, flags: 0, n: 3, ref: 2443},
+	{kind: skList, flags: 0, n: 0, ref: 686},
+	{kind: skObj, flags: 0, n: 2, ref: 2446},
+	{kind: skList, flags: 0, n: 0, ref: 688},
+	{kind: skObj, flags: 0, n: 3, ref: 2455},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 684},
+	{kind: skObj, flags: 0, n: 12, ref: 2470},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 692},
+	{kind: skObj, flags: 0, n: 3, ref: 2527},
+	{kind: skObj, flags: 0, n: 6, ref: 2543},
+	{kind: skObj, flags: 0, n: 13, ref: 2530},
+	{kind: skMap, flags: stNullEntry | stShorthand, n: 0, ref: 695},
+	{kind: skObj, flags: 0, n: 22, ref: 2569},
+	{kind: skObj, flags: 0, n: 13, ref: 2556},
+	{kind: skObj, flags: 0, n: 5, ref: 2549},
+	{kind: skList, flags: 0, n: 0, ref: 700},
+	{kind: skObj, flags: 0, n: 2, ref: 2554},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 23},
+	{kind: skObj, flags: 0, n: 9, ref: 2609},
+	{kind: skObj, flags: 0, n: 1, ref: 2605},
+	{kind: skObj, flags: 0, n: 3, ref: 2606},
+	{kind: skObj, flags: 0, n: 2, ref: 2618},
+	{kind: skMap, flags: 0, n: 0, ref: 707},
+	{kind: skObj, flags: 0, n: 6, ref: 2620},
+	{kind: skMap, flags: stNullEntry, n: 0, ref: 709},
 }
 
 var schemaFields = [...]schemaField{
-	{name: 0<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                                // ArtifactFile patched
-	{name: 7<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // ArtifactFile remote_path
-	{name: 18<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                         // ArtifactFile source
-	{name: 24<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // ArtifactGit branch
-	{name: 30<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // ArtifactGit commit
-	{name: 36<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Artifact build
-	{name: 41<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Artifact dynamic_version
-	{name: 56<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Artifact executable
-	{name: 66<<8 | 5, typ: 5, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Artifact files
-	{name: 71<<8 | 3, typ: 6, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Artifact git
-	{name: 74<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Artifact include
-	{name: 81<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Artifact path
-	{name: 85<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Artifact type
-	{name: 89<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Lock enabled
-	{name: 96<<8 | 5, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Lock force
-	{name: 101<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Deployment deployment_id
-	{name: 114<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Deployment fail_on_active_runs
-	{name: 133<<8 | 17, typ: 11, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Deployment latest_version_id
-	{name: 150<<8 | 4, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Deployment lock
-	{name: 154<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Git actual_branch
-	{name: 24<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Git branch
-	{name: 167<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Git bundle_root_path
-	{name: 30<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Git commit
-	{name: 183<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Git origin_url
-	{name: 193<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Terraform exec_path
-	{name: 202<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle cluster_id
-	{name: 212<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle compute_id
-	{name: 222<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle databricks_cli_version
-	{name: 244<<8 | 10, typ: 10, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Bundle deployment
-	{name: 254<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Bundle engine
-	{name: 260<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle environment
-	{name: 96<<8 | 5, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Bundle force
-	{name: 71<<8 | 3, typ: 13, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Bundle git
-	{name: 271<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Bundle mode
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Bundle name
-	{name: 279<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Bundle target
-	{name: 285<<8 | 9, typ: 14, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle terraform
-	{name: 294<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Bundle uuid
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Permission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Permission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Permission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Permission user_name
-	{name: 344<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Presets artifacts_dynamic_version
-	{name: 369<<8 | 24, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Presets jobs_max_concurrent_runs
-	{name: 393<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Presets name_prefix
-	{name: 404<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Presets pipelines_development
-	{name: 425<<8 | 24, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Presets source_linked_deployment
-	{name: 449<<8 | 4, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Presets tags
-	{name: 453<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Presets trigger_pause_status
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2RunAs service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertV2RunAs user_name
-	{name: 473<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2Subscription destination_id
-	{name: 487<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2Subscription user_email
-	{name: 497<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2Notification notify_on_ok
-	{name: 509<<8 | 17, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertV2Notification retrigger_seconds
-	{name: 526<<8 | 13, typ: 27, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertV2Notification subscriptions
-	{name: 539<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2OperandColumn aggregation
-	{name: 550<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertV2OperandColumn display
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AlertV2OperandColumn name
-	{name: 557<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2OperandValue bool_value
-	{name: 567<<8 | 12, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertV2OperandValue double_value
-	{name: 579<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2OperandValue string_value
-	{name: 591<<8 | 6, typ: 28, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AlertV2Operand column
-	{name: 597<<8 | 5, typ: 30, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AlertV2Operand value
-	{name: 602<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AlertV2Evaluation comparison_operator
-	{name: 621<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2Evaluation empty_result_state
-	{name: 639<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2Evaluation last_evaluated_at
-	{name: 656<<8 | 12, typ: 25, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AlertV2Evaluation notification
-	{name: 18<<8 | 6, typ: 28, class: scAppend, flags: 0, key: 0},                                        // AlertV2Evaluation source
-	{name: 668<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertV2Evaluation state
-	{name: 673<<8 | 9, typ: 29, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AlertV2Evaluation threshold
-	{name: 682<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DependsOn resource
-	{name: 690<<8 | 10, typ: 34, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Lifecycle depends_on
-	{name: 700<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Lifecycle prevent_destroy
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AlertStatementParameter name
-	{name: 85<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // AlertStatementParameter type
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertStatementParameter value
-	{name: 715<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // CronSchedule pause_status
-	{name: 727<<8 | 20, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CronSchedule quartz_cron_schedule
-	{name: 747<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CronSchedule timezone_id
-	{name: 758<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert create_time
-	{name: 769<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert custom_description
-	{name: 787<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert custom_summary
-	{name: 801<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert custom_template_format
-	{name: 823<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Alert display_name
-	{name: 835<<8 | 16, typ: 23, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Alert effective_run_as
-	{name: 851<<8 | 10, typ: 24, class: scAppend, flags: 0, key: 0},                                      // Alert evaluation
-	{name: 861<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Alert file_path
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Alert id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Alert lifecycle
-	{name: 881<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert lifecycle_state
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Alert modified_status
-	{name: 911<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert owner_user_name
-	{name: 926<<8 | 10, typ: 36, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Alert parameters
-	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert parent_path
-	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Alert permissions
-	{name: 958<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Alert query_text
-	{name: 968<<8 | 6, typ: 23, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Alert run_as
-	{name: 974<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert run_as_user_name
-	{name: 990<<8 | 8, typ: 37, class: scAppend, flags: 0, key: 0},                                       // Alert schedule
-	{name: 998<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert update_time
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Alert url
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Alert warehouse_id
-	{name: 1024<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeploymentArtifacts source_code_path
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EnvVar name
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EnvVar value
-	{name: 1040<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // EnvVar value_from
-	{name: 1050<<8 | 11, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitRepository auto_deploy
-	{name: 1061<<8 | 20, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GitRepository caller_credential_id
-	{name: 1081<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GitRepository provider
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GitRepository url
-	{name: 24<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // GitSource branch
-	{name: 30<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // GitSource commit
-	{name: 1089<<8 | 14, typ: 45, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GitSource git_repository
-	{name: 1103<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitSource resolved_commit
-	{name: 1024<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitSource source_code_path
-	{name: 1118<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GitSource tag
-	{name: 81<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // AppHealthCheck path
-	{name: 1121<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AppHealthCheck timeout
-	{name: 1128<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeploymentStatus message
-	{name: 668<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AppDeploymentStatus state
-	{name: 1135<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeployment command
-	{name: 758<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeployment create_time
-	{name: 1142<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeployment creator
-	{name: 1149<<8 | 20, typ: 41, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppDeployment deployment_artifacts
-	{name: 101<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeployment deployment_id
-	{name: 1169<<8 | 8, typ: 43, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment env_vars
-	{name: 1177<<8 | 10, typ: 44, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppDeployment git_source
-	{name: 1187<<8 | 12, typ: 46, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppDeployment health_check
-	{name: 271<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AppDeployment mode
-	{name: 1199<<8 | 24, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment scan_integrity_protected
-	{name: 1223<<8 | 33, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment scan_omitted_count_is_lower_bound
-	{name: 1256<<8 | 27, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AppDeployment scan_omitted_findings_count
-	{name: 1283<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment scan_status
-	{name: 1294<<8 | 30, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AppDeployment scan_suppressed_findings_count
-	{name: 1324<<8 | 33, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppDeployment scan_vulnerability_db_update_time
-	{name: 1024<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment source_code_path
-	{name: 1357<<8 | 6, typ: 47, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppDeployment status
-	{name: 998<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeployment update_time
-	{name: 1128<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ApplicationStatus message
-	{name: 1363<<8 | 17, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ApplicationStatus running_instances
-	{name: 668<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ApplicationStatus state
-	{name: 1380<<8 | 16, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ComputeStatus active_instances
-	{name: 1128<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ComputeStatus message
-	{name: 668<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ComputeStatus state
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppEnvVar name
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // AppEnvVar value
-	{name: 1040<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppEnvVar value_from
-	{name: 1135<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AppConfig command
-	{name: 1396<<8 | 3, typ: 52, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppConfig env
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AppResourceApp name
-	{name: 1399<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppResourceApp permission
-	{name: 1409<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceDatabase database_name
-	{name: 1422<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceDatabase instance_name
-	{name: 1399<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceDatabase permission
-	{name: 1435<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceExperiment experiment_id
-	{name: 1399<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceExperiment permission
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppResourceGenieSpace name
-	{name: 1399<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceGenieSpace permission
-	{name: 1448<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AppResourceGenieSpace space_id
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppResourceJob id
-	{name: 1399<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceJob permission
-	{name: 24<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // AppResourcePostgres branch
-	{name: 1456<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppResourcePostgres database
-	{name: 1399<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppResourcePostgres permission
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AppResourceSecret key
-	{name: 1399<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceSecret permission
-	{name: 1467<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AppResourceSecret scope
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppResourceServingEndpoint name
-	{name: 1399<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceServingEndpoint permission
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppResourceSqlWarehouse id
-	{name: 1399<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceSqlWarehouse permission
-	{name: 1399<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceUcSecurable permission
-	{name: 1472<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceUcSecurable securable_full_name
-	{name: 1491<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppResourceUcSecurable securable_kind
-	{name: 1505<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceUcSecurable securable_type
-	{name: 1519<<8 | 3, typ: 54, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppResource app
-	{name: 1456<<8 | 8, typ: 55, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppResource database
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppResource description
-	{name: 1533<<8 | 10, typ: 56, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppResource experiment
-	{name: 1543<<8 | 11, typ: 57, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppResource genie_space
-	{name: 1554<<8 | 3, typ: 58, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppResource job
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppResource name
-	{name: 1557<<8 | 8, typ: 59, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppResource postgres
-	{name: 1565<<8 | 6, typ: 60, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppResource secret
-	{name: 1571<<8 | 16, typ: 61, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppResource serving_endpoint
-	{name: 1587<<8 | 13, typ: 62, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppResource sql_warehouse
-	{name: 1600<<8 | 12, typ: 63, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppResource uc_securable
-	{name: 690<<8 | 10, typ: 34, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LifecycleWithStarted depends_on
-	{name: 700<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // LifecycleWithStarted prevent_destroy
-	{name: 1612<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // LifecycleWithStarted started
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AppPermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppPermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AppPermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // AppPermission user_name
-	{name: 1619<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // UnityCatalog logs_table
-	{name: 1629<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // UnityCatalog metrics_table
-	{name: 1642<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // UnityCatalog traces_table
-	{name: 1654<<8 | 13, typ: 69, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TelemetryExportDestination unity_catalog
-	{name: 1667<<8 | 17, typ: 40, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App active_deployment
-	{name: 1684<<8 | 10, typ: 48, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App app_status
-	{name: 1694<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App budget_policy_id
-	{name: 1710<<8 | 21, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // App compute_max_instances
-	{name: 1731<<8 | 21, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // App compute_min_instances
-	{name: 1752<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App compute_size
-	{name: 1764<<8 | 14, typ: 49, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App compute_status
-	{name: 1778<<8 | 6, typ: 50, class: scAppend, flags: sfOmitEmpty, key: 0},                            // App config
-	{name: 758<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App create_time
-	{name: 1142<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App creator
-	{name: 1784<<8 | 18, typ: 44, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App default_git_source
-	{name: 1802<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App default_source_code_path
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App description
-	{name: 1826<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App effective_budget_policy_id
-	{name: 1852<<8 | 19, typ: 64, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // App effective_resources
-	{name: 1871<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App effective_usage_policy_id
-	{name: 1896<<8 | 25, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App effective_user_api_scopes
-	{name: 1921<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App forward_user_access_token
-	{name: 1089<<8 | 14, typ: 45, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App git_repository
-	{name: 1177<<8 | 10, typ: 44, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App git_source
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // App id
-	{name: 872<<8 | 9, typ: 65, class: scAppend, flags: sfOmitEmpty, key: 0},                             // App lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // App modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // App name
-	{name: 1946<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App oauth2_app_client_id
-	{name: 1966<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App oauth2_app_integration_id
-	{name: 1991<<8 | 18, typ: 40, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App pending_deployment
-	{name: 947<<8 | 11, typ: 67, class: scAppend, flags: sfOmitEmpty, key: 0},                            // App permissions
-	{name: 2009<<8 | 9, typ: 64, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App resources
-	{name: 2018<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App service_principal_client_id
-	{name: 2045<<8 | 20, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // App service_principal_id
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App service_principal_name
-	{name: 2065<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // App source_code_digest
-	{name: 1024<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App source_code_path
-	{name: 2083<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App space
-	{name: 2088<<8 | 29, typ: 70, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // App telemetry_export_destinations
-	{name: 2117<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // App thumbnail
-	{name: 2126<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // App thumbnail_path
-	{name: 2140<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App thumbnail_url
-	{name: 998<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App update_time
-	{name: 2153<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App updater
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // App url
-	{name: 2160<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App usage_policy_id
-	{name: 2175<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App user_api_scopes
-	{name: 2190<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PrivilegeAssignment principal
-	{name: 2199<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PrivilegeAssignment privileges
-	{name: 2209<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureEncryptionSettings azure_cmk_access_connector_id
-	{name: 2238<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureEncryptionSettings azure_cmk_managed_identity_id
-	{name: 2267<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AzureEncryptionSettings azure_tenant_id
-	{name: 2282<<8 | 25, typ: 76, class: scAppend, flags: sfOmitEmpty, key: 0},                           // EncryptionSettings azure_encryption_settings
-	{name: 2307<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // EncryptionSettings azure_key_vault_key_id
-	{name: 2329<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // EncryptionSettings customer_managed_key_id
-	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Catalog comment
-	{name: 2359<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog connection_name
-	{name: 2374<<8 | 26, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Catalog custom_max_retention_hours
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Catalog grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Catalog id
-	{name: 2406<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Catalog isolation_mode
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Catalog lifecycle
-	{name: 2420<<8 | 27, typ: 75, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Catalog managed_encryption_settings
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Catalog modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Catalog name
-	{name: 2447<<8 | 7, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog options
-	{name: 2454<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Catalog properties
-	{name: 2464<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog provider_name
-	{name: 2477<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog share_name
-	{name: 2487<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog storage_root
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Catalog url
-	{name: 2499<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // RCranLibrary package
-	{name: 2506<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RCranLibrary repo
-	{name: 2510<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MavenLibrary coordinates
-	{name: 2521<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MavenLibrary exclusions
-	{name: 2506<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // MavenLibrary repo
-	{name: 2499<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // PythonPyPiLibrary package
-	{name: 2506<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PythonPyPiLibrary repo
-	{name: 2531<<8 | 4, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Library cran
-	{name: 2535<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Library egg
-	{name: 2538<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Library jar
-	{name: 2541<<8 | 5, typ: 81, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Library maven
-	{name: 2546<<8 | 4, typ: 82, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Library pypi
-	{name: 2550<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Library requirements
-	{name: 2562<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Library whl
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicyPermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ClusterPolicyPermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicyPermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ClusterPolicyPermission user_name
-	{name: 2565<<8 | 10, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterPolicy definition
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterPolicy description
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ClusterPolicy id
-	{name: 2575<<8 | 9, typ: 83, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterPolicy libraries
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicy lifecycle
-	{name: 2584<<8 | 21, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterPolicy max_clusters_per_user
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicy modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ClusterPolicy name
-	{name: 947<<8 | 11, typ: 85, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ClusterPolicy permissions
-	{name: 2605<<8 | 34, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterPolicy policy_family_definition_overrides
-	{name: 2639<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterPolicy policy_family_id
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicy url
-	{name: 2655<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AutoScale max_workers
-	{name: 2666<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AutoScale min_workers
-	{name: 2677<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes availability
-	{name: 2689<<8 | 16, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AwsAttributes ebs_volume_count
-	{name: 2705<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AwsAttributes ebs_volume_iops
-	{name: 2720<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AwsAttributes ebs_volume_size
-	{name: 2735<<8 | 21, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AwsAttributes ebs_volume_throughput
-	{name: 2756<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes ebs_volume_type
-	{name: 2771<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AwsAttributes first_on_demand
-	{name: 2786<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes instance_profile_arn
-	{name: 2806<<8 | 22, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AwsAttributes spot_bid_price_percent
-	{name: 2828<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AwsAttributes zone_id
-	{name: 2835<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LogAnalyticsInfo log_analytics_primary_key
-	{name: 2860<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LogAnalyticsInfo log_analytics_workspace_id
-	{name: 2677<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureAttributes availability
-	{name: 2886<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureAttributes capacity_reservation_group
-	{name: 2771<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AzureAttributes first_on_demand
-	{name: 2912<<8 | 18, typ: 91, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AzureAttributes log_analytics_info
-	{name: 2930<<8 | 18, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AzureAttributes spot_bid_max_price
-	{name: 2948<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DbfsStorageInfo destination
-	{name: 2959<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // S3StorageInfo canned_acl
-	{name: 2948<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // S3StorageInfo destination
-	{name: 2969<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // S3StorageInfo enable_encryption
-	{name: 2986<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // S3StorageInfo encryption_type
-	{name: 3001<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // S3StorageInfo endpoint
-	{name: 3009<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // S3StorageInfo kms_key
-	{name: 3016<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // S3StorageInfo region
-	{name: 2948<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // VolumesStorageInfo destination
-	{name: 3022<<8 | 4, typ: 93, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ClusterLogConf dbfs
-	{name: 3026<<8 | 2, typ: 94, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ClusterLogConf s3
-	{name: 3028<<8 | 7, typ: 95, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ClusterLogConf volumes
-	{name: 3035<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DockerBasicAuth password
-	{name: 3043<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DockerBasicAuth username
-	{name: 3051<<8 | 10, typ: 97, class: scAppend, flags: sfOmitEmpty, key: 0},                           // DockerImage basic_auth
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DockerImage url
-	{name: 3061<<8 | 23, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NodeTypeFlexibility alternate_node_type_ids
-	{name: 3084<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NodeTypeFlexibility aws_context_id
-	{name: 2677<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpAttributes availability
-	{name: 3098<<8 | 14, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GcpAttributes boot_disk_size
-	{name: 3112<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpAttributes confidential_compute_type
-	{name: 2771<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GcpAttributes first_on_demand
-	{name: 3137<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpAttributes google_service_account
-	{name: 3159<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GcpAttributes local_ssd_count
-	{name: 3174<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpAttributes use_preemptible_executors
-	{name: 2828<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GcpAttributes zone_id
-	{name: 2948<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Adlsgen2Info destination
-	{name: 2948<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // LocalFileInfo destination
-	{name: 2948<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GcsStorageInfo destination
-	{name: 2948<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // WorkspaceStorageInfo destination
-	{name: 3199<<8 | 5, typ: 101, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InitScriptInfo abfss
-	{name: 3022<<8 | 4, typ: 93, class: scAppend, flags: sfOmitEmpty, key: 0},                            // InitScriptInfo dbfs
-	{name: 3204<<8 | 4, typ: 102, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InitScriptInfo file
-	{name: 3208<<8 | 3, typ: 103, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InitScriptInfo gcs
-	{name: 3026<<8 | 2, typ: 94, class: scAppend, flags: sfOmitEmpty, key: 0},                            // InitScriptInfo s3
-	{name: 3028<<8 | 7, typ: 95, class: scAppend, flags: sfOmitEmpty, key: 0},                            // InitScriptInfo volumes
-	{name: 3211<<8 | 9, typ: 104, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InitScriptInfo workspace
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ClusterPermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ClusterPermission user_name
-	{name: 3220<<8 | 4, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ClientsTypes jobs
-	{name: 3224<<8 | 9, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ClientsTypes notebooks
-	{name: 3233<<8 | 7, typ: 109, class: scAppend, flags: 0, key: 0},                                     // WorkloadType clients
-	{name: 3240<<8 | 27, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster apply_policy_default_values
-	{name: 3267<<8 | 9, typ: 88, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Cluster autoscale
-	{name: 3276<<8 | 23, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster autotermination_minutes
-	{name: 3299<<8 | 14, typ: 89, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster aws_attributes
-	{name: 3313<<8 | 16, typ: 90, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster azure_attributes
-	{name: 3329<<8 | 16, typ: 92, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster cluster_log_conf
-	{name: 3345<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster cluster_name
-	{name: 3357<<8 | 11, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster custom_tags
-	{name: 3368<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster data_security_mode
-	{name: 3386<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster dependency_mode
-	{name: 3401<<8 | 12, typ: 96, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster docker_image
-	{name: 3413<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster driver_instance_pool_id
-	{name: 3436<<8 | 28, typ: 98, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster driver_node_type_flexibility
-	{name: 3464<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster driver_node_type_id
-	{name: 3483<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster enable_elastic_disk
-	{name: 3502<<8 | 28, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster enable_local_disk_encryption
-	{name: 3530<<8 | 14, typ: 99, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster gcp_attributes
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Cluster id
-	{name: 3544<<8 | 12, typ: 105, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Cluster init_scripts
-	{name: 3556<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster instance_pool_id
-	{name: 3572<<8 | 14, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster is_single_node
-	{name: 3586<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Cluster kind
-	{name: 2575<<8 | 9, typ: 83, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Cluster libraries
-	{name: 872<<8 | 9, typ: 65, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Cluster lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Cluster modified_status
-	{name: 3590<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster node_type_id
-	{name: 3602<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster num_workers
-	{name: 947<<8 | 11, typ: 107, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster permissions
-	{name: 3613<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Cluster policy_id
-	{name: 3622<<8 | 22, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster remote_disk_throughput
-	{name: 3644<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster runtime_engine
-	{name: 3658<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster single_user_name
-	{name: 3674<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster spark_conf
-	{name: 3684<<8 | 14, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster spark_env_vars
-	{name: 3698<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster spark_version
-	{name: 3711<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster ssh_public_keys
-	{name: 3726<<8 | 30, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster total_initial_remote_disk_size
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Cluster url
-	{name: 3756<<8 | 14, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster use_ml_runtime
-	{name: 3770<<8 | 28, typ: 98, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster worker_node_type_flexibility
-	{name: 3798<<8 | 13, typ: 108, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Cluster workload_type
-	{name: 758<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard create_time
-	{name: 3811<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Dashboard dashboard_id
-	{name: 3823<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Dashboard dataset_catalog
-	{name: 3838<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Dashboard dataset_schema
-	{name: 823<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard display_name
-	{name: 3852<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Dashboard embed_credentials
-	{name: 3869<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard etag
-	{name: 861<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Dashboard file_path
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Dashboard id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Dashboard lifecycle
-	{name: 881<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard lifecycle_state
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Dashboard modified_status
-	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard parent_path
-	{name: 81<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // Dashboard path
-	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Dashboard permissions
-	{name: 3873<<8 | 20, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Dashboard serialized_dashboard
-	{name: 998<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard update_time
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Dashboard url
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Dashboard warehouse_id
-	{name: 3893<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // NotificationDestination destination_ids
-	{name: 3908<<8 | 20, typ: 117, class: scAppend, flags: sfOmitEmpty, key: 0},                          // NotificationDestination destination_user_ids
-	{name: 3928<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // NotificationDestination email_addresses
-	{name: 3943<<8 | 10, typ: 116, class: scAppend, flags: sfOmitEmpty, key: 0},                          // NotificationSettings on_failure
-	{name: 3953<<8 | 18, typ: 116, class: scAppend, flags: sfOmitEmpty, key: 0},                          // NotificationSettings on_unhealthy_table
-	{name: 3971<<8 | 25, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AnomalyDetectionConfig excluded_table_full_names
-	{name: 3996<<8 | 21, typ: 115, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AnomalyDetectionConfig notification_settings
-	{name: 2565<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataProfilingCustomMetric definition
-	{name: 4017<<8 | 13, typ: 7, class: scAppend, flags: 0, key: 0},                                      // DataProfilingCustomMetric input_columns
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DataProfilingCustomMetric name
-	{name: 4030<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataProfilingCustomMetric output_data_type
-	{name: 85<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                         // DataProfilingCustomMetric type
-	{name: 4046<<8 | 13, typ: 7, class: scAppend, flags: 0, key: 0},                                      // InferenceLogConfig granularities
-	{name: 4059<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InferenceLogConfig label_column
-	{name: 4071<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InferenceLogConfig model_id_column
-	{name: 4086<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InferenceLogConfig prediction_column
-	{name: 4103<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InferenceLogConfig problem_type
-	{name: 4115<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InferenceLogConfig timestamp_column
-	{name: 715<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // CronSchedule pause_status
-	{name: 4131<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CronSchedule quartz_cron_expression
-	{name: 747<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CronSchedule timezone_id
-	{name: 4046<<8 | 13, typ: 7, class: scAppend, flags: 0, key: 0},                                      // TimeSeriesConfig granularities
-	{name: 4115<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // TimeSeriesConfig timestamp_column
-	{name: 4153<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig assets_dir
-	{name: 4163<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig baseline_table_name
-	{name: 4182<<8 | 14, typ: 120, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // DataProfilingConfig custom_metrics
-	{name: 3811<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig dashboard_id
-	{name: 4196<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig drift_metrics_table_name
-	{name: 4220<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig effective_warehouse_id
-	{name: 4242<<8 | 13, typ: 121, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataProfilingConfig inference_log
-	{name: 4255<<8 | 30, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig latest_monitor_failure_message
-	{name: 4285<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DataProfilingConfig monitor_version
-	{name: 4300<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig monitored_table_name
-	{name: 3996<<8 | 21, typ: 115, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataProfilingConfig notification_settings
-	{name: 4320<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataProfilingConfig output_schema_id
-	{name: 4336<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig profile_metrics_table_name
-	{name: 990<<8 | 8, typ: 122, class: scAppend, flags: sfOmitEmpty, key: 0},                            // DataProfilingConfig schedule
-	{name: 4362<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig skip_builtin_dashboard
-	{name: 4384<<8 | 13, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig slicing_exprs
-	{name: 4397<<8 | 8, typ: 123, class: scAppend, flags: sfOmitEmpty, key: 0},                           // DataProfilingConfig snapshot
-	{name: 1357<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DataProfilingConfig status
-	{name: 4405<<8 | 11, typ: 124, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataProfilingConfig time_series
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig warehouse_id
-	{name: 4416<<8 | 24, typ: 114, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataQualityMonitor anomaly_detection_config
-	{name: 4440<<8 | 21, typ: 118, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataQualityMonitor data_profiling_config
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // DataQualityMonitor id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DataQualityMonitor lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DataQualityMonitor modified_status
-	{name: 4461<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // DataQualityMonitor object_id
-	{name: 4470<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataQualityMonitor object_type
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DataQualityMonitor url
-	{name: 4481<<8 | 29, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseCatalog create_database_if_not_exists
-	{name: 4510<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DatabaseCatalog database_instance_name
-	{name: 1409<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DatabaseCatalog database_name
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // DatabaseCatalog id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseCatalog lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseCatalog modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DatabaseCatalog name
-	{name: 4532<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseCatalog uid
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseCatalog url
-	{name: 4535<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstanceRef branch_time
-	{name: 4546<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstanceRef effective_lsn
-	{name: 4559<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstanceRef lsn
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // DatabaseInstanceRef name
-	{name: 4532<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstanceRef uid
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CustomTag key
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // CustomTag value
-	{name: 4562<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstance capacity
-	{name: 4570<<8 | 19, typ: 130, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // DatabaseInstance child_instance_refs
-	{name: 4589<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance creation_time
-	{name: 1142<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstance creator
-	{name: 3357<<8 | 11, typ: 132, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // DatabaseInstance custom_tags
-	{name: 4602<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance effective_capacity
-	{name: 4620<<8 | 21, typ: 132, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // DatabaseInstance effective_custom_tags
-	{name: 4641<<8 | 32, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance effective_enable_pg_native_login
-	{name: 4673<<8 | 37, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance effective_enable_readable_secondaries
-	{name: 4710<<8 | 20, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseInstance effective_node_count
-	{name: 4730<<8 | 34, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseInstance effective_retention_window_in_days
-	{name: 4764<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance effective_stopped
-	{name: 1871<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance effective_usage_policy_id
-	{name: 4781<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance enable_pg_native_login
-	{name: 4803<<8 | 27, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance enable_readable_secondaries
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // DatabaseInstance id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseInstance lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseInstance modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DatabaseInstance name
-	{name: 4830<<8 | 10, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseInstance node_count
-	{name: 4840<<8 | 19, typ: 129, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DatabaseInstance parent_instance_ref
-	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // DatabaseInstance permissions
-	{name: 4859<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance pg_version
-	{name: 4869<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance read_only_dns
-	{name: 4882<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance read_write_dns
-	{name: 4896<<8 | 24, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseInstance retention_window_in_days
-	{name: 668<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // DatabaseInstance state
-	{name: 4920<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstance stopped
-	{name: 4532<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstance uid
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseInstance url
-	{name: 2160<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance usage_policy_id
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperimentPermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MlflowExperimentPermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperimentPermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // MlflowExperimentPermission user_name
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ExperimentTag key
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ExperimentTag value
-	{name: 4927<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // UcTraceLocation catalog
-	{name: 4934<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // UcTraceLocation effective_table_prefix
-	{name: 4956<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // UcTraceLocation schema
-	{name: 4962<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // UcTraceLocation table_prefix
-	{name: 4974<<8 | 17, typ: 140, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ExperimentTraceLocation uc_trace_location
-	{name: 4991<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MlflowExperiment artifact_location
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // MlflowExperiment id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperiment lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperiment modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MlflowExperiment name
-	{name: 947<<8 | 11, typ: 136, class: scAppend, flags: sfOmitEmpty, key: 0},                           // MlflowExperiment permissions
-	{name: 449<<8 | 4, typ: 138, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MlflowExperiment tags
-	{name: 5008<<8 | 14, typ: 139, class: scAppend, flags: sfOmitEmpty, key: 0},                          // MlflowExperiment trace_location
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperiment url
-	{name: 5022<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureQueueStorage managed_resource_id
-	{name: 5041<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AzureQueueStorage queue_url
-	{name: 5050<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureQueueStorage resource_group
-	{name: 5064<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureQueueStorage subscription_id
-	{name: 5022<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpPubsub managed_resource_id
-	{name: 5079<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpPubsub subscription_name
-	{name: 5022<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsSqsQueue managed_resource_id
-	{name: 5041<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AwsSqsQueue queue_url
-	{name: 5096<<8 | 11, typ: 144, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue managed_aqs
-	{name: 5107<<8 | 14, typ: 145, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue managed_pubsub
-	{name: 5121<<8 | 11, typ: 146, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue managed_sqs
-	{name: 5132<<8 | 12, typ: 144, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue provided_aqs
-	{name: 5144<<8 | 15, typ: 145, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue provided_pubsub
-	{name: 5159<<8 | 12, typ: 146, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue provided_sqs
-	{name: 5171<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SseEncryptionDetails algorithm
-	{name: 5180<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SseEncryptionDetails aws_kms_key_arn
-	{name: 5195<<8 | 22, typ: 148, class: scAppend, flags: sfOmitEmpty, key: 0},                          // EncryptionDetails sse_encryption_details
-	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ExternalLocation comment
-	{name: 5217<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ExternalLocation credential_name
-	{name: 5232<<8 | 28, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ExternalLocation effective_enable_file_events
-	{name: 5260<<8 | 26, typ: 143, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ExternalLocation effective_file_event_queue
-	{name: 5286<<8 | 18, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ExternalLocation enable_file_events
-	{name: 5304<<8 | 18, typ: 147, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ExternalLocation encryption_details
-	{name: 5322<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ExternalLocation fallback
-	{name: 5330<<8 | 16, typ: 143, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ExternalLocation file_event_queue
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ExternalLocation grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ExternalLocation id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ExternalLocation lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ExternalLocation modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ExternalLocation name
-	{name: 5346<<8 | 9, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ExternalLocation read_only
-	{name: 5355<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ExternalLocation skip_validation
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ExternalLocation url
-	{name: 2550<<8 | 12, typ: 7, class: scAppend, flags: 0, key: 0},                                      // PipRequirements requirements
-	{name: 5370<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // DeclarativeFeature feature
-	{name: 5377<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // FeatureFunctionInputBinding bound_feature
-	{name: 5390<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FeatureFunctionInputBinding parameter
-	{name: 5399<<8 | 14, typ: 156, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FeatureFunction input_bindings
-	{name: 5413<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // FeatureFunction output
-	{name: 5419<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FeatureFunction udf
-	{name: 5422<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DefaultValue default_value
-	{name: 5370<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // DefaultValue feature
-	{name: 5370<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // RenameOutput feature
-	{name: 5413<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // RenameOutput output
-	{name: 5435<<8 | 14, typ: 159, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FeatureLookup default_values
-	{name: 5449<<8 | 13, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // FeatureLookup feature_names
-	{name: 5462<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // FeatureLookup lookback_window
-	{name: 5477<<8 | 11, typ: 7, class: scAppend, flags: 0, key: 0},                                      // FeatureLookup lookup_keys
-	{name: 5488<<8 | 14, typ: 161, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FeatureLookup rename_outputs
-	{name: 5502<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FeatureLookup table
-	{name: 5507<<8 | 21, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // FeatureLookup timestamp_lookup_keys
-	{name: 5528<<8 | 19, typ: 153, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Features declarative_feature
-	{name: 5547<<8 | 16, typ: 154, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Features feature_function
-	{name: 5563<<8 | 14, typ: 157, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Features feature_lookup
-	{name: 5577<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // FeatureSpec exclude_columns
-	{name: 5592<<8 | 22, typ: 151, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FeatureSpec extra_pip_requirements
-	{name: 5614<<8 | 8, typ: 162, class: scAppend, flags: sfOmitEmpty, key: 0},                           // FeatureSpec features
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // FeatureSpec grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // FeatureSpec id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // FeatureSpec lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // FeatureSpec modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // FeatureSpec name
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // FeatureSpec url
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // EntityColumn name
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ApproxCountDistinctFunction input
-	{name: 5627<<8 | 14, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ApproxCountDistinctFunction relative_error
-	{name: 5641<<8 | 11, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ApproxCountDistinctFunction relative_sd
-	{name: 5652<<8 | 8, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ApproxPercentileFunction accuracy
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ApproxPercentileFunction input
-	{name: 5660<<8 | 10, typ: 31, class: scAppend, flags: 0, key: 0},                                     // ApproxPercentileFunction percentile
-	{name: 5627<<8 | 14, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ApproxPercentileFunction relative_error
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AvgFunction input
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CountFunction input
-	{name: 5670<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // FirstFunction ignore_nulls
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FirstFunction input
-	{name: 5670<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // FirstDistinctFunction ignore_nulls
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FirstDistinctFunction input
-	{name: 5682<<8 | 1, typ: 11, class: scAppend, flags: 0, key: 0},                                      // FirstDistinctFunction n
-	{name: 5670<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // FirstNFunction ignore_nulls
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FirstNFunction input
-	{name: 5682<<8 | 1, typ: 11, class: scAppend, flags: 0, key: 0},                                      // FirstNFunction n
-	{name: 5670<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LastFunction ignore_nulls
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // LastFunction input
-	{name: 5670<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LastDistinctFunction ignore_nulls
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // LastDistinctFunction input
-	{name: 5682<<8 | 1, typ: 11, class: scAppend, flags: 0, key: 0},                                      // LastDistinctFunction n
-	{name: 5670<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LastNFunction ignore_nulls
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // LastNFunction input
-	{name: 5682<<8 | 1, typ: 11, class: scAppend, flags: 0, key: 0},                                      // LastNFunction n
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // MaxFunction input
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // MinFunction input
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // StddevPopFunction input
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // StddevSampFunction input
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SumFunction input
-	{name: 5683<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ContinuousWindow offset
-	{name: 5689<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ContinuousWindow window_duration
-	{name: 5704<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RollingWindow delay
-	{name: 5689<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RollingWindow window_duration
-	{name: 5704<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SawtoothWindow delay
-	{name: 5709<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SawtoothWindow effective_step_duration
-	{name: 5732<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SawtoothWindow refresh_cutoff_offset
-	{name: 5753<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SawtoothWindow step_duration
-	{name: 5766<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SawtoothWindow step_policy
-	{name: 5689<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SawtoothWindow window_duration
-	{name: 5704<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SlidingWindow delay
-	{name: 5683<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SlidingWindow offset
-	{name: 5777<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SlidingWindow slide_duration
-	{name: 5689<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SlidingWindow window_duration
-	{name: 5704<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // TumblingWindow delay
-	{name: 5683<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // TumblingWindow offset
-	{name: 5689<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // TumblingWindow window_duration
-	{name: 5791<<8 | 10, typ: 185, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TimeWindow continuous
-	{name: 5801<<8 | 7, typ: 186, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TimeWindow rolling
-	{name: 5808<<8 | 8, typ: 187, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TimeWindow sawtooth
-	{name: 5816<<8 | 7, typ: 188, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TimeWindow sliding
-	{name: 5823<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // TimeWindow start_time
-	{name: 5833<<8 | 8, typ: 189, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TimeWindow tumbling
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // VarPopFunction input
-	{name: 5622<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // VarSampFunction input
-	{name: 5841<<8 | 21, typ: 169, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction approx_count_distinct
-	{name: 5862<<8 | 17, typ: 170, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction approx_percentile
-	{name: 5879<<8 | 3, typ: 171, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction avg
-	{name: 5882<<8 | 14, typ: 172, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction count_function
-	{name: 5896<<8 | 5, typ: 173, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction first
-	{name: 5901<<8 | 14, typ: 174, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction first_distinct
-	{name: 5915<<8 | 7, typ: 175, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction first_n
-	{name: 5922<<8 | 4, typ: 176, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction last
-	{name: 5926<<8 | 13, typ: 177, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction last_distinct
-	{name: 5939<<8 | 6, typ: 178, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction last_n
-	{name: 5945<<8 | 3, typ: 179, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction max
-	{name: 5948<<8 | 3, typ: 180, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction min
-	{name: 5951<<8 | 10, typ: 181, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction stddev_pop
-	{name: 5961<<8 | 11, typ: 182, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction stddev_samp
-	{name: 5972<<8 | 3, typ: 183, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction sum
-	{name: 5975<<8 | 11, typ: 184, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction time_window
-	{name: 5986<<8 | 7, typ: 190, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction var_pop
-	{name: 5993<<8 | 8, typ: 191, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction var_samp
-	{name: 591<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ColumnSelection column
-	{name: 591<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                        // InputBinding column
-	{name: 5390<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // InputBinding parameter
-	{name: 6001<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CustomUdf function_path
-	{name: 5399<<8 | 14, typ: 195, class: scAppend, flags: sfOmitEmpty, key: 0},                          // CustomUdf input_bindings
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FunctionExtraParameter key
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // FunctionExtraParameter value
-	{name: 5370<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FeatureReference feature
-	{name: 5370<<8 | 7, typ: 201, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InputReference feature
-	{name: 6014<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // EntityBinding entity
-	{name: 5622<<8 | 5, typ: 200, class: scAppend, flags: 0, key: 0},                                     // EntityBinding input
-	{name: 6020<<8 | 8, typ: 202, class: scAppend, flags: 0, key: 0},                                     // Lookup entities
-	{name: 5370<<8 | 7, typ: 201, class: scAppend, flags: 0, key: 0},                                     // Lookup feature
-	{name: 5370<<8 | 7, typ: 201, class: scAppend, flags: 0, key: 0},                                     // SecondaryKeys feature
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SecondaryKeys key
-	{name: 6028<<8 | 8, typ: 11, class: scAppend, flags: 0, key: 0},                                      // SecondaryKeys max_keys
-	{name: 6036<<8 | 20, typ: 168, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Function aggregation_function
-	{name: 6056<<8 | 16, typ: 192, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Function column_selection
-	{name: 6072<<8 | 10, typ: 193, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Function custom_udf
-	{name: 6082<<8 | 16, typ: 197, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Function extra_parameters
-	{name: 6098<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Function function_type
-	{name: 6111<<8 | 6, typ: 198, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Function lookup
-	{name: 6117<<8 | 14, typ: 203, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Function secondary_keys
-	{name: 6131<<8 | 6, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobContext job_id
-	{name: 6137<<8 | 10, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JobContext job_run_id
-	{name: 6147<<8 | 11, typ: 205, class: scAppend, flags: sfOmitEmpty, key: 0},                          // LineageContext job_context
-	{name: 6158<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // LineageContext notebook_id
-	{name: 591<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DatePartition column
-	{name: 6169<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatePartition spark_datetime_format
-	{name: 6190<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeltaTableSource dataframe_schema
-	{name: 6206<<8 | 14, typ: 208, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DeltaTableSource date_partition
-	{name: 6220<<8 | 14, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeltaTableSource entity_columns
-	{name: 6234<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeltaTableSource filter_condition
-	{name: 6250<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // DeltaTableSource full_name
-	{name: 6259<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeltaTableSource timeseries_column
-	{name: 6276<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeltaTableSource transformation_sql
-	{name: 6294<<8 | 18, typ: 210, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FeatureViewSource feature_references
-	{name: 6190<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IcebergTableSource dataframe_schema
-	{name: 6206<<8 | 14, typ: 208, class: scAppend, flags: sfOmitEmpty, key: 0},                          // IcebergTableSource date_partition
-	{name: 6234<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IcebergTableSource filter_condition
-	{name: 6250<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // IcebergTableSource full_name
-	{name: 6276<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IcebergTableSource transformation_sql
-	{name: 6312<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ColumnIdentifier variant_expr_path
-	{name: 6329<<8 | 25, typ: 214, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // KafkaSource entity_column_identifiers
-	{name: 6234<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // KafkaSource filter_condition
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // KafkaSource name
-	{name: 6354<<8 | 28, typ: 213, class: scAppend, flags: sfOmitEmpty, key: 0},                          // KafkaSource timeseries_column_identifier
-	{name: 6382<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SourceLateness settling_delay
-	{name: 6396<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FieldDefinition data_type
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // FieldDefinition name
-	{name: 6405<<8 | 6, typ: 219, class: scAppend, flags: 0, key: 0},                                     // FlatSchema fields
-	{name: 6190<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RequestSource dataframe_schema
-	{name: 6411<<8 | 11, typ: 217, class: scAppend, flags: sfOmitEmpty, key: 0},                          // RequestSource flat_schema
-	{name: 6190<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource dataframe_schema
-	{name: 6206<<8 | 14, typ: 208, class: scAppend, flags: sfOmitEmpty, key: 0},                          // SdpSource date_partition
-	{name: 6234<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource filter_condition
-	{name: 6422<<8 | 12, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource input_tables
-	{name: 6434<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource output_table
-	{name: 6446<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource pipeline_id
-	{name: 6457<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource pipeline_state
-	{name: 6276<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource transformation_sql
-	{name: 6190<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // StreamSource dataframe_schema
-	{name: 6206<<8 | 14, typ: 208, class: scAppend, flags: sfOmitEmpty, key: 0},                          // StreamSource date_partition
-	{name: 6234<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // StreamSource filter_condition
-	{name: 6250<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // StreamSource full_name
-	{name: 6276<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // StreamSource transformation_sql
-	{name: 6471<<8 | 18, typ: 207, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource delta_table_source
-	{name: 6489<<8 | 19, typ: 209, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource feature_view_source
-	{name: 6508<<8 | 20, typ: 211, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource iceberg_table_source
-	{name: 6528<<8 | 12, typ: 212, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource kafka_source
-	{name: 6540<<8 | 8, typ: 215, class: scAppend, flags: sfOmitEmpty, key: 0},                           // DataSource lateness
-	{name: 6548<<8 | 14, typ: 216, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource request_source
-	{name: 6562<<8 | 10, typ: 220, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource sdp_source
-	{name: 6572<<8 | 13, typ: 221, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource stream_source
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // TimeseriesColumn name
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature catalog_name
-	{name: 6597<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Feature created_at
-	{name: 6607<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature created_by
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature description
-	{name: 6020<<8 | 8, typ: 166, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Feature entities
-	{name: 6234<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature filter_condition
-	{name: 6250<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Feature full_name
-	{name: 6617<<8 | 8, typ: 167, class: scAppend, flags: 0, key: 0},                                     // Feature function
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Feature id
-	{name: 6625<<8 | 6, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Feature inputs
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Feature lifecycle
-	{name: 6631<<8 | 15, typ: 204, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Feature lineage_context
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Feature modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Feature name
-	{name: 6646<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature output_type_text
-	{name: 6662<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature schema_name
-	{name: 18<<8 | 6, typ: 206, class: scAppend, flags: 0, key: 0},                                       // Feature source
-	{name: 5975<<8 | 11, typ: 184, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Feature time_window
-	{name: 6259<<8 | 17, typ: 222, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Feature timeseries_column
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Feature url
-	{name: 6673<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentBenchmarkAnswer content
-	{name: 6680<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentBenchmarkAnswer format
-	{name: 6686<<8 | 6, typ: 229, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GenieAgentBenchmarkQuestion answer
-	{name: 6692<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentBenchmarkQuestion evaluation_note
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentBenchmarkQuestion id
-	{name: 6707<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentBenchmarkQuestion question
-	{name: 6715<<8 | 9, typ: 230, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentBenchmarks questions
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSampleQuestion id
-	{name: 6707<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentSampleQuestion question
-	{name: 6724<<8 | 16, typ: 233, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentConfig sample_questions
-	{name: 5945<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlParameterDefaultRange max
-	{name: 5948<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlParameterDefaultRange min
-	{name: 6740<<8 | 11, typ: 238, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentSqlParameterDefaultValue value_range
-	{name: 6751<<8 | 6, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgentSqlParameterDefaultValue values
-	{name: 5422<<8 | 13, typ: 237, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentSqlParameter default_value
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentSqlParameter description
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSqlParameter name
-	{name: 6757<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlParameter type_hint
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentExampleQuestionSql id
-	{name: 926<<8 | 10, typ: 239, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GenieAgentExampleQuestionSql parameters
-	{name: 6707<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentExampleQuestionSql question
-	{name: 6766<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentExampleQuestionSql sql
-	{name: 6769<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentExampleQuestionSql usage_guidance
-	{name: 6783<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentJoinSource alias
-	{name: 6788<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgentJoinSource identifier
-	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentJoinSpec comment
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentJoinSpec id
-	{name: 6798<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentJoinSpec instruction
-	{name: 6809<<8 | 4, typ: 242, class: scAppend, flags: 0, key: 0},                                     // GenieAgentJoinSpec left
-	{name: 6813<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentJoinSpec relationship_type
-	{name: 6830<<8 | 5, typ: 242, class: scAppend, flags: 0, key: 0},                                     // GenieAgentJoinSpec right
-	{name: 6766<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentJoinSpec sql
-	{name: 6783<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlExpression alias
-	{name: 823<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlExpression display_name
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSqlExpression id
-	{name: 6798<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentSqlExpression instruction
-	{name: 6766<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentSqlExpression sql
-	{name: 6835<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlExpression synonyms
-	{name: 823<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlFilter display_name
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSqlFilter id
-	{name: 6798<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentSqlFilter instruction
-	{name: 6766<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentSqlFilter sql
-	{name: 6835<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlFilter synonyms
-	{name: 6783<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlMeasure alias
-	{name: 823<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlMeasure display_name
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSqlMeasure id
-	{name: 6798<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentSqlMeasure instruction
-	{name: 6766<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentSqlMeasure sql
-	{name: 6835<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlMeasure synonyms
-	{name: 6843<<8 | 11, typ: 246, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentSqlSnippets expressions
-	{name: 6854<<8 | 7, typ: 248, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentSqlSnippets filters
-	{name: 6861<<8 | 8, typ: 250, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentSqlSnippets measures
-	{name: 6673<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentTextInstruction content
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentTextInstruction id
-	{name: 6869<<8 | 21, typ: 240, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentInstructions example_question_sqls
-	{name: 6890<<8 | 10, typ: 243, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentInstructions join_specs
-	{name: 6900<<8 | 12, typ: 244, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentInstructions sql_snippets
-	{name: 6912<<8 | 16, typ: 251, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentInstructions text_instruction
-	{name: 6928<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgentMcpConnection mcp_connection
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSqlFunction id
-	{name: 6788<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgentSqlFunction identifier
-	{name: 591<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentColumnConfig column
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentColumnConfig description
-	{name: 823<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentColumnConfig display_name
-	{name: 6942<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentColumnConfig enable_entity_matching
-	{name: 6964<<8 | 24, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentColumnConfig enable_format_assistance
-	{name: 6988<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentColumnConfig exclude
-	{name: 6835<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentColumnConfig synonyms
-	{name: 6995<<8 | 14, typ: 259, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // GenieAgentTable column_configs
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentTable description
-	{name: 6788<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgentTable identifier
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentVolume description
-	{name: 81<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                         // GenieAgentVolume path
-	{name: 7009<<8 | 15, typ: 254, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentResources mcp_connections
-	{name: 7024<<8 | 13, typ: 256, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentResources sql_functions
-	{name: 7037<<8 | 6, typ: 260, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentResources tables
-	{name: 3028<<8 | 7, typ: 262, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentResources volumes
-	{name: 7043<<8 | 10, typ: 226, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentDefinition benchmarks
-	{name: 1778<<8 | 6, typ: 231, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentDefinition config
-	{name: 7053<<8 | 12, typ: 234, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentDefinition instructions
-	{name: 2009<<8 | 9, typ: 252, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentDefinition resources
-	{name: 758<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent create_time
-	{name: 2565<<8 | 10, typ: 225, class: scAppend, flags: 0, key: 0},                                    // GenieAgent definition
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgent description
-	{name: 823<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgent display_name
-	{name: 7065<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgent effective_parent_path
-	{name: 3869<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgent etag
-	{name: 7086<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GenieAgent genie_agent_id
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // GenieAgent id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // GenieAgent name
-	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgent parent_path
-	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GenieAgent permissions
-	{name: 998<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent update_time
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent url
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgent warehouse_id
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieSpace description
-	{name: 3869<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieSpace etag
-	{name: 861<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // GenieSpace file_path
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // GenieSpace id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieSpace lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieSpace modified_status
-	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieSpace parent_path
-	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GenieSpace permissions
-	{name: 7100<<8 | 16, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieSpace serialized_space
-	{name: 7116<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieSpace title
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieSpace url
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieSpace warehouse_id
-	{name: 2677<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolAwsAttributes availability
-	{name: 2786<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolAwsAttributes instance_profile_arn
-	{name: 2806<<8 | 22, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePoolAwsAttributes spot_bid_price_percent
-	{name: 2828<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // InstancePoolAwsAttributes zone_id
-	{name: 2677<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolAzureAttributes availability
-	{name: 2886<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolAzureAttributes capacity_reservation_group
-	{name: 2930<<8 | 18, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePoolAzureAttributes spot_bid_max_price
-	{name: 7121<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // DiskType azure_disk_volume_type
-	{name: 2756<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // DiskType ebs_volume_type
-	{name: 7143<<8 | 10, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DiskSpec disk_count
-	{name: 7153<<8 | 9, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DiskSpec disk_iops
-	{name: 7162<<8 | 9, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DiskSpec disk_size
-	{name: 7171<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DiskSpec disk_throughput
-	{name: 7186<<8 | 9, typ: 270, class: scAppend, flags: sfOmitEmpty, key: 0},                           // DiskSpec disk_type
-	{name: 7195<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolGcpAttributes gcp_availability
-	{name: 3159<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePoolGcpAttributes local_ssd_count
-	{name: 2828<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // InstancePoolGcpAttributes zone_id
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePoolPermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // InstancePoolPermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePoolPermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // InstancePoolPermission user_name
-	{name: 3299<<8 | 14, typ: 267, class: scAppend, flags: sfOmitEmpty, key: 0},                          // InstancePool aws_attributes
-	{name: 3313<<8 | 16, typ: 268, class: scAppend, flags: sfOmitEmpty, key: 0},                          // InstancePool azure_attributes
-	{name: 3357<<8 | 11, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePool custom_tags
-	{name: 7211<<8 | 9, typ: 269, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InstancePool disk_spec
-	{name: 3483<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePool enable_elastic_disk
-	{name: 3530<<8 | 14, typ: 271, class: scAppend, flags: sfOmitEmpty, key: 0},                          // InstancePool gcp_attributes
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // InstancePool id
-	{name: 7220<<8 | 37, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePool idle_instance_autotermination_minutes
-	{name: 7257<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InstancePool instance_pool_name
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePool lifecycle
-	{name: 7275<<8 | 12, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePool max_capacity
-	{name: 7287<<8 | 18, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePool min_idle_instances
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePool modified_status
-	{name: 7305<<8 | 21, typ: 98, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InstancePool node_type_flexibility
-	{name: 3590<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InstancePool node_type_id
-	{name: 947<<8 | 11, typ: 273, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InstancePool permissions
-	{name: 7326<<8 | 23, typ: 274, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // InstancePool preloaded_docker_images
-	{name: 7349<<8 | 24, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePool preloaded_spark_versions
-	{name: 3622<<8 | 22, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePool remote_disk_throughput
-	{name: 3726<<8 | 30, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePool total_initial_remote_disk_size
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePool url
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ACLEntry group_name
-	{name: 7373<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ACLEntry permission_level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ACLEntry service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ACLEntry user_name
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ManagePrincipal group_name
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ManagePrincipal service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ManagePrincipal user_name
-	{name: 7389<<8 | 3, typ: 278, class: scAppend, flags: 0, key: 0},                                     // Snapshot acl
-	{name: 7392<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Snapshot bundle_id
-	{name: 7401<<8 | 10, typ: 280, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Snapshot can_manage
-	{name: 7411<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Snapshot remote_root
-	{name: 7422<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Snapshot zip_path
-	{name: 7430<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobRunTrigger on_bundle_deploy
-	{name: 7446<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobRunTrigger on_file_change
-	{name: 7460<<8 | 15, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobRunTrigger on_value_change
-	{name: 7430<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobRunTriggersState on_bundle_deploy
-	{name: 7446<<8 | 14, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobRunTriggersState on_file_change
-	{name: 7460<<8 | 15, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobRunTriggersState on_value_change
-	{name: 690<<8 | 10, typ: 34, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRunLifecycle depends_on
-	{name: 700<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobRunLifecycle prevent_destroy
-	{name: 7475<<8 | 8, typ: 285, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobRunLifecycle triggers
-	{name: 7483<<8 | 14, typ: 286, class: scAppend, flags: sfOmitEmpty, key: 0},                          // JobRunLifecycle triggers_state
-	{name: 7497<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineParams full_refresh
-	{name: 7509<<8 | 22, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineParams full_refresh_selection
-	{name: 7531<<8 | 22, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineParams refresh_flow_selection
-	{name: 7553<<8 | 17, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineParams refresh_selection
-	{name: 7570<<8 | 26, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineParams reset_checkpoint_selection
-	{name: 89<<8 | 7, typ: 3, class: scAppend, flags: 0, key: 0},                                         // QueueSettings enabled
-	{name: 7596<<8 | 12, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun dbt_commands
-	{name: 7608<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun duration_target
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // JobRun id
-	{name: 7623<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun idempotency_token
-	{name: 7640<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun jar_params
-	{name: 6131<<8 | 6, typ: 11, class: scAppend, flags: 0, key: 0},                                      // JobRun job_id
-	{name: 7650<<8 | 14, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JobRun job_parameters
-	{name: 872<<8 | 9, typ: 283, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobRun lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // JobRun modified_status
-	{name: 7664<<8 | 15, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JobRun notebook_params
-	{name: 7679<<8 | 4, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobRun only
-	{name: 7683<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun performance_target
-	{name: 7701<<8 | 15, typ: 287, class: scAppend, flags: sfOmitEmpty, key: 0},                          // JobRun pipeline_params
-	{name: 7716<<8 | 19, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JobRun python_named_params
-	{name: 7735<<8 | 13, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun python_params
-	{name: 7748<<8 | 5, typ: 288, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobRun queue
-	{name: 7753<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobRun resolved_job_id
-	{name: 7768<<8 | 19, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun spark_submit_params
-	{name: 7787<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JobRun sql_params
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // JobRun url
-	{name: 7797<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MaintenanceWindow day_of_week
-	{name: 7808<<8 | 10, typ: 11, class: scAppend, flags: 0, key: 0},                                     // MaintenanceWindow start_hour
-	{name: 747<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // MaintenanceWindow timezone_id
-	{name: 7818<<8 | 18, typ: 292, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Continuous maintenance_window
-	{name: 715<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Continuous pause_status
-	{name: 7836<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Continuous task_retry_mode
-	{name: 101<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobDeployment deployment_id
-	{name: 3586<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                       // JobDeployment kind
-	{name: 7851<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobDeployment metadata_file_path
-	{name: 7869<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobDeployment version_id
-	{name: 7879<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications no_alert_for_skipped_runs
-	{name: 7904<<8 | 38, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_duration_warning_threshold_exceeded
-	{name: 3943<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_failure
-	{name: 7942<<8 | 23, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_maintenance_complete
-	{name: 7965<<8 | 20, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_maintenance_start
-	{name: 7985<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobEmailNotifications on_start
-	{name: 7993<<8 | 29, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_streaming_backlog_exceeded
-	{name: 8022<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_success
-	{name: 66<<8 | 5, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                               // JobEnvironmentVariablesSpec files
-	{name: 8032<<8 | 9, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobEnvironmentVariablesSpec variables
-	{name: 8041<<8 | 25, typ: 2, class: scAppend, flags: 0, key: 0},                                      // JobEnvironmentVariables environment_variables_key
-	{name: 8066<<8 | 4, typ: 296, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobEnvironmentVariables spec
-	{name: 8070<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Environment base_environment
-	{name: 8086<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Environment client
-	{name: 8092<<8 | 12, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Environment dependencies
-	{name: 8104<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Environment environment_version
-	{name: 8123<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Environment image_uri
-	{name: 8132<<8 | 17, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Environment java_dependencies
-	{name: 8149<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Environment project_environment
-	{name: 8168<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // JobEnvironment environment_key
-	{name: 8066<<8 | 4, typ: 299, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobEnvironment spec
-	{name: 8183<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitSnapshot used_commit
-	{name: 8194<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobSource dirty_state
-	{name: 8205<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // JobSource import_from_git_branch
-	{name: 8227<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // JobSource job_config_path
-	{name: 8242<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SparseCheckout patterns
-	{name: 8250<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitSource git_branch
-	{name: 8260<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitSource git_commit
-	{name: 8270<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GitSource git_provider
-	{name: 8282<<8 | 12, typ: 302, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GitSource git_snapshot
-	{name: 8294<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GitSource git_tag
-	{name: 8301<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GitSource git_url
-	{name: 8308<<8 | 10, typ: 303, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GitSource job_source
-	{name: 8318<<8 | 15, typ: 304, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GitSource sparse_checkout
-	{name: 8333<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // JobsHealthRule metric
-	{name: 8339<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                       // JobsHealthRule op
-	{name: 597<<8 | 5, typ: 11, class: scAppend, flags: 0, key: 0},                                       // JobsHealthRule value
-	{name: 8341<<8 | 5, typ: 307, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobsHealthRules rules
-	{name: 3240<<8 | 27, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec apply_policy_default_values
-	{name: 3267<<8 | 9, typ: 88, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ClusterSpec autoscale
-	{name: 3276<<8 | 23, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec autotermination_minutes
-	{name: 3299<<8 | 14, typ: 89, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterSpec aws_attributes
-	{name: 3313<<8 | 16, typ: 90, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterSpec azure_attributes
-	{name: 3329<<8 | 16, typ: 92, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterSpec cluster_log_conf
-	{name: 3345<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec cluster_name
-	{name: 3357<<8 | 11, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec custom_tags
-	{name: 3368<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec data_security_mode
-	{name: 3386<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec dependency_mode
-	{name: 3401<<8 | 12, typ: 96, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterSpec docker_image
-	{name: 3413<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec driver_instance_pool_id
-	{name: 3436<<8 | 28, typ: 98, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterSpec driver_node_type_flexibility
-	{name: 3464<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec driver_node_type_id
-	{name: 3483<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec enable_elastic_disk
-	{name: 3502<<8 | 28, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec enable_local_disk_encryption
-	{name: 3530<<8 | 14, typ: 99, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterSpec gcp_attributes
-	{name: 3544<<8 | 12, typ: 105, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ClusterSpec init_scripts
-	{name: 3556<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec instance_pool_id
-	{name: 3572<<8 | 14, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec is_single_node
-	{name: 3586<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ClusterSpec kind
-	{name: 3590<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec node_type_id
-	{name: 3602<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec num_workers
-	{name: 3613<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ClusterSpec policy_id
-	{name: 3622<<8 | 22, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec remote_disk_throughput
-	{name: 3644<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec runtime_engine
-	{name: 3658<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec single_user_name
-	{name: 3674<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec spark_conf
-	{name: 3684<<8 | 14, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec spark_env_vars
-	{name: 3698<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec spark_version
-	{name: 3711<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec ssh_public_keys
-	{name: 3726<<8 | 30, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec total_initial_remote_disk_size
-	{name: 3756<<8 | 14, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec use_ml_runtime
-	{name: 3770<<8 | 28, typ: 98, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterSpec worker_node_type_flexibility
-	{name: 3798<<8 | 13, typ: 108, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ClusterSpec workload_type
-	{name: 3613<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobClusterServerlessCompute policy_id
-	{name: 8346<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // JobCluster job_cluster_key
-	{name: 8361<<8 | 11, typ: 309, class: scAppend, flags: sfOmitEmpty, key: 0},                          // JobCluster new_cluster
-	{name: 8372<<8 | 18, typ: 310, class: scAppend, flags: sfOmitEmpty, key: 0},                          // JobCluster serverless_compute
-	{name: 8390<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobCluster serverless_compute_id
-	{name: 8411<<8 | 26, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobNotificationSettings no_alert_for_canceled_runs
-	{name: 7879<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobNotificationSettings no_alert_for_skipped_runs
-	{name: 8437<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // JobParameterDefinition default
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // JobParameterDefinition name
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // JobPermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // JobPermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // JobPermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // JobPermission user_name
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobRunAs group_name
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobRunAs service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // JobRunAs user_name
-	{name: 81<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                         // SqlConditionFile path
-	{name: 18<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // SqlConditionFile source
-	{name: 3204<<8 | 4, typ: 320, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlConditionConfiguration file
-	{name: 8444<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlConditionConfiguration sql_query_id
-	{name: 8456<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlConditionConfiguration trigger_mode
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SqlConditionConfiguration warehouse_id
-	{name: 715<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // CronSchedule pause_status
-	{name: 4131<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CronSchedule quartz_cron_expression
-	{name: 8468<<8 | 13, typ: 319, class: scAppend, flags: sfOmitEmpty, key: 0},                          // CronSchedule sql_condition
-	{name: 747<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CronSchedule timezone_id
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiClassifyFunctionLabel description
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AiClassifyFunctionLabel name
-	{name: 8481<<8 | 6, typ: 326, class: scAppend, flags: 0, key: 0},                                     // AiClassifyFunctionInlineLabels labels
-	{name: 8487<<8 | 24, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiClassifyFunction enable_confidence_scores
-	{name: 8511<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiClassifyFunction enable_rationales
-	{name: 8528<<8 | 13, typ: 324, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiClassifyFunction inline_labels
-	{name: 7053<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiClassifyFunction instructions
-	{name: 8541<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiClassifyFunction multilabel
-	{name: 8551<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AiClassifyFunction version
-	{name: 8558<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiExtractFunction enable_citations
-	{name: 8487<<8 | 24, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiExtractFunction enable_confidence_scores
-	{name: 7053<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiExtractFunction instructions
-	{name: 271<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AiExtractFunction mode
-	{name: 4956<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AiExtractFunction schema
-	{name: 8551<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AiExtractFunction version
-	{name: 8574<<8 | 25, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiParseDocumentFunction description_element_types
-	{name: 8599<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiParseDocumentFunction image_output_path
-	{name: 8616<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiParseDocumentFunction page_range
-	{name: 8551<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AiParseDocumentFunction version
-	{name: 8626<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DeltaTableSource input_column
-	{name: 8638<<8 | 17, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // DeltaTableSource merge_key_columns
-	{name: 8655<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DeltaTableSource table_name
-	{name: 4927<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // QualifiedName catalog
-	{name: 4956<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // QualifiedName schema
-	{name: 5502<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // QualifiedName table
-	{name: 8665<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // VolumeSource volume_path
-	{name: 8676<<8 | 11, typ: 323, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiFunctionTask ai_classify
-	{name: 8687<<8 | 10, typ: 327, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiFunctionTask ai_extract
-	{name: 8697<<8 | 17, typ: 328, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiFunctionTask ai_parse_document
-	{name: 8714<<8 | 11, typ: 329, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiFunctionTask delta_table
-	{name: 5413<<8 | 6, typ: 330, class: scAppend, flags: 0, key: 0},                                     // AiFunctionTask output
-	{name: 8725<<8 | 6, typ: 331, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AiFunctionTask volume
-	{name: 8731<<8 | 17, typ: 11, class: scAppend, flags: 0, key: 0},                                     // ComputeSpec accelerator_count
-	{name: 8748<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ComputeSpec accelerator_pool_id
-	{name: 8767<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ComputeSpec accelerator_type
-	{name: 8783<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ComputeSpec provisioned_capacity_id
-	{name: 8806<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeploymentSpec command_path
-	{name: 8818<<8 | 7, typ: 334, class: scAppend, flags: 0, key: 0},                                     // DeploymentSpec compute
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // DeploymentSpec name
-	{name: 8825<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask code_source_path
-	{name: 8841<<8 | 11, typ: 335, class: scAppend, flags: 0, key: 0},                                    // AiRuntimeTask deployments
-	{name: 8852<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask docker_image_url
-	{name: 1533<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AiRuntimeTask experiment
-	{name: 8868<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask mlflow_artifact_location
-	{name: 8892<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask mlflow_experiment_directory
-	{name: 8919<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask mlflow_run
-	{name: 8929<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask priority_class
-	{name: 8943<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask unity_catalog_image_path
-	{name: 473<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertTaskSubscriber destination_id
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertTaskSubscriber user_name
-	{name: 8967<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertTask alert_id
-	{name: 926<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertTask parameters
-	{name: 8975<<8 | 11, typ: 338, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // AlertTask subscribers
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertTask warehouse_id
-	{name: 8986<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertTask workspace_path
-	{name: 9000<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CleanRoomsNotebookTask clean_room_name
-	{name: 3869<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CleanRoomsNotebookTask etag
-	{name: 9015<<8 | 24, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // CleanRoomsNotebookTask notebook_base_parameters
-	{name: 9039<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CleanRoomsNotebookTask notebook_name
-	{name: 9052<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Compute hardware_accelerator
-	{name: 6809<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ConditionTask left
-	{name: 8339<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ConditionTask op
-	{name: 6830<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ConditionTask right
-	{name: 9072<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SubscriptionAttachmentDataAttachmentWidget page_id
-	{name: 9079<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SubscriptionAttachmentDataAttachmentWidget widget_id
-	{name: 9088<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SubscriptionAttachmentDataAttachment file_format
-	{name: 9099<<8 | 23, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SubscriptionAttachmentDataAttachment include_applied_filters
-	{name: 9122<<8 | 7, typ: 347, class: scAppend, flags: 0, key: 0},                                     // SubscriptionAttachmentDataAttachment widgets
-	{name: 9129<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SubscriptionAttachmentPageAttachment page_ids
-	{name: 9137<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SubscriptionAttachmentPageAttachment page_selection
-	{name: 9151<<8 | 15, typ: 345, class: scAppend, flags: sfOmitEmpty, key: 0},                          // SubscriptionAttachment data_attachment
-	{name: 9166<<8 | 15, typ: 348, class: scAppend, flags: sfOmitEmpty, key: 0},                          // SubscriptionAttachment page_attachment
-	{name: 473<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SubscriptionSubscriber destination_id
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // SubscriptionSubscriber user_name
-	{name: 9181<<8 | 10, typ: 344, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Subscription attachment
-	{name: 9191<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Subscription custom_subject
-	{name: 9205<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Subscription paused
-	{name: 8975<<8 | 11, typ: 350, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Subscription subscribers
-	{name: 3811<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DashboardTask dashboard_id
-	{name: 6854<<8 | 7, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DashboardTask filters
-	{name: 9211<<8 | 12, typ: 343, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DashboardTask subscription
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DashboardTask warehouse_id
-	{name: 9223<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtCloudTask connection_resource_name
-	{name: 9247<<8 | 16, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DbtCloudTask dbt_cloud_job_id
-	{name: 9223<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtPlatformTask connection_resource_name
-	{name: 9263<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtPlatformTask dbt_platform_job_id
-	{name: 4927<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DbtTask catalog
-	{name: 9282<<8 | 8, typ: 7, class: scAppend, flags: 0, key: 0},                                       // DbtTask commands
-	{name: 9290<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtTask profiles_directory
-	{name: 9308<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtTask project_directory
-	{name: 4956<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DbtTask schema
-	{name: 18<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // DbtTask source
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtTask warehouse_id
-	{name: 9325<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // TaskDependency outcome
-	{name: 9332<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // TaskDependency task_key
-	{name: 7879<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications no_alert_for_skipped_runs
-	{name: 7904<<8 | 38, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_duration_warning_threshold_exceeded
-	{name: 3943<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_failure
-	{name: 7942<<8 | 23, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_maintenance_complete
-	{name: 7965<<8 | 20, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_maintenance_start
-	{name: 7985<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // TaskEmailNotifications on_start
-	{name: 7993<<8 | 29, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_streaming_backlog_exceeded
-	{name: 8022<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_success
-	{name: 9340<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ForEachTask concurrency
-	{name: 6625<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ForEachTask inputs
-	{name: 9351<<8 | 4, typ: 321, class: scAppend, flags: 0, key: 0},                                     // ForEachTask task
-	{name: 9355<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ComputeConfig gpu_node_pool_id
-	{name: 9371<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ComputeConfig gpu_type
-	{name: 9379<<8 | 8, typ: 11, class: scAppend, flags: 0, key: 0},                                      // ComputeConfig num_gpus
-	{name: 1135<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenAiComputeTask command
-	{name: 8818<<8 | 7, typ: 359, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenAiComputeTask compute
-	{name: 9387<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenAiComputeTask dl_runtime_image
-	{name: 9403<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenAiComputeTask mlflow_experiment_name
-	{name: 18<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // GenAiComputeTask source
-	{name: 9425<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenAiComputeTask training_script_path
-	{name: 9445<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenAiComputeTask yaml_parameters
-	{name: 9460<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenAiComputeTask yaml_parameters_file_path
-	{name: 9485<<8 | 15, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NotebookTask base_parameters
-	{name: 9500<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // NotebookTask notebook_path
-	{name: 18<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // NotebookTask source
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NotebookTask warehouse_id
-	{name: 9513<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskNotificationSettings alert_on_last_attempt
-	{name: 8411<<8 | 26, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskNotificationSettings no_alert_for_canceled_runs
-	{name: 7879<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskNotificationSettings no_alert_for_skipped_runs
-	{name: 7497<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineTask full_refresh
-	{name: 7509<<8 | 22, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineTask full_refresh_selection
-	{name: 926<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineTask parameters
-	{name: 6446<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PipelineTask pipeline_id
-	{name: 7531<<8 | 22, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineTask refresh_flow_selection
-	{name: 7553<<8 | 17, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineTask refresh_selection
-	{name: 7570<<8 | 26, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineTask reset_checkpoint_selection
-	{name: 9534<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiModel authentication_method
-	{name: 9555<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiModel model_name
-	{name: 9565<<8 | 18, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiModel overwrite_existing
-	{name: 9583<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiModel storage_mode
-	{name: 9595<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiModel workspace_name
-	{name: 4927<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PowerBiTable catalog
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // PowerBiTable name
-	{name: 4956<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PowerBiTable schema
-	{name: 9583<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiTable storage_mode
-	{name: 9223<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiTask connection_resource_name
-	{name: 9609<<8 | 14, typ: 364, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PowerBiTask power_bi_model
-	{name: 9623<<8 | 20, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiTask refresh_after_update
-	{name: 7037<<8 | 6, typ: 366, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PowerBiTask tables
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiTask warehouse_id
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // PythonOperatorTaskParameter name
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // PythonOperatorTaskParameter value
-	{name: 9643<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PythonOperatorTask main
-	{name: 926<<8 | 10, typ: 369, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PythonOperatorTask parameters
-	{name: 9647<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PythonWheelTask entry_point
-	{name: 9658<<8 | 16, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PythonWheelTask named_parameters
-	{name: 9674<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PythonWheelTask package_name
-	{name: 926<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PythonWheelTask parameters
-	{name: 7596<<8 | 12, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask dbt_commands
-	{name: 7640<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask jar_params
-	{name: 6131<<8 | 6, typ: 11, class: scAppend, flags: 0, key: 0},                                      // RunJobTask job_id
-	{name: 7650<<8 | 14, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                           // RunJobTask job_parameters
-	{name: 7664<<8 | 15, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                           // RunJobTask notebook_params
-	{name: 7701<<8 | 15, typ: 287, class: scAppend, flags: sfOmitEmpty, key: 0},                          // RunJobTask pipeline_params
-	{name: 7716<<8 | 19, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                           // RunJobTask python_named_params
-	{name: 7735<<8 | 13, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask python_params
-	{name: 7768<<8 | 19, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask spark_submit_params
-	{name: 7787<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                           // RunJobTask sql_params
-	{name: 9686<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SparkJarTask jar_uri
-	{name: 9693<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SparkJarTask main_class_name
-	{name: 926<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SparkJarTask parameters
-	{name: 9708<<8 | 11, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SparkJarTask run_as_repl
-	{name: 926<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SparkPythonTask parameters
-	{name: 9719<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SparkPythonTask python_file
-	{name: 18<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // SparkPythonTask source
-	{name: 926<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SparkSubmitTask parameters
-	{name: 473<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SqlTaskSubscription destination_id
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // SqlTaskSubscription user_name
-	{name: 8967<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SqlTaskAlert alert_id
-	{name: 9730<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlTaskAlert pause_subscriptions
-	{name: 526<<8 | 13, typ: 378, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlTaskAlert subscriptions
-	{name: 9191<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlTaskDashboard custom_subject
-	{name: 3811<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SqlTaskDashboard dashboard_id
-	{name: 9730<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlTaskDashboard pause_subscriptions
-	{name: 526<<8 | 13, typ: 378, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlTaskDashboard subscriptions
-	{name: 81<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                         // SqlTaskFile path
-	{name: 18<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // SqlTaskFile source
-	{name: 9749<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SqlTaskQuery query_id
-	{name: 9757<<8 | 5, typ: 376, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlTask alert
-	{name: 9762<<8 | 9, typ: 379, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlTask dashboard
-	{name: 3204<<8 | 4, typ: 380, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlTask file
-	{name: 926<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SqlTask parameters
-	{name: 9771<<8 | 5, typ: 381, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlTask query
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SqlTask warehouse_id
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Webhook id
-	{name: 7904<<8 | 38, typ: 384, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_duration_warning_threshold_exceeded
-	{name: 3943<<8 | 10, typ: 384, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_failure
-	{name: 7942<<8 | 23, typ: 384, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_maintenance_complete
-	{name: 7965<<8 | 20, typ: 384, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_maintenance_start
-	{name: 7985<<8 | 8, typ: 384, class: scAppend, flags: sfOmitEmpty, key: 0},                           // WebhookNotifications on_start
-	{name: 7993<<8 | 29, typ: 384, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_streaming_backlog_exceeded
-	{name: 8022<<8 | 10, typ: 384, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_success
-	{name: 9776<<8 | 16, typ: 322, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task ai_function_task
-	{name: 9792<<8 | 15, typ: 332, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task ai_runtime_task
-	{name: 9807<<8 | 10, typ: 336, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task alert_task
-	{name: 9817<<8 | 25, typ: 339, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task clean_rooms_notebook_task
-	{name: 8818<<8 | 7, typ: 340, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Task compute
-	{name: 9842<<8 | 14, typ: 341, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task condition_task
-	{name: 9856<<8 | 14, typ: 342, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task dashboard_task
-	{name: 9870<<8 | 14, typ: 351, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task dbt_cloud_task
-	{name: 9884<<8 | 17, typ: 352, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task dbt_platform_task
-	{name: 9901<<8 | 8, typ: 353, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Task dbt_task
-	{name: 690<<8 | 10, typ: 355, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Task depends_on
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task description
-	{name: 9909<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task disable_auto_optimization
-	{name: 9934<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Task disabled
-	{name: 9942<<8 | 19, typ: 356, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task email_notifications
-	{name: 8168<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task environment_key
-	{name: 8041<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task environment_variables_key
-	{name: 9961<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task existing_cluster_id
-	{name: 9980<<8 | 13, typ: 357, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task for_each_task
-	{name: 9993<<8 | 19, typ: 358, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task gen_ai_compute_task
-	{name: 10012<<8 | 6, typ: 305, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task health
-	{name: 8346<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task job_cluster_key
-	{name: 2575<<8 | 9, typ: 83, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task libraries
-	{name: 10018<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Task max_retries
-	{name: 10029<<8 | 25, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Task min_retry_interval_millis
-	{name: 8361<<8 | 11, typ: 309, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task new_cluster
-	{name: 10054<<8 | 13, typ: 360, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task notebook_task
-	{name: 3996<<8 | 21, typ: 361, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task notification_settings
-	{name: 10067<<8 | 13, typ: 362, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task pipeline_task
-	{name: 10080<<8 | 13, typ: 363, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task power_bi_task
-	{name: 10093<<8 | 20, typ: 367, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task python_operator_task
-	{name: 10113<<8 | 17, typ: 370, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task python_wheel_task
-	{name: 10130<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Task retry_on_timeout
-	{name: 10146<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task run_if
-	{name: 10152<<8 | 12, typ: 371, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task run_job_task
-	{name: 10164<<8 | 14, typ: 372, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task spark_jar_task
-	{name: 10178<<8 | 17, typ: 373, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task spark_python_task
-	{name: 10195<<8 | 17, typ: 374, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task spark_submit_task
-	{name: 10212<<8 | 8, typ: 375, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task sql_task
-	{name: 9332<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Task task_key
-	{name: 10220<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Task timeout_seconds
-	{name: 10235<<8 | 21, typ: 382, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task webhook_notifications
-	{name: 10256<<8 | 33, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FileArrivalTriggerConfiguration min_time_between_triggers_seconds
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FileArrivalTriggerConfiguration url
-	{name: 10289<<8 | 30, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FileArrivalTriggerConfiguration wait_after_last_change_seconds
-	{name: 6131<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobCompletionTriggerConfigurationMonitoredJob job_id
-	{name: 10319<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                     // JobCompletionTriggerConfigurationMonitoredJob workspace_id
-	{name: 10331<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobCompletionTriggerConfiguration if_status
-	{name: 3220<<8 | 4, typ: 390, class: scAppend, flags: 0, key: 0},                                     // JobCompletionTriggerConfiguration jobs
-	{name: 10340<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelTriggerConfiguration aliases
-	{name: 10347<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ModelTriggerConfiguration condition
-	{name: 10256<<8 | 33, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelTriggerConfiguration min_time_between_triggers_seconds
-	{name: 10356<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelTriggerConfiguration securable_name
-	{name: 10289<<8 | 30, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelTriggerConfiguration wait_after_last_change_seconds
-	{name: 10370<<8 | 8, typ: 11, class: scAppend, flags: 0, key: 0},                                     // PeriodicTriggerConfiguration interval
-	{name: 10378<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PeriodicTriggerConfiguration unit
-	{name: 10347<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TableUpdateTriggerConfiguration condition
-	{name: 10256<<8 | 33, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // TableUpdateTriggerConfiguration min_time_between_triggers_seconds
-	{name: 10382<<8 | 11, typ: 7, class: scAppend, flags: 0, key: 0},                                     // TableUpdateTriggerConfiguration table_names
-	{name: 10289<<8 | 30, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // TableUpdateTriggerConfiguration wait_after_last_change_seconds
-	{name: 10393<<8 | 12, typ: 387, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerSettings file_arrival
-	{name: 10405<<8 | 14, typ: 388, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerSettings job_completion
-	{name: 10419<<8 | 5, typ: 391, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerSettings model
-	{name: 715<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // TriggerSettings pause_status
-	{name: 10424<<8 | 8, typ: 392, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerSettings periodic
-	{name: 8468<<8 | 13, typ: 319, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerSettings sql_condition
-	{name: 10432<<8 | 12, typ: 393, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerSettings table_update
-	{name: 7818<<8 | 18, typ: 292, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ContinuousTriggerConfiguration maintenance_window
-	{name: 7836<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ContinuousTriggerConfiguration task_retry_mode
-	{name: 7650<<8 | 14, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TriggerConfigurationOverrides job_parameters
-	{name: 4131<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CronTriggerConfiguration quartz_cron_expression
-	{name: 747<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CronTriggerConfiguration timezone_id
-	{name: 5791<<8 | 10, typ: 395, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerConfiguration continuous
-	{name: 10393<<8 | 12, typ: 387, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerConfiguration file_arrival
-	{name: 10405<<8 | 14, typ: 388, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerConfiguration job_completion
-	{name: 10419<<8 | 5, typ: 391, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerConfiguration model
-	{name: 10444<<8 | 9, typ: 396, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerConfiguration overrides
-	{name: 715<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // TriggerConfiguration pause_status
-	{name: 10424<<8 | 8, typ: 392, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerConfiguration periodic
-	{name: 990<<8 | 8, typ: 397, class: scAppend, flags: sfOmitEmpty, key: 0},                            // TriggerConfiguration schedule
-	{name: 8468<<8 | 13, typ: 319, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerConfiguration sql_condition
-	{name: 10432<<8 | 12, typ: 393, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerConfiguration table_update
-	{name: 1694<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job budget_policy_id
-	{name: 5791<<8 | 10, typ: 291, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job continuous
-	{name: 244<<8 | 10, typ: 293, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Job deployment
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job description
-	{name: 7608<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job duration_target
-	{name: 10453<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job edit_mode
-	{name: 9942<<8 | 19, typ: 294, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job email_notifications
-	{name: 10462<<8 | 21, typ: 297, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // Job environment_variables
-	{name: 10483<<8 | 12, typ: 300, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // Job environments
-	{name: 6680<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Job format
-	{name: 1177<<8 | 10, typ: 301, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job git_source
-	{name: 10012<<8 | 6, typ: 305, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job health
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Job id
-	{name: 10495<<8 | 12, typ: 311, class: scKeyed, flags: sfOmitEmpty | sfForceSend, key: 8346<<8 | 15}, // Job job_clusters
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Job lifecycle
-	{name: 10507<<8 | 19, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Job max_concurrent_runs
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Job modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Job name
-	{name: 3996<<8 | 21, typ: 312, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job notification_settings
-	{name: 926<<8 | 10, typ: 314, class: scKeyed, flags: sfOmitEmpty | sfForceSend, key: 275<<8 | 4},     // Job parameters
-	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Job parent_path
-	{name: 7683<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job performance_target
-	{name: 947<<8 | 11, typ: 316, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Job permissions
-	{name: 7748<<8 | 5, typ: 288, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Job queue
-	{name: 968<<8 | 6, typ: 317, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Job run_as
-	{name: 990<<8 | 8, typ: 318, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Job schedule
-	{name: 449<<8 | 4, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Job tags
-	{name: 10526<<8 | 5, typ: 385, class: scKeyed, flags: sfOmitEmpty | sfForceSend, key: 9332<<8 | 8},   // Job tasks
-	{name: 10220<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Job timeout_seconds
-	{name: 10531<<8 | 7, typ: 386, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job trigger
-	{name: 7475<<8 | 8, typ: 398, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Job triggers
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Job url
-	{name: 2160<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job usage_policy_id
-	{name: 10235<<8 | 21, typ: 382, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Job webhook_notifications
-	{name: 10538<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // CronSchedule cron_expression
-	{name: 271<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // CronSchedule mode
-	{name: 9205<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CronSchedule paused
-	{name: 747<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CronSchedule timezone_id
-	{name: 3893<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationDurationWarningNotification destination_ids
-	{name: 3928<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationDurationWarningNotification email_addresses
-	{name: 673<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MaterializationDurationWarningNotification threshold
-	{name: 3893<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationFailureNotification destination_ids
-	{name: 3928<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationFailureNotification email_addresses
-	{name: 3893<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationSuccessNotification destination_ids
-	{name: 3928<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationSuccessNotification email_addresses
-	{name: 10553<<8 | 19, typ: 405, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializationNotifications on_duration_warning
-	{name: 3943<<8 | 10, typ: 406, class: scAppend, flags: sfOmitEmpty, key: 0},                          // MaterializationNotifications on_failure
-	{name: 8022<<8 | 10, typ: 407, class: scAppend, flags: sfOmitEmpty, key: 0},                          // MaterializationNotifications on_success
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // OfflineStoreConfig catalog_name
-	{name: 6662<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // OfflineStoreConfig schema_name
-	{name: 10572<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                     // OfflineStoreConfig table_name_prefix
-	{name: 10589<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OnlineStoreConfigServingOptimizations secondary_key_index
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // OnlineStoreConfig catalog_name
-	{name: 10608<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                     // OnlineStoreConfig online_store_name
-	{name: 6662<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // OnlineStoreConfig schema_name
-	{name: 10625<<8 | 21, typ: 410, class: scAppend, flags: sfOmitEmpty, key: 0},                         // OnlineStoreConfig serving_optimizations
-	{name: 10572<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                     // OnlineStoreConfig table_name_prefix
-	{name: 10646<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeatureOperations latest_entity_purge_operation
-	{name: 10675<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // StreamingMode freshness_target
-	{name: 10691<<8 | 19, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // StreamingMode max_rows_per_second
-	{name: 271<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // StreamingMode mode
-	{name: 10710<<8 | 18, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // StreamingMode shuffle_partitions
-	{name: 10347<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TableTrigger condition
-	{name: 10728<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TableTrigger min_time_between_triggers
-	{name: 9205<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // TableTrigger paused
-	{name: 10753<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TableTrigger wait_after_last_change
-	{name: 1694<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MaterializedFeature budget_policy_id
-	{name: 10775<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature cron_schedule
-	{name: 10788<<8 | 21, typ: 402, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature cron_schedule_trigger
-	{name: 10809<<8 | 16, typ: 403, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature external_trigger
-	{name: 10825<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                     // MaterializedFeature feature_name
-	{name: 10837<<8 | 9, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MaterializedFeature is_online
-	{name: 6131<<8 | 6, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MaterializedFeature job_id
-	{name: 10846<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature last_materialization_time
-	{name: 10871<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature latest_backfill_operation
-	{name: 10896<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature materialization_set_id
-	{name: 10918<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature materialized_feature_id
-	{name: 10941<<8 | 13, typ: 404, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature notifications
-	{name: 10954<<8 | 20, typ: 408, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature offline_store_config
-	{name: 10974<<8 | 19, typ: 409, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature online_store_config
-	{name: 10993<<8 | 10, typ: 411, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature operations
-	{name: 6446<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MaterializedFeature pipeline_id
-	{name: 11003<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature pipeline_schedule_state
-	{name: 11026<<8 | 14, typ: 412, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature streaming_mode
-	{name: 8655<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MaterializedFeature table_name
-	{name: 11040<<8 | 13, typ: 413, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature table_trigger
-	{name: 449<<8 | 4, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // MaterializedFeature tags
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // MaterializationSet id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MaterializationSet lifecycle
-	{name: 10896<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializationSet materialization_set_id
-	{name: 11053<<8 | 21, typ: 414, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // MaterializationSet materialized_features
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MaterializationSet modified_status
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MaterializationSet url
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // RateLimit key
-	{name: 2190<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RateLimit principal
-	{name: 11074<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                     // RateLimit renewal_period
-	{name: 11088<<8 | 8, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RateLimit requests
-	{name: 11096<<8 | 6, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RateLimit tokens
-	{name: 11102<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // McpServiceConfigSourceConnection is_deleted
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // McpServiceConfigSourceConnection name
-	{name: 2447<<8 | 7, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // McpServiceConfigSourceConnection options
-	{name: 11112<<8 | 22, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // McpServiceConfig include_tool_selectors
-	{name: 11134<<8 | 11, typ: 419, class: scAppend, flags: sfOmitEmpty, key: 0},                         // McpServiceConfig rate_limits
-	{name: 11145<<8 | 17, typ: 420, class: scAppend, flags: sfOmitEmpty, key: 0},                         // McpServiceConfig source_connection
-	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // McpService comment
-	{name: 1778<<8 | 6, typ: 417, class: scAppend, flags: sfOmitEmpty, key: 0},                           // McpService config
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // McpService grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // McpService id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // McpService lifecycle
-	{name: 11162<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                     // McpService mcp_service_id
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // McpService modified_status
-	{name: 11176<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // McpService parent
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // McpService url
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelProviderServiceConfigSecretReference name
-	{name: 11182<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigProviderSecret plaintext
-	{name: 11191<<8 | 16, typ: 428, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigProviderSecret secret_reference
-	{name: 11207<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigAwsAccessKey access_key_id
-	{name: 11220<<8 | 17, typ: 427, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigAwsAccessKey secret_access_key
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelProviderServiceConfigServiceCredential name
-	{name: 11237<<8 | 14, typ: 426, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigAmazonBedrockProviderDirectConfig aws_access_key
-	{name: 3016<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ModelProviderServiceConfigAmazonBedrockProviderDirectConfig region
-	{name: 11251<<8 | 18, typ: 429, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigAmazonBedrockProviderDirectConfig service_credential
-	{name: 11269<<8 | 6, typ: 425, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAmazonBedrockProviderConfig direct
-	{name: 11275<<8 | 7, typ: 427, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAnthropicProviderDirectConfig api_key
-	{name: 11269<<8 | 6, typ: 431, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAnthropicProviderConfig direct
-	{name: 11282<<8 | 7, typ: 432, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAnthropicProviderConfig relayed
-	{name: 11289<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigEntraServicePrincipal client_id
-	{name: 11298<<8 | 13, typ: 427, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigEntraServicePrincipal client_secret
-	{name: 11311<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigEntraServicePrincipal tenant_id
-	{name: 11275<<8 | 7, typ: 427, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAzureOpenAiProviderDirectConfig api_key
-	{name: 11320<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigAzureOpenAiProviderDirectConfig base_url
-	{name: 11328<<8 | 23, typ: 435, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigAzureOpenAiProviderDirectConfig entra_service_principal
-	{name: 11251<<8 | 18, typ: 429, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigAzureOpenAiProviderDirectConfig service_credential
-	{name: 11269<<8 | 6, typ: 434, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAzureOpenAiProviderConfig direct
-	{name: 11351<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigCustomProviderApiKeyHeaderAuth api_key_name
-	{name: 11363<<8 | 13, typ: 427, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigCustomProviderApiKeyHeaderAuth api_key_value
-	{name: 11275<<8 | 7, typ: 427, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigCustomProviderDirectConfig api_key
-	{name: 11320<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigCustomProviderDirectConfig base_url
-	{name: 11376<<8 | 11, typ: 438, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigCustomProviderDirectConfig header_auth
-	{name: 11269<<8 | 6, typ: 437, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigCustomProviderConfig direct
-	{name: 11275<<8 | 7, typ: 427, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig api_key
-	{name: 11387<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig project_id
-	{name: 3016<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig region
-	{name: 11251<<8 | 18, typ: 429, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig service_credential
-	{name: 11269<<8 | 6, typ: 440, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigGeminiEnterpriseProviderConfig direct
-	{name: 9934<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // InferenceTableConfig disabled
-	{name: 11102<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InferenceTableConfig is_deleted
-	{name: 11176<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InferenceTableConfig parent
-	{name: 5502<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // InferenceTableConfig table
-	{name: 10572<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InferenceTableConfig table_name_prefix
-	{name: 11275<<8 | 7, typ: 427, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig api_key
-	{name: 11320<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig base_url
-	{name: 11328<<8 | 23, typ: 435, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig entra_service_principal
-	{name: 11251<<8 | 18, typ: 429, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig service_credential
-	{name: 11269<<8 | 6, typ: 443, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigMicrosoftFoundryProviderConfig direct
-	{name: 11275<<8 | 7, typ: 427, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigOpenAiProviderDirectConfig api_key
-	{name: 11320<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigOpenAiProviderDirectConfig base_url
-	{name: 11397<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigOpenAiProviderDirectConfig organization
-	{name: 11269<<8 | 6, typ: 445, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigOpenAiProviderConfig direct
-	{name: 11409<<8 | 29, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelProviderServiceConfigProviderPricingConfig default_discount_basis_points
-	{name: 11438<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigModelTargetConfig endpoint_route
-	{name: 10419<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ModelProviderServiceConfigModelTargetConfig model
-	{name: 11452<<8 | 16, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigModelTargetConfig native_api_types
-	{name: 11468<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfig allow_all_targets
-	{name: 11485<<8 | 14, typ: 424, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig amazon_bedrock
-	{name: 11499<<8 | 9, typ: 430, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfig anthropic
-	{name: 11508<<8 | 12, typ: 433, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig azure_openai
-	{name: 11520<<8 | 14, typ: 424, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig bedrock_mantle
-	{name: 11534<<8 | 6, typ: 436, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfig custom
-	{name: 11540<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfig forward_headers
-	{name: 11555<<8 | 24, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfig forward_query_parameters
-	{name: 11579<<8 | 23, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfig forward_unmanaged_paths
-	{name: 11602<<8 | 17, typ: 439, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig gemini_enterprise
-	{name: 11619<<8 | 15, typ: 441, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig inference_table
-	{name: 11634<<8 | 17, typ: 442, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig microsoft_foundry
-	{name: 11651<<8 | 6, typ: 444, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfig openai
-	{name: 11657<<8 | 7, typ: 446, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfig pricing
-	{name: 11664<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfig provider_type
-	{name: 11134<<8 | 11, typ: 419, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // ModelProviderServiceConfig rate_limits
-	{name: 11677<<8 | 7, typ: 448, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelProviderServiceConfig targets
-	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ModelProviderService comment
-	{name: 1778<<8 | 6, typ: 423, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelProviderService config
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ModelProviderService grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ModelProviderService id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelProviderService lifecycle
-	{name: 11684<<8 | 25, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ModelProviderService model_provider_service_id
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelProviderService modified_status
-	{name: 11176<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ModelProviderService parent
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelProviderService url
-	{name: 11709<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ModelServiceConfigExternalModelConfig model_provider_service
-	{name: 279<<8 | 6, typ: 447, class: scAppend, flags: 0, key: 0},                                      // ModelServiceConfigExternalModelConfig target
-	{name: 10419<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ModelServiceConfigPayPerTokenConfig model
-	{name: 10419<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelServiceConfigProvisionedThroughputConfig model
-	{name: 11731<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ModelServiceConfigProvisionedThroughputConfig model_serving_endpoint
-	{name: 11753<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ModelServiceConfigDestinationConfig destination_type
-	{name: 11769<<8 | 21, typ: 454, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfigDestinationConfig external_model_config
-	{name: 11102<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelServiceConfigDestinationConfig is_deleted
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelServiceConfigDestinationConfig name
-	{name: 11790<<8 | 20, typ: 455, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfigDestinationConfig pay_per_token_config
-	{name: 11810<<8 | 29, typ: 456, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfigDestinationConfig provisioned_throughput_config
-	{name: 11839<<8 | 18, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelServiceConfigDestinationConfig traffic_percentage
-	{name: 11857<<8 | 12, typ: 457, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfigFallbackConfig destinations
-	{name: 11857<<8 | 12, typ: 457, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfigRoutingConfig destinations
-	{name: 5322<<8 | 8, typ: 458, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelServiceConfigRoutingConfig fallback
-	{name: 11619<<8 | 15, typ: 441, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfig inference_table
-	{name: 11134<<8 | 11, typ: 419, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfig rate_limits
-	{name: 11869<<8 | 7, typ: 452, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelServiceConfig routing
-	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ModelService comment
-	{name: 1778<<8 | 6, typ: 451, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelService config
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ModelService grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ModelService id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelService lifecycle
-	{name: 11876<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ModelService model_service_id
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelService modified_status
-	{name: 11176<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ModelService parent
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelService url
-	{name: 89<<8 | 7, typ: 3, class: scAppend, flags: 0, key: 0},                                         // FallbackConfig enabled
-	{name: 11892<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AiGatewayGuardrailPiiBehavior behavior
-	{name: 11900<<8 | 16, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiGatewayGuardrailParameters invalid_keywords
-	{name: 11916<<8 | 3, typ: 465, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiGatewayGuardrailParameters pii
-	{name: 11919<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiGatewayGuardrailParameters safety
-	{name: 11925<<8 | 12, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiGatewayGuardrailParameters valid_topics
-	{name: 5622<<8 | 5, typ: 464, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AiGatewayGuardrails input
-	{name: 5413<<8 | 6, typ: 464, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AiGatewayGuardrails output
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiGatewayInferenceTableConfig catalog_name
-	{name: 89<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // AiGatewayInferenceTableConfig enabled
-	{name: 6662<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiGatewayInferenceTableConfig schema_name
-	{name: 10572<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiGatewayInferenceTableConfig table_name_prefix
-	{name: 11937<<8 | 5, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiGatewayRateLimit calls
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AiGatewayRateLimit key
-	{name: 2190<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AiGatewayRateLimit principal
-	{name: 11074<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AiGatewayRateLimit renewal_period
-	{name: 11096<<8 | 6, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiGatewayRateLimit tokens
-	{name: 89<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // AiGatewayUsageTrackingConfig enabled
-	{name: 11942<<8 | 15, typ: 462, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AiGatewayConfig fallback_config
-	{name: 11957<<8 | 10, typ: 463, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AiGatewayConfig guardrails
-	{name: 11967<<8 | 22, typ: 466, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AiGatewayConfig inference_table_config
-	{name: 11134<<8 | 11, typ: 468, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AiGatewayConfig rate_limits
-	{name: 11989<<8 | 21, typ: 469, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AiGatewayConfig usage_tracking_config
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AutoCaptureConfigInput catalog_name
-	{name: 89<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // AutoCaptureConfigInput enabled
-	{name: 6662<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AutoCaptureConfigInput schema_name
-	{name: 10572<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AutoCaptureConfigInput table_name_prefix
-	{name: 12010<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Ai21LabsConfig ai21labs_api_key
-	{name: 12026<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Ai21LabsConfig ai21labs_api_key_plaintext
-	{name: 12052<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AmazonBedrockConfig aws_access_key_id
-	{name: 12069<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AmazonBedrockConfig aws_access_key_id_plaintext
-	{name: 12096<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AmazonBedrockConfig aws_region
-	{name: 12106<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AmazonBedrockConfig aws_secret_access_key
-	{name: 12127<<8 | 31, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AmazonBedrockConfig aws_secret_access_key_plaintext
-	{name: 12158<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AmazonBedrockConfig bedrock_provider
-	{name: 2786<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AmazonBedrockConfig instance_profile_arn
-	{name: 12174<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AmazonBedrockConfig uc_service_credential_name
-	{name: 12200<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AnthropicConfig anthropic_api_key
-	{name: 12217<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AnthropicConfig anthropic_api_key_plaintext
-	{name: 12244<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // CohereConfig cohere_api_base
-	{name: 12259<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // CohereConfig cohere_api_key
-	{name: 12273<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // CohereConfig cohere_api_key_plaintext
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ApiKeyAuth key
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ApiKeyAuth value
-	{name: 12297<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ApiKeyAuth value_plaintext
-	{name: 12312<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // BearerTokenAuth token
-	{name: 12317<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // BearerTokenAuth token_plaintext
-	{name: 12332<<8 | 12, typ: 479, class: scAppend, flags: sfOmitEmpty, key: 0},                         // CustomProviderConfig api_key_auth
-	{name: 12344<<8 | 17, typ: 480, class: scAppend, flags: sfOmitEmpty, key: 0},                         // CustomProviderConfig bearer_token_auth
-	{name: 12361<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                     // CustomProviderConfig custom_provider_url
-	{name: 12380<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabricksModelServingConfig databricks_api_token
-	{name: 12400<<8 | 30, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabricksModelServingConfig databricks_api_token_plaintext
-	{name: 12430<<8 | 24, typ: 2, class: scAppend, flags: 0, key: 0},                                     // DatabricksModelServingConfig databricks_workspace_url
-	{name: 12454<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleCloudVertexAiConfig private_key
-	{name: 12465<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleCloudVertexAiConfig private_key_plaintext
-	{name: 11387<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // GoogleCloudVertexAiConfig project_id
-	{name: 3016<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GoogleCloudVertexAiConfig region
-	{name: 12486<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig microsoft_entra_client_id
-	{name: 12511<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig microsoft_entra_client_secret
-	{name: 12540<<8 | 39, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig microsoft_entra_client_secret_plaintext
-	{name: 12579<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig microsoft_entra_tenant_id
-	{name: 12604<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_api_base
-	{name: 12619<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_api_key
-	{name: 12633<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_api_key_plaintext
-	{name: 12657<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_api_type
-	{name: 12672<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_api_version
-	{name: 12690<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_deployment_name
-	{name: 12712<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_organization
-	{name: 12731<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PaLmConfig palm_api_key
-	{name: 12743<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PaLmConfig palm_api_key_plaintext
-	{name: 12765<<8 | 15, typ: 474, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel ai21labs_config
-	{name: 12780<<8 | 21, typ: 475, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel amazon_bedrock_config
-	{name: 12801<<8 | 16, typ: 476, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel anthropic_config
-	{name: 12817<<8 | 13, typ: 477, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel cohere_config
-	{name: 12830<<8 | 22, typ: 478, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel custom_provider_config
-	{name: 12852<<8 | 31, typ: 481, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel databricks_model_serving_config
-	{name: 12883<<8 | 29, typ: 482, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel google_cloud_vertex_ai_config
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ExternalModel name
-	{name: 12912<<8 | 13, typ: 483, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel openai_config
-	{name: 12925<<8 | 11, typ: 484, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel palm_config
-	{name: 1081<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ExternalModel provider
-	{name: 9351<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ExternalModel task
-	{name: 12936<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput burst_scaling_enabled
-	{name: 12957<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput entity_name
-	{name: 12968<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput entity_version
-	{name: 12982<<8 | 16, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedEntityInput environment_vars
-	{name: 12998<<8 | 14, typ: 473, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ServedEntityInput external_model
-	{name: 2786<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ServedEntityInput instance_profile_arn
-	{name: 13012<<8 | 27, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedEntityInput max_provisioned_concurrency
-	{name: 13039<<8 | 26, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedEntityInput max_provisioned_throughput
-	{name: 13065<<8 | 12, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedEntityInput max_replicas
-	{name: 13077<<8 | 27, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedEntityInput min_provisioned_concurrency
-	{name: 13104<<8 | 26, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedEntityInput min_provisioned_throughput
-	{name: 13130<<8 | 12, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedEntityInput min_replicas
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ServedEntityInput name
-	{name: 13142<<8 | 23, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedEntityInput provisioned_model_units
-	{name: 13165<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput scale_to_zero_enabled
-	{name: 13186<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput workload_size
-	{name: 3798<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ServedEntityInput workload_type
-	{name: 12936<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedModelInput burst_scaling_enabled
-	{name: 12982<<8 | 16, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedModelInput environment_vars
-	{name: 2786<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ServedModelInput instance_profile_arn
-	{name: 13012<<8 | 27, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedModelInput max_provisioned_concurrency
-	{name: 13039<<8 | 26, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedModelInput max_provisioned_throughput
-	{name: 13077<<8 | 27, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedModelInput min_provisioned_concurrency
-	{name: 13104<<8 | 26, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedModelInput min_provisioned_throughput
-	{name: 9555<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ServedModelInput model_name
-	{name: 13199<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ServedModelInput model_version
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ServedModelInput name
-	{name: 13142<<8 | 23, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedModelInput provisioned_model_units
-	{name: 13165<<8 | 21, typ: 3, class: scAppend, flags: 0, key: 0},                                     // ServedModelInput scale_to_zero_enabled
-	{name: 13186<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedModelInput workload_size
-	{name: 3798<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ServedModelInput workload_type
-	{name: 13212<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Route served_entity_name
-	{name: 13230<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Route served_model_name
-	{name: 11839<<8 | 18, typ: 11, class: scAppend, flags: 0, key: 0},                                    // Route traffic_percentage
-	{name: 13247<<8 | 6, typ: 490, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TrafficConfig routes
-	{name: 13253<<8 | 19, typ: 471, class: scAppend, flags: sfOmitEmpty, key: 0},                         // EndpointCoreConfigInput auto_capture_config
-	{name: 13272<<8 | 15, typ: 485, class: scAppend, flags: sfOmitEmpty, key: 0},                         // EndpointCoreConfigInput served_entities
-	{name: 13287<<8 | 13, typ: 487, class: scAppend, flags: sfOmitEmpty, key: 0},                         // EndpointCoreConfigInput served_models
-	{name: 13300<<8 | 14, typ: 488, class: scAppend, flags: sfOmitEmpty, key: 0},                         // EndpointCoreConfigInput traffic_config
-	{name: 13314<<8 | 17, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // EmailNotifications on_update_failure
-	{name: 13331<<8 | 17, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // EmailNotifications on_update_success
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpointPermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelServingEndpointPermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpointPermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ModelServingEndpointPermission user_name
-	{name: 11937<<8 | 5, typ: 11, class: scAppend, flags: 0, key: 0},                                     // RateLimit calls
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RateLimit key
-	{name: 11074<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                     // RateLimit renewal_period
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // EndpointTag key
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EndpointTag value
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // TelemetryInferenceTableConfig name
-	{name: 13348<<8 | 17, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // TelemetryInferenceTableConfig sampling_fraction
-	{name: 13365<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // UnityCatalogTableNames annotations_table
-	{name: 1619<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // UnityCatalogTableNames logs_table
-	{name: 1629<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // UnityCatalogTableNames metrics_table
-	{name: 1642<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // UnityCatalogTableNames traces_table
-	{name: 13382<<8 | 26, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TelemetryConfig enabled_telemetry_features
-	{name: 11967<<8 | 22, typ: 499, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TelemetryConfig inference_table_config
-	{name: 10382<<8 | 11, typ: 500, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TelemetryConfig table_names
-	{name: 13408<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TelemetryConfig telemetry_profile_id
-	{name: 13428<<8 | 10, typ: 461, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServingEndpoint ai_gateway
-	{name: 1694<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelServingEndpoint budget_policy_id
-	{name: 1778<<8 | 6, typ: 470, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelServingEndpoint config
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelServingEndpoint description
-	{name: 9942<<8 | 19, typ: 491, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelServingEndpoint email_notifications
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ModelServingEndpoint id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpoint lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpoint modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelServingEndpoint name
-	{name: 947<<8 | 11, typ: 493, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelServingEndpoint permissions
-	{name: 11134<<8 | 11, typ: 495, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // ModelServingEndpoint rate_limits
-	{name: 13438<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelServingEndpoint route_optimized
-	{name: 449<<8 | 4, typ: 497, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelServingEndpoint tags
-	{name: 13453<<8 | 16, typ: 498, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServingEndpoint telemetry_config
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpoint url
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModelPermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MlflowModelPermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModelPermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // MlflowModelPermission user_name
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ModelTag key
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ModelTag value
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MlflowModel description
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // MlflowModel id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModel lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModel modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MlflowModel name
-	{name: 947<<8 | 11, typ: 504, class: scAppend, flags: sfOmitEmpty, key: 0},                           // MlflowModel permissions
-	{name: 449<<8 | 4, typ: 506, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MlflowModel tags
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModel url
-	{name: 2655<<8 | 11, typ: 11, class: scAppend, flags: 0, key: 0},                                     // PipelineClusterAutoscale max_workers
-	{name: 2666<<8 | 11, typ: 11, class: scAppend, flags: 0, key: 0},                                     // PipelineClusterAutoscale min_workers
-	{name: 271<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PipelineClusterAutoscale mode
-	{name: 3240<<8 | 27, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster apply_policy_default_values
-	{name: 3267<<8 | 9, typ: 510, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineCluster autoscale
-	{name: 3299<<8 | 14, typ: 89, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineCluster aws_attributes
-	{name: 3313<<8 | 16, typ: 90, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineCluster azure_attributes
-	{name: 3329<<8 | 16, typ: 92, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineCluster cluster_log_conf
-	{name: 3357<<8 | 11, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PipelineCluster custom_tags
-	{name: 3413<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster driver_instance_pool_id
-	{name: 3464<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster driver_node_type_id
-	{name: 3502<<8 | 28, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster enable_local_disk_encryption
-	{name: 3530<<8 | 14, typ: 99, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineCluster gcp_attributes
-	{name: 3544<<8 | 12, typ: 105, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PipelineCluster init_scripts
-	{name: 3556<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster instance_pool_id
-	{name: 13469<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster label
-	{name: 3590<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster node_type_id
-	{name: 3602<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PipelineCluster num_workers
-	{name: 3613<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PipelineCluster policy_id
-	{name: 3674<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PipelineCluster spark_conf
-	{name: 3684<<8 | 14, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PipelineCluster spark_env_vars
-	{name: 3711<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster ssh_public_keys
-	{name: 101<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PipelineDeployment deployment_id
-	{name: 3586<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                       // PipelineDeployment kind
-	{name: 7851<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineDeployment metadata_file_path
-	{name: 7869<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineDeployment version_id
-	{name: 8092<<8 | 12, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelinesEnvironment dependencies
-	{name: 8104<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelinesEnvironment environment_version
-	{name: 4927<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // EventLogSpec catalog
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EventLogSpec name
-	{name: 4956<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // EventLogSpec schema
-	{name: 6988<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Filters exclude
-	{name: 74<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Filters include
-	{name: 13474<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ConnectionParameters source_catalog
-	{name: 13488<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionGatewayPipelineDefinition connection_id
-	{name: 2359<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // IngestionGatewayPipelineDefinition connection_name
-	{name: 13501<<8 | 21, typ: 517, class: scAppend, flags: sfOmitEmpty, key: 0},                         // IngestionGatewayPipelineDefinition connection_parameters
-	{name: 13522<<8 | 23, typ: 2, class: scAppend, flags: 0, key: 0},                                     // IngestionGatewayPipelineDefinition gateway_storage_catalog
-	{name: 13545<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionGatewayPipelineDefinition gateway_storage_name
-	{name: 13565<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                     // IngestionGatewayPipelineDefinition gateway_storage_schema
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataStagingOptions catalog_name
-	{name: 6662<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataStagingOptions schema_name
-	{name: 13587<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DataStagingOptions volume_name
-	{name: 13598<<8 | 12, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OperationTimeWindow days_of_week
-	{name: 7808<<8 | 10, typ: 11, class: scAppend, flags: 0, key: 0},                                     // OperationTimeWindow start_hour
-	{name: 13610<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OperationTimeWindow time_zone_id
-	{name: 89<<8 | 7, typ: 3, class: scAppend, flags: 0, key: 0},                                         // AutoFullRefreshPolicy enabled
-	{name: 13622<<8 | 18, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // AutoFullRefreshPolicy min_interval_hours
-	{name: 13640<<8 | 14, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig cursor_columns
-	{name: 13654<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig deletion_condition
-	{name: 13672<<8 | 42, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig hard_deletion_sync_min_interval_in_seconds
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue key
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue value
-	{name: 13714<<8 | 11, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinitionWorkdayReportParameters incremental
-	{name: 926<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IngestionPipelineDefinitionWorkdayReportParameters parameters
-	{name: 13725<<8 | 17, typ: 528, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // IngestionPipelineDefinitionWorkdayReportParameters report_parameters
-	{name: 13742<<8 | 24, typ: 524, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TableSpecificConfig auto_full_refresh_policy
-	{name: 13766<<8 | 18, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig clustering_columns
-	{name: 13784<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig enable_auto_clustering
-	{name: 5577<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TableSpecificConfig exclude_columns
-	{name: 13806<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig include_columns
-	{name: 13821<<8 | 12, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig primary_keys
-	{name: 13833<<8 | 28, typ: 525, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TableSpecificConfig query_based_connector_config
-	{name: 13861<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig row_filter
-	{name: 13871<<8 | 33, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig salesforce_include_formula_fields
-	{name: 13904<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TableSpecificConfig scd_type
-	{name: 13912<<8 | 11, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig sequence_by
-	{name: 13923<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig source_metadata_column
-	{name: 13945<<8 | 16, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // TableSpecificConfig table_properties
-	{name: 13961<<8 | 25, typ: 526, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TableSpecificConfig workday_report_parameters
-	{name: 13986<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ReportSpec destination_catalog
-	{name: 14005<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ReportSpec destination_schema
-	{name: 14023<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ReportSpec destination_table
-	{name: 14040<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ReportSpec source_url
-	{name: 14050<<8 | 19, typ: 523, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ReportSpec table_configuration
-	{name: 14069<<8 | 18, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions calculated_metrics
-	{name: 14087<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions dimensions
-	{name: 14097<<8 | 25, typ: 3, class: scAppend, flags: 0, key: 0},                                     // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions include_all_report_suites
-	{name: 14122<<8 | 30, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions include_specific_report_suites
-	{name: 14152<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions metrics
-	{name: 14159<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions segments
-	{name: 14167<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AdobeAnalyticsOptions aggregation_window
-	{name: 14185<<8 | 21, typ: 532, class: scAppend, flags: 0, key: 0},                                   // AdobeAnalyticsOptions custom_report_options
-	{name: 14206<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AdobeAnalyticsOptions sync_start_date
-	{name: 2447<<8 | 7, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ApiSourceConnectorOptions options
-	{name: 14221<<8 | 25, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ConfluenceConnectorOptions include_confluence_spaces
-	{name: 14246<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileFilter modified_after
-	{name: 14260<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileFilter modified_before
-	{name: 14275<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileFilter path_filter
-	{name: 14286<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions corrupt_record_column
-	{name: 14307<<8 | 12, typ: 538, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // FileIngestionOptions file_filters
-	{name: 6680<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // FileIngestionOptions format
-	{name: 14319<<8 | 14, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FileIngestionOptions format_options
-	{name: 14333<<8 | 20, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions ignore_corrupt_files
-	{name: 14353<<8 | 18, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions infer_column_types
-	{name: 14371<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions reader_case_sensitive
-	{name: 14392<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions rescued_data_column
-	{name: 14411<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions schema_evolution_mode
-	{name: 14432<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions schema_hints
-	{name: 14444<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions single_variant_column
-	{name: 14465<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleDriveOptions entity_type
-	{name: 14476<<8 | 22, typ: 536, class: scAppend, flags: sfOmitEmpty, key: 0},                         // GoogleDriveOptions file_ingestion_options
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GoogleDriveOptions url
-	{name: 14152<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GoogleAdsCustomReportOptions metrics
-	{name: 682<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GoogleAdsCustomReportOptions resource
-	{name: 14498<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GoogleAdsCustomReportOptions resource_fields
-	{name: 14159<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GoogleAdsCustomReportOptions segments
-	{name: 14185<<8 | 21, typ: 540, class: scAppend, flags: sfOmitEmpty, key: 0},                         // GoogleAdsOptions custom_report_options
-	{name: 14513<<8 | 20, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // GoogleAdsOptions lookback_window_days
-	{name: 14533<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // GoogleAdsOptions manager_account_id
-	{name: 14206<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleAdsOptions sync_start_date
-	{name: 14551<<8 | 19, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JiraConnectorOptions include_jira_spaces
-	{name: 14570<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ConfluentSchemaRegistryOptions subject
-	{name: 14577<<8 | 17, typ: 546, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SchemaRegistryConfig confluent_options
-	{name: 2359<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SchemaRegistryConfig connection_name
-	{name: 14594<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SchemaRegistryConfig protobuf_message_name
-	{name: 14615<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AvroTransformerOptions parse_mode
-	{name: 4956<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AvroTransformerOptions schema
-	{name: 14625<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AvroTransformerOptions schema_file_path
-	{name: 14641<<8 | 15, typ: 545, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AvroTransformerOptions schema_registry
-	{name: 14656<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JsonTransformerOptions as_variant
-	{name: 4956<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JsonTransformerOptions schema
-	{name: 14411<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JsonTransformerOptions schema_evolution_mode
-	{name: 14625<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JsonTransformerOptions schema_file_path
-	{name: 14432<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JsonTransformerOptions schema_hints
-	{name: 14666<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ProtobufTransformerOptions desc_file_path
-	{name: 14680<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ProtobufTransformerOptions message_name
-	{name: 14615<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ProtobufTransformerOptions parse_mode
-	{name: 14692<<8 | 26, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ProtobufTransformerOptions recursive_fields_max_depth
-	{name: 14641<<8 | 15, typ: 545, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ProtobufTransformerOptions schema_registry
-	{name: 14718<<8 | 12, typ: 544, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Transformer avro_options
-	{name: 6680<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Transformer format
-	{name: 8626<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Transformer input_column
-	{name: 14730<<8 | 12, typ: 547, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Transformer json_options
-	{name: 14742<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Transformer output_column
-	{name: 14755<<8 | 16, typ: 548, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Transformer protobuf_options
-	{name: 14771<<8 | 13, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // KafkaOptions client_config
-	{name: 14784<<8 | 15, typ: 543, class: scAppend, flags: sfOmitEmpty, key: 0},                         // KafkaOptions key_transformer
-	{name: 14799<<8 | 23, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // KafkaOptions max_offsets_per_trigger
-	{name: 14822<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // KafkaOptions starting_offset
-	{name: 14837<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // KafkaOptions topic_pattern
-	{name: 14850<<8 | 6, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // KafkaOptions topics
-	{name: 14856<<8 | 17, typ: 543, class: scAppend, flags: sfOmitEmpty, key: 0},                         // KafkaOptions value_transformer
-	{name: 14873<<8 | 18, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // LinkedInAdsOptionsLinkedInAdsCustomReportOptions entity_granularity
-	{name: 14891<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // LinkedInAdsOptionsLinkedInAdsCustomReportOptions finder
-	{name: 14152<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // LinkedInAdsOptionsLinkedInAdsCustomReportOptions metrics
-	{name: 14897<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // LinkedInAdsOptionsLinkedInAdsCustomReportOptions time_granularity
-	{name: 14185<<8 | 21, typ: 550, class: scAppend, flags: sfOmitEmpty, key: 0},                         // LinkedInAdsOptions custom_report_options
-	{name: 14513<<8 | 20, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // LinkedInAdsOptions lookback_window_days
-	{name: 14206<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // LinkedInAdsOptions sync_start_date
-	{name: 14206<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MarketoOptions sync_start_date
-	{name: 14913<<8 | 26, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptionsMetaMarketingCustomReportOptions action_attribution_windows
-	{name: 14939<<8 | 17, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptionsMetaMarketingCustomReportOptions action_breakdowns
-	{name: 14956<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptionsMetaMarketingCustomReportOptions action_report_time
-	{name: 14974<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptionsMetaMarketingCustomReportOptions breakdowns
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // MetaMarketingOptionsMetaMarketingCustomReportOptions level
-	{name: 14984<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptionsMetaMarketingCustomReportOptions time_increment
-	{name: 14913<<8 | 26, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions action_attribution_windows
-	{name: 14939<<8 | 17, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions action_breakdowns
-	{name: 14956<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions action_report_time
-	{name: 14974<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions breakdowns
-	{name: 14998<<8 | 31, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // MetaMarketingOptions custom_insights_lookback_window
-	{name: 14185<<8 | 21, typ: 553, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MetaMarketingOptions custom_report_options
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // MetaMarketingOptions level
-	{name: 15029<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions start_date
-	{name: 14984<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions time_increment
-	{name: 14465<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OneDriveOptions entity_type
-	{name: 14476<<8 | 22, typ: 536, class: scAppend, flags: sfOmitEmpty, key: 0},                         // OneDriveOptions file_ingestion_options
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // OneDriveOptions url
-	{name: 15039<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions attachment_mode
-	{name: 15054<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions body_format
-	{name: 15065<<8 | 13, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions folder_filter
-	{name: 15078<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions include_folders
-	{name: 15093<<8 | 17, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions include_mailboxes
-	{name: 15110<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions include_senders
-	{name: 15125<<8 | 16, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions include_subjects
-	{name: 15141<<8 | 13, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions sender_filter
-	{name: 15029<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions start_date
-	{name: 15154<<8 | 14, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions subject_filter
-	{name: 7748<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // RabbitmqOptions queue
-	{name: 14974<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // RedditAdsOptionsRedditAdsCustomReportOptions breakdowns
-	{name: 6405<<8 | 6, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RedditAdsOptionsRedditAdsCustomReportOptions fields
-	{name: 14185<<8 | 21, typ: 558, class: scAppend, flags: sfOmitEmpty, key: 0},                         // RedditAdsOptions custom_report_options
-	{name: 14513<<8 | 20, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // RedditAdsOptions lookback_window_days
-	{name: 14206<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RedditAdsOptions sync_start_date
-	{name: 14465<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SharepointOptions entity_type
-	{name: 14476<<8 | 22, typ: 536, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SharepointOptions file_ingestion_options
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SharepointOptions url
-	{name: 15168<<8 | 14, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SmartsheetOptions enforce_schema
-	{name: 15182<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptionsTikTokAdsCustomReportOptions data_level
-	{name: 14087<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptionsTikTokAdsCustomReportOptions dimensions
-	{name: 14152<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TikTokAdsOptionsTikTokAdsCustomReportOptions metrics
-	{name: 15192<<8 | 14, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptionsTikTokAdsCustomReportOptions query_lifetime
-	{name: 15206<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptionsTikTokAdsCustomReportOptions report_type
-	{name: 14185<<8 | 21, typ: 562, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TikTokAdsOptions custom_report_options
-	{name: 15182<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptions data_level
-	{name: 14087<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptions dimensions
-	{name: 14513<<8 | 20, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // TikTokAdsOptions lookback_window_days
-	{name: 14152<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TikTokAdsOptions metrics
-	{name: 15192<<8 | 14, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptions query_lifetime
-	{name: 15206<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptions report_type
-	{name: 14206<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptions sync_start_date
-	{name: 15029<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ZendeskSupportOptions start_date
-	{name: 15217<<8 | 23, typ: 531, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions adobe_analytics_options
-	{name: 15240<<8 | 28, typ: 533, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions api_source_connector_options
-	{name: 15268<<8 | 18, typ: 534, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions confluence_options
-	{name: 15286<<8 | 14, typ: 535, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions gdrive_options
-	{name: 15300<<8 | 18, typ: 539, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions google_ads_options
-	{name: 15318<<8 | 12, typ: 541, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions jira_options
-	{name: 15330<<8 | 13, typ: 542, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions kafka_options
-	{name: 15343<<8 | 20, typ: 549, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions linkedin_ads_options
-	{name: 15363<<8 | 15, typ: 551, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions marketo_options
-	{name: 15378<<8 | 16, typ: 552, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions meta_ads_options
-	{name: 15394<<8 | 16, typ: 554, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions onedrive_options
-	{name: 15410<<8 | 15, typ: 555, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions outlook_options
-	{name: 15425<<8 | 16, typ: 556, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions rabbitmq_options
-	{name: 15441<<8 | 18, typ: 557, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions reddit_ads_options
-	{name: 15459<<8 | 18, typ: 559, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions sharepoint_options
-	{name: 15477<<8 | 18, typ: 560, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions smartsheet_options
-	{name: 15495<<8 | 18, typ: 561, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions tiktok_ads_options
-	{name: 15513<<8 | 23, typ: 563, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions zendesk_support_options
-	{name: 15536<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IngestionPipelineDefinitionFanoutOptions fanout_by
-	{name: 15545<<8 | 10, typ: 565, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // IngestionPipelineDefinitionFanoutOptions transforms
-	{name: 15555<<8 | 17, typ: 530, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SchemaSpec connector_options
-	{name: 13986<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SchemaSpec destination_catalog
-	{name: 14005<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SchemaSpec destination_schema
-	{name: 15572<<8 | 14, typ: 564, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SchemaSpec fanout_options
-	{name: 13474<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SchemaSpec source_catalog
-	{name: 15586<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SchemaSpec source_schema
-	{name: 14050<<8 | 19, typ: 523, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SchemaSpec table_configuration
-	{name: 15555<<8 | 17, typ: 530, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TableSpec connector_options
-	{name: 13986<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                     // TableSpec destination_catalog
-	{name: 14005<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // TableSpec destination_schema
-	{name: 14023<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpec destination_table
-	{name: 13474<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpec source_catalog
-	{name: 15586<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpec source_schema
-	{name: 15599<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpec source_table
-	{name: 14050<<8 | 19, typ: 523, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TableSpec table_configuration
-	{name: 15611<<8 | 6, typ: 522, class: scAppend, flags: sfOmitEmpty, key: 0},                          // IngestionConfig report
-	{name: 4956<<8 | 6, typ: 529, class: scAppend, flags: sfOmitEmpty, key: 0},                           // IngestionConfig schema
-	{name: 5502<<8 | 5, typ: 566, class: scAppend, flags: sfOmitEmpty, key: 0},                           // IngestionConfig table
-	{name: 15617<<8 | 7, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ApiSourceConnectorConfig configs
-	{name: 15624<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSlotConfig publication_name
-	{name: 15640<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PostgresSlotConfig slot_name
-	{name: 15649<<8 | 11, typ: 572, class: scAppend, flags: sfOmitEmpty, key: 0},                         // PostgresCatalogConfig slot_config
-	{name: 1557<<8 | 8, typ: 571, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SourceCatalogConfig postgres
-	{name: 13474<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SourceCatalogConfig source_catalog
-	{name: 14533<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleAdsConfig manager_account_id
-	{name: 15660<<8 | 27, typ: 569, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SourceConfig api_source_connector_config
-	{name: 4927<<8 | 7, typ: 570, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SourceConfig catalog
-	{name: 15687<<8 | 17, typ: 573, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SourceConfig google_ads_config
-	{name: 2359<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IngestionPipelineDefinition connection_name
-	{name: 15704<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinition connector_type
-	{name: 15718<<8 | 20, typ: 519, class: scAppend, flags: sfOmitEmpty, key: 0},                         // IngestionPipelineDefinition data_staging_options
-	{name: 15738<<8 | 19, typ: 520, class: scAppend, flags: sfOmitEmpty, key: 0},                         // IngestionPipelineDefinition full_refresh_window
-	{name: 15757<<8 | 30, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinition ingest_from_uc_foreign_catalog
-	{name: 15787<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinition ingestion_gateway_id
-	{name: 15807<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinition netsuite_jar_path
-	{name: 15824<<8 | 7, typ: 567, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // IngestionPipelineDefinition objects
-	{name: 15831<<8 | 21, typ: 574, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // IngestionPipelineDefinition source_configurations
-	{name: 15852<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinition source_type
-	{name: 14050<<8 | 19, typ: 523, class: scAppend, flags: sfOmitEmpty, key: 0},                         // IngestionPipelineDefinition table_configuration
-	{name: 81<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // FileLibrary path
-	{name: 74<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // PathPattern include
-	{name: 81<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // NotebookLibrary path
-	{name: 3204<<8 | 4, typ: 576, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineLibrary file
-	{name: 15863<<8 | 4, typ: 577, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineLibrary glob
-	{name: 2538<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PipelineLibrary jar
-	{name: 2541<<8 | 5, typ: 81, class: scAppend, flags: sfOmitEmpty, key: 0},                            // PipelineLibrary maven
-	{name: 15867<<8 | 8, typ: 578, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineLibrary notebook
-	{name: 2562<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PipelineLibrary whl
-	{name: 15875<<8 | 6, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Notifications alerts
-	{name: 15881<<8 | 16, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Notifications email_recipients
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PipelinePermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // PipelinePermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PipelinePermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PipelinePermission user_name
-	{name: 13598<<8 | 12, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RestartWindow days_of_week
-	{name: 7808<<8 | 10, typ: 11, class: scAppend, flags: 0, key: 0},                                     // RestartWindow start_hour
-	{name: 13610<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RestartWindow time_zone_id
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RunAs group_name
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RunAs service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // RunAs user_name
-	{name: 8092<<8 | 12, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // PipelineTestEnvironment dependencies
-	{name: 15863<<8 | 4, typ: 577, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineTestSource glob
-	{name: 260<<8 | 11, typ: 587, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineTesting environment
-	{name: 15897<<8 | 7, typ: 589, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineTesting sources
-	{name: 727<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CronTrigger quartz_cron_schedule
-	{name: 747<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CronTrigger timezone_id
-	{name: 15904<<8 | 4, typ: 591, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineTrigger cron
-	{name: 15908<<8 | 6, typ: 592, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineTrigger manual
-	{name: 15914<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Pipeline allow_duplicate_names
-	{name: 1694<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline budget_policy_id
-	{name: 15935<<8 | 18, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline cascade_on_destroy
-	{name: 4927<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Pipeline catalog
-	{name: 15953<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline channel
-	{name: 15960<<8 | 8, typ: 511, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Pipeline clusters
-	{name: 15968<<8 | 13, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Pipeline configuration
-	{name: 5791<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline continuous
-	{name: 244<<8 | 10, typ: 512, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline deployment
-	{name: 15981<<8 | 11, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Pipeline development
-	{name: 15992<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline dry_run
-	{name: 15999<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline edition
-	{name: 260<<8 | 11, typ: 513, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline environment
-	{name: 16006<<8 | 9, typ: 514, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Pipeline event_log
-	{name: 6854<<8 | 7, typ: 515, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline filters
-	{name: 16015<<8 | 18, typ: 516, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Pipeline gateway_definition
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Pipeline id
-	{name: 16033<<8 | 20, typ: 518, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Pipeline ingestion_definition
-	{name: 2575<<8 | 9, typ: 579, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Pipeline libraries
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Pipeline lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Pipeline modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Pipeline name
-	{name: 10941<<8 | 13, typ: 581, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // Pipeline notifications
-	{name: 926<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline parameters
-	{name: 936<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Pipeline parent_path
-	{name: 947<<8 | 11, typ: 583, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline permissions
-	{name: 16053<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline photon
-	{name: 16059<<8 | 14, typ: 584, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Pipeline restart_window
-	{name: 16073<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline root_path
-	{name: 968<<8 | 6, typ: 585, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Pipeline run_as
-	{name: 4956<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Pipeline schema
-	{name: 16082<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Pipeline serverless
-	{name: 8390<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline serverless_compute_id
-	{name: 16092<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline storage
-	{name: 449<<8 | 4, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Pipeline tags
-	{name: 279<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Pipeline target
-	{name: 16099<<8 | 7, typ: 586, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Pipeline testing
-	{name: 10531<<8 | 7, typ: 590, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Pipeline trigger
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Pipeline url
-	{name: 2160<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline usage_policy_id
-	{name: 16106<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresBranch branch_id
-	{name: 16115<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresBranch expire_time
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresBranch id
-	{name: 16126<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresBranch is_protected
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresBranch lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresBranch modified_status
-	{name: 16138<<8 | 9, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PostgresBranch no_expiry
-	{name: 11176<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresBranch parent
-	{name: 16147<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresBranch purge_on_delete
-	{name: 16162<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresBranch replace_existing
-	{name: 16178<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresBranch source_branch
-	{name: 16191<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresBranch source_branch_lsn
-	{name: 16208<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresBranch source_branch_time
-	{name: 16226<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresBranch source_snapshot
-	{name: 16241<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // PostgresBranch ttl
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresBranch url
-	{name: 24<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // PostgresCatalog branch
-	{name: 16244<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresCatalog catalog_id
-	{name: 16254<<8 | 26, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresCatalog create_database_if_missing
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresCatalog id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresCatalog lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresCatalog modified_status
-	{name: 16280<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresCatalog postgres_database
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresCatalog url
-	{name: 16297<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi db_aggregates_enabled
-	{name: 16318<<8 | 20, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi db_extra_search_path
-	{name: 16338<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresDataApi db_max_rows
-	{name: 16349<<8 | 10, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi db_schemas
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresDataApi id
-	{name: 16359<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresDataApi jwt_cache_max_lifetime
-	{name: 16381<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi jwt_role_claim_key
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDataApi lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDataApi modified_status
-	{name: 16399<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi openapi_mode
-	{name: 11176<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresDataApi parent
-	{name: 16411<<8 | 27, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi server_cors_allowed_origins
-	{name: 16438<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi server_timing_enabled
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDataApi url
-	{name: 16459<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresDatabase database_id
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresDatabase id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDatabase lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDatabase modified_status
-	{name: 11176<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresDatabase parent
-	{name: 16280<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDatabase postgres_database
-	{name: 16162<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresDatabase replace_existing
-	{name: 16470<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresDatabase role
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDatabase url
-	{name: 4803<<8 | 27, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // EndpointGroupSpec enable_readable_secondaries
-	{name: 5945<<8 | 3, typ: 11, class: scAppend, flags: 0, key: 0},                                      // EndpointGroupSpec max
-	{name: 5948<<8 | 3, typ: 11, class: scAppend, flags: 0, key: 0},                                      // EndpointGroupSpec min
-	{name: 16474<<8 | 11, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                          // EndpointSettings pg_settings
-	{name: 16485<<8 | 24, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresEndpoint autoscaling_limit_max_cu
-	{name: 16509<<8 | 24, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresEndpoint autoscaling_limit_min_cu
-	{name: 9934<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PostgresEndpoint disabled
-	{name: 16533<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresEndpoint endpoint_id
-	{name: 16544<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresEndpoint endpoint_type
-	{name: 16557<<8 | 5, typ: 603, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PostgresEndpoint group
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresEndpoint id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresEndpoint lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresEndpoint modified_status
-	{name: 16562<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresEndpoint no_suspension
-	{name: 11176<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresEndpoint parent
-	{name: 16162<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresEndpoint replace_existing
-	{name: 16575<<8 | 8, typ: 604, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PostgresEndpoint settings
-	{name: 16583<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresEndpoint suspend_timeout_duration
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresEndpoint url
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ProjectCustomTag key
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ProjectCustomTag value
-	{name: 16485<<8 | 24, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ProjectDefaultEndpointSettings autoscaling_limit_max_cu
-	{name: 16509<<8 | 24, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ProjectDefaultEndpointSettings autoscaling_limit_min_cu
-	{name: 16562<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ProjectDefaultEndpointSettings no_suspension
-	{name: 16474<<8 | 11, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ProjectDefaultEndpointSettings pg_settings
-	{name: 16583<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ProjectDefaultEndpointSettings suspend_timeout_duration
-	{name: 1694<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PostgresProject budget_policy_id
-	{name: 3357<<8 | 11, typ: 608, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresProject custom_tags
-	{name: 16607<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresProject default_branch
-	{name: 16621<<8 | 25, typ: 609, class: scAppend, flags: sfOmitEmpty, key: 0},                         // PostgresProject default_endpoint_settings
-	{name: 823<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PostgresProject display_name
-	{name: 4781<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PostgresProject enable_pg_native_login
-	{name: 16646<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresProject history_retention_duration
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresProject id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresProject lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresProject modified_status
-	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // PostgresProject permissions
-	{name: 4859<<8 | 10, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresProject pg_version
-	{name: 11387<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresProject project_id
-	{name: 16147<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresProject purge_on_delete
-	{name: 4532<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresProject uid
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresProject url
-	{name: 16672<<8 | 9, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RoleAttributes bypassrls
-	{name: 16681<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RoleAttributes createdb
-	{name: 16689<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RoleAttributes createrole
-	{name: 16699<<8 | 10, typ: 612, class: scAppend, flags: sfOmitEmpty, key: 0},                         // PostgresRole attributes
-	{name: 16709<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresRole auth_method
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresRole id
-	{name: 16720<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresRole identity_type
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresRole lifecycle
-	{name: 16733<<8 | 16, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresRole membership_roles
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresRole modified_status
-	{name: 11176<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresRole parent
-	{name: 16749<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresRole postgres_role
-	{name: 16162<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresRole replace_existing
-	{name: 16762<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresRole role_id
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresRole url
-	{name: 16769<<8 | 4, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DailySchedule hour
-	{name: 16773<<8 | 3, typ: 11, class: scAppend, flags: 0, key: 0},                                     // MonthlySchedule day
-	{name: 16769<<8 | 4, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MonthlySchedule hour
-	{name: 7797<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // WeeklySchedule day_of_week
-	{name: 16769<<8 | 4, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // WeeklySchedule hour
-	{name: 16776<<8 | 14, typ: 616, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ScheduleCadence daily_schedule
-	{name: 16790<<8 | 16, typ: 617, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ScheduleCadence monthly_schedule
-	{name: 16806<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ScheduleCadence retention
-	{name: 16815<<8 | 15, typ: 618, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ScheduleCadence weekly_schedule
-	{name: 24<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                         // PostgresSnapshotSchedule branch
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresSnapshotSchedule id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSnapshotSchedule lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSnapshotSchedule modified_status
-	{name: 990<<8 | 8, typ: 619, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PostgresSnapshotSchedule schedule
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSnapshotSchedule url
-	{name: 16830<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SyncedTableSyncedTableSpecExtraColumn column_name
-	{name: 16841<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SyncedTableSyncedTableSpecExtraColumn column_type
-	{name: 8818<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SyncedTableSyncedTableSpecExtraColumn compute
-	{name: 16852<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSyncedTableSpecExtraColumn maintenance
-	{name: 1694<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NewPipelineSpec budget_policy_id
-	{name: 16863<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NewPipelineSpec pipeline_channel
-	{name: 16879<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NewPipelineSpec storage_catalog
-	{name: 16894<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NewPipelineSpec storage_schema
-	{name: 16830<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SyncedTableSyncedTableSpecTypeOverride column_name
-	{name: 16908<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SyncedTableSyncedTableSpecTypeOverride pg_type
-	{name: 16915<<8 | 4, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSyncedTableSpecTypeOverride size
-	{name: 16919<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable accelerated_sync
-	{name: 24<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // PostgresSyncedTable branch
-	{name: 16935<<8 | 34, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable create_database_objects_if_missing
-	{name: 16969<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable existing_pipeline_id
-	{name: 16989<<8 | 13, typ: 623, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // PostgresSyncedTable extra_columns
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresSyncedTable id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSyncedTable lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSyncedTable modified_status
-	{name: 17002<<8 | 17, typ: 624, class: scAppend, flags: sfOmitEmpty, key: 0},                         // PostgresSyncedTable new_pipeline_spec
-	{name: 16280<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable postgres_database
-	{name: 17019<<8 | 19, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable primary_key_columns
-	{name: 17038<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable scheduling_policy
-	{name: 17055<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable source_table_full_name
-	{name: 17077<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresSyncedTable synced_table_id
-	{name: 17092<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable timeseries_key
-	{name: 17106<<8 | 14, typ: 626, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // PostgresSyncedTable type_overrides
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSyncedTable url
-	{name: 2565<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MonitorMetric definition
-	{name: 4017<<8 | 13, typ: 7, class: scAppend, flags: 0, key: 0},                                      // MonitorMetric input_columns
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MonitorMetric name
-	{name: 4030<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MonitorMetric output_data_type
-	{name: 85<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                         // MonitorMetric type
-	{name: 89<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // MonitorDataClassificationConfig enabled
-	{name: 4046<<8 | 13, typ: 7, class: scAppend, flags: 0, key: 0},                                      // MonitorInferenceLog granularities
-	{name: 17120<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MonitorInferenceLog label_col
-	{name: 17129<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                     // MonitorInferenceLog model_id_col
-	{name: 17141<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                     // MonitorInferenceLog prediction_col
-	{name: 17155<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MonitorInferenceLog prediction_proba_col
-	{name: 4103<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MonitorInferenceLog problem_type
-	{name: 17175<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // MonitorInferenceLog timestamp_col
-	{name: 3928<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MonitorDestination email_addresses
-	{name: 3943<<8 | 10, typ: 634, class: scAppend, flags: sfOmitEmpty, key: 0},                          // MonitorNotifications on_failure
-	{name: 17188<<8 | 34, typ: 634, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MonitorNotifications on_new_classification_tag_detected
-	{name: 715<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MonitorCronSchedule pause_status
-	{name: 4131<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MonitorCronSchedule quartz_cron_expression
-	{name: 747<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // MonitorCronSchedule timezone_id
-	{name: 4046<<8 | 13, typ: 7, class: scAppend, flags: 0, key: 0},                                      // MonitorTimeSeries granularities
-	{name: 17175<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // MonitorTimeSeries timestamp_col
-	{name: 4153<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // QualityMonitor assets_dir
-	{name: 4163<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // QualityMonitor baseline_table_name
-	{name: 4182<<8 | 14, typ: 630, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // QualityMonitor custom_metrics
-	{name: 17222<<8 | 26, typ: 631, class: scAppend, flags: sfOmitEmpty, key: 0},                         // QualityMonitor data_classification_config
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // QualityMonitor id
-	{name: 4242<<8 | 13, typ: 632, class: scAppend, flags: sfOmitEmpty, key: 0},                          // QualityMonitor inference_log
-	{name: 17248<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // QualityMonitor latest_monitor_failure_msg
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // QualityMonitor lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // QualityMonitor modified_status
-	{name: 10941<<8 | 13, typ: 633, class: scAppend, flags: sfOmitEmpty, key: 0},                         // QualityMonitor notifications
-	{name: 17274<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // QualityMonitor output_schema_name
-	{name: 990<<8 | 8, typ: 635, class: scAppend, flags: sfOmitEmpty, key: 0},                            // QualityMonitor schedule
-	{name: 4362<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // QualityMonitor skip_builtin_dashboard
-	{name: 4384<<8 | 13, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // QualityMonitor slicing_exprs
-	{name: 4397<<8 | 8, typ: 636, class: scAppend, flags: sfOmitEmpty, key: 0},                           // QualityMonitor snapshot
-	{name: 8655<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // QualityMonitor table_name
-	{name: 4405<<8 | 11, typ: 637, class: scAppend, flags: sfOmitEmpty, key: 0},                          // QualityMonitor time_series
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // QualityMonitor url
-	{name: 1012<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // QualityMonitor warehouse_id
-	{name: 17292<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModelAlias alias_name
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModelAlias catalog_name
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // RegisteredModelAlias id
-	{name: 9555<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModelAlias model_name
-	{name: 6662<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModelAlias schema_name
-	{name: 17302<<8 | 11, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // RegisteredModelAlias version_num
-	{name: 10340<<8 | 7, typ: 641, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // RegisteredModel aliases
-	{name: 17313<<8 | 11, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModel browse_only
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModel catalog_name
-	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RegisteredModel comment
-	{name: 6597<<8 | 10, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModel created_at
-	{name: 6607<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModel created_by
-	{name: 6250<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RegisteredModel full_name
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RegisteredModel grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // RegisteredModel id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RegisteredModel lifecycle
-	{name: 17324<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModel metastore_id
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RegisteredModel modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // RegisteredModel name
-	{name: 17336<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModel owner
-	{name: 6662<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModel schema_name
-	{name: 17341<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModel storage_location
-	{name: 17357<<8 | 10, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // RegisteredModel updated_at
-	{name: 17367<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModel updated_by
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RegisteredModel url
-	{name: 2359<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SchemaInfoSchemaSecretStorage connection_name
-	{name: 17377<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SchemaInfoSchemaSecretStorage storage_type
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Schema catalog_name
-	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Schema comment
-	{name: 2374<<8 | 26, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Schema custom_max_retention_hours
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Schema grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Schema id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Schema lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Schema modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Schema name
-	{name: 2454<<8 | 10, typ: 20, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Schema properties
-	{name: 17389<<8 | 14, typ: 644, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Schema secret_storage
-	{name: 2487<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Schema storage_root
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Schema url
-	{name: 17403<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AzureKeyVaultSecretScopeMetadata dns_name
-	{name: 17411<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AzureKeyVaultSecretScopeMetadata resource_id
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScopePermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SecretScopePermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScopePermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // SecretScopePermission user_name
-	{name: 17422<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SecretScope backend_type
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // SecretScope id
-	{name: 17434<<8 | 17, typ: 647, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SecretScope keyvault_metadata
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScope lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScope modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SecretScope name
-	{name: 947<<8 | 11, typ: 649, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SecretScope permissions
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScope url
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Secret catalog_name
-	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Secret comment
-	{name: 758<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Secret create_time
-	{name: 6607<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Secret created_by
-	{name: 17451<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Secret effective_owner
-	{name: 17466<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Secret effective_value
-	{name: 16115<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Secret expire_time
-	{name: 6250<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Secret full_name
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Secret grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Secret id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Secret lifecycle
-	{name: 17324<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Secret metastore_id
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Secret modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Secret name
-	{name: 17336<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Secret owner
-	{name: 6662<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Secret schema_name
-	{name: 998<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Secret update_time
-	{name: 17367<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Secret updated_by
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Secret url
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Secret value
-	{name: 17481<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Channel dbsql_version
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Channel name
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehousePermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SqlWarehousePermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehousePermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // SqlWarehousePermission user_name
-	{name: 1464<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // EndpointTagPair key
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EndpointTagPair value
-	{name: 3357<<8 | 11, typ: 659, class: scAppend, flags: sfOmitEmpty, key: 0},                          // EndpointTags custom_tags
-	{name: 17494<<8 | 14, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse auto_stop_mins
-	{name: 15953<<8 | 7, typ: 654, class: scAppend, flags: sfOmitEmpty, key: 0},                          // SqlWarehouse channel
-	{name: 17508<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse cluster_size
-	{name: 17520<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse creator_name
-	{name: 17532<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse customer_version_label
-	{name: 17554<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse enable_photon
-	{name: 17567<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse enable_serverless_compute
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // SqlWarehouse id
-	{name: 2786<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlWarehouse instance_profile_arn
-	{name: 872<<8 | 9, typ: 65, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehouse lifecycle
-	{name: 17592<<8 | 7, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse max_dbu
-	{name: 17599<<8 | 16, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse max_num_clusters
-	{name: 17615<<8 | 16, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse min_num_clusters
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehouse modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // SqlWarehouse name
-	{name: 947<<8 | 11, typ: 656, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlWarehouse permissions
-	{name: 17631<<8 | 30, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse reyden_cluster_size_multiplier
-	{name: 17661<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse spot_instance_policy
-	{name: 17681<<8 | 17, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse statement_timeout
-	{name: 449<<8 | 4, typ: 657, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SqlWarehouse tags
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehouse url
-	{name: 17698<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse warehouse_type
-	{name: 17712<<8 | 33, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTablePipelineProgress estimated_completion_time_seconds
-	{name: 17745<<8 | 35, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTablePipelineProgress latest_version_currently_processing
-	{name: 17780<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTablePipelineProgress provisioning_phase
-	{name: 17798<<8 | 24, typ: 31, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTablePipelineProgress sync_progress_completion
-	{name: 17822<<8 | 16, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTablePipelineProgress synced_row_count
-	{name: 17838<<8 | 15, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTablePipelineProgress total_row_count
-	{name: 17853<<8 | 30, typ: 664, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableContinuousUpdateStatus initial_pipeline_sync_progress
-	{name: 17883<<8 | 29, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTableContinuousUpdateStatus last_processed_commit_version
-	{name: 17912<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedTableContinuousUpdateStatus timestamp
-	{name: 17883<<8 | 29, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTableFailedStatus last_processed_commit_version
-	{name: 17912<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedTableFailedStatus timestamp
-	{name: 17921<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaTableSyncInfo delta_commit_timestamp
-	{name: 17943<<8 | 20, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // DeltaTableSyncInfo delta_commit_version
-	{name: 17963<<8 | 21, typ: 667, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTablePosition delta_table_sync_info
-	{name: 17984<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTablePosition sync_end_timestamp
-	{name: 18002<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTablePosition sync_start_timestamp
-	{name: 17853<<8 | 30, typ: 664, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableProvisioningStatus initial_pipeline_sync_progress
-	{name: 17883<<8 | 29, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTableTriggeredUpdateStatus last_processed_commit_version
-	{name: 17912<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedTableTriggeredUpdateStatus timestamp
-	{name: 18022<<8 | 25, typ: 664, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableTriggeredUpdateStatus triggered_update_progress
-	{name: 18047<<8 | 24, typ: 663, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableStatus continuous_update_status
-	{name: 18071<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableStatus detailed_state
-	{name: 18085<<8 | 13, typ: 665, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableStatus failed_status
-	{name: 18098<<8 | 9, typ: 666, class: scAppend, flags: sfOmitEmpty, key: 0},                          // SyncedTableStatus last_sync
-	{name: 1128<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SyncedTableStatus message
-	{name: 6446<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedTableStatus pipeline_id
-	{name: 18107<<8 | 19, typ: 668, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableStatus provisioning_status
-	{name: 18126<<8 | 23, typ: 669, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableStatus triggered_update_status
-	{name: 1694<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NewPipelineSpec budget_policy_id
-	{name: 16879<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NewPipelineSpec storage_catalog
-	{name: 16894<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NewPipelineSpec storage_schema
-	{name: 16830<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SyncedTableSpecTypeOverride column_name
-	{name: 16908<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SyncedTableSpecTypeOverride pg_type
-	{name: 16915<<8 | 4, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpecTypeOverride size
-	{name: 16919<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec accelerated_sync
-	{name: 16935<<8 | 34, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec create_database_objects_if_missing
-	{name: 16969<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec existing_pipeline_id
-	{name: 17002<<8 | 17, typ: 671, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableSpec new_pipeline_spec
-	{name: 17019<<8 | 19, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec primary_key_columns
-	{name: 17038<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec scheduling_policy
-	{name: 17055<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec source_table_full_name
-	{name: 17092<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec timeseries_key
-	{name: 17106<<8 | 14, typ: 673, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // SyncedTableSpec type_overrides
-	{name: 18149<<8 | 27, typ: 662, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedDatabaseTable data_synchronization_status
-	{name: 4510<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedDatabaseTable database_instance_name
-	{name: 18176<<8 | 32, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedDatabaseTable effective_database_instance_name
-	{name: 18208<<8 | 31, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedDatabaseTable effective_logical_database_name
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // SyncedDatabaseTable id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SyncedDatabaseTable lifecycle
-	{name: 18239<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedDatabaseTable logical_database_name
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SyncedDatabaseTable modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SyncedDatabaseTable name
-	{name: 8066<<8 | 4, typ: 670, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SyncedDatabaseTable spec
-	{name: 18260<<8 | 32, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedDatabaseTable unity_catalog_provisioning_state
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SyncedDatabaseTable url
-	{name: 298<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpointPermission group_name
-	{name: 308<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // VectorSearchEndpointPermission level
-	{name: 313<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpointPermission service_principal_name
-	{name: 335<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // VectorSearchEndpointPermission user_name
-	{name: 1694<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // VectorSearchEndpoint budget_policy_id
-	{name: 16544<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // VectorSearchEndpoint endpoint_type
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // VectorSearchEndpoint id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpoint lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpoint modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // VectorSearchEndpoint name
-	{name: 947<<8 | 11, typ: 677, class: scAppend, flags: sfOmitEmpty, key: 0},                           // VectorSearchEndpoint permissions
-	{name: 18292<<8 | 10, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // VectorSearchEndpoint target_qps
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpoint url
-	{name: 2160<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // VectorSearchEndpoint usage_policy_id
-	{name: 18302<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // EmbeddingSourceColumn embedding_model_endpoint_name
-	{name: 18331<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // EmbeddingSourceColumn model_endpoint_name_for_query
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EmbeddingSourceColumn name
-	{name: 18360<<8 | 19, typ: 11, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // EmbeddingVectorColumn embedding_dimension
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EmbeddingVectorColumn name
-	{name: 18379<<8 | 16, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaSyncVectorIndexSpecRequest columns_to_index
-	{name: 18395<<8 | 15, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaSyncVectorIndexSpecRequest columns_to_sync
-	{name: 18410<<8 | 24, typ: 682, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // DeltaSyncVectorIndexSpecRequest embedding_source_columns
-	{name: 18434<<8 | 24, typ: 684, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // DeltaSyncVectorIndexSpecRequest embedding_vector_columns
-	{name: 18458<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaSyncVectorIndexSpecRequest embedding_writeback_table
-	{name: 18483<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaSyncVectorIndexSpecRequest pipeline_type
-	{name: 15599<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaSyncVectorIndexSpecRequest source_table
-	{name: 18410<<8 | 24, typ: 682, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // DirectAccessVectorIndexSpec embedding_source_columns
-	{name: 18434<<8 | 24, typ: 684, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // DirectAccessVectorIndexSpec embedding_vector_columns
-	{name: 18496<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DirectAccessVectorIndexSpec schema_json
-	{name: 18507<<8 | 21, typ: 680, class: scAppend, flags: sfOmitEmpty, key: 0},                         // VectorSearchIndex delta_sync_index_spec
-	{name: 18528<<8 | 24, typ: 685, class: scAppend, flags: sfOmitEmpty, key: 0},                         // VectorSearchIndex direct_access_index_spec
-	{name: 18552<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // VectorSearchIndex endpoint_name
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // VectorSearchIndex grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // VectorSearchIndex id
-	{name: 18565<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // VectorSearchIndex index_subtype
-	{name: 18578<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // VectorSearchIndex index_type
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchIndex lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchIndex modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // VectorSearchIndex name
-	{name: 18588<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // VectorSearchIndex primary_key
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchIndex url
-	{name: 6585<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Volume catalog_name
-	{name: 2352<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Volume comment
-	{name: 2400<<8 | 6, typ: 74, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Volume grants
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Volume id
-	{name: 872<<8 | 9, typ: 32, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Volume lifecycle
-	{name: 896<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Volume modified_status
-	{name: 275<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Volume name
-	{name: 6662<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Volume schema_name
-	{name: 17341<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Volume storage_location
-	{name: 1009<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Volume url
-	{name: 8665<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Volume volume_path
-	{name: 18599<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // Volume volume_type
-	{name: 15875<<8 | 6, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources alerts
-	{name: 18610<<8 | 4, typ: 71, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources apps
-	{name: 18614<<8 | 8, typ: 77, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources catalogs
-	{name: 18622<<8 | 16, typ: 86, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources cluster_policies
-	{name: 15960<<8 | 8, typ: 110, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources clusters
-	{name: 18638<<8 | 10, typ: 112, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources dashboards
-	{name: 18648<<8 | 21, typ: 125, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources data_quality_monitors
-	{name: 18669<<8 | 17, typ: 127, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources database_catalogs
-	{name: 18686<<8 | 18, typ: 133, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources database_instances
-	{name: 18704<<8 | 11, typ: 141, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources experiments
-	{name: 18715<<8 | 18, typ: 149, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources external_locations
-	{name: 18733<<8 | 13, typ: 163, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources feature_specs
-	{name: 5614<<8 | 8, typ: 223, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources features
-	{name: 18746<<8 | 12, typ: 263, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources genie_agents
-	{name: 18758<<8 | 12, typ: 265, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources genie_spaces
-	{name: 18770<<8 | 14, typ: 275, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources instance_pools
-	{name: 18784<<8 | 28, typ: 281, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources internal_immutable_snapshots
-	{name: 18812<<8 | 8, typ: 289, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources job_runs
-	{name: 3220<<8 | 4, typ: 399, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources jobs
-	{name: 18820<<8 | 20, typ: 415, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources materialization_sets
-	{name: 18840<<8 | 12, typ: 421, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources mcp_services
-	{name: 18852<<8 | 23, typ: 449, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources model_provider_services
-	{name: 18875<<8 | 14, typ: 459, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources model_services
-	{name: 18889<<8 | 23, typ: 501, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources model_serving_endpoints
-	{name: 18912<<8 | 6, typ: 507, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources models
-	{name: 18918<<8 | 9, typ: 593, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources pipelines
-	{name: 18927<<8 | 17, typ: 595, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_branches
-	{name: 18944<<8 | 17, typ: 597, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_catalogs
-	{name: 18961<<8 | 18, typ: 599, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_data_apis
-	{name: 18979<<8 | 18, typ: 601, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_databases
-	{name: 18997<<8 | 18, typ: 605, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_endpoints
-	{name: 19015<<8 | 17, typ: 610, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_projects
-	{name: 19032<<8 | 14, typ: 613, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_roles
-	{name: 19046<<8 | 27, typ: 620, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_snapshot_schedules
-	{name: 19073<<8 | 22, typ: 627, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_synced_tables
-	{name: 19095<<8 | 16, typ: 638, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources quality_monitors
-	{name: 19111<<8 | 17, typ: 642, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources registered_models
-	{name: 19128<<8 | 7, typ: 645, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources schemas
-	{name: 19135<<8 | 13, typ: 650, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources secret_scopes
-	{name: 19148<<8 | 7, typ: 652, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources secrets
-	{name: 19155<<8 | 14, typ: 660, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources sql_warehouses
-	{name: 19169<<8 | 22, typ: 674, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources synced_database_tables
-	{name: 19191<<8 | 23, typ: 678, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources vector_search_endpoints
-	{name: 19214<<8 | 21, typ: 686, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources vector_search_indexes
-	{name: 3028<<8 | 7, typ: 688, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources volumes
-	{name: 6988<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Sync exclude
-	{name: 74<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Sync include
-	{name: 19235<<8 | 5, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Sync paths
-	{name: 9757<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lookup alert
-	{name: 19240<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Lookup cluster
-	{name: 19247<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup cluster_policy
-	{name: 9762<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lookup dashboard
-	{name: 19261<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup instance_pool
-	{name: 1554<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lookup job
-	{name: 19274<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Lookup metastore
-	{name: 19283<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup notification_destination
-	{name: 19307<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Lookup pipeline
-	{name: 9771<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lookup query
-	{name: 19315<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup service_principal
-	{name: 19332<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup usage_policy
-	{name: 19344<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Lookup warehouse
-	{name: 8437<<8 | 7, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                            // TargetVariable default
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // TargetVariable description
-	{name: 6111<<8 | 6, typ: 691, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TargetVariable lookup
-	{name: 19353<<8 | 9, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // TargetVariable sensitive
-	{name: 85<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // TargetVariable type
-	{name: 597<<8 | 5, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                             // TargetVariable value
-	{name: 19362<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ComplexValue $ref
-	{name: 550<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ComplexValue display
-	{name: 19366<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ComplexValue primary
-	{name: 85<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // ComplexValue type
-	{name: 597<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ComplexValue value
-	{name: 19373<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Name familyName
-	{name: 19383<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Name givenName
-	{name: 19392<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // User active
-	{name: 19398<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // User displayName
-	{name: 19409<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // User domain_friendly_name
-	{name: 19429<<8 | 6, typ: 696, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // User emails
-	{name: 19435<<8 | 12, typ: 696, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // User entitlements
-	{name: 19447<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // User externalId
-	{name: 19457<<8 | 6, typ: 696, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // User groups
-	{name: 870<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // User id
-	{name: 275<<8 | 4, typ: 697, class: scAppend, flags: sfOmitEmpty, key: 0},                            // User name
-	{name: 19463<<8 | 5, typ: 696, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // User roles
-	{name: 19128<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // User schemas
-	{name: 19468<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // User short_name
-	{name: 19478<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // User userName
-	{name: 19486<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace account_id
-	{name: 19496<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace artifact_path
-	{name: 19509<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace auth_type
-	{name: 19518<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace azure_client_id
-	{name: 19533<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace azure_environment
-	{name: 19550<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace azure_login_app_id
-	{name: 2267<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace azure_tenant_id
-	{name: 19568<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace azure_use_msi
-	{name: 19581<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace azure_workspace_resource_id
-	{name: 11289<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace client_id
-	{name: 19608<<8 | 12, typ: 694, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Workspace current_user
-	{name: 19620<<8 | 28, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace experimental_is_unified_host
-	{name: 861<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Workspace file_path
-	{name: 3137<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace google_service_account
-	{name: 19648<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace host
-	{name: 19652<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace metadata_service_url
-	{name: 19672<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace profile
-	{name: 19679<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace resource_path
-	{name: 16073<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace root_path
-	{name: 19692<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace state_path
-	{name: 19702<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace sync_mode
-	{name: 10319<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace workspace_id
-	{name: 19711<<8 | 9, typ: 8, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Target artifacts
-	{name: 19720<<8 | 6, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Target bundle
-	{name: 202<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Target cluster_id
-	{name: 212<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Target compute_id
-	{name: 8437<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Target default
-	{name: 71<<8 | 3, typ: 13, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Target git
-	{name: 271<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Target mode
-	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Target permissions
-	{name: 19726<<8 | 7, typ: 19, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Target presets
-	{name: 2009<<8 | 9, typ: 21, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Target resources
-	{name: 968<<8 | 6, typ: 317, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Target run_as
-	{name: 19733<<8 | 4, typ: 689, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Target sync
-	{name: 8032<<8 | 9, typ: 692, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Target variables
-	{name: 3211<<8 | 9, typ: 693, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Target workspace
-	{name: 89<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                               // PyDABs enabled
-	{name: 19737<<8 | 8, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Python mutators
-	{name: 2009<<8 | 9, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Python resources
-	{name: 19745<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Python venv_path
-	{name: 19754<<8 | 18, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Experimental deployment_history
-	{name: 19772<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Experimental immutable_folder
-	{name: 19788<<8 | 6, typ: 700, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Experimental pydabs
-	{name: 19794<<8 | 6, typ: 701, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Experimental python
-	{name: 19800<<8 | 20, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Experimental python_wheel_wrapper
-	{name: 19820<<8 | 7, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Experimental scripts
-	{name: 19827<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Experimental skip_artifact_cleanup
-	{name: 19848<<8 | 27, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Experimental skip_name_prefix_for_schema
-	{name: 19875<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Experimental use_legacy_run_as
-	{name: 6673<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Script content
-	{name: 1396<<8 | 3, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Script env
-	{name: 8437<<8 | 7, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Variable default
-	{name: 1522<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Variable description
-	{name: 6111<<8 | 6, typ: 691, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Variable lookup
-	{name: 19353<<8 | 9, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Variable sensitive
-	{name: 85<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Variable type
-	{name: 597<<8 | 5, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Variable value
-	{name: 19711<<8 | 9, typ: 8, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Root artifacts
-	{name: 19720<<8 | 6, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Root bundle
-	{name: 19892<<8 | 11, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root definitions
-	{name: 10483<<8 | 12, typ: 698, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Root environments
-	{name: 19903<<8 | 12, typ: 699, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Root experimental
-	{name: 74<<8 | 7, typ: 7, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Root include
-	{name: 947<<8 | 11, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Root permissions
-	{name: 19726<<8 | 7, typ: 19, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root presets
-	{name: 19794<<8 | 6, typ: 701, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root python
-	{name: 2009<<8 | 9, typ: 21, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Root resources
-	{name: 968<<8 | 6, typ: 317, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Root run_as
-	{name: 19820<<8 | 7, typ: 703, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root scripts
-	{name: 19733<<8 | 4, typ: 689, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root sync
-	{name: 11677<<8 | 7, typ: 698, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root targets
-	{name: 8032<<8 | 9, typ: 705, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root variables
-	{name: 3211<<8 | 9, typ: 693, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root workspace
+	{name: 0<<8 | 5, typ: 3, class: scAppend, flags: 0, key: 0},                                          // Locations files
+	{name: 5<<8 | 9, typ: 7, class: scAppend, flags: 0, key: 0},                                          // Locations locations
+	{name: 14<<8 | 7, typ: 4, class: scAppend, flags: 0, key: 0},                                         // Locations version
+	{name: 21<<8 | 11, typ: 9, class: scAppend, flags: 0, key: 0},                                        // References expressions
+	{name: 32<<8 | 5, typ: 10, class: scAppend, flags: 0, key: 0},                                        // References other
+	{name: 37<<8 | 9, typ: 10, class: scAppend, flags: 0, key: 0},                                        // References resources
+	{name: 46<<8 | 9, typ: 10, class: scAppend, flags: 0, key: 0},                                        // References variables
+	{name: 14<<8 | 7, typ: 4, class: scAppend, flags: 0, key: 0},                                         // References version
+	{name: 55<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // ArtifactFile patched
+	{name: 62<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ArtifactFile remote_path
+	{name: 73<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                         // ArtifactFile source
+	{name: 79<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // ArtifactGit branch
+	{name: 85<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // ArtifactGit commit
+	{name: 91<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Artifact build
+	{name: 96<<8 | 15, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Artifact dynamic_version
+	{name: 111<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Artifact executable
+	{name: 0<<8 | 5, typ: 14, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Artifact files
+	{name: 121<<8 | 3, typ: 15, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Artifact git
+	{name: 124<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Artifact include
+	{name: 131<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Artifact path
+	{name: 135<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Artifact type
+	{name: 139<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lock enabled
+	{name: 146<<8 | 5, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lock force
+	{name: 151<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Deployment deployment_id
+	{name: 164<<8 | 19, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Deployment fail_on_active_runs
+	{name: 183<<8 | 17, typ: 4, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Deployment latest_version_id
+	{name: 200<<8 | 4, typ: 19, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Deployment lock
+	{name: 204<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Git actual_branch
+	{name: 79<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Git branch
+	{name: 217<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Git bundle_root_path
+	{name: 85<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Git commit
+	{name: 233<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Git origin_url
+	{name: 243<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Terraform exec_path
+	{name: 252<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle cluster_id
+	{name: 262<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle compute_id
+	{name: 272<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle databricks_cli_version
+	{name: 294<<8 | 10, typ: 18, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Bundle deployment
+	{name: 304<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Bundle engine
+	{name: 310<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle environment
+	{name: 146<<8 | 5, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle force
+	{name: 121<<8 | 3, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle git
+	{name: 321<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Bundle mode
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Bundle name
+	{name: 329<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Bundle target
+	{name: 335<<8 | 9, typ: 21, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Bundle terraform
+	{name: 344<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Bundle uuid
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Permission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Permission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Permission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Permission user_name
+	{name: 394<<8 | 25, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Presets artifacts_dynamic_version
+	{name: 419<<8 | 24, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Presets jobs_max_concurrent_runs
+	{name: 443<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Presets name_prefix
+	{name: 454<<8 | 21, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Presets pipelines_development
+	{name: 475<<8 | 24, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Presets source_linked_deployment
+	{name: 499<<8 | 4, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Presets tags
+	{name: 503<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Presets trigger_pause_status
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2RunAs service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertV2RunAs user_name
+	{name: 523<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2Subscription destination_id
+	{name: 537<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2Subscription user_email
+	{name: 547<<8 | 12, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertV2Notification notify_on_ok
+	{name: 559<<8 | 17, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2Notification retrigger_seconds
+	{name: 576<<8 | 13, typ: 33, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertV2Notification subscriptions
+	{name: 589<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2OperandColumn aggregation
+	{name: 600<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertV2OperandColumn display
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AlertV2OperandColumn name
+	{name: 607<<8 | 10, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertV2OperandValue bool_value
+	{name: 617<<8 | 12, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertV2OperandValue double_value
+	{name: 629<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2OperandValue string_value
+	{name: 641<<8 | 6, typ: 34, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AlertV2Operand column
+	{name: 647<<8 | 5, typ: 36, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AlertV2Operand value
+	{name: 652<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AlertV2Evaluation comparison_operator
+	{name: 671<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2Evaluation empty_result_state
+	{name: 689<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertV2Evaluation last_evaluated_at
+	{name: 706<<8 | 12, typ: 31, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AlertV2Evaluation notification
+	{name: 73<<8 | 6, typ: 34, class: scAppend, flags: 0, key: 0},                                        // AlertV2Evaluation source
+	{name: 718<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertV2Evaluation state
+	{name: 723<<8 | 9, typ: 35, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AlertV2Evaluation threshold
+	{name: 732<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DependsOn resource
+	{name: 740<<8 | 10, typ: 40, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Lifecycle depends_on
+	{name: 750<<8 | 15, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Lifecycle prevent_destroy
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AlertStatementParameter name
+	{name: 135<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertStatementParameter type
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertStatementParameter value
+	{name: 765<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // CronSchedule pause_status
+	{name: 777<<8 | 20, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CronSchedule quartz_cron_schedule
+	{name: 797<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CronSchedule timezone_id
+	{name: 808<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert create_time
+	{name: 819<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert custom_description
+	{name: 837<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert custom_summary
+	{name: 851<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert custom_template_format
+	{name: 873<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Alert display_name
+	{name: 885<<8 | 16, typ: 29, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Alert effective_run_as
+	{name: 901<<8 | 10, typ: 30, class: scAppend, flags: 0, key: 0},                                      // Alert evaluation
+	{name: 911<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Alert file_path
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Alert id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Alert lifecycle
+	{name: 931<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert lifecycle_state
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Alert modified_status
+	{name: 961<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert owner_user_name
+	{name: 976<<8 | 10, typ: 42, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Alert parameters
+	{name: 986<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Alert parent_path
+	{name: 997<<8 | 11, typ: 25, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Alert permissions
+	{name: 1008<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Alert query_text
+	{name: 1018<<8 | 6, typ: 29, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Alert run_as
+	{name: 1024<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Alert run_as_user_name
+	{name: 1040<<8 | 8, typ: 43, class: scAppend, flags: 0, key: 0},                                      // Alert schedule
+	{name: 1048<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Alert update_time
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Alert url
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Alert warehouse_id
+	{name: 1074<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeploymentArtifacts source_code_path
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EnvVar name
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EnvVar value
+	{name: 1090<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // EnvVar value_from
+	{name: 1100<<8 | 11, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GitRepository auto_deploy
+	{name: 1111<<8 | 20, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitRepository caller_credential_id
+	{name: 1131<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GitRepository provider
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GitRepository url
+	{name: 79<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // GitSource branch
+	{name: 85<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // GitSource commit
+	{name: 1139<<8 | 14, typ: 51, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GitSource git_repository
+	{name: 1153<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitSource resolved_commit
+	{name: 1074<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitSource source_code_path
+	{name: 1168<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GitSource tag
+	{name: 131<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AppHealthCheck path
+	{name: 1171<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AppHealthCheck timeout
+	{name: 1178<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeploymentStatus message
+	{name: 718<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AppDeploymentStatus state
+	{name: 1185<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeployment command
+	{name: 808<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeployment create_time
+	{name: 1192<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeployment creator
+	{name: 1199<<8 | 20, typ: 47, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppDeployment deployment_artifacts
+	{name: 151<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppDeployment deployment_id
+	{name: 1219<<8 | 8, typ: 49, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment env_vars
+	{name: 1227<<8 | 10, typ: 50, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppDeployment git_source
+	{name: 1237<<8 | 12, typ: 52, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppDeployment health_check
+	{name: 321<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AppDeployment mode
+	{name: 1249<<8 | 24, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AppDeployment scan_integrity_protected
+	{name: 1273<<8 | 33, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AppDeployment scan_omitted_count_is_lower_bound
+	{name: 1306<<8 | 27, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment scan_omitted_findings_count
+	{name: 1333<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment scan_status
+	{name: 1344<<8 | 30, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment scan_suppressed_findings_count
+	{name: 1374<<8 | 33, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppDeployment scan_vulnerability_db_update_time
+	{name: 1074<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment source_code_path
+	{name: 1407<<8 | 6, typ: 53, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppDeployment status
+	{name: 1048<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppDeployment update_time
+	{name: 1178<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ApplicationStatus message
+	{name: 1413<<8 | 17, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ApplicationStatus running_instances
+	{name: 718<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ApplicationStatus state
+	{name: 1430<<8 | 16, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ComputeStatus active_instances
+	{name: 1178<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ComputeStatus message
+	{name: 718<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ComputeStatus state
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppEnvVar name
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // AppEnvVar value
+	{name: 1090<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppEnvVar value_from
+	{name: 1185<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AppConfig command
+	{name: 1446<<8 | 3, typ: 58, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppConfig env
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AppResourceApp name
+	{name: 1449<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppResourceApp permission
+	{name: 1459<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceDatabase database_name
+	{name: 1472<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceDatabase instance_name
+	{name: 1449<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceDatabase permission
+	{name: 1485<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceExperiment experiment_id
+	{name: 1449<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceExperiment permission
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppResourceGenieSpace name
+	{name: 1449<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceGenieSpace permission
+	{name: 1498<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AppResourceGenieSpace space_id
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppResourceJob id
+	{name: 1449<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceJob permission
+	{name: 79<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // AppResourcePostgres branch
+	{name: 1506<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AppResourcePostgres database
+	{name: 1449<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppResourcePostgres permission
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AppResourceSecret key
+	{name: 1449<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceSecret permission
+	{name: 1517<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AppResourceSecret scope
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppResourceServingEndpoint name
+	{name: 1449<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceServingEndpoint permission
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppResourceSqlWarehouse id
+	{name: 1449<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceSqlWarehouse permission
+	{name: 1449<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceUcSecurable permission
+	{name: 1522<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceUcSecurable securable_full_name
+	{name: 1541<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppResourceUcSecurable securable_kind
+	{name: 1555<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AppResourceUcSecurable securable_type
+	{name: 1569<<8 | 3, typ: 60, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppResource app
+	{name: 1506<<8 | 8, typ: 61, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppResource database
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AppResource description
+	{name: 1583<<8 | 10, typ: 62, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppResource experiment
+	{name: 1593<<8 | 11, typ: 63, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppResource genie_space
+	{name: 1604<<8 | 3, typ: 64, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppResource job
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppResource name
+	{name: 1607<<8 | 8, typ: 65, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppResource postgres
+	{name: 1615<<8 | 6, typ: 66, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AppResource secret
+	{name: 1621<<8 | 16, typ: 67, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppResource serving_endpoint
+	{name: 1637<<8 | 13, typ: 68, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppResource sql_warehouse
+	{name: 1650<<8 | 12, typ: 69, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AppResource uc_securable
+	{name: 740<<8 | 10, typ: 40, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LifecycleWithStarted depends_on
+	{name: 750<<8 | 15, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LifecycleWithStarted prevent_destroy
+	{name: 1662<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                            // LifecycleWithStarted started
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AppPermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AppPermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // AppPermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // AppPermission user_name
+	{name: 1669<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // UnityCatalog logs_table
+	{name: 1679<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // UnityCatalog metrics_table
+	{name: 1692<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // UnityCatalog traces_table
+	{name: 1704<<8 | 13, typ: 75, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TelemetryExportDestination unity_catalog
+	{name: 1717<<8 | 17, typ: 46, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App active_deployment
+	{name: 1734<<8 | 10, typ: 54, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App app_status
+	{name: 1744<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App budget_policy_id
+	{name: 1760<<8 | 21, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App compute_max_instances
+	{name: 1781<<8 | 21, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App compute_min_instances
+	{name: 1802<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App compute_size
+	{name: 1814<<8 | 14, typ: 55, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App compute_status
+	{name: 1828<<8 | 6, typ: 56, class: scAppend, flags: sfOmitEmpty, key: 0},                            // App config
+	{name: 808<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App create_time
+	{name: 1192<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App creator
+	{name: 1834<<8 | 18, typ: 50, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App default_git_source
+	{name: 1852<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App default_source_code_path
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App description
+	{name: 1876<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App effective_budget_policy_id
+	{name: 1902<<8 | 19, typ: 70, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // App effective_resources
+	{name: 1921<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App effective_usage_policy_id
+	{name: 1946<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App effective_user_api_scopes
+	{name: 1971<<8 | 25, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // App forward_user_access_token
+	{name: 1139<<8 | 14, typ: 51, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App git_repository
+	{name: 1227<<8 | 10, typ: 50, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App git_source
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // App id
+	{name: 922<<8 | 9, typ: 71, class: scAppend, flags: sfOmitEmpty, key: 0},                             // App lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // App modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // App name
+	{name: 1996<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App oauth2_app_client_id
+	{name: 2016<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App oauth2_app_integration_id
+	{name: 2041<<8 | 18, typ: 46, class: scAppend, flags: sfOmitEmpty, key: 0},                           // App pending_deployment
+	{name: 997<<8 | 11, typ: 73, class: scAppend, flags: sfOmitEmpty, key: 0},                            // App permissions
+	{name: 37<<8 | 9, typ: 70, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // App resources
+	{name: 2059<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App service_principal_client_id
+	{name: 2086<<8 | 20, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App service_principal_id
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App service_principal_name
+	{name: 2106<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // App source_code_digest
+	{name: 1074<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App source_code_path
+	{name: 2124<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App space
+	{name: 2129<<8 | 29, typ: 76, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // App telemetry_export_destinations
+	{name: 2158<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // App thumbnail
+	{name: 2167<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // App thumbnail_path
+	{name: 2181<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App thumbnail_url
+	{name: 1048<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App update_time
+	{name: 2194<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // App updater
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // App url
+	{name: 2201<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App usage_policy_id
+	{name: 2216<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // App user_api_scopes
+	{name: 2231<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PrivilegeAssignment principal
+	{name: 2240<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PrivilegeAssignment privileges
+	{name: 2250<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureEncryptionSettings azure_cmk_access_connector_id
+	{name: 2279<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureEncryptionSettings azure_cmk_managed_identity_id
+	{name: 2308<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AzureEncryptionSettings azure_tenant_id
+	{name: 2323<<8 | 25, typ: 82, class: scAppend, flags: sfOmitEmpty, key: 0},                           // EncryptionSettings azure_encryption_settings
+	{name: 2348<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // EncryptionSettings azure_key_vault_key_id
+	{name: 2370<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // EncryptionSettings customer_managed_key_id
+	{name: 2393<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Catalog comment
+	{name: 2400<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog connection_name
+	{name: 2415<<8 | 26, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog custom_max_retention_hours
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Catalog grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Catalog id
+	{name: 2447<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Catalog isolation_mode
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Catalog lifecycle
+	{name: 2461<<8 | 27, typ: 81, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Catalog managed_encryption_settings
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Catalog modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Catalog name
+	{name: 2488<<8 | 7, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Catalog options
+	{name: 2495<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog properties
+	{name: 2505<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog provider_name
+	{name: 2518<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog share_name
+	{name: 2528<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Catalog storage_root
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Catalog url
+	{name: 2540<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // RCranLibrary package
+	{name: 2547<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RCranLibrary repo
+	{name: 2551<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MavenLibrary coordinates
+	{name: 2562<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MavenLibrary exclusions
+	{name: 2547<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // MavenLibrary repo
+	{name: 2540<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // PythonPyPiLibrary package
+	{name: 2547<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PythonPyPiLibrary repo
+	{name: 2572<<8 | 4, typ: 86, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Library cran
+	{name: 2576<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Library egg
+	{name: 2579<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Library jar
+	{name: 2582<<8 | 5, typ: 87, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Library maven
+	{name: 2587<<8 | 4, typ: 88, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Library pypi
+	{name: 2591<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Library requirements
+	{name: 2603<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Library whl
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicyPermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ClusterPolicyPermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicyPermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ClusterPolicyPermission user_name
+	{name: 2606<<8 | 10, typ: 22, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterPolicy definition
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterPolicy description
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ClusterPolicy id
+	{name: 2616<<8 | 9, typ: 89, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterPolicy libraries
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicy lifecycle
+	{name: 2625<<8 | 21, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterPolicy max_clusters_per_user
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicy modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ClusterPolicy name
+	{name: 997<<8 | 11, typ: 91, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ClusterPolicy permissions
+	{name: 2646<<8 | 34, typ: 22, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterPolicy policy_family_definition_overrides
+	{name: 2680<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterPolicy policy_family_id
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPolicy url
+	{name: 2696<<8 | 11, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AutoScale max_workers
+	{name: 2707<<8 | 11, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AutoScale min_workers
+	{name: 2718<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes availability
+	{name: 2730<<8 | 16, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes ebs_volume_count
+	{name: 2746<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes ebs_volume_iops
+	{name: 2761<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes ebs_volume_size
+	{name: 2776<<8 | 21, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes ebs_volume_throughput
+	{name: 2797<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes ebs_volume_type
+	{name: 2812<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes first_on_demand
+	{name: 2827<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes instance_profile_arn
+	{name: 2847<<8 | 22, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsAttributes spot_bid_price_percent
+	{name: 2869<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AwsAttributes zone_id
+	{name: 2876<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LogAnalyticsInfo log_analytics_primary_key
+	{name: 2901<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LogAnalyticsInfo log_analytics_workspace_id
+	{name: 2718<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureAttributes availability
+	{name: 2927<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureAttributes capacity_reservation_group
+	{name: 2812<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureAttributes first_on_demand
+	{name: 2953<<8 | 18, typ: 97, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AzureAttributes log_analytics_info
+	{name: 2971<<8 | 18, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AzureAttributes spot_bid_max_price
+	{name: 2989<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DbfsStorageInfo destination
+	{name: 3000<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // S3StorageInfo canned_acl
+	{name: 2989<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // S3StorageInfo destination
+	{name: 3010<<8 | 17, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // S3StorageInfo enable_encryption
+	{name: 3027<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // S3StorageInfo encryption_type
+	{name: 3042<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // S3StorageInfo endpoint
+	{name: 3050<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // S3StorageInfo kms_key
+	{name: 3057<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // S3StorageInfo region
+	{name: 2989<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // VolumesStorageInfo destination
+	{name: 3063<<8 | 4, typ: 99, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ClusterLogConf dbfs
+	{name: 3067<<8 | 2, typ: 100, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterLogConf s3
+	{name: 3069<<8 | 7, typ: 101, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterLogConf volumes
+	{name: 3076<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DockerBasicAuth password
+	{name: 3084<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DockerBasicAuth username
+	{name: 3092<<8 | 10, typ: 103, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DockerImage basic_auth
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DockerImage url
+	{name: 3102<<8 | 23, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NodeTypeFlexibility alternate_node_type_ids
+	{name: 3125<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NodeTypeFlexibility aws_context_id
+	{name: 2718<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpAttributes availability
+	{name: 3139<<8 | 14, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpAttributes boot_disk_size
+	{name: 3153<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpAttributes confidential_compute_type
+	{name: 2812<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpAttributes first_on_demand
+	{name: 3178<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpAttributes google_service_account
+	{name: 3200<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpAttributes local_ssd_count
+	{name: 3215<<8 | 25, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GcpAttributes use_preemptible_executors
+	{name: 2869<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GcpAttributes zone_id
+	{name: 2989<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Adlsgen2Info destination
+	{name: 2989<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // LocalFileInfo destination
+	{name: 2989<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GcsStorageInfo destination
+	{name: 2989<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // WorkspaceStorageInfo destination
+	{name: 3240<<8 | 5, typ: 107, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InitScriptInfo abfss
+	{name: 3063<<8 | 4, typ: 99, class: scAppend, flags: sfOmitEmpty, key: 0},                            // InitScriptInfo dbfs
+	{name: 3245<<8 | 4, typ: 108, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InitScriptInfo file
+	{name: 3249<<8 | 3, typ: 109, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InitScriptInfo gcs
+	{name: 3067<<8 | 2, typ: 100, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InitScriptInfo s3
+	{name: 3069<<8 | 7, typ: 101, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InitScriptInfo volumes
+	{name: 3252<<8 | 9, typ: 110, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InitScriptInfo workspace
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ClusterPermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ClusterPermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ClusterPermission user_name
+	{name: 3261<<8 | 4, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClientsTypes jobs
+	{name: 3265<<8 | 9, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClientsTypes notebooks
+	{name: 3274<<8 | 7, typ: 115, class: scAppend, flags: 0, key: 0},                                     // WorkloadType clients
+	{name: 3281<<8 | 27, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster apply_policy_default_values
+	{name: 3308<<8 | 9, typ: 94, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Cluster autoscale
+	{name: 3317<<8 | 23, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster autotermination_minutes
+	{name: 3340<<8 | 14, typ: 95, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster aws_attributes
+	{name: 3354<<8 | 16, typ: 96, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster azure_attributes
+	{name: 3370<<8 | 16, typ: 98, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster cluster_log_conf
+	{name: 3386<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster cluster_name
+	{name: 3398<<8 | 11, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster custom_tags
+	{name: 3409<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster data_security_mode
+	{name: 3427<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster dependency_mode
+	{name: 3442<<8 | 12, typ: 102, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Cluster docker_image
+	{name: 3454<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster driver_instance_pool_id
+	{name: 3477<<8 | 28, typ: 104, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Cluster driver_node_type_flexibility
+	{name: 3505<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster driver_node_type_id
+	{name: 3524<<8 | 19, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster enable_elastic_disk
+	{name: 3543<<8 | 28, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster enable_local_disk_encryption
+	{name: 3571<<8 | 14, typ: 105, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Cluster gcp_attributes
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Cluster id
+	{name: 3585<<8 | 12, typ: 111, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Cluster init_scripts
+	{name: 3597<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster instance_pool_id
+	{name: 3613<<8 | 14, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster is_single_node
+	{name: 3627<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Cluster kind
+	{name: 2616<<8 | 9, typ: 89, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Cluster libraries
+	{name: 922<<8 | 9, typ: 71, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Cluster lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Cluster modified_status
+	{name: 3631<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster node_type_id
+	{name: 3643<<8 | 11, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster num_workers
+	{name: 997<<8 | 11, typ: 113, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Cluster permissions
+	{name: 3654<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Cluster policy_id
+	{name: 3663<<8 | 22, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster remote_disk_throughput
+	{name: 3685<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster runtime_engine
+	{name: 3699<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster single_user_name
+	{name: 3715<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster spark_conf
+	{name: 3725<<8 | 14, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster spark_env_vars
+	{name: 3739<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster spark_version
+	{name: 3752<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster ssh_public_keys
+	{name: 3767<<8 | 30, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Cluster total_initial_remote_disk_size
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Cluster url
+	{name: 3797<<8 | 14, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Cluster use_ml_runtime
+	{name: 3811<<8 | 28, typ: 104, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Cluster worker_node_type_flexibility
+	{name: 3839<<8 | 13, typ: 114, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Cluster workload_type
+	{name: 808<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard create_time
+	{name: 3852<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Dashboard dashboard_id
+	{name: 3864<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Dashboard dataset_catalog
+	{name: 3879<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Dashboard dataset_schema
+	{name: 873<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard display_name
+	{name: 3893<<8 | 17, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Dashboard embed_credentials
+	{name: 3910<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard etag
+	{name: 911<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Dashboard file_path
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Dashboard id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Dashboard lifecycle
+	{name: 931<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard lifecycle_state
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Dashboard modified_status
+	{name: 986<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Dashboard parent_path
+	{name: 131<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Dashboard path
+	{name: 997<<8 | 11, typ: 25, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Dashboard permissions
+	{name: 3914<<8 | 20, typ: 22, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Dashboard serialized_dashboard
+	{name: 1048<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Dashboard update_time
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Dashboard url
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Dashboard warehouse_id
+	{name: 3934<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // NotificationDestination destination_ids
+	{name: 3949<<8 | 20, typ: 5, class: scAppend, flags: sfOmitEmpty, key: 0},                            // NotificationDestination destination_user_ids
+	{name: 3969<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // NotificationDestination email_addresses
+	{name: 3984<<8 | 10, typ: 122, class: scAppend, flags: sfOmitEmpty, key: 0},                          // NotificationSettings on_failure
+	{name: 3994<<8 | 18, typ: 122, class: scAppend, flags: sfOmitEmpty, key: 0},                          // NotificationSettings on_unhealthy_table
+	{name: 4012<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AnomalyDetectionConfig excluded_table_full_names
+	{name: 4037<<8 | 21, typ: 121, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AnomalyDetectionConfig notification_settings
+	{name: 2606<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataProfilingCustomMetric definition
+	{name: 4058<<8 | 13, typ: 3, class: scAppend, flags: 0, key: 0},                                      // DataProfilingCustomMetric input_columns
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DataProfilingCustomMetric name
+	{name: 4071<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataProfilingCustomMetric output_data_type
+	{name: 135<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DataProfilingCustomMetric type
+	{name: 4087<<8 | 13, typ: 3, class: scAppend, flags: 0, key: 0},                                      // InferenceLogConfig granularities
+	{name: 4100<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InferenceLogConfig label_column
+	{name: 4112<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InferenceLogConfig model_id_column
+	{name: 4127<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InferenceLogConfig prediction_column
+	{name: 4144<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InferenceLogConfig problem_type
+	{name: 4156<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InferenceLogConfig timestamp_column
+	{name: 765<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // CronSchedule pause_status
+	{name: 4172<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CronSchedule quartz_cron_expression
+	{name: 797<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CronSchedule timezone_id
+	{name: 4087<<8 | 13, typ: 3, class: scAppend, flags: 0, key: 0},                                      // TimeSeriesConfig granularities
+	{name: 4156<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // TimeSeriesConfig timestamp_column
+	{name: 4194<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig assets_dir
+	{name: 4204<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig baseline_table_name
+	{name: 4223<<8 | 14, typ: 125, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // DataProfilingConfig custom_metrics
+	{name: 3852<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig dashboard_id
+	{name: 4237<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig drift_metrics_table_name
+	{name: 4261<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig effective_warehouse_id
+	{name: 4283<<8 | 13, typ: 126, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataProfilingConfig inference_log
+	{name: 4296<<8 | 30, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig latest_monitor_failure_message
+	{name: 4326<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig monitor_version
+	{name: 4341<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig monitored_table_name
+	{name: 4037<<8 | 21, typ: 121, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataProfilingConfig notification_settings
+	{name: 4361<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataProfilingConfig output_schema_id
+	{name: 4377<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig profile_metrics_table_name
+	{name: 1040<<8 | 8, typ: 127, class: scAppend, flags: sfOmitEmpty, key: 0},                           // DataProfilingConfig schedule
+	{name: 4403<<8 | 22, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DataProfilingConfig skip_builtin_dashboard
+	{name: 4425<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig slicing_exprs
+	{name: 4438<<8 | 8, typ: 128, class: scAppend, flags: sfOmitEmpty, key: 0},                           // DataProfilingConfig snapshot
+	{name: 1407<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DataProfilingConfig status
+	{name: 4446<<8 | 11, typ: 129, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataProfilingConfig time_series
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DataProfilingConfig warehouse_id
+	{name: 4457<<8 | 24, typ: 120, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataQualityMonitor anomaly_detection_config
+	{name: 4481<<8 | 21, typ: 123, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataQualityMonitor data_profiling_config
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // DataQualityMonitor id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DataQualityMonitor lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DataQualityMonitor modified_status
+	{name: 4502<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // DataQualityMonitor object_id
+	{name: 4511<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataQualityMonitor object_type
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DataQualityMonitor url
+	{name: 4522<<8 | 29, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseCatalog create_database_if_not_exists
+	{name: 4551<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DatabaseCatalog database_instance_name
+	{name: 1459<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DatabaseCatalog database_name
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // DatabaseCatalog id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseCatalog lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseCatalog modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DatabaseCatalog name
+	{name: 4573<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseCatalog uid
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseCatalog url
+	{name: 4576<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstanceRef branch_time
+	{name: 4587<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstanceRef effective_lsn
+	{name: 4600<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstanceRef lsn
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // DatabaseInstanceRef name
+	{name: 4573<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstanceRef uid
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CustomTag key
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // CustomTag value
+	{name: 4603<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstance capacity
+	{name: 4611<<8 | 19, typ: 135, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // DatabaseInstance child_instance_refs
+	{name: 4630<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance creation_time
+	{name: 1192<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstance creator
+	{name: 3398<<8 | 11, typ: 137, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // DatabaseInstance custom_tags
+	{name: 4643<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance effective_capacity
+	{name: 4661<<8 | 21, typ: 137, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // DatabaseInstance effective_custom_tags
+	{name: 4682<<8 | 32, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseInstance effective_enable_pg_native_login
+	{name: 4714<<8 | 37, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseInstance effective_enable_readable_secondaries
+	{name: 4751<<8 | 20, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance effective_node_count
+	{name: 4771<<8 | 34, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance effective_retention_window_in_days
+	{name: 4805<<8 | 17, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseInstance effective_stopped
+	{name: 1921<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance effective_usage_policy_id
+	{name: 4822<<8 | 22, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseInstance enable_pg_native_login
+	{name: 4844<<8 | 27, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabaseInstance enable_readable_secondaries
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // DatabaseInstance id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseInstance lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseInstance modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DatabaseInstance name
+	{name: 4871<<8 | 10, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance node_count
+	{name: 4881<<8 | 19, typ: 134, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DatabaseInstance parent_instance_ref
+	{name: 997<<8 | 11, typ: 25, class: scAppend, flags: sfOmitEmpty, key: 0},                            // DatabaseInstance permissions
+	{name: 4900<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance pg_version
+	{name: 4910<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance read_only_dns
+	{name: 4923<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance read_write_dns
+	{name: 4937<<8 | 24, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance retention_window_in_days
+	{name: 718<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // DatabaseInstance state
+	{name: 4961<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance stopped
+	{name: 4573<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DatabaseInstance uid
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // DatabaseInstance url
+	{name: 2201<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatabaseInstance usage_policy_id
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperimentPermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MlflowExperimentPermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperimentPermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // MlflowExperimentPermission user_name
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ExperimentTag key
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ExperimentTag value
+	{name: 4968<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // UcTraceLocation catalog
+	{name: 4975<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // UcTraceLocation effective_table_prefix
+	{name: 4997<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // UcTraceLocation schema
+	{name: 5003<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // UcTraceLocation table_prefix
+	{name: 5015<<8 | 17, typ: 145, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ExperimentTraceLocation uc_trace_location
+	{name: 5032<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MlflowExperiment artifact_location
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // MlflowExperiment id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperiment lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperiment modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MlflowExperiment name
+	{name: 997<<8 | 11, typ: 141, class: scAppend, flags: sfOmitEmpty, key: 0},                           // MlflowExperiment permissions
+	{name: 499<<8 | 4, typ: 143, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MlflowExperiment tags
+	{name: 5049<<8 | 14, typ: 144, class: scAppend, flags: sfOmitEmpty, key: 0},                          // MlflowExperiment trace_location
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowExperiment url
+	{name: 5063<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureQueueStorage managed_resource_id
+	{name: 5082<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AzureQueueStorage queue_url
+	{name: 5091<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureQueueStorage resource_group
+	{name: 5105<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AzureQueueStorage subscription_id
+	{name: 5063<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpPubsub managed_resource_id
+	{name: 5120<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GcpPubsub subscription_name
+	{name: 5063<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AwsSqsQueue managed_resource_id
+	{name: 5082<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AwsSqsQueue queue_url
+	{name: 5137<<8 | 11, typ: 149, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue managed_aqs
+	{name: 5148<<8 | 14, typ: 150, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue managed_pubsub
+	{name: 5162<<8 | 11, typ: 151, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue managed_sqs
+	{name: 5173<<8 | 12, typ: 149, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue provided_aqs
+	{name: 5185<<8 | 15, typ: 150, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue provided_pubsub
+	{name: 5200<<8 | 12, typ: 151, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FileEventQueue provided_sqs
+	{name: 5212<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SseEncryptionDetails algorithm
+	{name: 5221<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SseEncryptionDetails aws_kms_key_arn
+	{name: 5236<<8 | 22, typ: 153, class: scAppend, flags: sfOmitEmpty, key: 0},                          // EncryptionDetails sse_encryption_details
+	{name: 2393<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ExternalLocation comment
+	{name: 5258<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ExternalLocation credential_name
+	{name: 5273<<8 | 28, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ExternalLocation effective_enable_file_events
+	{name: 5301<<8 | 26, typ: 148, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ExternalLocation effective_file_event_queue
+	{name: 5327<<8 | 18, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ExternalLocation enable_file_events
+	{name: 5345<<8 | 18, typ: 152, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ExternalLocation encryption_details
+	{name: 5363<<8 | 8, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ExternalLocation fallback
+	{name: 5371<<8 | 16, typ: 148, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ExternalLocation file_event_queue
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ExternalLocation grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ExternalLocation id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ExternalLocation lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ExternalLocation modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ExternalLocation name
+	{name: 5387<<8 | 9, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ExternalLocation read_only
+	{name: 5396<<8 | 15, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ExternalLocation skip_validation
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ExternalLocation url
+	{name: 2591<<8 | 12, typ: 3, class: scAppend, flags: 0, key: 0},                                      // PipRequirements requirements
+	{name: 5411<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // DeclarativeFeature feature
+	{name: 5418<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // FeatureFunctionInputBinding bound_feature
+	{name: 5431<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FeatureFunctionInputBinding parameter
+	{name: 5440<<8 | 14, typ: 161, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FeatureFunction input_bindings
+	{name: 5454<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // FeatureFunction output
+	{name: 5460<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FeatureFunction udf
+	{name: 5463<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DefaultValue default_value
+	{name: 5411<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // DefaultValue feature
+	{name: 5411<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // RenameOutput feature
+	{name: 5454<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // RenameOutput output
+	{name: 5476<<8 | 14, typ: 164, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FeatureLookup default_values
+	{name: 5490<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // FeatureLookup feature_names
+	{name: 5503<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // FeatureLookup lookback_window
+	{name: 5518<<8 | 11, typ: 3, class: scAppend, flags: 0, key: 0},                                      // FeatureLookup lookup_keys
+	{name: 5529<<8 | 14, typ: 166, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FeatureLookup rename_outputs
+	{name: 5543<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FeatureLookup table
+	{name: 5548<<8 | 21, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // FeatureLookup timestamp_lookup_keys
+	{name: 5569<<8 | 19, typ: 158, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Features declarative_feature
+	{name: 5588<<8 | 16, typ: 159, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Features feature_function
+	{name: 5604<<8 | 14, typ: 162, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Features feature_lookup
+	{name: 5618<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // FeatureSpec exclude_columns
+	{name: 5633<<8 | 22, typ: 156, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FeatureSpec extra_pip_requirements
+	{name: 5655<<8 | 8, typ: 167, class: scAppend, flags: sfOmitEmpty, key: 0},                           // FeatureSpec features
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // FeatureSpec grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // FeatureSpec id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // FeatureSpec lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // FeatureSpec modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // FeatureSpec name
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // FeatureSpec url
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // EntityColumn name
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ApproxCountDistinctFunction input
+	{name: 5668<<8 | 14, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ApproxCountDistinctFunction relative_error
+	{name: 5682<<8 | 11, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ApproxCountDistinctFunction relative_sd
+	{name: 5693<<8 | 8, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ApproxPercentileFunction accuracy
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ApproxPercentileFunction input
+	{name: 5701<<8 | 10, typ: 37, class: scAppend, flags: 0, key: 0},                                     // ApproxPercentileFunction percentile
+	{name: 5668<<8 | 14, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ApproxPercentileFunction relative_error
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // AvgFunction input
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CountFunction input
+	{name: 5711<<8 | 12, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FirstFunction ignore_nulls
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FirstFunction input
+	{name: 5711<<8 | 12, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FirstDistinctFunction ignore_nulls
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FirstDistinctFunction input
+	{name: 5723<<8 | 1, typ: 4, class: scAppend, flags: 0, key: 0},                                       // FirstDistinctFunction n
+	{name: 5711<<8 | 12, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FirstNFunction ignore_nulls
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FirstNFunction input
+	{name: 5723<<8 | 1, typ: 4, class: scAppend, flags: 0, key: 0},                                       // FirstNFunction n
+	{name: 5711<<8 | 12, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // LastFunction ignore_nulls
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // LastFunction input
+	{name: 5711<<8 | 12, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // LastDistinctFunction ignore_nulls
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // LastDistinctFunction input
+	{name: 5723<<8 | 1, typ: 4, class: scAppend, flags: 0, key: 0},                                       // LastDistinctFunction n
+	{name: 5711<<8 | 12, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // LastNFunction ignore_nulls
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // LastNFunction input
+	{name: 5723<<8 | 1, typ: 4, class: scAppend, flags: 0, key: 0},                                       // LastNFunction n
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // MaxFunction input
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // MinFunction input
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // StddevPopFunction input
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // StddevSampFunction input
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SumFunction input
+	{name: 5724<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ContinuousWindow offset
+	{name: 5730<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ContinuousWindow window_duration
+	{name: 5745<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RollingWindow delay
+	{name: 5730<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RollingWindow window_duration
+	{name: 5745<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SawtoothWindow delay
+	{name: 5750<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SawtoothWindow effective_step_duration
+	{name: 5773<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SawtoothWindow refresh_cutoff_offset
+	{name: 5794<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SawtoothWindow step_duration
+	{name: 5807<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SawtoothWindow step_policy
+	{name: 5730<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SawtoothWindow window_duration
+	{name: 5745<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SlidingWindow delay
+	{name: 5724<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SlidingWindow offset
+	{name: 5818<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SlidingWindow slide_duration
+	{name: 5730<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SlidingWindow window_duration
+	{name: 5745<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // TumblingWindow delay
+	{name: 5724<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // TumblingWindow offset
+	{name: 5730<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // TumblingWindow window_duration
+	{name: 5832<<8 | 10, typ: 190, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TimeWindow continuous
+	{name: 5842<<8 | 7, typ: 191, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TimeWindow rolling
+	{name: 5849<<8 | 8, typ: 192, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TimeWindow sawtooth
+	{name: 5857<<8 | 7, typ: 193, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TimeWindow sliding
+	{name: 5864<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // TimeWindow start_time
+	{name: 5874<<8 | 8, typ: 194, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TimeWindow tumbling
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // VarPopFunction input
+	{name: 5663<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // VarSampFunction input
+	{name: 5882<<8 | 21, typ: 174, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction approx_count_distinct
+	{name: 5903<<8 | 17, typ: 175, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction approx_percentile
+	{name: 5920<<8 | 3, typ: 176, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction avg
+	{name: 5923<<8 | 14, typ: 177, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction count_function
+	{name: 5937<<8 | 5, typ: 178, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction first
+	{name: 5942<<8 | 14, typ: 179, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction first_distinct
+	{name: 5956<<8 | 7, typ: 180, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction first_n
+	{name: 5963<<8 | 4, typ: 181, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction last
+	{name: 5967<<8 | 13, typ: 182, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction last_distinct
+	{name: 5980<<8 | 6, typ: 183, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction last_n
+	{name: 5986<<8 | 3, typ: 184, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction max
+	{name: 5989<<8 | 3, typ: 185, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction min
+	{name: 5992<<8 | 10, typ: 186, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction stddev_pop
+	{name: 6002<<8 | 11, typ: 187, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction stddev_samp
+	{name: 6013<<8 | 3, typ: 188, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction sum
+	{name: 6016<<8 | 11, typ: 189, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AggregationFunction time_window
+	{name: 6027<<8 | 7, typ: 195, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction var_pop
+	{name: 6034<<8 | 8, typ: 196, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AggregationFunction var_samp
+	{name: 641<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ColumnSelection column
+	{name: 641<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                        // InputBinding column
+	{name: 5431<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // InputBinding parameter
+	{name: 6042<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CustomUdf function_path
+	{name: 5440<<8 | 14, typ: 200, class: scAppend, flags: sfOmitEmpty, key: 0},                          // CustomUdf input_bindings
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FunctionExtraParameter key
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // FunctionExtraParameter value
+	{name: 5411<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FeatureReference feature
+	{name: 5411<<8 | 7, typ: 206, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InputReference feature
+	{name: 6055<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // EntityBinding entity
+	{name: 5663<<8 | 5, typ: 205, class: scAppend, flags: 0, key: 0},                                     // EntityBinding input
+	{name: 6061<<8 | 8, typ: 207, class: scAppend, flags: 0, key: 0},                                     // Lookup entities
+	{name: 5411<<8 | 7, typ: 206, class: scAppend, flags: 0, key: 0},                                     // Lookup feature
+	{name: 5411<<8 | 7, typ: 206, class: scAppend, flags: 0, key: 0},                                     // SecondaryKeys feature
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SecondaryKeys key
+	{name: 6069<<8 | 8, typ: 4, class: scAppend, flags: 0, key: 0},                                       // SecondaryKeys max_keys
+	{name: 6077<<8 | 20, typ: 173, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Function aggregation_function
+	{name: 6097<<8 | 16, typ: 197, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Function column_selection
+	{name: 6113<<8 | 10, typ: 198, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Function custom_udf
+	{name: 6123<<8 | 16, typ: 202, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Function extra_parameters
+	{name: 6139<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Function function_type
+	{name: 6152<<8 | 6, typ: 203, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Function lookup
+	{name: 6158<<8 | 14, typ: 208, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Function secondary_keys
+	{name: 6172<<8 | 6, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobContext job_id
+	{name: 6178<<8 | 10, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobContext job_run_id
+	{name: 6188<<8 | 11, typ: 210, class: scAppend, flags: sfOmitEmpty, key: 0},                          // LineageContext job_context
+	{name: 6199<<8 | 11, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // LineageContext notebook_id
+	{name: 641<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                        // DatePartition column
+	{name: 6210<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DatePartition spark_datetime_format
+	{name: 6231<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeltaTableSource dataframe_schema
+	{name: 6247<<8 | 14, typ: 213, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DeltaTableSource date_partition
+	{name: 6261<<8 | 14, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeltaTableSource entity_columns
+	{name: 6275<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeltaTableSource filter_condition
+	{name: 6291<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // DeltaTableSource full_name
+	{name: 6300<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeltaTableSource timeseries_column
+	{name: 6317<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeltaTableSource transformation_sql
+	{name: 6335<<8 | 18, typ: 215, class: scAppend, flags: sfOmitEmpty, key: 0},                          // FeatureViewSource feature_references
+	{name: 6231<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IcebergTableSource dataframe_schema
+	{name: 6247<<8 | 14, typ: 213, class: scAppend, flags: sfOmitEmpty, key: 0},                          // IcebergTableSource date_partition
+	{name: 6275<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IcebergTableSource filter_condition
+	{name: 6291<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // IcebergTableSource full_name
+	{name: 6317<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IcebergTableSource transformation_sql
+	{name: 6353<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ColumnIdentifier variant_expr_path
+	{name: 6370<<8 | 25, typ: 219, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // KafkaSource entity_column_identifiers
+	{name: 6275<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // KafkaSource filter_condition
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // KafkaSource name
+	{name: 6395<<8 | 28, typ: 218, class: scAppend, flags: sfOmitEmpty, key: 0},                          // KafkaSource timeseries_column_identifier
+	{name: 6423<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SourceLateness settling_delay
+	{name: 6437<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FieldDefinition data_type
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // FieldDefinition name
+	{name: 6446<<8 | 6, typ: 224, class: scAppend, flags: 0, key: 0},                                     // FlatSchema fields
+	{name: 6231<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RequestSource dataframe_schema
+	{name: 6452<<8 | 11, typ: 222, class: scAppend, flags: sfOmitEmpty, key: 0},                          // RequestSource flat_schema
+	{name: 6231<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource dataframe_schema
+	{name: 6247<<8 | 14, typ: 213, class: scAppend, flags: sfOmitEmpty, key: 0},                          // SdpSource date_partition
+	{name: 6275<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource filter_condition
+	{name: 6463<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource input_tables
+	{name: 6475<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource output_table
+	{name: 6487<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource pipeline_id
+	{name: 6498<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource pipeline_state
+	{name: 6317<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SdpSource transformation_sql
+	{name: 6231<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // StreamSource dataframe_schema
+	{name: 6247<<8 | 14, typ: 213, class: scAppend, flags: sfOmitEmpty, key: 0},                          // StreamSource date_partition
+	{name: 6275<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // StreamSource filter_condition
+	{name: 6291<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // StreamSource full_name
+	{name: 6317<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // StreamSource transformation_sql
+	{name: 6512<<8 | 18, typ: 212, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource delta_table_source
+	{name: 6530<<8 | 19, typ: 214, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource feature_view_source
+	{name: 6549<<8 | 20, typ: 216, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource iceberg_table_source
+	{name: 6569<<8 | 12, typ: 217, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource kafka_source
+	{name: 6581<<8 | 8, typ: 220, class: scAppend, flags: sfOmitEmpty, key: 0},                           // DataSource lateness
+	{name: 6589<<8 | 14, typ: 221, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource request_source
+	{name: 6603<<8 | 10, typ: 225, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource sdp_source
+	{name: 6613<<8 | 13, typ: 226, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DataSource stream_source
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // TimeseriesColumn name
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature catalog_name
+	{name: 6638<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Feature created_at
+	{name: 6648<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature created_by
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature description
+	{name: 6061<<8 | 8, typ: 171, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Feature entities
+	{name: 6275<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature filter_condition
+	{name: 6291<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Feature full_name
+	{name: 6658<<8 | 8, typ: 172, class: scAppend, flags: 0, key: 0},                                     // Feature function
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Feature id
+	{name: 6666<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Feature inputs
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Feature lifecycle
+	{name: 6672<<8 | 15, typ: 209, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Feature lineage_context
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Feature modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Feature name
+	{name: 6687<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature output_type_text
+	{name: 6703<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Feature schema_name
+	{name: 73<<8 | 6, typ: 211, class: scAppend, flags: 0, key: 0},                                       // Feature source
+	{name: 6016<<8 | 11, typ: 189, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Feature time_window
+	{name: 6300<<8 | 17, typ: 227, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Feature timeseries_column
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Feature url
+	{name: 6714<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentBenchmarkAnswer content
+	{name: 6721<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentBenchmarkAnswer format
+	{name: 6727<<8 | 6, typ: 234, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GenieAgentBenchmarkQuestion answer
+	{name: 6733<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentBenchmarkQuestion evaluation_note
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentBenchmarkQuestion id
+	{name: 6748<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentBenchmarkQuestion question
+	{name: 6756<<8 | 9, typ: 235, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentBenchmarks questions
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSampleQuestion id
+	{name: 6748<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentSampleQuestion question
+	{name: 6765<<8 | 16, typ: 238, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentConfig sample_questions
+	{name: 5986<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlParameterDefaultRange max
+	{name: 5989<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlParameterDefaultRange min
+	{name: 6781<<8 | 11, typ: 243, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentSqlParameterDefaultValue value_range
+	{name: 6792<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgentSqlParameterDefaultValue values
+	{name: 5463<<8 | 13, typ: 242, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentSqlParameter default_value
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentSqlParameter description
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSqlParameter name
+	{name: 6798<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlParameter type_hint
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentExampleQuestionSql id
+	{name: 976<<8 | 10, typ: 244, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GenieAgentExampleQuestionSql parameters
+	{name: 6748<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentExampleQuestionSql question
+	{name: 6807<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentExampleQuestionSql sql
+	{name: 6810<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentExampleQuestionSql usage_guidance
+	{name: 6824<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentJoinSource alias
+	{name: 6829<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgentJoinSource identifier
+	{name: 2393<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentJoinSpec comment
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentJoinSpec id
+	{name: 6839<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentJoinSpec instruction
+	{name: 6850<<8 | 4, typ: 247, class: scAppend, flags: 0, key: 0},                                     // GenieAgentJoinSpec left
+	{name: 6854<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentJoinSpec relationship_type
+	{name: 6871<<8 | 5, typ: 247, class: scAppend, flags: 0, key: 0},                                     // GenieAgentJoinSpec right
+	{name: 6807<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentJoinSpec sql
+	{name: 6824<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlExpression alias
+	{name: 873<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlExpression display_name
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSqlExpression id
+	{name: 6839<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentSqlExpression instruction
+	{name: 6807<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentSqlExpression sql
+	{name: 6876<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlExpression synonyms
+	{name: 873<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlFilter display_name
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSqlFilter id
+	{name: 6839<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentSqlFilter instruction
+	{name: 6807<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentSqlFilter sql
+	{name: 6876<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlFilter synonyms
+	{name: 6824<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlMeasure alias
+	{name: 873<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlMeasure display_name
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSqlMeasure id
+	{name: 6839<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentSqlMeasure instruction
+	{name: 6807<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentSqlMeasure sql
+	{name: 6876<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentSqlMeasure synonyms
+	{name: 21<<8 | 11, typ: 251, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GenieAgentSqlSnippets expressions
+	{name: 6884<<8 | 7, typ: 253, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentSqlSnippets filters
+	{name: 6891<<8 | 8, typ: 255, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentSqlSnippets measures
+	{name: 6714<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgentTextInstruction content
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentTextInstruction id
+	{name: 6899<<8 | 21, typ: 245, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentInstructions example_question_sqls
+	{name: 6920<<8 | 10, typ: 248, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentInstructions join_specs
+	{name: 6930<<8 | 12, typ: 249, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentInstructions sql_snippets
+	{name: 6942<<8 | 16, typ: 256, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentInstructions text_instruction
+	{name: 6958<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgentMcpConnection mcp_connection
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentSqlFunction id
+	{name: 6829<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgentSqlFunction identifier
+	{name: 641<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentColumnConfig column
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentColumnConfig description
+	{name: 873<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentColumnConfig display_name
+	{name: 6972<<8 | 22, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GenieAgentColumnConfig enable_entity_matching
+	{name: 6994<<8 | 24, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GenieAgentColumnConfig enable_format_assistance
+	{name: 7018<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentColumnConfig exclude
+	{name: 6876<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgentColumnConfig synonyms
+	{name: 7025<<8 | 14, typ: 264, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // GenieAgentTable column_configs
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentTable description
+	{name: 6829<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgentTable identifier
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgentVolume description
+	{name: 131<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GenieAgentVolume path
+	{name: 7039<<8 | 15, typ: 259, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentResources mcp_connections
+	{name: 7054<<8 | 13, typ: 261, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentResources sql_functions
+	{name: 7067<<8 | 6, typ: 265, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentResources tables
+	{name: 3069<<8 | 7, typ: 267, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentResources volumes
+	{name: 7073<<8 | 10, typ: 231, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentDefinition benchmarks
+	{name: 1828<<8 | 6, typ: 236, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieAgentDefinition config
+	{name: 7083<<8 | 12, typ: 239, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GenieAgentDefinition instructions
+	{name: 37<<8 | 9, typ: 257, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgentDefinition resources
+	{name: 808<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent create_time
+	{name: 2606<<8 | 10, typ: 230, class: scAppend, flags: 0, key: 0},                                    // GenieAgent definition
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgent description
+	{name: 873<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GenieAgent display_name
+	{name: 7095<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieAgent effective_parent_path
+	{name: 3910<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgent etag
+	{name: 7116<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GenieAgent genie_agent_id
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // GenieAgent id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // GenieAgent name
+	{name: 986<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieAgent parent_path
+	{name: 997<<8 | 11, typ: 25, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GenieAgent permissions
+	{name: 1048<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GenieAgent update_time
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieAgent url
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenieAgent warehouse_id
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieSpace description
+	{name: 3910<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieSpace etag
+	{name: 911<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // GenieSpace file_path
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // GenieSpace id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieSpace lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieSpace modified_status
+	{name: 986<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieSpace parent_path
+	{name: 997<<8 | 11, typ: 25, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GenieSpace permissions
+	{name: 7130<<8 | 16, typ: 22, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenieSpace serialized_space
+	{name: 7146<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenieSpace title
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // GenieSpace url
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenieSpace warehouse_id
+	{name: 2718<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolAwsAttributes availability
+	{name: 2827<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolAwsAttributes instance_profile_arn
+	{name: 2847<<8 | 22, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolAwsAttributes spot_bid_price_percent
+	{name: 2869<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // InstancePoolAwsAttributes zone_id
+	{name: 2718<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolAzureAttributes availability
+	{name: 2927<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolAzureAttributes capacity_reservation_group
+	{name: 2971<<8 | 18, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePoolAzureAttributes spot_bid_max_price
+	{name: 7151<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // DiskType azure_disk_volume_type
+	{name: 2797<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // DiskType ebs_volume_type
+	{name: 7173<<8 | 10, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DiskSpec disk_count
+	{name: 7183<<8 | 9, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DiskSpec disk_iops
+	{name: 7192<<8 | 9, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DiskSpec disk_size
+	{name: 7201<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DiskSpec disk_throughput
+	{name: 7216<<8 | 9, typ: 275, class: scAppend, flags: sfOmitEmpty, key: 0},                           // DiskSpec disk_type
+	{name: 7225<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolGcpAttributes gcp_availability
+	{name: 3200<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePoolGcpAttributes local_ssd_count
+	{name: 2869<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // InstancePoolGcpAttributes zone_id
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePoolPermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // InstancePoolPermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePoolPermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // InstancePoolPermission user_name
+	{name: 3340<<8 | 14, typ: 272, class: scAppend, flags: sfOmitEmpty, key: 0},                          // InstancePool aws_attributes
+	{name: 3354<<8 | 16, typ: 273, class: scAppend, flags: sfOmitEmpty, key: 0},                          // InstancePool azure_attributes
+	{name: 3398<<8 | 11, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePool custom_tags
+	{name: 7241<<8 | 9, typ: 274, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InstancePool disk_spec
+	{name: 3524<<8 | 19, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InstancePool enable_elastic_disk
+	{name: 3571<<8 | 14, typ: 276, class: scAppend, flags: sfOmitEmpty, key: 0},                          // InstancePool gcp_attributes
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // InstancePool id
+	{name: 7250<<8 | 37, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePool idle_instance_autotermination_minutes
+	{name: 7287<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InstancePool instance_pool_name
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePool lifecycle
+	{name: 7305<<8 | 12, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePool max_capacity
+	{name: 7317<<8 | 18, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePool min_idle_instances
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePool modified_status
+	{name: 7335<<8 | 21, typ: 104, class: scAppend, flags: sfOmitEmpty, key: 0},                          // InstancePool node_type_flexibility
+	{name: 3631<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InstancePool node_type_id
+	{name: 997<<8 | 11, typ: 278, class: scAppend, flags: sfOmitEmpty, key: 0},                           // InstancePool permissions
+	{name: 7356<<8 | 23, typ: 279, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // InstancePool preloaded_docker_images
+	{name: 7379<<8 | 24, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePool preloaded_spark_versions
+	{name: 3663<<8 | 22, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePool remote_disk_throughput
+	{name: 3767<<8 | 30, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InstancePool total_initial_remote_disk_size
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // InstancePool url
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ACLEntry group_name
+	{name: 7403<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ACLEntry permission_level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ACLEntry service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ACLEntry user_name
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ManagePrincipal group_name
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ManagePrincipal service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ManagePrincipal user_name
+	{name: 7419<<8 | 3, typ: 283, class: scAppend, flags: 0, key: 0},                                     // Snapshot acl
+	{name: 7422<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Snapshot bundle_id
+	{name: 7431<<8 | 10, typ: 285, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Snapshot can_manage
+	{name: 7441<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Snapshot remote_root
+	{name: 7452<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Snapshot zip_path
+	{name: 7460<<8 | 16, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobRunTrigger on_bundle_deploy
+	{name: 7476<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobRunTrigger on_file_change
+	{name: 7490<<8 | 15, typ: 22, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobRunTrigger on_value_change
+	{name: 7460<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobRunTriggersState on_bundle_deploy
+	{name: 7476<<8 | 14, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobRunTriggersState on_file_change
+	{name: 7490<<8 | 15, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobRunTriggersState on_value_change
+	{name: 740<<8 | 10, typ: 40, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRunLifecycle depends_on
+	{name: 750<<8 | 15, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRunLifecycle prevent_destroy
+	{name: 7505<<8 | 8, typ: 290, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobRunLifecycle triggers
+	{name: 7513<<8 | 14, typ: 291, class: scAppend, flags: sfOmitEmpty, key: 0},                          // JobRunLifecycle triggers_state
+	{name: 7527<<8 | 12, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PipelineParams full_refresh
+	{name: 7539<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineParams full_refresh_selection
+	{name: 7561<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineParams refresh_flow_selection
+	{name: 7583<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineParams refresh_selection
+	{name: 7600<<8 | 26, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineParams reset_checkpoint_selection
+	{name: 139<<8 | 7, typ: 12, class: scAppend, flags: 0, key: 0},                                       // QueueSettings enabled
+	{name: 7626<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun dbt_commands
+	{name: 7638<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun duration_target
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // JobRun id
+	{name: 7653<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun idempotency_token
+	{name: 7670<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun jar_params
+	{name: 6172<<8 | 6, typ: 4, class: scAppend, flags: 0, key: 0},                                       // JobRun job_id
+	{name: 7680<<8 | 14, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun job_parameters
+	{name: 922<<8 | 9, typ: 288, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobRun lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // JobRun modified_status
+	{name: 7694<<8 | 15, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun notebook_params
+	{name: 7709<<8 | 4, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobRun only
+	{name: 7713<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun performance_target
+	{name: 7731<<8 | 15, typ: 292, class: scAppend, flags: sfOmitEmpty, key: 0},                          // JobRun pipeline_params
+	{name: 7746<<8 | 19, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun python_named_params
+	{name: 7765<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun python_params
+	{name: 7778<<8 | 5, typ: 293, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobRun queue
+	{name: 7783<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobRun resolved_job_id
+	{name: 7798<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun spark_submit_params
+	{name: 7817<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobRun sql_params
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // JobRun url
+	{name: 7827<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MaintenanceWindow day_of_week
+	{name: 7838<<8 | 10, typ: 4, class: scAppend, flags: 0, key: 0},                                      // MaintenanceWindow start_hour
+	{name: 797<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // MaintenanceWindow timezone_id
+	{name: 7848<<8 | 18, typ: 297, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Continuous maintenance_window
+	{name: 765<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Continuous pause_status
+	{name: 7866<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Continuous task_retry_mode
+	{name: 151<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobDeployment deployment_id
+	{name: 3627<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                       // JobDeployment kind
+	{name: 7881<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobDeployment metadata_file_path
+	{name: 7899<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobDeployment version_id
+	{name: 7909<<8 | 25, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JobEmailNotifications no_alert_for_skipped_runs
+	{name: 7934<<8 | 38, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_duration_warning_threshold_exceeded
+	{name: 3984<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_failure
+	{name: 7972<<8 | 23, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_maintenance_complete
+	{name: 7995<<8 | 20, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_maintenance_start
+	{name: 8015<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobEmailNotifications on_start
+	{name: 8023<<8 | 29, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_streaming_backlog_exceeded
+	{name: 8052<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobEmailNotifications on_success
+	{name: 0<<8 | 5, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                                // JobEnvironmentVariablesSpec files
+	{name: 46<<8 | 9, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                               // JobEnvironmentVariablesSpec variables
+	{name: 8062<<8 | 25, typ: 2, class: scAppend, flags: 0, key: 0},                                      // JobEnvironmentVariables environment_variables_key
+	{name: 8087<<8 | 4, typ: 301, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobEnvironmentVariables spec
+	{name: 8091<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Environment base_environment
+	{name: 8107<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Environment client
+	{name: 8113<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Environment dependencies
+	{name: 8125<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Environment environment_version
+	{name: 8144<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Environment image_uri
+	{name: 8153<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Environment java_dependencies
+	{name: 8170<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Environment project_environment
+	{name: 8189<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // JobEnvironment environment_key
+	{name: 8087<<8 | 4, typ: 304, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobEnvironment spec
+	{name: 8204<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitSnapshot used_commit
+	{name: 8215<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobSource dirty_state
+	{name: 8226<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // JobSource import_from_git_branch
+	{name: 8248<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // JobSource job_config_path
+	{name: 8263<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SparseCheckout patterns
+	{name: 8271<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitSource git_branch
+	{name: 8281<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GitSource git_commit
+	{name: 8291<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GitSource git_provider
+	{name: 8303<<8 | 12, typ: 307, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GitSource git_snapshot
+	{name: 8315<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GitSource git_tag
+	{name: 8322<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GitSource git_url
+	{name: 8329<<8 | 10, typ: 308, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GitSource job_source
+	{name: 8339<<8 | 15, typ: 309, class: scAppend, flags: sfOmitEmpty, key: 0},                          // GitSource sparse_checkout
+	{name: 8354<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // JobsHealthRule metric
+	{name: 8360<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                       // JobsHealthRule op
+	{name: 647<<8 | 5, typ: 4, class: scAppend, flags: 0, key: 0},                                        // JobsHealthRule value
+	{name: 8362<<8 | 5, typ: 312, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JobsHealthRules rules
+	{name: 3281<<8 | 27, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec apply_policy_default_values
+	{name: 3308<<8 | 9, typ: 94, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ClusterSpec autoscale
+	{name: 3317<<8 | 23, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec autotermination_minutes
+	{name: 3340<<8 | 14, typ: 95, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterSpec aws_attributes
+	{name: 3354<<8 | 16, typ: 96, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterSpec azure_attributes
+	{name: 3370<<8 | 16, typ: 98, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ClusterSpec cluster_log_conf
+	{name: 3386<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec cluster_name
+	{name: 3398<<8 | 11, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec custom_tags
+	{name: 3409<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec data_security_mode
+	{name: 3427<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec dependency_mode
+	{name: 3442<<8 | 12, typ: 102, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ClusterSpec docker_image
+	{name: 3454<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec driver_instance_pool_id
+	{name: 3477<<8 | 28, typ: 104, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ClusterSpec driver_node_type_flexibility
+	{name: 3505<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec driver_node_type_id
+	{name: 3524<<8 | 19, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec enable_elastic_disk
+	{name: 3543<<8 | 28, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec enable_local_disk_encryption
+	{name: 3571<<8 | 14, typ: 105, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ClusterSpec gcp_attributes
+	{name: 3585<<8 | 12, typ: 111, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ClusterSpec init_scripts
+	{name: 3597<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec instance_pool_id
+	{name: 3613<<8 | 14, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec is_single_node
+	{name: 3627<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ClusterSpec kind
+	{name: 3631<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec node_type_id
+	{name: 3643<<8 | 11, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec num_workers
+	{name: 3654<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ClusterSpec policy_id
+	{name: 3663<<8 | 22, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec remote_disk_throughput
+	{name: 3685<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec runtime_engine
+	{name: 3699<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec single_user_name
+	{name: 3715<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec spark_conf
+	{name: 3725<<8 | 14, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec spark_env_vars
+	{name: 3739<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec spark_version
+	{name: 3752<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec ssh_public_keys
+	{name: 3767<<8 | 30, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ClusterSpec total_initial_remote_disk_size
+	{name: 3797<<8 | 14, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ClusterSpec use_ml_runtime
+	{name: 3811<<8 | 28, typ: 104, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ClusterSpec worker_node_type_flexibility
+	{name: 3839<<8 | 13, typ: 114, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ClusterSpec workload_type
+	{name: 3654<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobClusterServerlessCompute policy_id
+	{name: 8367<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // JobCluster job_cluster_key
+	{name: 8382<<8 | 11, typ: 314, class: scAppend, flags: sfOmitEmpty, key: 0},                          // JobCluster new_cluster
+	{name: 8393<<8 | 18, typ: 315, class: scAppend, flags: sfOmitEmpty, key: 0},                          // JobCluster serverless_compute
+	{name: 8411<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // JobCluster serverless_compute_id
+	{name: 8432<<8 | 26, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JobNotificationSettings no_alert_for_canceled_runs
+	{name: 7909<<8 | 25, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JobNotificationSettings no_alert_for_skipped_runs
+	{name: 8458<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // JobParameterDefinition default
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // JobParameterDefinition name
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // JobPermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // JobPermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // JobPermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // JobPermission user_name
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobRunAs group_name
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobRunAs service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // JobRunAs user_name
+	{name: 131<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SqlConditionFile path
+	{name: 73<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // SqlConditionFile source
+	{name: 3245<<8 | 4, typ: 325, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlConditionConfiguration file
+	{name: 8465<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlConditionConfiguration sql_query_id
+	{name: 8477<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlConditionConfiguration trigger_mode
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SqlConditionConfiguration warehouse_id
+	{name: 765<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // CronSchedule pause_status
+	{name: 4172<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CronSchedule quartz_cron_expression
+	{name: 8489<<8 | 13, typ: 324, class: scAppend, flags: sfOmitEmpty, key: 0},                          // CronSchedule sql_condition
+	{name: 797<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CronSchedule timezone_id
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiClassifyFunctionLabel description
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // AiClassifyFunctionLabel name
+	{name: 8502<<8 | 6, typ: 331, class: scAppend, flags: 0, key: 0},                                     // AiClassifyFunctionInlineLabels labels
+	{name: 8508<<8 | 24, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiClassifyFunction enable_confidence_scores
+	{name: 8532<<8 | 17, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiClassifyFunction enable_rationales
+	{name: 8549<<8 | 13, typ: 329, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiClassifyFunction inline_labels
+	{name: 7083<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiClassifyFunction instructions
+	{name: 8562<<8 | 10, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiClassifyFunction multilabel
+	{name: 14<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                         // AiClassifyFunction version
+	{name: 8572<<8 | 16, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiExtractFunction enable_citations
+	{name: 8508<<8 | 24, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiExtractFunction enable_confidence_scores
+	{name: 7083<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiExtractFunction instructions
+	{name: 321<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AiExtractFunction mode
+	{name: 4997<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AiExtractFunction schema
+	{name: 14<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                         // AiExtractFunction version
+	{name: 8588<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiParseDocumentFunction description_element_types
+	{name: 8613<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiParseDocumentFunction image_output_path
+	{name: 8630<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiParseDocumentFunction page_range
+	{name: 14<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                         // AiParseDocumentFunction version
+	{name: 8640<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DeltaTableSource input_column
+	{name: 8652<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // DeltaTableSource merge_key_columns
+	{name: 8669<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DeltaTableSource table_name
+	{name: 4968<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // QualifiedName catalog
+	{name: 4997<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // QualifiedName schema
+	{name: 5543<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // QualifiedName table
+	{name: 8679<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // VolumeSource volume_path
+	{name: 8690<<8 | 11, typ: 328, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiFunctionTask ai_classify
+	{name: 8701<<8 | 10, typ: 332, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiFunctionTask ai_extract
+	{name: 8711<<8 | 17, typ: 333, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiFunctionTask ai_parse_document
+	{name: 8728<<8 | 11, typ: 334, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiFunctionTask delta_table
+	{name: 5454<<8 | 6, typ: 335, class: scAppend, flags: 0, key: 0},                                     // AiFunctionTask output
+	{name: 8739<<8 | 6, typ: 336, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AiFunctionTask volume
+	{name: 8745<<8 | 17, typ: 4, class: scAppend, flags: 0, key: 0},                                      // ComputeSpec accelerator_count
+	{name: 8762<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ComputeSpec accelerator_pool_id
+	{name: 8781<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ComputeSpec accelerator_type
+	{name: 8797<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ComputeSpec provisioned_capacity_id
+	{name: 8820<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DeploymentSpec command_path
+	{name: 8832<<8 | 7, typ: 339, class: scAppend, flags: 0, key: 0},                                     // DeploymentSpec compute
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // DeploymentSpec name
+	{name: 8839<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask code_source_path
+	{name: 8855<<8 | 11, typ: 340, class: scAppend, flags: 0, key: 0},                                    // AiRuntimeTask deployments
+	{name: 8866<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask docker_image_url
+	{name: 1583<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AiRuntimeTask experiment
+	{name: 8882<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask mlflow_artifact_location
+	{name: 8906<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask mlflow_experiment_directory
+	{name: 8933<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask mlflow_run
+	{name: 8943<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask priority_class
+	{name: 8957<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiRuntimeTask unity_catalog_image_path
+	{name: 523<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertTaskSubscriber destination_id
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // AlertTaskSubscriber user_name
+	{name: 8981<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertTask alert_id
+	{name: 976<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AlertTask parameters
+	{name: 8989<<8 | 11, typ: 343, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // AlertTask subscribers
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertTask warehouse_id
+	{name: 9000<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AlertTask workspace_path
+	{name: 9014<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CleanRoomsNotebookTask clean_room_name
+	{name: 3910<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CleanRoomsNotebookTask etag
+	{name: 9029<<8 | 24, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // CleanRoomsNotebookTask notebook_base_parameters
+	{name: 9053<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CleanRoomsNotebookTask notebook_name
+	{name: 9066<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Compute hardware_accelerator
+	{name: 6850<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ConditionTask left
+	{name: 8360<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ConditionTask op
+	{name: 6871<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ConditionTask right
+	{name: 9086<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SubscriptionAttachmentDataAttachmentWidget page_id
+	{name: 9093<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SubscriptionAttachmentDataAttachmentWidget widget_id
+	{name: 9102<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SubscriptionAttachmentDataAttachment file_format
+	{name: 9113<<8 | 23, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SubscriptionAttachmentDataAttachment include_applied_filters
+	{name: 9136<<8 | 7, typ: 352, class: scAppend, flags: 0, key: 0},                                     // SubscriptionAttachmentDataAttachment widgets
+	{name: 9143<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SubscriptionAttachmentPageAttachment page_ids
+	{name: 9151<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SubscriptionAttachmentPageAttachment page_selection
+	{name: 9165<<8 | 15, typ: 350, class: scAppend, flags: sfOmitEmpty, key: 0},                          // SubscriptionAttachment data_attachment
+	{name: 9180<<8 | 15, typ: 353, class: scAppend, flags: sfOmitEmpty, key: 0},                          // SubscriptionAttachment page_attachment
+	{name: 523<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SubscriptionSubscriber destination_id
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // SubscriptionSubscriber user_name
+	{name: 9195<<8 | 10, typ: 349, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Subscription attachment
+	{name: 9205<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Subscription custom_subject
+	{name: 9219<<8 | 6, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Subscription paused
+	{name: 8989<<8 | 11, typ: 355, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Subscription subscribers
+	{name: 3852<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DashboardTask dashboard_id
+	{name: 6884<<8 | 7, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DashboardTask filters
+	{name: 9225<<8 | 12, typ: 348, class: scAppend, flags: sfOmitEmpty, key: 0},                          // DashboardTask subscription
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DashboardTask warehouse_id
+	{name: 9237<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtCloudTask connection_resource_name
+	{name: 9261<<8 | 16, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtCloudTask dbt_cloud_job_id
+	{name: 9237<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtPlatformTask connection_resource_name
+	{name: 9277<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtPlatformTask dbt_platform_job_id
+	{name: 4968<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DbtTask catalog
+	{name: 9296<<8 | 8, typ: 3, class: scAppend, flags: 0, key: 0},                                       // DbtTask commands
+	{name: 9304<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtTask profiles_directory
+	{name: 9322<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtTask project_directory
+	{name: 4997<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // DbtTask schema
+	{name: 73<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // DbtTask source
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DbtTask warehouse_id
+	{name: 9339<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // TaskDependency outcome
+	{name: 9346<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // TaskDependency task_key
+	{name: 7909<<8 | 25, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TaskEmailNotifications no_alert_for_skipped_runs
+	{name: 7934<<8 | 38, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_duration_warning_threshold_exceeded
+	{name: 3984<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_failure
+	{name: 7972<<8 | 23, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_maintenance_complete
+	{name: 7995<<8 | 20, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_maintenance_start
+	{name: 8015<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // TaskEmailNotifications on_start
+	{name: 8023<<8 | 29, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_streaming_backlog_exceeded
+	{name: 8052<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TaskEmailNotifications on_success
+	{name: 9354<<8 | 11, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ForEachTask concurrency
+	{name: 6666<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ForEachTask inputs
+	{name: 9365<<8 | 4, typ: 326, class: scAppend, flags: 0, key: 0},                                     // ForEachTask task
+	{name: 9369<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ComputeConfig gpu_node_pool_id
+	{name: 9385<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ComputeConfig gpu_type
+	{name: 9393<<8 | 8, typ: 4, class: scAppend, flags: 0, key: 0},                                       // ComputeConfig num_gpus
+	{name: 1185<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GenAiComputeTask command
+	{name: 8832<<8 | 7, typ: 364, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GenAiComputeTask compute
+	{name: 9401<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // GenAiComputeTask dl_runtime_image
+	{name: 9417<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenAiComputeTask mlflow_experiment_name
+	{name: 73<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // GenAiComputeTask source
+	{name: 9439<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenAiComputeTask training_script_path
+	{name: 9459<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenAiComputeTask yaml_parameters
+	{name: 9474<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // GenAiComputeTask yaml_parameters_file_path
+	{name: 9499<<8 | 15, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NotebookTask base_parameters
+	{name: 9514<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                      // NotebookTask notebook_path
+	{name: 73<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // NotebookTask source
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NotebookTask warehouse_id
+	{name: 9527<<8 | 21, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TaskNotificationSettings alert_on_last_attempt
+	{name: 8432<<8 | 26, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TaskNotificationSettings no_alert_for_canceled_runs
+	{name: 7909<<8 | 25, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TaskNotificationSettings no_alert_for_skipped_runs
+	{name: 7527<<8 | 12, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PipelineTask full_refresh
+	{name: 7539<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineTask full_refresh_selection
+	{name: 976<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PipelineTask parameters
+	{name: 6487<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PipelineTask pipeline_id
+	{name: 7561<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineTask refresh_flow_selection
+	{name: 7583<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineTask refresh_selection
+	{name: 7600<<8 | 26, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineTask reset_checkpoint_selection
+	{name: 9548<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiModel authentication_method
+	{name: 9569<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiModel model_name
+	{name: 9579<<8 | 18, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PowerBiModel overwrite_existing
+	{name: 9597<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiModel storage_mode
+	{name: 9609<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiModel workspace_name
+	{name: 4968<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PowerBiTable catalog
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // PowerBiTable name
+	{name: 4997<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PowerBiTable schema
+	{name: 9597<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiTable storage_mode
+	{name: 9237<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiTask connection_resource_name
+	{name: 9623<<8 | 14, typ: 369, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PowerBiTask power_bi_model
+	{name: 9637<<8 | 20, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PowerBiTask refresh_after_update
+	{name: 7067<<8 | 6, typ: 371, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PowerBiTask tables
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PowerBiTask warehouse_id
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // PythonOperatorTaskParameter name
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // PythonOperatorTaskParameter value
+	{name: 9657<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PythonOperatorTask main
+	{name: 976<<8 | 10, typ: 374, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PythonOperatorTask parameters
+	{name: 9661<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PythonWheelTask entry_point
+	{name: 9672<<8 | 16, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // PythonWheelTask named_parameters
+	{name: 9688<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PythonWheelTask package_name
+	{name: 976<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PythonWheelTask parameters
+	{name: 7626<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask dbt_commands
+	{name: 7670<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask jar_params
+	{name: 6172<<8 | 6, typ: 4, class: scAppend, flags: 0, key: 0},                                       // RunJobTask job_id
+	{name: 7680<<8 | 14, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask job_parameters
+	{name: 7694<<8 | 15, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask notebook_params
+	{name: 7731<<8 | 15, typ: 292, class: scAppend, flags: sfOmitEmpty, key: 0},                          // RunJobTask pipeline_params
+	{name: 7746<<8 | 19, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask python_named_params
+	{name: 7765<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask python_params
+	{name: 7798<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask spark_submit_params
+	{name: 7817<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RunJobTask sql_params
+	{name: 9700<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SparkJarTask jar_uri
+	{name: 9707<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SparkJarTask main_class_name
+	{name: 976<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SparkJarTask parameters
+	{name: 9722<<8 | 11, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SparkJarTask run_as_repl
+	{name: 976<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SparkPythonTask parameters
+	{name: 9733<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SparkPythonTask python_file
+	{name: 73<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // SparkPythonTask source
+	{name: 976<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SparkSubmitTask parameters
+	{name: 523<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SqlTaskSubscription destination_id
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // SqlTaskSubscription user_name
+	{name: 8981<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SqlTaskAlert alert_id
+	{name: 9744<<8 | 19, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlTaskAlert pause_subscriptions
+	{name: 576<<8 | 13, typ: 383, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlTaskAlert subscriptions
+	{name: 9205<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlTaskDashboard custom_subject
+	{name: 3852<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SqlTaskDashboard dashboard_id
+	{name: 9744<<8 | 19, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlTaskDashboard pause_subscriptions
+	{name: 576<<8 | 13, typ: 383, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlTaskDashboard subscriptions
+	{name: 131<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SqlTaskFile path
+	{name: 73<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                               // SqlTaskFile source
+	{name: 9763<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // SqlTaskQuery query_id
+	{name: 9771<<8 | 5, typ: 381, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlTask alert
+	{name: 9776<<8 | 9, typ: 384, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlTask dashboard
+	{name: 3245<<8 | 4, typ: 385, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlTask file
+	{name: 976<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlTask parameters
+	{name: 9785<<8 | 5, typ: 386, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlTask query
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SqlTask warehouse_id
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Webhook id
+	{name: 7934<<8 | 38, typ: 389, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_duration_warning_threshold_exceeded
+	{name: 3984<<8 | 10, typ: 389, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_failure
+	{name: 7972<<8 | 23, typ: 389, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_maintenance_complete
+	{name: 7995<<8 | 20, typ: 389, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_maintenance_start
+	{name: 8015<<8 | 8, typ: 389, class: scAppend, flags: sfOmitEmpty, key: 0},                           // WebhookNotifications on_start
+	{name: 8023<<8 | 29, typ: 389, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_streaming_backlog_exceeded
+	{name: 8052<<8 | 10, typ: 389, class: scAppend, flags: sfOmitEmpty, key: 0},                          // WebhookNotifications on_success
+	{name: 9790<<8 | 16, typ: 327, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task ai_function_task
+	{name: 9806<<8 | 15, typ: 337, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task ai_runtime_task
+	{name: 9821<<8 | 10, typ: 341, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task alert_task
+	{name: 9831<<8 | 25, typ: 344, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task clean_rooms_notebook_task
+	{name: 8832<<8 | 7, typ: 345, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Task compute
+	{name: 9856<<8 | 14, typ: 346, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task condition_task
+	{name: 9870<<8 | 14, typ: 347, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task dashboard_task
+	{name: 9884<<8 | 14, typ: 356, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task dbt_cloud_task
+	{name: 9898<<8 | 17, typ: 357, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task dbt_platform_task
+	{name: 9915<<8 | 8, typ: 358, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Task dbt_task
+	{name: 740<<8 | 10, typ: 360, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Task depends_on
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task description
+	{name: 9923<<8 | 25, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Task disable_auto_optimization
+	{name: 9948<<8 | 8, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task disabled
+	{name: 9956<<8 | 19, typ: 361, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task email_notifications
+	{name: 8189<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task environment_key
+	{name: 8062<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task environment_variables_key
+	{name: 9975<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task existing_cluster_id
+	{name: 9994<<8 | 13, typ: 362, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task for_each_task
+	{name: 10007<<8 | 19, typ: 363, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task gen_ai_compute_task
+	{name: 10026<<8 | 6, typ: 310, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task health
+	{name: 8367<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task job_cluster_key
+	{name: 2616<<8 | 9, typ: 89, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task libraries
+	{name: 10032<<8 | 11, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Task max_retries
+	{name: 10043<<8 | 25, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Task min_retry_interval_millis
+	{name: 8382<<8 | 11, typ: 314, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task new_cluster
+	{name: 10068<<8 | 13, typ: 365, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task notebook_task
+	{name: 4037<<8 | 21, typ: 366, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task notification_settings
+	{name: 10081<<8 | 13, typ: 367, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task pipeline_task
+	{name: 10094<<8 | 13, typ: 368, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task power_bi_task
+	{name: 10107<<8 | 20, typ: 372, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task python_operator_task
+	{name: 10127<<8 | 17, typ: 375, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task python_wheel_task
+	{name: 10144<<8 | 16, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Task retry_on_timeout
+	{name: 10160<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Task run_if
+	{name: 10166<<8 | 12, typ: 376, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task run_job_task
+	{name: 10178<<8 | 14, typ: 377, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task spark_jar_task
+	{name: 10192<<8 | 17, typ: 378, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task spark_python_task
+	{name: 10209<<8 | 17, typ: 379, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task spark_submit_task
+	{name: 10226<<8 | 8, typ: 380, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Task sql_task
+	{name: 9346<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Task task_key
+	{name: 10234<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Task timeout_seconds
+	{name: 10249<<8 | 21, typ: 387, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Task webhook_notifications
+	{name: 10270<<8 | 33, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileArrivalTriggerConfiguration min_time_between_triggers_seconds
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // FileArrivalTriggerConfiguration url
+	{name: 10303<<8 | 30, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileArrivalTriggerConfiguration wait_after_last_change_seconds
+	{name: 6172<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JobCompletionTriggerConfigurationMonitoredJob job_id
+	{name: 10333<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                     // JobCompletionTriggerConfigurationMonitoredJob workspace_id
+	{name: 10345<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // JobCompletionTriggerConfiguration if_status
+	{name: 3261<<8 | 4, typ: 395, class: scAppend, flags: 0, key: 0},                                     // JobCompletionTriggerConfiguration jobs
+	{name: 10354<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelTriggerConfiguration aliases
+	{name: 10361<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ModelTriggerConfiguration condition
+	{name: 10270<<8 | 33, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelTriggerConfiguration min_time_between_triggers_seconds
+	{name: 10370<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelTriggerConfiguration securable_name
+	{name: 10303<<8 | 30, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelTriggerConfiguration wait_after_last_change_seconds
+	{name: 10384<<8 | 8, typ: 4, class: scAppend, flags: 0, key: 0},                                      // PeriodicTriggerConfiguration interval
+	{name: 10392<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PeriodicTriggerConfiguration unit
+	{name: 10361<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TableUpdateTriggerConfiguration condition
+	{name: 10270<<8 | 33, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableUpdateTriggerConfiguration min_time_between_triggers_seconds
+	{name: 10396<<8 | 11, typ: 3, class: scAppend, flags: 0, key: 0},                                     // TableUpdateTriggerConfiguration table_names
+	{name: 10303<<8 | 30, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableUpdateTriggerConfiguration wait_after_last_change_seconds
+	{name: 10407<<8 | 12, typ: 392, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerSettings file_arrival
+	{name: 10419<<8 | 14, typ: 393, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerSettings job_completion
+	{name: 10433<<8 | 5, typ: 396, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerSettings model
+	{name: 765<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // TriggerSettings pause_status
+	{name: 10438<<8 | 8, typ: 397, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerSettings periodic
+	{name: 8489<<8 | 13, typ: 324, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerSettings sql_condition
+	{name: 10446<<8 | 12, typ: 398, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerSettings table_update
+	{name: 7848<<8 | 18, typ: 297, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ContinuousTriggerConfiguration maintenance_window
+	{name: 7866<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ContinuousTriggerConfiguration task_retry_mode
+	{name: 7680<<8 | 14, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // TriggerConfigurationOverrides job_parameters
+	{name: 4172<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // CronTriggerConfiguration quartz_cron_expression
+	{name: 797<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // CronTriggerConfiguration timezone_id
+	{name: 5832<<8 | 10, typ: 400, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerConfiguration continuous
+	{name: 10407<<8 | 12, typ: 392, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerConfiguration file_arrival
+	{name: 10419<<8 | 14, typ: 393, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerConfiguration job_completion
+	{name: 10433<<8 | 5, typ: 396, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerConfiguration model
+	{name: 10458<<8 | 9, typ: 401, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerConfiguration overrides
+	{name: 765<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // TriggerConfiguration pause_status
+	{name: 10438<<8 | 8, typ: 397, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerConfiguration periodic
+	{name: 1040<<8 | 8, typ: 402, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TriggerConfiguration schedule
+	{name: 8489<<8 | 13, typ: 324, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TriggerConfiguration sql_condition
+	{name: 10446<<8 | 12, typ: 398, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TriggerConfiguration table_update
+	{name: 1744<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job budget_policy_id
+	{name: 5832<<8 | 10, typ: 296, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job continuous
+	{name: 294<<8 | 10, typ: 298, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Job deployment
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job description
+	{name: 7638<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job duration_target
+	{name: 10467<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job edit_mode
+	{name: 9956<<8 | 19, typ: 299, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job email_notifications
+	{name: 10476<<8 | 21, typ: 302, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // Job environment_variables
+	{name: 10497<<8 | 12, typ: 305, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // Job environments
+	{name: 6721<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Job format
+	{name: 1227<<8 | 10, typ: 306, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job git_source
+	{name: 10026<<8 | 6, typ: 310, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job health
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Job id
+	{name: 10509<<8 | 12, typ: 316, class: scKeyed, flags: sfOmitEmpty | sfForceSend, key: 8367<<8 | 15}, // Job job_clusters
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Job lifecycle
+	{name: 10521<<8 | 19, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Job max_concurrent_runs
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Job modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Job name
+	{name: 4037<<8 | 21, typ: 317, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job notification_settings
+	{name: 976<<8 | 10, typ: 319, class: scKeyed, flags: sfOmitEmpty | sfForceSend, key: 325<<8 | 4},     // Job parameters
+	{name: 986<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Job parent_path
+	{name: 7713<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job performance_target
+	{name: 997<<8 | 11, typ: 321, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Job permissions
+	{name: 7778<<8 | 5, typ: 293, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Job queue
+	{name: 1018<<8 | 6, typ: 322, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Job run_as
+	{name: 1040<<8 | 8, typ: 323, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Job schedule
+	{name: 499<<8 | 4, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Job tags
+	{name: 10540<<8 | 5, typ: 390, class: scKeyed, flags: sfOmitEmpty | sfForceSend, key: 9346<<8 | 8},   // Job tasks
+	{name: 10234<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Job timeout_seconds
+	{name: 10545<<8 | 7, typ: 391, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Job trigger
+	{name: 7505<<8 | 8, typ: 403, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Job triggers
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Job url
+	{name: 2201<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Job usage_policy_id
+	{name: 10249<<8 | 21, typ: 387, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Job webhook_notifications
+	{name: 10552<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // CronSchedule cron_expression
+	{name: 321<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // CronSchedule mode
+	{name: 9219<<8 | 6, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // CronSchedule paused
+	{name: 797<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CronSchedule timezone_id
+	{name: 3934<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationDurationWarningNotification destination_ids
+	{name: 3969<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationDurationWarningNotification email_addresses
+	{name: 723<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MaterializationDurationWarningNotification threshold
+	{name: 3934<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationFailureNotification destination_ids
+	{name: 3969<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationFailureNotification email_addresses
+	{name: 3934<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationSuccessNotification destination_ids
+	{name: 3969<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MaterializationSuccessNotification email_addresses
+	{name: 10567<<8 | 19, typ: 410, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializationNotifications on_duration_warning
+	{name: 3984<<8 | 10, typ: 411, class: scAppend, flags: sfOmitEmpty, key: 0},                          // MaterializationNotifications on_failure
+	{name: 8052<<8 | 10, typ: 412, class: scAppend, flags: sfOmitEmpty, key: 0},                          // MaterializationNotifications on_success
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // OfflineStoreConfig catalog_name
+	{name: 6703<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // OfflineStoreConfig schema_name
+	{name: 10586<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                     // OfflineStoreConfig table_name_prefix
+	{name: 10603<<8 | 19, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // OnlineStoreConfigServingOptimizations secondary_key_index
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // OnlineStoreConfig catalog_name
+	{name: 10622<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                     // OnlineStoreConfig online_store_name
+	{name: 6703<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // OnlineStoreConfig schema_name
+	{name: 10639<<8 | 21, typ: 415, class: scAppend, flags: sfOmitEmpty, key: 0},                         // OnlineStoreConfig serving_optimizations
+	{name: 10586<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                     // OnlineStoreConfig table_name_prefix
+	{name: 10660<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeatureOperations latest_entity_purge_operation
+	{name: 10689<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // StreamingMode freshness_target
+	{name: 10705<<8 | 19, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // StreamingMode max_rows_per_second
+	{name: 321<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // StreamingMode mode
+	{name: 10724<<8 | 18, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // StreamingMode shuffle_partitions
+	{name: 10361<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TableTrigger condition
+	{name: 10742<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TableTrigger min_time_between_triggers
+	{name: 9219<<8 | 6, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TableTrigger paused
+	{name: 10767<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TableTrigger wait_after_last_change
+	{name: 1744<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MaterializedFeature budget_policy_id
+	{name: 10789<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature cron_schedule
+	{name: 10802<<8 | 21, typ: 407, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature cron_schedule_trigger
+	{name: 10823<<8 | 16, typ: 408, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature external_trigger
+	{name: 10839<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                     // MaterializedFeature feature_name
+	{name: 10851<<8 | 9, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature is_online
+	{name: 6172<<8 | 6, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // MaterializedFeature job_id
+	{name: 10860<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature last_materialization_time
+	{name: 10885<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature latest_backfill_operation
+	{name: 10910<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature materialization_set_id
+	{name: 10932<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature materialized_feature_id
+	{name: 10955<<8 | 13, typ: 409, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature notifications
+	{name: 10968<<8 | 20, typ: 413, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature offline_store_config
+	{name: 10988<<8 | 19, typ: 414, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature online_store_config
+	{name: 11007<<8 | 10, typ: 416, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature operations
+	{name: 6487<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MaterializedFeature pipeline_id
+	{name: 11017<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializedFeature pipeline_schedule_state
+	{name: 11040<<8 | 14, typ: 417, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature streaming_mode
+	{name: 8669<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MaterializedFeature table_name
+	{name: 11054<<8 | 13, typ: 418, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MaterializedFeature table_trigger
+	{name: 499<<8 | 4, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // MaterializedFeature tags
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // MaterializationSet id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MaterializationSet lifecycle
+	{name: 10910<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MaterializationSet materialization_set_id
+	{name: 11067<<8 | 21, typ: 419, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // MaterializationSet materialized_features
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MaterializationSet modified_status
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MaterializationSet url
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // RateLimit key
+	{name: 2231<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RateLimit principal
+	{name: 11088<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                     // RateLimit renewal_period
+	{name: 11102<<8 | 8, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RateLimit requests
+	{name: 11110<<8 | 6, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RateLimit tokens
+	{name: 11116<<8 | 10, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // McpServiceConfigSourceConnection is_deleted
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // McpServiceConfigSourceConnection name
+	{name: 2488<<8 | 7, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // McpServiceConfigSourceConnection options
+	{name: 11126<<8 | 22, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // McpServiceConfig include_tool_selectors
+	{name: 11148<<8 | 11, typ: 424, class: scAppend, flags: sfOmitEmpty, key: 0},                         // McpServiceConfig rate_limits
+	{name: 11159<<8 | 17, typ: 425, class: scAppend, flags: sfOmitEmpty, key: 0},                         // McpServiceConfig source_connection
+	{name: 2393<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // McpService comment
+	{name: 1828<<8 | 6, typ: 422, class: scAppend, flags: sfOmitEmpty, key: 0},                           // McpService config
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // McpService grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // McpService id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // McpService lifecycle
+	{name: 11176<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                     // McpService mcp_service_id
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // McpService modified_status
+	{name: 11190<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // McpService parent
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // McpService url
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelProviderServiceConfigSecretReference name
+	{name: 11196<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigProviderSecret plaintext
+	{name: 11205<<8 | 16, typ: 433, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigProviderSecret secret_reference
+	{name: 11221<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigAwsAccessKey access_key_id
+	{name: 11234<<8 | 17, typ: 432, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigAwsAccessKey secret_access_key
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelProviderServiceConfigServiceCredential name
+	{name: 11251<<8 | 14, typ: 431, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigAmazonBedrockProviderDirectConfig aws_access_key
+	{name: 3057<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ModelProviderServiceConfigAmazonBedrockProviderDirectConfig region
+	{name: 11265<<8 | 18, typ: 434, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigAmazonBedrockProviderDirectConfig service_credential
+	{name: 11283<<8 | 6, typ: 430, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAmazonBedrockProviderConfig direct
+	{name: 11289<<8 | 7, typ: 432, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAnthropicProviderDirectConfig api_key
+	{name: 11283<<8 | 6, typ: 436, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAnthropicProviderConfig direct
+	{name: 11296<<8 | 7, typ: 437, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAnthropicProviderConfig relayed
+	{name: 11303<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigEntraServicePrincipal client_id
+	{name: 11312<<8 | 13, typ: 432, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigEntraServicePrincipal client_secret
+	{name: 11325<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigEntraServicePrincipal tenant_id
+	{name: 11289<<8 | 7, typ: 432, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAzureOpenAiProviderDirectConfig api_key
+	{name: 11334<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigAzureOpenAiProviderDirectConfig base_url
+	{name: 11342<<8 | 23, typ: 440, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigAzureOpenAiProviderDirectConfig entra_service_principal
+	{name: 11265<<8 | 18, typ: 434, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigAzureOpenAiProviderDirectConfig service_credential
+	{name: 11283<<8 | 6, typ: 439, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigAzureOpenAiProviderConfig direct
+	{name: 11365<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigCustomProviderApiKeyHeaderAuth api_key_name
+	{name: 11377<<8 | 13, typ: 432, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigCustomProviderApiKeyHeaderAuth api_key_value
+	{name: 11289<<8 | 7, typ: 432, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigCustomProviderDirectConfig api_key
+	{name: 11334<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigCustomProviderDirectConfig base_url
+	{name: 11390<<8 | 11, typ: 443, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigCustomProviderDirectConfig header_auth
+	{name: 11283<<8 | 6, typ: 442, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigCustomProviderConfig direct
+	{name: 11289<<8 | 7, typ: 432, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig api_key
+	{name: 11401<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig project_id
+	{name: 3057<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig region
+	{name: 11265<<8 | 18, typ: 434, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig service_credential
+	{name: 11283<<8 | 6, typ: 445, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigGeminiEnterpriseProviderConfig direct
+	{name: 9948<<8 | 8, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // InferenceTableConfig disabled
+	{name: 11116<<8 | 10, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // InferenceTableConfig is_deleted
+	{name: 11190<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // InferenceTableConfig parent
+	{name: 5543<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // InferenceTableConfig table
+	{name: 10586<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // InferenceTableConfig table_name_prefix
+	{name: 11289<<8 | 7, typ: 432, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig api_key
+	{name: 11334<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig base_url
+	{name: 11342<<8 | 23, typ: 440, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig entra_service_principal
+	{name: 11265<<8 | 18, typ: 434, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig service_credential
+	{name: 11283<<8 | 6, typ: 448, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigMicrosoftFoundryProviderConfig direct
+	{name: 11289<<8 | 7, typ: 432, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigOpenAiProviderDirectConfig api_key
+	{name: 11334<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelProviderServiceConfigOpenAiProviderDirectConfig base_url
+	{name: 11411<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigOpenAiProviderDirectConfig organization
+	{name: 11283<<8 | 6, typ: 450, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfigOpenAiProviderConfig direct
+	{name: 11423<<8 | 29, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigProviderPricingConfig default_discount_basis_points
+	{name: 11452<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigModelTargetConfig endpoint_route
+	{name: 10433<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ModelProviderServiceConfigModelTargetConfig model
+	{name: 11466<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfigModelTargetConfig native_api_types
+	{name: 11482<<8 | 17, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelProviderServiceConfig allow_all_targets
+	{name: 11499<<8 | 14, typ: 429, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig amazon_bedrock
+	{name: 11513<<8 | 9, typ: 435, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfig anthropic
+	{name: 11522<<8 | 12, typ: 438, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig azure_openai
+	{name: 11534<<8 | 14, typ: 429, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig bedrock_mantle
+	{name: 11548<<8 | 6, typ: 441, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfig custom
+	{name: 11554<<8 | 15, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelProviderServiceConfig forward_headers
+	{name: 11569<<8 | 24, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelProviderServiceConfig forward_query_parameters
+	{name: 11593<<8 | 23, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelProviderServiceConfig forward_unmanaged_paths
+	{name: 11616<<8 | 17, typ: 444, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig gemini_enterprise
+	{name: 11633<<8 | 15, typ: 446, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig inference_table
+	{name: 11648<<8 | 17, typ: 447, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelProviderServiceConfig microsoft_foundry
+	{name: 11665<<8 | 6, typ: 449, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfig openai
+	{name: 11671<<8 | 7, typ: 451, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelProviderServiceConfig pricing
+	{name: 11678<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelProviderServiceConfig provider_type
+	{name: 11148<<8 | 11, typ: 424, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // ModelProviderServiceConfig rate_limits
+	{name: 11691<<8 | 7, typ: 453, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelProviderServiceConfig targets
+	{name: 2393<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ModelProviderService comment
+	{name: 1828<<8 | 6, typ: 428, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelProviderService config
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ModelProviderService grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ModelProviderService id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelProviderService lifecycle
+	{name: 11698<<8 | 25, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ModelProviderService model_provider_service_id
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelProviderService modified_status
+	{name: 11190<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ModelProviderService parent
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelProviderService url
+	{name: 11723<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ModelServiceConfigExternalModelConfig model_provider_service
+	{name: 329<<8 | 6, typ: 452, class: scAppend, flags: 0, key: 0},                                      // ModelServiceConfigExternalModelConfig target
+	{name: 10433<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ModelServiceConfigPayPerTokenConfig model
+	{name: 10433<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelServiceConfigProvisionedThroughputConfig model
+	{name: 11745<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ModelServiceConfigProvisionedThroughputConfig model_serving_endpoint
+	{name: 11767<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ModelServiceConfigDestinationConfig destination_type
+	{name: 11783<<8 | 21, typ: 459, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfigDestinationConfig external_model_config
+	{name: 11116<<8 | 10, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelServiceConfigDestinationConfig is_deleted
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelServiceConfigDestinationConfig name
+	{name: 11804<<8 | 20, typ: 460, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfigDestinationConfig pay_per_token_config
+	{name: 11824<<8 | 29, typ: 461, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfigDestinationConfig provisioned_throughput_config
+	{name: 11853<<8 | 18, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ModelServiceConfigDestinationConfig traffic_percentage
+	{name: 11871<<8 | 12, typ: 462, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfigFallbackConfig destinations
+	{name: 11871<<8 | 12, typ: 462, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfigRoutingConfig destinations
+	{name: 5363<<8 | 8, typ: 463, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelServiceConfigRoutingConfig fallback
+	{name: 11633<<8 | 15, typ: 446, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfig inference_table
+	{name: 11148<<8 | 11, typ: 424, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServiceConfig rate_limits
+	{name: 11883<<8 | 7, typ: 457, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelServiceConfig routing
+	{name: 2393<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ModelService comment
+	{name: 1828<<8 | 6, typ: 456, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelService config
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ModelService grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ModelService id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelService lifecycle
+	{name: 11890<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ModelService model_service_id
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelService modified_status
+	{name: 11190<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ModelService parent
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelService url
+	{name: 139<<8 | 7, typ: 12, class: scAppend, flags: 0, key: 0},                                       // FallbackConfig enabled
+	{name: 11906<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AiGatewayGuardrailPiiBehavior behavior
+	{name: 11914<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiGatewayGuardrailParameters invalid_keywords
+	{name: 11930<<8 | 3, typ: 470, class: scAppend, flags: sfOmitEmpty, key: 0},                          // AiGatewayGuardrailParameters pii
+	{name: 11933<<8 | 6, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiGatewayGuardrailParameters safety
+	{name: 11939<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiGatewayGuardrailParameters valid_topics
+	{name: 5663<<8 | 5, typ: 469, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AiGatewayGuardrails input
+	{name: 5454<<8 | 6, typ: 469, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AiGatewayGuardrails output
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiGatewayInferenceTableConfig catalog_name
+	{name: 139<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AiGatewayInferenceTableConfig enabled
+	{name: 6703<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiGatewayInferenceTableConfig schema_name
+	{name: 10586<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AiGatewayInferenceTableConfig table_name_prefix
+	{name: 11951<<8 | 5, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiGatewayRateLimit calls
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AiGatewayRateLimit key
+	{name: 2231<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AiGatewayRateLimit principal
+	{name: 11088<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AiGatewayRateLimit renewal_period
+	{name: 11110<<8 | 6, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AiGatewayRateLimit tokens
+	{name: 139<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AiGatewayUsageTrackingConfig enabled
+	{name: 11956<<8 | 15, typ: 467, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AiGatewayConfig fallback_config
+	{name: 11971<<8 | 10, typ: 468, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AiGatewayConfig guardrails
+	{name: 11981<<8 | 22, typ: 471, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AiGatewayConfig inference_table_config
+	{name: 11148<<8 | 11, typ: 473, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AiGatewayConfig rate_limits
+	{name: 12003<<8 | 21, typ: 474, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AiGatewayConfig usage_tracking_config
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AutoCaptureConfigInput catalog_name
+	{name: 139<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AutoCaptureConfigInput enabled
+	{name: 6703<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AutoCaptureConfigInput schema_name
+	{name: 10586<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AutoCaptureConfigInput table_name_prefix
+	{name: 12024<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Ai21LabsConfig ai21labs_api_key
+	{name: 12040<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Ai21LabsConfig ai21labs_api_key_plaintext
+	{name: 12066<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AmazonBedrockConfig aws_access_key_id
+	{name: 12083<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AmazonBedrockConfig aws_access_key_id_plaintext
+	{name: 12110<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AmazonBedrockConfig aws_region
+	{name: 12120<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AmazonBedrockConfig aws_secret_access_key
+	{name: 12141<<8 | 31, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AmazonBedrockConfig aws_secret_access_key_plaintext
+	{name: 12172<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AmazonBedrockConfig bedrock_provider
+	{name: 2827<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // AmazonBedrockConfig instance_profile_arn
+	{name: 12188<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AmazonBedrockConfig uc_service_credential_name
+	{name: 12214<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AnthropicConfig anthropic_api_key
+	{name: 12231<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AnthropicConfig anthropic_api_key_plaintext
+	{name: 12258<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // CohereConfig cohere_api_base
+	{name: 12273<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // CohereConfig cohere_api_key
+	{name: 12287<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // CohereConfig cohere_api_key_plaintext
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ApiKeyAuth key
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ApiKeyAuth value
+	{name: 12311<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ApiKeyAuth value_plaintext
+	{name: 12326<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // BearerTokenAuth token
+	{name: 12331<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // BearerTokenAuth token_plaintext
+	{name: 12346<<8 | 12, typ: 484, class: scAppend, flags: sfOmitEmpty, key: 0},                         // CustomProviderConfig api_key_auth
+	{name: 12358<<8 | 17, typ: 485, class: scAppend, flags: sfOmitEmpty, key: 0},                         // CustomProviderConfig bearer_token_auth
+	{name: 12375<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                     // CustomProviderConfig custom_provider_url
+	{name: 12394<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabricksModelServingConfig databricks_api_token
+	{name: 12414<<8 | 30, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DatabricksModelServingConfig databricks_api_token_plaintext
+	{name: 12444<<8 | 24, typ: 2, class: scAppend, flags: 0, key: 0},                                     // DatabricksModelServingConfig databricks_workspace_url
+	{name: 12468<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleCloudVertexAiConfig private_key
+	{name: 12479<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleCloudVertexAiConfig private_key_plaintext
+	{name: 11401<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // GoogleCloudVertexAiConfig project_id
+	{name: 3057<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                       // GoogleCloudVertexAiConfig region
+	{name: 12500<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig microsoft_entra_client_id
+	{name: 12525<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig microsoft_entra_client_secret
+	{name: 12554<<8 | 39, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig microsoft_entra_client_secret_plaintext
+	{name: 12593<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig microsoft_entra_tenant_id
+	{name: 12618<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_api_base
+	{name: 12633<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_api_key
+	{name: 12647<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_api_key_plaintext
+	{name: 12671<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_api_type
+	{name: 12686<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_api_version
+	{name: 12704<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_deployment_name
+	{name: 12726<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OpenAiConfig openai_organization
+	{name: 12745<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PaLmConfig palm_api_key
+	{name: 12757<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PaLmConfig palm_api_key_plaintext
+	{name: 12779<<8 | 15, typ: 479, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel ai21labs_config
+	{name: 12794<<8 | 21, typ: 480, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel amazon_bedrock_config
+	{name: 12815<<8 | 16, typ: 481, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel anthropic_config
+	{name: 12831<<8 | 13, typ: 482, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel cohere_config
+	{name: 12844<<8 | 22, typ: 483, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel custom_provider_config
+	{name: 12866<<8 | 31, typ: 486, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel databricks_model_serving_config
+	{name: 12897<<8 | 29, typ: 487, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel google_cloud_vertex_ai_config
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ExternalModel name
+	{name: 12926<<8 | 13, typ: 488, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel openai_config
+	{name: 12939<<8 | 11, typ: 489, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ExternalModel palm_config
+	{name: 1131<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ExternalModel provider
+	{name: 9365<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                       // ExternalModel task
+	{name: 12950<<8 | 21, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedEntityInput burst_scaling_enabled
+	{name: 12971<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput entity_name
+	{name: 12982<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput entity_version
+	{name: 12996<<8 | 16, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput environment_vars
+	{name: 13012<<8 | 14, typ: 478, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ServedEntityInput external_model
+	{name: 2827<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ServedEntityInput instance_profile_arn
+	{name: 13026<<8 | 27, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput max_provisioned_concurrency
+	{name: 13053<<8 | 26, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput max_provisioned_throughput
+	{name: 13079<<8 | 12, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput max_replicas
+	{name: 13091<<8 | 27, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput min_provisioned_concurrency
+	{name: 13118<<8 | 26, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput min_provisioned_throughput
+	{name: 13144<<8 | 12, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput min_replicas
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ServedEntityInput name
+	{name: 13156<<8 | 23, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput provisioned_model_units
+	{name: 13179<<8 | 21, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedEntityInput scale_to_zero_enabled
+	{name: 13200<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedEntityInput workload_size
+	{name: 3839<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ServedEntityInput workload_type
+	{name: 12950<<8 | 21, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ServedModelInput burst_scaling_enabled
+	{name: 12996<<8 | 16, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedModelInput environment_vars
+	{name: 2827<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ServedModelInput instance_profile_arn
+	{name: 13026<<8 | 27, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedModelInput max_provisioned_concurrency
+	{name: 13053<<8 | 26, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedModelInput max_provisioned_throughput
+	{name: 13091<<8 | 27, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedModelInput min_provisioned_concurrency
+	{name: 13118<<8 | 26, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedModelInput min_provisioned_throughput
+	{name: 9569<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ServedModelInput model_name
+	{name: 13213<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ServedModelInput model_version
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ServedModelInput name
+	{name: 13156<<8 | 23, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedModelInput provisioned_model_units
+	{name: 13179<<8 | 21, typ: 12, class: scAppend, flags: 0, key: 0},                                    // ServedModelInput scale_to_zero_enabled
+	{name: 13200<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ServedModelInput workload_size
+	{name: 3839<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ServedModelInput workload_type
+	{name: 13226<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Route served_entity_name
+	{name: 13244<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Route served_model_name
+	{name: 11853<<8 | 18, typ: 4, class: scAppend, flags: 0, key: 0},                                     // Route traffic_percentage
+	{name: 13261<<8 | 6, typ: 495, class: scAppend, flags: sfOmitEmpty, key: 0},                          // TrafficConfig routes
+	{name: 13267<<8 | 19, typ: 476, class: scAppend, flags: sfOmitEmpty, key: 0},                         // EndpointCoreConfigInput auto_capture_config
+	{name: 13286<<8 | 15, typ: 490, class: scAppend, flags: sfOmitEmpty, key: 0},                         // EndpointCoreConfigInput served_entities
+	{name: 13301<<8 | 13, typ: 492, class: scAppend, flags: sfOmitEmpty, key: 0},                         // EndpointCoreConfigInput served_models
+	{name: 13314<<8 | 14, typ: 493, class: scAppend, flags: sfOmitEmpty, key: 0},                         // EndpointCoreConfigInput traffic_config
+	{name: 13328<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // EmailNotifications on_update_failure
+	{name: 13345<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // EmailNotifications on_update_success
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpointPermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelServingEndpointPermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpointPermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ModelServingEndpointPermission user_name
+	{name: 11951<<8 | 5, typ: 4, class: scAppend, flags: 0, key: 0},                                      // RateLimit calls
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RateLimit key
+	{name: 11088<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                     // RateLimit renewal_period
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: 0, key: 0},                                       // EndpointTag key
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EndpointTag value
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // TelemetryInferenceTableConfig name
+	{name: 13362<<8 | 17, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // TelemetryInferenceTableConfig sampling_fraction
+	{name: 13379<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // UnityCatalogTableNames annotations_table
+	{name: 1669<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // UnityCatalogTableNames logs_table
+	{name: 1679<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // UnityCatalogTableNames metrics_table
+	{name: 1692<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // UnityCatalogTableNames traces_table
+	{name: 13396<<8 | 26, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TelemetryConfig enabled_telemetry_features
+	{name: 11981<<8 | 22, typ: 504, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TelemetryConfig inference_table_config
+	{name: 10396<<8 | 11, typ: 505, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TelemetryConfig table_names
+	{name: 13422<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TelemetryConfig telemetry_profile_id
+	{name: 13442<<8 | 10, typ: 466, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServingEndpoint ai_gateway
+	{name: 1744<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelServingEndpoint budget_policy_id
+	{name: 1828<<8 | 6, typ: 475, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelServingEndpoint config
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelServingEndpoint description
+	{name: 9956<<8 | 19, typ: 496, class: scAppend, flags: sfOmitEmpty, key: 0},                          // ModelServingEndpoint email_notifications
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // ModelServingEndpoint id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpoint lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpoint modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // ModelServingEndpoint name
+	{name: 997<<8 | 11, typ: 498, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ModelServingEndpoint permissions
+	{name: 11148<<8 | 11, typ: 500, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // ModelServingEndpoint rate_limits
+	{name: 13452<<8 | 15, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ModelServingEndpoint route_optimized
+	{name: 499<<8 | 4, typ: 502, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ModelServingEndpoint tags
+	{name: 13467<<8 | 16, typ: 503, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ModelServingEndpoint telemetry_config
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ModelServingEndpoint url
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModelPermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MlflowModelPermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModelPermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // MlflowModelPermission user_name
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ModelTag key
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ModelTag value
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MlflowModel description
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // MlflowModel id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModel lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModel modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MlflowModel name
+	{name: 997<<8 | 11, typ: 509, class: scAppend, flags: sfOmitEmpty, key: 0},                           // MlflowModel permissions
+	{name: 499<<8 | 4, typ: 511, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MlflowModel tags
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MlflowModel url
+	{name: 2696<<8 | 11, typ: 4, class: scAppend, flags: 0, key: 0},                                      // PipelineClusterAutoscale max_workers
+	{name: 2707<<8 | 11, typ: 4, class: scAppend, flags: 0, key: 0},                                      // PipelineClusterAutoscale min_workers
+	{name: 321<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PipelineClusterAutoscale mode
+	{name: 3281<<8 | 27, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PipelineCluster apply_policy_default_values
+	{name: 3308<<8 | 9, typ: 515, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineCluster autoscale
+	{name: 3340<<8 | 14, typ: 95, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineCluster aws_attributes
+	{name: 3354<<8 | 16, typ: 96, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineCluster azure_attributes
+	{name: 3370<<8 | 16, typ: 98, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineCluster cluster_log_conf
+	{name: 3398<<8 | 11, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster custom_tags
+	{name: 3454<<8 | 23, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster driver_instance_pool_id
+	{name: 3505<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster driver_node_type_id
+	{name: 3543<<8 | 28, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PipelineCluster enable_local_disk_encryption
+	{name: 3571<<8 | 14, typ: 105, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineCluster gcp_attributes
+	{name: 3585<<8 | 12, typ: 111, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PipelineCluster init_scripts
+	{name: 3597<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster instance_pool_id
+	{name: 13483<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster label
+	{name: 3631<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster node_type_id
+	{name: 3643<<8 | 11, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster num_workers
+	{name: 3654<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PipelineCluster policy_id
+	{name: 3715<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster spark_conf
+	{name: 3725<<8 | 14, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster spark_env_vars
+	{name: 3752<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineCluster ssh_public_keys
+	{name: 151<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PipelineDeployment deployment_id
+	{name: 3627<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                       // PipelineDeployment kind
+	{name: 7881<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineDeployment metadata_file_path
+	{name: 7899<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelineDeployment version_id
+	{name: 8113<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelinesEnvironment dependencies
+	{name: 8125<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PipelinesEnvironment environment_version
+	{name: 4968<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // EventLogSpec catalog
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EventLogSpec name
+	{name: 4997<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // EventLogSpec schema
+	{name: 7018<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Filters exclude
+	{name: 124<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Filters include
+	{name: 13488<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ConnectionParameters source_catalog
+	{name: 13502<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionGatewayPipelineDefinition connection_id
+	{name: 2400<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                      // IngestionGatewayPipelineDefinition connection_name
+	{name: 13515<<8 | 21, typ: 522, class: scAppend, flags: sfOmitEmpty, key: 0},                         // IngestionGatewayPipelineDefinition connection_parameters
+	{name: 13536<<8 | 23, typ: 2, class: scAppend, flags: 0, key: 0},                                     // IngestionGatewayPipelineDefinition gateway_storage_catalog
+	{name: 13559<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionGatewayPipelineDefinition gateway_storage_name
+	{name: 13579<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                     // IngestionGatewayPipelineDefinition gateway_storage_schema
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataStagingOptions catalog_name
+	{name: 6703<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // DataStagingOptions schema_name
+	{name: 13601<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DataStagingOptions volume_name
+	{name: 13612<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OperationTimeWindow days_of_week
+	{name: 7838<<8 | 10, typ: 4, class: scAppend, flags: 0, key: 0},                                      // OperationTimeWindow start_hour
+	{name: 13624<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OperationTimeWindow time_zone_id
+	{name: 139<<8 | 7, typ: 12, class: scAppend, flags: 0, key: 0},                                       // AutoFullRefreshPolicy enabled
+	{name: 13636<<8 | 18, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AutoFullRefreshPolicy min_interval_hours
+	{name: 13654<<8 | 14, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig cursor_columns
+	{name: 13668<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig deletion_condition
+	{name: 13686<<8 | 42, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig hard_deletion_sync_min_interval_in_seconds
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue key
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue value
+	{name: 13728<<8 | 11, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // IngestionPipelineDefinitionWorkdayReportParameters incremental
+	{name: 976<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // IngestionPipelineDefinitionWorkdayReportParameters parameters
+	{name: 13739<<8 | 17, typ: 533, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // IngestionPipelineDefinitionWorkdayReportParameters report_parameters
+	{name: 13756<<8 | 24, typ: 529, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TableSpecificConfig auto_full_refresh_policy
+	{name: 13780<<8 | 18, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig clustering_columns
+	{name: 13798<<8 | 22, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // TableSpecificConfig enable_auto_clustering
+	{name: 5618<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TableSpecificConfig exclude_columns
+	{name: 13820<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig include_columns
+	{name: 13835<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig primary_keys
+	{name: 13847<<8 | 28, typ: 530, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TableSpecificConfig query_based_connector_config
+	{name: 13875<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig row_filter
+	{name: 13885<<8 | 33, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // TableSpecificConfig salesforce_include_formula_fields
+	{name: 13918<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TableSpecificConfig scd_type
+	{name: 13926<<8 | 11, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig sequence_by
+	{name: 13937<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig source_metadata_column
+	{name: 13959<<8 | 16, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpecificConfig table_properties
+	{name: 13975<<8 | 25, typ: 531, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TableSpecificConfig workday_report_parameters
+	{name: 14000<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ReportSpec destination_catalog
+	{name: 14019<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ReportSpec destination_schema
+	{name: 14037<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ReportSpec destination_table
+	{name: 14054<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // ReportSpec source_url
+	{name: 14064<<8 | 19, typ: 528, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ReportSpec table_configuration
+	{name: 14083<<8 | 18, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions calculated_metrics
+	{name: 14101<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions dimensions
+	{name: 14111<<8 | 25, typ: 12, class: scAppend, flags: 0, key: 0},                                    // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions include_all_report_suites
+	{name: 14136<<8 | 30, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions include_specific_report_suites
+	{name: 14166<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions metrics
+	{name: 14173<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions segments
+	{name: 14181<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AdobeAnalyticsOptions aggregation_window
+	{name: 14199<<8 | 21, typ: 537, class: scAppend, flags: 0, key: 0},                                   // AdobeAnalyticsOptions custom_report_options
+	{name: 14220<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AdobeAnalyticsOptions sync_start_date
+	{name: 2488<<8 | 7, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                             // ApiSourceConnectorOptions options
+	{name: 14235<<8 | 25, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ConfluenceConnectorOptions include_confluence_spaces
+	{name: 14260<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileFilter modified_after
+	{name: 14274<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileFilter modified_before
+	{name: 14289<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileFilter path_filter
+	{name: 14300<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions corrupt_record_column
+	{name: 14321<<8 | 12, typ: 543, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // FileIngestionOptions file_filters
+	{name: 6721<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // FileIngestionOptions format
+	{name: 14333<<8 | 14, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions format_options
+	{name: 14347<<8 | 20, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FileIngestionOptions ignore_corrupt_files
+	{name: 14367<<8 | 18, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FileIngestionOptions infer_column_types
+	{name: 14385<<8 | 21, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // FileIngestionOptions reader_case_sensitive
+	{name: 14406<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions rescued_data_column
+	{name: 14425<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions schema_evolution_mode
+	{name: 14446<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions schema_hints
+	{name: 14458<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // FileIngestionOptions single_variant_column
+	{name: 14479<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleDriveOptions entity_type
+	{name: 14490<<8 | 22, typ: 541, class: scAppend, flags: sfOmitEmpty, key: 0},                         // GoogleDriveOptions file_ingestion_options
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // GoogleDriveOptions url
+	{name: 14166<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GoogleAdsCustomReportOptions metrics
+	{name: 732<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                        // GoogleAdsCustomReportOptions resource
+	{name: 14512<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // GoogleAdsCustomReportOptions resource_fields
+	{name: 14173<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // GoogleAdsCustomReportOptions segments
+	{name: 14199<<8 | 21, typ: 545, class: scAppend, flags: sfOmitEmpty, key: 0},                         // GoogleAdsOptions custom_report_options
+	{name: 14527<<8 | 20, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleAdsOptions lookback_window_days
+	{name: 14547<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // GoogleAdsOptions manager_account_id
+	{name: 14220<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleAdsOptions sync_start_date
+	{name: 14565<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // JiraConnectorOptions include_jira_spaces
+	{name: 14584<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ConfluentSchemaRegistryOptions subject
+	{name: 14591<<8 | 17, typ: 551, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SchemaRegistryConfig confluent_options
+	{name: 2400<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SchemaRegistryConfig connection_name
+	{name: 14608<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SchemaRegistryConfig protobuf_message_name
+	{name: 14629<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AvroTransformerOptions parse_mode
+	{name: 4997<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // AvroTransformerOptions schema
+	{name: 14639<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // AvroTransformerOptions schema_file_path
+	{name: 14655<<8 | 15, typ: 550, class: scAppend, flags: sfOmitEmpty, key: 0},                         // AvroTransformerOptions schema_registry
+	{name: 14670<<8 | 10, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // JsonTransformerOptions as_variant
+	{name: 4997<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // JsonTransformerOptions schema
+	{name: 14425<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JsonTransformerOptions schema_evolution_mode
+	{name: 14639<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JsonTransformerOptions schema_file_path
+	{name: 14446<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // JsonTransformerOptions schema_hints
+	{name: 14680<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ProtobufTransformerOptions desc_file_path
+	{name: 14694<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ProtobufTransformerOptions message_name
+	{name: 14629<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ProtobufTransformerOptions parse_mode
+	{name: 14706<<8 | 26, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ProtobufTransformerOptions recursive_fields_max_depth
+	{name: 14655<<8 | 15, typ: 550, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ProtobufTransformerOptions schema_registry
+	{name: 14732<<8 | 12, typ: 549, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Transformer avro_options
+	{name: 6721<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Transformer format
+	{name: 8640<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Transformer input_column
+	{name: 14744<<8 | 12, typ: 552, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Transformer json_options
+	{name: 14756<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Transformer output_column
+	{name: 14769<<8 | 16, typ: 553, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Transformer protobuf_options
+	{name: 14785<<8 | 13, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // KafkaOptions client_config
+	{name: 14798<<8 | 15, typ: 548, class: scAppend, flags: sfOmitEmpty, key: 0},                         // KafkaOptions key_transformer
+	{name: 14813<<8 | 23, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // KafkaOptions max_offsets_per_trigger
+	{name: 14836<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // KafkaOptions starting_offset
+	{name: 14851<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // KafkaOptions topic_pattern
+	{name: 14864<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // KafkaOptions topics
+	{name: 14870<<8 | 17, typ: 548, class: scAppend, flags: sfOmitEmpty, key: 0},                         // KafkaOptions value_transformer
+	{name: 14887<<8 | 18, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // LinkedInAdsOptionsLinkedInAdsCustomReportOptions entity_granularity
+	{name: 14905<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // LinkedInAdsOptionsLinkedInAdsCustomReportOptions finder
+	{name: 14166<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // LinkedInAdsOptionsLinkedInAdsCustomReportOptions metrics
+	{name: 14911<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // LinkedInAdsOptionsLinkedInAdsCustomReportOptions time_granularity
+	{name: 14199<<8 | 21, typ: 555, class: scAppend, flags: sfOmitEmpty, key: 0},                         // LinkedInAdsOptions custom_report_options
+	{name: 14527<<8 | 20, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // LinkedInAdsOptions lookback_window_days
+	{name: 14220<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // LinkedInAdsOptions sync_start_date
+	{name: 14220<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MarketoOptions sync_start_date
+	{name: 14927<<8 | 26, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptionsMetaMarketingCustomReportOptions action_attribution_windows
+	{name: 14953<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptionsMetaMarketingCustomReportOptions action_breakdowns
+	{name: 14970<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptionsMetaMarketingCustomReportOptions action_report_time
+	{name: 14988<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptionsMetaMarketingCustomReportOptions breakdowns
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // MetaMarketingOptionsMetaMarketingCustomReportOptions level
+	{name: 14998<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptionsMetaMarketingCustomReportOptions time_increment
+	{name: 14927<<8 | 26, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions action_attribution_windows
+	{name: 14953<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions action_breakdowns
+	{name: 14970<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions action_report_time
+	{name: 14988<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions breakdowns
+	{name: 15012<<8 | 31, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions custom_insights_lookback_window
+	{name: 14199<<8 | 21, typ: 558, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MetaMarketingOptions custom_report_options
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // MetaMarketingOptions level
+	{name: 15043<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions start_date
+	{name: 14998<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MetaMarketingOptions time_increment
+	{name: 14479<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OneDriveOptions entity_type
+	{name: 14490<<8 | 22, typ: 541, class: scAppend, flags: sfOmitEmpty, key: 0},                         // OneDriveOptions file_ingestion_options
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // OneDriveOptions url
+	{name: 15053<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions attachment_mode
+	{name: 15068<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions body_format
+	{name: 15079<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions folder_filter
+	{name: 15092<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions include_folders
+	{name: 15107<<8 | 17, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions include_mailboxes
+	{name: 15124<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions include_senders
+	{name: 15139<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions include_subjects
+	{name: 15155<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions sender_filter
+	{name: 15043<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions start_date
+	{name: 15168<<8 | 14, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // OutlookOptions subject_filter
+	{name: 7778<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                       // RabbitmqOptions queue
+	{name: 14988<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // RedditAdsOptionsRedditAdsCustomReportOptions breakdowns
+	{name: 6446<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RedditAdsOptionsRedditAdsCustomReportOptions fields
+	{name: 14199<<8 | 21, typ: 563, class: scAppend, flags: sfOmitEmpty, key: 0},                         // RedditAdsOptions custom_report_options
+	{name: 14527<<8 | 20, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RedditAdsOptions lookback_window_days
+	{name: 14220<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RedditAdsOptions sync_start_date
+	{name: 14479<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SharepointOptions entity_type
+	{name: 14490<<8 | 22, typ: 541, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SharepointOptions file_ingestion_options
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SharepointOptions url
+	{name: 15182<<8 | 14, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SmartsheetOptions enforce_schema
+	{name: 15196<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptionsTikTokAdsCustomReportOptions data_level
+	{name: 14101<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptionsTikTokAdsCustomReportOptions dimensions
+	{name: 14166<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TikTokAdsOptionsTikTokAdsCustomReportOptions metrics
+	{name: 15206<<8 | 14, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // TikTokAdsOptionsTikTokAdsCustomReportOptions query_lifetime
+	{name: 15220<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptionsTikTokAdsCustomReportOptions report_type
+	{name: 14199<<8 | 21, typ: 567, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TikTokAdsOptions custom_report_options
+	{name: 15196<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptions data_level
+	{name: 14101<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptions dimensions
+	{name: 14527<<8 | 20, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptions lookback_window_days
+	{name: 14166<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // TikTokAdsOptions metrics
+	{name: 15206<<8 | 14, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // TikTokAdsOptions query_lifetime
+	{name: 15220<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptions report_type
+	{name: 14220<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TikTokAdsOptions sync_start_date
+	{name: 15043<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ZendeskSupportOptions start_date
+	{name: 15231<<8 | 23, typ: 536, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions adobe_analytics_options
+	{name: 15254<<8 | 28, typ: 538, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions api_source_connector_options
+	{name: 15282<<8 | 18, typ: 539, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions confluence_options
+	{name: 15300<<8 | 14, typ: 540, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions gdrive_options
+	{name: 15314<<8 | 18, typ: 544, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions google_ads_options
+	{name: 15332<<8 | 12, typ: 546, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions jira_options
+	{name: 15344<<8 | 13, typ: 547, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions kafka_options
+	{name: 15357<<8 | 20, typ: 554, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions linkedin_ads_options
+	{name: 15377<<8 | 15, typ: 556, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions marketo_options
+	{name: 15392<<8 | 16, typ: 557, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions meta_ads_options
+	{name: 15408<<8 | 16, typ: 559, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions onedrive_options
+	{name: 15424<<8 | 15, typ: 560, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions outlook_options
+	{name: 15439<<8 | 16, typ: 561, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions rabbitmq_options
+	{name: 15455<<8 | 18, typ: 562, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions reddit_ads_options
+	{name: 15473<<8 | 18, typ: 564, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions sharepoint_options
+	{name: 15491<<8 | 18, typ: 565, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions smartsheet_options
+	{name: 15509<<8 | 18, typ: 566, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions tiktok_ads_options
+	{name: 15527<<8 | 23, typ: 568, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ConnectorOptions zendesk_support_options
+	{name: 15550<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IngestionPipelineDefinitionFanoutOptions fanout_by
+	{name: 15559<<8 | 10, typ: 570, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // IngestionPipelineDefinitionFanoutOptions transforms
+	{name: 15569<<8 | 17, typ: 535, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SchemaSpec connector_options
+	{name: 14000<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SchemaSpec destination_catalog
+	{name: 14019<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SchemaSpec destination_schema
+	{name: 15586<<8 | 14, typ: 569, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SchemaSpec fanout_options
+	{name: 13488<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SchemaSpec source_catalog
+	{name: 15600<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SchemaSpec source_schema
+	{name: 14064<<8 | 19, typ: 528, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SchemaSpec table_configuration
+	{name: 15569<<8 | 17, typ: 535, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TableSpec connector_options
+	{name: 14000<<8 | 19, typ: 2, class: scAppend, flags: 0, key: 0},                                     // TableSpec destination_catalog
+	{name: 14019<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // TableSpec destination_schema
+	{name: 14037<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpec destination_table
+	{name: 13488<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpec source_catalog
+	{name: 15600<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpec source_schema
+	{name: 15613<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // TableSpec source_table
+	{name: 14064<<8 | 19, typ: 528, class: scAppend, flags: sfOmitEmpty, key: 0},                         // TableSpec table_configuration
+	{name: 15625<<8 | 6, typ: 527, class: scAppend, flags: sfOmitEmpty, key: 0},                          // IngestionConfig report
+	{name: 4997<<8 | 6, typ: 534, class: scAppend, flags: sfOmitEmpty, key: 0},                           // IngestionConfig schema
+	{name: 5543<<8 | 5, typ: 571, class: scAppend, flags: sfOmitEmpty, key: 0},                           // IngestionConfig table
+	{name: 15631<<8 | 7, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // ApiSourceConnectorConfig configs
+	{name: 15638<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSlotConfig publication_name
+	{name: 15654<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PostgresSlotConfig slot_name
+	{name: 15663<<8 | 11, typ: 577, class: scAppend, flags: sfOmitEmpty, key: 0},                         // PostgresCatalogConfig slot_config
+	{name: 1607<<8 | 8, typ: 576, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SourceCatalogConfig postgres
+	{name: 13488<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SourceCatalogConfig source_catalog
+	{name: 14547<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // GoogleAdsConfig manager_account_id
+	{name: 15674<<8 | 27, typ: 574, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SourceConfig api_source_connector_config
+	{name: 4968<<8 | 7, typ: 575, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SourceConfig catalog
+	{name: 15701<<8 | 17, typ: 578, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SourceConfig google_ads_config
+	{name: 2400<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // IngestionPipelineDefinition connection_name
+	{name: 15718<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinition connector_type
+	{name: 15732<<8 | 20, typ: 524, class: scAppend, flags: sfOmitEmpty, key: 0},                         // IngestionPipelineDefinition data_staging_options
+	{name: 15752<<8 | 19, typ: 525, class: scAppend, flags: sfOmitEmpty, key: 0},                         // IngestionPipelineDefinition full_refresh_window
+	{name: 15771<<8 | 30, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // IngestionPipelineDefinition ingest_from_uc_foreign_catalog
+	{name: 15801<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinition ingestion_gateway_id
+	{name: 15821<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinition netsuite_jar_path
+	{name: 15838<<8 | 7, typ: 572, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // IngestionPipelineDefinition objects
+	{name: 15845<<8 | 21, typ: 579, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // IngestionPipelineDefinition source_configurations
+	{name: 15866<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // IngestionPipelineDefinition source_type
+	{name: 14064<<8 | 19, typ: 528, class: scAppend, flags: sfOmitEmpty, key: 0},                         // IngestionPipelineDefinition table_configuration
+	{name: 131<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // FileLibrary path
+	{name: 124<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // PathPattern include
+	{name: 131<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // NotebookLibrary path
+	{name: 3245<<8 | 4, typ: 581, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineLibrary file
+	{name: 15877<<8 | 4, typ: 582, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineLibrary glob
+	{name: 2579<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PipelineLibrary jar
+	{name: 2582<<8 | 5, typ: 87, class: scAppend, flags: sfOmitEmpty, key: 0},                            // PipelineLibrary maven
+	{name: 15881<<8 | 8, typ: 583, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineLibrary notebook
+	{name: 2603<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PipelineLibrary whl
+	{name: 15889<<8 | 6, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Notifications alerts
+	{name: 15895<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Notifications email_recipients
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PipelinePermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // PipelinePermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PipelinePermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PipelinePermission user_name
+	{name: 13612<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RestartWindow days_of_week
+	{name: 7838<<8 | 10, typ: 4, class: scAppend, flags: 0, key: 0},                                      // RestartWindow start_hour
+	{name: 13624<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RestartWindow time_zone_id
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RunAs group_name
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RunAs service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // RunAs user_name
+	{name: 8113<<8 | 12, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // PipelineTestEnvironment dependencies
+	{name: 15877<<8 | 4, typ: 582, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineTestSource glob
+	{name: 310<<8 | 11, typ: 592, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PipelineTesting environment
+	{name: 15911<<8 | 7, typ: 594, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineTesting sources
+	{name: 777<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CronTrigger quartz_cron_schedule
+	{name: 797<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // CronTrigger timezone_id
+	{name: 15918<<8 | 4, typ: 596, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineTrigger cron
+	{name: 15922<<8 | 6, typ: 597, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PipelineTrigger manual
+	{name: 15928<<8 | 21, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Pipeline allow_duplicate_names
+	{name: 1744<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline budget_policy_id
+	{name: 15949<<8 | 18, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Pipeline cascade_on_destroy
+	{name: 4968<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Pipeline catalog
+	{name: 15967<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline channel
+	{name: 15974<<8 | 8, typ: 516, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Pipeline clusters
+	{name: 15982<<8 | 13, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Pipeline configuration
+	{name: 5832<<8 | 10, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Pipeline continuous
+	{name: 294<<8 | 10, typ: 517, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline deployment
+	{name: 15995<<8 | 11, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Pipeline development
+	{name: 16006<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Pipeline dry_run
+	{name: 16013<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline edition
+	{name: 310<<8 | 11, typ: 518, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline environment
+	{name: 16020<<8 | 9, typ: 519, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Pipeline event_log
+	{name: 6884<<8 | 7, typ: 520, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline filters
+	{name: 16029<<8 | 18, typ: 521, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Pipeline gateway_definition
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Pipeline id
+	{name: 16047<<8 | 20, typ: 523, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Pipeline ingestion_definition
+	{name: 2616<<8 | 9, typ: 584, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Pipeline libraries
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Pipeline lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Pipeline modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Pipeline name
+	{name: 10955<<8 | 13, typ: 586, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // Pipeline notifications
+	{name: 976<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Pipeline parameters
+	{name: 986<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Pipeline parent_path
+	{name: 997<<8 | 11, typ: 588, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline permissions
+	{name: 16067<<8 | 6, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Pipeline photon
+	{name: 16073<<8 | 14, typ: 589, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Pipeline restart_window
+	{name: 16087<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline root_path
+	{name: 1018<<8 | 6, typ: 590, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Pipeline run_as
+	{name: 4997<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Pipeline schema
+	{name: 16096<<8 | 10, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // Pipeline serverless
+	{name: 8411<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline serverless_compute_id
+	{name: 16106<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline storage
+	{name: 499<<8 | 4, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Pipeline tags
+	{name: 329<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Pipeline target
+	{name: 16113<<8 | 7, typ: 591, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Pipeline testing
+	{name: 10545<<8 | 7, typ: 595, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Pipeline trigger
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Pipeline url
+	{name: 2201<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Pipeline usage_policy_id
+	{name: 16120<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresBranch branch_id
+	{name: 16129<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresBranch expire_time
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresBranch id
+	{name: 16140<<8 | 12, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresBranch is_protected
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresBranch lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresBranch modified_status
+	{name: 16152<<8 | 9, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresBranch no_expiry
+	{name: 11190<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresBranch parent
+	{name: 16161<<8 | 15, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PostgresBranch purge_on_delete
+	{name: 16176<<8 | 16, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PostgresBranch replace_existing
+	{name: 16192<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresBranch source_branch
+	{name: 16205<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresBranch source_branch_lsn
+	{name: 16222<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresBranch source_branch_time
+	{name: 16240<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresBranch source_snapshot
+	{name: 16255<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // PostgresBranch ttl
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresBranch url
+	{name: 79<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // PostgresCatalog branch
+	{name: 16258<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresCatalog catalog_id
+	{name: 16268<<8 | 26, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresCatalog create_database_if_missing
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresCatalog id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresCatalog lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresCatalog modified_status
+	{name: 16294<<8 | 17, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresCatalog postgres_database
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresCatalog url
+	{name: 16311<<8 | 21, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresDataApi db_aggregates_enabled
+	{name: 16332<<8 | 20, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi db_extra_search_path
+	{name: 16352<<8 | 11, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi db_max_rows
+	{name: 16363<<8 | 10, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi db_schemas
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresDataApi id
+	{name: 16373<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresDataApi jwt_cache_max_lifetime
+	{name: 16395<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi jwt_role_claim_key
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDataApi lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDataApi modified_status
+	{name: 16413<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi openapi_mode
+	{name: 11190<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresDataApi parent
+	{name: 16425<<8 | 27, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDataApi server_cors_allowed_origins
+	{name: 16452<<8 | 21, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresDataApi server_timing_enabled
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDataApi url
+	{name: 16473<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresDatabase database_id
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresDatabase id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDatabase lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDatabase modified_status
+	{name: 11190<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresDatabase parent
+	{name: 16294<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresDatabase postgres_database
+	{name: 16176<<8 | 16, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PostgresDatabase replace_existing
+	{name: 16484<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresDatabase role
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresDatabase url
+	{name: 4844<<8 | 27, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // EndpointGroupSpec enable_readable_secondaries
+	{name: 5986<<8 | 3, typ: 4, class: scAppend, flags: 0, key: 0},                                       // EndpointGroupSpec max
+	{name: 5989<<8 | 3, typ: 4, class: scAppend, flags: 0, key: 0},                                       // EndpointGroupSpec min
+	{name: 16488<<8 | 11, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                           // EndpointSettings pg_settings
+	{name: 16499<<8 | 24, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresEndpoint autoscaling_limit_max_cu
+	{name: 16523<<8 | 24, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresEndpoint autoscaling_limit_min_cu
+	{name: 9948<<8 | 8, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PostgresEndpoint disabled
+	{name: 16547<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresEndpoint endpoint_id
+	{name: 16558<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresEndpoint endpoint_type
+	{name: 16571<<8 | 5, typ: 608, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PostgresEndpoint group
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresEndpoint id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresEndpoint lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresEndpoint modified_status
+	{name: 16576<<8 | 13, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresEndpoint no_suspension
+	{name: 11190<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresEndpoint parent
+	{name: 16176<<8 | 16, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PostgresEndpoint replace_existing
+	{name: 16589<<8 | 8, typ: 609, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PostgresEndpoint settings
+	{name: 16597<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresEndpoint suspend_timeout_duration
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresEndpoint url
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // ProjectCustomTag key
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ProjectCustomTag value
+	{name: 16499<<8 | 24, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ProjectDefaultEndpointSettings autoscaling_limit_max_cu
+	{name: 16523<<8 | 24, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ProjectDefaultEndpointSettings autoscaling_limit_min_cu
+	{name: 16576<<8 | 13, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // ProjectDefaultEndpointSettings no_suspension
+	{name: 16488<<8 | 11, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ProjectDefaultEndpointSettings pg_settings
+	{name: 16597<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // ProjectDefaultEndpointSettings suspend_timeout_duration
+	{name: 1744<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PostgresProject budget_policy_id
+	{name: 3398<<8 | 11, typ: 613, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresProject custom_tags
+	{name: 16621<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresProject default_branch
+	{name: 16635<<8 | 25, typ: 614, class: scAppend, flags: sfOmitEmpty, key: 0},                         // PostgresProject default_endpoint_settings
+	{name: 873<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // PostgresProject display_name
+	{name: 4822<<8 | 22, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresProject enable_pg_native_login
+	{name: 16660<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // PostgresProject history_retention_duration
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresProject id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresProject lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresProject modified_status
+	{name: 997<<8 | 11, typ: 25, class: scAppend, flags: sfOmitEmpty, key: 0},                            // PostgresProject permissions
+	{name: 4900<<8 | 10, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // PostgresProject pg_version
+	{name: 11401<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresProject project_id
+	{name: 16161<<8 | 15, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PostgresProject purge_on_delete
+	{name: 4573<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresProject uid
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresProject url
+	{name: 16686<<8 | 9, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RoleAttributes bypassrls
+	{name: 16695<<8 | 8, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RoleAttributes createdb
+	{name: 16703<<8 | 10, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // RoleAttributes createrole
+	{name: 16713<<8 | 10, typ: 617, class: scAppend, flags: sfOmitEmpty, key: 0},                         // PostgresRole attributes
+	{name: 16723<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresRole auth_method
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresRole id
+	{name: 16734<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresRole identity_type
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresRole lifecycle
+	{name: 16747<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresRole membership_roles
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresRole modified_status
+	{name: 11190<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresRole parent
+	{name: 16763<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresRole postgres_role
+	{name: 16176<<8 | 16, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // PostgresRole replace_existing
+	{name: 16776<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                      // PostgresRole role_id
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresRole url
+	{name: 16783<<8 | 4, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // DailySchedule hour
+	{name: 16787<<8 | 3, typ: 4, class: scAppend, flags: 0, key: 0},                                      // MonthlySchedule day
+	{name: 16783<<8 | 4, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MonthlySchedule hour
+	{name: 7827<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // WeeklySchedule day_of_week
+	{name: 16783<<8 | 4, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // WeeklySchedule hour
+	{name: 16790<<8 | 14, typ: 621, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ScheduleCadence daily_schedule
+	{name: 16804<<8 | 16, typ: 622, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ScheduleCadence monthly_schedule
+	{name: 16820<<8 | 9, typ: 2, class: scAppend, flags: 0, key: 0},                                      // ScheduleCadence retention
+	{name: 16829<<8 | 15, typ: 623, class: scAppend, flags: sfOmitEmpty, key: 0},                         // ScheduleCadence weekly_schedule
+	{name: 79<<8 | 6, typ: 2, class: scAppend, flags: 0, key: 0},                                         // PostgresSnapshotSchedule branch
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresSnapshotSchedule id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSnapshotSchedule lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSnapshotSchedule modified_status
+	{name: 1040<<8 | 8, typ: 624, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSnapshotSchedule schedule
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSnapshotSchedule url
+	{name: 16844<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SyncedTableSyncedTableSpecExtraColumn column_name
+	{name: 16855<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SyncedTableSyncedTableSpecExtraColumn column_type
+	{name: 8832<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SyncedTableSyncedTableSpecExtraColumn compute
+	{name: 16866<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSyncedTableSpecExtraColumn maintenance
+	{name: 1744<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NewPipelineSpec budget_policy_id
+	{name: 16877<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NewPipelineSpec pipeline_channel
+	{name: 16893<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NewPipelineSpec storage_catalog
+	{name: 16908<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NewPipelineSpec storage_schema
+	{name: 16844<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SyncedTableSyncedTableSpecTypeOverride column_name
+	{name: 16922<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SyncedTableSyncedTableSpecTypeOverride pg_type
+	{name: 16929<<8 | 4, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedTableSyncedTableSpecTypeOverride size
+	{name: 16933<<8 | 16, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresSyncedTable accelerated_sync
+	{name: 79<<8 | 6, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                 // PostgresSyncedTable branch
+	{name: 16949<<8 | 34, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // PostgresSyncedTable create_database_objects_if_missing
+	{name: 16983<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable existing_pipeline_id
+	{name: 17003<<8 | 13, typ: 628, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // PostgresSyncedTable extra_columns
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // PostgresSyncedTable id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSyncedTable lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSyncedTable modified_status
+	{name: 17016<<8 | 17, typ: 629, class: scAppend, flags: sfOmitEmpty, key: 0},                         // PostgresSyncedTable new_pipeline_spec
+	{name: 16294<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable postgres_database
+	{name: 17033<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable primary_key_columns
+	{name: 17052<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable scheduling_policy
+	{name: 17069<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable source_table_full_name
+	{name: 17091<<8 | 15, typ: 2, class: scAppend, flags: 0, key: 0},                                     // PostgresSyncedTable synced_table_id
+	{name: 17106<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // PostgresSyncedTable timeseries_key
+	{name: 17120<<8 | 14, typ: 631, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // PostgresSyncedTable type_overrides
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PostgresSyncedTable url
+	{name: 2606<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MonitorMetric definition
+	{name: 4058<<8 | 13, typ: 3, class: scAppend, flags: 0, key: 0},                                      // MonitorMetric input_columns
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MonitorMetric name
+	{name: 4071<<8 | 16, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MonitorMetric output_data_type
+	{name: 135<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // MonitorMetric type
+	{name: 139<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // MonitorDataClassificationConfig enabled
+	{name: 4087<<8 | 13, typ: 3, class: scAppend, flags: 0, key: 0},                                      // MonitorInferenceLog granularities
+	{name: 17134<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // MonitorInferenceLog label_col
+	{name: 17143<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                     // MonitorInferenceLog model_id_col
+	{name: 17155<<8 | 14, typ: 2, class: scAppend, flags: 0, key: 0},                                     // MonitorInferenceLog prediction_col
+	{name: 17169<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // MonitorInferenceLog prediction_proba_col
+	{name: 4144<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MonitorInferenceLog problem_type
+	{name: 17189<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // MonitorInferenceLog timestamp_col
+	{name: 3969<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // MonitorDestination email_addresses
+	{name: 3984<<8 | 10, typ: 639, class: scAppend, flags: sfOmitEmpty, key: 0},                          // MonitorNotifications on_failure
+	{name: 17202<<8 | 34, typ: 639, class: scAppend, flags: sfOmitEmpty, key: 0},                         // MonitorNotifications on_new_classification_tag_detected
+	{name: 765<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // MonitorCronSchedule pause_status
+	{name: 4172<<8 | 22, typ: 2, class: scAppend, flags: 0, key: 0},                                      // MonitorCronSchedule quartz_cron_expression
+	{name: 797<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                       // MonitorCronSchedule timezone_id
+	{name: 4087<<8 | 13, typ: 3, class: scAppend, flags: 0, key: 0},                                      // MonitorTimeSeries granularities
+	{name: 17189<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // MonitorTimeSeries timestamp_col
+	{name: 4194<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // QualityMonitor assets_dir
+	{name: 4204<<8 | 19, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // QualityMonitor baseline_table_name
+	{name: 4223<<8 | 14, typ: 635, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // QualityMonitor custom_metrics
+	{name: 17236<<8 | 26, typ: 636, class: scAppend, flags: sfOmitEmpty, key: 0},                         // QualityMonitor data_classification_config
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // QualityMonitor id
+	{name: 4283<<8 | 13, typ: 637, class: scAppend, flags: sfOmitEmpty, key: 0},                          // QualityMonitor inference_log
+	{name: 17262<<8 | 26, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // QualityMonitor latest_monitor_failure_msg
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // QualityMonitor lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // QualityMonitor modified_status
+	{name: 10955<<8 | 13, typ: 638, class: scAppend, flags: sfOmitEmpty, key: 0},                         // QualityMonitor notifications
+	{name: 17288<<8 | 18, typ: 2, class: scAppend, flags: 0, key: 0},                                     // QualityMonitor output_schema_name
+	{name: 1040<<8 | 8, typ: 640, class: scAppend, flags: sfOmitEmpty, key: 0},                           // QualityMonitor schedule
+	{name: 4403<<8 | 22, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // QualityMonitor skip_builtin_dashboard
+	{name: 4425<<8 | 13, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // QualityMonitor slicing_exprs
+	{name: 4438<<8 | 8, typ: 641, class: scAppend, flags: sfOmitEmpty, key: 0},                           // QualityMonitor snapshot
+	{name: 8669<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                      // QualityMonitor table_name
+	{name: 4446<<8 | 11, typ: 642, class: scAppend, flags: sfOmitEmpty, key: 0},                          // QualityMonitor time_series
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // QualityMonitor url
+	{name: 1062<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // QualityMonitor warehouse_id
+	{name: 17306<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModelAlias alias_name
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModelAlias catalog_name
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // RegisteredModelAlias id
+	{name: 9569<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModelAlias model_name
+	{name: 6703<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModelAlias schema_name
+	{name: 17316<<8 | 11, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModelAlias version_num
+	{name: 10354<<8 | 7, typ: 646, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // RegisteredModel aliases
+	{name: 17327<<8 | 11, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // RegisteredModel browse_only
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModel catalog_name
+	{name: 2393<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RegisteredModel comment
+	{name: 6638<<8 | 10, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModel created_at
+	{name: 6648<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModel created_by
+	{name: 6291<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // RegisteredModel full_name
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // RegisteredModel grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // RegisteredModel id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RegisteredModel lifecycle
+	{name: 17338<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModel metastore_id
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RegisteredModel modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // RegisteredModel name
+	{name: 17350<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModel owner
+	{name: 6703<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // RegisteredModel schema_name
+	{name: 17355<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModel storage_location
+	{name: 17371<<8 | 10, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModel updated_at
+	{name: 17381<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // RegisteredModel updated_by
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // RegisteredModel url
+	{name: 2400<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SchemaInfoSchemaSecretStorage connection_name
+	{name: 17391<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SchemaInfoSchemaSecretStorage storage_type
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Schema catalog_name
+	{name: 2393<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Schema comment
+	{name: 2415<<8 | 26, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Schema custom_max_retention_hours
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Schema grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Schema id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Schema lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Schema modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Schema name
+	{name: 2495<<8 | 10, typ: 9, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Schema properties
+	{name: 17403<<8 | 14, typ: 649, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Schema secret_storage
+	{name: 2528<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Schema storage_root
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Schema url
+	{name: 17417<<8 | 8, typ: 2, class: scAppend, flags: 0, key: 0},                                      // AzureKeyVaultSecretScopeMetadata dns_name
+	{name: 17425<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // AzureKeyVaultSecretScopeMetadata resource_id
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScopePermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SecretScopePermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScopePermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // SecretScopePermission user_name
+	{name: 17436<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SecretScope backend_type
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // SecretScope id
+	{name: 17448<<8 | 17, typ: 652, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SecretScope keyvault_metadata
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScope lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScope modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SecretScope name
+	{name: 997<<8 | 11, typ: 654, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SecretScope permissions
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SecretScope url
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Secret catalog_name
+	{name: 2393<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Secret comment
+	{name: 808<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Secret create_time
+	{name: 6648<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Secret created_by
+	{name: 17465<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Secret effective_owner
+	{name: 17480<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Secret effective_value
+	{name: 16129<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Secret expire_time
+	{name: 6291<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Secret full_name
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Secret grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Secret id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Secret lifecycle
+	{name: 17338<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Secret metastore_id
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Secret modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Secret name
+	{name: 17350<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Secret owner
+	{name: 6703<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Secret schema_name
+	{name: 1048<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Secret update_time
+	{name: 17381<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Secret updated_by
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Secret url
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Secret value
+	{name: 17495<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Channel dbsql_version
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // Channel name
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehousePermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SqlWarehousePermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehousePermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // SqlWarehousePermission user_name
+	{name: 1514<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // EndpointTagPair key
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EndpointTagPair value
+	{name: 3398<<8 | 11, typ: 664, class: scAppend, flags: sfOmitEmpty, key: 0},                          // EndpointTags custom_tags
+	{name: 17508<<8 | 14, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse auto_stop_mins
+	{name: 15967<<8 | 7, typ: 659, class: scAppend, flags: sfOmitEmpty, key: 0},                          // SqlWarehouse channel
+	{name: 17522<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse cluster_size
+	{name: 17534<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse creator_name
+	{name: 17546<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse customer_version_label
+	{name: 17568<<8 | 13, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse enable_photon
+	{name: 17581<<8 | 25, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse enable_serverless_compute
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // SqlWarehouse id
+	{name: 2827<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlWarehouse instance_profile_arn
+	{name: 922<<8 | 9, typ: 71, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehouse lifecycle
+	{name: 17606<<8 | 7, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SqlWarehouse max_dbu
+	{name: 17613<<8 | 16, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse max_num_clusters
+	{name: 17629<<8 | 16, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse min_num_clusters
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehouse modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // SqlWarehouse name
+	{name: 997<<8 | 11, typ: 661, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SqlWarehouse permissions
+	{name: 17645<<8 | 30, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SqlWarehouse reyden_cluster_size_multiplier
+	{name: 17675<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse spot_instance_policy
+	{name: 17695<<8 | 17, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse statement_timeout
+	{name: 499<<8 | 4, typ: 662, class: scAppend, flags: sfOmitEmpty, key: 0},                            // SqlWarehouse tags
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SqlWarehouse url
+	{name: 17712<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SqlWarehouse warehouse_type
+	{name: 17726<<8 | 33, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTablePipelineProgress estimated_completion_time_seconds
+	{name: 17759<<8 | 35, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTablePipelineProgress latest_version_currently_processing
+	{name: 17794<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTablePipelineProgress provisioning_phase
+	{name: 17812<<8 | 24, typ: 37, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTablePipelineProgress sync_progress_completion
+	{name: 17836<<8 | 16, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTablePipelineProgress synced_row_count
+	{name: 17852<<8 | 15, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTablePipelineProgress total_row_count
+	{name: 17867<<8 | 30, typ: 669, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableContinuousUpdateStatus initial_pipeline_sync_progress
+	{name: 17897<<8 | 29, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableContinuousUpdateStatus last_processed_commit_version
+	{name: 17926<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedTableContinuousUpdateStatus timestamp
+	{name: 17897<<8 | 29, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableFailedStatus last_processed_commit_version
+	{name: 17926<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedTableFailedStatus timestamp
+	{name: 17935<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaTableSyncInfo delta_commit_timestamp
+	{name: 17957<<8 | 20, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaTableSyncInfo delta_commit_version
+	{name: 17977<<8 | 21, typ: 672, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTablePosition delta_table_sync_info
+	{name: 17998<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTablePosition sync_end_timestamp
+	{name: 18016<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTablePosition sync_start_timestamp
+	{name: 17867<<8 | 30, typ: 669, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableProvisioningStatus initial_pipeline_sync_progress
+	{name: 17897<<8 | 29, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableTriggeredUpdateStatus last_processed_commit_version
+	{name: 17926<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedTableTriggeredUpdateStatus timestamp
+	{name: 18036<<8 | 25, typ: 669, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableTriggeredUpdateStatus triggered_update_progress
+	{name: 18061<<8 | 24, typ: 668, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableStatus continuous_update_status
+	{name: 18085<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableStatus detailed_state
+	{name: 18099<<8 | 13, typ: 670, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableStatus failed_status
+	{name: 18112<<8 | 9, typ: 671, class: scAppend, flags: sfOmitEmpty, key: 0},                          // SyncedTableStatus last_sync
+	{name: 1178<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // SyncedTableStatus message
+	{name: 6487<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedTableStatus pipeline_id
+	{name: 18121<<8 | 19, typ: 673, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableStatus provisioning_status
+	{name: 18140<<8 | 23, typ: 674, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableStatus triggered_update_status
+	{name: 1744<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // NewPipelineSpec budget_policy_id
+	{name: 16893<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NewPipelineSpec storage_catalog
+	{name: 16908<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // NewPipelineSpec storage_schema
+	{name: 16844<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // SyncedTableSpecTypeOverride column_name
+	{name: 16922<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                      // SyncedTableSpecTypeOverride pg_type
+	{name: 16929<<8 | 4, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedTableSpecTypeOverride size
+	{name: 16933<<8 | 16, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTableSpec accelerated_sync
+	{name: 16949<<8 | 34, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // SyncedTableSpec create_database_objects_if_missing
+	{name: 16983<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec existing_pipeline_id
+	{name: 17016<<8 | 17, typ: 676, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedTableSpec new_pipeline_spec
+	{name: 17033<<8 | 19, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec primary_key_columns
+	{name: 17052<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec scheduling_policy
+	{name: 17069<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec source_table_full_name
+	{name: 17106<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedTableSpec timeseries_key
+	{name: 17120<<8 | 14, typ: 678, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // SyncedTableSpec type_overrides
+	{name: 18163<<8 | 27, typ: 667, class: scAppend, flags: sfOmitEmpty, key: 0},                         // SyncedDatabaseTable data_synchronization_status
+	{name: 4551<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // SyncedDatabaseTable database_instance_name
+	{name: 18190<<8 | 32, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedDatabaseTable effective_database_instance_name
+	{name: 18222<<8 | 31, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedDatabaseTable effective_logical_database_name
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // SyncedDatabaseTable id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SyncedDatabaseTable lifecycle
+	{name: 18253<<8 | 21, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedDatabaseTable logical_database_name
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SyncedDatabaseTable modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // SyncedDatabaseTable name
+	{name: 8087<<8 | 4, typ: 675, class: scAppend, flags: sfOmitEmpty, key: 0},                           // SyncedDatabaseTable spec
+	{name: 18274<<8 | 32, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // SyncedDatabaseTable unity_catalog_provisioning_state
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // SyncedDatabaseTable url
+	{name: 348<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpointPermission group_name
+	{name: 358<<8 | 5, typ: 2, class: scAppend, flags: 0, key: 0},                                        // VectorSearchEndpointPermission level
+	{name: 363<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpointPermission service_principal_name
+	{name: 385<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // VectorSearchEndpointPermission user_name
+	{name: 1744<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // VectorSearchEndpoint budget_policy_id
+	{name: 16558<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // VectorSearchEndpoint endpoint_type
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // VectorSearchEndpoint id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpoint lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpoint modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // VectorSearchEndpoint name
+	{name: 997<<8 | 11, typ: 682, class: scAppend, flags: sfOmitEmpty, key: 0},                           // VectorSearchEndpoint permissions
+	{name: 18306<<8 | 10, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // VectorSearchEndpoint target_qps
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchEndpoint url
+	{name: 2201<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // VectorSearchEndpoint usage_policy_id
+	{name: 18316<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // EmbeddingSourceColumn embedding_model_endpoint_name
+	{name: 18345<<8 | 29, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // EmbeddingSourceColumn model_endpoint_name_for_query
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EmbeddingSourceColumn name
+	{name: 18374<<8 | 19, typ: 4, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // EmbeddingVectorColumn embedding_dimension
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // EmbeddingVectorColumn name
+	{name: 18393<<8 | 16, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaSyncVectorIndexSpecRequest columns_to_index
+	{name: 18409<<8 | 15, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaSyncVectorIndexSpecRequest columns_to_sync
+	{name: 18424<<8 | 24, typ: 687, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // DeltaSyncVectorIndexSpecRequest embedding_source_columns
+	{name: 18448<<8 | 24, typ: 689, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // DeltaSyncVectorIndexSpecRequest embedding_vector_columns
+	{name: 18472<<8 | 25, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaSyncVectorIndexSpecRequest embedding_writeback_table
+	{name: 18497<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaSyncVectorIndexSpecRequest pipeline_type
+	{name: 15613<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DeltaSyncVectorIndexSpecRequest source_table
+	{name: 18424<<8 | 24, typ: 687, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // DirectAccessVectorIndexSpec embedding_source_columns
+	{name: 18448<<8 | 24, typ: 689, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // DirectAccessVectorIndexSpec embedding_vector_columns
+	{name: 18510<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // DirectAccessVectorIndexSpec schema_json
+	{name: 18521<<8 | 21, typ: 685, class: scAppend, flags: sfOmitEmpty, key: 0},                         // VectorSearchIndex delta_sync_index_spec
+	{name: 18542<<8 | 24, typ: 690, class: scAppend, flags: sfOmitEmpty, key: 0},                         // VectorSearchIndex direct_access_index_spec
+	{name: 18566<<8 | 13, typ: 2, class: scAppend, flags: 0, key: 0},                                     // VectorSearchIndex endpoint_name
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // VectorSearchIndex grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // VectorSearchIndex id
+	{name: 18579<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // VectorSearchIndex index_subtype
+	{name: 18592<<8 | 10, typ: 2, class: scAppend, flags: 0, key: 0},                                     // VectorSearchIndex index_type
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchIndex lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchIndex modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // VectorSearchIndex name
+	{name: 18602<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // VectorSearchIndex primary_key
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // VectorSearchIndex url
+	{name: 6626<<8 | 12, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Volume catalog_name
+	{name: 2393<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},               // Volume comment
+	{name: 2441<<8 | 6, typ: 80, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Volume grants
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Volume id
+	{name: 922<<8 | 9, typ: 38, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Volume lifecycle
+	{name: 946<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Volume modified_status
+	{name: 325<<8 | 4, typ: 2, class: scAppend, flags: 0, key: 0},                                        // Volume name
+	{name: 6703<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                      // Volume schema_name
+	{name: 17355<<8 | 16, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Volume storage_location
+	{name: 1059<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Volume url
+	{name: 8679<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Volume volume_path
+	{name: 18613<<8 | 11, typ: 2, class: scAppend, flags: 0, key: 0},                                     // Volume volume_type
+	{name: 15889<<8 | 6, typ: 44, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources alerts
+	{name: 18624<<8 | 4, typ: 77, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources apps
+	{name: 18628<<8 | 8, typ: 83, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources catalogs
+	{name: 18636<<8 | 16, typ: 92, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources cluster_policies
+	{name: 15974<<8 | 8, typ: 116, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources clusters
+	{name: 18652<<8 | 10, typ: 118, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources dashboards
+	{name: 18662<<8 | 21, typ: 130, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources data_quality_monitors
+	{name: 18683<<8 | 17, typ: 132, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources database_catalogs
+	{name: 18700<<8 | 18, typ: 138, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources database_instances
+	{name: 18718<<8 | 11, typ: 146, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources experiments
+	{name: 18729<<8 | 18, typ: 154, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources external_locations
+	{name: 18747<<8 | 13, typ: 168, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources feature_specs
+	{name: 5655<<8 | 8, typ: 228, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources features
+	{name: 18760<<8 | 12, typ: 268, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources genie_agents
+	{name: 18772<<8 | 12, typ: 270, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources genie_spaces
+	{name: 18784<<8 | 14, typ: 280, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources instance_pools
+	{name: 18798<<8 | 28, typ: 286, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources internal_immutable_snapshots
+	{name: 18826<<8 | 8, typ: 294, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources job_runs
+	{name: 3261<<8 | 4, typ: 404, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources jobs
+	{name: 18834<<8 | 20, typ: 420, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources materialization_sets
+	{name: 18854<<8 | 12, typ: 426, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources mcp_services
+	{name: 18866<<8 | 23, typ: 454, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources model_provider_services
+	{name: 18889<<8 | 14, typ: 464, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources model_services
+	{name: 18903<<8 | 23, typ: 506, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources model_serving_endpoints
+	{name: 18926<<8 | 6, typ: 512, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources models
+	{name: 18932<<8 | 9, typ: 598, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources pipelines
+	{name: 18941<<8 | 17, typ: 600, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_branches
+	{name: 18958<<8 | 17, typ: 602, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_catalogs
+	{name: 18975<<8 | 18, typ: 604, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_data_apis
+	{name: 18993<<8 | 18, typ: 606, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_databases
+	{name: 19011<<8 | 18, typ: 610, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_endpoints
+	{name: 19029<<8 | 17, typ: 615, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_projects
+	{name: 19046<<8 | 14, typ: 618, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_roles
+	{name: 19060<<8 | 27, typ: 625, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_snapshot_schedules
+	{name: 19087<<8 | 22, typ: 632, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources postgres_synced_tables
+	{name: 19109<<8 | 16, typ: 643, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources quality_monitors
+	{name: 19125<<8 | 17, typ: 647, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources registered_models
+	{name: 19142<<8 | 7, typ: 650, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources schemas
+	{name: 19149<<8 | 13, typ: 655, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources secret_scopes
+	{name: 19162<<8 | 7, typ: 657, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Resources secrets
+	{name: 19169<<8 | 14, typ: 665, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources sql_warehouses
+	{name: 19183<<8 | 22, typ: 679, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources synced_database_tables
+	{name: 19205<<8 | 23, typ: 683, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources vector_search_endpoints
+	{name: 19228<<8 | 21, typ: 691, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Resources vector_search_indexes
+	{name: 3069<<8 | 7, typ: 693, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Resources volumes
+	{name: 7018<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Sync exclude
+	{name: 124<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Sync include
+	{name: 19249<<8 | 5, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Sync paths
+	{name: 9771<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lookup alert
+	{name: 19254<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Lookup cluster
+	{name: 19261<<8 | 14, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup cluster_policy
+	{name: 9776<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lookup dashboard
+	{name: 19275<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup instance_pool
+	{name: 1604<<8 | 3, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lookup job
+	{name: 19288<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Lookup metastore
+	{name: 19297<<8 | 24, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup notification_destination
+	{name: 19321<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Lookup pipeline
+	{name: 9785<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Lookup query
+	{name: 19329<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup service_principal
+	{name: 19346<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Lookup usage_policy
+	{name: 19358<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Lookup warehouse
+	{name: 8458<<8 | 7, typ: 22, class: scAppend, flags: sfOmitEmpty, key: 0},                            // TargetVariable default
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // TargetVariable description
+	{name: 6152<<8 | 6, typ: 696, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TargetVariable lookup
+	{name: 19367<<8 | 9, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                           // TargetVariable sensitive
+	{name: 135<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // TargetVariable type
+	{name: 647<<8 | 5, typ: 22, class: scAppend, flags: sfOmitEmpty, key: 0},                             // TargetVariable value
+	{name: 19376<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // ComplexValue $ref
+	{name: 600<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ComplexValue display
+	{name: 19380<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // ComplexValue primary
+	{name: 135<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ComplexValue type
+	{name: 647<<8 | 5, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // ComplexValue value
+	{name: 19387<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // Name familyName
+	{name: 19397<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // Name givenName
+	{name: 19406<<8 | 6, typ: 12, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // User active
+	{name: 19412<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // User displayName
+	{name: 19423<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // User domain_friendly_name
+	{name: 19443<<8 | 6, typ: 701, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // User emails
+	{name: 19449<<8 | 12, typ: 701, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},           // User entitlements
+	{name: 19461<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},             // User externalId
+	{name: 19471<<8 | 6, typ: 701, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // User groups
+	{name: 920<<8 | 2, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},                // User id
+	{name: 325<<8 | 4, typ: 702, class: scAppend, flags: sfOmitEmpty, key: 0},                            // User name
+	{name: 19477<<8 | 5, typ: 701, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},            // User roles
+	{name: 19142<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // User schemas
+	{name: 19482<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // User short_name
+	{name: 19492<<8 | 8, typ: 2, class: scAppend, flags: sfOmitEmpty | sfForceSend, key: 0},              // User userName
+	{name: 19500<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace account_id
+	{name: 19510<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace artifact_path
+	{name: 19523<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace auth_type
+	{name: 19532<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace azure_client_id
+	{name: 19547<<8 | 17, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace azure_environment
+	{name: 19564<<8 | 18, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace azure_login_app_id
+	{name: 2308<<8 | 15, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace azure_tenant_id
+	{name: 19582<<8 | 13, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Workspace azure_use_msi
+	{name: 19595<<8 | 27, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace azure_workspace_resource_id
+	{name: 11303<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace client_id
+	{name: 19622<<8 | 12, typ: 699, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Workspace current_user
+	{name: 19634<<8 | 28, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Workspace experimental_is_unified_host
+	{name: 911<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Workspace file_path
+	{name: 3178<<8 | 22, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace google_service_account
+	{name: 19662<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace host
+	{name: 19666<<8 | 20, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace metadata_service_url
+	{name: 19686<<8 | 7, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace profile
+	{name: 19693<<8 | 13, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace resource_path
+	{name: 16087<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace root_path
+	{name: 19706<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace state_path
+	{name: 19716<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Workspace sync_mode
+	{name: 10333<<8 | 12, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Workspace workspace_id
+	{name: 19725<<8 | 9, typ: 16, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Target artifacts
+	{name: 19734<<8 | 6, typ: 17, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Target bundle
+	{name: 252<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Target cluster_id
+	{name: 262<<8 | 10, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Target compute_id
+	{name: 8458<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Target default
+	{name: 121<<8 | 3, typ: 20, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Target git
+	{name: 321<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Target mode
+	{name: 997<<8 | 11, typ: 25, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Target permissions
+	{name: 19740<<8 | 7, typ: 26, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Target presets
+	{name: 37<<8 | 9, typ: 27, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Target resources
+	{name: 1018<<8 | 6, typ: 322, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Target run_as
+	{name: 19747<<8 | 4, typ: 694, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Target sync
+	{name: 46<<8 | 9, typ: 697, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Target variables
+	{name: 3252<<8 | 9, typ: 698, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Target workspace
+	{name: 139<<8 | 7, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                             // PyDABs enabled
+	{name: 19751<<8 | 8, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Python mutators
+	{name: 37<<8 | 9, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                               // Python resources
+	{name: 19759<<8 | 9, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Python venv_path
+	{name: 19768<<8 | 18, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Experimental deployment_history
+	{name: 19786<<8 | 16, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Experimental immutable_folder
+	{name: 19802<<8 | 6, typ: 705, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Experimental pydabs
+	{name: 19808<<8 | 6, typ: 706, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Experimental python
+	{name: 19814<<8 | 20, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Experimental python_wheel_wrapper
+	{name: 19834<<8 | 7, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Experimental scripts
+	{name: 19841<<8 | 21, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Experimental skip_artifact_cleanup
+	{name: 19862<<8 | 27, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Experimental skip_name_prefix_for_schema
+	{name: 19889<<8 | 17, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Experimental use_legacy_run_as
+	{name: 6714<<8 | 7, typ: 2, class: scAppend, flags: 0, key: 0},                                       // Script content
+	{name: 1446<<8 | 3, typ: 9, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Script env
+	{name: 8458<<8 | 7, typ: 22, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Variable default
+	{name: 1572<<8 | 11, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Variable description
+	{name: 6152<<8 | 6, typ: 696, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Variable lookup
+	{name: 19367<<8 | 9, typ: 12, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Variable sensitive
+	{name: 135<<8 | 4, typ: 2, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Variable type
+	{name: 647<<8 | 5, typ: 22, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Variable value
+	{name: 19906<<8 | 11, typ: 1, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root __locations
+	{name: 19917<<8 | 12, typ: 8, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root __references
+	{name: 19725<<8 | 9, typ: 16, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root artifacts
+	{name: 19734<<8 | 6, typ: 17, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root bundle
+	{name: 19929<<8 | 11, typ: 22, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root definitions
+	{name: 10497<<8 | 12, typ: 703, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Root environments
+	{name: 19940<<8 | 12, typ: 704, class: scAppend, flags: sfOmitEmpty, key: 0},                         // Root experimental
+	{name: 124<<8 | 7, typ: 3, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Root include
+	{name: 997<<8 | 11, typ: 25, class: scAppend, flags: sfOmitEmpty, key: 0},                            // Root permissions
+	{name: 19740<<8 | 7, typ: 26, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root presets
+	{name: 19808<<8 | 6, typ: 706, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root python
+	{name: 37<<8 | 9, typ: 27, class: scAppend, flags: sfOmitEmpty, key: 0},                              // Root resources
+	{name: 1018<<8 | 6, typ: 322, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root run_as
+	{name: 19834<<8 | 7, typ: 708, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root scripts
+	{name: 19747<<8 | 4, typ: 694, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root sync
+	{name: 11691<<8 | 7, typ: 703, class: scAppend, flags: sfOmitEmpty, key: 0},                          // Root targets
+	{name: 46<<8 | 9, typ: 710, class: scAppend, flags: sfOmitEmpty, key: 0},                             // Root variables
+	{name: 3252<<8 | 9, typ: 698, class: scAppend, flags: sfOmitEmpty, key: 0},                           // Root workspace
 }
 
 const schemaNames = "" +
-	"patchedremote_pathsourcebranchcommitbuilddynamic_versionexecutablefilesgitincludepathtypeenabledforc" +
-	"edeployment_idfail_on_active_runslatest_version_idlockactual_branchbundle_root_pathorigin_urlexec_pa" +
-	"thcluster_idcompute_iddatabricks_cli_versiondeploymentengineenvironmentmodenametargetterraformuuidgr" +
-	"oup_namelevelservice_principal_nameuser_nameartifacts_dynamic_versionjobs_max_concurrent_runsname_pr" +
-	"efixpipelines_developmentsource_linked_deploymenttagstrigger_pause_statusdestination_iduser_emailnot" +
-	"ify_on_okretrigger_secondssubscriptionsaggregationdisplaybool_valuedouble_valuestring_valuecolumnval" +
-	"uecomparison_operatorempty_result_statelast_evaluated_atnotificationstatethresholdresourcedepends_on" +
-	"prevent_destroypause_statusquartz_cron_scheduletimezone_idcreate_timecustom_descriptioncustom_summar" +
-	"ycustom_template_formatdisplay_nameeffective_run_asevaluationfile_pathidlifecyclelifecycle_statemodi" +
-	"fied_statusowner_user_nameparametersparent_pathpermissionsquery_textrun_asrun_as_user_namescheduleup" +
-	"date_timeurlwarehouse_idsource_code_pathvalue_fromauto_deploycaller_credential_idprovidergit_reposit" +
-	"oryresolved_committagtimeoutmessagecommandcreatordeployment_artifactsenv_varsgit_sourcehealth_checks" +
-	"can_integrity_protectedscan_omitted_count_is_lower_boundscan_omitted_findings_countscan_statusscan_s" +
-	"uppressed_findings_countscan_vulnerability_db_update_timestatusrunning_instancesactive_instancesenvp" +
-	"ermissiondatabase_nameinstance_nameexperiment_idspace_iddatabasekeyscopesecurable_full_namesecurable" +
-	"_kindsecurable_typeappdescriptionexperimentgenie_spacejobpostgressecretserving_endpointsql_warehouse" +
-	"uc_securablestartedlogs_tablemetrics_tabletraces_tableunity_catalogactive_deploymentapp_statusbudget" +
-	"_policy_idcompute_max_instancescompute_min_instancescompute_sizecompute_statusconfigdefault_git_sour" +
-	"cedefault_source_code_patheffective_budget_policy_ideffective_resourceseffective_usage_policy_ideffe" +
-	"ctive_user_api_scopesforward_user_access_tokenoauth2_app_client_idoauth2_app_integration_idpending_d" +
-	"eploymentresourcesservice_principal_client_idservice_principal_idsource_code_digestspacetelemetry_ex" +
-	"port_destinationsthumbnailthumbnail_paththumbnail_urlupdaterusage_policy_iduser_api_scopesprincipalp" +
-	"rivilegesazure_cmk_access_connector_idazure_cmk_managed_identity_idazure_tenant_idazure_encryption_s" +
-	"ettingsazure_key_vault_key_idcustomer_managed_key_idcommentconnection_namecustom_max_retention_hours" +
-	"grantsisolation_modemanaged_encryption_settingsoptionspropertiesprovider_nameshare_namestorage_rootp" +
-	"ackagerepocoordinatesexclusionscraneggjarmavenpypirequirementswhldefinitionlibrariesmax_clusters_per" +
-	"_userpolicy_family_definition_overridespolicy_family_idmax_workersmin_workersavailabilityebs_volume_" +
-	"countebs_volume_iopsebs_volume_sizeebs_volume_throughputebs_volume_typefirst_on_demandinstance_profi" +
-	"le_arnspot_bid_price_percentzone_idlog_analytics_primary_keylog_analytics_workspace_idcapacity_reser" +
-	"vation_grouplog_analytics_infospot_bid_max_pricedestinationcanned_aclenable_encryptionencryption_typ" +
-	"eendpointkms_keyregiondbfss3volumespasswordusernamebasic_authalternate_node_type_idsaws_context_idbo" +
-	"ot_disk_sizeconfidential_compute_typegoogle_service_accountlocal_ssd_countuse_preemptible_executorsa" +
-	"bfssfilegcsworkspacejobsnotebooksclientsapply_policy_default_valuesautoscaleautotermination_minutesa" +
-	"ws_attributesazure_attributescluster_log_confcluster_namecustom_tagsdata_security_modedependency_mod" +
-	"edocker_imagedriver_instance_pool_iddriver_node_type_flexibilitydriver_node_type_idenable_elastic_di" +
-	"skenable_local_disk_encryptiongcp_attributesinit_scriptsinstance_pool_idis_single_nodekindnode_type_" +
-	"idnum_workerspolicy_idremote_disk_throughputruntime_enginesingle_user_namespark_confspark_env_varssp" +
-	"ark_versionssh_public_keystotal_initial_remote_disk_sizeuse_ml_runtimeworker_node_type_flexibilitywo" +
-	"rkload_typedashboard_iddataset_catalogdataset_schemaembed_credentialsetagserialized_dashboarddestina" +
-	"tion_idsdestination_user_idsemail_addresseson_failureon_unhealthy_tableexcluded_table_full_namesnoti" +
-	"fication_settingsinput_columnsoutput_data_typegranularitieslabel_columnmodel_id_columnprediction_col" +
-	"umnproblem_typetimestamp_columnquartz_cron_expressionassets_dirbaseline_table_namecustom_metricsdrif" +
-	"t_metrics_table_nameeffective_warehouse_idinference_loglatest_monitor_failure_messagemonitor_version" +
-	"monitored_table_nameoutput_schema_idprofile_metrics_table_nameskip_builtin_dashboardslicing_exprssna" +
-	"pshottime_seriesanomaly_detection_configdata_profiling_configobject_idobject_typecreate_database_if_" +
-	"not_existsdatabase_instance_nameuidbranch_timeeffective_lsnlsncapacitychild_instance_refscreation_ti" +
-	"meeffective_capacityeffective_custom_tagseffective_enable_pg_native_logineffective_enable_readable_s" +
-	"econdarieseffective_node_counteffective_retention_window_in_dayseffective_stoppedenable_pg_native_lo" +
-	"ginenable_readable_secondariesnode_countparent_instance_refpg_versionread_only_dnsread_write_dnsrete" +
-	"ntion_window_in_daysstoppedcatalogeffective_table_prefixschematable_prefixuc_trace_locationartifact_" +
-	"locationtrace_locationmanaged_resource_idqueue_urlresource_groupsubscription_idsubscription_namemana" +
-	"ged_aqsmanaged_pubsubmanaged_sqsprovided_aqsprovided_pubsubprovided_sqsalgorithmaws_kms_key_arnsse_e" +
-	"ncryption_detailscredential_nameeffective_enable_file_eventseffective_file_event_queueenable_file_ev" +
-	"entsencryption_detailsfallbackfile_event_queueread_onlyskip_validationfeaturebound_featureparameteri" +
-	"nput_bindingsoutputudfdefault_valuedefault_valuesfeature_nameslookback_windowlookup_keysrename_outpu" +
-	"tstabletimestamp_lookup_keysdeclarative_featurefeature_functionfeature_lookupexclude_columnsextra_pi" +
-	"p_requirementsfeaturesinputrelative_errorrelative_sdaccuracypercentileignore_nullsnoffsetwindow_dura" +
-	"tiondelayeffective_step_durationrefresh_cutoff_offsetstep_durationstep_policyslide_durationcontinuou" +
-	"srollingsawtoothslidingstart_timetumblingapprox_count_distinctapprox_percentileavgcount_functionfirs" +
-	"tfirst_distinctfirst_nlastlast_distinctlast_nmaxminstddev_popstddev_sampsumtime_windowvar_popvar_sam" +
-	"pfunction_pathentityentitiesmax_keysaggregation_functioncolumn_selectioncustom_udfextra_parametersfu" +
-	"nction_typelookupsecondary_keysjob_idjob_run_idjob_contextnotebook_idspark_datetime_formatdataframe_" +
-	"schemadate_partitionentity_columnsfilter_conditionfull_nametimeseries_columntransformation_sqlfeatur" +
-	"e_referencesvariant_expr_pathentity_column_identifierstimeseries_column_identifiersettling_delaydata" +
-	"_typefieldsflat_schemainput_tablesoutput_tablepipeline_idpipeline_statedelta_table_sourcefeature_vie" +
-	"w_sourceiceberg_table_sourcekafka_sourcelatenessrequest_sourcesdp_sourcestream_sourcecatalog_namecre" +
-	"ated_atcreated_byfunctioninputslineage_contextoutput_type_textschema_namecontentformatanswerevaluati" +
-	"on_notequestionquestionssample_questionsvalue_rangevaluestype_hintsqlusage_guidancealiasidentifierin" +
-	"structionleftrelationship_typerightsynonymsexpressionsfiltersmeasuresexample_question_sqlsjoin_specs" +
-	"sql_snippetstext_instructionmcp_connectionenable_entity_matchingenable_format_assistanceexcludecolum" +
-	"n_configsmcp_connectionssql_functionstablesbenchmarksinstructionseffective_parent_pathgenie_agent_id" +
-	"serialized_spacetitleazure_disk_volume_typedisk_countdisk_iopsdisk_sizedisk_throughputdisk_typegcp_a" +
-	"vailabilitydisk_specidle_instance_autotermination_minutesinstance_pool_namemax_capacitymin_idle_inst" +
-	"ancesnode_type_flexibilitypreloaded_docker_imagespreloaded_spark_versionspermission_levelaclbundle_i" +
-	"dcan_manageremote_rootzip_pathon_bundle_deployon_file_changeon_value_changetriggerstriggers_stateful" +
-	"l_refreshfull_refresh_selectionrefresh_flow_selectionrefresh_selectionreset_checkpoint_selectiondbt_" +
-	"commandsduration_targetidempotency_tokenjar_paramsjob_parametersnotebook_paramsonlyperformance_targe" +
-	"tpipeline_paramspython_named_paramspython_paramsqueueresolved_job_idspark_submit_paramssql_paramsday" +
-	"_of_weekstart_hourmaintenance_windowtask_retry_modemetadata_file_pathversion_idno_alert_for_skipped_" +
-	"runson_duration_warning_threshold_exceededon_maintenance_completeon_maintenance_starton_starton_stre" +
-	"aming_backlog_exceededon_successvariablesenvironment_variables_keyspecbase_environmentclientdependen" +
-	"ciesenvironment_versionimage_urijava_dependenciesproject_environmentenvironment_keyused_commitdirty_" +
-	"stateimport_from_git_branchjob_config_pathpatternsgit_branchgit_commitgit_providergit_snapshotgit_ta" +
-	"ggit_urljob_sourcesparse_checkoutmetricoprulesjob_cluster_keynew_clusterserverless_computeserverless" +
-	"_compute_idno_alert_for_canceled_runsdefaultsql_query_idtrigger_modesql_conditionlabelsenable_confid" +
-	"ence_scoresenable_rationalesinline_labelsmultilabelversionenable_citationsdescription_element_typesi" +
-	"mage_output_pathpage_rangeinput_columnmerge_key_columnstable_namevolume_pathai_classifyai_extractai_" +
-	"parse_documentdelta_tablevolumeaccelerator_countaccelerator_pool_idaccelerator_typeprovisioned_capac" +
-	"ity_idcommand_pathcomputecode_source_pathdeploymentsdocker_image_urlmlflow_artifact_locationmlflow_e" +
-	"xperiment_directorymlflow_runpriority_classunity_catalog_image_pathalert_idsubscribersworkspace_path" +
-	"clean_room_namenotebook_base_parametersnotebook_namehardware_acceleratorpage_idwidget_idfile_formati" +
-	"nclude_applied_filterswidgetspage_idspage_selectiondata_attachmentpage_attachmentattachmentcustom_su" +
-	"bjectpausedsubscriptionconnection_resource_namedbt_cloud_job_iddbt_platform_job_idcommandsprofiles_d" +
-	"irectoryproject_directoryoutcometask_keyconcurrencytaskgpu_node_pool_idgpu_typenum_gpusdl_runtime_im" +
-	"agemlflow_experiment_nametraining_script_pathyaml_parametersyaml_parameters_file_pathbase_parameters" +
-	"notebook_pathalert_on_last_attemptauthentication_methodmodel_nameoverwrite_existingstorage_modeworks" +
-	"pace_namepower_bi_modelrefresh_after_updatemainentry_pointnamed_parameterspackage_namejar_urimain_cl" +
-	"ass_namerun_as_replpython_filepause_subscriptionsquery_idalertdashboardqueryai_function_taskai_runti" +
-	"me_taskalert_taskclean_rooms_notebook_taskcondition_taskdashboard_taskdbt_cloud_taskdbt_platform_tas" +
-	"kdbt_taskdisable_auto_optimizationdisabledemail_notificationsexisting_cluster_idfor_each_taskgen_ai_" +
-	"compute_taskhealthmax_retriesmin_retry_interval_millisnotebook_taskpipeline_taskpower_bi_taskpython_" +
-	"operator_taskpython_wheel_taskretry_on_timeoutrun_ifrun_job_taskspark_jar_taskspark_python_taskspark" +
-	"_submit_tasksql_tasktimeout_secondswebhook_notificationsmin_time_between_triggers_secondswait_after_" +
-	"last_change_secondsworkspace_idif_statusaliasesconditionsecurable_nameintervalunittable_namesfile_ar" +
-	"rivaljob_completionmodelperiodictable_updateoverridesedit_modeenvironment_variablesenvironmentsjob_c" +
-	"lustersmax_concurrent_runstaskstriggercron_expressionon_duration_warningtable_name_prefixsecondary_k" +
-	"ey_indexonline_store_nameserving_optimizationslatest_entity_purge_operationfreshness_targetmax_rows_" +
-	"per_secondshuffle_partitionsmin_time_between_triggerswait_after_last_changecron_schedulecron_schedul" +
-	"e_triggerexternal_triggerfeature_nameis_onlinelast_materialization_timelatest_backfill_operationmate" +
-	"rialization_set_idmaterialized_feature_idnotificationsoffline_store_configonline_store_configoperati" +
-	"onspipeline_schedule_statestreaming_modetable_triggermaterialized_featuresrenewal_periodrequeststoke" +
-	"nsis_deletedinclude_tool_selectorsrate_limitssource_connectionmcp_service_idparentplaintextsecret_re" +
-	"ferenceaccess_key_idsecret_access_keyaws_access_keyservice_credentialdirectapi_keyrelayedclient_idcl" +
-	"ient_secrettenant_idbase_urlentra_service_principalapi_key_nameapi_key_valueheader_authproject_idorg" +
-	"anizationdefault_discount_basis_pointsendpoint_routenative_api_typesallow_all_targetsamazon_bedrocka" +
-	"nthropicazure_openaibedrock_mantlecustomforward_headersforward_query_parametersforward_unmanaged_pat" +
-	"hsgemini_enterpriseinference_tablemicrosoft_foundryopenaipricingprovider_typetargetsmodel_provider_s" +
-	"ervice_idmodel_provider_servicemodel_serving_endpointdestination_typeexternal_model_configpay_per_to" +
-	"ken_configprovisioned_throughput_configtraffic_percentagedestinationsroutingmodel_service_idbehavior" +
-	"invalid_keywordspiisafetyvalid_topicscallsfallback_configguardrailsinference_table_configusage_track" +
-	"ing_configai21labs_api_keyai21labs_api_key_plaintextaws_access_key_idaws_access_key_id_plaintextaws_" +
-	"regionaws_secret_access_keyaws_secret_access_key_plaintextbedrock_provideruc_service_credential_name" +
-	"anthropic_api_keyanthropic_api_key_plaintextcohere_api_basecohere_api_keycohere_api_key_plaintextval" +
-	"ue_plaintexttokentoken_plaintextapi_key_authbearer_token_authcustom_provider_urldatabricks_api_token" +
-	"databricks_api_token_plaintextdatabricks_workspace_urlprivate_keyprivate_key_plaintextmicrosoft_entr" +
-	"a_client_idmicrosoft_entra_client_secretmicrosoft_entra_client_secret_plaintextmicrosoft_entra_tenan" +
-	"t_idopenai_api_baseopenai_api_keyopenai_api_key_plaintextopenai_api_typeopenai_api_versionopenai_dep" +
-	"loyment_nameopenai_organizationpalm_api_keypalm_api_key_plaintextai21labs_configamazon_bedrock_confi" +
-	"ganthropic_configcohere_configcustom_provider_configdatabricks_model_serving_configgoogle_cloud_vert" +
-	"ex_ai_configopenai_configpalm_configburst_scaling_enabledentity_nameentity_versionenvironment_varsex" +
-	"ternal_modelmax_provisioned_concurrencymax_provisioned_throughputmax_replicasmin_provisioned_concurr" +
-	"encymin_provisioned_throughputmin_replicasprovisioned_model_unitsscale_to_zero_enabledworkload_sizem" +
-	"odel_versionserved_entity_nameserved_model_nameroutesauto_capture_configserved_entitiesserved_models" +
-	"traffic_configon_update_failureon_update_successsampling_fractionannotations_tableenabled_telemetry_" +
-	"featurestelemetry_profile_idai_gatewayroute_optimizedtelemetry_configlabelsource_catalogconnection_i" +
-	"dconnection_parametersgateway_storage_cataloggateway_storage_namegateway_storage_schemavolume_nameda" +
-	"ys_of_weektime_zone_idmin_interval_hourscursor_columnsdeletion_conditionhard_deletion_sync_min_inter" +
-	"val_in_secondsincrementalreport_parametersauto_full_refresh_policyclustering_columnsenable_auto_clus" +
-	"teringinclude_columnsprimary_keysquery_based_connector_configrow_filtersalesforce_include_formula_fi" +
-	"eldsscd_typesequence_bysource_metadata_columntable_propertiesworkday_report_parametersdestination_ca" +
-	"talogdestination_schemadestination_tablesource_urltable_configurationcalculated_metricsdimensionsinc" +
-	"lude_all_report_suitesinclude_specific_report_suitesmetricssegmentsaggregation_windowcustom_report_o" +
-	"ptionssync_start_dateinclude_confluence_spacesmodified_aftermodified_beforepath_filtercorrupt_record" +
-	"_columnfile_filtersformat_optionsignore_corrupt_filesinfer_column_typesreader_case_sensitiverescued_" +
-	"data_columnschema_evolution_modeschema_hintssingle_variant_columnentity_typefile_ingestion_optionsre" +
-	"source_fieldslookback_window_daysmanager_account_idinclude_jira_spacessubjectconfluent_optionsprotob" +
-	"uf_message_nameparse_modeschema_file_pathschema_registryas_variantdesc_file_pathmessage_namerecursiv" +
-	"e_fields_max_depthavro_optionsjson_optionsoutput_columnprotobuf_optionsclient_configkey_transformerm" +
-	"ax_offsets_per_triggerstarting_offsettopic_patterntopicsvalue_transformerentity_granularityfindertim" +
-	"e_granularityaction_attribution_windowsaction_breakdownsaction_report_timebreakdownstime_incrementcu" +
-	"stom_insights_lookback_windowstart_dateattachment_modebody_formatfolder_filterinclude_foldersinclude" +
-	"_mailboxesinclude_sendersinclude_subjectssender_filtersubject_filterenforce_schemadata_levelquery_li" +
-	"fetimereport_typeadobe_analytics_optionsapi_source_connector_optionsconfluence_optionsgdrive_options" +
-	"google_ads_optionsjira_optionskafka_optionslinkedin_ads_optionsmarketo_optionsmeta_ads_optionsonedri" +
-	"ve_optionsoutlook_optionsrabbitmq_optionsreddit_ads_optionssharepoint_optionssmartsheet_optionstikto" +
-	"k_ads_optionszendesk_support_optionsfanout_bytransformsconnector_optionsfanout_optionssource_schemas" +
-	"ource_tablereportconfigspublication_nameslot_nameslot_configapi_source_connector_configgoogle_ads_co" +
-	"nfigconnector_typedata_staging_optionsfull_refresh_windowingest_from_uc_foreign_catalogingestion_gat" +
-	"eway_idnetsuite_jar_pathobjectssource_configurationssource_typeglobnotebookalertsemail_recipientssou" +
-	"rcescronmanualallow_duplicate_namescascade_on_destroychannelclustersconfigurationdevelopmentdry_rune" +
-	"ditionevent_loggateway_definitioningestion_definitionphotonrestart_windowroot_pathserverlessstoraget" +
-	"estingbranch_idexpire_timeis_protectedno_expirypurge_on_deletereplace_existingsource_branchsource_br" +
-	"anch_lsnsource_branch_timesource_snapshotttlcatalog_idcreate_database_if_missingpostgres_databasedb_" +
-	"aggregates_enableddb_extra_search_pathdb_max_rowsdb_schemasjwt_cache_max_lifetimejwt_role_claim_keyo" +
-	"penapi_modeserver_cors_allowed_originsserver_timing_enableddatabase_idrolepg_settingsautoscaling_lim" +
-	"it_max_cuautoscaling_limit_min_cuendpoint_idendpoint_typegroupno_suspensionsettingssuspend_timeout_d" +
-	"urationdefault_branchdefault_endpoint_settingshistory_retention_durationbypassrlscreatedbcreaterolea" +
-	"ttributesauth_methodidentity_typemembership_rolespostgres_rolerole_idhourdaydaily_schedulemonthly_sc" +
-	"heduleretentionweekly_schedulecolumn_namecolumn_typemaintenancepipeline_channelstorage_catalogstorag" +
-	"e_schemapg_typesizeaccelerated_synccreate_database_objects_if_missingexisting_pipeline_idextra_colum" +
-	"nsnew_pipeline_specprimary_key_columnsscheduling_policysource_table_full_namesynced_table_idtimeseri" +
-	"es_keytype_overrideslabel_colmodel_id_colprediction_colprediction_proba_coltimestamp_colon_new_class" +
-	"ification_tag_detecteddata_classification_configlatest_monitor_failure_msgoutput_schema_namealias_na" +
-	"meversion_numbrowse_onlymetastore_idownerstorage_locationupdated_atupdated_bystorage_typesecret_stor" +
-	"agedns_nameresource_idbackend_typekeyvault_metadataeffective_ownereffective_valuedbsql_versionauto_s" +
-	"top_minscluster_sizecreator_namecustomer_version_labelenable_photonenable_serverless_computemax_dbum" +
-	"ax_num_clustersmin_num_clustersreyden_cluster_size_multiplierspot_instance_policystatement_timeoutwa" +
-	"rehouse_typeestimated_completion_time_secondslatest_version_currently_processingprovisioning_phasesy" +
-	"nc_progress_completionsynced_row_counttotal_row_countinitial_pipeline_sync_progresslast_processed_co" +
-	"mmit_versiontimestampdelta_commit_timestampdelta_commit_versiondelta_table_sync_infosync_end_timesta" +
-	"mpsync_start_timestamptriggered_update_progresscontinuous_update_statusdetailed_statefailed_statusla" +
-	"st_syncprovisioning_statustriggered_update_statusdata_synchronization_statuseffective_database_insta" +
-	"nce_nameeffective_logical_database_namelogical_database_nameunity_catalog_provisioning_statetarget_q" +
-	"psembedding_model_endpoint_namemodel_endpoint_name_for_queryembedding_dimensioncolumns_to_indexcolum" +
-	"ns_to_syncembedding_source_columnsembedding_vector_columnsembedding_writeback_tablepipeline_typesche" +
-	"ma_jsondelta_sync_index_specdirect_access_index_specendpoint_nameindex_subtypeindex_typeprimary_keyv" +
-	"olume_typeappscatalogscluster_policiesdashboardsdata_quality_monitorsdatabase_catalogsdatabase_insta" +
-	"ncesexperimentsexternal_locationsfeature_specsgenie_agentsgenie_spacesinstance_poolsinternal_immutab" +
-	"le_snapshotsjob_runsmaterialization_setsmcp_servicesmodel_provider_servicesmodel_servicesmodel_servi" +
-	"ng_endpointsmodelspipelinespostgres_branchespostgres_catalogspostgres_data_apispostgres_databasespos" +
-	"tgres_endpointspostgres_projectspostgres_rolespostgres_snapshot_schedulespostgres_synced_tablesquali" +
-	"ty_monitorsregistered_modelsschemassecret_scopessecretssql_warehousessynced_database_tablesvector_se" +
-	"arch_endpointsvector_search_indexespathsclustercluster_policyinstance_poolmetastorenotification_dest" +
-	"inationpipelineservice_principalusage_policywarehousesensitive$refprimaryfamilyNamegivenNameactivedi" +
-	"splayNamedomain_friendly_nameemailsentitlementsexternalIdgroupsrolesshort_nameuserNameaccount_idarti" +
-	"fact_pathauth_typeazure_client_idazure_environmentazure_login_app_idazure_use_msiazure_workspace_res" +
-	"ource_idcurrent_userexperimental_is_unified_hosthostmetadata_service_urlprofileresource_pathstate_pa" +
-	"thsync_modeartifactsbundlepresetssyncmutatorsvenv_pathdeployment_historyimmutable_folderpydabspython" +
-	"python_wheel_wrapperscriptsskip_artifact_cleanupskip_name_prefix_for_schemause_legacy_run_asdefiniti" +
-	"onsexperimental"
+	"fileslocationsversionexpressionsotherresourcesvariablespatchedremote_pathsourcebranchcommitbuilddyna" +
+	"mic_versionexecutablegitincludepathtypeenabledforcedeployment_idfail_on_active_runslatest_version_id" +
+	"lockactual_branchbundle_root_pathorigin_urlexec_pathcluster_idcompute_iddatabricks_cli_versiondeploy" +
+	"mentengineenvironmentmodenametargetterraformuuidgroup_namelevelservice_principal_nameuser_nameartifa" +
+	"cts_dynamic_versionjobs_max_concurrent_runsname_prefixpipelines_developmentsource_linked_deploymentt" +
+	"agstrigger_pause_statusdestination_iduser_emailnotify_on_okretrigger_secondssubscriptionsaggregation" +
+	"displaybool_valuedouble_valuestring_valuecolumnvaluecomparison_operatorempty_result_statelast_evalua" +
+	"ted_atnotificationstatethresholdresourcedepends_onprevent_destroypause_statusquartz_cron_scheduletim" +
+	"ezone_idcreate_timecustom_descriptioncustom_summarycustom_template_formatdisplay_nameeffective_run_a" +
+	"sevaluationfile_pathidlifecyclelifecycle_statemodified_statusowner_user_nameparametersparent_pathper" +
+	"missionsquery_textrun_asrun_as_user_namescheduleupdate_timeurlwarehouse_idsource_code_pathvalue_from" +
+	"auto_deploycaller_credential_idprovidergit_repositoryresolved_committagtimeoutmessagecommandcreatord" +
+	"eployment_artifactsenv_varsgit_sourcehealth_checkscan_integrity_protectedscan_omitted_count_is_lower" +
+	"_boundscan_omitted_findings_countscan_statusscan_suppressed_findings_countscan_vulnerability_db_upda" +
+	"te_timestatusrunning_instancesactive_instancesenvpermissiondatabase_nameinstance_nameexperiment_idsp" +
+	"ace_iddatabasekeyscopesecurable_full_namesecurable_kindsecurable_typeappdescriptionexperimentgenie_s" +
+	"pacejobpostgressecretserving_endpointsql_warehouseuc_securablestartedlogs_tablemetrics_tabletraces_t" +
+	"ableunity_catalogactive_deploymentapp_statusbudget_policy_idcompute_max_instancescompute_min_instanc" +
+	"escompute_sizecompute_statusconfigdefault_git_sourcedefault_source_code_patheffective_budget_policy_" +
+	"ideffective_resourceseffective_usage_policy_ideffective_user_api_scopesforward_user_access_tokenoaut" +
+	"h2_app_client_idoauth2_app_integration_idpending_deploymentservice_principal_client_idservice_princi" +
+	"pal_idsource_code_digestspacetelemetry_export_destinationsthumbnailthumbnail_paththumbnail_urlupdate" +
+	"rusage_policy_iduser_api_scopesprincipalprivilegesazure_cmk_access_connector_idazure_cmk_managed_ide" +
+	"ntity_idazure_tenant_idazure_encryption_settingsazure_key_vault_key_idcustomer_managed_key_idcomment" +
+	"connection_namecustom_max_retention_hoursgrantsisolation_modemanaged_encryption_settingsoptionsprope" +
+	"rtiesprovider_nameshare_namestorage_rootpackagerepocoordinatesexclusionscraneggjarmavenpypirequireme" +
+	"ntswhldefinitionlibrariesmax_clusters_per_userpolicy_family_definition_overridespolicy_family_idmax_" +
+	"workersmin_workersavailabilityebs_volume_countebs_volume_iopsebs_volume_sizeebs_volume_throughputebs" +
+	"_volume_typefirst_on_demandinstance_profile_arnspot_bid_price_percentzone_idlog_analytics_primary_ke" +
+	"ylog_analytics_workspace_idcapacity_reservation_grouplog_analytics_infospot_bid_max_pricedestination" +
+	"canned_aclenable_encryptionencryption_typeendpointkms_keyregiondbfss3volumespasswordusernamebasic_au" +
+	"thalternate_node_type_idsaws_context_idboot_disk_sizeconfidential_compute_typegoogle_service_account" +
+	"local_ssd_countuse_preemptible_executorsabfssfilegcsworkspacejobsnotebooksclientsapply_policy_defaul" +
+	"t_valuesautoscaleautotermination_minutesaws_attributesazure_attributescluster_log_confcluster_namecu" +
+	"stom_tagsdata_security_modedependency_modedocker_imagedriver_instance_pool_iddriver_node_type_flexib" +
+	"ilitydriver_node_type_idenable_elastic_diskenable_local_disk_encryptiongcp_attributesinit_scriptsins" +
+	"tance_pool_idis_single_nodekindnode_type_idnum_workerspolicy_idremote_disk_throughputruntime_engines" +
+	"ingle_user_namespark_confspark_env_varsspark_versionssh_public_keystotal_initial_remote_disk_sizeuse" +
+	"_ml_runtimeworker_node_type_flexibilityworkload_typedashboard_iddataset_catalogdataset_schemaembed_c" +
+	"redentialsetagserialized_dashboarddestination_idsdestination_user_idsemail_addresseson_failureon_unh" +
+	"ealthy_tableexcluded_table_full_namesnotification_settingsinput_columnsoutput_data_typegranularities" +
+	"label_columnmodel_id_columnprediction_columnproblem_typetimestamp_columnquartz_cron_expressionassets" +
+	"_dirbaseline_table_namecustom_metricsdrift_metrics_table_nameeffective_warehouse_idinference_loglate" +
+	"st_monitor_failure_messagemonitor_versionmonitored_table_nameoutput_schema_idprofile_metrics_table_n" +
+	"ameskip_builtin_dashboardslicing_exprssnapshottime_seriesanomaly_detection_configdata_profiling_conf" +
+	"igobject_idobject_typecreate_database_if_not_existsdatabase_instance_nameuidbranch_timeeffective_lsn" +
+	"lsncapacitychild_instance_refscreation_timeeffective_capacityeffective_custom_tagseffective_enable_p" +
+	"g_native_logineffective_enable_readable_secondarieseffective_node_counteffective_retention_window_in" +
+	"_dayseffective_stoppedenable_pg_native_loginenable_readable_secondariesnode_countparent_instance_ref" +
+	"pg_versionread_only_dnsread_write_dnsretention_window_in_daysstoppedcatalogeffective_table_prefixsch" +
+	"ematable_prefixuc_trace_locationartifact_locationtrace_locationmanaged_resource_idqueue_urlresource_" +
+	"groupsubscription_idsubscription_namemanaged_aqsmanaged_pubsubmanaged_sqsprovided_aqsprovided_pubsub" +
+	"provided_sqsalgorithmaws_kms_key_arnsse_encryption_detailscredential_nameeffective_enable_file_event" +
+	"seffective_file_event_queueenable_file_eventsencryption_detailsfallbackfile_event_queueread_onlyskip" +
+	"_validationfeaturebound_featureparameterinput_bindingsoutputudfdefault_valuedefault_valuesfeature_na" +
+	"meslookback_windowlookup_keysrename_outputstabletimestamp_lookup_keysdeclarative_featurefeature_func" +
+	"tionfeature_lookupexclude_columnsextra_pip_requirementsfeaturesinputrelative_errorrelative_sdaccurac" +
+	"ypercentileignore_nullsnoffsetwindow_durationdelayeffective_step_durationrefresh_cutoff_offsetstep_d" +
+	"urationstep_policyslide_durationcontinuousrollingsawtoothslidingstart_timetumblingapprox_count_disti" +
+	"nctapprox_percentileavgcount_functionfirstfirst_distinctfirst_nlastlast_distinctlast_nmaxminstddev_p" +
+	"opstddev_sampsumtime_windowvar_popvar_sampfunction_pathentityentitiesmax_keysaggregation_functioncol" +
+	"umn_selectioncustom_udfextra_parametersfunction_typelookupsecondary_keysjob_idjob_run_idjob_contextn" +
+	"otebook_idspark_datetime_formatdataframe_schemadate_partitionentity_columnsfilter_conditionfull_name" +
+	"timeseries_columntransformation_sqlfeature_referencesvariant_expr_pathentity_column_identifierstimes" +
+	"eries_column_identifiersettling_delaydata_typefieldsflat_schemainput_tablesoutput_tablepipeline_idpi" +
+	"peline_statedelta_table_sourcefeature_view_sourceiceberg_table_sourcekafka_sourcelatenessrequest_sou" +
+	"rcesdp_sourcestream_sourcecatalog_namecreated_atcreated_byfunctioninputslineage_contextoutput_type_t" +
+	"extschema_namecontentformatanswerevaluation_notequestionquestionssample_questionsvalue_rangevaluesty" +
+	"pe_hintsqlusage_guidancealiasidentifierinstructionleftrelationship_typerightsynonymsfiltersmeasurese" +
+	"xample_question_sqlsjoin_specssql_snippetstext_instructionmcp_connectionenable_entity_matchingenable" +
+	"_format_assistanceexcludecolumn_configsmcp_connectionssql_functionstablesbenchmarksinstructionseffec" +
+	"tive_parent_pathgenie_agent_idserialized_spacetitleazure_disk_volume_typedisk_countdisk_iopsdisk_siz" +
+	"edisk_throughputdisk_typegcp_availabilitydisk_specidle_instance_autotermination_minutesinstance_pool" +
+	"_namemax_capacitymin_idle_instancesnode_type_flexibilitypreloaded_docker_imagespreloaded_spark_versi" +
+	"onspermission_levelaclbundle_idcan_manageremote_rootzip_pathon_bundle_deployon_file_changeon_value_c" +
+	"hangetriggerstriggers_statefull_refreshfull_refresh_selectionrefresh_flow_selectionrefresh_selection" +
+	"reset_checkpoint_selectiondbt_commandsduration_targetidempotency_tokenjar_paramsjob_parametersnotebo" +
+	"ok_paramsonlyperformance_targetpipeline_paramspython_named_paramspython_paramsqueueresolved_job_idsp" +
+	"ark_submit_paramssql_paramsday_of_weekstart_hourmaintenance_windowtask_retry_modemetadata_file_pathv" +
+	"ersion_idno_alert_for_skipped_runson_duration_warning_threshold_exceededon_maintenance_completeon_ma" +
+	"intenance_starton_starton_streaming_backlog_exceededon_successenvironment_variables_keyspecbase_envi" +
+	"ronmentclientdependenciesenvironment_versionimage_urijava_dependenciesproject_environmentenvironment" +
+	"_keyused_commitdirty_stateimport_from_git_branchjob_config_pathpatternsgit_branchgit_commitgit_provi" +
+	"dergit_snapshotgit_taggit_urljob_sourcesparse_checkoutmetricoprulesjob_cluster_keynew_clusterserverl" +
+	"ess_computeserverless_compute_idno_alert_for_canceled_runsdefaultsql_query_idtrigger_modesql_conditi" +
+	"onlabelsenable_confidence_scoresenable_rationalesinline_labelsmultilabelenable_citationsdescription_" +
+	"element_typesimage_output_pathpage_rangeinput_columnmerge_key_columnstable_namevolume_pathai_classif" +
+	"yai_extractai_parse_documentdelta_tablevolumeaccelerator_countaccelerator_pool_idaccelerator_typepro" +
+	"visioned_capacity_idcommand_pathcomputecode_source_pathdeploymentsdocker_image_urlmlflow_artifact_lo" +
+	"cationmlflow_experiment_directorymlflow_runpriority_classunity_catalog_image_pathalert_idsubscribers" +
+	"workspace_pathclean_room_namenotebook_base_parametersnotebook_namehardware_acceleratorpage_idwidget_" +
+	"idfile_formatinclude_applied_filterswidgetspage_idspage_selectiondata_attachmentpage_attachmentattac" +
+	"hmentcustom_subjectpausedsubscriptionconnection_resource_namedbt_cloud_job_iddbt_platform_job_idcomm" +
+	"andsprofiles_directoryproject_directoryoutcometask_keyconcurrencytaskgpu_node_pool_idgpu_typenum_gpu" +
+	"sdl_runtime_imagemlflow_experiment_nametraining_script_pathyaml_parametersyaml_parameters_file_pathb" +
+	"ase_parametersnotebook_pathalert_on_last_attemptauthentication_methodmodel_nameoverwrite_existingsto" +
+	"rage_modeworkspace_namepower_bi_modelrefresh_after_updatemainentry_pointnamed_parameterspackage_name" +
+	"jar_urimain_class_namerun_as_replpython_filepause_subscriptionsquery_idalertdashboardqueryai_functio" +
+	"n_taskai_runtime_taskalert_taskclean_rooms_notebook_taskcondition_taskdashboard_taskdbt_cloud_taskdb" +
+	"t_platform_taskdbt_taskdisable_auto_optimizationdisabledemail_notificationsexisting_cluster_idfor_ea" +
+	"ch_taskgen_ai_compute_taskhealthmax_retriesmin_retry_interval_millisnotebook_taskpipeline_taskpower_" +
+	"bi_taskpython_operator_taskpython_wheel_taskretry_on_timeoutrun_ifrun_job_taskspark_jar_taskspark_py" +
+	"thon_taskspark_submit_tasksql_tasktimeout_secondswebhook_notificationsmin_time_between_triggers_seco" +
+	"ndswait_after_last_change_secondsworkspace_idif_statusaliasesconditionsecurable_nameintervalunittabl" +
+	"e_namesfile_arrivaljob_completionmodelperiodictable_updateoverridesedit_modeenvironment_variablesenv" +
+	"ironmentsjob_clustersmax_concurrent_runstaskstriggercron_expressionon_duration_warningtable_name_pre" +
+	"fixsecondary_key_indexonline_store_nameserving_optimizationslatest_entity_purge_operationfreshness_t" +
+	"argetmax_rows_per_secondshuffle_partitionsmin_time_between_triggerswait_after_last_changecron_schedu" +
+	"lecron_schedule_triggerexternal_triggerfeature_nameis_onlinelast_materialization_timelatest_backfill" +
+	"_operationmaterialization_set_idmaterialized_feature_idnotificationsoffline_store_configonline_store" +
+	"_configoperationspipeline_schedule_statestreaming_modetable_triggermaterialized_featuresrenewal_peri" +
+	"odrequeststokensis_deletedinclude_tool_selectorsrate_limitssource_connectionmcp_service_idparentplai" +
+	"ntextsecret_referenceaccess_key_idsecret_access_keyaws_access_keyservice_credentialdirectapi_keyrela" +
+	"yedclient_idclient_secrettenant_idbase_urlentra_service_principalapi_key_nameapi_key_valueheader_aut" +
+	"hproject_idorganizationdefault_discount_basis_pointsendpoint_routenative_api_typesallow_all_targetsa" +
+	"mazon_bedrockanthropicazure_openaibedrock_mantlecustomforward_headersforward_query_parametersforward" +
+	"_unmanaged_pathsgemini_enterpriseinference_tablemicrosoft_foundryopenaipricingprovider_typetargetsmo" +
+	"del_provider_service_idmodel_provider_servicemodel_serving_endpointdestination_typeexternal_model_co" +
+	"nfigpay_per_token_configprovisioned_throughput_configtraffic_percentagedestinationsroutingmodel_serv" +
+	"ice_idbehaviorinvalid_keywordspiisafetyvalid_topicscallsfallback_configguardrailsinference_table_con" +
+	"figusage_tracking_configai21labs_api_keyai21labs_api_key_plaintextaws_access_key_idaws_access_key_id" +
+	"_plaintextaws_regionaws_secret_access_keyaws_secret_access_key_plaintextbedrock_provideruc_service_c" +
+	"redential_nameanthropic_api_keyanthropic_api_key_plaintextcohere_api_basecohere_api_keycohere_api_ke" +
+	"y_plaintextvalue_plaintexttokentoken_plaintextapi_key_authbearer_token_authcustom_provider_urldatabr" +
+	"icks_api_tokendatabricks_api_token_plaintextdatabricks_workspace_urlprivate_keyprivate_key_plaintext" +
+	"microsoft_entra_client_idmicrosoft_entra_client_secretmicrosoft_entra_client_secret_plaintextmicroso" +
+	"ft_entra_tenant_idopenai_api_baseopenai_api_keyopenai_api_key_plaintextopenai_api_typeopenai_api_ver" +
+	"sionopenai_deployment_nameopenai_organizationpalm_api_keypalm_api_key_plaintextai21labs_configamazon" +
+	"_bedrock_configanthropic_configcohere_configcustom_provider_configdatabricks_model_serving_configgoo" +
+	"gle_cloud_vertex_ai_configopenai_configpalm_configburst_scaling_enabledentity_nameentity_versionenvi" +
+	"ronment_varsexternal_modelmax_provisioned_concurrencymax_provisioned_throughputmax_replicasmin_provi" +
+	"sioned_concurrencymin_provisioned_throughputmin_replicasprovisioned_model_unitsscale_to_zero_enabled" +
+	"workload_sizemodel_versionserved_entity_nameserved_model_nameroutesauto_capture_configserved_entitie" +
+	"sserved_modelstraffic_configon_update_failureon_update_successsampling_fractionannotations_tableenab" +
+	"led_telemetry_featurestelemetry_profile_idai_gatewayroute_optimizedtelemetry_configlabelsource_catal" +
+	"ogconnection_idconnection_parametersgateway_storage_cataloggateway_storage_namegateway_storage_schem" +
+	"avolume_namedays_of_weektime_zone_idmin_interval_hourscursor_columnsdeletion_conditionhard_deletion_" +
+	"sync_min_interval_in_secondsincrementalreport_parametersauto_full_refresh_policyclustering_columnsen" +
+	"able_auto_clusteringinclude_columnsprimary_keysquery_based_connector_configrow_filtersalesforce_incl" +
+	"ude_formula_fieldsscd_typesequence_bysource_metadata_columntable_propertiesworkday_report_parameters" +
+	"destination_catalogdestination_schemadestination_tablesource_urltable_configurationcalculated_metric" +
+	"sdimensionsinclude_all_report_suitesinclude_specific_report_suitesmetricssegmentsaggregation_windowc" +
+	"ustom_report_optionssync_start_dateinclude_confluence_spacesmodified_aftermodified_beforepath_filter" +
+	"corrupt_record_columnfile_filtersformat_optionsignore_corrupt_filesinfer_column_typesreader_case_sen" +
+	"sitiverescued_data_columnschema_evolution_modeschema_hintssingle_variant_columnentity_typefile_inges" +
+	"tion_optionsresource_fieldslookback_window_daysmanager_account_idinclude_jira_spacessubjectconfluent" +
+	"_optionsprotobuf_message_nameparse_modeschema_file_pathschema_registryas_variantdesc_file_pathmessag" +
+	"e_namerecursive_fields_max_depthavro_optionsjson_optionsoutput_columnprotobuf_optionsclient_configke" +
+	"y_transformermax_offsets_per_triggerstarting_offsettopic_patterntopicsvalue_transformerentity_granul" +
+	"arityfindertime_granularityaction_attribution_windowsaction_breakdownsaction_report_timebreakdownsti" +
+	"me_incrementcustom_insights_lookback_windowstart_dateattachment_modebody_formatfolder_filterinclude_" +
+	"foldersinclude_mailboxesinclude_sendersinclude_subjectssender_filtersubject_filterenforce_schemadata" +
+	"_levelquery_lifetimereport_typeadobe_analytics_optionsapi_source_connector_optionsconfluence_options" +
+	"gdrive_optionsgoogle_ads_optionsjira_optionskafka_optionslinkedin_ads_optionsmarketo_optionsmeta_ads" +
+	"_optionsonedrive_optionsoutlook_optionsrabbitmq_optionsreddit_ads_optionssharepoint_optionssmartshee" +
+	"t_optionstiktok_ads_optionszendesk_support_optionsfanout_bytransformsconnector_optionsfanout_options" +
+	"source_schemasource_tablereportconfigspublication_nameslot_nameslot_configapi_source_connector_confi" +
+	"ggoogle_ads_configconnector_typedata_staging_optionsfull_refresh_windowingest_from_uc_foreign_catalo" +
+	"gingestion_gateway_idnetsuite_jar_pathobjectssource_configurationssource_typeglobnotebookalertsemail" +
+	"_recipientssourcescronmanualallow_duplicate_namescascade_on_destroychannelclustersconfigurationdevel" +
+	"opmentdry_runeditionevent_loggateway_definitioningestion_definitionphotonrestart_windowroot_pathserv" +
+	"erlessstoragetestingbranch_idexpire_timeis_protectedno_expirypurge_on_deletereplace_existingsource_b" +
+	"ranchsource_branch_lsnsource_branch_timesource_snapshotttlcatalog_idcreate_database_if_missingpostgr" +
+	"es_databasedb_aggregates_enableddb_extra_search_pathdb_max_rowsdb_schemasjwt_cache_max_lifetimejwt_r" +
+	"ole_claim_keyopenapi_modeserver_cors_allowed_originsserver_timing_enableddatabase_idrolepg_settingsa" +
+	"utoscaling_limit_max_cuautoscaling_limit_min_cuendpoint_idendpoint_typegroupno_suspensionsettingssus" +
+	"pend_timeout_durationdefault_branchdefault_endpoint_settingshistory_retention_durationbypassrlscreat" +
+	"edbcreateroleattributesauth_methodidentity_typemembership_rolespostgres_rolerole_idhourdaydaily_sche" +
+	"dulemonthly_scheduleretentionweekly_schedulecolumn_namecolumn_typemaintenancepipeline_channelstorage" +
+	"_catalogstorage_schemapg_typesizeaccelerated_synccreate_database_objects_if_missingexisting_pipeline" +
+	"_idextra_columnsnew_pipeline_specprimary_key_columnsscheduling_policysource_table_full_namesynced_ta" +
+	"ble_idtimeseries_keytype_overrideslabel_colmodel_id_colprediction_colprediction_proba_coltimestamp_c" +
+	"olon_new_classification_tag_detecteddata_classification_configlatest_monitor_failure_msgoutput_schem" +
+	"a_namealias_nameversion_numbrowse_onlymetastore_idownerstorage_locationupdated_atupdated_bystorage_t" +
+	"ypesecret_storagedns_nameresource_idbackend_typekeyvault_metadataeffective_ownereffective_valuedbsql" +
+	"_versionauto_stop_minscluster_sizecreator_namecustomer_version_labelenable_photonenable_serverless_c" +
+	"omputemax_dbumax_num_clustersmin_num_clustersreyden_cluster_size_multiplierspot_instance_policystate" +
+	"ment_timeoutwarehouse_typeestimated_completion_time_secondslatest_version_currently_processingprovis" +
+	"ioning_phasesync_progress_completionsynced_row_counttotal_row_countinitial_pipeline_sync_progresslas" +
+	"t_processed_commit_versiontimestampdelta_commit_timestampdelta_commit_versiondelta_table_sync_infosy" +
+	"nc_end_timestampsync_start_timestamptriggered_update_progresscontinuous_update_statusdetailed_statef" +
+	"ailed_statuslast_syncprovisioning_statustriggered_update_statusdata_synchronization_statuseffective_" +
+	"database_instance_nameeffective_logical_database_namelogical_database_nameunity_catalog_provisioning" +
+	"_statetarget_qpsembedding_model_endpoint_namemodel_endpoint_name_for_queryembedding_dimensioncolumns" +
+	"_to_indexcolumns_to_syncembedding_source_columnsembedding_vector_columnsembedding_writeback_tablepip" +
+	"eline_typeschema_jsondelta_sync_index_specdirect_access_index_specendpoint_nameindex_subtypeindex_ty" +
+	"peprimary_keyvolume_typeappscatalogscluster_policiesdashboardsdata_quality_monitorsdatabase_catalogs" +
+	"database_instancesexperimentsexternal_locationsfeature_specsgenie_agentsgenie_spacesinstance_poolsin" +
+	"ternal_immutable_snapshotsjob_runsmaterialization_setsmcp_servicesmodel_provider_servicesmodel_servi" +
+	"cesmodel_serving_endpointsmodelspipelinespostgres_branchespostgres_catalogspostgres_data_apispostgre" +
+	"s_databasespostgres_endpointspostgres_projectspostgres_rolespostgres_snapshot_schedulespostgres_sync" +
+	"ed_tablesquality_monitorsregistered_modelsschemassecret_scopessecretssql_warehousessynced_database_t" +
+	"ablesvector_search_endpointsvector_search_indexespathsclustercluster_policyinstance_poolmetastorenot" +
+	"ification_destinationpipelineservice_principalusage_policywarehousesensitive$refprimaryfamilyNamegiv" +
+	"enNameactivedisplayNamedomain_friendly_nameemailsentitlementsexternalIdgroupsrolesshort_nameuserName" +
+	"account_idartifact_pathauth_typeazure_client_idazure_environmentazure_login_app_idazure_use_msiazure" +
+	"_workspace_resource_idcurrent_userexperimental_is_unified_hosthostmetadata_service_urlprofileresourc" +
+	"e_pathstate_pathsync_modeartifactsbundlepresetssyncmutatorsvenv_pathdeployment_historyimmutable_fold" +
+	"erpydabspythonpython_wheel_wrapperscriptsskip_artifact_cleanupskip_name_prefix_for_schemause_legacy_" +
+	"run_as__locations__referencesdefinitionsexperimental"

@@ -11,6 +11,8 @@ import (
 
 	config "github.com/databricks/cli/bundle/config"
 	engine "github.com/databricks/cli/bundle/config/engine"
+	loctable "github.com/databricks/cli/bundle/config/loctable"
+	reftable "github.com/databricks/cli/bundle/config/reftable"
 	resources "github.com/databricks/cli/bundle/config/resources"
 	variable "github.com/databricks/cli/bundle/config/variable"
 	exec "github.com/databricks/cli/libs/exec"
@@ -8976,9 +8978,11 @@ var refPendingRoot = [...]string{
 	fRoot_Presets:      "presets",
 	fRoot_Experimental: "experimental",
 	fRoot_Permissions:  "permissions",
+	fRoot_Locations:    "__locations",
+	fRoot_References:   "__references",
 	fRoot_Scripts:      "scripts",
 	fRoot_Python:       "python",
-	16:                 "",
+	18:                 "",
 }
 
 func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
@@ -9126,6 +9130,24 @@ func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 			s.refsOfPermission(&o.Permissions[i], em)
 			s.refPop()
 		}
+		s.refPop()
+	}
+	if o.Locations != nil {
+		var cm *LocationsMeta
+		if m != nil {
+			cm = m.LocationsMeta
+		}
+		s.refPush("__locations")
+		s.refsOfLocations(o.Locations, cm)
+		s.refPop()
+	}
+	if o.ReferenceTable != nil {
+		var cm *ReferencesMeta
+		if m != nil {
+			cm = m.ReferenceTableMeta
+		}
+		s.refPush("__references")
+		s.refsOfReferences(o.ReferenceTable, cm)
 		s.refPop()
 	}
 	if len(o.Scripts) > 0 {
@@ -15909,6 +15931,51 @@ func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications, m *Webh
 	}
 }
 
+var refPendingLocations = [...]string{
+	fLocations_Version:   "version",
+	fLocations_Files:     "files",
+	fLocations_Locations: "locations",
+	3:                    "",
+}
+
+func (s *state) refsOfLocations(o *loctable.Locations, m *LocationsMeta) {
+	if m != nil {
+		for i := range m.F {
+			if m.F[i].Ref(s.meta) == 0 || m.F[i].Pres() != Set || refPendingLocations[i] == "" {
+				continue
+			}
+			if d := s.refPending(&m.F[i], refPendingLocations[i]); d != nil {
+				s.refUpd = append(s.refUpd, func() {
+					self := m.Self
+					m.F[i] = FieldMeta{}
+					d.sreflInto(0, o, m)
+					m.Self = self
+					s.refDecoded(d)
+				})
+			}
+		}
+	}
+	if len(o.Files) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.FilesMeta
+		}
+		n := len(s.refUpd)
+		s.refPush("files")
+		for i := range o.Files {
+			s.refIndex(i)
+			if nv := s.refText(o.Files[i], ""); nv != o.Files[i] {
+				s.refUpd = append(s.refUpd, func() { o.Files[i] = nv })
+			}
+			s.refPop()
+		}
+		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Files = refCompact(o.Files, lm) })
+		}
+	}
+}
+
 var refPendingAggregationFunction = [...]string{
 	fAggregationFunction_ApproxCountDistinct: "approx_count_distinct",
 	fAggregationFunction_ApproxPercentile:    "approx_percentile",
@@ -22552,6 +22619,60 @@ func (s *state) refsOfWeeklySchedule(o *postgres.WeeklySchedule, m *WeeklySchedu
 	}
 	if nv := s.refText(string(o.DayOfWeek), "day_of_week"); nv != string(o.DayOfWeek) {
 		s.refUpd = append(s.refUpd, func() { o.DayOfWeek = postgres.DayOfWeek(refKept(nv)) })
+	}
+}
+
+var refPendingReferences = [...]string{
+	fReferences_Version:     "version",
+	fReferences_Expressions: "expressions",
+	fReferences_Variables:   "variables",
+	fReferences_Resources:   "resources",
+	fReferences_Other:       "other",
+	5:                       "",
+}
+
+func (s *state) refsOfReferences(o *reftable.References, m *ReferencesMeta) {
+	if m != nil {
+		for i := range m.F {
+			if m.F[i].Ref(s.meta) == 0 || m.F[i].Pres() != Set || refPendingReferences[i] == "" {
+				continue
+			}
+			if d := s.refPending(&m.F[i], refPendingReferences[i]); d != nil {
+				s.refUpd = append(s.refUpd, func() {
+					self := m.Self
+					m.F[i] = FieldMeta{}
+					d.sreflInto(0, o, m)
+					m.Self = self
+					s.refDecoded(d)
+				})
+			}
+		}
+	}
+	if len(o.Expressions) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.ExpressionsMeta
+		}
+		s.refPush("expressions")
+		for k, e := range o.Expressions {
+			n := len(s.refUpd)
+			s.refPush(string(k))
+			if nv := s.refText(e, ""); nv != e {
+				s.refUpd = append(s.refUpd, func() { e = nv })
+			}
+			s.refPop()
+			if len(s.refUpd) > n {
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Expressions, k)
+						delete(mm, k)
+					} else {
+						o.Expressions[k] = e
+					}
+				})
+			}
+		}
+		s.refPop()
 	}
 }
 
@@ -31700,6 +31821,12 @@ func dropEmptyOfRoot(o *config.Root) {
 	for i0 := range o.Permissions {
 		dropEmptyOfPermission(&o.Permissions[i0])
 	}
+	if o.Locations != nil {
+		dropEmptyOfLocations(&(*o.Locations))
+	}
+	if o.ReferenceTable != nil {
+		dropEmptyOfReferences(&(*o.ReferenceTable))
+	}
 	for k0, e0 := range o.Scripts {
 		dropEmptyOfScript(&e0)
 		o.Scripts[k0] = e0
@@ -33060,6 +33187,9 @@ func dropEmptyOfWebhookNotifications(o *jobs.WebhookNotifications) {
 	for i0 := range o.OnSuccess {
 		dropEmptyOfWebhook(&o.OnSuccess[i0])
 	}
+}
+
+func dropEmptyOfLocations(o *loctable.Locations) {
 }
 
 func dropEmptyOfAggregationFunction(o *ml.AggregationFunction) {
@@ -34465,6 +34595,9 @@ func dropEmptyOfSyncedTableSyncedTableSpecTypeOverride(o *postgres.SyncedTableSy
 }
 
 func dropEmptyOfWeeklySchedule(o *postgres.WeeklySchedule) {
+}
+
+func dropEmptyOfReferences(o *reftable.References) {
 }
 
 func dropEmptyOfAlert(o *resources.Alert) {

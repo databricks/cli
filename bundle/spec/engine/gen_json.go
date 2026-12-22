@@ -6,6 +6,8 @@ import (
 	"slices"
 
 	config "github.com/databricks/cli/bundle/config"
+	loctable "github.com/databricks/cli/bundle/config/loctable"
+	reftable "github.com/databricks/cli/bundle/config/reftable"
 	resources "github.com/databricks/cli/bundle/config/resources"
 	variable "github.com/databricks/cli/bundle/config/variable"
 	snapshot "github.com/databricks/cli/libs/snapshot"
@@ -4518,6 +4520,22 @@ func (e *jsonEncoder) jsonRoot(v *config.Root, m *RootMeta) {
 	if m == nil {
 		var none RootMeta
 		m = &none
+	}
+	if v.Locations != nil {
+		e.key("\"__locations\":")
+		e.open('{')
+		e.jsonLocations(v.Locations, m.LocationsMeta)
+		e.shut('}')
+	} else if m.F[fRoot_Locations].Ref(e.meta) != 0 {
+		e.absent("\"__locations\":", m.F[fRoot_Locations], false, false)
+	}
+	if v.ReferenceTable != nil {
+		e.key("\"__references\":")
+		e.open('{')
+		e.jsonReferences(v.ReferenceTable, m.ReferenceTableMeta)
+		e.shut('}')
+	} else if m.F[fRoot_References].Ref(e.meta) != 0 {
+		e.absent("\"__references\":", m.F[fRoot_References], false, false)
 	}
 	if v.Artifacts != nil {
 		e.key("\"artifacts\":")
@@ -9810,6 +9828,31 @@ func (e *jsonEncoder) jsonWebhookNotifications(v *jobs.WebhookNotifications, m *
 	}
 }
 
+func (e *jsonEncoder) jsonLocations(v *loctable.Locations, m *LocationsMeta) {
+	if m == nil {
+		var none LocationsMeta
+		m = &none
+	}
+	if v.Files != nil {
+		e.key("\"files\":")
+		e.jsonValueSlicestring(v.Files)
+	} else if m.F[fLocations_Files].Pres() != Absent {
+		e.absent("\"files\":", m.F[fLocations_Files], true, false)
+	}
+	if v.Locations != nil {
+		e.key("\"locations\":")
+		e.jsonValueMapSliceSliceint(v.Locations)
+	} else if m.F[fLocations_Locations].Pres() != Absent {
+		e.absent("\"locations\":", m.F[fLocations_Locations], true, false)
+	}
+	if v.Version != 0 {
+		e.key("\"version\":")
+		e.integer(int64(v.Version))
+	} else if m.F[fLocations_Version].Pres() != Absent {
+		e.zero("\"version\":", m.F[fLocations_Version], "0", false, true, false)
+	}
+}
+
 func (e *jsonEncoder) jsonAggregationFunction(v *ml.AggregationFunction, m *AggregationFunctionMeta) {
 	if m == nil {
 		var none AggregationFunctionMeta
@@ -14666,6 +14709,43 @@ func (e *jsonEncoder) jsonWeeklySchedule(v *postgres.WeeklySchedule, m *WeeklySc
 		e.integer(int64(v.Hour))
 	} else if forced := slices.Contains(v.ForceSendFields, "Hour"); forced || m.F[fWeeklySchedule_Hour].Pres() != Absent {
 		e.zero("\"hour\":", m.F[fWeeklySchedule_Hour], "0", forced, false, true)
+	}
+}
+
+func (e *jsonEncoder) jsonReferences(v *reftable.References, m *ReferencesMeta) {
+	if m == nil {
+		var none ReferencesMeta
+		m = &none
+	}
+	if v.Expressions != nil {
+		e.key("\"expressions\":")
+		e.jsonValueMapstring(v.Expressions)
+	} else if m.F[fReferences_Expressions].Pres() != Absent {
+		e.absent("\"expressions\":", m.F[fReferences_Expressions], true, false)
+	}
+	if v.Other != nil {
+		e.key("\"other\":")
+		e.jsonValueMapSlicestring(v.Other)
+	} else if m.F[fReferences_Other].Pres() != Absent {
+		e.absent("\"other\":", m.F[fReferences_Other], true, false)
+	}
+	if v.Resources != nil {
+		e.key("\"resources\":")
+		e.jsonValueMapSlicestring(v.Resources)
+	} else if m.F[fReferences_Resources].Pres() != Absent {
+		e.absent("\"resources\":", m.F[fReferences_Resources], true, false)
+	}
+	if v.Variables != nil {
+		e.key("\"variables\":")
+		e.jsonValueMapSlicestring(v.Variables)
+	} else if m.F[fReferences_Variables].Pres() != Absent {
+		e.absent("\"variables\":", m.F[fReferences_Variables], true, false)
+	}
+	if v.Version != 0 {
+		e.key("\"version\":")
+		e.integer(int64(v.Version))
+	} else if m.F[fReferences_Version].Pres() != Absent {
+		e.zero("\"version\":", m.F[fReferences_Version], "0", false, true, false)
 	}
 }
 
@@ -22304,6 +22384,44 @@ func (e *jsonEncoder) jsonValueSlicejobsAiParseDocumentFunctionDescriptionElemen
 	e.shut(']')
 }
 
+func (e *jsonEncoder) jsonValueSliceint(v []int) {
+	e.open('[')
+	for _, x := range v {
+		e.sep()
+		e.integer(int64(x))
+	}
+	e.shut(']')
+}
+
+func (e *jsonEncoder) jsonValueSliceSliceint(v [][]int) {
+	e.open('[')
+	for _, x := range v {
+		e.sep()
+		if x == nil {
+			e.raw("null")
+		} else {
+			e.jsonValueSliceint(x)
+		}
+	}
+	e.shut(']')
+}
+
+func (e *jsonEncoder) jsonValueMapSliceSliceint(v map[string][][]int) {
+	base := len(e.keys)
+	e.open('{')
+	for _, k := range sortedKeys(e, v) {
+		e.mapKey(k)
+		x := v[k]
+		if x == nil {
+			e.raw("null")
+		} else {
+			e.jsonValueSliceSliceint(x)
+		}
+	}
+	e.shut('}')
+	e.keys = e.keys[:base]
+}
+
 func (e *jsonEncoder) jsonValueSlicepipelinesLinkedInAdsOptionsLinkedInAdsCustomReportOptionsLinkedInAdsEntityGranularity(v []pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptionsLinkedInAdsEntityGranularity) {
 	e.open('[')
 	for _, x := range v {
@@ -22320,6 +22438,22 @@ func (e *jsonEncoder) jsonValueSlicepipelinesDayOfWeek(v []pipelines.DayOfWeek) 
 		e.str(string(x))
 	}
 	e.shut(']')
+}
+
+func (e *jsonEncoder) jsonValueMapSlicestring(v map[string][]string) {
+	base := len(e.keys)
+	e.open('{')
+	for _, k := range sortedKeys(e, v) {
+		e.mapKey(k)
+		x := v[k]
+		if x == nil {
+			e.raw("null")
+		} else {
+			e.jsonValueSlicestring(x)
+		}
+	}
+	e.shut('}')
+	e.keys = e.keys[:base]
 }
 
 func (e *jsonEncoder) jsonValueSlicepostgresRoleMembershipRole(v []postgres.RoleMembershipRole) {
