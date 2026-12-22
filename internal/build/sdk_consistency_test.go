@@ -78,8 +78,10 @@ func (sdk goSDK) checkVersions(t *testing.T, universeSHA string) {
 	require.NotEmpty(t, modules, "go.mod must require %s", sdk.modulePath)
 
 	repo := t.TempDir()
+	// A single-branch clone writes thousands of loose tag refs on Windows.
+	// Select main for the walk but let Git pack the tags during the clone.
 	runGit(t, "", "clone", "--quiet", "--filter=blob:none", "--no-checkout",
-		"--single-branch", "--branch", "main", "https://"+sdk.modulePath, repo)
+		"--branch", "main", "https://"+sdk.modulePath, repo)
 
 	// Hand-written fixes can produce several releases from one Universe commit.
 	// All modules must match a single release, usually the newest one.
