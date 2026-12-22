@@ -351,13 +351,14 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, error) {
 	cfg := w.Config
 	// An account console host serves no workspace, whatever workspace_id says.
-	if host := cfg.CanonicalHostName(); auth.IsClassicAccountHost(host) {
+	// Root's error path adds a note that names the host.
+	if auth.IsClassicAccountHost(cfg.CanonicalHostName()) {
 		name := "the current configuration"
 		if cfg.Profile != "" {
 			name = "profile " + cfg.Profile
 		}
 		return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
-			"%s points to the account console host %s; this command requires a workspace. Pass --profile with a workspace-scoped profile", name, host))
+			"%s is for the account console, not a workspace. Pass --profile with a workspace profile", name))
 	}
 	// Same test as root's account-only check: an account profile has no workspace ID.
 	if cfg.Profile != "" && cfg.AccountID != "" && (cfg.WorkspaceID == "" || cfg.WorkspaceID == profile.WorkspaceIDNone) {

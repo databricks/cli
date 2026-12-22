@@ -285,7 +285,7 @@ Exit code: 10
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile ACCOUNT_CONSOLE
 Warn: [hostmetadata] failed to fetch host metadata for https://accounts.cloud.databricks.test, will skip for 1m0s
-Error: profile ACCOUNT_CONSOLE points to the account console host https://accounts.cloud.databricks.test; this command requires a workspace. Pass --profile with a workspace-scoped profile
+Error: profile ACCOUNT_CONSOLE is for the account console, not a workspace. Pass --profile with a workspace profile
 
 Note: profile "ACCOUNT_CONSOLE" points to a Databricks account console host (https://accounts.cloud.databricks.test), which serves only account-level APIs.
 Workspace commands need a workspace host: run `databricks auth login --host https://<workspace-url>`, or use `databricks account ...` commands with this profile
@@ -293,7 +293,7 @@ Workspace commands need a workspace host: run `databricks auth login --host http
 Exit code: 10
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile ACCOUNT_CONSOLE_WITH_WORKSPACE
-Error: profile ACCOUNT_CONSOLE_WITH_WORKSPACE points to the account console host https://accounts.cloud.databricks.test; this command requires a workspace. Pass --profile with a workspace-scoped profile
+Error: profile ACCOUNT_CONSOLE_WITH_WORKSPACE is for the account console, not a workspace. Pass --profile with a workspace profile
 
 Note: profile "ACCOUNT_CONSOLE_WITH_WORKSPACE" points to a Databricks account console host (https://accounts.cloud.databricks.test), which serves only account-level APIs.
 Workspace commands need a workspace host: run `databricks auth login --host https://<workspace-url>`, or use `databricks account ...` commands with this profile
