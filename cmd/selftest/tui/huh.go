@@ -31,8 +31,9 @@ so this checks the theme, not the production prompt flows.`,
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			// Record the background huh hands the theme, so the probe reports the
-			// value the form resolved and sends no query of its own.
+			// Record the background huh hands the theme: the form's program asks
+			// the terminal (see cmdio.RunHuhField), so the probe sends no query
+			// of its own and reports what the form resolved.
 			appkit := prompt.AppkitTheme()
 			var dark bool
 			theme := huh.ThemeFunc(func(isDark bool) *huh.Styles {
@@ -83,8 +84,8 @@ so this checks the theme, not the production prompt flows.`,
 			}
 			cmdio.LogString(ctx, "answer: "+answer)
 
-			// Only the confirm field draws the blurred button, so only there did
-			// the form resolve the background; the probe sends no query of its own.
+			// Every field gets the background, but only the confirm field draws
+			// the blurred button, the style that depends on it.
 			if field == "confirm" {
 				cmdio.LogString(ctx, fmt.Sprintf("dark_background=%t (as the form resolved it)", dark))
 				fg := appkit.Theme(dark).Focused.BlurredButton.GetForeground()

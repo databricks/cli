@@ -23,3 +23,8 @@ same_bytes $DST_DIR/overwrite/a/b/c/hello.txt src/a/b/c/hello.txt
 trace $CLI fs cp --overwrite $SRC_DIR/a/b/c/hello.txt $DST_DIR/overwrite/a/b/c/overwritten.txt
 trace $CLI fs cat $DST_DIR/overwrite/a/b/c/overwritten.txt
 same_bytes $DST_DIR/overwrite/a/b/c/overwritten.txt src/a/b/c/hello.txt
+
+title "-o json reports a copied file, then the same copy as skipped"
+trace $CLI fs cp -o json $SRC_DIR/foo.txt $DST_DIR/json.txt
+trace $CLI fs cp -o json $SRC_DIR/foo.txt $DST_DIR/json.txt
+same_bytes $DST_DIR/json.txt src/foo.txt

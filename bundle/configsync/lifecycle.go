@@ -27,7 +27,7 @@ import (
 // those the config does not set in it: a map an earlier sync saved and no deploy has recorded
 // yet must not get its pinned defaults back. A value both sides hold that the plan reports as a
 // whole, such as a list whose length changed, would lose the ignored fields the config sets in
-// it, so such a change returns errConfigOnlyFields.
+// it, so such a change returns errConfigOnlyFields with the change stripped of those fields.
 func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool) (*deployplan.ChangeDesc, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
@@ -79,20 +79,21 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 		return cd, nil
 	}
 
-	if remoteValue != nil && setsField(path, newValue, f.dropFromConfig) {
-		return nil, errConfigOnlyFields
-	}
+	configOnly := remoteValue != nil && setsField(path, newValue, f.dropFromConfig)
 	f.configFields = map[string]bool{}
 	addFieldPaths(f.configFields, path, newValue)
 	newValue = stripFields(path, newValue, f.dropFromConfig)
 	remoteValue = stripFields(path, remoteValue, f.dropFromRemote)
-	if reflect.DeepEqual(newValue, remoteValue) {
+	if !configOnly && reflect.DeepEqual(newValue, remoteValue) {
 		return nil, nil
 	}
 
 	stripped := *cd
 	stripped.New = newValue
 	stripped.Remote = remoteValue
+	if configOnly {
+		return &stripped, errConfigOnlyFields
+	}
 	return &stripped, nil
 }
 

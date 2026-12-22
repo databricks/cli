@@ -44,6 +44,7 @@ func (m *selectDefaultTarget) Apply(ctx context.Context, b *bundle.Bundle) diag.
 
 	// It is invalid to have multiple targets with the `default` flag set.
 	if len(defaults) > 1 {
+		slices.Sort(defaults)
 		return diag.Errorf("multiple targets are marked as default (%s)", strings.Join(defaults, ", "))
 	}
 

@@ -1,0 +1,14 @@
+bundle:
+  name: test-bundle
+
+variables:
+  token:
+    sensitive: false
+
+resources:
+  secrets:
+    my_secret:
+      catalog_name: main
+      schema_name: default
+      name: my_secret
+      value: ${var.token}

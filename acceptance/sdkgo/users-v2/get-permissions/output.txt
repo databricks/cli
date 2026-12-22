@@ -1,0 +1,49 @@
+
+=== password permissions that were never set
+
+>>> [CLI] users-v2 get-permissions
+{
+  "object_id": "/authorization/passwords",
+  "object_type": "passwords"
+}
+
+>>> print_requests.py --get //permissions/authorization/passwords
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/authorization/passwords"
+}
+
+=== password permissions that were set
+
+>>> [CLI] users-v2 get-permissions
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    }
+  ],
+  "object_id": "/authorization/passwords",
+  "object_type": "passwords"
+}
+
+>>> print_requests.py --get //permissions/authorization/passwords
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/authorization/passwords"
+}

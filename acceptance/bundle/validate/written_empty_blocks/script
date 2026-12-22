@@ -1,0 +1,7 @@
+trace $CLI bundle validate
+
+title "Defaults of the empty clients blocks"
+$CLI bundle plan -o json | jq -c '.plan | to_entries[] | select(.key | test("clusters|jobs")) | {key, workload_type: (.value.new_state.value.workload_type // .value.new_state.value.job_clusters[0].new_cluster.workload_type)}'
+
+title "Grants of the model service"
+$CLI bundle validate -o json | jq -c '.resources.model_services.my_service.grants'

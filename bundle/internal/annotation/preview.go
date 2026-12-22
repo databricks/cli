@@ -36,6 +36,7 @@ var launchStageOverrides = map[string]clijson.LaunchStage{
 	"github.com/databricks/cli/bundle/config/resources.PostgresRole":             clijson.LaunchStagePublicBeta,
 	"github.com/databricks/cli/bundle/config/resources.PostgresSnapshotSchedule": clijson.LaunchStagePublicBeta,
 	"github.com/databricks/cli/bundle/config/resources.PostgresSyncedTable":      clijson.LaunchStagePublicBeta,
+	"github.com/databricks/cli/bundle/config/resources.ZeroOpsAgent":             clijson.LaunchStagePublicBeta,
 }
 
 // OverrideLaunchStage raises a field's launch stage to the type's configured

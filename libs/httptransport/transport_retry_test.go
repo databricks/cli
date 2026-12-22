@@ -11,7 +11,7 @@ import (
 )
 
 func TestHealthCheckedTransportReplacesDeadConnection(t *testing.T) {
-	transport := httptransport.NewHealthCheckedTransport(false)
+	transport := httptransport.NewHealthChecked(false)
 	transport.HTTP2.SendPingTimeout = time.Second
 	transport.HTTP2.PingTimeout = time.Second
 	proxy, get := httptransport.SetupDeadConnection(t, transport)

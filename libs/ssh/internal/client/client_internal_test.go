@@ -1,10 +1,12 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,17 +17,23 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
+	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
 	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
+	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/environments"
 	"github.com/databricks/databricks-sdk-go/service/files"
@@ -121,6 +129,14 @@ func TestValidateClusterAccessClusterNotFound(t *testing.T) {
 	err := ValidateClusterAccess(ctx, m.WorkspaceClient, "nonexistent")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to get cluster information for cluster ID 'nonexistent'")
+}
+
+// assertServerStartFailure asserts that err is tagged with the server start step want.
+func assertServerStartFailure(t *testing.T, err error, want protos.SshTunnelServerStartFailure) {
+	t.Helper()
+	startErr, ok := errors.AsType[*serverStartError](err)
+	require.True(t, ok, "error is not a *serverStartError: %v", err)
+	assert.Equal(t, want, startErr.reason)
 }
 
 // terminatedRun builds a job run whose SSH server task has terminated, for the failure-surfacing tests.
@@ -388,6 +404,21 @@ func TestEnsureSSHServerIsRunningValidatesBaseEnvironmentFirst(t *testing.T) {
 	_, _, _, err := ensureSSHServerIsRunning(ctx, m.WorkspaceClient, "1.0.0", "scope", opts)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `base environment "gpu-env" is a GPU environment; pass --accelerator`)
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureBaseEnvironmentFailed)
+}
+
+// A failure preparing the bootstrap job, before anything is submitted, is tagged SUBMIT_FAILED.
+// Jobs.Submit has no mock expectation, so a submit fails the test.
+func TestSubmitSSHTunnelJobReportsSubmitFailure(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
+	m.GetMockWorkspaceAPI().EXPECT().MkdirsByPath(mock.Anything, mock.Anything).Return(errors.New("permission denied"))
+
+	_, err := submitSSHTunnelJob(ctx, m.WorkspaceClient, "1.0.0", "scope", "", ClientOptions{ClusterID: "cluster-123"})
+	require.Error(t, err)
+	assert.Equal(t, "failed to create directory in the remote workspace: permission denied", err.Error())
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureSubmitFailed)
 }
 
 func TestDescribeRunFailureIncludesMessageTraceAndURL(t *testing.T) {
@@ -506,6 +537,249 @@ func TestWaitForJobToStartSurfacesFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "ssh server bootstrap job failed")
 	assert.Contains(t, err.Error(), "Could not reach driver of cluster 0605-x.")
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureRunFailedBeforeStart)
+}
+
+func TestWaitForJobToStartReportsStatusFailure(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockJobsAPI().EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).Return(nil, errors.New("boom"))
+
+	err := waitForJobToStart(ctx, m.WorkspaceClient, 1, ClientOptions{TaskStartupTimeout: 30 * time.Second})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to get job run status: boom")
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureRunStatusFailed)
+}
+
+// A task that never leaves PENDING is compute that is slow to start or has no capacity, which is
+// what TASK_START_TIMEOUT separates from the other server start failures.
+func TestWaitForJobToStartReportsStartTimeout(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockJobsAPI().EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).Return(&jobs.Run{
+		RunId: 1,
+		Tasks: []jobs.RunTask{{
+			TaskKey: sshServerTaskKey,
+			Status:  &jobs.RunStatus{State: jobs.RunLifecycleStateV2StatePending},
+		}},
+	}, nil)
+
+	err := waitForJobToStart(ctx, m.WorkspaceClient, 1, ClientOptions{TaskStartupTimeout: time.Millisecond})
+	require.Error(t, err)
+	_, timedOut := errors.AsType[*retries.ErrTimedOut](err)
+	assert.True(t, timedOut)
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureTaskStartTimeout)
+}
+
+// The bootstrap run died after its task reached RUNNING, before the server published metadata.
+func TestWaitForSubmittedServerReportsRunFailedAfterStart(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockJobsAPI()
+	api.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).Return(
+		terminatedRun(1, 99, "Could not reach driver of cluster 0605-x.", "https://example.test/run/1"), nil)
+	api.EXPECT().GetRunOutput(mock.Anything, jobs.GetRunOutputRequest{RunId: 99}).Return(&jobs.RunOutput{}, nil)
+
+	lookup := func() (serverMetadata, error) {
+		return serverMetadata{}, errServerMetadata
+	}
+	_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 1, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "ssh server bootstrap job failed")
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureRunFailedAfterStart)
+}
+
+// The task is running but the server never answers before the metadata timeout.
+func TestWaitForSubmittedServerReportsServerNotReady(t *testing.T) {
+	timeout, interval := serverMetadataTimeout, serverMetadataPollInterval
+	serverMetadataTimeout, serverMetadataPollInterval = 3*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { serverMetadataTimeout, serverMetadataPollInterval = timeout, interval })
+
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	calls := 0
+	lookup := func() (serverMetadata, error) {
+		calls++
+		return serverMetadata{}, errServerMetadata
+	}
+
+	// Run ID 0 skips the run status checks, so the test needs no jobs API.
+	_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to start the ssh server")
+	assert.Equal(t, 3, calls)
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureServerNotReady)
+}
+
+// When the last lookup after the submit could not read the server's state, the step is the
+// lookup, not a server that never became ready. Only the lookup's own error counts: a server
+// rejected for its usage policy was read fine and is still not ready.
+func TestWaitForSubmittedServerReportsLookupFailure(t *testing.T) {
+	timeout, interval := serverMetadataTimeout, serverMetadataPollInterval
+	serverMetadataTimeout, serverMetadataPollInterval = 3*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { serverMetadataTimeout, serverMetadataPollInterval = timeout, interval })
+
+	for _, tc := range []struct {
+		name   string
+		meta   serverMetadata
+		err    error
+		reason protos.SshTunnelServerStartFailure
+	}{
+		{"auth error", serverMetadata{}, &apierr.APIError{StatusCode: http.StatusUnauthorized, Message: "unauthorized"}, protos.SshTunnelServerStartFailureLookupFailed},
+		{"offline", serverMetadata{}, errors.Join(errServerMetadata, refusedDialError(t)), protos.SshTunnelServerStartFailureLookupFailed},
+		{"deadline", serverMetadata{}, errors.Join(errServerMetadata, context.DeadlineExceeded), protos.SshTunnelServerStartFailureLookupFailed},
+		{"workspace auth error", serverMetadata{}, errors.Join(errServerMetadata, fmt.Errorf("failed to get current user: %w", &apierr.APIError{StatusCode: http.StatusUnauthorized, Message: "unauthorized"})), protos.SshTunnelServerStartFailureLookupFailed},
+		{"workspace server error", serverMetadata{}, errors.Join(errServerMetadata, fmt.Errorf("failed to download metadata file: %w", &apierr.APIError{StatusCode: http.StatusInternalServerError, Message: "internal error"})), protos.SshTunnelServerStartFailureLookupFailed},
+		{"metadata file missing", serverMetadata{}, errors.Join(errServerMetadata, &sshWorkspace.MetadataNotFoundError{Err: fmt.Errorf("failed to download metadata file: %w", &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "not found"})}), protos.SshTunnelServerStartFailureServerNotReady},
+		{"workspace not found error", serverMetadata{}, errors.Join(errServerMetadata, fmt.Errorf("failed to get current user: %w", &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "NOT_FOUND", Message: "not found"})), protos.SshTunnelServerStartFailureLookupFailed},
+		{"server not ok", serverMetadata{}, metadataResponseError(http.StatusBadGateway, nil), protos.SshTunnelServerStartFailureServerNotReady},
+		{"other usage policy", serverMetadata{UsagePolicyID: "other-policy"}, nil, protos.SshTunnelServerStartFailureServerNotReady},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			m := mocks.NewMockWorkspaceClient(t)
+			lookup := func() (serverMetadata, error) {
+				return tc.meta, tc.err
+			}
+
+			// Run ID 0 skips the run status checks, so the test needs no jobs API.
+			opts := ClientOptions{ClusterID: "cluster-123", UsagePolicyID: "my-policy"}
+			_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", opts, lookup)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "failed to start the ssh server")
+			assertServerStartFailure(t, err, tc.reason)
+		})
+	}
+}
+
+// The same classification through getServerMetadata itself, which reports every workspace API
+// error as errServerMetadata: a failed auth is a failed lookup, a missing metadata file is a
+// server that is not up yet.
+func TestWaitForSubmittedServerClassifiesGetServerMetadataErrors(t *testing.T) {
+	timeout, interval := serverMetadataTimeout, serverMetadataPollInterval
+	serverMetadataTimeout, serverMetadataPollInterval = 2*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { serverMetadataTimeout, serverMetadataPollInterval = timeout, interval })
+
+	for _, tc := range []struct {
+		name   string
+		setup  func(m *mocks.MockWorkspaceClient)
+		reason protos.SshTunnelServerStartFailure
+	}{
+		{
+			name: "auth error",
+			setup: func(m *mocks.MockWorkspaceClient) {
+				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).
+					Return(nil, &apierr.APIError{StatusCode: http.StatusUnauthorized, ErrorCode: "UNAUTHENTICATED", Message: "unauthorized"})
+			},
+			reason: protos.SshTunnelServerStartFailureLookupFailed,
+		},
+		{
+			// A not found current user is a failed lookup, even though a missing metadata
+			// file is also a 404.
+			name: "current user not found",
+			setup: func(m *mocks.MockWorkspaceClient) {
+				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).
+					Return(nil, &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "NOT_FOUND", Message: "not found"})
+			},
+			reason: protos.SshTunnelServerStartFailureLookupFailed,
+		},
+		{
+			name: "metadata file missing",
+			setup: func(m *mocks.MockWorkspaceClient) {
+				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).
+					Return(&iam.User{UserName: "me@example.test"}, nil)
+				m.GetMockWorkspaceAPI().EXPECT().Download(mock.Anything, mock.Anything).
+					Return(nil, &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "not found"})
+			},
+			reason: protos.SshTunnelServerStartFailureServerNotReady,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			m := mocks.NewMockWorkspaceClient(t)
+			tc.setup(m)
+			lookup := func() (serverMetadata, error) {
+				return getServerMetadata(ctx, m.WorkspaceClient, "cluster-123", "cluster-123", "0.1.0", "")
+			}
+
+			// Run ID 0 skips the run status checks, so the test needs no jobs API.
+			_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
+			require.Error(t, err)
+			require.ErrorIs(t, err, errServerMetadata)
+			assertServerStartFailure(t, err, tc.reason)
+		})
+	}
+}
+
+// The connection runs out of time while the server is still not ready: the step is a server
+// that never became ready. A cancellation instead is the user giving up and carries no step.
+func TestWaitForSubmittedServerReportsOuterContextEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		ctx      func(t *testing.T) context.Context
+		want     error
+		reason   protos.SshTunnelServerStartFailure
+		category protos.SshTunnelErrorCategory
+	}{
+		{
+			name: "deadline",
+			ctx: func(t *testing.T) context.Context {
+				ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+				t.Cleanup(cancel)
+				return ctx
+			},
+			want:     context.DeadlineExceeded,
+			reason:   protos.SshTunnelServerStartFailureServerNotReady,
+			category: protos.SshTunnelErrorCategoryServerStartTimeout,
+		},
+		{
+			name: "canceled",
+			ctx: func(t *testing.T) context.Context {
+				ctx, cancel := context.WithCancel(t.Context())
+				cancel()
+				return ctx
+			},
+			want:     context.Canceled,
+			category: protos.SshTunnelErrorCategoryUserAborted,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := cmdio.MockDiscard(tc.ctx(t))
+			m := mocks.NewMockWorkspaceClient(t)
+			lookup := func() (serverMetadata, error) {
+				t.Fatal("lookup must not run after the context ended")
+				return serverMetadata{}, nil
+			}
+
+			_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
+			require.ErrorIs(t, err, tc.want)
+			assert.Equal(t, tc.want.Error(), err.Error())
+			var reason protos.SshTunnelServerStartFailure
+			if startErr, ok := errors.AsType[*serverStartError](err); ok {
+				reason = startErr.reason
+			}
+			assert.Equal(t, tc.reason, reason)
+
+			// Run sets this category for any error from starting the server.
+			outcome := connectOutcome{err: err, ctxErr: ctx.Err(), errorCategory: protos.SshTunnelErrorCategoryServerStartTimeout}
+			assert.Equal(t, tc.category, outcome.category())
+		})
+	}
+}
+
+// A 403 from the driver proxy has its own category, so it carries no server start step.
+func TestWaitForSubmittedServerForbiddenIsNotTagged(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockJobsAPI().EXPECT().CancelRun(mock.Anything, jobs.CancelRun{RunId: 1}).Return(nil, nil)
+
+	lookup := func() (serverMetadata, error) {
+		return serverMetadata{}, errDriverProxyForbidden
+	}
+	_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 1, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
+	require.ErrorIs(t, err, errDriverProxyForbidden)
+	_, tagged := errors.AsType[*serverStartError](err)
+	assert.False(t, tagged)
 }
 
 // No server was running, so a new one was submitted. Until it overwrites metadata.json, the
@@ -677,23 +951,6 @@ func TestBuildSSHArgsPTYPlacement(t *testing.T) {
 	})
 }
 
-func TestTailWriterRetainsTail(t *testing.T) {
-	t.Run("retains only the tail", func(t *testing.T) {
-		w := &tailWriter{maxBytes: 4}
-		n, err := w.Write([]byte("abcdefgh"))
-		require.NoError(t, err)
-		assert.Equal(t, 8, n)
-		assert.Equal(t, "efgh", w.String())
-	})
-
-	t.Run("preserves a short write", func(t *testing.T) {
-		w := &tailWriter{maxBytes: 4}
-		_, err := w.Write([]byte("ab"))
-		require.NoError(t, err)
-		assert.Equal(t, "ab", w.String())
-	})
-}
-
 func TestBuildSshTunnelEvent(t *testing.T) {
 	tests := []struct {
 		name string
@@ -795,6 +1052,62 @@ func TestBuildSshTunnelEvent(t *testing.T) {
 	}
 }
 
+// An air ssh --run reconnect sets ServerVersion but no metadata, so it must not count as a first
+// start: a first session's external attach sets neither.
+func TestIsReconnectAttach(t *testing.T) {
+	tests := []struct {
+		name string
+		opts ClientOptions
+		want bool
+	}{
+		{
+			name: "first air ssh session",
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) (string, error) { return "", nil }},
+		},
+		{
+			name: "air ssh --run reconnect",
+			opts: ClientOptions{Reconnect: true, ServerVersion: "1.31.0"},
+			want: true,
+		},
+		{
+			// The version only names the metadata folder; a first session that sets it is still a
+			// first session.
+			name: "first session with an explicit server version",
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) (string, error) { return "", nil }, ServerVersion: "1.31.0"},
+		},
+		{
+			name: "proxy reconnect with metadata",
+			opts: ClientOptions{ServerMetadata: "user,7772,cluster"},
+			want: true,
+		},
+		{
+			name: "plain connect",
+			opts: ClientOptions{ClusterID: "abc-123"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, isReconnectAttach(tt.opts))
+			got := buildSshTunnelEvent(tt.opts, connectOutcome{isReconnect: isReconnectAttach(tt.opts)})
+			assert.Equal(t, tt.want, got.IsReconnect)
+		})
+	}
+}
+
+func TestBuildSshTunnelEventReportsLocalSSHClient(t *testing.T) {
+	outcome := connectOutcome{localClient: openssh.Client{Version: "9.6p1", Kex: []string{openssh.KexSNTRUP761X25519}}}
+	got := buildSshTunnelEvent(ClientOptions{ClusterID: "abc"}, outcome)
+	assert.Equal(t, &protos.SshLocalClient{
+		OpensshVersion:           "9.6p1",
+		KexMlkem768x25519Sha256:  protos.SshKexSupportUnsupported,
+		KexSntrup761x25519Sha512: protos.SshKexSupportSupported,
+	}, got.LocalSshClient)
+
+	// A probe that observed nothing sends no local_ssh_client at all.
+	got = buildSshTunnelEvent(ClientOptions{ClusterID: "abc"}, connectOutcome{})
+	assert.Nil(t, got.LocalSshClient)
+}
+
 func TestConnectOutcomeCategory(t *testing.T) {
 	errFailed := errors.New("failed")
 
@@ -838,6 +1151,12 @@ func TestConnectOutcomeCategory(t *testing.T) {
 		{
 			name:    "cancellation reports USER_ABORTED",
 			outcome: connectOutcome{err: fmt.Errorf("wrapped: %w", context.Canceled)},
+			want:    protos.SshTunnelErrorCategoryUserAborted,
+		},
+		{
+			// A Ctrl-C at the node picker ends only the prompt, so ctx is still live.
+			name:    "Ctrl-C at a prompt reports USER_ABORTED",
+			outcome: connectOutcome{err: fmt.Errorf("wrapped: %w", cmdio.ErrCtrlC)},
 			want:    protos.SshTunnelErrorCategoryUserAborted,
 		},
 		{
@@ -920,6 +1239,15 @@ func TestSshExtensionErrorCategory(t *testing.T) {
 		{
 			name: "install failure",
 			err:  fmt.Errorf("%w: %w", vscode.ErrSSHExtensionInstallFailed, errors.New("exit 3")),
+			want: protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed,
+		},
+		{
+			name: "install failure with a classified reason",
+			err: &vscode.InstallError{
+				IDEName: "VS Code",
+				Reason:  protos.SshTunnelExtensionInstallFailureNetwork,
+				Err:     errors.New("exit status 1"),
+			},
 			want: protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed,
 		},
 		{
@@ -1009,6 +1337,161 @@ func TestBuildSshTunnelEventReportsErrorCategory(t *testing.T) {
 
 	assert.False(t, got.IsSuccess)
 	assert.Equal(t, protos.SshTunnelErrorCategoryIDECommandNotOnPath, got.ErrorCategory)
+}
+
+// The install-failure reason is reported only on an IDE_SSH_EXTENSION_INSTALL_FAILED event. An
+// install the user interrupted reports USER_ABORTED, and the reason classified from the killed
+// child would be noise there.
+func TestBuildSshTunnelEventReportsExtensionInstallFailure(t *testing.T) {
+	tests := []struct {
+		name         string
+		outcome      connectOutcome
+		wantCategory protos.SshTunnelErrorCategory
+		wantReason   protos.SshTunnelExtensionInstallFailure
+	}{
+		{
+			name: "install failed",
+			outcome: connectOutcome{
+				errorCategory:              protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed,
+				sshExtensionInstallFailure: protos.SshTunnelExtensionInstallFailureNetwork,
+				err:                        errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed,
+			wantReason:   protos.SshTunnelExtensionInstallFailureNetwork,
+		},
+		{
+			name: "install interrupted by the user",
+			outcome: connectOutcome{
+				errorCategory:              protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed,
+				sshExtensionInstallFailure: protos.SshTunnelExtensionInstallFailureOther,
+				err:                        errors.New("failed"),
+				ctxErr:                     context.Canceled,
+			},
+			wantCategory: protos.SshTunnelErrorCategoryUserAborted,
+			wantReason:   "",
+		},
+		{
+			name: "another failure",
+			outcome: connectOutcome{
+				errorCategory: protos.SshTunnelErrorCategoryIDECommandNotOnPath,
+				err:           errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryIDECommandNotOnPath,
+			wantReason:   "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := buildSshTunnelEvent(ClientOptions{ConnectionName: "my-conn", IDE: "vscode"}, tt.outcome)
+			assert.Equal(t, tt.wantCategory, got.ErrorCategory)
+			assert.Equal(t, tt.wantReason, got.SshExtensionInstallFailure)
+		})
+	}
+}
+
+// The server start step is reported only on a SERVER_START_TIMEOUT event. A start the user
+// interrupted reports USER_ABORTED, where the step that observed the interruption explains nothing.
+func TestBuildSshTunnelEventReportsServerStartFailure(t *testing.T) {
+	tests := []struct {
+		name         string
+		outcome      connectOutcome
+		wantCategory protos.SshTunnelErrorCategory
+		wantReason   protos.SshTunnelServerStartFailure
+	}{
+		{
+			name: "server start failed",
+			outcome: connectOutcome{
+				errorCategory:      protos.SshTunnelErrorCategoryServerStartTimeout,
+				serverStartFailure: protos.SshTunnelServerStartFailureTaskStartTimeout,
+				err:                errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryServerStartTimeout,
+			wantReason:   protos.SshTunnelServerStartFailureTaskStartTimeout,
+		},
+		{
+			name: "server start interrupted by the user",
+			outcome: connectOutcome{
+				errorCategory:      protos.SshTunnelErrorCategoryServerStartTimeout,
+				serverStartFailure: protos.SshTunnelServerStartFailureTaskStartTimeout,
+				err:                errors.New("failed"),
+				ctxErr:             context.Canceled,
+			},
+			wantCategory: protos.SshTunnelErrorCategoryUserAborted,
+			wantReason:   "",
+		},
+		{
+			name: "another failure",
+			outcome: connectOutcome{
+				errorCategory:      protos.SshTunnelErrorCategoryDriverProxyForbidden,
+				serverStartFailure: protos.SshTunnelServerStartFailureLookupFailed,
+				err:                errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryDriverProxyForbidden,
+			wantReason:   "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := buildSshTunnelEvent(ClientOptions{ConnectionName: "my-conn"}, tt.outcome)
+			assert.Equal(t, tt.wantCategory, got.ErrorCategory)
+			assert.Equal(t, tt.wantReason, got.ServerStartFailure)
+		})
+	}
+}
+
+// The binary upload step and error class are reported only on a BINARY_UPLOAD_FAILED event. An
+// upload the user interrupted reports USER_ABORTED, and the step it stopped at explains nothing.
+func TestBuildSshTunnelEventReportsBinaryUploadFailure(t *testing.T) {
+	tests := []struct {
+		name         string
+		outcome      connectOutcome
+		wantCategory protos.SshTunnelErrorCategory
+		wantStep     protos.SshTunnelBinaryUploadStep
+		wantError    protos.SshTunnelBinaryUploadError
+	}{
+		{
+			name: "upload failed",
+			outcome: connectOutcome{
+				errorCategory:     protos.SshTunnelErrorCategoryBinaryUploadFailed,
+				binaryUploadStep:  protos.SshTunnelBinaryUploadStepUpload,
+				binaryUploadError: protos.SshTunnelBinaryUploadErrorPermissionDenied,
+				err:               errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryBinaryUploadFailed,
+			wantStep:     protos.SshTunnelBinaryUploadStepUpload,
+			wantError:    protos.SshTunnelBinaryUploadErrorPermissionDenied,
+		},
+		{
+			name: "upload interrupted by the user",
+			outcome: connectOutcome{
+				errorCategory:     protos.SshTunnelErrorCategoryBinaryUploadFailed,
+				binaryUploadStep:  protos.SshTunnelBinaryUploadStepDownload,
+				binaryUploadError: protos.SshTunnelBinaryUploadErrorOther,
+				err:               errors.New("failed"),
+				ctxErr:            context.Canceled,
+			},
+			wantCategory: protos.SshTunnelErrorCategoryUserAborted,
+		},
+		{
+			name: "another failure",
+			outcome: connectOutcome{
+				errorCategory: protos.SshTunnelErrorCategoryServerStartTimeout,
+				err:           errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryServerStartTimeout,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := buildSshTunnelEvent(ClientOptions{ConnectionName: "my-conn"}, tt.outcome)
+			assert.Equal(t, tt.wantCategory, got.ErrorCategory)
+			assert.Equal(t, tt.wantStep, got.BinaryUploadStep)
+			assert.Equal(t, tt.wantError, got.BinaryUploadError)
+		})
+	}
 }
 
 // A failed first attempt is the case the telemetry exists to measure, so assert
@@ -1224,7 +1707,7 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			t.Cleanup(func() { runSSHClient = orig })
 			runSSHClient = func(cmd *exec.Cmd) error {
 				gotArgs = cmd.Args
-				return nil
+				return runInPlaceOfSSH(t, cmd)
 			}
 
 			ctx := cmdio.MockDiscard(t.Context())
@@ -1235,14 +1718,318 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			}
 
 			opts := ClientOptions{ConnectionName: "my-conn", Folder: tt.folder}
-			err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+			ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
 			require.NoError(t, err)
+			assert.True(t, ran)
 
 			require.GreaterOrEqual(t, len(gotArgs), 3)
 			assert.Equal(t, "ssh", gotArgs[0])
 			assert.Equal(t, []string{"-t", "my-conn", tt.wantRemoteCmd}, gotArgs[len(gotArgs)-3:])
 			for _, arg := range gotArgs {
 				assert.NotContains(t, arg, "--folder")
+			}
+		})
+	}
+}
+
+// ssh for a node other than 0 opens that node's host alias, and checks the host key under the
+// session, where it is pinned.
+func TestSpawnSSHClientForANodeChecksTheSessionHostKey(t *testing.T) {
+	var gotArgs []string
+	orig := runSSHClient
+	t.Cleanup(func() { runSSHClient = orig })
+	runSSHClient = func(cmd *exec.Cmd) error {
+		gotArgs = cmd.Args
+		return runInPlaceOfSSH(t, cmd)
+	}
+
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	opts := ClientOptions{ConnectionName: "my-conn", Folder: "/Workspace/Users/me@example.com", Node: 1}
+	ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+	require.NoError(t, err)
+	assert.True(t, ran)
+
+	assert.Contains(t, gotArgs, "HostKeyAlias=my-conn")
+	require.GreaterOrEqual(t, len(gotArgs), 3)
+	assert.Equal(t, []string{"-t", "my-conn-node-1"}, gotArgs[len(gotArgs)-3:len(gotArgs)-1])
+	var proxyCommand string
+	for _, arg := range gotArgs {
+		if after, ok := strings.CutPrefix(arg, "ProxyCommand="); ok {
+			proxyCommand = after
+		}
+	}
+	assert.Contains(t, proxyCommand, "--node=1")
+}
+
+func TestNodeInRange(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		node      int
+		nodeCount int
+		wantErr   string
+	}{
+		{name: "unknown count", node: 5, nodeCount: 0},
+		{name: "node 0 of one", node: 0, nodeCount: 1},
+		{name: "last node", node: 3, nodeCount: 4},
+		{name: "single-node session", node: 1, nodeCount: 1, wantErr: "node 1 is not in this session, which has only node 0"},
+		{name: "past the last node", node: 4, nodeCount: 4, wantErr: "node 4 is not in this session, which has nodes 0 to 3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := nodeInRange(tc.node, tc.nodeCount)
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// A closed terminal hangs up both the CLI and ssh. When ssh then exits cleanly after the signal
+// canceled ctx, Wait reports ctx's error rather than an exit status, and the session still ran.
+// runInPlaceOfSSH runs a real process that exits 0 in place of ssh, so cmd gets a ProcessState.
+func runInPlaceOfSSH(t *testing.T, cmd *exec.Cmd) error {
+	cmd.Path = os.Args[0]
+	cmd.Args = []string{os.Args[0], "-test.run=^$"}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
+	require.NoError(t, cmd.Run())
+	return nil
+}
+
+// ssh that never started, for example not on PATH, ran no session.
+func TestSpawnSSHClientDidNotRunWhenSSHNeverStarted(t *testing.T) {
+	orig := runSSHClient
+	t.Cleanup(func() { runSSHClient = orig })
+	runSSHClient = func(*exec.Cmd) error { return &exec.Error{Name: "ssh", Err: exec.ErrNotFound} }
+	m := mocks.NewMockWorkspaceClient(t)
+
+	ran, err := spawnSSHClient(cmdio.MockDiscard(t.Context()), m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", ClientOptions{ConnectionName: "my-conn", AdditionalArgs: []string{"true"}})
+
+	require.ErrorIs(t, err, exec.ErrNotFound)
+	assert.False(t, ran)
+}
+
+func TestSpawnSSHClientRanWhenWaitReportsTheCanceledContext(t *testing.T) {
+	orig := runSSHClient
+	t.Cleanup(func() { runSSHClient = orig })
+	runSSHClient = func(cmd *exec.Cmd) error {
+		require.NoError(t, runInPlaceOfSSH(t, cmd))
+		return context.Canceled
+	}
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+
+	ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", ClientOptions{ConnectionName: "my-conn", AdditionalArgs: []string{"true"}})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.True(t, ran)
+}
+
+// For a server a caller started, ssh counts as a session only once its ProxyCommand opened the
+// tunnel: a ProxyCommand that never connected exits 255 like a session that dropped.
+func TestSpawnSSHClientExternalServerCountsASessionOnlyOnceTheTunnelOpened(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		opened bool
+	}{
+		{
+			name:   "tunnel opened",
+			opened: true,
+		},
+		{
+			name:   "tunnel never opened",
+			opened: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			orig := runSSHClient
+			t.Cleanup(func() { runSSHClient = orig })
+			runSSHClient = func(cmd *exec.Cmd) error {
+				var marker string
+				for _, kv := range cmd.Env {
+					if v, ok := strings.CutPrefix(kv, tunnelOpenedFileEnvVar+"="); ok {
+						marker = v
+					}
+				}
+				require.NotEmpty(t, marker, "ssh's environment names the tunnel-opened file for its ProxyCommand")
+				if tc.opened {
+					require.NoError(t, os.WriteFile(marker, nil, 0o600))
+				}
+				// An exit error, as ssh reports a connection-level failure.
+				return &exec.ExitError{}
+			}
+			ctx := cmdio.MockDiscard(t.Context())
+			m := mocks.NewMockWorkspaceClient(t)
+			opts := ClientOptions{ConnectionName: "air-ssh-1", AdditionalArgs: []string{"true"}, ExternalServerCheck: func(context.Context) (string, error) { return "", nil }}
+
+			ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "root", "key", "known_hosts", 2222, "air-ssh-1", opts)
+
+			require.Error(t, err)
+			assert.Equal(t, tc.opened, ran)
+		})
+	}
+}
+
+func TestTunnelOpenedWriter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "opened")
+	var out bytes.Buffer
+	w := &tunnelOpenedWriter{w: &out, path: path}
+
+	// Nothing from the server yet: a websocket that opened onto no sshd sends nothing.
+	_, err := w.Write(nil)
+	require.NoError(t, err)
+	assert.NoFileExists(t, path)
+
+	n, err := w.Write([]byte("SSH-2.0-OpenSSH_9.6\r\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 21, n)
+	assert.FileExists(t, path)
+	assert.Equal(t, "SSH-2.0-OpenSSH_9.6\r\n", out.String())
+}
+
+// A session whose start can't be recorded doesn't run, so no live session is ever counted as
+// never connected.
+func TestTunnelOpenedWriterPassesNothingWhenItCantRecord(t *testing.T) {
+	var out bytes.Buffer
+	w := &tunnelOpenedWriter{w: &out, path: filepath.Join(t.TempDir(), "missing-dir", "opened")}
+
+	_, err := w.Write([]byte("SSH-2.0-OpenSSH_9.6\r\n"))
+
+	require.ErrorContains(t, err, "failed to record that the tunnel opened")
+	assert.Empty(t, out.String())
+}
+
+// A reconnect looks up the server's metadata under the version its server runs, which can differ
+// from this CLI's when the session was started by another CLI version.
+func TestServerVersion(t *testing.T) {
+	assert.Equal(t, "0.290.0", serverVersion(ClientOptions{ServerVersion: "0.290.0"}))
+	assert.Equal(t, build.GetInfo().Version, serverVersion(ClientOptions{}))
+}
+
+func TestCancelOnSignalHidesOnlySSHHangupOfTheProxy(t *testing.T) {
+	const message = "Received termination signal, cleaning up...\n"
+	for _, tc := range []struct {
+		name      string
+		proxyMode bool
+		sig       os.Signal
+		want      string
+	}{
+		{
+			// ssh hangs up on its ProxyCommand at every exit, a plain `exit` included.
+			name:      "proxy hangup",
+			proxyMode: true,
+			sig:       syscall.SIGHUP,
+		},
+		{
+			name:      "proxy interrupt",
+			proxyMode: true,
+			sig:       os.Interrupt,
+			want:      message,
+		},
+		{
+			name: "interactive hangup",
+			sig:  syscall.SIGHUP,
+			want: message,
+		},
+		{
+			name: "interactive interrupt",
+			sig:  os.Interrupt,
+			want: message,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			ctx, cancel := context.WithCancel(cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{})))
+			defer cancel()
+			sigCh := make(chan os.Signal, 1)
+			sigCh <- tc.sig
+
+			cancelOnSignal(ctx, sigCh, tc.proxyMode, cancel)
+
+			assert.ErrorIs(t, ctx.Err(), context.Canceled)
+			assert.Equal(t, tc.want, out.String())
+		})
+	}
+}
+
+// A node other than 0 connects under its own host alias but checks the session's pinned key.
+func TestBuildSSHArgsChecksTheSessionKeyForANode(t *testing.T) {
+	opts := ClientOptions{ConnectionName: "air-ssh-0123", Node: 1}
+	args := buildSSHArgs("user", "/key", "/pins/air-ssh-0123", "proxy command", opts.hostAlias(), "", opts)
+	assert.Contains(t, args, "HostKeyAlias=air-ssh-0123")
+	assert.Contains(t, args, "air-ssh-0123-node-1")
+}
+
+// pickNode puts the picked node in opts, so the host alias and the ProxyCommand follow it, and
+// checks the IDE settings again only for a node other than the one already checked.
+func TestPickNode(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		pick          int
+		wantAlias     string
+		wantProxyNode bool
+		wantSettings  bool
+	}{
+		{
+			// The session's own host was checked before submit: no second check.
+			name:      "node 0",
+			pick:      0,
+			wantAlias: "air-ssh-abc",
+		},
+		{
+			name:          "another node",
+			pick:          2,
+			wantAlias:     "air-ssh-abc-node-2",
+			wantProxyNode: true,
+			wantSettings:  true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /driver-proxy-api/o/123/cluster/7772/capabilities", func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(`{"resume_version":2,"node_count":3}`))
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
+			require.NoError(t, err)
+
+			home := t.TempDir()
+			ctx := env.Set(cmdio.MockDiscard(t.Context()), env.HomeEnvVar(), home)
+			ctx = env.Set(ctx, "APPDATA", "")
+			opts := ClientOptions{
+				IDE:            vscode.VSCodeOption,
+				ConnectionName: "air-ssh-abc",
+				AutoApprove:    true,
+				ChooseNode:     func(context.Context, int) (int, error) { return tc.pick, nil },
+			}
+
+			_, err = pickNode(ctx, client, "cluster", 7772, &opts)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.pick, opts.Node)
+			assert.Equal(t, tc.wantAlias, opts.hostAlias())
+			proxyCommand, err := opts.ToProxyCommand()
+			require.NoError(t, err)
+			if tc.wantProxyNode {
+				assert.Contains(t, proxyCommand, "--node="+strconv.Itoa(tc.pick))
+			} else {
+				assert.NotContains(t, proxyCommand, "--node=")
+			}
+			var settings strings.Builder
+			require.NoError(t, filepath.WalkDir(home, func(path string, d fs.DirEntry, err error) error {
+				if err == nil && d.Name() == "settings.json" {
+					var data []byte
+					data, err = os.ReadFile(path)
+					settings.Write(data)
+				}
+				return err
+			}))
+			if tc.wantSettings {
+				assert.Contains(t, settings.String(), `"air-ssh-abc-node-2"`)
+			} else {
+				assert.Empty(t, settings.String(), "no second settings check for the host already checked")
 			}
 		})
 	}

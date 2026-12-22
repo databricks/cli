@@ -1,0 +1,13 @@
+bundle:
+  git:
+    branch: ""
+    origin_url: ""
+
+workspace:
+  root_path: ""
+  file_path: ""
+
+artifacts:
+  my_wheel:
+    path: ""
+    build: ""

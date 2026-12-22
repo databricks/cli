@@ -1,0 +1,17 @@
+$CLI users-v2 create --user-name alpha@example.com --display-name Alpha --active > LOG.alpha
+$CLI users-v2 create --user-name beta@example.com --display-name Beta > LOG.beta
+$CLI users-v2 create --user-name gamma@example.com --display-name Gamma > LOG.gamma
+add_repl "$(jq -r .id LOG.alpha)" ALPHA_ID
+add_repl "$(jq -r .id LOG.beta)" BETA_ID
+add_repl "$(jq -r .id LOG.gamma)" GAMMA_ID
+rm -f "$OUT_REQUESTS"
+
+# The SDK asks for the next page until a page has no users.
+trace $CLI users-v2 list
+trace $CLI users-v2 list --count 2 --attributes userName
+trace $CLI users-v2 list --filter 'userName eq "beta@example.com"'
+trace $CLI users-v2 list --sort-by userName --sort-order descending --excluded-attributes schemas --limit 2
+
+# The SDK sends count=10000 unless --count sets it, and startIndex=1 on the first page.
+title "Recorded requests"
+trace print_requests.py --get //scim/v2/Users

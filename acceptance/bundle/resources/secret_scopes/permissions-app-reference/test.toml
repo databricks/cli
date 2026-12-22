@@ -1,0 +1,2 @@
+# Runs on cloud: the backend must accept the app service principal client id as an ACL principal.
+Cloud = true

@@ -5,5 +5,8 @@ Cloud = true
 # Not a bundle test: the deployment metadata service plays no part.
 EnvMatrix.DMS = []
 
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
 # Keep Git Bash from rewriting the /Workspace paths.
 Env.MSYS_NO_PATHCONV = "1"
