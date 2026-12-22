@@ -1,7 +1,6 @@
 package sdkgo
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -50,8 +49,8 @@ func WaitOperationDone(
 
 // RenderOperation renders operation, the sdk-go operation that a command gets with --no-wait,
 // as the legacy command renders the classic SDK's: with the keys of the operation and of its
-// error sorted, and its metadata and response as the server sent them, since both SDKs hold
-// those as raw JSON. cmdio.WithSortedKeys would sort the keys inside them too.
+// error sorted, and its metadata, response and error details as the server sent them, since
+// both SDKs hold those as raw JSON. cmdio.WithSortedKeys would sort the keys inside them too.
 func RenderOperation(ctx context.Context, operation any) error {
 	b, err := json.Marshal(operation)
 	if err != nil {
@@ -62,22 +61,19 @@ func RenderOperation(ctx context.Context, operation any) error {
 	if err != nil {
 		return err
 	}
-	out := make(map[string]any, len(fields))
-	for key, value := range fields {
-		if key == "metadata" || key == "response" {
-			out[key] = value
-			continue
-		}
-		decoder := json.NewDecoder(bytes.NewReader(value))
-		decoder.UseNumber()
-		var v any
-		err = decoder.Decode(&v)
+	if raw, ok := fields["error"]; ok {
+		var errorFields map[string]json.RawMessage
+		err = json.Unmarshal(raw, &errorFields)
 		if err != nil {
 			return err
 		}
-		out[key] = v
+		// encoding/json writes a map's keys sorted and each RawMessage as it is.
+		fields["error"], err = json.Marshal(errorFields)
+		if err != nil {
+			return err
+		}
 	}
-	return cmdio.Render(ctx, out)
+	return cmdio.Render(ctx, fields)
 }
 
 // waitError returns the error of a wait as the classic SDK returns it. A wait that its time
