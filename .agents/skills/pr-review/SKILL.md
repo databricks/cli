@@ -113,9 +113,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    if the change ships a benchmark, run it with `-benchmem`. For bundle
    config changes, run the edge inputs through `bundle validate` in a
    scratch directory and quote the real output in the comment. When a fix
-   lets an invalid input pass, check whether anything before run time
-   (`bundle validate`, `bundle deploy`) still rejects it, and flag the fix
-   if nothing does.
+   lets an invalid input pass, check whether `bundle validate` or the
+   deploy code still rejects it before the run (an API rejection at deploy
+   time is a pass 9 claim), and flag the fix if nothing does.
    For a race, write down its preconditions: which fault (a timeout, a
    lost response, a 5xx), which second actor, and how wide the window is.
    Then check what BASE does under the same interleaving. When BASE fails
