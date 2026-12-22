@@ -1,6 +1,8 @@
 package mutator
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -237,4 +239,20 @@ func TestAssignVariableOrigin(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestReadVariablesFromFileOfSelectedFile(t *testing.T) {
+	dir := t.TempDir()
+	write := func(cacheDir, value string) {
+		path := filepath.Join(dir, ".databricks", cacheDir, "dev", "variable-overrides.json")
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(`{"foo": "`+value+`"}`), 0o644))
+	}
+	write("bundle", "conventional")
+	write("bundle-custom.json", "selected")
+
+	b := &bundle.Bundle{BundleRootPath: dir, SelectedConfigFile: filepath.Join(dir, "custom.json")}
+	v, diags := readVariablesFromFile(b, "dev")
+	require.Empty(t, diags)
+	assert.Equal(t, "selected", v.Get("foo").MustString())
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/apps/validation"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 )
@@ -114,6 +115,11 @@ func BundleDeployOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 				if b != nil {
 					return runBundleDeploy(cmd, opts)
 				}
+				// The API deploy needs a name, so a bundle that failed to load ends here.
+				if logdiag.HasError(cmd.Context()) {
+					return root.ErrAlreadyPrinted
+				}
+				return missingAppNameError(cmd)
 			}
 
 			err := originalRunE(cmd, args)
