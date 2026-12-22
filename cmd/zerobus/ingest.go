@@ -24,7 +24,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/diag"
-	envlib "github.com/databricks/cli/libs/env"
+	libenv "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
@@ -371,18 +371,17 @@ func resolveClient(cmd *cobra.Command) error {
 			return zb.WithExit(zb.ExitConfig, fmt.Errorf("--%s is not supported: databricks zerobus ingest doesn't use bundle targets. Remove the flag", name))
 		}
 	}
-	if !hasProfileFlag {
-		// An invalid DATABRICKS_BUNDLE_ROOT is a configuration error. Name the
-		// variable, so the user doesn't read it as a bundle in the directory.
-		if _, diags := bundle.TryGetRoot(ctx); diags.HasError() {
-			return zb.WithExit(zb.ExitConfig, fmt.Errorf("%s. Fix %s to point to a bundle directory, or unset it", diags[0].Summary, env.RootVariable))
-		}
-	}
 	// Other commands in a bundle directory use the bundle's workspace; refuse so
 	// ingest doesn't silently use another one. The bundle is not loaded, so its
-	// content doesn't matter; an invalid DATABRICKS_BUNDLE_ROOT counts as a bundle.
+	// content doesn't matter.
 	if !hasProfileFlag {
-		if bundleRoot, diags := bundle.TryGetRoot(ctx); bundleRoot != "" || diags.HasError() {
+		bundleRoot, diags := bundle.TryGetRoot(ctx)
+		// An invalid DATABRICKS_BUNDLE_ROOT is a configuration error. Name the
+		// variable, so the user doesn't read it as a bundle in the directory.
+		if diags.HasError() {
+			return zb.WithExit(zb.ExitConfig, fmt.Errorf("%s. Fix %s to point to a bundle directory, or unset it", diags[0].Summary, env.RootVariable))
+		}
+		if bundleRoot != "" {
 			return zb.WithExit(zb.ExitConfig, errors.New("databricks zerobus ingest doesn't use a bundle's workspace. Pass the profile with --profile, even if DATABRICKS_CONFIG_PROFILE is set, or run it outside the bundle directory"))
 		}
 	}
@@ -390,11 +389,15 @@ func resolveClient(cmd *cobra.Command) error {
 	if rt := httptransport.FromContext(ctx); rt != nil {
 		cfg.HTTPTransport = rt
 	}
-	envlib.ApplyIsolated(ctx, cfg)
+	libenv.ApplyIsolated(ctx, cfg)
 	httptransport.RetryReads(cfg)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err != nil {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("%w. Check the profile with `databricks auth profiles`, fix it in %s, or unset conflicting DATABRICKS_* variables", err, configFilePath(ctx)))
+		configFile, pathErr := configFilePath(ctx)
+		if pathErr != nil {
+			return pathErr
+		}
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("%w. Check the profile with `databricks auth profiles`, fix it in %s, or unset conflicting DATABRICKS_* variables", err, configFile))
 	}
 	// The SDK skips a config file that doesn't exist, even for a named profile,
 	// which would then look like a profile with no credentials.
@@ -624,12 +627,16 @@ func profileCredentials(ctx context.Context, w *databricks.WorkspaceClient) (zb.
 	}
 	example += "  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
 		"  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
+	configFile, err := configFilePath(ctx)
+	if err != nil {
+		return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, err)
+	}
 	return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
 		"databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and %s. "+
 			"User logins (databricks auth login) are not supported yet. "+
 			"Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to %s, "+
 			"and pass it with --profile SERVICE_PRINCIPAL:\n\n%s\nSee %s",
-		current, configFilePath(ctx), example, m2mDocsURL))
+		current, configFile, example, m2mDocsURL))
 }
 
 // authTypeEnvVar returns the environment variable that set auth_type, or "" when
@@ -674,24 +681,33 @@ func profileValue(ctx context.Context, cfg *config.Config, key string) (string, 
 // loadConfigFile reads the config file that has the profile, with exit 10 when
 // it doesn't exist or can't be read.
 func loadConfigFile(ctx context.Context, profileName string) (*config.File, error) {
+	configFile, err := configFilePath(ctx)
+	if err != nil {
+		return nil, zb.WithExit(zb.ExitConfig, err)
+	}
 	file, err := profile.FileProfilerImpl{}.Get(ctx)
 	if errors.Is(err, profile.ErrNoConfiguration) {
-		return nil, zb.WithExit(zb.ExitConfig, fmt.Errorf("the config file %s doesn't exist, so the profile %s can't be loaded. Create the profile, or set DATABRICKS_CONFIG_FILE to the file that has it", configFilePath(ctx), profileName))
+		return nil, zb.WithExit(zb.ExitConfig, fmt.Errorf("the config file %s doesn't exist, so the profile %s can't be loaded. Create the profile, or set DATABRICKS_CONFIG_FILE to the file that has it", configFile, profileName))
 	}
 	if err != nil {
 		log.Debugf(ctx, "reading the config file: %v", err)
-		return nil, zb.WithExit(zb.ExitConfig, fmt.Errorf("the config file %s can't be read. Fix the file, or run the command with --debug to see the error", configFilePath(ctx)))
+		return nil, zb.WithExit(zb.ExitConfig, fmt.Errorf("the config file %s can't be read. Fix the file, or run the command with --debug to see the error", configFile))
 	}
 	return file, nil
 }
 
 // configFilePath is the path of the config file, with forward slashes, for messages.
-func configFilePath(ctx context.Context) string {
+// It is DATABRICKS_CONFIG_FILE when set, the file that the SDK reads. Otherwise it
+// is ~/.databrickscfg, which needs a known home directory.
+func configFilePath(ctx context.Context) (string, error) {
+	if configFile := libenv.Get(ctx, "DATABRICKS_CONFIG_FILE"); configFile != "" {
+		return filepath.ToSlash(filepath.Clean(configFile)), nil
+	}
 	path, err := profile.FileProfilerImpl{}.GetPath(ctx)
 	if err != nil {
-		return "~/.databrickscfg"
+		return "", fmt.Errorf("cannot find the config file: %w. Set DATABRICKS_CONFIG_FILE to the config file path", err)
 	}
-	return filepath.ToSlash(path)
+	return filepath.ToSlash(path), nil
 }
 
 // checkEndpoint checks the zerobus_endpoint of the profile and returns the

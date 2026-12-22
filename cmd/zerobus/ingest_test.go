@@ -21,7 +21,7 @@ import (
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/env"
+	libenv "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/logdiag"
 	zb "github.com/databricks/cli/libs/zerobus"
@@ -558,7 +558,7 @@ func TestResolveClientUsesIsolatedContext(t *testing.T) {
 		}
 		return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})
-	ctx := env.WithEnv(t.Context(), map[string]string{"DATABRICKS_CONFIG_FILE": isolatedPath})
+	ctx := libenv.WithEnv(t.Context(), map[string]string{"DATABRICKS_CONFIG_FILE": isolatedPath})
 	ctx = httptransport.WithTransport(ctx, rt)
 
 	cmd := &cobra.Command{Use: "ingest"}
@@ -1013,6 +1013,18 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 	_, _, err = runIngest(t)
 	require.NoError(t, err)
 	assert.Equal(t, 2, *mints)
+}
+
+func TestConfigFilePath(t *testing.T) {
+	// An empty home directory is an unknown one, as when HOME is not set.
+	noHome := libenv.Set(t.Context(), libenv.HomeEnvVar(), "")
+
+	path, err := configFilePath(libenv.Set(noHome, "DATABRICKS_CONFIG_FILE", "/etc/dbx.cfg"))
+	require.NoError(t, err)
+	assert.Equal(t, "/etc/dbx.cfg", path)
+
+	_, err = configFilePath(libenv.Set(noHome, "DATABRICKS_CONFIG_FILE", ""))
+	assert.ErrorIs(t, err, libenv.ErrNoHomeEnv)
 }
 
 func TestCacheWarningNamesKeyring(t *testing.T) {
