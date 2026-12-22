@@ -1,0 +1,26 @@
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+      properties:
+        k: v
+  secrets:
+    #ADD_D#sec_d:
+    #ADD_D#  name: sec_d
+    #ADD_D#  catalog_name: main
+    #ADD_D#  schema_name: default
+    #ADD_D#  value: ${resources.schemas.s.properties.k}
+    sec_other:
+      name: sec_other
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}

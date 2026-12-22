@@ -1,0 +1,17 @@
+bundle:
+  name: sensitive-variables
+
+resources:
+  #ADD_SECRET#secrets:
+  #ADD_SECRET#  sec_c:
+  #ADD_SECRET#    name: sec_c
+  #ADD_SECRET#    catalog_name: main
+  #ADD_SECRET#    schema_name: default
+  #ADD_SECRET#    value: ${resources.schemas.s2.name}
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+    s2:
+      name: ${resources.schemas.s.name}Two
+      catalog_name: main

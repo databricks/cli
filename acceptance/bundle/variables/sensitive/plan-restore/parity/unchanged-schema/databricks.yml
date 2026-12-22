@@ -1,0 +1,14 @@
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    sec:
+      name: sec
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}

@@ -1,0 +1,29 @@
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    #ADD_CD#c:
+    #ADD_CD#  name: c
+    #ADD_CD#  catalog_name: main
+    #ADD_CD#  schema_name: default
+    #ADD_CD#  value: ${resources.schemas.s.name}
+    #ADD_CD#d:
+    #ADD_CD#  name: d
+    #ADD_CD#  catalog_name: main
+    #ADD_CD#  schema_name: default
+    #ADD_CD#  value: ${resources.secrets.u.value}
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
