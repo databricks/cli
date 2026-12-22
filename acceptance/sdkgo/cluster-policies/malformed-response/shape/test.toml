@@ -8,6 +8,12 @@ Pattern = "GET /api/2.0/policies/clusters/list"
 Response.Body = '{"policies": {}}'
 Response.Headers = { "Content-Type" = ["application/json"] }
 
+# contains.py echoes the entire log, including timestamps and unrelated debug messages.
+# Match pid= to leave the attribute-free line from --log-level info alone.
+[[Repls]]
+Old = '(?s)^.*?(Info: failed execution pid=[^\n]*\n).*$'
+New = '$1'
+
 [[Repls]]
 Old = 'pid=\d+'
 New = 'pid=PID'
