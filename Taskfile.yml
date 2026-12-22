@@ -1036,12 +1036,15 @@ tasks:
       - mv tagging.py internal/genkit/tagging.py
       - mv tagging.py.lock internal/genkit/tagging.py.lock
       # The release workflow tagging.yml expects tagging.py in a different location
-      # so we rewrite via sed
+      # so we rewrite via sed. It also runs the script with --frozen instead of
+      # --locked: --locked re-validates the lock against a requires-python that uv
+      # infers from the runner's interpreter (the script declares none), and the
+      # resulting re-resolve queries pypi.org, which protected runners cannot reach.
       - |
         if [ "$(uname)" = "Darwin" ]; then
-          sed -i '' 's|tagging.py|internal/genkit/tagging.py|g' .github/workflows/tagging.yml
+          sed -i '' -e 's|tagging.py|internal/genkit/tagging.py|g' -e 's|uv run --locked|uv run --frozen|g' .github/workflows/tagging.yml
         else
-          sed -i 's|tagging.py|internal/genkit/tagging.py|g' .github/workflows/tagging.yml
+          sed -i -e 's|tagging.py|internal/genkit/tagging.py|g' -e 's|uv run --locked|uv run --frozen|g' .github/workflows/tagging.yml
         fi
       # In an environment configured with the internal PyPI proxy, uv bakes the
       # proxy URL into the resolved locks. Unlike pydabs (which blind-reverts its
