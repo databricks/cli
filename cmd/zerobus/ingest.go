@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -222,6 +223,13 @@ func resolveClient(cmd *cobra.Command) error {
 	for _, name := range []string{"target", "environment"} {
 		if flag := cmd.Flag(name); flag != nil && flag.Value.String() != "" {
 			return zb.WithExit(zb.ExitConfig, fmt.Errorf("--%s is not supported: databricks zerobus ingest doesn't use bundle targets. Remove the flag", name))
+		}
+	}
+	if !hasProfileFlag {
+		// An invalid DATABRICKS_BUNDLE_ROOT is a configuration error. Name the
+		// variable, so the user doesn't read it as a bundle in the directory.
+		if _, diags := bundle.TryGetRoot(ctx); diags.HasError() {
+			return zb.WithExit(zb.ExitConfig, fmt.Errorf("%s. Fix %s to point to a bundle directory, or unset it", diags[0].Summary, env.RootVariable))
 		}
 	}
 	// Other commands in a bundle directory use the bundle's workspace; refuse so

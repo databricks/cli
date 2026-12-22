@@ -111,6 +111,11 @@ title "a bundle directory with DATABRICKS_CONFIG_PROFILE still needs --profile"
 trace withdir bundle musterr DATABRICKS_CONFIG_PROFILE=SERVICE_PRINCIPAL $CLI zerobus ingest main.default.events --records "$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "an invalid DATABRICKS_BUNDLE_ROOT names the variable, without --profile"
+mkdir no_bundle
+trace musterr DATABRICKS_BUNDLE_ROOT="$PWD/no_bundle" $CLI zerobus ingest main.default.events --records "$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "an explicit profile ignores an invalid bundle"
 # Written here, not checked in, because yamlfmt can't parse invalid YAML.
 mkdir invalid_bundle

@@ -295,6 +295,13 @@ Error: databricks zerobus ingest doesn't use a bundle's workspace. Pass the prof
 
 Exit code: 10
 
+=== an invalid DATABRICKS_BUNDLE_ROOT names the variable, without --profile
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="[TEST_TMP_DIR]/no_bundle": databricks.yml not found. Fix DATABRICKS_BUNDLE_ROOT to point to a bundle directory, or unset it
+
+Exit code: 10
+
 === an explicit profile ignores an invalid bundle
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL

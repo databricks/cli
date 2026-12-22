@@ -70,8 +70,8 @@ func mustGetRoot(ctx context.Context) (string, diag.Diagnostics) {
 	return getRootWithTraversal()
 }
 
-// tryGetRoot returns a bundle root or an empty string if one cannot be found.
-func tryGetRoot(ctx context.Context) (string, diag.Diagnostics) {
+// TryGetRoot returns a bundle root or an empty string if one cannot be found.
+func TryGetRoot(ctx context.Context) (string, diag.Diagnostics) {
 	// Note: an invalid value in the environment variable is still an error.
 	path, diags := getRootEnv(ctx)
 	if path != "" || diags.HasError() {
