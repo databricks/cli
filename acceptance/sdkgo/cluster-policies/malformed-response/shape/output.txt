@@ -1,0 +1,10 @@
+
+=== get returns an array at the default log level
+
+=== list returns an object in place of the policies array
+
+=== get with --debug
+
+=== get with --log-level info
+Info: start
+Info: failed execution

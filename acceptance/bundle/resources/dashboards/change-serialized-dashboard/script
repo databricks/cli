@@ -28,6 +28,7 @@ deploy_dashboard() {
 # Create the dashboard with initial serialized_dashboard
 export PAGE_NAME="name1"
 deploy_dashboard
+add_repl "$(echo "$DASHBOARD" | jq -r '.etag')" ETAG
 
 # Capture the dashboard ID as a replacement.
 dashboard_id=$($CLI bundle summary --output json | jq -r '.resources.dashboards.my_dashboard.id')
