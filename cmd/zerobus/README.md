@@ -284,7 +284,7 @@ The command help is the source; this table copies it.
 | 10 | configuration error: the profile has no zerobus_endpoint, or it is not valid (not https, not a host that starts with a numeric workspace ID, or for another workspace than the profile's workspace_id); the config file or the profile can't be loaded, or the profile is an account profile, has no valid host, or (with DATABRICKS_HOST unset) no host; the workspace host is not found or its TLS certificate is not valid; --target or --environment is set; the command runs in a bundle directory without --profile; or the token storage setting (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid |
 | 11 | the profile is not an OAuth M2M (service principal) profile, sets another auth_type, or a credential comes from an environment variable |
 | 12 | the service principal's client ID or secret was rejected; the command stops |
-| 13 | the token request was denied, or Zerobus denied the service principal access to the table; the command stops |
+| 13 | the token request was denied (no grant on the table, or no such table), or Zerobus denied the service principal access to the table; the command stops |
 | 14 | Zerobus reports that the table does not exist after a token was issued; the command stops |
 | 15 | invalid input found before sending (parse error, unknown extension or --format, size or UTF-8 pre-check) stops the command with no records written; a batch rejected by the server for its records was not written, and the command tries later batches |
 | 16 | at least one batch was written and at least one failed or was not sent, or no batch was written and failed batches had different exit codes |
