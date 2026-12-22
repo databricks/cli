@@ -113,7 +113,9 @@ git diff -- '.nextchanges/dependency-updates/sdk-go-*.md'
 ./task check-changelog
 ```
 
-The helper scans only `sdk-go-*.md` and does nothing if none exist. It matches full paths like `github.com/databricks/sdk-go/jobs` and short names like `pipelines` and `uc/resourcequotas`. In `vX to vY` and `from vX to vY` comparisons, it checks and updates only `vY`. If a full SDK path is missing from `go.mod`, resolve the discrepancy and rerun.
+The helper scans only `sdk-go-*.md` and does nothing if none exist. It matches full paths like `github.com/databricks/sdk-go/jobs` and short names like `pipelines` and `uc/resourcequotas`. It updates plain and linked versions, including `to vY`, `vX to vY` and `from vX to vY`, preserving source versions and link destinations.
+
+If modules share a version in the entry but have different requirements in `go.mod`, repeat the original version after each name and rerun. The helper skips absent modules in `Remove` and `Drop` entries. Investigate any other missing full SDK path before continuing.
 
 `--check` prints each version alongside its `go.mod` requirement and fails on a mismatch. `./task check-changelog` checks format and links only.
 

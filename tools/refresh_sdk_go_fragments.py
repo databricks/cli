@@ -13,10 +13,13 @@ from pathlib import Path
 from validate_nextchanges import TRAILING_GROUP_RE
 
 PREFIX = "github.com/databricks/sdk-go/"
+NAME = r"`[^`\s]+`"
+NAMES = rf"{NAME}(?:(?:,\s+|,?\s+and\s+){NAME})*"
 VERSION = r"v\d+\.\d+\.\d+(?:[-+][\w.+-]+)?\b"
+VERSION_TEXT = rf"(?:{VERSION}|\[{VERSION}\])"
 # Keep the source version in the label so only the target tracks go.mod.
-PREVIOUS = rf"(?:from\s+)?{VERSION}\s+to\s+"
-PIN = re.compile(rf"(`([^`\s]+)`\s+(?:{PREVIOUS})?)({VERSION})")
+PREVIOUS = rf"(?:from\s+)?{VERSION_TEXT}(?:\([^)]+\))?\s+"
+PIN = re.compile(rf"(({NAMES})\s+(?:(?:{PREVIOUS})?to\s+)?)({VERSION_TEXT})")
 
 
 def refresh(text, versions, pr):
@@ -57,6 +60,36 @@ def refresh(text, versions, pr):
     True
     >>> refresh(fixed, versions, 9) == fixed
     True
+    >>> update = f"* Update `{PREFIX}jobs` to v0.2.0."
+    >>> refresh(update, versions, 9) == update.replace("v0.2.0", "v0.3.0") + f" ({bump})"
+    True
+    >>> url = "https://example.test/v0.1.0"
+    >>> linked = f"* Add `jobs` [v0.1.0]({url}). ({old})"
+    >>> refresh(linked, versions, 9) == f"* Add `jobs` [v0.3.0]({url}). ({old}, {bump})"
+    True
+    >>> source = f"* Update `jobs` from [v0.1.0]({url}) to "
+    >>> refresh(source + "v0.2.0.", versions, 9) == source + f"v0.3.0. ({bump})"
+    True
+    >>> shared = "* Bump `jobs` and `pipelines` from v0.1.0 to v0.2.0."
+    >>> versions["pipelines"] = "v0.3.0"
+    >>> refresh(shared, versions, None)
+      jobs: fragment v0.2.0, go.mod v0.3.0
+      pipelines: fragment v0.2.0, go.mod v0.3.0
+    '* Bump `jobs` and `pipelines` from v0.1.0 to v0.3.0.'
+    >>> versions["pipelines"] = "v0.2.0"
+    >>> refresh(shared, versions, 9)
+    Traceback (most recent call last):
+        ...
+    ValueError: `jobs` and `pipelines` require different versions. List each separately.
+    >>> removed = f"* Remove `{PREFIX}missing` v0.1.0. ({old})"
+    >>> refresh(removed, versions, 9) == removed
+    True
+    >>> refresh(removed, versions, None) == removed
+      github.com/databricks/sdk-go/missing: skipped removed version v0.1.0
+    True
+    >>> dropped = removed.replace("Remove", "Drop")
+    >>> refresh(dropped, versions, 9) == dropped
+    True
     >>> refresh(f"* Add `{PREFIX}missing` v0.1.0.", versions, None)
     Traceback (most recent call last):
         ...
@@ -64,15 +97,28 @@ def refresh(text, versions, pr):
     """
 
     def replace(match):
-        label, name, version = match.groups()
-        expected = versions.get(name.removeprefix(PREFIX))
-        if expected is None:
-            if name.startswith(PREFIX):
-                raise ValueError(f"{name} {version} has no requirement in go.mod")
+        label, names, target = match.groups()
+        version = target.strip("[]")
+        requirements = set()
+        for token in re.findall(NAME, names):
+            name = token[1:-1]
+            expected = versions.get(name.removeprefix(PREFIX))
+            if expected is None:
+                if text.startswith(("* Remove ", "* Drop ")):
+                    if pr is None:
+                        print(f"  {name}: skipped removed version {version}")
+                elif name.startswith(PREFIX):
+                    raise ValueError(f"{name} {version} has no requirement in go.mod")
+                continue
+            if pr is None:
+                print(f"  {name}: fragment {version}, go.mod {expected}")
+            requirements.add(expected)
+
+        if not requirements:
             return match[0]
-        if pr is None:
-            print(f"  {name}: fragment {version}, go.mod {expected}")
-        return label + expected
+        if len(requirements) > 1:
+            raise ValueError(f"{names} require different versions. List each separately.")
+        return label + target.replace(version, requirements.pop())
 
     updated = PIN.sub(replace, text)
     if updated == text or pr is None:
