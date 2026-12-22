@@ -1,0 +1,11 @@
+# Switching deployers with as-test-sp requires the local test server.
+Cloud = false
+
+Ignore = [
+    ".databricks",
+    "databricks.yml",
+]
+
+# Deployment history has no "zero_ops_agents." resource-key prefix yet, so the
+# history variant would only record a warning; see the zero_ops_agents resource tests.
+EnvMatrixExclude.no_zero_ops_agent_dms = ["DMS=true"]

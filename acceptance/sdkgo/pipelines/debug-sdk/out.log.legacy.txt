@@ -1,0 +1,5 @@
+apply-environment: Using the legacy Go SDK for pipelines commands
+delete: Using the legacy Go SDK for pipelines commands
+list-graph-elements: Using the legacy Go SDK for pipelines commands
+list-pipeline-events: Using the legacy Go SDK for pipelines commands
+list-pipelines: Using the legacy Go SDK for pipelines commands

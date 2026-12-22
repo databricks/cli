@@ -100,6 +100,15 @@ func (d Definition) IsPolicyValue(path *structpath.PathNode, value any, applyDef
 	return element.isPolicyValue(value, applyDefaults)
 }
 
+// ResolvesSparkVersion reports whether the policy supplies a spark_version such as
+// auto:latest-lts, which the backend resolves to a concrete version and stores, so the stored
+// version cannot be told apart from one a user picked.
+// https://docs.databricks.com/aws/en/admin/clusters/policy-definition#spark-version
+func (d Definition) ResolvesSparkVersion(applyDefaults bool) bool {
+	version, ok := d["spark_version"].EffectiveValue(applyDefaults).(string)
+	return ok && strings.HasPrefix(version, "auto:")
+}
+
 func (e Element) isPolicyValue(value any, applyDefaults bool) bool {
 	if e.Type == "fixed" {
 		return true
