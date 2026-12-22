@@ -100,6 +100,36 @@ Workspace:
 
 Found 1 error
 
+=== whole-entry reference: dropped, with its own warning
+
+>>> [CLI] bundle validate -o json -t entry_reference
+Warning: permission without a principal is ignored
+  at resources.jobs.a_job.permissions[0]
+  in databricks.yml:17:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a principal is ignored
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a level is ignored
+  at resources.jobs.my_job.permissions[1]
+  in databricks.yml:10:11
+
+Set level
+
+Warning: permission given as a reference to another entry is ignored
+  at resources.jobs.ref_job.permissions[0]
+  in databricks.yml:37:15
+
+Write the entry out with level and one of user_name, group_name or service_principal_name
+
+json.resources.jobs.ref_job.permissions[0].level = "IS_OWNER";
+json.resources.jobs.ref_job.permissions[0].user_name = "[USERNAME]";
+
 === secret scope entry without principal
 
 >>> [CLI] bundle validate -t secret_scope_no_principal
@@ -123,7 +153,7 @@ Set level
 
 Error: permission principal is required
   at resources.secret_scopes.my_scope.permissions[0]
-  in databricks.yml:37:15
+  in databricks.yml:44:15
 
 Set one of user_name, group_name or service_principal_name
 

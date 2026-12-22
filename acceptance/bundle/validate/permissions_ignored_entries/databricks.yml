@@ -28,6 +28,13 @@ targets:
   top_level_unknown_level:
     permissions:
       - level: CAN_USE
+  entry_reference:
+    resources:
+      jobs:
+        ref_job:
+          name: ref_job
+          permissions:
+            - ${resources.jobs.my_job.permissions[2]}
   secret_scope_no_principal:
     resources:
       secret_scopes:

@@ -166,6 +166,10 @@ func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle
 		var summary, detail string
 		switch {
 		case field == "":
+			// Its copy in a secret scope fails validation with a principal error already.
+			if _, copied := levelsMap["secret_scopes"][string(p.Level)]; copied && len(b.Config.Resources.SecretScopes) > 0 {
+				continue
+			}
 			summary, detail = noPrincipalSummary+" for resources", noPrincipalDetail
 		case len(ignored) > 0:
 			// Secret scopes prefer another principal than the other resources, so don't name one.

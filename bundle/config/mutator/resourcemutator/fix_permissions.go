@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
 )
 
@@ -91,6 +92,8 @@ func readUser(v dyn.Value) string {
 var principalFields = []string{"user_name", "service_principal_name", "group_name"}
 
 const (
+	referenceSummary         = "permission given as a reference to another entry is ignored"
+	referenceDetail          = "Write the entry out with level and one of user_name, group_name or service_principal_name"
 	noLevelSummary           = "permission without a level is ignored"
 	noLevelDetail            = "Set level"
 	noPrincipalSummary       = "permission without a principal is ignored"
@@ -194,6 +197,12 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diag
 	var diags diag.Diagnostics
 
 	for i, permission := range permissionArray {
+		// A whole-entry reference is still unresolved here, and this drops it.
+		if ref, ok := permission.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+			diags = diags.Extend(ignoredEntryWarning(path, i, permission, referenceSummary, referenceDetail))
+			continue
+		}
+
 		level, _ := dyn.GetValue(permission, "level").AsString()
 		if level == "" {
 			diags = diags.Extend(ignoredEntryWarning(path, i, permission, noLevelSummary, noLevelDetail))

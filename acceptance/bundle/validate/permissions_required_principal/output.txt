@@ -99,12 +99,6 @@ Set one of user_name, group_name or service_principal_name
 === A top-level permission with no principal
 
 >>> [CLI] bundle validate
-Warning: permission without a principal is ignored for resources
-  at permissions[0]
-  in databricks.yml:7:5
-
-Set one of user_name, group_name or service_principal_name
-
 Error: permission principal is required
   at resources.secret_scopes.scope.permissions[0]
   in databricks.yml:12:7
@@ -117,4 +111,4 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-top-level/default
 
-Found 1 error and 1 warning
+Found 1 error
