@@ -66,7 +66,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Synced Table
-      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
   Postgres synced tables:
     my_table:
       Name: lakebase_test_[UNIQUE_NAME].public.trips_synced

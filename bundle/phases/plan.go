@@ -38,8 +38,7 @@ func CheckServicePrincipalAccountID(ctx context.Context, b *bundle.Bundle, plan 
 // Note, it is not run in "bundle migrate" so it must not modify the config
 func PreDeployChecks(ctx context.Context, b *bundle.Bundle, isPlan bool) {
 	bundle.ApplySeqContext(ctx, b,
-		deploy.CheckDashboardsModifiedRemotely(isPlan),
-		deploy.CheckGenieAgentsModifiedRemotely(isPlan),
+		deploy.CheckResourcesModifiedRemotely(isPlan),
 		resourcemutator.SecretScopeFixups(),
 		deploy.StatePull(),
 		mutator.ValidateGitDetails(),

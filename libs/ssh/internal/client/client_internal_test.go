@@ -807,6 +807,73 @@ func TestWaitForSubmittedServerSkipsServerWithDifferentEnvironment(t *testing.T)
 	assert.Equal(t, 2, calls)
 }
 
+// The server this connect submitted could not confirm the requested pool. Waiting won't change
+// that, so the wait fails at once and cancels the run instead of timing out.
+func TestWaitForSubmittedServerFailsFastWhenItsServerCannotConfirmThePool(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockJobsAPI().EXPECT().CancelRun(mock.Anything, jobs.CancelRun{RunId: 7}).Return(nil, nil)
+	opts := ClientOptions{ConnectionName: "conn", EnvironmentVersion: 4, Accelerator: "GPU_1xA10", AcceleratorPoolID: "pool-1"}
+
+	calls := 0
+	lookup := func() (serverMetadata, error) {
+		calls++
+		return serverMetadata{
+			Port:                2,
+			ClusterID:           "submitted",
+			EnvironmentVersion:  4,
+			Accelerator:         "GPU_1xA10",
+			EnvironmentRecorded: true,
+			JobRunID:            7,
+		}, nil
+	}
+
+	_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 7, "", opts, lookup)
+	require.ErrorContains(t, err, `the ssh server started by run 7 could not confirm --accelerator-pool-id "pool-1", so the run was canceled`)
+	startErr, ok := errors.AsType[*serverStartError](err)
+	require.True(t, ok)
+	assert.Equal(t, protos.SshTunnelServerStartFailureRunFailedAfterStart, startErr.reason)
+	assert.Equal(t, 1, calls)
+}
+
+// A server another connection left behind can't confirm the pool either, but the one just
+// submitted will replace its metadata, so the wait skips it.
+func TestWaitForSubmittedServerSkipsEarlierServerWithoutThePool(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	opts := ClientOptions{ConnectionName: "conn", EnvironmentVersion: 4, Accelerator: "GPU_1xA10", AcceleratorPoolID: "pool-1"}
+
+	earlier := serverMetadata{
+		Port:                1,
+		ClusterID:           "earlier",
+		EnvironmentVersion:  4,
+		Accelerator:         "GPU_1xA10",
+		EnvironmentRecorded: true,
+	}
+	submitted := serverMetadata{
+		Port:                    2,
+		ClusterID:               "submitted",
+		EnvironmentVersion:      4,
+		Accelerator:             "GPU_1xA10",
+		EnvironmentRecorded:     true,
+		AcceleratorPoolID:       "pool-1",
+		AcceleratorPoolRecorded: true,
+	}
+	results := []serverMetadata{earlier, submitted}
+	calls := 0
+	lookup := func() (serverMetadata, error) {
+		meta := results[calls]
+		calls++
+		return meta, nil
+	}
+
+	// Run ID 0 skips the run status checks, so the test needs no jobs API.
+	meta, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", opts, lookup)
+	require.NoError(t, err)
+	assert.Equal(t, submitted, meta)
+	assert.Equal(t, 2, calls)
+}
+
 // hostKeyFailureStderr is the relevant tail of ssh's stderr when strict checking aborts a
 // connection because the remote host key changed.
 const hostKeyFailureStderr = `@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@

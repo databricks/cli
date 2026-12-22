@@ -70,7 +70,7 @@ type ProcessOptions struct {
 	AlwaysPull bool
 
 	// If true, calls statemgmt.Load() to read the state and update resources with IDs; also resolves
-	// ${resources.*} references for display (ResolveResourceReferencesForDisplay) and calls InitializeURLs()
+	// ${resources.*} references for display (ResolveResourceReferencesForDisplay).
 	// Implies ReadState
 	InitIDs bool
 
@@ -525,9 +525,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			mutators := []bundle.Mutator{
 				statemgmt.Load(state, modes...),
 			}
-			// InitializeURLs makes an extra API call; only run it when URLs are needed.
 			if opts.InitIDs {
-				mutators = append(mutators, mutator.ResolveResourceReferencesForDisplay(), mutator.InitializeURLs())
+				mutators = append(mutators, mutator.ResolveResourceReferencesForDisplay())
 			}
 			bundle.ApplySeqContext(ctx, b, mutators...)
 			if logdiag.HasError(ctx) {
@@ -584,6 +583,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			// A plan saved by an older CLI was not checked when it was made.
 			if err := plan.CheckReferencesToDeleted(); err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
+
+			// A saved plan skips PreDeployChecks, so reject one that overwrites a remote
+			// edit here, before the predeploy script and the uploads. phases.Deploy
+			// checks newly computed plans instead.
+			bundle.ApplyContext(ctx, b, deploy.CheckPlanModifiedRemotely(plan))
+			if logdiag.HasError(ctx) {
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
 		}
