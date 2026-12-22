@@ -49,6 +49,7 @@ resources.apps.*.compute_status	*apps.ComputeStatus	ALL
 resources.apps.*.compute_status.active_instances	int	ALL
 resources.apps.*.compute_status.message	string	ALL
 resources.apps.*.compute_status.state	apps.ComputeState	ALL
+resources.apps.*.compute_type	apps.AppComputeType	ALL
 resources.apps.*.config	*resources.AppConfig	ALL
 resources.apps.*.config.command	[]string	ALL
 resources.apps.*.config.command[*]	string	ALL
@@ -73,6 +74,7 @@ resources.apps.*.default_git_source.tag	string	ALL
 resources.apps.*.default_source_code_path	string	ALL
 resources.apps.*.description	string	ALL
 resources.apps.*.effective_budget_policy_id	string	ALL
+resources.apps.*.effective_compute_type	apps.AppComputeType	ALL
 resources.apps.*.effective_resources	[]apps.AppResource	ALL
 resources.apps.*.effective_resources[*]	apps.AppResource	ALL
 resources.apps.*.effective_resources[*].app	*apps.AppResourceApp	ALL

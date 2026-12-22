@@ -11,6 +11,7 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
+	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -264,4 +265,72 @@ func TestResolveLocalIDResourceName(t *testing.T) {
 		_, err := resolveLocalID(ctx, "p", name)
 		assert.ErrorContains(t, err, "invalid sandbox ID")
 	}
+}
+
+func TestCheckCachedName(t *testing.T) {
+	tests := []struct {
+		name        string
+		cached      string
+		displayName string
+		wantErr     string
+	}{
+		{
+			name:        "unchanged",
+			cached:      "my-project",
+			displayName: "my-project",
+		},
+		{
+			name:        "cached as typed at create, server keeps the spaces",
+			cached:      "my project ",
+			displayName: "my project ",
+		},
+		{
+			name:        "cached trimmed by list, server keeps the spaces",
+			cached:      "my project",
+			displayName: " my project ",
+		},
+		{
+			name:        "renamed",
+			cached:      "my-project",
+			displayName: "old-project",
+			wantErr:     `which is now named "old-project"`,
+		},
+		{
+			name:    "name cleared",
+			cached:  "my-project",
+			wantErr: "which no longer has a name",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := stateCtx(t)
+			require.NoError(t, setSandboxes(ctx, "p", []cachedSandbox{{ID: "happy-panda-1234", Name: tc.cached}}))
+			sb := &sdk.Sandbox{Name: "sandboxes/happy-panda-1234", DisplayName: tc.displayName}
+			err := checkCachedName(ctx, "p", tc.cached, sb)
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+				assert.Equal(t, []cachedSandbox{{ID: "happy-panda-1234", Name: tc.cached}}, getSandboxes(ctx, "p"))
+				return
+			}
+			assert.ErrorContains(t, err, tc.wantErr)
+			assert.ErrorContains(t, err, "sandboxes/<id>")
+			// The stale name is cleared, so it no longer resolves to the sandbox.
+			assert.Equal(t, []cachedSandbox{{ID: "happy-panda-1234"}}, getSandboxes(ctx, "p"))
+		})
+	}
+}
+
+func TestCheckCachedNameRenamedToUncachedID(t *testing.T) {
+	// happy-panda-1234 was renamed to the ID of a sandbox the cache hasn't
+	// seen. After the refusal, that ID must still reach its own sandbox, so
+	// the server's name must not be cached for happy-panda-1234.
+	ctx, _ := stateCtx(t)
+	require.NoError(t, setSandboxes(ctx, "p", []cachedSandbox{{ID: "happy-panda-1234", Name: "my-project"}}))
+	sb := &sdk.Sandbox{Name: "sandboxes/happy-panda-1234", DisplayName: "sad-otter-5678"}
+	require.Error(t, checkCachedName(ctx, "p", "my-project", sb))
+
+	id, byName, err := resolveLocalIDByName(ctx, "p", "sad-otter-5678")
+	require.NoError(t, err)
+	assert.Equal(t, "sad-otter-5678", id)
+	assert.False(t, byName)
 }

@@ -1,0 +1,12 @@
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/federationPolicies/policy-2"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/federationPolicies/policy-3"
+}

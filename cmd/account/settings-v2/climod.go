@@ -6,8 +6,9 @@ package settings_v2
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"settings/v2.AibiDashboardEmbeddingAccessPolicy": {Fields: map[string]*sdkgo.Field{
@@ -147,6 +148,7 @@ var climodMapping = sdkgo.Mapping{
 			"permission": {Go: "Permission", Type: "string", Enum: "settings/v2.ReposAllowListPermissionMessage_Permission"},
 		}},
 		"settings/v2.RestrictWorkspaceAdminsMessage": {Fields: map[string]*sdkgo.Field{
+			"disable_domain_creation":  {Go: "DisableDomainCreation", Pointer: true, Type: "boolean"},
 			"disable_gov_tag_creation": {Go: "DisableGovTagCreation", Pointer: true, Type: "boolean"},
 			"status":                   {Go: "Status", Type: "string", Enum: "settings/v2.RestrictWorkspaceAdminsMessage_Status"},
 		}},
