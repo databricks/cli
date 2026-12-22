@@ -9,7 +9,7 @@ vars:
   # `uv tool run` rather than its `uvx` alias: the SDK bumper's image ships
   # only the `uv` binary.
   RUFF: uv tool run ruff@0.15.17
-  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/sandbox/... .
+  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/sandbox/... ./experimental/libs/... ./experimental/postgres/... .
   ACCEPTANCE_TEST_FILTER: ""
   # Single brace-expansion glob covering every //go:embed target in the repo,
   # computed by grepping `//go:embed` directives. Evaluated lazily by Task so
@@ -281,6 +281,11 @@ tasks:
     cmds:
       - 'uv run -p ">=3.11" --no-project python tools/validate_codeowners.py'
 
+  check-dyn-allowlist:
+    desc: Check that the no-libs-dyn list in .golangci.yaml matches the packages that import libs/dyn
+    cmds:
+      - 'uv run -p ">=3.11" --no-project python tools/validate_dyn_allowlist.py'
+
   test-cli-wheels:
     # release-build.yml runs the scripts themselves on the release binaries.
     desc: Unit-test the scripts that build and validate the CLI wheels for PyPI
@@ -321,7 +326,7 @@ tasks:
       - "! git grep -lF databricks.com -- '*uv.lock' '*.py.lock'"
 
   checks:
-    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, lockfiles)
+    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, lockfiles)
     # Sequential: `tidy` rewrites go.mod/go.sum and any future tidy work
     # touching more paths should not race with the whitespace scanner.
     cmds:
@@ -330,6 +335,7 @@ tasks:
       - task: deadcode
       - task: check-changelog
       - task: check-codeowners
+      - task: check-dyn-allowlist
       - task: check-lockfiles
       - task: test-cli-wheels
 
@@ -405,11 +411,9 @@ tasks:
     # cat can be a `defer`, which runs even when a leg fails. When the legs are
     # deps, the cat in cmds is skipped on failure, so test-output.json is never
     # produced for a failed run and CI has no gotestsum output to upload.
-    sources:
-      - test-output-unit.json
-      - test-output-acc.json
-    generates:
-      - test-output.json
+    # No sources/generates: Task skips all cmds of an up-to-date task, `task:` calls
+    # included, so a leg whose sources changed would not run after a run that left
+    # the legs' reports unchanged. Each leg checks its own sources instead.
     cmds:
       - defer: cat test-output-unit.json test-output-acc.json > test-output.json
       - task: doctest
@@ -427,11 +431,7 @@ tasks:
 
   test-unit:
     desc: Run unit tests across all Go modules (root, tools)
-    sources:
-      - test-output-unit-root.json
-      - tools/test-output-unit-tools.json
-    generates:
-      - test-output-unit.json
+    # No sources/generates, for the same reason as `test`.
     cmds:
       - defer: cat test-output-unit-root.json tools/test-output-unit-tools.json > test-output-unit.json
       - task: test-unit-root
@@ -457,6 +457,7 @@ tasks:
       # internal/build reads these at test time.
       - NOTICE
       - .codegen/_openapi_sha
+      - .codegen/climod/.codegen/_last_sha
       - .github/labeler-test-only.yml
       # bundle/internal/schema TestRequiredAnnotationsForNewFields reads these.
       - bundle/internal/schema/annotations*.yml

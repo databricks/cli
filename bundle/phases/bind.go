@@ -320,9 +320,10 @@ func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, sta
 	// The bind already bumped the serial, so that is this version's number unless the service is
 	// further ahead; it never falls behind either counter.
 	versionID := max(next, serial)
+	// No auto-deploy attempt: auto-deploy only runs bundle deploy.
 	versionCtx, cancel := dms.BestEffortContext(ctx)
 	defer cancel()
-	version, err := createHistoryVersion(versionCtx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, staged)
+	version, err := createHistoryVersion(versionCtx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, "", staged)
 	if err != nil {
 		return nil, budgetError(versionCtx, err)
 	}

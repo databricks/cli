@@ -457,6 +457,36 @@ func TestUnityCatalogCascadesMatchParentsCaseInsensitively(t *testing.T) {
 	assert.Empty(t, volumes)
 }
 
+func TestSecretAndItsParentsUseWorkspaceMetastore(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	assignment, err := w.Metastores.Current(ctx)
+	require.NoError(t, err)
+	require.NotEmpty(t, assignment.MetastoreId)
+
+	cat, err := w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "main"})
+	require.NoError(t, err)
+	assert.Equal(t, assignment.MetastoreId, cat.MetastoreId)
+
+	schema, err := w.Schemas.Create(ctx, catalog.CreateSchema{
+		CatalogName: cat.Name,
+		Name:        "default",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, assignment.MetastoreId, schema.MetastoreId)
+
+	secret, err := w.SecretsUc.CreateSecret(ctx, catalog.CreateSecretRequest{
+		Secret: catalog.Secret{
+			CatalogName: cat.Name,
+			SchemaName:  schema.Name,
+			Name:        "key",
+			Value:       "value",
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, assignment.MetastoreId, secret.MetastoreId)
+}
+
 func TestSchemaChildrenFollowTheirParents(t *testing.T) {
 	w := newUCWorkspace(t)
 	ctx := t.Context()
@@ -500,6 +530,26 @@ func TestSchemaChildrenFollowTheirParents(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, functions)
 	connections, err = w.Connections.ListAll(ctx, catalog.ListConnectionsRequest{})
+	require.NoError(t, err)
+	assert.Empty(t, connections)
+
+	// Deleting the catalog with force reaches the children of its schemas too.
+	_, err = w.Schemas.Create(ctx, catalog.CreateSchema{Name: "moved", CatalogName: "renamed"})
+	require.NoError(t, err)
+	_, err = w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "t", CatalogName: "renamed", SchemaName: "moved", TableType: catalog.TableTypeExternal})
+	require.NoError(t, err)
+	_, err = w.Functions.Create(ctx, catalog.CreateFunctionRequest{FunctionInfo: catalog.CreateFunction{Name: "f", CatalogName: "renamed", SchemaName: "moved"}})
+	require.NoError(t, err)
+	_, err = w.Connections.Create(ctx, catalog.CreateConnection{Name: "c", ConnectionType: catalog.ConnectionTypePostgresql, Parent: "schemas/renamed.moved"})
+	require.NoError(t, err)
+	require.NoError(t, w.Catalogs.Delete(ctx, catalog.DeleteCatalogRequest{Name: "renamed", Force: true}))
+	tables, err = w.Tables.ListAll(ctx, catalog.ListTablesRequest{CatalogName: "renamed", SchemaName: "moved"})
+	require.NoError(t, err)
+	assert.Empty(t, tables)
+	functions, err = w.Functions.ListAll(ctx, catalog.ListFunctionsRequest{CatalogName: "renamed", SchemaName: "moved"})
+	require.NoError(t, err)
+	assert.Empty(t, functions)
+	connections, err = w.Connections.ListAll(ctx, catalog.ListConnectionsRequest{Parent: "schemas/renamed.moved"})
 	require.NoError(t, err)
 	assert.Empty(t, connections)
 }

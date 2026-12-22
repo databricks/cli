@@ -1,0 +1,18 @@
+bundle:
+  name: test-bundle
+
+include:
+  - res[1].yml
+
+resources:
+  jobs:
+    root_job:
+      name: root-job
+  pipelines:
+    my_pipeline:
+      name: my-pipeline
+      catalog: main
+      schema: default
+      libraries:
+        - file:
+            path: nb[1].py
