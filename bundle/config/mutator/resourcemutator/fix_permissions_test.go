@@ -7,10 +7,12 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -103,6 +105,61 @@ func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
 	}
 }
 
+func TestUseMaximumLevelWarningsWithServicePrincipals(t *testing.T) {
+	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	const ref = "${resources.service_principals.sp.application_id}"
+	entry := func(line int, fields map[string]dyn.Value) dyn.Value {
+		return dyn.NewValue(fields, []diag.Location{{File: "bundle.yml", Line: line}})
+	}
+	permissions := dyn.V([]dyn.Value{
+		entry(1, map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "service_principal_name": dyn.V(ref)}),
+		entry(2, map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "user_name": dyn.V(principal)}),
+		entry(3, map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), "service_principal_name": dyn.V(principal)}),
+		dyn.NewValue("${resources.jobs.other.permissions[0]}", []diag.Location{{File: "bundle.yml", Line: 4}}),
+		entry(5, map[string]dyn.Value{"user_name": dyn.V("alice@example.test")}),
+		entry(6, map[string]dyn.Value{"level": dyn.V("CAN_VIEW")}),
+		entry(7, map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "user_name": dyn.V("bob@example.test"), "group_name": dyn.V("team")}),
+		createPermission("deployer@example.test", "IS_OWNER"),
+	})
+	path := dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("job"), dyn.Key("permissions"))
+	result, diags := useMaximumLevel(path, permissions)
+
+	entries := result.MustSequence()
+	require.Len(t, entries, 4)
+	assert.Equal(t, ref, entries[0].Get("service_principal_name").MustString())
+	assert.Equal(t, principal, entries[1].Get("service_principal_name").MustString())
+	assert.Equal(t, "CAN_MANAGE", entries[1].Get("level").MustString())
+	assert.Equal(t, []diag.Location{{File: "bundle.yml", Line: 3}}, entries[1].Locations())
+	assert.Equal(t, "bob@example.test", entries[2].Get("user_name").MustString())
+	assert.False(t, entries[2].Get("group_name").IsValid())
+	assert.Equal(t, "deployer@example.test", entries[3].Get("user_name").MustString())
+
+	require.Len(t, diags, 4)
+	for i, expected := range []struct {
+		index   int
+		summary string
+	}{
+		{3, referenceSummary},
+		{4, noLevelSummary},
+		{5, noPrincipalSummary},
+		{6, severalPrincipalsSummary},
+	} {
+		assert.Equal(t, diag.Warning, diags[i].Severity)
+		assert.Equal(t, expected.summary, diags[i].Summary)
+		assert.Equal(t, []diag.Location{{File: "bundle.yml", Line: expected.index + 1}}, diags[i].Locations)
+		assert.Equal(t, structpath.NewPathSlice("resources", "jobs", "job", "permissions", expected.index), diags[i].Paths)
+	}
+	assert.Contains(t, diags[3].Detail, "Only user_name is used; group_name ignored")
+}
+
+func TestWarnIgnoredBundlePermissionsAllowsServicePrincipalReference(t *testing.T) {
+	b := &bundle.Bundle{Config: config.Root{Permissions: []resources.Permission{{
+		Level:                "CAN_MANAGE",
+		ServicePrincipalName: "${resources.service_principals.sp.application_id}",
+	}}}}
+	require.Empty(t, WarnIgnoredBundlePermissions().Apply(t.Context(), b))
+}
+
 func TestServicePrincipalEmptyPermissionsInConfig(t *testing.T) {
 	root, err := yamlloader.LoadYAML("test", bytes.NewBufferString(`
 workspace:
@@ -147,7 +204,7 @@ resources:
 	b := &bundle.Bundle{}
 	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return root, nil }))
 	diags := FixPermissions().Apply(t.Context(), b)
-	require.NoError(t, diags.Error())
+	require.Empty(t, diags)
 	permissions := b.Config.Resources.Jobs["job1"].Permissions
 	require.NotEmpty(t, permissions)
 	assert.Equal(t, jobs.JobPermissionLevel("CAN_MANAGE"), permissions[0].Level)
