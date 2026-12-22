@@ -1,9 +1,43 @@
 package acceptance_test
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// invariantPortedHelpersHash pins the helpers in bin/ that TestInvariant ports to Go. See
+// TestInvariantPortedHelpersPinned.
+const invariantPortedHelpersHash = "1a6e50f385b4a60dfa06ec2b8ecf8943c85cfc74b44de676bbced896c34fb221"
+
+// TestInvariantPortedHelpersPinned fails when a helper in bin/ that TestInvariant ports to Go
+// changes, so the change is ported too: other tests still run the helpers, and TestInvariant
+// would keep passing on the old behavior. The ports: replayTFState
+// (invariant_tfstate_test.go) of replay_tfstate.py, envsubstString of envsubst.py, and the
+// feature_spec init hook (runConfigInitHook) of create_feature_spec_fixtures.py.
+func TestInvariantPortedHelpersPinned(t *testing.T) {
+	h := sha256.New()
+	for _, name := range []string{"create_feature_spec_fixtures.py", "envsubst.py", "replay_tfstate.py"} {
+		path := filepath.Join("bin", name)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		// Line endings differ between checkouts, not between versions of a helper.
+		data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+		fmt.Fprintf(h, "%s\x00%d\x00", name, len(data))
+		h.Write(data)
+	}
+	got := hex.EncodeToString(h.Sum(nil))
+	assert.Equalf(t, invariantPortedHelpersHash, got, "A helper in acceptance/bin that TestInvariant ports to Go changed. Port the change (see TestInvariantPortedHelpersPinned), then set invariantPortedHelpersHash to %q.", got)
+}
 
 // envsubstString mirrors acceptance/bin/envsubst.py: expands $VAR and ${VAR}
 // while leaving $$VAR and $${VAR} untouched.

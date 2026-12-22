@@ -10,7 +10,7 @@ How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`,
 - `bundle/invariant/<suite>/suite.go`: one package per suite (named like the dir without `_` or `-`, e.g. `nodrift`), whose `init` registers it under its dir name. `invariant_test.go` imports them all and runs each dir's variants with the suite registered for it.
 - `invariant_tfstate_test.go`: the Terraform state replay `migrate` starts from.
 - `invariant_python_test.go`: the bitmap and PyDABs Python workers and the PyDABs cache; the workers themselves are `workers/*.py`, embedded.
-- `invariant_util_test.go`: envsubst and env helpers. `invariant_configs_test.go` checks that every resource type has a config and every config runs.
+- `invariant_util_test.go`: envsubst and env helpers, and `TestInvariantPortedHelpersPinned`, which fails when a `bin/` helper that has a Go port here changes (`replay_tfstate.py`, `envsubst.py`, `create_feature_spec_fixtures.py`). `invariant_configs_test.go` checks that every resource type has a config and every config runs.
 
 ## Design
 
