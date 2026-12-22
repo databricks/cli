@@ -147,6 +147,7 @@ var climodMapping = sdkgo.Mapping{
 			"permission": {Go: "Permission", Type: "string", Enum: "settings/v2.ReposAllowListPermissionMessage_Permission"},
 		}},
 		"settings/v2.RestrictWorkspaceAdminsMessage": {Fields: map[string]*sdkgo.Field{
+			"disable_domain_creation":  {Go: "DisableDomainCreation", Pointer: true, Type: "boolean"},
 			"disable_gov_tag_creation": {Go: "DisableGovTagCreation", Pointer: true, Type: "boolean"},
 			"status":                   {Go: "Status", Type: "string", Enum: "settings/v2.RestrictWorkspaceAdminsMessage_Status"},
 		}},

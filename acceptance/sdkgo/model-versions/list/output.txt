@@ -3,16 +3,32 @@
 [
   {
     "catalog_name": "main",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "id": "[UUID][0]",
+    "metastore_id": "[UUID][1]",
     "model_name": "mymodel",
     "schema_name": "default",
-    "status": "READY",
+    "source": "dbfs:/tmp/model",
+    "status": "PENDING_REGISTRATION",
+    "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][1]/models/[UUID][2]/versions/[UUID][0]",
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]",
     "version": 1
   },
   {
     "catalog_name": "main",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "id": "[UUID][3]",
+    "metastore_id": "[UUID][1]",
     "model_name": "mymodel",
     "schema_name": "default",
-    "status": "READY",
+    "source": "dbfs:/tmp/model",
+    "status": "PENDING_REGISTRATION",
+    "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][1]/models/[UUID][2]/versions/[UUID][3]",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]",
     "version": 2
   }
 ]
@@ -21,16 +37,32 @@
 [
   {
     "catalog_name": "main",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "id": "[UUID][0]",
+    "metastore_id": "[UUID][1]",
     "model_name": "mymodel",
     "schema_name": "default",
-    "status": "READY",
+    "source": "dbfs:/tmp/model",
+    "status": "PENDING_REGISTRATION",
+    "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][1]/models/[UUID][2]/versions/[UUID][0]",
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]",
     "version": 1
   },
   {
     "catalog_name": "main",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "id": "[UUID][3]",
+    "metastore_id": "[UUID][1]",
     "model_name": "mymodel",
     "schema_name": "default",
-    "status": "READY",
+    "source": "dbfs:/tmp/model",
+    "status": "PENDING_REGISTRATION",
+    "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][1]/models/[UUID][2]/versions/[UUID][3]",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]",
     "version": 2
   }
 ]

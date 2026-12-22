@@ -3,6 +3,7 @@
 package ptyterm_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -21,7 +22,10 @@ import (
 // INT and QUIT ignored, and an ignored disposition survives exec. The helper
 // below is started with the same signals ignored, so Start must give its child
 // the defaults anyway. The list is wider than what a shell sets, so a change
-// that resets only some of them is caught.
+// that resets only some of them is caught. On Linux the helper is also started
+// with them blocked, since a blocked signal survives exec too; its Go runtime
+// unblocks all but SIGPIPE at startup, so SIGPIPE is the case that checks the
+// mask.
 var inheritedIgnored = []os.Signal{syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGPIPE}
 
 // signalHelperEnv selects the scenario that TestSignalHelper runs in the child
@@ -33,8 +37,11 @@ func TestChildStartsWithDefaultSignals(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSignalHelper$")
 			cmd.Env = append(os.Environ(), signalHelperEnv+"="+scenario)
-			out, err := cmd.CombinedOutput()
-			require.NoError(t, err, "helper output:\n%s", out)
+			var out bytes.Buffer
+			cmd.Stdout = &out
+			cmd.Stderr = &out
+			require.NoError(t, startBlocked(t, cmd, inheritedIgnored))
+			require.NoError(t, cmd.Wait(), "helper output:\n%s", out.String())
 		})
 	}
 }
@@ -46,6 +53,7 @@ func TestSignalHelper(t *testing.T) {
 	if scenario == "" {
 		t.Skip("run by TestChildStartsWithDefaultSignals")
 	}
+	requireInheritedBlock(t, syscall.SIGPIPE)
 	signal.Ignore(inheritedIgnored...)
 
 	switch scenario {

@@ -1,4 +1,5 @@
-# The test server starts and completes the update; it returns no events.
+# The test server starts and completes the update but logs only a create_update event,
+# and --wait prints only update_progress and flow_progress events.
 [[Server]]
 Pattern = "GET /api/2.0/pipelines/{pipeline_id}/events"
 Response.Body = '''

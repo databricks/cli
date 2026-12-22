@@ -3906,6 +3906,18 @@
           "items": "string",
           "enum": "aisearch/v1.GuidanceType"
         },
+        "target_qps_increase": {
+          "go": "TargetQpsIncrease",
+          "pointer": true,
+          "type": "object",
+          "ref": "aisearch/v1.TargetQpsIncreaseRecommendation"
+        },
+        "target_qps_recommendation": {
+          "go": "TargetQpsRecommendation",
+          "pointer": true,
+          "type": "object",
+          "ref": "aisearch/v1.TargetQpsRecommendation"
+        },
         "target_qps_update_time": {
           "go": "TargetQpsUpdateTime",
           "pointer": true,
@@ -4115,6 +4127,16 @@
     },
     "aisearch/v1.GetEndpointRequest": {
       "fields": {
+        "include_target_qps_recommendation": {
+          "go": "IncludeTargetQpsRecommendation",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "include_warnings": {
+          "go": "IncludeWarnings",
+          "pointer": true,
+          "type": "boolean"
+        },
         "name": {
           "go": "Name",
           "pointer": true,
@@ -4571,6 +4593,67 @@
       }
     },
     "aisearch/v1.SyncIndexResponse": {},
+    "aisearch/v1.TargetQpsIncreaseRecommendation": {
+      "fields": {
+        "guidance_type": {
+          "go": "GuidanceType",
+          "type": "string",
+          "enum": "aisearch/v1.GuidanceType"
+        },
+        "limit": {
+          "go": "Limit",
+          "type": "string",
+          "enum": "aisearch/v1.TargetQpsIncreaseRecommendation_Limit"
+        },
+        "peak_demand_qps": {
+          "go": "PeakDemandQps",
+          "pointer": true,
+          "type": "number"
+        },
+        "peak_utilization_percent": {
+          "go": "PeakUtilizationPercent",
+          "pointer": true,
+          "type": "number"
+        },
+        "rejected_query_count": {
+          "go": "RejectedQueryCount",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
+        "suggested_target_qps": {
+          "go": "SuggestedTargetQps",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        }
+      }
+    },
+    "aisearch/v1.TargetQpsRecommendation": {
+      "fields": {
+        "level": {
+          "go": "Level",
+          "type": "string",
+          "enum": "aisearch/v1.TargetQpsRecommendation_RecommendationLevel"
+        },
+        "peak_qps": {
+          "go": "PeakQps",
+          "pointer": true,
+          "type": "number"
+        },
+        "peak_utilization_percent": {
+          "go": "PeakUtilizationPercent",
+          "pointer": true,
+          "type": "number"
+        },
+        "suggested_target_qps": {
+          "go": "SuggestedTargetQps",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        }
+      }
+    },
     "aisearch/v1.UpdateEndpointRequest": {
       "fields": {
         "endpoint": {
@@ -5441,6 +5524,11 @@
           "type": "object",
           "ref": "apps/v1.ComputeStatus"
         },
+        "compute_type": {
+          "go": "ComputeType",
+          "type": "string",
+          "enum": "apps/v1.App_ComputeType"
+        },
         "create_time": {
           "go": "CreateTime",
           "pointer": true,
@@ -5471,6 +5559,11 @@
           "go": "EffectiveBudgetPolicyId",
           "pointer": true,
           "type": "string"
+        },
+        "effective_compute_type": {
+          "go": "EffectiveComputeType",
+          "type": "string",
+          "enum": "apps/v1.App_ComputeType"
         },
         "effective_resources": {
           "go": "EffectiveResources",
@@ -5652,6 +5745,11 @@
           "type": "string",
           "enum": "apps/v1.AppDeployment_Mode"
         },
+        "scan_integrity_protected": {
+          "go": "ScanIntegrityProtected",
+          "pointer": true,
+          "type": "boolean"
+        },
         "scan_omitted_count_is_lower_bound": {
           "go": "ScanOmittedCountIsLowerBound",
           "pointer": true,
@@ -5666,6 +5764,16 @@
           "go": "ScanStatus",
           "type": "string",
           "enum": "apps/v1.AppDeploymentScanStatus"
+        },
+        "scan_suppressed_findings_count": {
+          "go": "ScanSuppressedFindingsCount",
+          "pointer": true,
+          "type": "integer"
+        },
+        "scan_vulnerability_db_update_time": {
+          "go": "ScanVulnerabilityDbUpdateTime",
+          "pointer": true,
+          "type": "timestamp"
         },
         "source_code_path": {
           "go": "SourceCodePath",
@@ -5696,6 +5804,26 @@
     },
     "apps/v1.AppDeploymentScanFinding": {
       "fields": {
+        "aliases": {
+          "go": "Aliases",
+          "type": "array",
+          "items": "string"
+        },
+        "category": {
+          "go": "Category",
+          "type": "string",
+          "enum": "apps/v1.ScanFindingCategory"
+        },
+        "cvss_score": {
+          "go": "CvssScore",
+          "pointer": true,
+          "type": "number"
+        },
+        "cvss_vector": {
+          "go": "CvssVector",
+          "pointer": true,
+          "type": "string"
+        },
         "file_path": {
           "go": "FilePath",
           "pointer": true,
@@ -5703,6 +5831,16 @@
         },
         "finding_id": {
           "go": "FindingId",
+          "pointer": true,
+          "type": "string"
+        },
+        "fixed_version": {
+          "go": "FixedVersion",
+          "pointer": true,
+          "type": "string"
+        },
+        "installed_version": {
+          "go": "InstalledVersion",
           "pointer": true,
           "type": "string"
         },
@@ -5718,6 +5856,11 @@
         },
         "name": {
           "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "purl": {
+          "go": "Purl",
           "pointer": true,
           "type": "string"
         },
@@ -5740,6 +5883,11 @@
           "go": "Status",
           "type": "string",
           "enum": "apps/v1.ScanFindingStatus"
+        },
+        "suppressed_in_source": {
+          "go": "SuppressedInSource",
+          "pointer": true,
+          "type": "boolean"
         }
       }
     },
@@ -28950,6 +29098,45 @@
         }
       }
     },
+    "jobs/v2.IncrementalRefreshConfig": {
+      "fields": {
+        "archive_window_granularity": {
+          "go": "ArchiveWindowGranularity",
+          "type": "string",
+          "enum": "jobs/v2.RefreshGranularity"
+        },
+        "archive_window_periods": {
+          "go": "ArchiveWindowPeriods",
+          "pointer": true,
+          "type": "integer"
+        },
+        "detect_data_changes": {
+          "go": "DetectDataChanges",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "mode": {
+          "go": "Mode",
+          "type": "string",
+          "enum": "jobs/v2.RefreshPolicyMode"
+        },
+        "only_refresh_complete_periods": {
+          "go": "OnlyRefreshCompletePeriods",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "refresh_window_granularity": {
+          "go": "RefreshWindowGranularity",
+          "type": "string",
+          "enum": "jobs/v2.RefreshGranularity"
+        },
+        "refresh_window_periods": {
+          "go": "RefreshWindowPeriods",
+          "pointer": true,
+          "type": "integer"
+        }
+      }
+    },
     "jobs/v2.InitScriptInfo": {
       "fields": {
         "abfss": {
@@ -30109,6 +30296,16 @@
           "pointer": true,
           "type": "string"
         },
+        "detect_data_changes_column": {
+          "go": "DetectDataChangesColumn",
+          "pointer": true,
+          "type": "string"
+        },
+        "incremental_refresh_datetime_column": {
+          "go": "IncrementalRefreshDatetimeColumn",
+          "pointer": true,
+          "type": "string"
+        },
         "name": {
           "go": "Name",
           "pointer": true,
@@ -30132,6 +30329,12 @@
           "go": "ConnectionResourceName",
           "pointer": true,
           "type": "string"
+        },
+        "incremental_refresh_config": {
+          "go": "IncrementalRefreshConfig",
+          "pointer": true,
+          "type": "object",
+          "ref": "jobs/v2.IncrementalRefreshConfig"
         },
         "power_bi_model": {
           "go": "PowerBiModel",
@@ -34407,6 +34610,11 @@
           "go": "ExternalViewerId",
           "pointer": true,
           "type": "string"
+        },
+        "serving_endpoint_ids": {
+          "go": "ServingEndpointIds",
+          "type": "array",
+          "items": "string"
         }
       }
     },
@@ -35673,6 +35881,18 @@
           "pointer": true,
           "type": "string"
         },
+        "effective_event_recovery_queue": {
+          "go": "EffectiveEventRecoveryQueue",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.EffectiveEventRecoveryQueue"
+        },
+        "effective_health_checks": {
+          "go": "EffectiveHealthChecks",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.DatasourceEffectiveHealthChecks"
+        },
         "effective_run_as_principal": {
           "go": "EffectiveRunAsPrincipal",
           "pointer": true,
@@ -35688,11 +35908,23 @@
           "pointer": true,
           "type": "string"
         },
+        "event_recovery_queue": {
+          "go": "EventRecoveryQueue",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.EventRecoveryQueue"
+        },
         "existing_table": {
           "go": "IngestionMethod.ExistingTable",
           "oneof_variant": "Datasource_IngestionMethod_ExistingTable",
           "type": "object",
           "ref": "lakewatch/v1.ExistingTable"
+        },
+        "health_checks": {
+          "go": "HealthChecks",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.DatasourceHealth"
         },
         "name": {
           "go": "Name",
@@ -35809,6 +36041,54 @@
         }
       }
     },
+    "lakewatch/v1.DatasourceEffectiveHealthChecks": {
+      "fields": {
+        "no_data_check": {
+          "go": "NoDataCheck",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.DatasourceEffectiveNoDataCheck"
+        }
+      }
+    },
+    "lakewatch/v1.DatasourceEffectiveNoDataCheck": {
+      "fields": {
+        "enabled": {
+          "go": "Enabled",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "threshold": {
+          "go": "Threshold",
+          "pointer": true,
+          "type": "duration"
+        }
+      }
+    },
+    "lakewatch/v1.DatasourceHealth": {
+      "fields": {
+        "no_data_check": {
+          "go": "NoDataCheck",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.DatasourceHealthNoDataCheck"
+        }
+      }
+    },
+    "lakewatch/v1.DatasourceHealthNoDataCheck": {
+      "fields": {
+        "enabled": {
+          "go": "Enabled",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "threshold": {
+          "go": "Threshold",
+          "pointer": true,
+          "type": "duration"
+        }
+      }
+    },
     "lakewatch/v1.DatasourceStatus": {
       "fields": {
         "ingestion_job": {
@@ -35861,6 +36141,21 @@
         }
       }
     },
+    "lakewatch/v1.EffectiveEventRecoveryQueue": {
+      "fields": {
+        "enabled": {
+          "go": "Enabled",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "table": {
+          "go": "Table",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.TableName"
+        }
+      }
+    },
     "lakewatch/v1.Envelope": {
       "fields": {
         "cloud_watch_logs": {
@@ -35880,6 +36175,15 @@
           "oneof_variant": "Envelope_Kind_JsonArray",
           "type": "object",
           "ref": "lakewatch/v1.JsonArrayEnvelope"
+        }
+      }
+    },
+    "lakewatch/v1.EventRecoveryQueue": {
+      "fields": {
+        "enabled": {
+          "go": "Enabled",
+          "pointer": true,
+          "type": "boolean"
         }
       }
     },
@@ -44736,6 +45040,20 @@
         }
       }
     },
+    "networking/v1.IngressNetworkPolicy_ManagedClientApplication": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "regions": {
+          "go": "Regions",
+          "type": "array",
+          "items": "string"
+        }
+      }
+    },
     "networking/v1.IngressNetworkPolicy_PrivateAccess": {
       "fields": {
         "allow_rules": {
@@ -44875,6 +45193,12 @@
           "oneof_variant": "IngressNetworkPolicy_PublicRequestOrigin_Source_IncludedIpRanges",
           "type": "object",
           "ref": "networking/v1.IngressNetworkPolicy_IpRanges"
+        },
+        "managed_client_application": {
+          "go": "Source.ManagedClientApplication",
+          "oneof_variant": "IngressNetworkPolicy_PublicRequestOrigin_Source_ManagedClientApplication",
+          "type": "object",
+          "ref": "networking/v1.IngressNetworkPolicy_ManagedClientApplication"
         }
       }
     },
@@ -59479,6 +59803,11 @@
     },
     "settings/v2.RestrictWorkspaceAdminsMessage": {
       "fields": {
+        "disable_domain_creation": {
+          "go": "DisableDomainCreation",
+          "pointer": true,
+          "type": "boolean"
+        },
         "disable_gov_tag_creation": {
           "go": "DisableGovTagCreation",
           "pointer": true,
@@ -59789,7 +60118,7 @@
         "state": {
           "go": "State",
           "type": "string",
-          "enum": "sharing/v1.AssetGlobalDistributionState"
+          "enum": "sharing/v1.AssetGlobalDistributionStatus_State"
         }
       }
     },
@@ -61106,7 +61435,7 @@
         "state": {
           "go": "State",
           "type": "string",
-          "enum": "sharing/v1.AssetGlobalDistributionState"
+          "enum": "sharing/v1.AssetGlobalDistributionStatus_State"
         }
       }
     },
@@ -78360,10 +78689,6 @@
           "go": "BatchStatus_InProgress"
         },
         {
-          "wire": "FINALIZING",
-          "go": "BatchStatus_Finalizing"
-        },
-        {
           "wire": "COMPLETED",
           "go": "BatchStatus_Completed"
         },
@@ -78802,6 +79127,40 @@
         {
           "wire": "SCALING_CHANGE_IN_PROGRESS",
           "go": "ScalingChangeState_ScalingChangeInProgress"
+        }
+      ]
+    },
+    "aisearch/v1.TargetQpsIncreaseRecommendation_Limit": {
+      "go": "TargetQpsIncreaseRecommendation_Limit",
+      "values": [
+        {
+          "wire": "MAX_TARGET_QPS",
+          "go": "TargetQpsIncreaseRecommendation_Limit_MaxTargetQps"
+        },
+        {
+          "wire": "AT_MAX_TARGET_QPS",
+          "go": "TargetQpsIncreaseRecommendation_Limit_AtMaxTargetQps"
+        },
+        {
+          "wire": "CAPACITY_LIMIT",
+          "go": "TargetQpsIncreaseRecommendation_Limit_CapacityLimit"
+        },
+        {
+          "wire": "STEP_LIMIT",
+          "go": "TargetQpsIncreaseRecommendation_Limit_StepLimit"
+        }
+      ]
+    },
+    "aisearch/v1.TargetQpsRecommendation_RecommendationLevel": {
+      "go": "TargetQpsRecommendation_RecommendationLevel",
+      "values": [
+        {
+          "wire": "INFO",
+          "go": "TargetQpsRecommendation_RecommendationLevel_Info"
+        },
+        {
+          "wire": "WARNING",
+          "go": "TargetQpsRecommendation_RecommendationLevel_Warning"
         }
       ]
     },
@@ -79454,6 +79813,19 @@
         }
       ]
     },
+    "apps/v1.App_ComputeType": {
+      "go": "App_ComputeType",
+      "values": [
+        {
+          "wire": "LIQUID",
+          "go": "App_ComputeType_Liquid"
+        },
+        {
+          "wire": "PROVISIONED",
+          "go": "App_ComputeType_Provisioned"
+        }
+      ]
+    },
     "apps/v1.ApplicationStatus_ApplicationState": {
       "go": "ApplicationStatus_ApplicationState",
       "values": [
@@ -79847,6 +80219,23 @@
         {
           "wire": "PROVIDER_SHARE_NOT_ACCESSIBLE",
           "go": "ErrorCode_ProviderShareNotAccessible"
+        }
+      ]
+    },
+    "apps/v1.ScanFindingCategory": {
+      "go": "ScanFindingCategory",
+      "values": [
+        {
+          "wire": "SCAN_FINDING_CATEGORY_CODE_ANALYSIS",
+          "go": "ScanFindingCategory_ScanFindingCategoryCodeAnalysis"
+        },
+        {
+          "wire": "SCAN_FINDING_CATEGORY_SECRETS",
+          "go": "ScanFindingCategory_ScanFindingCategorySecrets"
+        },
+        {
+          "wire": "SCAN_FINDING_CATEGORY_DEPENDENCIES",
+          "go": "ScanFindingCategory_ScanFindingCategoryDependencies"
         }
       ]
     },
@@ -86351,6 +86740,10 @@
           "go": "PerformanceTarget_PerformanceTarget_PerformanceOptimized"
         },
         {
+          "wire": "COST_OPTIMIZED",
+          "go": "PerformanceTarget_PerformanceTarget_CostOptimized"
+        },
+        {
           "wire": "STANDARD",
           "go": "PerformanceTarget_PerformanceTarget_Standard"
         }
@@ -86391,6 +86784,40 @@
         {
           "wire": "ACTIVE_RUN_JOB_TASKS_LIMIT_REACHED",
           "go": "QueueDetailsCode_Code_ActiveRunJobTasksLimitReached"
+        }
+      ]
+    },
+    "jobs/v2.RefreshGranularity": {
+      "go": "RefreshGranularity",
+      "values": [
+        {
+          "wire": "REFRESH_GRANULARITY_DAY",
+          "go": "RefreshGranularity_RefreshGranularityDay"
+        },
+        {
+          "wire": "REFRESH_GRANULARITY_MONTH",
+          "go": "RefreshGranularity_RefreshGranularityMonth"
+        },
+        {
+          "wire": "REFRESH_GRANULARITY_QUARTER",
+          "go": "RefreshGranularity_RefreshGranularityQuarter"
+        },
+        {
+          "wire": "REFRESH_GRANULARITY_YEAR",
+          "go": "RefreshGranularity_RefreshGranularityYear"
+        }
+      ]
+    },
+    "jobs/v2.RefreshPolicyMode": {
+      "go": "RefreshPolicyMode",
+      "values": [
+        {
+          "wire": "REFRESH_POLICY_MODE_HYBRID",
+          "go": "RefreshPolicyMode_RefreshPolicyModeHybrid"
+        },
+        {
+          "wire": "REFRESH_POLICY_MODE_IMPORT_ONLY",
+          "go": "RefreshPolicyMode_RefreshPolicyModeImportOnly"
         }
       ]
     },
@@ -91397,16 +91824,20 @@
         }
       ]
     },
-    "sharing/v1.AssetGlobalDistributionState": {
-      "go": "AssetGlobalDistributionState",
+    "sharing/v1.AssetGlobalDistributionStatus_State": {
+      "go": "AssetGlobalDistributionStatus_State",
       "values": [
         {
           "wire": "REPLICATED",
-          "go": "AssetGlobalDistributionState_Replicated"
+          "go": "AssetGlobalDistributionStatus_State_Replicated"
         },
         {
           "wire": "NOTHING_TO_REPLICATE",
-          "go": "AssetGlobalDistributionState_NothingToReplicate"
+          "go": "AssetGlobalDistributionStatus_State_NothingToReplicate"
+        },
+        {
+          "wire": "PENDING",
+          "go": "AssetGlobalDistributionStatus_State_Pending"
         }
       ]
     },
@@ -97783,6 +98214,10 @@
       "join_key": "GET /api/2.0/ai-search/{=workspaces/*/endpoints/*}",
       "path_params": [
         "name"
+      ],
+      "query_params": [
+        "include_warnings",
+        "include_target_qps_recommendation"
       ],
       "module": "github.com/databricks/sdk-go/aisearch",
       "package": "github.com/databricks/sdk-go/aisearch/v1",
@@ -106191,7 +106626,8 @@
       ],
       "query_params": [
         "external_value",
-        "external_viewer_id"
+        "external_viewer_id",
+        "serving_endpoint_ids"
       ],
       "module": "github.com/databricks/sdk-go/lakeview",
       "package": "github.com/databricks/sdk-go/lakeview/v1",

@@ -98,6 +98,7 @@ Flags:
       --compute-max-instances int                Maximum number of app instances the app is configured to run.
       --compute-min-instances int                Minimum number of app instances the app is configured to run.
       --compute-size ComputeSize                 Size of the compute instances the app runs on. Supported values: [LARGE, MEDIUM, XLARGE]
+      --compute-type AppComputeType              The kind of compute the app asks for. Supported values: [LIQUID, PROVISIONED]
       --description string                       The description of the app.
       --forward-user-access-token[=true|false]   Forward the user's access token to the app.
       --git-auto-deploy[=true|false]             Automatically redeploy the app on pushes to the configured Git branch. Requires --git-url and --git-provider.
