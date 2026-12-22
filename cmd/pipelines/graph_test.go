@@ -246,7 +246,7 @@ func TestFetchPipelineGraphErrors(t *testing.T) {
 			name:    "only dry runs without a graph",
 			updates: newestUpdates(2, true),
 			tried:   []string{"u2", "u1"},
-			wantErr: "no graph found in the 2 most recent updates of pipeline p; dry runs have no graph yet, so run the pipeline or pass --update-id",
+			wantErr: "no graph found in the 2 most recent updates of pipeline p; these dry runs have no graph; try --last-run to find a run, or pass --update-id",
 		},
 		{
 			// The mock fails the test on a call for u2 or u1.
@@ -254,6 +254,12 @@ func TestFetchPipelineGraphErrors(t *testing.T) {
 			updates: newestUpdates(7, false),
 			tried:   []string{"u7", "u6", "u5", "u4", "u3"},
 			wantErr: "no graph found in the 5 most recent updates of pipeline p; pass --update-id to pick an older update",
+		},
+		{
+			name:    "five graphless dry runs before a completed run",
+			updates: append(newestUpdates(5, true), pipelines.UpdateInfo{UpdateId: "run", State: pipelines.UpdateInfoStateCompleted}),
+			tried:   []string{"u5", "u4", "u3", "u2", "u1"},
+			wantErr: "no graph found in the 5 most recent updates of pipeline p; these dry runs have no graph; try --last-run to find a run, or pass --update-id",
 		},
 		{
 			name:    "the whole history scanned",

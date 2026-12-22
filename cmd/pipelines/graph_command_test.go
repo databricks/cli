@@ -48,16 +48,16 @@ func TestNewGraphSelection(t *testing.T) {
 	assert.Equal(t, -1, s.depths[mustFindNode(t, g, "c2")])
 	assert.Len(t, s.downstream, 1)
 	assert.Equal(t, []graphResultEdge{
-		{Source: "c2", Target: "c1", Flow: "c1"},
-		{Source: "c1", Target: "c2", Flow: "c2"},
+		{Source: "c2", Target: "c1", TargetKind: nodeKindDataset, Flow: "c1"},
+		{Source: "c1", Target: "c2", TargetKind: nodeKindDataset, Flow: "c2"},
 	}, newGraphResult(g, s.nodes, s.depths).Edges)
 
 	// An edge between two nodes of the last level is listed.
 	s = newGraphSelection(mustFindNode(t, g, "s"), []graphWalk{{maxDepth: 1}})
 	assert.Equal(t, []graphResultEdge{
-		{Source: "s", Target: "x", Flow: "x"},
-		{Source: "s", Target: "y", Flow: "y"},
-		{Source: "x", Target: "y", Flow: "y"},
+		{Source: "s", Target: "x", TargetKind: nodeKindDataset, Flow: "x"},
+		{Source: "s", Target: "y", TargetKind: nodeKindDataset, Flow: "y"},
+		{Source: "x", Target: "y", TargetKind: nodeKindDataset, Flow: "y"},
 	}, newGraphResult(g, s.nodes, s.depths).Edges)
 }
 

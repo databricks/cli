@@ -33,11 +33,11 @@ trace $CLI experimental pipelines graph $PIPELINE_ID orders_enriched
 
 title "a dataset reached along two paths appears under each, within the depth"
 trace $CLI experimental pipelines graph $PIPELINE_ID s+2 --update-id update-cases
-trace $CLI experimental pipelines graph $PIPELINE_ID 1+x+1 --update-id update-cases --output json
+trace $CLI experimental pipelines graph $PIPELINE_ID 1+x+1 --update-id update-cases --output json | gron.py | grep -E '^json.nodes\[[0-9]+\]\.(name|depth)'
 
 title "a cycle is marked, and its edges are listed once"
 trace $CLI experimental pipelines graph $PIPELINE_ID c1 --update-id update-cases
-trace $CLI experimental pipelines graph $PIPELINE_ID c1 --update-id update-cases --output json
+trace $CLI experimental pipelines graph $PIPELINE_ID c1 --update-id update-cases --output json | gron.py | grep '^json.edges'
 trace $CLI experimental pipelines graph $PIPELINE_ID loop --update-id update-cases --list
 
 title "flows that name datasets missing from the graph"
@@ -48,6 +48,10 @@ trace $CLI experimental pipelines graph $PIPELINE_ID '`my-table`' --update-id up
 trace $CLI experimental pipelines graph $PIPELINE_ID '+`a``b`' --update-id update-cases
 trace $CLI experimental pipelines graph $PIPELINE_ID '`+orders`' --update-id update-cases
 musterr trace $CLI experimental pipelines graph $PIPELINE_ID +orders --update-id update-cases
+
+title "same-name dataset and sink retain distinct JSON targets"
+trace $CLI experimental pipelines graph $PIPELINE_ID collision_source+ --update-id update-cases --output json | gron.py | grep -E '^json\.(nodes\[[0-9]+\]\.(name|kind)|edges)'
+musterr trace $CLI experimental pipelines graph $PIPELINE_ID main.s.shared --update-id update-cases
 
 title "an empty graph"
 trace $CLI experimental pipelines graph $PIPELINE_ID --update-id update-empty

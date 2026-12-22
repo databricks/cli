@@ -18,5 +18,10 @@
 {"identifier": "main.s.a`b", "dataset": {"dataset_type": "VIEW"}},
 {"identifier": "main.s.+orders", "flow": {"output_dataset": "main.s.+orders"}},
 {"identifier": "main.s.my-table", "flow": {"output_dataset": "main.s.my-table", "input_datasets": ["main.s.+orders"]}},
-{"identifier": "main.s.a`b", "flow": {"output_dataset": "main.s.a`b", "input_datasets": ["main.s.my-table"]}}
+{"identifier": "main.s.a`b", "flow": {"output_dataset": "main.s.a`b", "input_datasets": ["main.s.my-table"]}},
+{"identifier": "collision_source", "dataset": {"dataset_type": "VIEW"}},
+{"identifier": "main.s.shared", "dataset": {"dataset_type": "VIEW"}},
+{"identifier": "main.s.shared", "sink": {"format": "delta"}},
+{"identifier": "to_dataset", "flow": {"output_dataset": "main.s.shared", "input_datasets": ["collision_source"]}},
+{"identifier": "to_sink", "flow": {"output_sink": "main.s.shared", "input_datasets": ["collision_source"]}}
 ]}

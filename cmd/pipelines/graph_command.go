@@ -44,9 +44,10 @@ type graphResultNode struct {
 }
 
 type graphResultEdge struct {
-	Source string `json:"source"`
-	Target string `json:"target"`
-	Flow   string `json:"flow"`
+	Source     string `json:"source"`
+	Target     string `json:"target"`
+	TargetKind string `json:"target_kind"`
+	Flow       string `json:"flow"`
 }
 
 func newGraphResultNode(n *graphNode, depth *int) graphResultNode {
@@ -177,7 +178,7 @@ func edgesAmong(nodes []*graphNode) []graphResultEdge {
 	for _, n := range nodes {
 		for _, e := range n.Inputs {
 			if selected[e.Node] {
-				edges = append(edges, graphResultEdge{Source: e.Node.Name, Target: n.Name, Flow: e.Flow})
+				edges = append(edges, graphResultEdge{Source: e.Node.Name, Target: n.Name, TargetKind: n.Kind, Flow: e.Flow})
 			}
 		}
 	}

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/databricks/cli/libs/shellquote"
 )
 
 // graphSelector is the SELECTOR argument of pipelines graph: a dataset name
@@ -167,7 +169,7 @@ func parseDatasetName(arg, s string) (datasetName, error) {
 				return nil, invalidSelectorError(arg, "a name part is empty")
 			}
 			if countLeadingDigits(text) == len(text) {
-				return nil, invalidSelectorError(arg, fmt.Sprintf("the name part %s is all digits; quote it in backticks: `%s`", text, text))
+				return nil, invalidSelectorError(arg, fmt.Sprintf("the name part %s is all digits; quote it in backticks: %s", text, shellquote.BashArg("`"+text+"`")))
 			}
 			part = namePart{text: text}
 		}
@@ -214,7 +216,7 @@ func parseQuotedPart(arg, s string, start int) (string, int, error) {
 }
 
 func reservedCharacterError(arg string, r rune, part string) error {
-	quoted := datasetName{{text: part, quoted: true}}.String()
+	quoted := shellquote.BashArg(datasetName{{text: part, quoted: true}}.String())
 	switch {
 	case r == '@':
 		return invalidSelectorError(arg, `"@" is reserved for a future operator`)

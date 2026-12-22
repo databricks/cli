@@ -108,33 +108,33 @@ func TestParseGraphSelectorErrors(t *testing.T) {
 	}{
 		{
 			arg:     "+*",
-			wantErr: "invalid SELECTOR \"+*\": \"*\" is reserved; quote the name part in backticks: `*`",
+			wantErr: "invalid SELECTOR \"+*\": \"*\" is reserved; quote the name part in backticks: '`*`'",
 		},
 		{
 			arg:     "orders payments",
-			wantErr: "invalid SELECTOR \"orders payments\": whitespace is reserved; quote the name part in backticks: `orders payments`",
+			wantErr: "invalid SELECTOR \"orders payments\": whitespace is reserved; quote the name part in backticks: '`orders payments`'",
 		},
 		{
 			// "+" is an operator only at either end.
 			arg:     "a+b",
-			wantErr: "invalid SELECTOR \"a+b\": \"+\" is reserved; quote the name part in backticks: `a+b`",
+			wantErr: "invalid SELECTOR \"a+b\": \"+\" is reserved; quote the name part in backticks: '`a+b`'",
 		},
 		{
 			arg:     "++orders",
-			wantErr: "invalid SELECTOR \"++orders\": \"+\" is reserved; quote the name part in backticks: `+orders`",
+			wantErr: "invalid SELECTOR \"++orders\": \"+\" is reserved; quote the name part in backticks: '`+orders`'",
 		},
 		{
 			// Only ASCII digits are digits, in a depth and in a name.
 			arg:     "+١٢",
-			wantErr: "invalid SELECTOR \"+١٢\": \"١\" is reserved; quote the name part in backticks: `١٢`",
+			wantErr: "invalid SELECTOR \"+١٢\": \"١\" is reserved; quote the name part in backticks: '`١٢`'",
 		},
 		{
 			arg:     "１２３+",
-			wantErr: "invalid SELECTOR \"１２３+\": \"１\" is reserved; quote the name part in backticks: `１２３`",
+			wantErr: "invalid SELECTOR \"１２３+\": \"１\" is reserved; quote the name part in backticks: '`１２３`'",
 		},
 		{
 			arg:     "1２",
-			wantErr: "invalid SELECTOR \"1２\": \"２\" is reserved; quote the name part in backticks: `1２`",
+			wantErr: "invalid SELECTOR \"1２\": \"２\" is reserved; quote the name part in backticks: '`1２`'",
 		},
 		{
 			arg:     "orders+0",
@@ -150,7 +150,7 @@ func TestParseGraphSelectorErrors(t *testing.T) {
 		},
 		{
 			arg:     "123",
-			wantErr: "invalid SELECTOR \"123\": the name part 123 is all digits; quote it in backticks: `123`",
+			wantErr: "invalid SELECTOR \"123\": the name part 123 is all digits; quote it in backticks: '`123`'",
 		},
 		{
 			arg:     "sales..orders",

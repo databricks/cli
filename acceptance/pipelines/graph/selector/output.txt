@@ -52,7 +52,9 @@ digits and underscores, or is all digits. A small result is drawn as a tree
 and a larger one as a list; --list always lists it.
 
 The graph comes from the most recent update, including a dry run; if it has
-none yet, the previous update is used.
+no graph yet, fall back to older updates, trying at most 5 candidates. Up to 100 updates
+are scanned; --last-run skips dry runs and test runs. Use --update-id to choose
+an update explicitly.
 
 Usage:
   databricks experimental pipelines graph [flags] [KEY|PIPELINE_ID] [SELECTOR]
@@ -154,26 +156,31 @@ main.s.stats   materialized view  no       main.s.raw
     {
       "source": "main.s.clean",
       "target": "alerts",
+      "target_kind": "sink",
       "flow": "to_alerts"
     },
     {
       "source": "main.s.raw",
       "target": "main.s.clean",
+      "target_kind": "dataset",
       "flow": "main.s.clean"
     },
     {
       "source": "main.s.clean",
       "target": "main.s.report",
+      "target_kind": "dataset",
       "flow": "main.s.report"
     },
     {
       "source": "main.s.stats",
       "target": "main.s.report",
+      "target_kind": "dataset",
       "flow": "main.s.report"
     },
     {
       "source": "main.s.raw",
       "target": "main.s.stats",
+      "target_kind": "dataset",
       "flow": "main.s.stats"
     }
   ],
@@ -256,51 +263,12 @@ Downstream:
     └── z (materialized view)
 
 >>> [CLI] experimental pipelines graph [PIPELINE_ID] 1+x+1 --update-id update-cases --output json
-{
-  "pipeline_id": "[PIPELINE_ID]",
-  "update_id": "update-cases",
-  "nodes": [
-    {
-      "name": "x",
-      "kind": "dataset",
-      "type": "materialized view",
-      "private": false,
-      "depth": 0
-    },
-    {
-      "name": "s",
-      "kind": "dataset",
-      "type": "streaming table",
-      "private": false,
-      "depth": -1
-    },
-    {
-      "name": "y",
-      "kind": "dataset",
-      "type": "materialized view",
-      "private": false,
-      "depth": 1
-    }
-  ],
-  "edges": [
-    {
-      "source": "s",
-      "target": "x",
-      "flow": "x"
-    },
-    {
-      "source": "s",
-      "target": "y",
-      "flow": "y"
-    },
-    {
-      "source": "x",
-      "target": "y",
-      "flow": "y"
-    }
-  ],
-  "skipped_updates": []
-}
+json.nodes[0].name = "x";
+json.nodes[0].depth = 0;
+json.nodes[1].name = "s";
+json.nodes[1].depth = -1;
+json.nodes[2].name = "y";
+json.nodes[2].depth = 1;
 
 === a cycle is marked, and its edges are listed once
 
@@ -319,51 +287,18 @@ Downstream:
     └── c1 (view) (cycle)
 
 >>> [CLI] experimental pipelines graph [PIPELINE_ID] c1 --update-id update-cases --output json
-{
-  "pipeline_id": "[PIPELINE_ID]",
-  "update_id": "update-cases",
-  "nodes": [
-    {
-      "name": "c1",
-      "kind": "dataset",
-      "type": "view",
-      "private": false,
-      "depth": 0
-    },
-    {
-      "name": "c2",
-      "kind": "dataset",
-      "type": "view",
-      "private": false,
-      "depth": -1
-    },
-    {
-      "name": "r",
-      "kind": "dataset",
-      "type": "streaming table",
-      "private": false,
-      "depth": -1
-    }
-  ],
-  "edges": [
-    {
-      "source": "c2",
-      "target": "c1",
-      "flow": "c1"
-    },
-    {
-      "source": "r",
-      "target": "c1",
-      "flow": "c1"
-    },
-    {
-      "source": "c1",
-      "target": "c2",
-      "flow": "c2"
-    }
-  ],
-  "skipped_updates": []
-}
+json.edges[0].source = "c2";
+json.edges[0].target = "c1";
+json.edges[0].target_kind = "dataset";
+json.edges[0].flow = "c1";
+json.edges[1].source = "r";
+json.edges[1].target = "c1";
+json.edges[1].target_kind = "dataset";
+json.edges[1].flow = "c1";
+json.edges[2].source = "c1";
+json.edges[2].target = "c2";
+json.edges[2].target_kind = "dataset";
+json.edges[2].flow = "c2";
 
 >>> [CLI] experimental pipelines graph [PIPELINE_ID] loop --update-id update-cases --list
 Graph of pipeline [PIPELINE_ID] in update update-cases:
@@ -418,6 +353,27 @@ Downstream:
 
 >>> [CLI] experimental pipelines graph [PIPELINE_ID] +orders --update-id update-cases
 Error: dataset "orders" not found in update update-cases; omit SELECTOR to list the datasets. To select main.s.+orders, quote the name: '`+orders`'
+
+=== same-name dataset and sink retain distinct JSON targets
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] collision_source+ --update-id update-cases --output json
+json.nodes[0].name = "collision_source";
+json.nodes[0].kind = "dataset";
+json.nodes[1].name = "main.s.shared";
+json.nodes[1].kind = "dataset";
+json.nodes[2].name = "main.s.shared";
+json.nodes[2].kind = "sink";
+json.edges[0].source = "collision_source";
+json.edges[0].target = "main.s.shared";
+json.edges[0].target_kind = "dataset";
+json.edges[0].flow = "to_dataset";
+json.edges[1].source = "collision_source";
+json.edges[1].target = "main.s.shared";
+json.edges[1].target_kind = "sink";
+json.edges[1].flow = "to_sink";
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] main.s.shared --update-id update-cases
+Error: dataset "main.s.shared" is ambiguous, it matches: main.s.shared (dataset), main.s.shared (sink); omit SELECTOR to show the whole graph
 
 === an empty graph
 
@@ -533,46 +489,55 @@ upstream   3      main.sales.orders_raw      streaming table
     {
       "source": "main.sales.customers",
       "target": "orders_enriched",
+      "target_kind": "dataset",
       "flow": "orders_enriched"
     },
     {
       "source": "main.sales.orders_clean",
       "target": "orders_enriched",
+      "target_kind": "dataset",
       "flow": "orders_enriched"
     },
     {
       "source": "main.sales.customers_raw",
       "target": "main.sales.customers",
+      "target_kind": "dataset",
       "flow": "main.sales.customers"
     },
     {
       "source": "main.sales.orders_archive",
       "target": "main.sales.orders_clean",
+      "target_kind": "dataset",
       "flow": "main.sales.orders_backfill"
     },
     {
       "source": "main.sales.orders_raw",
       "target": "main.sales.orders_clean",
+      "target_kind": "dataset",
       "flow": "main.sales.orders_clean"
     },
     {
       "source": "main.sales.customers",
       "target": "main.sales.customer_ltv",
+      "target_kind": "dataset",
       "flow": "main.sales.customer_ltv"
     },
     {
       "source": "orders_enriched",
       "target": "main.sales.customer_ltv",
+      "target_kind": "dataset",
       "flow": "main.sales.customer_ltv"
     },
     {
       "source": "orders_enriched",
       "target": "main.sales.daily_revenue",
+      "target_kind": "dataset",
       "flow": "main.sales.daily_revenue"
     },
     {
       "source": "main.sales.daily_revenue",
       "target": "main.finance.daily_revenue",
+      "target_kind": "dataset",
       "flow": "main.finance.daily_revenue"
     }
   ],
@@ -582,7 +547,7 @@ upstream   3      main.sales.orders_raw      streaming table
 === errors
 
 >>> [CLI] experimental pipelines graph [PIPELINE_ID] daily_revenue
-Error: dataset "daily_revenue" is ambiguous, it matches: main.finance.daily_revenue (dataset), main.sales.daily_revenue (dataset)
+Error: dataset "daily_revenue" is ambiguous, it matches: main.finance.daily_revenue (dataset), main.sales.daily_revenue (dataset); omit SELECTOR to show the whole graph
 
 >>> [CLI] experimental pipelines graph [PIPELINE_ID] no_such_table
 Error: dataset "no_such_table" not found in update update-4; omit SELECTOR to list the datasets
@@ -600,7 +565,7 @@ Error: invalid SELECTOR "orders_clean,customers": "," is reserved; name one data
 Error: invalid SELECTOR "0+orders_clean": the depth 0 must be a positive integer
 
 >>> [CLI] experimental pipelines graph [PIPELINE_ID] orders-clean
-Error: invalid SELECTOR "orders-clean": "-" is reserved; quote the name part in backticks: `orders-clean`
+Error: invalid SELECTOR "orders-clean": "-" is reserved; quote the name part in backticks: '`orders-clean`'
 
 >>> [CLI] experimental pipelines graph [PIPELINE_ID]  --update-id update-1
 Error: SELECTOR must not be empty

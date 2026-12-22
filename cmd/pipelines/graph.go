@@ -21,9 +21,8 @@ import (
 const graphPreviewNotice = "This command is in Private Preview and may change without notice."
 
 // Without --update-id, updates are tried newest first. An update that failed
-// before its graph was built returns 404 forever, and so does a dry run until
-// the server records dry-run graphs, so we stop after this many instead of
-// walking the whole history.
+// before its graph was built can return 404 forever. Dry runs can also lack a
+// graph, so bound the attempts instead of walking the whole history.
 const maxGraphUpdateCandidates = 5
 
 // maxGraphUpdatesScanned bounds the ListUpdates paging when --last-run skips
@@ -248,7 +247,7 @@ func (g *pipelineGraph) findNode(sel graphSelector) (*graphNode, error) {
 		for _, n := range matches {
 			names = append(names, fmt.Sprintf("%s (%s)", n.Name, n.Kind))
 		}
-		return nil, fmt.Errorf("dataset %q is ambiguous, it matches: %s", sel.name.String(), strings.Join(names, ", "))
+		return nil, fmt.Errorf("dataset %q is ambiguous, it matches: %s; omit SELECTOR to show the whole graph", sel.name.String(), strings.Join(names, ", "))
 	}
 }
 
@@ -291,7 +290,9 @@ func (f *graphUpdateFlags) validate(cmd *cobra.Command) error {
 
 // graphUpdateHelp describes graphUpdateFlags in the command's long help.
 const graphUpdateHelp = `The graph comes from the most recent update, including a dry run; if it has
-none yet, the previous update is used.`
+no graph yet, fall back to older updates, trying at most 5 candidates. Up to 100 updates
+are scanned; --last-run skips dry runs and test runs. Use --update-id to choose
+an update explicitly.`
 
 // fetchPipelineGraph returns the graph of the update the flags select.
 func fetchPipelineGraph(ctx context.Context, w *databricks.WorkspaceClient, pipelineId string, flags graphUpdateFlags) (*pipelineGraph, error) {
@@ -410,7 +411,7 @@ func noGraphFoundError(pipelineId string, flags graphUpdateFlags, skipped int, o
 	if capped {
 		hint = fmt.Sprintf("the scan stopped at the %d most recent updates; pass --update-id to pick an older update", maxGraphUpdatesScanned)
 	} else if onlyDryRunsSkipped {
-		hint = "dry runs have no graph yet, so run the pipeline or pass --update-id"
+		hint = "these dry runs have no graph; try --last-run to find a run, or pass --update-id"
 	}
 	return fmt.Errorf("no graph found in %s of pipeline %s%s; %s", updates, pipelineId, skipping, hint)
 }
