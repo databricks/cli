@@ -15,7 +15,7 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3 // MIT
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // MIT
 	github.com/charmbracelet/x/ansi v0.12.0 // MIT
-	github.com/charmbracelet/x/vt v0.1.1 // MIT
+	github.com/charmbracelet/x/vt v0.1.2 // MIT
 	github.com/databricks/databricks-sdk-go v0.215.0 // Apache-2.0
 	github.com/databricks/sdk-go/accessmanagement v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.19.0 // Apache-2.0
