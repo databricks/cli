@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -367,6 +368,322 @@ func TestServeTimesOutWhileTheEndpointUpdates(t *testing.T) {
 	assert.Equal(t, []string{"create"}, endpoints.writes)
 }
 
+// ownUpdateEndpoint is the endpoint in the middle of air serve's update to version 4.
+// Its pending served entity is named name, in state, and the update started at
+// startMillis (0 when the server sends no start). The current config is version 4 too,
+// so the wait accepts the endpoint once the update is done.
+func ownUpdateEndpoint(name string, state serving.ServedModelState, startMillis int64) *servingEndpoint {
+	existing := endpointServing(fixedReplicaEntity("4"), serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	// The current config serves the version under another name, as a version that was
+	// served before does not collide with the pending one.
+	existing.Config.ServedEntities[0].Name = "qwen-old"
+	pending := observe(fixedReplicaEntity("4"))
+	pending.Name = name
+	pending.State = &state
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{pending}, StartTime: startMillis}
+	return existing
+}
+
+// otherUpdateEndpoint is the endpoint in the middle of another update, to version 3, while
+// air serve wants version 4. The other update's served entity is in creatingState with a
+// message, and started at startMillis.
+func otherUpdateEndpoint(startMillis int64) *servingEndpoint {
+	existing := endpointServing(fixedReplicaEntity("2"), serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	pending := observe(fixedReplicaEntity("3"))
+	pending.State = &creatingState
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{pending}, StartTime: startMillis}
+	return existing
+}
+
+// fixedReplicaEntity is a version of the test model on one replica, the compute of a
+// version served by its command: such a version can't scale.
+func fixedReplicaEntity(version string) servedEntity {
+	entity := testEntity(version)
+	entity.Serving.MaxConcurrency = entity.Serving.MinConcurrency
+	return entity
+}
+
+var creatingState = serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentCreating, DeploymentStateMessage: "Deploying served entities."}
+
+// serveWaitStderr runs `air serve --watch` on endpoints and returns its stderr. The
+// endpoint is ready on the readyAfterGets-th read. serve reads the endpoint before it
+// waits, so with 3 the wait sees one poll in progress and then ready, one second later.
+func serveWaitStderr(t *testing.T, endpoints *fakeEndpoints, readyAfterGets int) string {
+	t.Helper()
+	endpoints.readyAfterGets = readyAfterGets
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	err := runModelCmdIn(t, ctx, newServeCommand(), flags.OutputJSON, &stdout, srv.URL,
+		"file", writeConfigFile(t, "serve.yaml", minimalServeConfig), "watch", "true")
+	require.NoError(t, err, "stdout: %s", stdout.String())
+	return stderr.String()
+}
+
+// The wait line shows the server's message on this command's version, after the time
+// waited, with control characters left out and the message's own ellipsis kept.
+func TestServeWaitLineShowsTheServersMessage(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	tests := []struct {
+		name     string
+		endpoint *servingEndpoint
+		want     string
+	}{
+		{
+			name:     "own update",
+			endpoint: ownUpdateEndpoint("qwen-4", creatingState, 0),
+			want:     `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far: Deploying served entities\.$`,
+		},
+		{
+			name:     "control characters are left out",
+			endpoint: ownUpdateEndpoint("qwen-4", serving.ServedModelState{DeploymentStateMessage: "Deploying\x1b[2J  served\nentities."}, 0),
+			want:     `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far: Deploying served entities\.$`,
+		},
+		{
+			name:     "the message's own ellipsis is kept",
+			endpoint: ownUpdateEndpoint("qwen-4", serving.ServedModelState{DeploymentStateMessage: "Deploying served entities…"}, 0),
+			want:     `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far: Deploying served entities…$`,
+		},
+		{
+			name:     "no message",
+			endpoint: ownUpdateEndpoint("qwen-4", serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentCreating}, 0),
+			want:     `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far$`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stderr := serveWaitStderr(t, newFakeEndpoints(t, tt.endpoint), 3)
+			assert.NotEmpty(t, progressLines(stderr), "stderr: %s", stderr)
+			assert.Regexp(t, tt.want, stderr)
+		})
+	}
+}
+
+// A wait counts an update's age from the start the server sends, so a resumed wait shows
+// the age rather than zero.
+func TestServeWaitCountsFromTheUpdatesStart(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	start := time.Now().Add(-37 * time.Minute).UnixMilli()
+	stderr := serveWaitStderr(t, newFakeEndpoints(t, ownUpdateEndpoint("qwen-4", creatingState, start)), 3)
+	lines := progressLines(stderr)
+	require.NotEmpty(t, lines, "stderr: %s", stderr)
+	// The first line can come before the first poll, when the wait has no start yet; the
+	// last one is after it.
+	assert.Regexp(t, `, 37m\d+s so far: Deploying served entities\.$`, lines[len(lines)-1])
+}
+
+// A wait for an update that has run for ten minutes, with this command's version not
+// ready, names the logs of that version once, and only when the version has a name.
+func TestServeWaitNamesTheLogsOfASlowUpdateOnce(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	elevenMinutes := time.Now().Add(-11 * time.Minute).UnixMilli()
+	// The current config runs the pending version's name, as it does when the same version
+	// is served on other compute: the logs commands would read those replicas.
+	sameName := ownUpdateEndpoint("qwen-4", creatingState, elevenMinutes)
+	sameName.Config.ServedEntities[0].Name = "qwen-4"
+	tests := []struct {
+		name       string
+		endpoint   *servingEndpoint
+		readyAfter int
+		// wantNotice is what the wait prints, once; "" when it prints nothing.
+		wantNotice string
+	}{
+		{
+			// Four reads leave two polls in progress past the threshold: the notice must
+			// not repeat on the second.
+			name:       "named, not ready, over ten minutes, seen on two polls",
+			endpoint:   ownUpdateEndpoint("qwen-4", creatingState, elevenMinutes),
+			readyAfter: 4,
+			wantNotice: "Endpoint qwen-chat: version 4 of main.models.qwen hasn't become ready after 11 minutes. Its logs may show what it is doing.\nTo read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\nTo read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4\n",
+		},
+		{
+			name:       "under ten minutes",
+			endpoint:   ownUpdateEndpoint("qwen-4", creatingState, time.Now().Add(-9*time.Minute).UnixMilli()),
+			readyAfter: 3,
+		},
+		{
+			// A served entity with no name, as a dedicated endpoint has, has no logs to read.
+			name:       "no served name: no notice",
+			endpoint:   ownUpdateEndpoint("", creatingState, elevenMinutes),
+			readyAfter: 3,
+		},
+		{
+			name:       "the current config runs the same name: the Serving UI instead of the commands",
+			endpoint:   sameName,
+			readyAfter: 3,
+			wantNotice: "Endpoint qwen-chat: version 4 of main.models.qwen hasn't become ready after 11 minutes. Its logs may show what it is doing.\nCheck its events and logs in the Serving UI\n",
+		},
+		{
+			name:       "ready",
+			endpoint:   ownUpdateEndpoint("qwen-4", serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentReady}, elevenMinutes),
+			readyAfter: 3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stderr := serveWaitStderr(t, newFakeEndpoints(t, tt.endpoint), tt.readyAfter)
+			if tt.wantNotice == "" {
+				assert.NotContains(t, stderr, "hasn't become ready")
+				return
+			}
+			assert.Equal(t, 1, strings.Count(stderr, "hasn't become ready"), "stderr: %s", stderr)
+			assert.Contains(t, stderr, tt.wantNotice)
+		})
+	}
+}
+
+// A resumed wait on a 37-minute update says 37 minutes, not the ten the notice fires at.
+func TestServeWaitNoticeSaysTheAgeOfAResumedUpdate(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	start := time.Now().Add(-37 * time.Minute).UnixMilli()
+	stderr := serveWaitStderr(t, newFakeEndpoints(t, ownUpdateEndpoint("qwen-4", creatingState, start)), 3)
+	assert.Equal(t, 1, strings.Count(stderr, "hasn't become ready"), "stderr: %s", stderr)
+	assert.Contains(t, stderr, "version 4 of main.models.qwen hasn't become ready after 37 minutes. Its logs may show what it is doing.\nTo read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\nTo read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4\n")
+}
+
+// Behind another update, the wait is as it was: its line shows neither the other update's
+// message nor its age, and it gives no notice about that update.
+func TestServeWaitBehindAnotherUpdateIsUnchanged(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	start := time.Now().Add(-37 * time.Minute).UnixMilli()
+	stderr := serveWaitStderr(t, newFakeEndpoints(t, otherUpdateEndpoint(start)), 3)
+	lines := progressLines(stderr)
+	require.NotEmpty(t, lines, "stderr: %s", stderr)
+	// The line follows the endpoint's states, as before, and shows seconds, not the age. A
+	// tick before the first poll shows the initial state, as it always has.
+	for _, line := range lines {
+		if strings.HasPrefix(line, "Waiting for endpoint qwen-chat, ") {
+			continue
+		}
+		assert.Regexp(t, `^Waiting for endpoint qwen-chat \((NOT_READY|READY), (IN_PROGRESS|NOT_UPDATING)\), \d+s so far$`, line)
+	}
+	assert.NotContains(t, stderr, "37m")
+	assert.NotContains(t, stderr, "Deploying served entities")
+	assert.NotContains(t, stderr, "hasn't become ready")
+	assert.NotContains(t, stderr, "serving-endpoints logs")
+}
+
+// A --timeout names what the wait last saw of this command's version, and the logs of
+// that version, in the JSON error too. The exit code and the retryable flag are as before.
+func TestServeTimeoutSaysWhatItLastSaw(t *testing.T) {
+	// The current config runs the pending version's name, as it does when the same version
+	// is served on other compute.
+	sameName := ownUpdateEndpoint("qwen-4", creatingState, 0)
+	sameName.Config.ServedEntities[0].Name = "qwen-4"
+	tests := []struct {
+		name     string
+		endpoint *servingEndpoint
+		want     string
+	}{
+		{
+			name:     "a version with no message",
+			endpoint: ownUpdateEndpoint("qwen-4", serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentCreating}, 0),
+			want:     "air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going. Last seen: endpoint NOT_READY, IN_PROGRESS.\nTo read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\nTo read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4\nTo continue, run:\n  databricks air serve -f ",
+		},
+		{
+			name:     "the current config runs the same name: the Serving UI instead of the commands",
+			endpoint: sameName,
+			want:     "air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going. Last seen: endpoint NOT_READY, IN_PROGRESS. Version 4 of main.models.qwen: Deploying served entities.\nCheck its events and logs in the Serving UI\nTo continue, run:\n  databricks air serve -f ",
+		},
+		{
+			// No name, no logs to read: the detail gives the state and message, and no pointer.
+			name:     "a served entity with no name: no logs pointer",
+			endpoint: ownUpdateEndpoint("", creatingState, 0),
+			want:     "air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going. Last seen: endpoint NOT_READY, IN_PROGRESS. Version 4 of main.models.qwen: Deploying served entities.\nTo continue, run:\n  databricks air serve -f ",
+		},
+		{
+			name:     "another update's version",
+			endpoint: otherUpdateEndpoint(time.Now().Add(-37 * time.Minute).UnixMilli()),
+			want:     "air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going; to continue, run:\n  databricks air serve -f ",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			endpoints := newFakeEndpoints(t, tt.endpoint)
+			srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+			var buf bytes.Buffer
+			err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true", "timeout", "1s")
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "TIMEOUT", got.Error.Code)
+			assert.True(t, got.Error.Retryable)
+			assert.Contains(t, got.Error.Message, tt.want)
+			assert.Empty(t, endpoints.writes)
+		})
+	}
+}
+
+// The spinner's text puts the detail after the state, in place of the state's ellipsis,
+// and the state alone is what it was.
+func TestWithDetail(t *testing.T) {
+	state := "Waiting for endpoint qwen-chat (READY, IN_PROGRESS)…"
+	assert.Equal(t, state, withDetail(state, ""))
+	assert.Equal(t, "Waiting for endpoint qwen-chat (READY, IN_PROGRESS): Deploying served entities.", withDetail(state, "Deploying served entities."))
+	// A detail that ends in an ellipsis keeps it.
+	assert.Equal(t, "Waiting for endpoint qwen-chat (READY, IN_PROGRESS): Deploying…", withDetail(state, "Deploying…"))
+}
+
+// The line a wait prints shows the time waited before the detail, and the state alone is
+// what it was.
+func TestProgressLine(t *testing.T) {
+	state := "Waiting for endpoint qwen-chat (NOT_READY, IN_PROGRESS)"
+	assert.Equal(t, "Waiting for endpoint qwen-chat (NOT_READY, IN_PROGRESS), 37m1s so far: Deploying served entities.", progressLine(state, 37*time.Minute+1400*time.Millisecond, "Deploying served entities."))
+	assert.Equal(t, "Waiting for endpoint qwen-chat (NOT_READY, IN_PROGRESS), 1m0s so far", progressLine(state, time.Minute, ""))
+}
+
+// The own update's time counts from the server's start when that is earlier than its own
+// wait's start, and from its own wait's start otherwise, so it is at least the time its own
+// wait has run. A start that is missing or in the future counts for nothing.
+func TestOwnClockFrom(t *testing.T) {
+	now := time.Now()
+	base := now.Add(-2 * time.Second)
+	t.Run("the server's start earlier than the wait counts from it", func(t *testing.T) {
+		began, ok := ownClockFrom(base, now.Add(-37*time.Minute), now)
+		assert.True(t, ok)
+		assert.Equal(t, 37*time.Minute, now.Sub(began))
+	})
+	// Production's start comes from Unix milliseconds, with no monotonic reading, so it takes
+	// the wall clock; the age it gives is within a millisecond of the one it was sent with.
+	t.Run("a start from Unix milliseconds counts from that instant", func(t *testing.T) {
+		start := time.UnixMilli(now.Add(-37 * time.Minute).UnixMilli())
+		began, ok := ownClockFrom(base, start, now)
+		assert.True(t, ok)
+		assert.InDelta(t, float64(37*time.Minute), float64(now.Sub(began)), float64(time.Millisecond))
+	})
+	t.Run("a start after the wait began keeps the wait's start", func(t *testing.T) {
+		began, ok := ownClockFrom(base, now.Add(-time.Second), now)
+		assert.True(t, ok)
+		assert.Equal(t, base, began)
+	})
+	t.Run("no start, or a start in the future, is not taken", func(t *testing.T) {
+		_, ok := ownClockFrom(base, time.Time{}, now)
+		assert.False(t, ok)
+		_, ok = ownClockFrom(base, now.Add(time.Hour), now)
+		assert.False(t, ok)
+	})
+}
+
+// The server's start time is read from the pending config only.
+func TestUpdateStart(t *testing.T) {
+	endpoint := &servingEndpoint{PendingConfig: &endpointConfig{StartTime: 1765000000000}}
+	assert.Equal(t, time.UnixMilli(1765000000000), updateStart(endpoint))
+	assert.True(t, updateStart(&servingEndpoint{}).IsZero())
+	assert.True(t, updateStart(&servingEndpoint{PendingConfig: &endpointConfig{}}).IsZero())
+}
+
+// The notice gives the age of the update to the minute, for this command's version only.
+func TestSlowUpdateNoticeAge(t *testing.T) {
+	own := waitView{state: "NOT_READY, IN_PROGRESS", entity: &observedEntity{Name: "qwen-4", EntityName: "main.models.qwen", EntityVersion: "4", State: &serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentCreating}}}
+	assert.Contains(t, slowUpdateNotice("qwen-chat", own, 37*time.Minute+20*time.Second, ""), "after 37 minutes.")
+	assert.Empty(t, slowUpdateNotice("qwen-chat", own, slowUpdateNoticeAfter-time.Second, ""))
+	assert.Empty(t, slowUpdateNotice("qwen-chat", waitView{state: "NOT_READY, IN_PROGRESS"}, time.Hour, ""))
+	ready := own
+	ready.entity = &observedEntity{Name: "qwen-4", EntityName: "main.models.qwen", EntityVersion: "4", State: &serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentReady}}
+	assert.Empty(t, slowUpdateNotice("qwen-chat", ready, time.Hour, ""))
+}
+
 func TestServeADedicatedCheckpoint(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
 	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
@@ -526,6 +843,167 @@ func TestServeReportsAFailedUpdateAsPermanent(t *testing.T) {
 	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n"+
 		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\n"+
 		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4", got.Error.Message)
+}
+
+// The JSON error carries the lines of the service log in its logs field, as well as in its
+// message, so a script reads them without parsing the message.
+func TestServeEndpointFailureCarriesTheServiceLogInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.failure = "Model server crashed before it became ready (exit code 3)."
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	logs := "Loading weights\nerror: out of memory\n"
+	endpoints.serviceLog = &logs
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	// One envelope and nothing else on stdout.
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []string{"Loading weights", "error: out of memory"}, got.Error.Logs)
+	assert.Contains(t, got.Error.Message, "Last lines of the service logs:\n  Loading weights\n  error: out of memory\n\nTo read the service logs, run:")
+}
+
+// A dedicated checkpoint's failed update lists its events in the JSON error's events field,
+// newest first, and has no logs field: it has no service log.
+func TestServeReportsTheEventsOfAFailedDedicatedCheckpointInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.events = []fakeEvent{
+		{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000, configVersion: 3},
+		{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000, configVersion: 2},
+	}
+	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, dedicatedServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	// One envelope and nothing else on stdout.
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
+	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED\n\n"+
+		"Latest events on the endpoint, newest first:\n"+
+		"  2026-12-17T01:05:35Z  config version 3  Configuration deployment failed.\n"+
+		"  2026-12-17T01:05:34Z  config version 2  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
+		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events", got.Error.Message)
+	assert.Equal(t, []errorEvent{
+		{Time: "2026-12-17T01:05:35Z", ConfigVersion: 3, Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."},
+		{Time: "2026-12-17T01:05:34Z", ConfigVersion: 2, Type: "ENDPOINT_MODEL_SCAN_EVENT", Message: "Model preparation attempt failed during scan (EXAMPLE_CODE)."},
+	}, got.Error.Events)
+	assert.Empty(t, got.Error.Logs)
+	assert.NotContains(t, buf.String(), `"logs"`)
+}
+
+// An event with no timestamp has no "time" in the JSON error, where the text says "unknown time".
+func TestServeReportsAnEventWithNoTimeInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.events = []fakeEvent{{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed."}}
+	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, dedicatedServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []errorEvent{{Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."}}, got.Error.Events)
+	var raw struct {
+		Error struct {
+			Events []map[string]any `json:"events"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &raw))
+	require.Len(t, raw.Error.Events, 1)
+	assert.NotContains(t, raw.Error.Events[0], "time")
+	assert.NotContains(t, raw.Error.Events[0], "config_version")
+	assert.Contains(t, got.Error.Message, "\n  unknown time  Configuration deployment failed.\n")
+}
+
+// A quoted config version is shown as the number in the JSON error too.
+func TestServeReportsAQuotedConfigVersionInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.eventsRaw = `{"events": [{"event_type": "ENDPOINT_UPDATE_EVENT", "message": "Configuration deployment failed.", "timestamp": 1797469535000, "config_version": "3"}]}`
+	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, dedicatedServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []errorEvent{{Time: "2026-12-17T01:05:35Z", ConfigVersion: 3, Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."}}, got.Error.Events)
+}
+
+// A stop during the reads that describe a failed update doesn't replace the failure. A cancel
+// stops the command as an interrupt does, and a timeout as --timeout does; either way the
+// command reports the failure, in text and JSON, as it would have without the stop.
+func TestServeReportsAnUpdateFailureWhenAReadIsStopped(t *testing.T) {
+	const eventsFailed = "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED\n\n" +
+		"To list its events, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events"
+	const logsFailed = "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n" +
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\n" +
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4"
+	for _, read := range []string{"events", "logs"} {
+		for _, stop := range []string{"cancel", "timeout"} {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(read+" "+stop+" "+string(out), func(t *testing.T) {
+					t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(t.TempDir(), "databrickscfg"))
+					ctx, cancel := context.WithCancel(fastRetries(t.Context()))
+					t.Cleanup(cancel)
+
+					endpoints := newFakeEndpoints(t, nil)
+					endpoints.deployFails = true
+					endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+					config, mlmodel, want := dedicatedServeConfig, dedicatedMLmodel, eventsFailed
+					if read == "logs" {
+						endpoints.failure = "Model server crashed before it became ready (exit code 3)."
+						config, mlmodel, want = minimalServeConfig, commandMLmodel, logsFailed
+					}
+					flagValues := []string{"watch", "true"}
+					switch {
+					case stop == "cancel" && read == "events":
+						endpoints.onEvents = cancel
+					case stop == "cancel":
+						endpoints.onLogs = cancel
+					case read == "events":
+						endpoints.eventsDelay = time.Minute
+						flagValues = append(flagValues, "timeout", "300ms")
+					default:
+						endpoints.logsDelay = time.Minute
+						flagValues = append(flagValues, "timeout", "300ms")
+					}
+					srv, _ := serveServer(t, endpoints, mlmodel)
+
+					var buf bytes.Buffer
+					var stderr io.Writer = &buf
+					if out == flags.OutputJSON {
+						stderr = io.Discard
+					}
+					ctx = cmdio.InContext(ctx, cmdio.NewIO(t.Context(), out, nil, &buf, stderr, "", ""))
+					flagValues = append([]string{"file", writeConfigFile(t, "serve.yaml", config)}, flagValues...)
+					err := runModelCmdIn(t, ctx, newServeCommand(), out, &buf, srv.URL, flagValues...)
+
+					if out == flags.OutputJSON {
+						require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+						var got errorEnvelope
+						require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+						assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
+						assert.Equal(t, "PERMANENT", got.Error.Kind)
+						assert.False(t, got.Error.Retryable)
+						assert.Equal(t, want, got.Error.Message)
+						return
+					}
+					assert.EqualError(t, err, want)
+				})
+			}
+		}
+	}
 }
 
 func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
@@ -1083,4 +1561,108 @@ func TestStoppedBeforeServing(t *testing.T) {
 
 func TestServeIsHidden(t *testing.T) {
 	assert.True(t, newServeCommand().Hidden)
+}
+
+// Behind another update for this command's own version, on other compute, the wait is
+// as it was on main: its line, its timeout and its notice show nothing of that update,
+// though it is the same version.
+func TestServeWaitBehindTheSameVersionOnOtherComputeIsUnchanged(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	// The pending version is on GPU_LARGE, other compute than this command's GPU_1xA10 (GPU_MEDIUM).
+	other := observe(fixedReplicaEntity("3"))
+	other.WorkloadType = "GPU_LARGE"
+	other.State = &creatingState
+	existing := endpointServing(fixedReplicaEntity("2"), serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{other}, StartTime: time.Now().Add(-37 * time.Minute).UnixMilli()}
+	endpoints := newFakeEndpoints(t, existing)
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+	// Version 3 on one GPU_1xA10 replica.
+	config := minimalServeConfig + "model_version: 3\ncompute:\n  gpu:\n    accelerator_type: GPU_1xA10\n    min_replicas: 1\n    max_replicas: 1\n"
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	err := runModelCmdIn(t, ctx, newServeCommand(), flags.OutputJSON, &stdout, srv.URL,
+		"file", writeConfigFile(t, "serve.yaml", config), "watch", "true", "timeout", "1500ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+
+	lines := progressLines(stderr.String())
+	require.NotEmpty(t, lines, "stderr: %s", stderr.String())
+	for _, line := range lines {
+		if strings.HasPrefix(line, "Waiting for endpoint qwen-chat, ") {
+			continue
+		}
+		assert.Regexp(t, `^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far$`, line)
+	}
+	assert.NotContains(t, stderr.String(), "Deploying served entities")
+	assert.NotContains(t, stderr.String(), "hasn't become ready")
+
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.Contains(t, got.Error.Message, "air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going; to continue, run:\n  databricks air serve -f ")
+	assert.NotContains(t, got.Error.Message, "Last seen")
+	assert.NotContains(t, got.Error.Message, "serving-endpoints logs")
+}
+
+// shortenNotice makes the notice's threshold d, for a test that waits past it.
+func shortenNotice(t *testing.T, d time.Duration) {
+	t.Helper()
+	original := slowUpdateNoticeAfter
+	slowUpdateNoticeAfter = d
+	t.Cleanup(func() { slowUpdateNoticeAfter = original })
+}
+
+// A wait behind another update that runs past the notice's threshold, and then this
+// command's own update, counts the own update's time from its own wait: its first line is
+// near zero, and no notice fires for the own update, which is seconds old.
+//
+// The test ends each phase by read, not by the clock. The other update is still in progress
+// at the first three reads and finishes at the fourth. The SDK waits a second and then two
+// before its second and third polls, so the fourth read is at least 3.1 s in, against a
+// threshold of 2 s. This command's update is in progress at its first read, and the notice
+// is judged there: that read follows its own wait's start at once, so its time is near zero
+// however loaded the machine is. The update is ready at the sixth read.
+func TestServeOwnUpdateAfterAWaitBehindAnother(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	shortenNotice(t, 2*time.Second)
+	// The other update started 12 minutes ago: a clock counting from it would show that.
+	endpoints := newFakeEndpoints(t, otherUpdateEndpoint(time.Now().Add(-12*time.Minute).UnixMilli()))
+	endpoints.pendingUpdates = true
+	// This command's update is in progress once accepted, until the sixth read ends it.
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
+	endpoints.onRead = func(read int) {
+		switch read {
+		case 4:
+			endpoints.endpoint.State = &serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateNotUpdating}
+			endpoints.endpoint.PendingConfig = nil
+		case 6:
+			endpoints.endpoint.Config = &endpointConfig{ServedEntities: endpoints.endpoint.PendingConfig.ServedEntities}
+			endpoints.endpoint.PendingConfig = nil
+			endpoints.endpoint.State = &readyState
+		}
+	}
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	// The timeout is only a backstop: the wait ends at the sixth read.
+	require.NoError(t, runModelCmdIn(t, ctx, newServeCommand(), flags.OutputJSON, &stdout, srv.URL,
+		"file", writeConfigFile(t, "serve.yaml", minimalServeConfig), "watch", "true", "timeout", "1m"))
+	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
+
+	lines := progressLines(stderr.String())
+	require.NotEmpty(t, lines, "stderr: %s", stderr.String())
+	var own []string
+	for _, line := range lines {
+		if strings.Contains(line, "Deploying served entities.") {
+			own = append(own, line)
+			continue
+		}
+		// Behind the other update the line is as it always was: the time waited, no age.
+		assert.Regexp(t, `^Waiting for endpoint qwen-chat(| \((NOT_READY|READY), (IN_PROGRESS|NOT_UPDATING)\)), \d+s so far$`, line)
+	}
+	require.NotEmpty(t, own, "stderr: %s", stderr.String())
+	// The first line of the own wait is near zero, not the three seconds it waited behind.
+	assert.Regexp(t, `, [01]s so far: Deploying served entities\.$`, own[0])
+	assert.NotContains(t, stderr.String(), "hasn't become ready")
 }

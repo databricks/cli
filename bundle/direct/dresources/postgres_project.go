@@ -144,9 +144,9 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateProject(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -154,10 +154,10 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 }
 
 // waitCreated waits for the create operation of a project that a create request returned.
-func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) waitCreated(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.ProjectId, "projects/"+req.ProjectId, config, err)
 	}
 	return makePostgresProjectRemote(result), nil
 }
@@ -166,7 +166,7 @@ func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgr
 // the request without looking first fails with "already exists" when the failed request did create
 // the project, so look for it before repeating. Without a project_id there is no name to look up;
 // the API rejects such a request with 400 anyway.
-func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req postgres.CreateProjectRequest, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
 	if req.ProjectId == "" {
 		return "", nil, createErr
 	}
@@ -192,7 +192,7 @@ func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req p
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

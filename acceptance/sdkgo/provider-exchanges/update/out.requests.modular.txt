@@ -1,0 +1,9 @@
+
+>>> print_requests.py --get //marketplace-exchange
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-exchange/exchanges/[UUID]",
+  "body": {
+    "exchange": {}
+  }
+}

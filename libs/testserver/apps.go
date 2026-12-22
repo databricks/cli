@@ -213,6 +213,12 @@ func (s *FakeWorkspace) AppsStop(_ Request, name string) Response {
 		return Response{StatusCode: 404}
 	}
 
+	// The backend rejects a stop of stopped compute, as it does a start of active compute.
+	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateStopped {
+		return apiError(400, "BAD_REQUEST",
+			fmt.Sprintf("Cannot stop app %s as its compute is in STOPPED state. App compute needs to be ACTIVE to stop.", name))
+	}
+
 	app.ComputeStatus = &apps.ComputeStatus{
 		State:   apps.ComputeStateStopped,
 		Message: "Start the app compute to deploy the app.",
@@ -406,10 +412,16 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		if res.Job == nil {
 			continue
 		}
-		s.upsertPermission("/jobs/"+res.Job.Id, iam.AccessControlResponse{
+		// The job keeps its owner: dogfood grants CAN_MANAGE for IS_OWNER (read
+		// 2026-12-17).
+		level := iam.PermissionLevel(res.Job.Permission)
+		if level == "IS_OWNER" {
+			level = "CAN_MANAGE"
+		}
+		s.upsertPermission("jobs", res.Job.Id, iam.AccessControlResponse{
 			ServicePrincipalName: app.ServicePrincipalName,
 			AllPermissions: []iam.Permission{{
-				PermissionLevel: iam.PermissionLevel(res.Job.Permission),
+				PermissionLevel: level,
 				ForceSendFields: []string{"Inherited"},
 			}},
 		})

@@ -27,3 +27,18 @@
     }
   }
 }
+
+=== An update whose --json leaves out the required provider
+
+>>> [CLI] provider-providers update [UUID] --json {}
+{
+  "provider": {
+    "business_contact_email": "",
+    "id": "[UUID]",
+    "name": "",
+    "privacy_policy_link": "",
+    "term_of_service_link": ""
+  }
+}
+
+=== Its request

@@ -1,0 +1,10 @@
+
+=== A large file is uploaded and reads back the same
+
+>>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-large-[UNIQUE_NAME]/big.bin
+big.bin -> dbfs:/Volumes/main/default/fs-cp-large-[UNIQUE_NAME]/big.bin
+
+=== Copying it again without --overwrite skips it
+
+>>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-large-[UNIQUE_NAME]/big.bin
+big.bin -> dbfs:/Volumes/main/default/fs-cp-large-[UNIQUE_NAME]/big.bin (skipped; already exists)
