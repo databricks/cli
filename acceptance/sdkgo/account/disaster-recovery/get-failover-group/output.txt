@@ -1,0 +1,31 @@
+
+>>> [CLI] account disaster-recovery get-failover-group accounts/abc-123/failover-groups/fg-1
+{
+  "create_time": "1999-01-02T03:04:05.123Z",
+  "effective_primary_region": "us-east-1",
+  "etag": "RENUAAABs+M/2w==",
+  "initial_primary_region": "us-east-1",
+  "name": "accounts/abc-123/failover-groups/fg-1",
+  "regions": [
+    "us-east-1",
+    "us-west-2"
+  ],
+  "state": "ACTIVE",
+  "workspace_sets": [
+    {
+      "name": "set-1",
+      "workspace_ids": [
+        "1234",
+        "5678"
+      ]
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/failover-groups/fg-1"
+}

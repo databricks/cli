@@ -241,6 +241,8 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 		assert.Contains(t, create, "\t"+line+"\n")
 	}
 	assert.NotContains(t, create, "compute.")
+	// The only required field is a scalar, so nothing points to a required message.
+	assert.NotContains(t, create, "A required message")
 
 	list := funcSource(t, src, "func newListModular() *cobra.Command")
 	for _, line := range []string{
@@ -352,6 +354,97 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	}
 }
 
+// renderGroupMapping renders the mapping of s's modular constructors as
+// planModularGroups does.
+func renderGroupMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
+	views := serviceJSONViews(s)
+	return renderMapping(s, doc, views, jsonKeys(views))
+}
+
+// jsonPlan returns the plan of a command whose --json decodes root, a view of views.
+func jsonPlan(root jsonView, views map[jsonView]*jsonViewFields) *MethodJSON {
+	plan := &ModularPlan{JSONRoot: root, JSONViews: views}
+	return &MethodJSON{Modular: &ModularJSON{ModularPlan: plan}}
+}
+
+// renderMapping leaves out the fields that a view omits, and a message that only an
+// omitted field refers to.
+func TestRenderMappingLeavesOutTheOmittedFields(t *testing.T) {
+	doc := &climodDoc{Schemas: map[string]*sdkgo.Schema{
+		"widgets/v1.Gadget": {Fields: map[string]*sdkgo.Field{
+			"name": str("Name"),
+			"part": {Go: "Part", Type: sdkgo.JSONTypeObject, Ref: "widgets/v1.Part"},
+		}},
+		"widgets/v1.Part": {Fields: map[string]*sdkgo.Field{"label": str("Label")}},
+	}}
+	root := jsonView{Climod: "widgets/v1.Gadget", Classic: "compute.Gadget"}
+	s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{
+		jsonPlan(root, map[jsonView]*jsonViewFields{root: {Omits: []string{"part"}}}),
+	}}
+	src, err := renderGroupMapping(s, doc)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), `"name": {Go: "Name", Pointer: true, Type: "string"},`)
+	// The message of the omitted field is left out too.
+	assert.NotContains(t, string(src), "part")
+	assert.NotContains(t, string(src), "Part")
+}
+
+// TestServiceTemplateSendsAnEmptyRequiredMessage checks that the modular constructor
+// gives a required message that nothing sets an empty message of its sdk-go type.
+func TestServiceTemplateSendsAnEmptyRequiredMessage(t *testing.T) {
+	p := testPlanner()
+	create := createWidgetWithoutTimestamp()
+	requireSpec(p, create, specMessage())
+	src := renderService(t, testService(create), p, map[string]bool{"widgets": true})
+	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	assert.Contains(t, modular, "\t\t// A required message gets an empty one, "+
+		"whose own fields stay unset.\n"+
+		"\t\tif createReq.Spec == nil {\n"+
+		"\t\t\tcreateReq.Spec = new(widgets.Part)\n\t\t}\n")
+}
+
+// TestServiceTemplateStartsAnOffsetListAtTheFirstPage checks that the modular list
+// command of a list that pages by offset sets the classic SDK's first page before the
+// iterator runs.
+func TestServiceTemplateStartsAnOffsetListAtTheFirstPage(t *testing.T) {
+	p := testPlanner()
+	list := listWidgets()
+	offsetList(p, list)
+	src := renderService(t, testService(list), p, map[string]bool{"widgets": true})
+
+	assert.Contains(t, funcSource(t, src, "func newListModular() *cobra.Command"),
+		"\t\tsdkgo.SCIMFirstPage(&listReq.StartIndex, &listReq.Count)\n"+
+			"\t\titems := c.ListWidgetsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)\n")
+}
+
+// TestServiceTemplateSetsANestedPathParameter checks that the modular constructor sets a
+// path parameter that sdk-go nests in a message, which it allocates first unless it is
+// the body's.
+func TestServiceTemplateSetsANestedPathParameter(t *testing.T) {
+	p := testPlanner()
+	nestWidgetID(p)
+	src := renderService(t, testService(createWidgetWithoutTimestamp()), p,
+		map[string]bool{"widgets": true})
+	assert.Contains(t, funcSource(t, src, "func newCreateModular() *cobra.Command"),
+		"\t\tif createReq.Widget == nil {\n"+
+			"\t\t\tcreateReq.Widget = &widgets.Widget{}\n"+
+			"\t\t}\n"+
+			"\t\tcreateReq.Widget.Id = &args[0]\n")
+
+	p = bodyPlanner()
+	p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"widget.id"}
+	src = renderService(t, testService(createWidgetWithBody()), p,
+		map[string]bool{"widgets": true})
+	create := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	assert.Contains(t, create, "\tcreateReq.Widget = &widgets.Widget{}\n")
+	assert.NotContains(t, create, "if createReq.Widget == nil")
+	// The argument replaces the id that --json gives the body.
+	decode := strings.Index(create, "sdkgo.UnmarshalJSONFlag(&createJson, createReq.Widget")
+	set := strings.Index(create, "\t\tcreateReq.Widget.Id = &args[0]\n")
+	require.GreaterOrEqual(t, decode, 0)
+	assert.Greater(t, set, decode)
+}
+
 // TestServiceTemplateReadsANestedPromptField checks that the name prompt of a modular
 // command reads a name from a message of each item, which a response can leave out.
 func TestServiceTemplateReadsANestedPromptField(t *testing.T) {
@@ -416,6 +509,79 @@ func TestServiceTemplateSetsAnInt64FieldFromAnInt(t *testing.T) {
 	}
 }
 
+// TestServiceTemplateFailsOnAnUnscannableArgument checks that the modular constructor of
+// a command with a message and a list argument fails on them without --json, as the
+// legacy constructor's fmt.Sscan does, and shares the legacy constructor's help and
+// arguments check.
+func TestServiceTemplateFailsOnAnUnscannableArgument(t *testing.T) {
+	render := func(groups map[string]bool) string {
+		p := testPlanner()
+		create := createWidgetWithoutTimestamp()
+		unscannableArgs(p, create)
+		create.Request.HasRequiredRequestBodyFields = true
+		create.Request.RequiredInUrlFields = []*FieldJSON{fieldNamed(create, "id")}
+		create.Request.RequiredRequestBodyFields = []*FieldJSON{
+			fieldNamed(create, "spec"),
+			fieldNamed(create, "labels"),
+		}
+		return renderService(t, testService(create), p, groups)
+	}
+	legacy := funcSource(t, render(nil), "func newCreate() *cobra.Command")
+	modular := funcSource(t, render(map[string]bool{"widgets": true}),
+		"func newCreateModular() *cobra.Command")
+
+	for i, name := range []string{"SPEC", "LABELS"} {
+		arg := strconv.Itoa(i + 1)
+		assert.Contains(t, legacy, "\t\t\t_, err = fmt.Sscan(args["+arg+"], &createReq.")
+		assert.Contains(t, modular, "\t\tif !cmd.Flags().Changed(\"json\") {\n"+
+			"\t\t\t// The legacy command's fmt.Sscan fails on a message or a list.\n"+
+			"\t\t\treturn fmt.Errorf(\"invalid "+name+": %s\", args["+arg+"])\n"+
+			"\t\t}\n")
+	}
+	assert.NotContains(t, modular, "fmt.Sscan(")
+
+	surface := func(constructor string) string {
+		start := strings.Index(constructor, "\tcmd.Use = ")
+		end := strings.Index(constructor, "\tcmd.PreRunE = ")
+		require.True(t, start >= 0 && end > start, constructor)
+		return constructor[start:end]
+	}
+	assert.Contains(t, surface(legacy), `cmd.Use = "create ID SPEC LABELS"`)
+	assert.Contains(t, surface(legacy), "provide only ID as positional arguments. "+
+		"Provide 'spec', 'labels' in your JSON input")
+	assert.Contains(t, surface(legacy), "check := root.ExactArgs(3)")
+	assert.Equal(t, surface(legacy), surface(modular))
+}
+
+// TestPlanModularGroupsLeavesAnUnscannableEnumUnimported checks that a list of enums
+// argument doesn't import its enum's package, which the constructor never names, and
+// that a message argument gets no type either.
+func TestPlanModularGroupsLeavesAnUnscannableEnumUnimported(t *testing.T) {
+	p := testPlanner()
+	create := createWidgetWithoutTimestamp()
+	unscannableArgs(p, create)
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["labels"].Enum = "colors/v1.Color"
+	p.climod.Enums["colors/v1.Color"] = &sdkgo.Enum{
+		Go:     "Color",
+		Values: []sdkgo.EnumValue{{Wire: "RED", Go: "Color_Red"}},
+	}
+	s := testService(create)
+
+	_, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}},
+		p, map[string]bool{"widgets": true}, serviceTemplate())
+	require.NoError(t, err)
+	require.NotNil(t, create.Modular)
+	require.Len(t, create.Modular.Args, 3)
+	for _, a := range create.Modular.Args[1:] {
+		assert.True(t, a.Unscannable)
+		assert.Empty(t, a.GoType)
+		assert.False(t, a.Message)
+	}
+	assert.Equal(t, []ModularImport{
+		{Alias: "widgets", Path: "github.com/databricks/sdk-go/widgets/v1"},
+	}, s.ModularImports)
+}
+
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 	const gadgetKey, gone = "widgets/v1.Gadget", "widgets/v1.Gone"
 	testCases := []struct {
@@ -438,9 +604,11 @@ func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			gadget := &sdkgo.Schema{Fields: map[string]*sdkgo.Field{"part": tc.field}}
 			doc := &climodDoc{Schemas: map[string]*sdkgo.Schema{gadgetKey: gadget}}
-			mod := &ModularJSON{ModularPlan: &ModularPlan{JSONSchema: gadgetKey}}
-			s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{{Modular: mod}}}
-			_, err := renderMapping(s, doc)
+			root := jsonView{Climod: gadgetKey}
+			s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{
+				jsonPlan(root, map[jsonView]*jsonViewFields{root: {}}),
+			}}
+			_, err := renderGroupMapping(s, doc)
 			assert.EqualError(t, err, tc.err)
 		})
 	}

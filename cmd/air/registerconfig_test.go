@@ -229,8 +229,44 @@ func TestLoadRegisterConfigNeedsAFileOrBothFlags(t *testing.T) {
 		_, err := loadRegisterConfig(t.Context(), opts)
 		assert.ErrorContains(t, err, "set --file, or both --model-source and --uc-model")
 	}
-	_, err := loadRegisterConfig(t.Context(), registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", overrides: []string{"engine.task=x"}})
-	assert.ErrorContains(t, err, "--override applies to a file")
+}
+
+// An agent can register a checkpoint served by a command without writing a file.
+func TestLoadRegisterConfigFromOverridesWithoutAFile(t *testing.T) {
+	engine := []string{"engine.command=python serve.py --port 8080", "engine.environment.version=6"}
+	cfg, err := loadRegisterConfig(t.Context(), registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", overrides: engine})
+	require.NoError(t, err)
+	assert.Equal(t, variantCommand, cfg.variant())
+	request := cfg.registrationRequest("k")
+	assert.Equal(t, "/Volumes/a/b/c/w", request.ModelSource)
+	assert.Equal(t, "python serve.py --port 8080", request.Engine.Command)
+	assert.Equal(t, "6", request.Engine.Environment.Version)
+
+	// The overrides can carry every field.
+	cfg, err = loadRegisterConfig(t.Context(), registerOptions{overrides: append([]string{"model_source=/Volumes/a/b/c/w", "uc_model=a.b.c"}, engine...)})
+	require.NoError(t, err)
+	assert.Equal(t, "a.b.c", cfg.UCModel)
+
+	// A flag wins over an override of the same field, as it does over a file.
+	cfg, err = loadRegisterConfig(t.Context(), registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", overrides: append([]string{"uc_model=x.y.z"}, engine...)})
+	require.NoError(t, err)
+	assert.Equal(t, "a.b.c", cfg.UCModel)
+
+	// Without the source or the model, the error still says how to give them.
+	_, err = loadRegisterConfig(t.Context(), registerOptions{overrides: engine})
+	assert.EqualError(t, err, "set --file, or both --model-source and --uc-model")
+	// What is unknown or missing in the overrides is named as it would be in a file.
+	flags := registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c"}
+	flags.overrides = []string{"engine.workers=2"}
+	_, err = loadRegisterConfig(t.Context(), flags)
+	assert.ErrorContains(t, err, `"workers" is not a known field`)
+	flags.overrides = []string{"engine.environment.version=6"}
+	_, err = loadRegisterConfig(t.Context(), flags)
+	assert.ErrorContains(t, err, "command")
+	// An empty value unsets a file's field. Without a file it is an empty variable.
+	flags.overrides = append([]string{"engine.task="}, engine...)
+	_, err = loadRegisterConfig(t.Context(), flags)
+	assert.EqualError(t, err, `invalid --override "engine.task": the value is empty, and without --file there is no field to unset`)
 }
 
 func TestRegisterConfigValidation(t *testing.T) {
@@ -283,6 +319,11 @@ func TestRegisterConfigValidation(t *testing.T) {
 			name:    "bad model name",
 			edit:    replaceFirst("uc_model: main.models.qwen", "uc_model: qwen"),
 			wantErr: "uc_model must be a Unity Catalog model name",
+		},
+		{
+			name:    "a quoted model source with a trailing space",
+			edit:    replaceFirst("model_source: /Volumes/main/models/weights/qwen3_8b", `model_source: "/Volumes/main/models/weights/qwen3_8b "`),
+			wantErr: `model_source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
 		},
 		{
 			name:    "backticked model name",
@@ -509,4 +550,15 @@ func dropBlock(prefix string) func(string) string {
 		}
 		return strings.Join(kept, "")
 	}
+}
+
+func TestRegisterConfigSuggestsByParts(t *testing.T) {
+	const head = "model_source: /Volumes/main/models/weights/qwen3_8b\nuc_model: main.models.qwen\n"
+	_, err := loadRegisterConfigText(t, head+"source: qwen3_8b\n")
+	require.ErrorContains(t, err, `line 3: unknown field "source"; did you mean "model_source"? Run "databricks air models register -h config" for the list of fields`)
+
+	// model is a part of uc_model and of model_source, so it gets no suggestion.
+	_, err = loadRegisterConfigText(t, head+"model: qwen3_8b\n")
+	require.ErrorContains(t, err, `line 3: unknown field "model"; run "databricks air models register -h config" for the list of fields`)
+	assert.NotContains(t, err.Error(), "did you mean")
 }

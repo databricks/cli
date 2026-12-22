@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -97,11 +98,13 @@ resources:
 				Field:  etagField,
 				Reason: "output_only",
 			})
+			// The job has no cluster policy, so planning makes no API call.
+			client := mocks.NewMockWorkspaceClient(test).WorkspaceClient
 			deployment := &DeploymentBundle{Adapters: map[string]*dresources.Adapter{"jobs": adapter}}
 			statePath := filepath.Join(test.TempDir(), "state.json")
 			const resourceKey = "resources.jobs.bound"
 
-			result, err := deployment.Bind(ctx, nil, configRoot, statePath, resourceKey, "123", nil)
+			result, err := deployment.Bind(ctx, client, configRoot, statePath, resourceKey, "123", nil)
 			require.NoError(test, err)
 			test.Cleanup(result.Cancel)
 			assert.Equal(test, testCase.wantAction, result.Action)
@@ -117,7 +120,7 @@ resources:
 			assert.Equal(test, testCase.wantEtag, boundState.Etag)
 			assert.Equal(test, "123", entry.ID)
 
-			nextPlan, err := deployment.CalculatePlan(ctx, nil, configRoot)
+			nextPlan, err := deployment.CalculatePlan(ctx, client, configRoot)
 			require.NoError(test, err)
 			assert.Equal(test, testCase.wantAction, nextPlan.Plan[resourceKey].Action)
 			_, err = deployment.StateDB.Finalize(ctx)

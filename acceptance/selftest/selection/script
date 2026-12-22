@@ -34,3 +34,6 @@ trace selection R100:acceptance/selftest/basic/output.txt:docs/example.txt
 
 title "The limit keeps the highest scoring tests"
 trace selection -limit 3 A:acceptance/selftest/basic/script M:acceptance/selftest/diff/script M:acceptance/bundle/invariant/configs/job.yml.tmpl
+
+title "A change to a fixture selects the tests that subscribe to it"
+trace selection M:acceptance/fixtures/oldcli/oldcli.go

@@ -125,6 +125,22 @@ var envAlwaysSkipAttrs = map[string]bool{
 	"cloud":         true,
 }
 
+// IsLoginAttribute reports whether attr sets the host, the routing or the auth
+// of a config: the attributes whose environment variables would override or
+// re-steer a profile under the SDK's env-first loaders (#5096).
+func IsLoginAttribute(attr *config.ConfigAttribute) bool {
+	if attr.Name == hostAttr || envAlwaysSkipAttrs[attr.Name] {
+		return true
+	}
+	return IsCredentialAttribute(attr)
+}
+
+// IsCredentialAttribute reports whether attr holds a credential for one of the
+// SDK's auth types. Settings tagged auth:"-" are internal, not credentials.
+func IsCredentialAttribute(attr *config.ConfigAttribute) bool {
+	return attr.HasAuthAttribute() && !attr.Internal
+}
+
 // envLoader reads config attributes from environment variables. It always skips
 // envAlwaysSkipAttrs so routing/auth-steering attrs come from the selected
 // profile only (#5096). When skipAuth is true it additionally skips the SDK's
@@ -177,7 +193,7 @@ func (l profileFromHostLoader) Configure(cfg *config.Config) error {
 	// Skip an attempt to resolve a profile from the host if any authentication
 	// is already configured (either directly, through environment variables, or
 	// if a profile was specified).
-	if cfg.Host == "" || l.isAnyAuthConfigured(cfg) {
+	if cfg.Host == "" || IsAnyAuthConfigured(cfg) {
 		return nil
 	}
 
@@ -267,7 +283,9 @@ func (l profileFromHostLoader) disambiguateByWorkspaceID(
 	})
 }
 
-func (l profileFromHostLoader) isAnyAuthConfigured(cfg *config.Config) bool {
+// IsAnyAuthConfigured reports whether cfg sets an auth attribute, such as a
+// token or a client ID, or the auth type.
+func IsAnyAuthConfigured(cfg *config.Config) bool {
 	// If any of the auth-specific attributes are set, we can skip profile resolution.
 	for _, a := range config.ConfigAttributes {
 		if !a.HasAuthAttribute() {

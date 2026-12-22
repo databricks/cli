@@ -402,7 +402,6 @@ func TestDashboardDoUpdateRecoversNormalizedPageTypes(t *testing.T) {
 			assert.Equal(t, tc.wantAborted, aborted.Load())
 			assert.Equal(t, int32(1), publishes.Load())
 			assert.NotEqual(t, created.Etag, config.Etag)
-			assert.Equal(t, config.Etag, config.successfulUpdateEtag)
 			assert.Equal(t, config.Etag, remote.Etag)
 			assert.Equal(t, desired, remote.SerializedDashboard)
 			assert.True(t, remote.Published)
@@ -466,7 +465,6 @@ func TestDashboardDoUpdateDoesNotAdoptDifferentLargeInteger(t *testing.T) {
 	assert.Equal(t, int32(1), patches.Load())
 	assert.Zero(t, publishes.Load())
 	assert.Equal(t, created.Etag, config.Etag)
-	assert.Empty(t, config.successfulUpdateEtag)
 }
 
 func TestDashboardDoUpdateWithoutPlannedEtagFails(t *testing.T) {
@@ -541,7 +539,6 @@ func TestDashboardDoUpdateReportsUnrecoveredError(test *testing.T) {
 			}
 			assert.Nil(test, remote)
 			assert.Equal(test, "deployed-etag", config.Etag)
-			assert.Empty(test, config.successfulUpdateEtag)
 		})
 	}
 }
@@ -578,10 +575,11 @@ func TestDashboardDoUpdateUsesPlannedEtagInsteadOfLoadedEtag(t *testing.T) {
 	_, err := r.DoUpdate(ctx, "dashboard-id", config, entry)
 	require.NoError(t, err)
 	require.Equal(t, "written-etag", config.Etag)
-	require.Equal(t, "written-etag", config.successfulUpdateEtag)
 }
 
-func TestDashboardDoUpdateReusesSuccessfulEtagAfterPublishFailure(t *testing.T) {
+// The written etag, not the planned one, must reach state, or the next plan reports the
+// dashboard's own update as a remote edit.
+func TestDashboardDoUpdateRecordsWrittenEtagWhenPublishFails(t *testing.T) {
 	ctx := t.Context()
 	m := mocks.NewMockWorkspaceClient(t)
 	r := (&ResourceDashboard{}).New(m.WorkspaceClient)
@@ -615,24 +613,23 @@ func TestDashboardDoUpdateReusesSuccessfulEtagAfterPublishFailure(t *testing.T) 
 			Etag:                etag,
 		}
 	}
+	publishErr := &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "INVALID_PARAMETER_VALUE"}
 	m.GetMockLakeviewAPI().EXPECT().Update(ctx, request("planned-etag")).Return(response("written-etag"), nil).Once()
-	m.GetMockLakeviewAPI().EXPECT().Publish(ctx, dashboards.PublishRequest{
+	m.GetMockLakeviewAPI().EXPECT().Publish(mock.Anything, dashboards.PublishRequest{
 		DashboardId:     "dashboard-id",
 		WarehouseId:     "warehouse-1",
 		ForceSendFields: []string{"EmbedCredentials"},
-	}).Return(nil, &apierr.APIError{StatusCode: http.StatusGatewayTimeout}).Once()
-	m.GetMockLakeviewAPI().EXPECT().Update(ctx, request("written-etag")).Return(response("written-etag-2"), nil).Once()
-	m.GetMockLakeviewAPI().EXPECT().Publish(ctx, dashboards.PublishRequest{
-		DashboardId:     "dashboard-id",
-		WarehouseId:     "warehouse-1",
-		ForceSendFields: []string{"EmbedCredentials"},
-	}).Return(&dashboards.PublishedDashboard{WarehouseId: "warehouse-1"}, nil).Once()
+	}).Return(nil, publishErr).Once()
 
-	_, err := r.DoUpdate(ctx, "dashboard-id", config, entry)
-	require.Error(t, err)
-	_, err = r.DoUpdate(ctx, "dashboard-id", config, entry)
-	require.NoError(t, err)
-	require.Equal(t, "written-etag-2", config.Etag)
+	remote, err := r.DoUpdate(ctx, "dashboard-id", config, entry)
+	require.ErrorIs(t, err, publishErr)
+	assert.Nil(t, remote)
+	partial, ok := errors.AsType[*PartialStateError](err)
+	require.True(t, ok)
+	state, ok := partial.State.(*DashboardState)
+	require.True(t, ok)
+	assert.Equal(t, "written-etag", state.Etag)
+	assert.False(t, state.Published)
 }
 
 func TestDashboardCompactState(t *testing.T) {

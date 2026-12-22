@@ -1,0 +1,5 @@
+# Each command runs once on each Go SDK in the matrix, which holds only the classic one
+# until internal/cligen puts this group on the modular one. A command that
+# .codegen/sdk-go-coverage.txt marks classic-only, such as list, is built on the classic
+# SDK even then, so both variants run it on the classic SDK.
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]

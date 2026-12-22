@@ -607,7 +607,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- with $mod.BodySetup }}
 	{{.}}
 	{{- end }}
-	{{- if $mod.JSONSchema }}
+	{{- if $mod.JSONRoot.Climod }}
 	var {{.CamelName}}Json flags.JsonFlag
 	{{- end }}
 	{{- if .Pagination }}
@@ -620,7 +620,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 
 	{{template "wait-flags" .}}
 	{{- end }}
-	{{- if $mod.JSONSchema }}
+	{{- if $mod.JSONRoot.Climod }}
 
 	{{template "json-flag" .}}
 	{{- end }}
@@ -649,9 +649,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		{{- if $mod.JSONSchema }}
+		{{- if $mod.JSONRoot.Climod }}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONSchema}}")
+			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONKey}}")
 			{{template "json-diagnostics"}}
 		}
 		{{- if .MustUseJson }} else {
@@ -660,7 +660,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- end }}
 		{{- end }}
 		{{- if $hasPosArgs }}
-		{{- if and $mod.JSONSchema $withPrompt }} else {
+		{{- if and $mod.JSONRoot.Climod $withPrompt }} else {
 		{{- end }}
 		{{- if $hasIdPrompt }}
 		{{- $p := $mod.Prompt }}
@@ -694,11 +694,19 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			}
 		{{- end }}
 		{{- range $i, $a := $mod.Args }}
-		{{- $optionalIfJsonIsUsed := and (not $hasIdPrompt) $a.Field.IsRequestBodyField $mod.JSONSchema }}
+		{{- $optionalIfJsonIsUsed := and (not $hasIdPrompt) $a.Field.IsRequestBodyField $mod.JSONRoot.Climod }}
 		{{- if $optionalIfJsonIsUsed }}
 			if !cmd.Flags().Changed("json") {
 		{{- end }}
-		{{- if eq $a.GoType "string" }}
+		{{- range $a.Parents }}
+			if {{.Target}} == nil {
+				{{.Target}} = &{{.Type}}{}
+			}
+		{{- end }}
+		{{- if $a.Unscannable }}
+				// The legacy command's fmt.Sscan fails on a message or a list.
+				return fmt.Errorf("invalid {{$a.Field.ConstantName}}: %s", args[{{$i}}])
+		{{- else if eq $a.GoType "string" }}
 			{{$a.Target}} = {{if $a.Pointer}}&{{end}}args[{{$i}}]
 		{{- else if $a.Pointer }}
 			var {{$a.Field.CamelName}}Arg {{$a.GoType}}
@@ -727,7 +735,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			}
 		{{- end }}
 		{{- end }}
-		{{- if and $mod.JSONSchema $withPrompt }}
+		{{- if and $mod.JSONRoot.Climod $withPrompt }}
 		}
 		{{- end }}
 		{{- end }}
@@ -735,6 +743,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
 		{{- range $mod.Required }}
+		{{- if .Message }}
+		// A required message gets an empty one, whose own fields stay unset.
+		{{- end }}
 		if {{.Target}} == nil {
 			{{.Target}} = new({{.GoType}})
 		}
@@ -794,6 +805,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- else if $mod.List }}
 
 		{{template "limit-check" .}}
+		{{- if $mod.List.StartIndex }}
+		sdkgo.SCIMFirstPage(&{{$mod.Req}}.{{$mod.List.StartIndex}}, &{{$mod.Req}}.{{$mod.List.Count}})
+		{{- end }}
 		{{- if $mod.List.Iterator }}
 		items := c.{{$mod.List.Iterator}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
 		{{- else }}

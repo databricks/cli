@@ -1,0 +1,23 @@
+# The catalog's four listings, then the two published listings that the test created.
+trace $CLI consumer-listings list
+trace $CLI consumer-listings list --is-free
+trace $CLI consumer-listings list --is-private-exchange
+trace $CLI consumer-listings list --is-staff-pick
+# One listing per page, so the second request carries the page token. --limit caps what
+# is printed at two listings, while the iterator still fetches the next page.
+trace $CLI consumer-listings list --page-size 1 --limit 2
+
+title "a page token that the API didn't issue"
+trace musterr $CLI consumer-listings list --page-token not-a-token
+
+title "a negative --limit fails before sending a request"
+trace musterr $CLI consumer-listings list --limit -1
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer
+
+# Both SDKs leave a bool flag set to false out of the query, so the command prints every
+# listing.
+title "--is-free=false"
+trace $CLI consumer-listings list --is-free=false
+trace print_requests.py --get //marketplace-consumer

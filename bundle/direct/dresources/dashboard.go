@@ -12,8 +12,6 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -33,7 +31,6 @@ type ResourceDashboard struct {
 
 type DashboardState struct {
 	resources.DashboardConfig
-	successfulUpdateEtag string `json:"-"`
 	// Published reports whether the current draft content is published. DoRead sets it
 	// to true only when GetPublished succeeds AND the published revision is at least as
 	// new as the draft (revision_create_time >= update_time). A draft update without a
@@ -76,9 +73,8 @@ func (*ResourceDashboard) New(client *databricks.WorkspaceClient) *ResourceDashb
 
 func (*ResourceDashboard) PrepareState(input *resources.Dashboard) *DashboardState {
 	return &DashboardState{
-		successfulUpdateEtag: "",
-		DashboardConfig:      input.DashboardConfig,
-		Published:            true,
+		DashboardConfig: input.DashboardConfig,
+		Published:       true,
 	}
 }
 
@@ -149,12 +145,11 @@ func (resource *ResourceDashboard) DoRead(ctx context.Context, id string) (*Dash
 	}
 
 	return &DashboardState{
-		successfulUpdateEtag: "",
-		DisplayName:          dashboard.DisplayName,
-		Etag:                 dashboard.Etag,
-		WarehouseId:          dashboard.WarehouseId,
-		SerializedDashboard:  dashboard.SerializedDashboard,
-		ParentPath:           ensureWorkspacePrefix(dashboard.ParentPath),
+		DisplayName:         dashboard.DisplayName,
+		Etag:                dashboard.Etag,
+		WarehouseId:         dashboard.WarehouseId,
+		SerializedDashboard: dashboard.SerializedDashboard,
+		ParentPath:          ensureWorkspacePrefix(dashboard.ParentPath),
 		// diffs are detected via etags, which will change if dataset_catalog/dataset_schema is updated.
 		DatasetCatalog: "",
 		DatasetSchema:  "",
@@ -251,14 +246,13 @@ func responseToState(createOrUpdateResp *dashboards.Dashboard, publishResp *dash
 	}
 
 	return &DashboardState{
-		successfulUpdateEtag: "",
-		DisplayName:          createOrUpdateResp.DisplayName,
-		Etag:                 createOrUpdateResp.Etag,
-		WarehouseId:          createOrUpdateResp.WarehouseId,
-		SerializedDashboard:  serializedDashboard,
-		ParentPath:           ensureWorkspacePrefix(createOrUpdateResp.ParentPath),
-		DatasetCatalog:       "",
-		DatasetSchema:        "",
+		DisplayName:         createOrUpdateResp.DisplayName,
+		Etag:                createOrUpdateResp.Etag,
+		WarehouseId:         createOrUpdateResp.WarehouseId,
+		SerializedDashboard: serializedDashboard,
+		ParentPath:          ensureWorkspacePrefix(createOrUpdateResp.ParentPath),
+		DatasetCatalog:      "",
+		DatasetSchema:       "",
 
 		// Output only fields
 		CreateTime:      createOrUpdateResp.CreateTime,
@@ -314,30 +308,14 @@ func (resource *ResourceDashboard) DoCreate(ctx context.Context, config *Dashboa
 	// Note, today config.Published is always true (we do not have this field in input config).
 	if config.Published {
 		// DoCreate is not retried on transient errors as DoUpdate is (see apply.go), so retry the
-		// publish here instead of trashing the new dashboard. Publishing the same draft again is
+		// publish here rather than leave the new dashboard unpublished. Publishing the same draft again is
 		// harmless, so a publish that landed despite the error can be repeated.
 		publishResp, err = retry.With(ctx, retry.IsTransient, func(context.Context) (*dashboards.PublishedDashboard, error) {
 			return resource.publishDashboard(ctx, createResp.DashboardId, config)
 		})
 		if err != nil {
-			// If the publish fails, we should delete the dashboard to avoid leaving it in a bad state.
-			// Retried like DoDelete: a dashboard left behind is not in state, so every later deploy
-			// would fail with ALREADY_EXISTS on its path.
-			deleteErr := retry.Delete(ctx, apierr.IsMissing, func() error {
-				return resource.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
-					DashboardId: createResp.DashboardId,
-				})
-			})
-			if deleteErr != nil {
-				// Gateway 504s carry an empty message, so the summary adds the status and error code.
-				deleteSummary := strings.TrimSpace(diag.FormatAPIErrorSummary(deleteErr))
-				log.Warnf(ctx, "failed to delete draft dashboard %s after publish failed: %s", createResp.DashboardId, deleteSummary)
-				// Only the publish error is wrapped: it is the cause, and the error output shows the first API
-				// error it finds.
-				return "", nil, fmt.Errorf("%w (deleting dashboard %s after the failed publish also failed: %s)", err, createResp.DashboardId, deleteSummary)
-			}
-			return "", nil, err
-			// QQQ: instead, we could store partial state with published=false
+			// Recorded as unpublished, so the next deploy publishes it.
+			return "", nil, createdPartially(createResp.DashboardId, unpublished(config), "publishing it", err)
 		}
 	}
 
@@ -363,15 +341,19 @@ func (resource *ResourceDashboard) recoverFailedCreate(ctx context.Context, conf
 			}
 			return resource.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: info.ResourceId})
 		},
-		createTime: func(found *dashboards.Dashboard) (time.Time, bool) {
-			created, err := time.Parse(time.RFC3339, found.CreateTime)
-			return created, err == nil
-		},
+		createTime:      func(found *dashboards.Dashboard) (time.Time, bool) { return rfc3339Time(found.CreateTime) },
 		alreadyExists:   isAlreadyExists,
 		createdByCaller: nil,
 		use:             useFound[dashboards.Dashboard],
 		create:          repeatCreate(create),
 	}, createErr)
+}
+
+// unpublished returns config as the state of a dashboard whose draft was saved but not published.
+func unpublished(config *DashboardState) *DashboardState {
+	state := *config
+	state.Published = false
+	return &state
 }
 
 func (resource *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *DashboardState, entry *PlanEntry) (*DashboardState, error) {
@@ -380,17 +362,12 @@ func (resource *ResourceDashboard) DoUpdate(ctx context.Context, id string, conf
 		return nil, err
 	}
 	// Send the etag the plan read, so that an edit made after planning fails the
-	// API precondition, including when --force accepted earlier drift.
-	//
-	// The first write uses the planned token. Only a successful write in this
-	// apply can supply a replacement token when resuming after publish failed.
-	if config.successfulUpdateEtag != "" {
-		dashboard.Etag = config.successfulUpdateEtag
-	} else {
-		dashboard.Etag, err = RemoteEtag(entry.RemoteState)
-		if err != nil {
-			return nil, fmt.Errorf("cannot update dashboard without a planned etag: %w", err)
-		}
+	// API precondition, including when --force accepted earlier drift. The engine
+	// retries the whole update only when this write failed, so the planned etag is
+	// still the one to send: a failed publish returns a partial state instead.
+	dashboard.Etag, err = RemoteEtag(entry.RemoteState)
+	if err != nil {
+		return nil, fmt.Errorf("cannot update dashboard without a planned etag: %w", err)
 	}
 
 	// TODO: if the only thing that changed was "published", we can skip Update()?
@@ -420,15 +397,19 @@ func (resource *ResourceDashboard) DoUpdate(ctx context.Context, id string, conf
 
 	// Persist the etag in state.
 	config.Etag = updateResp.Etag
-	config.successfulUpdateEtag = updateResp.Etag
 
 	var publishResp *dashboards.PublishedDashboard
 	// Note, today config.Published is always true (we do not have this field in input config).
 	if config.Published {
-		publishResp, err = resource.publishDashboard(ctx, id, config)
+		// The framework does not retry an update that returns a partial state, so retry the
+		// publish here, as DoCreate does.
+		publishResp, err = retry.With(ctx, retry.IsTransient, func(context.Context) (*dashboards.PublishedDashboard, error) {
+			return resource.publishDashboard(ctx, id, config)
+		})
 		if err != nil {
-			// TODO: store partial state with published=false?
-			return nil, err
+			// The update moved the etag. Recording it keeps the next plan from reporting the
+			// dashboard as modified remotely, and the next deploy republishes it.
+			return nil, updatedPartially(unpublished(config), "publishing it", err)
 		}
 	}
 

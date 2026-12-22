@@ -33,13 +33,26 @@ func WithPaginationUserAgent(ctx context.Context) context.Context {
 	return useragent.InContext(ctx, "sdk-feature", "pagination")
 }
 
+// SCIMFirstPage sets the startIndex and count of a SCIM list request to those of the
+// first page that the classic SDK's List of a SCIM service requests: startIndex 1, which
+// ignores the one the command set, and a count of 10000 when count is unset or 0.
+// sdk-go's iterator sends the request as it is and sets startIndex only for the next
+// page.
+func SCIMFirstPage(startIndex, count **int64) {
+	*startIndex = new(int64(1))
+	if *count == nil || **count == 0 {
+		*count = new(int64(10000))
+	}
+}
+
 // NameToIDMap returns the map from the name to the id of each item that list yields,
 // which a command's prompt selects from, as the classic SDK's <Item>NameTo<Id>Map methods
 // build it: list's requests carry the same User-Agent segment, a missing name or id reads
-// as its zero value, and two items with one name are an error that names nameField, the
-// Go path of the name, such as "Settings.Name". Each id is the text that fmt.Sprint
-// writes, which is how cmdio.Select shows the id of a classic map, such as a
-// map[string]int64.
+// as its zero value, two items with one name are an error that names nameField, the Go
+// path of the name, such as "Settings.Name", and an error of list has the classic SDK's
+// text (see classicError and ReplaceDecodeError), since the prompt wraps it in its own
+// text. Each id is the text that fmt.Sprint writes, which is how cmdio.Select shows the
+// id of a classic map, such as a map[string]int64.
 func NameToIDMap[T any, ID string | int64](
 	ctx context.Context,
 	list func(context.Context) iter.Seq2[*T, error],
@@ -51,7 +64,7 @@ func NameToIDMap[T any, ID string | int64](
 	mapping := map[string]string{}
 	for item, err := range list(ctx) {
 		if err != nil {
-			return nil, err
+			return nil, classicError(ctx, ReplaceDecodeError(ctx, err))
 		}
 		key := valueOf(name(item))
 		if _, duplicate := mapping[key]; duplicate {

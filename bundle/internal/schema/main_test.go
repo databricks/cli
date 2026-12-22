@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/dyn/merge"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/jsonschema"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,6 +33,14 @@ func TestJobRunIdempotencyTokenIsNotInSchema(t *testing.T) {
 
 	assert.NotContains(t, s.Properties, "idempotency_token")
 	assert.Contains(t, s.Properties, "job_id")
+}
+
+func TestZeroOpsAgentRequiredFields(t *testing.T) {
+	s := jsonschema.Schema{Required: []string{"display_name"}}
+	s = zeroOpsAgentRequiredFields(reflect.TypeFor[resources.ZeroOpsAgent](), s)
+	assert.ElementsMatch(t, []string{"display_name", "automatic_maintenance"}, s.Required)
+	m := zeroOpsAgentRequiredFields(reflect.TypeFor[zeroops.ZeroOpsAgentAutomaticMaintenance](), jsonschema.Schema{})
+	assert.Equal(t, []string{"mode"}, m.Required)
 }
 
 func copyFile(src, dst string) error {

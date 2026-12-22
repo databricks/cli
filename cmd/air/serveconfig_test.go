@@ -323,12 +323,12 @@ func TestServeConfigValidation(t *testing.T) {
 		{
 			name:    "no endpoint",
 			text:    "uc_model: main.models.qwen\n",
-			wantErr: `endpoint_name must be a serving endpoint name of letters, digits, '-' and '_', got ""`,
+			wantErr: "endpoint_name is required: set the serving endpoint to serve on",
 		},
 		{
 			name:    "endpoint with a path",
 			text:    "uc_model: main.models.qwen\nendpoint_name: x/../../jobs\n",
-			wantErr: "endpoint_name must be a serving endpoint name",
+			wantErr: `the endpoint name "x/../../jobs" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`,
 		},
 		{
 			name:    "a version that isn't a number",
@@ -450,6 +450,59 @@ func TestServeConfigValidation(t *testing.T) {
 	}
 }
 
+func TestServeConfigTabIndentation(t *testing.T) {
+	const hint = "a tab can't indent YAML, use spaces"
+	tests := []struct {
+		name string
+		text string
+		// want is the end of the error, after "invalid config <path>: ".
+		want string
+	}{
+		{
+			name: "a tab that indents the line the parser stops on gets the hint",
+			text: "uc_model: main.models.qwen\nendpoint_name: qwen-chat\ncompute:\n\tgpu:\n\t\taccelerator_type: GPU_1xA10\n",
+			want: "yaml: line 4: found character that cannot start any token; " + hint,
+		},
+		{
+			name: "a tab inside a quoted value on the line the parser stops on gets none",
+			text: "uc_model: main.models.qwen\nendpoint_name: \"qwen\tchat\" x: y\n",
+			want: "yaml: line 2: mapping values are not allowed in this context",
+		},
+		{
+			name: "a tab in a flow collection, where it is legal, gets none",
+			text: "uc_model: main.models.qwen\nmodel_version: [\n\t\"3\" 4]\n",
+			want: "yaml: line 3: did not find expected ',' or ']'",
+		},
+		{
+			name: "an error after the tab in a flow collection gets none",
+			text: "uc_model: main.models.qwen\nmodel_version: [\n\t@x]\n",
+			want: "yaml: line 3: found character that cannot start any token",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadServeConfigText(t, tt.text)
+			require.Error(t, err)
+			assert.True(t, strings.HasSuffix(err.Error(), ": "+tt.want), err.Error())
+		})
+	}
+
+	t.Run("the hint is kept with an override", func(t *testing.T) {
+		_, err := loadServeConfigText(t, "uc_model: main.models.qwen\nendpoint_name: qwen-chat\ncompute:\n\tgpu:\n\t\taccelerator_type: GPU_1xA10\n", "model_version=3")
+		require.ErrorContains(t, err, "yaml: line 4: found character that cannot start any token; "+hint)
+	})
+}
+
+func TestServeConfigSuggestsByParts(t *testing.T) {
+	_, err := loadServeConfigText(t, "uc_model: main.models.qwen\nendpoint: qwen-chat\n")
+	require.ErrorContains(t, err, `line 2: unknown field "endpoint"; did you mean "endpoint_name"? Run "databricks air serve -h config" for the list of fields`)
+
+	// model is a part of uc_model and of model_version, so it gets no suggestion.
+	_, err = loadServeConfigText(t, "uc_model: main.models.qwen\nmodel: qwen-chat\n")
+	require.ErrorContains(t, err, `line 2: unknown field "model"; run "databricks air serve -h config" for the list of fields`)
+	assert.NotContains(t, err.Error(), "did you mean")
+}
+
 func TestLoadServeConfigFromFlags(t *testing.T) {
 	cfg, err := loadServeConfig(t.Context(), serveOptions{ucModel: "main.models.qwen", endpoint: "qwen-chat", modelVersion: "4"})
 	require.NoError(t, err)
@@ -470,8 +523,42 @@ func TestLoadServeConfigNeedsAFileOrBothFlags(t *testing.T) {
 		_, err := loadServeConfig(t.Context(), opts)
 		assert.ErrorContains(t, err, "set --file, or both --uc-model and --endpoint-name")
 	}
-	_, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.mode=x"}})
-	assert.ErrorContains(t, err, "--override applies to a file")
+}
+
+// An agent can size a dedicated-inference endpoint without writing a file.
+func TestLoadServeConfigFromOverridesWithoutAFile(t *testing.T) {
+	units := []string{"compute.model_units.min_units=33", "compute.model_units.max_units=33"}
+	cfg, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: units})
+	require.NoError(t, err)
+	require.NotNil(t, cfg.Compute)
+	require.NotNil(t, cfg.Compute.ModelUnits)
+	assert.Equal(t, wholeNumber(33), *cfg.Compute.ModelUnits.MinUnits)
+	assert.Equal(t, wholeNumber(33), *cfg.Compute.ModelUnits.MaxUnits)
+
+	// The overrides can carry every field.
+	cfg, err = loadServeConfig(t.Context(), serveOptions{overrides: []string{"uc_model=a.b.c", "endpoint_name=ep", "model_version=4"}})
+	require.NoError(t, err)
+	assert.Equal(t, "ep", cfg.Endpoint)
+	assert.Equal(t, "4", *cfg.ModelVersion)
+
+	// A flag wins over an override of the same field, as it does over a file.
+	cfg, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"endpoint_name=other"}})
+	require.NoError(t, err)
+	assert.Equal(t, "ep", cfg.Endpoint)
+
+	// Without the model or the endpoint, the error still says how to give them.
+	_, err = loadServeConfig(t.Context(), serveOptions{overrides: units})
+	assert.EqualError(t, err, "set --file, or both --uc-model and --endpoint-name")
+	// What is unknown or mistyped in the overrides is named, without a line number:
+	// there is no file for a line to be in.
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.workers=2"}})
+	assert.ErrorContains(t, err, `"workers" is not a known field`)
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.gpu.min_replicas=abc"}})
+	require.ErrorContains(t, err, "invalid config from --override: ")
+	assert.NotContains(t, err.Error(), "line ")
+	// An empty value unsets a file's field. Without a file it is an empty variable.
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"model_version="}})
+	assert.EqualError(t, err, `invalid --override "model_version": the value is empty, and without --file there is no field to unset`)
 }
 
 func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
@@ -503,7 +590,7 @@ func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
 		{
 			name:    "a bad endpoint",
 			opts:    serveOptions{ucModel: "a.b.c", endpoint: "a/b"},
-			wantErr: `--endpoint-name must be a serving endpoint name of letters, digits, '-' and '_', got "a/b"`,
+			wantErr: `the endpoint name "a/b" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`,
 		},
 	}
 	for _, tt := range tests {

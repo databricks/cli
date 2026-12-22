@@ -1,0 +1,65 @@
+bundle:
+  name: errors
+
+variables:
+  base_cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+  ref_cluster:
+    type: complex
+    default: ${var.base_cluster}
+  scalar_cluster:
+    type: complex
+    default: would-be-secret-value
+  secret_cluster:
+    type: complex
+    sensitive: true
+    default:
+      spark_version: 15.4.x-scala2.12
+  required_cluster:
+    type: complex
+  lookup_cluster:
+    type: complex
+    lookup:
+      cluster: some-cluster
+
+resources:
+  clusters:
+    ref: ${var.ref_cluster}
+    scalar: ${var.scalar_cluster}
+    secret: ${var.secret_cluster}
+    required: ${var.required_cluster}
+    from_lookup: ${var.lookup_cluster}
+
+targets:
+  reference:
+    resources:
+      clusters:
+        ref:
+          num_workers: 1
+  sensitive:
+    resources:
+      clusters:
+        secret:
+          num_workers: 1
+  required:
+    resources:
+      clusters:
+        required:
+          num_workers: 1
+  scalar_in_file:
+    resources:
+      clusters:
+        ref:
+          num_workers: 1
+  lookup:
+    resources:
+      clusters:
+        from_lookup:
+          num_workers: 1
+  scalar_default:
+    resources:
+      clusters:
+        scalar:
+          num_workers: 1
