@@ -325,6 +325,9 @@ func TestWriteBatchesWithSDKInterruptedDuringTokenRefresh(t *testing.T) {
 	defer cancel()
 	var tokenRequests atomic.Int32
 	releaseTokenRequest := make(chan struct{})
+	// Runs before tokenSrv.Close, which waits for the blocked handler, also
+	// when a require in writeWithTokens fails.
+	defer close(releaseTokenRequest)
 	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if tokenRequests.Add(1) == 1 {
 			_, _ = fmt.Fprint(w, `{"access_token":"tok","expires_in":3600}`)
@@ -339,7 +342,6 @@ func TestWriteBatchesWithSDKInterruptedDuringTokenRefresh(t *testing.T) {
 	endpoint := startZerobusServer(t, fail(codes.Unavailable), fail(codes.Unauthenticated))
 
 	written, ranges, err := writeWithTokens(t, ctx, endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, tokens, discardRetry)
-	close(releaseTokenRequest)
 	assert.Zero(t, written)
 	assert.Empty(t, ranges)
 	assert.Equal(t, int32(2), tokenRequests.Load())
