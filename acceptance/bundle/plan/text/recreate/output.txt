@@ -32,6 +32,9 @@ recreate schemas.staging
       + "Staging tables of the sandbox"
 
 update schemas.staging.grants
+  ~ full_name: (changes ID)
+      - "main.staging"
+      + "${resources.schemas.staging.id}"
 
 Plan: 2 to add, 2 to change, 2 to delete, 0 unchanged
 
@@ -60,5 +63,8 @@ recreate schemas.staging
     schema_id: "[UUID]" (skipped: internal_id)
 
 update schemas.staging.grants
+  ~ full_name: (reason: id_changes, changes ID)
+      - "main.staging"
+      + "${resources.schemas.staging.id}"
 
 Plan: 2 to add, 2 to change, 2 to delete, 0 unchanged

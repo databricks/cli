@@ -20,6 +20,7 @@
       ],
       "action": "update",
       "add_only": true,
+      "new_parent": true,
       "new_state": {
         "value": {
           "full_name": "",

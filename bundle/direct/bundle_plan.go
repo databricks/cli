@@ -76,7 +76,7 @@ func (b *DeploymentBundle) ValidatePlanAgainstState(client *databricks.Workspace
 	}
 	for _, action := range plan.GetActions() {
 		entry := plan.Plan[action.ResourceKey]
-		if !entry.AddOnly && action.ActionType != deployplan.Create && action.ActionType != deployplan.Recreate && action.ActionType != deployplan.Update {
+		if !entry.AddOnly && !entry.NewParent && action.ActionType != deployplan.Create && action.ActionType != deployplan.Recreate && action.ActionType != deployplan.Update {
 			continue
 		}
 		adapter, err := b.getAdapterForKey(action.ResourceKey)
@@ -84,7 +84,7 @@ func (b *DeploymentBundle) ValidatePlanAgainstState(client *databricks.Workspace
 			return fmt.Errorf("%s: %w", action.ResourceKey, err)
 		}
 		grants := adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]()
-		if entry.AddOnly && (!grants || action.ActionType != deployplan.Update || entry.ChangesID || entry.Import || entry.StateOnly || entry.RemoteState != nil) {
+		if (entry.NewParent && !entry.AddOnly) || (entry.AddOnly && (!grants || action.ActionType != deployplan.Update || entry.ChangesID || entry.Import || entry.StateOnly || entry.RemoteState != nil)) {
 			return fmt.Errorf("cannot apply this plan: %s has an incompatible add_only grants update; rerun 'bundle plan'", action.ResourceKey)
 		}
 		if action.ActionType == deployplan.Create || action.ActionType == deployplan.Recreate {
@@ -397,9 +397,9 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 			}
 		}
 
-		var newIDParent bool
+		var newIDParent, createdIDParent bool
 		if !adapter.HasDoCreate() {
-			newIDParent, err = b.hasNewIDParent(resourceKey, adapter)
+			newIDParent, createdIDParent, err = b.hasNewIDParent(resourceKey, adapter)
 			if err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
@@ -450,6 +450,10 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 			}
 			if newIDParent || hasUnresolvedIDField(adapter, sv) {
 				entry.AddOnly = adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]()
+				// Only a planned create guarantees a new securable: apply can lower a recreate
+				// that delayed references explain to a no-op (see downgradeAction), which keeps the
+				// old securable and its assignments.
+				entry.NewParent = entry.AddOnly && createdIDParent
 				return true
 			}
 			id, err := adapter.IDFromState(sv.Value)
@@ -1407,18 +1411,19 @@ func isIDField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
 	return false
 }
 
-// hasNewIDParent detects ID fields referencing a parent planned for create or recreate.
+// hasNewIDParent detects ID fields referencing a parent planned for create or recreate, and
+// reports separately whether such a parent is planned for create.
 // An ID can resolve from the parent's config before it exists remotely, so inspect sv.Refs
 // before resolveReferences drops them and defer the adoption read until after creation.
-func (b *DeploymentBundle) hasNewIDParent(resourceKey string, adapter *dresources.Adapter) (bool, error) {
+func (b *DeploymentBundle) hasNewIDParent(resourceKey string, adapter *dresources.Adapter) (newParent, created bool, err error) {
 	sv, ok := b.StateCache.Load(resourceKey)
 	if !ok {
-		return false, fmt.Errorf("internal error: no state cache entry found for %q", resourceKey)
+		return false, false, fmt.Errorf("internal error: no state cache entry found for %q", resourceKey)
 	}
 	for field, reference := range sv.Refs {
 		path, err := structpath.ParsePath(field)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		if !isIDField(adapter, path) {
 			continue
@@ -1430,21 +1435,21 @@ func (b *DeploymentBundle) hasNewIDParent(resourceKey string, adapter *dresource
 		for _, target := range ref.References() {
 			path, err := structpath.ParsePath(target)
 			if err != nil {
-				return false, err
+				return false, false, err
 			}
 			key, _ := splitResourcePath(path)
 			parent, err := b.Plan.ReadLockEntry(key)
 			if err != nil {
-				return false, err
+				return false, false, err
 			}
-			newParent := parent != nil && (parent.Action == deployplan.Create || parent.Action == deployplan.Recreate)
+			if parent != nil {
+				created = created || parent.Action == deployplan.Create
+				newParent = newParent || parent.Action == deployplan.Create || parent.Action == deployplan.Recreate
+			}
 			b.Plan.ReadUnlockEntry(key)
-			if newParent {
-				return true, nil
-			}
 		}
 	}
-	return false, nil
+	return newParent, created, nil
 }
 
 // followsParentRename reports whether a change to a parent ID field (see isParentIDField) only

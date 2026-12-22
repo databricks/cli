@@ -273,7 +273,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 			return fmt.Errorf("deleting state id=%s: %w", id, err)
 		}
 	} else {
-		err = d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState, planEntry.AddOnly)
+		err = d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState, planEntry.LeavesAdoptionPending())
 		if err != nil {
 			return fmt.Errorf("saving state id=%s: %w", id, err)
 		}
@@ -328,7 +328,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 		return err
 	}
 
-	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState, planEntry.AddOnly)
+	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState, planEntry.LeavesAdoptionPending())
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", oldID, err)
 	}

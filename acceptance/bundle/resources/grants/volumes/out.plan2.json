@@ -45,7 +45,6 @@
       }
     },
     "resources.volumes.grants_volume.grants": {
-      "id": "volume/main.schema_grants_[UNIQUE_NAME].volume_name",
       "depends_on": [
         {
           "node": "resources.volumes.grants_volume",
@@ -53,7 +52,6 @@
         }
       ],
       "action": "update",
-      "adopt": true,
       "new_state": {
         "value": {
           "securable_type": "volume",

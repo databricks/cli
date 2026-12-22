@@ -67,7 +67,7 @@
         }
       ],
       "action": "update",
-      "add_only": true,
+      "changes_id": true,
       "new_state": {
         "value": {
           "securable_type": "function",
@@ -83,6 +83,28 @@
         },
         "vars": {
           "full_name": "${resources.feature_specs.my_feature_spec.id}"
+        }
+      },
+      "remote_state": {
+        "securable_type": "function",
+        "full_name": "main.fspec_[UNIQUE_NAME].myspec",
+        "__embed__": [
+          {
+            "principal": "account users",
+            "privileges": [
+              "EXECUTE"
+            ]
+          }
+        ]
+      },
+      "changes": {
+        "full_name": {
+          "action": "update",
+          "changes_id": true,
+          "reason": "id_changes",
+          "old": "main.fspec_[UNIQUE_NAME].myspec",
+          "new": "",
+          "remote": "main.fspec_[UNIQUE_NAME].myspec"
         }
       }
     }

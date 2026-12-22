@@ -18,7 +18,6 @@
       }
     },
     "resources.schemas.grants_schema.grants": {
-      "id": "schema/main.schema_grants_[UNIQUE_NAME]",
       "depends_on": [
         {
           "node": "resources.schemas.grants_schema",
@@ -26,7 +25,6 @@
         }
       ],
       "action": "update",
-      "adopt": true,
       "new_state": {
         "value": {
           "securable_type": "schema",

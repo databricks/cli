@@ -1,0 +1,8 @@
+# Covers how the planner marks first grants by their parent's action, which needs no cloud.
+Cloud = false
+EnvMatrix.READPLAN = ["", "1"]
+Ignore = ["plan.json"]
+
+[[Repls]]
+Old = " --plan plan.json"
+New = ""

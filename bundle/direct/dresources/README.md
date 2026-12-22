@@ -142,6 +142,11 @@ consent. After that write succeeds, grants remain pending adoption in both file
 state and deployment history. The saved config records the applied additions,
 not a complete remote snapshot. The next plan reads the assignments afresh and
 requires approval before revoking any privileges it has not previously adopted.
+The exception is a securable created in the same deploy (`new_parent` in the
+plan): it holds no assignments the bundle did not add, so its additive first
+write records managed grants, and later revocations need no approval. A planned
+recreate does not qualify, because apply can lower it to a no-op once delayed
+references resolve, which keeps the old securable and its assignments.
 Saved first updates require either a resolved adoption ID and
 snapshot or the explicit add-only marker; incompatible marker combinations and
 older unmarked updates are rejected before writes. References to pending-adoption IDs
@@ -155,10 +160,12 @@ read fresh grants and renew any required revocation consent; repeated failures
 retain the freshest observation. Empty pending grants and removing the block both
 leave assignments alone and detach the pending state only. A successful authoritative write or
 matching state-only adoption clears the marker, after which emptying managed
-grants revokes the recorded assignments. A successful add-only write retains it.
+grants revokes the recorded assignments. A successful add-only write retains it,
+except under a new parent.
 
 Targets persist and upload the `adoption_provenance` feature after approval and
-before writable staging when an add-only grants update can leave pending state.
+before writable staging when an add-only grants update of an existing securable
+can leave pending state.
 Deployment history also records it for other first updates, including those
 under newly created parents: they are not plan-time imports, but a failed update
 can still record an `adoption_pending` snapshot. Matching state-only adoption only
