@@ -1,0 +1,132 @@
+package direct
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"sync"
+
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/clusterpolicy"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structwalk"
+)
+
+// clusterPolicyGate is the gate of the ignore_remote_additions rules on cluster specs.
+const clusterPolicyGate = "policy_id"
+
+// clusterPolicies reads the policies a plan checks remote-only cluster values against, and
+// warns about a failed read once per policy when warn is set.
+type clusterPolicies struct {
+	loader   *clusterpolicy.Loader
+	warn     bool
+	mu       sync.Mutex
+	reported map[string]bool
+}
+
+func newClusterPolicies(loader *clusterpolicy.Loader, warn bool) *clusterPolicies {
+	return &clusterPolicies{loader: loader, warn: warn, reported: make(map[string]bool)}
+}
+
+func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpolicy.Definition, bool) {
+	definition, err := p.loader.Get(ctx, policyID)
+	if err == nil {
+		return definition, true
+	}
+	if !p.warn {
+		return nil, false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.reported[policyID] {
+		p.reported[policyID] = true
+		logdiag.LogDiag(ctx, diag.Warningf("cannot check cluster settings against cluster policy %s, so settings the bundle does not declare are not reported as drift: %s", policyID, errors.Unwrap(err))[0])
+	}
+	return nil, false
+}
+
+// classifyPolicyAddition classifies a remote-only value at path inside a cluster spec gated
+// on a policy. relPath is the value's path relative to the spec.
+//
+// The value is skipped as set_by_policy only when every leaf of it is supplied by the policy
+// or is a backend default, as in a custom_tags map with both a policy tag and the tag the
+// backend adds to single-node clusters. Anything else is drift, such as a value left behind
+// by a policy element that was removed since: the update sends the spec as configured, which
+// drops it, and the backend applies the current policy again. When the policy cannot be read,
+// the value is skipped as remote_addition, as it was before policies were read.
+func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, policyID string, spec any, path, relPath *structpath.PathNode, remote any) (string, bool) {
+	// A policy installs its libraries on the clusters that use it, but lists them outside its
+	// definition, so the definition cannot tell them from libraries a job run installed.
+	if key, ok := relPath.Prefix(1).StringKey(); ok && key == "libraries" {
+		return deployplan.ReasonRemoteAddition, true
+	}
+	// A policy this deploy creates has no ID yet: the reference is resolved at apply time.
+	if structpath.IsPureReference(policyID) {
+		return deployplan.ReasonRemoteAddition, true
+	}
+	definition, ok := p.get(ctx, policyID)
+	if !ok {
+		return deployplan.ReasonRemoteAddition, true
+	}
+	// apply_policy_default_values is input-only: the remote spec never has it.
+	applyDefaults, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "apply_policy_default_values"))
+	// Only the plan accepts any version here: config-remote-sync must still write back a
+	// version picked in the UI.
+	if relPath.String() == "spark_version" && definition.ResolvesSparkVersion(applyDefaults == true) {
+		return deployplan.ReasonSetByPolicy, true
+	}
+	setByPolicy := true
+	_ = structwalk.Walk(remote, func(leafPath *structpath.PathNode, value any, _ *reflect.StructField) {
+		if !setByPolicy {
+			return
+		}
+		if definition.IsPolicyValue(appendPath(relPath, leafPath), normalizeScalar(value), applyDefaults == true) {
+			return
+		}
+		setByPolicy = cfg.IsBackendDefault(appendPath(path, leafPath), value)
+	})
+	if setByPolicy {
+		return deployplan.ReasonSetByPolicy, true
+	}
+	return "", false
+}
+
+// appendPath returns base followed by the nodes of rel. Map keys stay bracketed, as the
+// backend_defaults patterns write them.
+func appendPath(base, rel *structpath.PathNode) *structpath.PathNode {
+	for _, node := range rel.AsSlice() {
+		if key, ok := node.BracketString(); ok {
+			base = structpath.NewBracketString(base, key)
+		} else if key, ok := node.DotString(); ok {
+			base = structpath.NewDotString(base, key)
+		} else if index, ok := node.Index(); ok {
+			base = structpath.NewIndex(base, index)
+		}
+	}
+	return base
+}
+
+// normalizeScalar converts a typed cluster field value to the types clusterpolicy.ValueEquals
+// compares against: string for enums such as compute.DataSecurityMode, int64 and float64 for
+// numbers.
+func normalizeScalar(value any) any {
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.String:
+		return v.String()
+	case reflect.Bool:
+		return v.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return v.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return int64(v.Uint())
+	case reflect.Float32, reflect.Float64:
+		return v.Float()
+	default:
+		return value
+	}
+}

@@ -22,6 +22,11 @@ var indexNamePart = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 // recreate test. Mirrors catalogNameManagedDefaults.
 const indexNamePendingDeletion = "vs_index_pending_deletion"
 
+// indexNameSyncFailed makes the index's initial sync fail: the backend creates
+// the index, then reports it as OFFLINE_FAILED and not ready, with the reason in
+// failed_status, until the source is fixed and a sync is triggered.
+const indexNameSyncFailed = "vs_index_sync_failed"
+
 // fakeVectorSearchIndex captures the endpoint's UUID at index creation time.
 // On the real backend an index is bound to a specific endpoint instance, not
 // just the name: deleting and recreating an endpoint with the same name yields
@@ -46,40 +51,23 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 	}
 
 	if !isValidIndexName(createReq.Name) {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "Invalid index name. Must specify the full index name <catalog>.<schema>.<table>. Only alphanumerics and underscores are allowed.",
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"Invalid index name. Must specify the full index name <catalog>.<schema>.<table>. Only alphanumerics and underscores are allowed.")
 	}
 
 	if _, exists := s.VectorSearchIndexes[createReq.Name]; exists {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body:       map[string]string{"error_code": "RESOURCE_ALREADY_EXISTS", "message": fmt.Sprintf("Vector search index with name %s already exists", createReq.Name)},
-		}
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("Vector search index with name %s already exists", createReq.Name))
 	}
 	if s.VectorSearchIndexesPendingDeletion[createReq.Name] > 0 {
 		s.VectorSearchIndexesPendingDeletion[createReq.Name]--
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    fmt.Sprintf("Index %s is currently pending deletion. Operations on the index are not permitted while the index is being deleted.", createReq.Name),
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("Index %s is currently pending deletion. Operations on the index are not permitted while the index is being deleted.", createReq.Name))
 	}
 	endpoint, exists := s.VectorSearchEndpoints[createReq.EndpointName]
 	if !exists {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body: map[string]string{
-				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Vector search endpoint %s not found", createReq.EndpointName),
-			},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Vector search endpoint %s not found", createReq.EndpointName))
 	}
 
 	// The backend assigns index_subtype when the request omits it (HYBRID by default)
@@ -109,6 +97,16 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 			Ready: true,
 		},
 		EndpointUuid: endpoint.Id,
+	}
+	if strings.Contains(createReq.Name, indexNameSyncFailed) {
+		index.Status = &vectorsearch.VectorIndexStatus{
+			DetailedState: vectorsearch.IndexStatusOfflineFailed,
+			Message:       "Index creation failed.",
+			FailedStatus: &vectorsearch.FailedStatus{
+				ErrorCode:    "INVALID_PARAMETER_VALUE",
+				ErrorMessage: "Column 'vector' has dimension 3, expected 768.",
+			},
+		}
 	}
 
 	s.VectorSearchIndexes[createReq.Name] = index

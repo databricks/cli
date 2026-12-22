@@ -9,7 +9,7 @@ vars:
   # `uv tool run` rather than its `uvx` alias: the SDK bumper's image ships
   # only the `uv` binary.
   RUFF: uv tool run ruff@0.15.17
-  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/... .
+  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/sandbox/... ./experimental/libs/... ./experimental/postgres/... .
   ACCEPTANCE_TEST_FILTER: ""
   # Single brace-expansion glob covering every //go:embed target in the repo,
   # computed by grepping `//go:embed` directives. Evaluated lazily by Task so
@@ -281,6 +281,11 @@ tasks:
     cmds:
       - 'uv run -p ">=3.11" --no-project python tools/validate_codeowners.py'
 
+  check-dyn-allowlist:
+    desc: Check that the no-libs-dyn list in .golangci.yaml matches the packages that import libs/dyn
+    cmds:
+      - 'uv run -p ">=3.11" --no-project python tools/validate_dyn_allowlist.py'
+
   test-cli-wheels:
     # release-build.yml runs the scripts themselves on the release binaries.
     desc: Unit-test the scripts that build and validate the CLI wheels for PyPI
@@ -321,7 +326,7 @@ tasks:
       - "! git grep -lF databricks.com -- '*uv.lock' '*.py.lock'"
 
   checks:
-    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, lockfiles)
+    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, lockfiles)
     # Sequential: `tidy` rewrites go.mod/go.sum and any future tidy work
     # touching more paths should not race with the whitespace scanner.
     cmds:
@@ -330,6 +335,7 @@ tasks:
       - task: deadcode
       - task: check-changelog
       - task: check-codeowners
+      - task: check-dyn-allowlist
       - task: check-lockfiles
       - task: test-cli-wheels
 
@@ -352,19 +358,8 @@ tasks:
   # --- Building ---
 
   # The root binary only imports bundle/, cmd/, experimental/, internal/, libs/,
-  # so changes to test-only trees (acceptance/, integration/), separate modules
+  # so changes to the test-only tree (acceptance/), separate modules
   # (tools/), and _test.go files don't affect the build.
-  build-yamlfmt:
-    desc: Build the yamlfmt binary used by acceptance tests
-    dir: tools
-    sources:
-      - go.mod
-      - go.sum
-    generates:
-      - yamlfmt{{.EXE_EXT}}
-    cmds:
-      - go build -o yamlfmt{{.EXE_EXT}} github.com/google/yamlfmt/cmd/yamlfmt
-
   build:
     desc: Build the CLI binary
     deps: ['tidy-root']
@@ -372,7 +367,6 @@ tasks:
       - "**/*.go"
       - exclude: "**/*_test.go"
       - exclude: acceptance/**
-      - exclude: integration/**
       - exclude: tools/**
       - go.mod
       - go.sum
@@ -398,7 +392,6 @@ tasks:
       - "**/*.go"
       - exclude: "**/*_test.go"
       - exclude: acceptance/**
-      - exclude: integration/**
       - exclude: tools/**
       - go.mod
       - go.sum
@@ -418,11 +411,9 @@ tasks:
     # cat can be a `defer`, which runs even when a leg fails. When the legs are
     # deps, the cat in cmds is skipped on failure, so test-output.json is never
     # produced for a failed run and CI has no gotestsum output to upload.
-    sources:
-      - test-output-unit.json
-      - test-output-acc.json
-    generates:
-      - test-output.json
+    # No sources/generates: Task skips all cmds of an up-to-date task, `task:` calls
+    # included, so a leg whose sources changed would not run after a run that left
+    # the legs' reports unchanged. Each leg checks its own sources instead.
     cmds:
       - defer: cat test-output-unit.json test-output-acc.json > test-output.json
       - task: doctest
@@ -440,11 +431,7 @@ tasks:
 
   test-unit:
     desc: Run unit tests across all Go modules (root, tools)
-    sources:
-      - test-output-unit-root.json
-      - tools/test-output-unit-tools.json
-    generates:
-      - test-output-unit.json
+    # No sources/generates, for the same reason as `test`.
     cmds:
       - defer: cat test-output-unit-root.json tools/test-output-unit-tools.json > test-output-unit.json
       - task: test-unit-root
@@ -455,7 +442,6 @@ tasks:
     sources:
       - "**/*.go"
       - exclude: tools/**
-      - exclude: integration/**
       - exclude: acceptance/**
       - acceptance/internal/**
       - go.mod
@@ -471,14 +457,21 @@ tasks:
       # internal/build reads these at test time.
       - NOTICE
       - .codegen/_openapi_sha
+      - .codegen/climod/.codegen/_last_sha
       - .github/labeler-test-only.yml
       # bundle/internal/schema TestRequiredAnnotationsForNewFields reads these.
       - bundle/internal/schema/annotations*.yml
+      # internal/cligen TestModularCommandsHaveSDKGoCases reads these.
+      - .codegen/sdk-go-coverage.txt
+      - acceptance/test.toml
+      - acceptance/script.prepare
+      - acceptance/sdkgo/**
     generates:
       - test-output-unit-root.json
     cmds:
       # Unit packages default to a far shorter per-package timeout than the acceptance
-      # suite (test-acc keeps 60m for the single, legitimately long ./acceptance binary).
+      # suite (test-acc defaults to 60m for the single, legitimately long ./acceptance binary;
+      # ACCEPTANCE_TIMEOUT raises it).
       # The slowest unit package observed across Linux/macOS/Windows is ~83s, so 10m is
       # ample headroom while a hung package (e.g. a wedged goroutine) fails in minutes
       # instead of burning the full hour. LOCAL_TIMEOUT still overrides when needed.
@@ -507,12 +500,21 @@ tasks:
       - go.sum
       # testmask/targets_test.go reads ../../Taskfile.yml
       - ../Taskfile.yml
+      # testmask/cloud_test.go reads the workflow, the settings of every acceptance test and
+      # the cases it shares with the tests of the selection
+      - ../.github/workflows/push.yml
+      - ../acceptance/**/script
+      - ../acceptance/**/test.toml
+      - ../acceptance/**/out.test.toml
+      - ../acceptance/internal/selection/testdata/cloud_run.toml
     generates:
       # Stays inside the task's `dir:` because gotestsum resolves --jsonfile
       # from each package's binary cwd (not gotestsum's cwd) — `../` paths
       # land at unpredictable depths. Parent test-unit reads from this path.
       - test-output-unit-tools.json
     cmds:
+      # -count=1 because go test reuses a cached result when only a file outside the
+      # module changed, such as the ones testmask reads (see sources).
       - |
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
@@ -520,24 +522,23 @@ tasks:
           --jsonfile test-output-unit-tools.json \
           --rerun-fails \
           --packages ./... \
-          -- -timeout=${LOCAL_TIMEOUT:-10m}
+          -- -count=1 -timeout=${LOCAL_TIMEOUT:-10m}
 
   test-acc:
     desc: Run acceptance tests
-    # Sources mirror `build` (acceptance_test.go builds the CLI in-process via BuildCLI)
+    # Sources mirror `build` (the cli fixture, acceptance/fixtures/cli, builds the CLI)
     # plus acceptance/**. For test-acc the checked-in out.* files are golden inputs:
     # changing them must re-run the test. test-update* excludes out.* because they
     # are outputs there — see &ACC_SOURCES_UPDATE below.
     sources:
       - "**/*.go"
       - exclude: "**/*_test.go"
-      - exclude: integration/**
       - exclude: tools/**
       - acceptance/**
-      # Pydabs wheel is built in-process by TestAccept (cd python && uv build).
+      # Pydabs wheel is built by the wheel fixture (cd python && uv build).
       - python/**
       - libs/vendored_py_packages/**
-      # TestAccept builds yamlfmt via tools/go.mod.
+      # The yamlfmt fixture builds yamlfmt via tools/go.mod.
       - tools/go.mod
       - tools/go.sum
       - go.mod
@@ -549,6 +550,8 @@ tasks:
       # Other out.* files are read-only inputs in non-update mode — see test-update.
       - acceptance/**/out.test.toml
     cmds:
+      # ACCEPTANCE_TIMEOUT (set by CI for the slower Windows cells) is read only here;
+      # local-select, regr* and test-update* use only LOCAL_TIMEOUT.
       - |
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
@@ -556,7 +559,7 @@ tasks:
           --jsonfile test-output-acc.json \
           --rerun-fails \
           --packages ./acceptance/... \
-          -- -timeout=${LOCAL_TIMEOUT:-60m}{{if .ACCEPTANCE_TEST_FILTER}} -run "{{.ACCEPTANCE_TEST_FILTER}}"{{end}}
+          -- -timeout=${LOCAL_TIMEOUT:-${ACCEPTANCE_TIMEOUT:-60m}}{{if .ACCEPTANCE_TEST_FILTER}} -run "{{.ACCEPTANCE_TEST_FILTER}}"{{end}}
 
   local-select:
     desc: Run selection of local tests (tests changed in this branch)
@@ -574,7 +577,7 @@ tasks:
       - "go test ./acceptance -run '^TestAccept$' -v -regr-main -regr-release -timeout=${LOCAL_TIMEOUT:-60m}"
 
   regr-main:
-    desc: Run acceptance tests changed in this branch against a CLI built from main, write regression_report.md
+    desc: Run acceptance tests changed in this branch against a CLI and a databricks-bundles wheel built from main, write regression_report.md
     cmds:
       - "go test ./acceptance -run '^TestAccept$' -v -regr-main -timeout=${LOCAL_TIMEOUT:-60m}"
 
@@ -592,7 +595,6 @@ tasks:
     sources: &ACC_SOURCES_UPDATE
       - "**/*.go"
       - exclude: "**/*_test.go"
-      - exclude: integration/**
       - exclude: tools/**
       - acceptance/**
       - python/**
@@ -745,9 +747,10 @@ tasks:
           -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/apps|TestAccept/cmd/aitools|TestAccept/cmd/skills|TestAccept/experimental/aitools|TestAccept/^help$|TestAccept/cmd/^version$|TestAccept/air/^image-push$"
 
   test-exp-ssh:
-    desc: Run experimental SSH unit and acceptance tests
+    desc: Run SSH unit and acceptance tests
     sources:
-      - experimental/ssh/**
+      - libs/ssh/**
+      - experimental/ssh/sandbox/**
       - acceptance/ssh/**
       - "{{.EMBED_SOURCES}}"
     cmds:
@@ -755,14 +758,15 @@ tasks:
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
-          --packages ./experimental/ssh/... \
+          --packages "./libs/ssh/... ./experimental/ssh/sandbox/..." \
           -- -timeout=${LOCAL_TIMEOUT:-60m}
+      # The help golden prints the ssh command summary.
       - |
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
           --packages ./acceptance/... \
-          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/ssh"
+          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/ssh|TestAccept/^help$"
 
   test-pipelines:
     desc: Run pipelines unit and acceptance tests
@@ -802,7 +806,7 @@ tasks:
           --packages ./acceptance/... \
           -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/cmd/sandbox"
 
-  # --- Integration tests ---
+  # --- Cloud tests ---
 
   # CI runs these on GitHub-hosted runners, which cancel a job after 6h. The 5h20m
   # go test timeout leaves room for setup, the build and the report steps, so a
@@ -811,11 +815,11 @@ tasks:
   # The cloud tests mostly wait on the workspace, so -parallel 8 rather than 4: at 4
   # the full acceptance suite (~19h of test time) took close to 5h20m when concurrent
   # main runs slowed the workspace down.
-  # Only this task lists ./internal/testarchive: its tests download uv, jq, go and ruff
-  # from the internet and skip without CLOUD_ENV and under -short, so integration-short
-  # and cloud-select would skip them all.
+  # Only this task lists ./internal/testarchive: its TestArchive downloads uv, jq, go, ruff
+  # and Python from the internet and skips without CLOUD_ENV and under -short, so
+  # integration-short and cloud-select would skip it.
   integration:
-    desc: Run integration tests (requires Databricks workspace)
+    desc: Run the cloud tests (acceptance and testarchive, requires a Databricks workspace)
     deps: [install-pythons]
     cmds:
       - |
@@ -828,7 +832,7 @@ tasks:
           -- -parallel 8 -timeout=5h20m
 
   integration-short:
-    desc: Run integration tests except the slow ones (skips CloudSlow via -short)
+    desc: Run the cloud tests except the slow ones (skips CloudSlow via -short)
     deps: [install-pythons]
     cmds:
       - |
@@ -842,7 +846,7 @@ tasks:
           -- -parallel 8 -timeout=5h20m -short
 
   cloud-select:
-    desc: Run selection of integration tests (tests changed in this branch)
+    desc: Run a selection of cloud tests (tests changed in this branch)
     # The alias is the name the eng-dev-ecosystem CI job dispatches (cli-isolated-pr.yml
     # passes it as integration_task, and cli-isolated-tests.yml greps Taskfile.yml for it
     # and falls back to integration-short, the full cloud suite, if it is missing).
@@ -913,8 +917,10 @@ tasks:
       - task: generate-direct
       - task: pydabs-codegen
 
-  # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**) and
-  # .gitattributes from the checked-in .codegen/cli.json. No universe checkout,
+  # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**),
+  # .codegen/sdk-go-coverage.txt and .gitattributes from the checked-in
+  # .codegen/cli.json and, for the coverage of the modular Go SDK,
+  # .codegen/climod/.codegen/cli.json. No universe checkout,
   # no spec download, no network: cli.json is the self-describing spec
   # produced upstream by `generate-clijson`. internal/cligen renders the
   # templates derived from genkit's cli_v0 generator and formats the output
@@ -924,15 +930,21 @@ tasks:
     desc: Regenerate CLI command stubs from .codegen/cli.json
     sources:
       - .codegen/cli.json
+      - .codegen/climod/.codegen/cli.json
       - .gitattributes.manual
+      # The coverage file reads the override hooks that hand-written files next to
+      # the generated ones register.
+      - cmd/workspace/**/*.go
+      - cmd/account/**/*.go
       - internal/cligen/**/*.go
       - internal/cligen/templates/*.tmpl
     generates:
       - cmd/workspace/**/*.go
       - cmd/account/**/*.go
+      - .codegen/sdk-go-coverage.txt
       - .gitattributes
     cmds:
-      - go run ./internal/cligen --input .codegen/cli.json --output .
+      - go run ./internal/cligen --input .codegen/cli.json --climod-input .codegen/climod/.codegen/cli.json --output .
 
   # Refreshes .codegen/cli.json from the Universe commit pinned in
   # .codegen/_openapi_sha.
@@ -1027,12 +1039,15 @@ tasks:
       - mv tagging.py internal/genkit/tagging.py
       - mv tagging.py.lock internal/genkit/tagging.py.lock
       # The release workflow tagging.yml expects tagging.py in a different location
-      # so we rewrite via sed
+      # so we rewrite via sed. It also runs the script with --frozen instead of
+      # --locked: --locked re-validates the lock against a requires-python that uv
+      # infers from the runner's interpreter (the script declares none), and the
+      # resulting re-resolve queries pypi.org, which protected runners cannot reach.
       - |
         if [ "$(uname)" = "Darwin" ]; then
-          sed -i '' 's|tagging.py|internal/genkit/tagging.py|g' .github/workflows/tagging.yml
+          sed -i '' -e 's|tagging.py|internal/genkit/tagging.py|g' -e 's|uv run --locked|uv run --frozen|g' .github/workflows/tagging.yml
         else
-          sed -i 's|tagging.py|internal/genkit/tagging.py|g' .github/workflows/tagging.yml
+          sed -i -e 's|tagging.py|internal/genkit/tagging.py|g' -e 's|uv run --locked|uv run --frozen|g' .github/workflows/tagging.yml
         fi
       # In an environment configured with the internal PyPI proxy, uv bakes the
       # proxy URL into the resolved locks. Unlike pydabs (which blind-reverts its

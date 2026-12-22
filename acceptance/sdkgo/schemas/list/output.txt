@@ -1,0 +1,93 @@
+
+>>> [CLI] schemas list main --include-browse
+Full Name     Owner                  Comment
+main.bare     [USERNAME]  
+main.default  [USERNAME]  Default schema
+
+>>> [CLI] schemas list main --max-results 1
+Full Name     Owner                  Comment
+main.bare     [USERNAME]  
+main.default  [USERNAME]  Default schema
+
+>>> [CLI] schemas list main -o json
+[
+  {
+    "browse_only": false,
+    "catalog_name": "main",
+    "catalog_type": "MANAGED_CATALOG",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "effective_predictive_optimization_flag": {
+      "inherited_from_name": "[METASTORE_NAME]",
+      "inherited_from_type": "METASTORE",
+      "value": "ENABLE"
+    },
+    "enable_predictive_optimization": "INHERIT",
+    "full_name": "main.bare",
+    "metastore_id": "[UUID][0]",
+    "name": "bare",
+    "owner": "[USERNAME]",
+    "schema_id": "[UUID][1]",
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "browse_only": false,
+    "catalog_name": "main",
+    "catalog_type": "MANAGED_CATALOG",
+    "comment": "Default schema",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "effective_predictive_optimization_flag": {
+      "inherited_from_name": "[METASTORE_NAME]",
+      "inherited_from_type": "METASTORE",
+      "value": "ENABLE"
+    },
+    "enable_predictive_optimization": "INHERIT",
+    "full_name": "main.default",
+    "metastore_id": "[UUID][0]",
+    "name": "default",
+    "owner": "[USERNAME]",
+    "schema_id": "[UUID][2]",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/schemas
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "q": {
+    "catalog_name": "main",
+    "include_browse": "true",
+    "max_results": "0"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "0"
+  }
+}

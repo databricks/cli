@@ -2,6 +2,7 @@
 === Initial deployment
 
 >>> [CLI] bundle deploy
+Bundle "drift-vs-index-orphaned-endpoint-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/drift-vs-index-orphaned-endpoint-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/drift-vs-index-orphaned-endpoint-[UNIQUE_NAME]/default/files...
 Created vector_search_endpoints.vs_endpoint
 Created vector_search_indexes.my_index
@@ -16,7 +17,10 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 create vector_search_endpoints.vs_endpoint
+
 recreate vector_search_indexes.my_index
+  - endpoint_uuid: (forces recreate)
+      - "[UUID]"
 
 Plan: 2 to add, 0 to change, 1 to delete, 0 unchanged
 

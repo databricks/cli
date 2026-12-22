@@ -2,7 +2,7 @@ Cloud = true
 
 Env.MSYS_NO_PATHCONV = "1"
 
-Ignore = ["export", "tmp-*"]
+Ignore = ["export", "tmp-*", "fixtures", "import_dir"]
 
 # export-dir and import-dir print local paths with the OS separator. Only the
 # local side is normalized, so a backslash in a workspace path still shows.

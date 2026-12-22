@@ -10,6 +10,9 @@ dependencies = ["pyarrow==21.0.0", "pyspark>=3.5.0"]
 dev = ["databricks-connect~=16.0.0", {include-group = "spark"}]
 spark = ["databricks-connect==15.0.0"]
 qa = ["pandas==4.0.0"]
+
+[tool.uv]
+constraint-dependencies = ["foo==1", "pandas<3"]
 PY
 
 trace $CLI environments setup-local --serverless-version 4 --dry-run

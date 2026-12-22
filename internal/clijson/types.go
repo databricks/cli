@@ -33,6 +33,9 @@ type SchemaJSON struct {
 type SchemaFieldJSON struct {
 	Description string `json:"description,omitempty"`
 	Ref         string `json:"ref,omitempty"`
+	// ItemsRef is the schema of the message that a list field's items or a map
+	// field's values hold.
+	ItemsRef    string `json:"items_ref,omitempty"`
 	Deprecated  bool   `json:"deprecated,omitempty"`
 	LaunchStage string `json:"launch_stage,omitempty"`
 	// Behaviors is x-databricks-field-behaviors (e.g. IMMUTABLE).
@@ -67,9 +70,18 @@ type EnumEntryJSON struct {
 }
 
 type ServiceListRefJSON struct {
-	NamedIdMap           *PascalRef `json:"named_id_map,omitempty"`
-	IsLegacyEmptyRequest bool       `json:"is_legacy_empty_request,omitempty"`
-	Request              *PascalRef `json:"request,omitempty"`
+	NamedIdMap *PascalRef `json:"named_id_map,omitempty"`
+	// NamedIDFields is set exactly when NamedIdMap is.
+	NamedIDFields        *NamedIDFieldsJSON `json:"named_id_fields,omitempty"`
+	IsLegacyEmptyRequest bool               `json:"is_legacy_empty_request,omitempty"`
+	Request              *PascalRef         `json:"request,omitempty"`
+}
+
+// NamedIDFieldsJSON gives the JSON field names to follow from an item of the list
+// method to its name and to its ID.
+type NamedIDFieldsJSON struct {
+	NamePath []string `json:"name_path,omitempty"`
+	IDPath   []string `json:"id_path,omitempty"`
 }
 
 type ServiceJSON struct {
@@ -202,17 +214,35 @@ type TokenJSON struct {
 }
 
 type WaitJSON struct {
-	Success            []*EnumEntryJSON `json:"success,omitempty"`
+	Success []*EnumEntryJSON `json:"success,omitempty"`
+	// Failure holds the states that end the wait with an error. It can be empty.
+	Failure            []*EnumEntryJSON `json:"failure,omitempty"`
 	Timeout            int              `json:"timeout,omitempty"`
 	ComplexMessagePath bool             `json:"complex_message_path,omitempty"`
 	Poll               *PollJSON        `json:"poll,omitempty"`
-	StatusPath         []*PascalRef     `json:"status_path,omitempty"`
-	MessagePath        []*PascalRef     `json:"message_path,omitempty"`
-	MessagePathHead    *PascalRef       `json:"message_path_head,omitempty"`
+	// Binding sets the fields of the poll's request.
+	Binding         []*WaitBindingJSON `json:"binding,omitempty"`
+	StatusPath      []*PascalRef       `json:"status_path,omitempty"`
+	MessagePath     []*PascalRef       `json:"message_path,omitempty"`
+	MessagePathHead *PascalRef         `json:"message_path_head,omitempty"`
 }
 
+// PollJSON is the method that a wait polls. Verb and Path identify it as they
+// identify a method. Every wait has them, so a decoder can tell a cli.json
+// that gives Failure and Binding from one that predates them.
 type PollJSON struct {
 	Response *PascalRef `json:"response,omitempty"`
+	Verb     string     `json:"verb,omitempty"`
+	Path     string     `json:"path,omitempty"`
+}
+
+// WaitBindingJSON sets the poll request's field PollField to the field Bind of
+// the starting call's response when IsResponseBind is set, or of its request
+// otherwise. Both are JSON field names.
+type WaitBindingJSON struct {
+	PollField      string `json:"poll_field,omitempty"`
+	Bind           string `json:"bind,omitempty"`
+	IsResponseBind bool   `json:"is_response_bind,omitempty"`
 }
 
 type LROJSON struct {

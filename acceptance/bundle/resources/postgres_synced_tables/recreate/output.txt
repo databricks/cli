@@ -4,6 +4,7 @@ Creating temporary source table: main.source_[UNIQUE_NAME].trips_source
 }
 
 >>> [CLI] bundle deploy
+Bundle "recreate-postgres-synced-table-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/recreate-postgres-synced-table-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-postgres-synced-table-[UNIQUE_NAME]/default/files...
 Created postgres_catalogs.my_catalog
 Created postgres_projects.my_project
@@ -14,6 +15,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate postgres_synced_tables.my_table
+  ~ timeseries_key: "tpep_pickup_datetime" → "tpep_dropoff_datetime" (forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 3 unchanged
 

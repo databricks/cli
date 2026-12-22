@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"testing"
+	"uuid"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -18,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -29,6 +31,7 @@ type snapshortStateExpectations struct {
 
 type statePullExpectations struct {
 	seq                     int
+	deploymentID            uuid.UUID
 	filesInDevelopmentState []File
 	snapshotState           *snapshortStateExpectations
 }
@@ -51,6 +54,7 @@ func testStatePull(t *testing.T, opts statePullOpts) {
 			Version: DeploymentStateVersion,
 			Seq:     int64(opts.seq),
 			Files:   opts.files,
+			ID:      remoteDeploymentID,
 		})
 		require.NoError(t, err)
 
@@ -128,6 +132,7 @@ func testStatePull(t *testing.T, opts statePullOpts) {
 	require.NoError(t, err)
 
 	require.Equal(t, int64(opts.expects.seq), state.Seq)
+	require.Equal(t, opts.expects.deploymentID, b.Metrics.DeploymentId)
 	require.Len(t, state.Files, len(opts.expects.filesInDevelopmentState))
 	for i, file := range opts.expects.filesInDevelopmentState {
 		require.Equal(t, file.LocalPath, state.Files[i].LocalPath)
@@ -163,6 +168,11 @@ func testStatePull(t *testing.T, opts statePullOpts) {
 	}
 }
 
+var (
+	remoteDeploymentID = uuid.MustParse("123e4567-e89b-12d3-a456-426614174000")
+	localDeploymentID  = uuid.MustParse("223e4567-e89b-12d3-a456-426614174000")
+)
+
 var stateFiles []File = []File{
 	{
 		LocalPath:  "bar/t1.py",
@@ -185,7 +195,8 @@ func TestStatePull(t *testing.T) {
 		localFiles:     []string{"t1.py", "t2.py"},
 		localNotebooks: []string{"notebook.py"},
 		expects: statePullExpectations{
-			seq: 1,
+			seq:          1,
+			deploymentID: remoteDeploymentID,
 			filesInDevelopmentState: []File{
 				{
 					LocalPath: "bar/t1.py",
@@ -220,7 +231,8 @@ func TestStatePullSnapshotExists(t *testing.T) {
 		files:                stateFiles,
 		localFiles:           []string{"t1.py", "t2.py"},
 		expects: statePullExpectations{
-			seq: 1,
+			seq:          1,
+			deploymentID: remoteDeploymentID,
 			filesInDevelopmentState: []File{
 				{
 					LocalPath: "bar/t1.py",
@@ -289,6 +301,7 @@ func TestStatePullOlderState(t *testing.T) {
 		localNotebooks: []string{"notebook.py"},
 		localState: &DeploymentState{
 			Version: DeploymentStateVersion,
+			ID:      localDeploymentID,
 			Seq:     2,
 			Files: []File{
 				{
@@ -297,7 +310,8 @@ func TestStatePullOlderState(t *testing.T) {
 			},
 		},
 		expects: statePullExpectations{
-			seq: 2,
+			seq:          2,
+			deploymentID: localDeploymentID,
 			filesInDevelopmentState: []File{
 				{
 					LocalPath: "bar/t1.py",
@@ -315,6 +329,7 @@ func TestStatePullNewerState(t *testing.T) {
 		localNotebooks: []string{"notebook.py"},
 		localState: &DeploymentState{
 			Version: DeploymentStateVersion,
+			ID:      localDeploymentID,
 			Seq:     0,
 			Files: []File{
 				{
@@ -323,7 +338,8 @@ func TestStatePullNewerState(t *testing.T) {
 			},
 		},
 		expects: statePullExpectations{
-			seq: 1,
+			seq:          1,
+			deploymentID: remoteDeploymentID,
 			filesInDevelopmentState: []File{
 				{
 					LocalPath: "bar/t1.py",
@@ -358,7 +374,8 @@ func TestStatePullAndFileIsRemovedLocally(t *testing.T) {
 		localFiles:     []string{"t2.py"}, // t1.py is removed locally
 		localNotebooks: []string{"notebook.py"},
 		expects: statePullExpectations{
-			seq: 1,
+			seq:          1,
+			deploymentID: remoteDeploymentID,
 			filesInDevelopmentState: []File{
 				{
 					LocalPath: "bar/t1.py",
@@ -393,7 +410,8 @@ func TestStatePullAndNotebookIsRemovedLocally(t *testing.T) {
 		localFiles:     []string{"t1.py", "t2.py"},
 		localNotebooks: []string{}, // notebook.py is removed locally
 		expects: statePullExpectations{
-			seq: 1,
+			seq:          1,
+			deploymentID: remoteDeploymentID,
 			filesInDevelopmentState: []File{
 				{
 					LocalPath: "bar/t1.py",
@@ -463,7 +481,7 @@ func TestStatePullNewerDeploymentStateVersion(t *testing.T) {
 	require.ErrorContains(t, diags.Error(), "remote deployment state is incompatible with the current version of the CLI, please upgrade to at least 1.2.3")
 }
 
-func TestWithoutInternalFiles(t *testing.T) {
+func TestSplitInternalFiles(t *testing.T) {
 	fl := Filelist{
 		{LocalPath: "a.py"},
 		// Default cache directory.
@@ -478,16 +496,24 @@ func TestWithoutInternalFiles(t *testing.T) {
 		{LocalPath: "src/notdev/.internal/w.py"},
 	}
 
-	got := withoutInternalFiles("dev", fl)
+	rest, internal := splitInternalFiles("dev", fl)
 
-	var paths []string
-	for _, f := range got {
-		paths = append(paths, f.LocalPath)
+	paths := func(fl Filelist) []string {
+		var out []string
+		for _, f := range fl {
+			out = append(out, f.LocalPath)
+		}
+		return out
 	}
-	require.Equal(t, []string{
+	assert.Equal(t, []string{
 		"a.py",
 		".databricks/bundle/prod/.internal/w.py",
 		"src/dev/.internal-other/w.py",
 		"src/notdev/.internal/w.py",
-	}, paths)
+	}, paths(rest))
+	assert.Equal(t, []string{
+		".databricks/bundle/dev/.internal/notebook_3_job_task.py",
+		"cache/dev/.internal/notebook_3_job_task.py",
+		"project/.databricks/bundle/dev/.internal/w.py",
+	}, paths(internal))
 }

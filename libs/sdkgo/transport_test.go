@@ -3,38 +3,54 @@ package sdkgo
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	classicapierr "github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/config/credentials"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	classicfiles "github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/databricks/databricks-sdk-go/useragent"
+	clusterpoliciesv2 "github.com/databricks/sdk-go/clusterpolicies/v2"
 	"github.com/databricks/sdk-go/core/apierr"
 	files "github.com/databricks/sdk-go/files/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-const createPath = "/api/2.0/dbfs/create"
+const (
+	createPath       = "/api/2.0/dbfs/create"
+	downloadPath     = "/api/2.0/fs/files" + downloadFile
+	downloadFile     = "/Volumes/c/s/v/f"
+	getPolicyPath    = "/api/2.0/policies/clusters/get"
+	deletePolicyPath = "/api/2.0/policies/clusters/delete"
+)
 
-// recordedRequest is a request the test server received at createPath.
+// recordedRequest is a request the test server received at one of the paths above.
 type recordedRequest struct {
 	header http.Header
 	body   []byte
 }
 
-// testServer answers the n-th request at createPath with the n-th of its handlers, and every
-// later one with the last handler.
+// testServer answers the n-th request at one of the paths above with the n-th of its
+// handlers, and every later one with the last handler.
 type testServer struct {
 	*httptest.Server
 
@@ -52,7 +68,7 @@ func newTestServer(t *testing.T) *testServer {
 
 func (s *testServer) serve(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case createPath:
+	case createPath, downloadPath, getPolicyPath, deletePolicyPath:
 	case "/.well-known/databricks-config":
 		// Config resolution asks for the host's metadata, which these tests don't count.
 		_, _ = w.Write([]byte(`{}`))
@@ -132,6 +148,74 @@ func createModular(ctx context.Context, c *files.Client) error {
 	return err
 }
 
+// getPolicyClassic returns the JSON of the policy that a classic get returns.
+func getPolicyClassic(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	policy, err := w.ClusterPolicies.Get(ctx, compute.GetClusterPolicyRequest{PolicyId: "a-policy"})
+	if err != nil {
+		return "", err
+	}
+	out, err := json.Marshal(policy)
+	return string(out), err
+}
+
+// getPolicyModular returns the JSON of the policy that an sdk-go get returns.
+func getPolicyModular(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	c, err := NewClient(ctx, w.Config, clusterpoliciesv2.NewClient)
+	if err != nil {
+		return "", err
+	}
+	id := "a-policy"
+	policy, err := c.GetPolicy(ctx, clusterpoliciesv2.GetPolicyRequest{PolicyId: &id})
+	if err != nil {
+		return "", err
+	}
+	out, err := json.Marshal(policy)
+	return string(out), err
+}
+
+// deletePolicyClassic deletes a policy through the classic SDK, which reads no response.
+func deletePolicyClassic(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	return "", w.ClusterPolicies.Delete(ctx, compute.DeletePolicy{PolicyId: "a-policy"})
+}
+
+// deletePolicyModular deletes a policy through sdk-go, which reads no response.
+func deletePolicyModular(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	c, err := NewClient(ctx, w.Config, clusterpoliciesv2.NewClient)
+	if err != nil {
+		return "", err
+	}
+	id := "a-policy"
+	_, err = c.DeletePolicy(ctx, clusterpoliciesv2.DeletePolicyRequest{PolicyId: &id})
+	return "", err
+}
+
+// downloadContentsClassic returns the contents of downloadFile through the classic SDK.
+func downloadContentsClassic(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	resp, err := w.Files.Download(ctx, classicfiles.DownloadRequest{FilePath: downloadFile})
+	if err != nil {
+		return "", err
+	}
+	defer resp.Contents.Close()
+	contents, err := io.ReadAll(resp.Contents)
+	return string(contents), err
+}
+
+// downloadContentsModular returns the contents of downloadFile through sdk-go.
+func downloadContentsModular(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	c, err := NewClient(ctx, w.Config, files.NewClient)
+	if err != nil {
+		return "", err
+	}
+	path := downloadFile
+	resp, err := c.DownloadFile(ctx, files.DownloadFileRequest{FilePath: &path})
+	if err != nil {
+		return "", err
+	}
+	defer resp.Contents.Close()
+	contents, err := io.ReadAll(resp.Contents)
+	return string(contents), err
+}
+
 // segmentsWithoutSDK returns the segments of userAgent other than those that name an SDK.
 func segmentsWithoutSDK(userAgent string) []string {
 	var segments []string
@@ -184,14 +268,24 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 		`{"error_code": "TOO_MANY_REQUESTS", "message": "slow down"}`)
 	unavailable := respond(http.StatusServiceUnavailable, nil,
 		`{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "try again"}`)
+	// slowUnavailable answers 503 after the end of a 1s retry window.
+	slowUnavailable := func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(1200 * time.Millisecond):
+			unavailable(w, r)
+		case <-r.Context().Done():
+		}
+	}
 
 	testCases := []struct {
 		name string
 		// retryTimeoutSeconds is the classic retry window.
 		retryTimeoutSeconds int
 		handlers            []http.HandlerFunc
-		wantAttempts        int
-		wantStatus          int
+		// resetsConnection reports whether handlers reset the connection.
+		resetsConnection bool
+		wantAttempts     int
+		wantStatus       int
 	}{
 		{
 			name:         "429 with Retry-After",
@@ -204,15 +298,22 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 			wantAttempts: 2,
 		},
 		{
-			name:         "connection reset",
-			handlers:     []http.HandlerFunc{resetConnection, created},
-			wantAttempts: 2,
+			name:             "connection reset",
+			handlers:         []http.HandlerFunc{resetConnection, created},
+			resetsConnection: true,
+			wantAttempts:     2,
 		},
 		{
-			// The first retry waits at least 1s, past the end of a 1s retry window.
+			// The classic retrier (databricks-sdk-go retries.Run) waits in a select on the
+			// retry window's context and its backoff timer. The window doesn't cancel a
+			// request in flight, so a 503 that arrives after the window ends means the
+			// window has already expired when the retrier starts its backoff (at least 1s).
+			// With a 503 inside the window, the first backoff (1s plus 50-750ms of jitter)
+			// could end as little as 50ms after it, and when the runtime woke up late, past
+			// both (seen on Windows CI), the timer could win and the client retried once more.
 			name:                "503 past the retry window",
 			retryTimeoutSeconds: 1,
-			handlers:            []http.HandlerFunc{unavailable},
+			handlers:            []http.HandlerFunc{slowUnavailable},
 			wantAttempts:        1,
 			wantStatus:          http.StatusServiceUnavailable,
 		},
@@ -230,7 +331,7 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 			assert.Len(t, modular, len(classic))
 			// Go on Windows reports a reset as "forcibly closed", which the classic client
 			// doesn't retry.
-			if tc.name != "connection reset" || runtime.GOOS != "windows" {
+			if !tc.resetsConnection || runtime.GOOS != "windows" {
 				assert.Len(t, classic, tc.wantAttempts)
 			}
 			assert.Equal(t, classicErr == nil, modularErr == nil)
@@ -334,6 +435,301 @@ func TestOptionsSendBodyOfGet(t *testing.T) {
 	assert.Equal(t, "Bearer test-token", requests[0].header.Get("Authorization"))
 }
 
+// callResult is what a call returns: its value, or the text of its error with the header
+// values of the request log that change with each run masked.
+type callResult struct {
+	value string
+	err   string
+}
+
+// runSpecificHeader matches a header line of a request log whose value changes with each run.
+var runSpecificHeader = regexp.MustCompile(`(?m)^([<>] \* (?:Date|Traceparent|User-Agent): ).*$`)
+
+// resultOf returns the callResult of a call.
+func resultOf(value string, err error) callResult {
+	if err != nil {
+		return callResult{err: runSpecificHeader.ReplaceAllString(err.Error(), "${1}(varies)")}
+	}
+	return callResult{value: value}
+}
+
+// modularResult returns the callResult of call, a call through sdk-go, on the context that
+// NewCommand gives a modular command, whose error it formats as root.Execute does.
+func modularResult(
+	t *testing.T,
+	w *databricks.WorkspaceClient,
+	call func(context.Context, *databricks.WorkspaceClient) (string, error),
+) callResult {
+	ctx := withDecodeErrorSlot(t.Context())
+	value, err := call(ctx, w)
+	if err != nil {
+		err = describeLikeExecute(ctx, ReplaceDecodeError(ctx, err))
+	}
+	return resultOf(value, err)
+}
+
+func TestOptionsReturnResponseBodyLikeClassic(t *testing.T) {
+	testCases := []struct {
+		name    string
+		handler http.HandlerFunc
+		classic func(context.Context, *databricks.WorkspaceClient) (string, error)
+		modular func(context.Context, *databricks.WorkspaceClient) (string, error)
+		// wantAccept is the Accept header of the request. The classic client reads a response
+		// in full when the request asks for JSON, and streams a response that isn't JSON to a
+		// request that doesn't.
+		wantAccept string
+		want       callResult
+	}{
+		{
+			name:       "JSON body",
+			handler:    respond(http.StatusOK, nil, `{"policy_id": "a-policy"}`),
+			classic:    getPolicyClassic,
+			modular:    getPolicyModular,
+			wantAccept: "application/json",
+			want:       callResult{value: `{"policy_id":"a-policy"}`},
+		},
+		{
+			name:       "body that isn't valid JSON",
+			handler:    respond(http.StatusOK, nil, `{"policy_id": oops}`),
+			classic:    getPolicyClassic,
+			modular:    getPolicyModular,
+			wantAccept: "application/json",
+			want: callResult{err: "failed to unmarshal response body: invalid character 'o' looking for beginning of value. " +
+				"This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue " +
+				"with the following debugging information to the SDK issue tracker at " +
+				"https://github.com/databricks/databricks-sdk-go/issues. Request log:\n" +
+				"```\n" +
+				"GET /api/2.0/policies/clusters/get?policy_id=a-policy\n" +
+				"> * Host: \n" +
+				"> * Accept: application/json\n" +
+				"> * Authorization: REDACTED\n" +
+				"> * Traceparent: (varies)\n" +
+				"> * User-Agent: (varies)\n" +
+				"> * X-Databricks-Workspace-Id: 1234\n" +
+				"< HTTP/1.1 200 OK\n" +
+				"< * Content-Length: 19\n" +
+				"< * Content-Type: application/json\n" +
+				"< * Date: (varies)\n" +
+				"< {\"policy_id\": oops}\n" +
+				"```"},
+		},
+		{
+			name:       "body that isn't valid JSON, which the call doesn't read",
+			handler:    respond(http.StatusOK, nil, "oops"),
+			classic:    deletePolicyClassic,
+			modular:    deletePolicyModular,
+			wantAccept: "application/json",
+		},
+		{
+			name:       "empty body",
+			handler:    respond(http.StatusOK, nil, ""),
+			classic:    getPolicyClassic,
+			modular:    getPolicyModular,
+			wantAccept: "application/json",
+			want:       callResult{value: `{}`},
+		},
+		{
+			name: "HTML body",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				_, _ = w.Write([]byte("<html><body>Sign in</body></html>"))
+			},
+			classic:    getPolicyClassic,
+			modular:    getPolicyModular,
+			wantAccept: "application/json",
+			want:       callResult{err: "received HTML response instead of JSON"},
+		},
+		{
+			name:       "HTML body sent as JSON",
+			handler:    respond(http.StatusOK, nil, "<html><body>Sign in</body></html>"),
+			classic:    getPolicyClassic,
+			modular:    getPolicyModular,
+			wantAccept: "application/json",
+			want:       callResult{err: "received HTML response instead of JSON"},
+		},
+		{
+			name: "streamed body",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = w.Write([]byte("file contents"))
+			},
+			classic:    downloadContentsClassic,
+			modular:    downloadContentsModular,
+			wantAccept: "application/octet-stream",
+			want:       callResult{value: "file contents"},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := newTestServer(t)
+			w, _ := clients(t, server, &databricks.Config{})
+
+			var classic, modular callResult
+			server.record(func() { classic = resultOf(tc.classic(t.Context(), w)) }, tc.handler)
+			requests := server.record(func() { modular = modularResult(t, w, tc.modular) }, tc.handler)
+
+			require.Len(t, requests, 1)
+			assert.Equal(t, tc.wantAccept, requests[0].header.Get("Accept"))
+			assert.Equal(t, tc.want, classic)
+			assert.Equal(t, tc.want, modular)
+		})
+	}
+}
+
+// secondaryTokenCredentials authenticates a request with a token and the secondary token
+// header of Azure service principal auth.
+type secondaryTokenCredentials struct{}
+
+func (secondaryTokenCredentials) Name() string { return "secondary-token" }
+
+func (secondaryTokenCredentials) Configure(context.Context, *config.Config) (credentials.CredentialsProvider, error) {
+	return credentials.CredentialsProviderFn(func(r *http.Request) error {
+		r.Header.Set("Authorization", "Bearer test-token")
+		r.Header.Set("X-Databricks-Azure-SP-Management-Token", "management-secret")
+		return nil
+	}), nil
+}
+
+func TestOptionsReturnDecodeErrorWithSecondaryTokenLikeClassic(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{Credentials: secondaryTokenCredentials{}})
+	invalid := respond(http.StatusOK, nil, `{"policy_id": oops}`)
+
+	var classic, modular callResult
+	server.record(func() { classic = resultOf(getPolicyClassic(t.Context(), w)) }, invalid)
+	server.record(func() { modular = modularResult(t, w, getPolicyModular) }, invalid)
+
+	// The request log of the classic error holds this header, as the classic client builds it.
+	require.Contains(t, classic.err, "> * X-Databricks-Azure-Sp-Management-Token: ")
+	assert.Equal(t, classic, modular)
+}
+
+// visitorFailureCredentials authenticates a request with a token, and fails each attempt at
+// getPolicyPath from the failFrom-th on with an error that wraps a JSON syntax error, as a
+// token source that can't parse its token does.
+type visitorFailureCredentials struct {
+	failFrom int32
+	attempts *atomic.Int32
+}
+
+func (visitorFailureCredentials) Name() string { return "visitor-failure" }
+
+func (c visitorFailureCredentials) Configure(context.Context, *config.Config) (credentials.CredentialsProvider, error) {
+	return credentials.CredentialsProviderFn(func(r *http.Request) error {
+		if r.URL.Path != getPolicyPath || c.attempts.Add(1) < c.failFrom {
+			r.Header.Set("Authorization", "Bearer test-token")
+			return nil
+		}
+		var token any
+		return fmt.Errorf("parse token: %w", json.Unmarshal([]byte("oops"), &token))
+	}), nil
+}
+
+func TestOptionsReturnVisitorErrorLikeClassic(t *testing.T) {
+	policy := respond(http.StatusOK, nil, `{"policy_id": "a-policy"}`)
+	unavailable := respond(http.StatusServiceUnavailable, nil,
+		`{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "try again"}`)
+	testCases := []struct {
+		name     string
+		failFrom int32
+		handlers []http.HandlerFunc
+	}{
+		{
+			name:     "first attempt",
+			failFrom: 1,
+			handlers: []http.HandlerFunc{policy},
+		},
+		{
+			name:     "attempt after a retried 503",
+			failFrom: 2,
+			handlers: []http.HandlerFunc{unavailable, policy},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := newTestServer(t)
+			attempts := &atomic.Int32{}
+			w, _ := clients(t, server, &databricks.Config{
+				Credentials: visitorFailureCredentials{failFrom: tc.failFrom, attempts: attempts},
+			})
+
+			var classic, modular callResult
+			classicRequests := server.record(func() { classic = resultOf(getPolicyClassic(t.Context(), w)) }, tc.handlers...)
+			attempts.Store(0)
+			modularRequests := server.record(func() { modular = modularResult(t, w, getPolicyModular) }, tc.handlers...)
+
+			assert.Contains(t, classic.err, "parse token: invalid character 'o' looking for beginning of value")
+			assert.Len(t, classicRequests, int(tc.failFrom-1))
+			assert.Len(t, modularRequests, int(tc.failFrom-1))
+			assert.Equal(t, classic, modular)
+		})
+	}
+}
+
+func TestReplaceDecodeErrorOnlyForItsBody(t *testing.T) {
+	testCases := []struct {
+		name string
+		// otherHost reports whether a request to another host goes out after the delete.
+		otherHost bool
+		// sdkGoBody is the body whose decode fails in the error of sdk-go.
+		sdkGoBody   string
+		wantClassic bool
+	}{
+		{
+			name:        "the same body",
+			sdkGoBody:   "oops",
+			wantClassic: true,
+		},
+		{
+			name:      "another body",
+			sdkGoBody: `{"policy_id": oops}`,
+		},
+		{
+			name:      "the same body after a request to another host",
+			otherHost: true,
+			sdkGoBody: "oops",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := newTestServer(t)
+			w, _ := clients(t, server, &databricks.Config{})
+			ctx := withDecodeErrorSlot(t.Context())
+
+			// sdk-go doesn't read the body of a delete, so the classic error stays in the slot.
+			server.record(func() {
+				_, err := deletePolicyModular(ctx, w)
+				require.NoError(t, err)
+			}, respond(http.StatusOK, nil, "oops"))
+			if tc.otherHost {
+				other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+				t.Cleanup(other.Close)
+				httpClient, err := newHTTPClient(w.Config)
+				require.NoError(t, err)
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, other.URL, nil)
+				require.NoError(t, err)
+				resp, err := httpClient.Do(req)
+				require.NoError(t, err)
+				require.NoError(t, resp.Body.Close())
+			}
+
+			var v any
+			sdkGoErr := fmt.Errorf("failed to unmarshal response body: %w", json.Unmarshal([]byte(tc.sdkGoBody), &v))
+			got := ReplaceDecodeError(ctx, sdkGoErr)
+
+			if tc.wantClassic {
+				assert.Contains(t, got.Error(), "invalid character 'o' looking for beginning of value. This is likely a bug")
+				assert.Contains(t, got.Error(), "\nPOST /api/2.0/policies/clusters/delete\n")
+			} else {
+				assert.Equal(t, sdkGoErr, got)
+			}
+		})
+	}
+}
+
 // deadlineTransport records whether the context of each request at createPath has a deadline.
 type deadlineTransport struct {
 	mu        sync.Mutex
@@ -363,22 +759,6 @@ func TestOptionsSetNoCallDeadline(t *testing.T) {
 	assert.Equal(t, []bool{false, false}, recorder.deadlines)
 }
 
-func TestOptionsMaskAuthorizationInDebugHeaders(t *testing.T) {
-	server := newTestServer(t)
-	w, c := clients(t, server, &databricks.Config{DebugHeaders: true})
-
-	classicCtx, classicLogs := captureLogs(t.Context())
-	server.record(func() { require.NoError(t, createClassic(classicCtx, w)) }, created)
-	modularCtx, modularLogs := captureLogs(t.Context())
-	server.record(func() { require.NoError(t, createModular(modularCtx, c)) }, created)
-
-	// The classic log shows the token, which the modular path masks.
-	assert.Contains(t, classicLogs.String(), "> * Authorization: Bearer test-token")
-	assert.Contains(t, modularLogs.String(), "> * Authorization: REDACTED")
-	assert.NotContains(t, modularLogs.String(), "test-token")
-	assert.Contains(t, modularLogs.String(), "> * X-Databricks-Workspace-Id: 1234")
-}
-
 func TestOptionsTimeOutOtherHosts(t *testing.T) {
 	server := newTestServer(t)
 	w, _ := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1})
@@ -396,4 +776,61 @@ func TestOptionsTimeOutOtherHosts(t *testing.T) {
 		_ = resp.Body.Close()
 	}
 	require.ErrorContains(t, err, "timeout awaiting response headers")
+}
+
+func TestOptionsTimeOutOtherHostsBeneathWrapper(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1, HTTPTransport: httptransport.RetriedDelete(nil, func() bool { return false })})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	// The other host accepts the request and never answers it.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(other.Close)
+
+	// Bounds the test if the header timeout is missing.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, other.URL+"/presigned", nil)
+	require.NoError(t, err)
+	resp, err := httpClient.Do(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	require.ErrorContains(t, err, "timeout awaiting response headers")
+}
+
+func TestOptionsSendJSONBodyWithSortedKeys(t *testing.T) {
+	server := newTestServer(t)
+	w, c := clients(t, server, &databricks.Config{})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	requests := server.record(func() {
+		body := `{"path":"/a","overwrite":true,"handle":18000000000000000123,` +
+			`"meta":{"z":1.5,"a":"<b>"}}`
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+			server.URL+createPath, strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := httpClient.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+	}, created)
+	require.Len(t, requests, 1)
+	want := `{"handle":18000000000000000123,"meta":{"a":"\u003cb\u003e","z":1.5},` +
+		`"overwrite":true,"path":"/a"}`
+	assert.Equal(t, want, string(requests[0].body))
+
+	classic := server.record(func() {
+		require.NoError(t, createClassic(t.Context(), w))
+	}, created)
+	modular := server.record(func() {
+		require.NoError(t, createModular(t.Context(), c))
+	}, created)
+	require.Len(t, classic, 1)
+	require.Len(t, modular, 1)
+	assert.Equal(t, string(classic[0].body), string(modular[0].body))
 }

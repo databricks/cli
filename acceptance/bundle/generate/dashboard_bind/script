@@ -1,0 +1,28 @@
+$CLI workspace mkdirs /Workspace/Users/$CURRENT_USER_NAME/test-$UNIQUE_NAME
+
+NAME=first envsubst < dashboard.json.tmpl > dashboard.json
+first_id=$($CLI lakeview create --json @dashboard.json | jq -r '.dashboard_id')
+add_repl "$first_id" FIRST_ID
+NAME=second envsubst < dashboard.json.tmpl > dashboard.json
+second_id=$($CLI lakeview create --json @dashboard.json | jq -r '.dashboard_id')
+add_repl "$second_id" SECOND_ID
+rm dashboard.json
+
+title "Generate config for the first dashboard under key 'd'"
+trace $CLI bundle generate dashboard --existing-id $first_id --key d
+
+title "Generate the second dashboard under the same key without --force: writing fails"
+trace musterr $CLI bundle generate dashboard --existing-id $second_id --key d --bind
+
+title "Local files still hold the first dashboard"
+trace cat src/d.lvdash.json | jq -c '.pages[0].displayName'
+
+title "The failed run bound nothing"
+trace $CLI bundle summary -o json | jq -r '.resources.dashboards.d.id'
+
+title "With --force, generate and bind succeed"
+trace $CLI bundle generate dashboard --existing-id $second_id --key d --bind --force
+trace $CLI bundle summary -o json | jq -r '.resources.dashboards.d.id'
+
+title "Binding key 'd' to the first dashboard fails: it is already bound to the second one"
+trace musterr $CLI bundle generate dashboard --existing-id $first_id --key d --bind --force

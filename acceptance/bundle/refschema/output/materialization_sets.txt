@@ -23,6 +23,12 @@ resources.materialization_sets.*.materialized_features[*].latest_backfill_operat
 resources.materialization_sets.*.materialized_features[*].materialization_set_id	string	ALL
 resources.materialization_sets.*.materialized_features[*].materialized_feature_id	string	ALL
 resources.materialization_sets.*.materialized_features[*].notifications	*ml.MaterializationNotifications	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning	*ml.MaterializationDurationWarningNotification	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.destination_ids	[]string	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.destination_ids[*]	string	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.email_addresses	[]string	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.email_addresses[*]	string	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.threshold	duration.Duration	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_failure	*ml.MaterializationFailureNotification	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_failure.destination_ids	[]string	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_failure.destination_ids[*]	string	ALL
@@ -50,6 +56,7 @@ resources.materialization_sets.*.materialized_features[*].pipeline_id	string	ALL
 resources.materialization_sets.*.materialized_features[*].pipeline_schedule_state	ml.MaterializedFeaturePipelineScheduleState	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode	*ml.StreamingMode	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode.freshness_target	string	ALL
+resources.materialization_sets.*.materialized_features[*].streaming_mode.max_rows_per_second	int	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode.mode	ml.StreamingModeStreamingModeType	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode.shuffle_partitions	int	ALL
 resources.materialization_sets.*.materialized_features[*].table_name	string	ALL

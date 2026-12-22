@@ -90,6 +90,11 @@ jobs:
 
     env:
       TASK_CONCURRENCY: ${{ matrix.os.name == 'windows' && '1' || '' }}
+      # Each Windows test runs ~6x slower than on Linux, and the same suite takes up to
+      # 1.4x longer on some runners than on others, so a full Windows run of the
+      # acceptance package (52-60m in December 2026) no longer fits in test-acc's 60m.
+      # Per-test timeouts still catch a hung test.
+      ACCEPTANCE_TIMEOUT: ${{ matrix.os.name == 'windows' && '90m' || '' }}
 
     strategy:
       fail-fast: false
@@ -571,7 +576,7 @@ jobs:
       - name: Generate GitHub App Token (check runs)
         if: >-
           (github.event_name == 'merge_group') ||
-          (github.event_name == 'pull_request' && !contains(fromJSON(needs.testmask.outputs.targets), 'test') && !contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-ssh'))
+          (github.event_name == 'pull_request' && !contains(fromJSON(needs.testmask.outputs.targets), 'cloud-select'))
         id: generate-check-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -581,10 +586,12 @@ jobs:
           owner: databricks
           repositories: cli
 
-      # Skip integration tests if the primary "test" target is not triggered by this change.
+      # Skip integration tests if the cloud run has nothing to run (no "cloud-select" target
+      # from tools/testmask). The cloud run only runs the acceptance tests a pull request
+      # changes or names, so it would build the CLI on every runner and run nothing.
       # Use Checks API (not Statuses API) to match the required "Integration Tests" check.
       - name: Skip integration tests (pull request)
-        if: ${{ github.event_name == 'pull_request' && !contains(fromJSON(needs.testmask.outputs.targets), 'test') && !contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-ssh') }}
+        if: ${{ github.event_name == 'pull_request' && !contains(fromJSON(needs.testmask.outputs.targets), 'cloud-select') }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ steps.generate-check-token.outputs.token }}
@@ -630,7 +637,7 @@ jobs:
       - testmask
 
     if: >-
-      (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' && (contains(fromJSON(needs.testmask.outputs.targets), 'test') || contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-ssh'))) ||
+      (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' && contains(fromJSON(needs.testmask.outputs.targets), 'cloud-select')) ||
       (github.event_name == 'push')
 
     runs-on:

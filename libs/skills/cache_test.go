@@ -197,18 +197,16 @@ func TestNilCacheStoresNothing(t *testing.T) {
 // and clears the pinned source variables, so a developer's shell cannot turn the cache off.
 func newCacheTestCtx(t *testing.T) context.Context {
 	ctx := env.Set(t.Context(), "DATABRICKS_CACHE_DIR", t.TempDir())
-	ctx = env.Set(ctx, previewEnv, "1")
-	ctx = env.Set(ctx, pinnedCacheEnv, "")
+	ctx = env.Set(ctx, AgentFeaturesDisabledEnv, "false")
 	ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "true")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "true")
 	ctx = env.Set(ctx, pinnedCacheEnv, "")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_REF", "")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "")
 	return env.Set(ctx, "DATABRICKS_SKILLS_DIR", "")
 }
 
-func TestNewCacheOffWithoutPreview(t *testing.T) {
-	ctx := env.Set(newCacheTestCtx(t), "DATABRICKS_SKILLS_PREVIEW", "")
+func TestNewCacheOffWhenSkillsDisabled(t *testing.T) {
+	ctx := env.Set(newCacheTestCtx(t), AgentFeaturesDisabledEnv, "1")
 	assert.Nil(t, NewCache(ctx), "the feature is off, so nothing is cached")
 }
 
@@ -301,13 +299,19 @@ func TestNewCachePinnedForTests(t *testing.T) {
 	assert.False(t, ok, "a pinned source's files are read again")
 }
 
-func TestCacheRejectsZeroFetchTimeAndEmptyFile(t *testing.T) {
+func TestCacheRejectsZeroFetchTime(t *testing.T) {
 	c := &Cache{dir: t.TempDir()}
 	require.Error(t, c.putCatalog(release("1.0.0")))
+}
 
-	require.NoError(t, c.writeFile("1.0.0", "alpha", "SKILL.md", nil))
-	_, ok := c.readFile("1.0.0", "alpha", "SKILL.md")
-	assert.False(t, ok, "a file a crash left empty is a miss")
+func TestCacheServesEmptyFile(t *testing.T) {
+	// A release can ship an empty file, such as __init__.py. It is a hit, so it
+	// is not fetched again on every read and still reads offline.
+	c := &Cache{dir: t.TempDir()}
+	require.NoError(t, c.writeFile("1.0.0", "alpha", "__init__.py", nil))
+	data, ok := c.readFile("1.0.0", "alpha", "__init__.py")
+	assert.True(t, ok)
+	assert.Empty(t, data)
 }
 
 func TestNewCacheWithoutCacheFolderStoresNothing(t *testing.T) {

@@ -1,0 +1,4 @@
+trace $CLI warehouses create-default-warehouse-override user-1 CUSTOM --warehouse-id w1
+
+title "Recorded requests"
+trace print_requests.py --get //default-warehouse-overrides

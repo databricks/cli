@@ -20,7 +20,10 @@
         "environment_key": "ssh_tunnel_serverless",
         "notebook_task": {
           "base_parameters": {
+            "accelerator": "",
             "authorizedKeySecretName": "client-public-key",
+            "baseEnvironment": "",
+            "environmentVersion": "5",
             "keepDetachedProcesses": "false",
             "maxClients": "10",
             "secretScopeName": "[USERNAME]-[CPU_CONN]-ssh-tunnel-keys",

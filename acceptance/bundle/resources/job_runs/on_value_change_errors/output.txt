@@ -3,7 +3,7 @@
 
 >>> musterr [CLI] bundle validate
 Error: lifecycle.triggers entry must set only one of on_bundle_deploy, on_file_change, or on_value_change
-  in databricks.yml:26:13
+  in databricks.yml:27:13
 
 Name: job-runs-on-value-change-errors
 Target: default
@@ -26,7 +26,7 @@ Workspace:
 
 Found 1 error
 
-=== a resource field that is a list, a map or an object is rejected; a field inside one is not
+=== a resource, or a field of it that is a list, a map or an object, is rejected; a field inside one is not
 
 >>> musterr [CLI] bundle validate
 Error: lifecycle.triggers.on_value_change cannot watch ${resources.jobs.my_job.tasks}: it is a list; watch one of its fields instead
@@ -38,10 +38,13 @@ Error: lifecycle.triggers.on_value_change cannot watch ${resources.jobs.my_job.t
 Error: lifecycle.triggers.on_value_change cannot watch ${resources.jobs.my_job.email_notifications}: it is an object; watch one of its fields instead
   in databricks.yml:24:30
 
+Error: lifecycle.triggers.on_value_change cannot watch ${resources.jobs.my_job}: it is an object; watch one of its fields instead
+  in databricks.yml:25:30
+
 Name: job-runs-on-value-change-errors
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-errors/default
 
-Found 3 errors
+Found 4 errors

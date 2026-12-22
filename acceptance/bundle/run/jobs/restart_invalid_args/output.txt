@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "restart-invalid-args" path: /Workspace/Users/[USERNAME]/.bundle/restart-invalid-args/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/restart-invalid-args/default/files...
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted
@@ -28,7 +29,7 @@ RUNNING null
 === --restart with --pipeline-params other than full_refresh
 
 >>> musterr [CLI] bundle run my_job --restart --pipeline-params foo=bar
-Error: job run argument --pipeline-params only supports `full_refresh=<bool>`
+Error: job run argument --pipeline-params only supports `full_refresh=<bool>`, got: foo
 
 >>> print_requests.py --sort //jobs/runs/cancel //jobs/run-now
 

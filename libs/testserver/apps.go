@@ -17,6 +17,28 @@ const (
 	appStatusUnavailableMessage = "App status is unavailable."
 )
 
+// appUpdateMaskFields are the fields the Apps API accepts in an update's update_mask, as its
+// error for any other field lists them (seen on AWS, 2026-12-22).
+var appUpdateMaskFields = []string{
+	"description",
+	"budget_policy_id",
+	"usage_policy_id",
+	"resources",
+	"user_api_scopes",
+	"compute_size",
+	"compute_min_instances",
+	"compute_max_instances",
+	"compute_autoscaling",
+	"git_repository",
+	"git_source",
+	"telemetry_export_destinations",
+	"forward_user_access_token",
+	"compatibility_flags",
+	"compute_generation",
+	"custom_domains",
+	"source_code_path",
+}
+
 // setUcSecurableKinds mimics the platform computing an output-only
 // securable_kind (e.g. TABLE_DELTA) for UC TABLE securables. The client never
 // sends it, but the backend returns it on every read; VOLUME and other
@@ -29,16 +51,6 @@ func setUcSecurableKinds(app *apps.App) {
 	}
 }
 
-// maskInputOnly clears the fields the Apps API accepts on write but never echoes
-// on read (source_code_path, git_source are input_only per the API spec; the read
-// side exposes default_source_code_path / default_git_source instead). The stored
-// app keeps the real values so deployments can resolve the configured source.
-func maskInputOnly(app apps.App) apps.App {
-	app.SourceCodePath = ""
-	app.GitSource = nil
-	return app
-}
-
 func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 	var updateReq apps.AsyncUpdateAppRequest
 	if err := json.Unmarshal(req.Body, &updateReq); err != nil {
@@ -48,20 +60,8 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 		}
 	}
 
-	// The real API rejects source_code_path on UpdateApp both in the update mask
-	// (production returns 400 INVALID_PARAMETER_VALUE "Invalid update mask", see
-	// https://github.com/databricks/cli/pull/6399) and in the body at any value (#6401:
-	// the CLI sent "source_code_path": "" and got a 400).
+	// The real API rejects source_code_path in the UpdateApp body at any value.
 	if updateReq.App != nil {
-		if slices.Contains(strings.Split(updateReq.UpdateMask, ","), "source_code_path") {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    "Invalid update mask: source_code_path cannot be updated.",
-				},
-			}
-		}
 		var rawBody struct {
 			App json.RawMessage `json:"app"`
 		}
@@ -69,14 +69,24 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 			var appFields map[string]json.RawMessage
 			if err := json.Unmarshal(rawBody.App, &appFields); err == nil {
 				if _, ok := appFields["source_code_path"]; ok {
-					return Response{
-						StatusCode: http.StatusBadRequest,
-						Body: map[string]string{
-							"error_code": "INVALID_PARAMETER_VALUE",
-							"message":    "deployment_source.source_code_path cannot be set on UpdateApp.",
-						},
-					}
+					return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+						"deployment_source.source_code_path cannot be set on UpdateApp.")
 				}
+			}
+		}
+	}
+
+	// The real API rejects any other field in update_mask with this error: the immutable
+	// compute_type, a dotted path, a field with a space around it. It takes "*", which the
+	// fake accepts without applying anything, and an empty mask, which changes nothing
+	// (seen on AWS, 2026-12-22).
+	if updateReq.UpdateMask != "" && updateReq.UpdateMask != "*" {
+		fields := strings.Split(updateReq.UpdateMask, ",")
+		for _, field := range fields {
+			if !slices.Contains(appUpdateMaskFields, field) {
+				return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+					"Invalid update mask. Only "+strings.Join(appUpdateMaskFields, ", ")+
+						" are allowed. Supplied update mask: "+strings.Join(fields, ", "))
 			}
 		}
 	}
@@ -109,8 +119,12 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 		}
 
 		for field := range strings.SplitSeq(updateReq.UpdateMask, ",") {
-			if v, ok := updateMap[strings.TrimSpace(field)]; ok {
-				existingMap[strings.TrimSpace(field)] = v
+			field = strings.TrimSpace(field)
+			// Like the real API, a masked field absent from the body is cleared.
+			if v, ok := updateMap[field]; ok {
+				existingMap[field] = v
+			} else {
+				delete(existingMap, field)
 			}
 		}
 
@@ -118,9 +132,12 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 		if err != nil {
 			return Response{Body: fmt.Sprintf("internal error: %s", err), StatusCode: http.StatusInternalServerError}
 		}
-		if err := json.Unmarshal(merged, &existing); err != nil {
+		// Unmarshal into a fresh struct so that cleared fields are not retained.
+		var updated apps.App
+		if err := json.Unmarshal(merged, &updated); err != nil {
 			return Response{Body: fmt.Sprintf("internal error: %s", err), StatusCode: http.StatusInternalServerError}
 		}
+		existing = updated
 	}
 	setUcSecurableKinds(&existing)
 	s.Apps[name] = existing
@@ -179,7 +196,6 @@ func (s *FakeWorkspace) AppsCreateDeployment(req Request, name string) Response 
 
 	app.ActiveDeployment = &deployment
 	app.DefaultSourceCodePath = deployment.SourceCodePath
-	app.DefaultGitSource = deployment.GitSource
 	s.Apps[name] = app
 
 	return Response{Body: deployment}
@@ -209,13 +225,8 @@ func (s *FakeWorkspace) AppsStart(_ Request, name string) Response {
 	}
 
 	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateActive {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "BAD_REQUEST",
-				"message":    fmt.Sprintf("Cannot start app %s as its compute is in ACTIVE state. App compute needs to be STOPPED to start.", name),
-			},
-		}
+		return apiError(400, "BAD_REQUEST",
+			fmt.Sprintf("Cannot start app %s as its compute is in ACTIVE state. App compute needs to be STOPPED to start.", name))
 	}
 
 	app.ComputeStatus = &apps.ComputeStatus{
@@ -229,7 +240,7 @@ func (s *FakeWorkspace) AppsStart(_ Request, name string) Response {
 	}
 	s.Apps[name] = app
 
-	return Response{Body: maskInputOnly(app)}
+	return Response{Body: app}
 }
 
 func (s *FakeWorkspace) AppsStop(_ Request, name string) Response {
@@ -238,6 +249,12 @@ func (s *FakeWorkspace) AppsStop(_ Request, name string) Response {
 	app, ok := s.Apps[name]
 	if !ok {
 		return Response{StatusCode: 404}
+	}
+
+	// The backend rejects a stop of stopped compute, as it does a start of active compute.
+	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateStopped {
+		return apiError(400, "BAD_REQUEST",
+			fmt.Sprintf("Cannot stop app %s as its compute is in STOPPED state. App compute needs to be ACTIVE to stop.", name))
 	}
 
 	app.ComputeStatus = &apps.ComputeStatus{
@@ -255,7 +272,7 @@ func (s *FakeWorkspace) AppsStop(_ Request, name string) Response {
 	app.PendingDeployment = nil
 	s.Apps[name] = app
 
-	return Response{Body: maskInputOnly(app)}
+	return Response{Body: app}
 }
 
 // AppsUpdateThumbnail sets thumbnail_url, the only trace of the image the real API returns.
@@ -299,7 +316,7 @@ func (s *FakeWorkspace) AppsGet(name string) Response {
 		}
 	}
 
-	return Response{Body: maskInputOnly(app)}
+	return Response{Body: app}
 }
 
 // AppsDelete simulates the real Apps DELETE lifecycle: the first DELETE flips
@@ -314,15 +331,9 @@ func (s *FakeWorkspace) AppsDelete(name string) Response {
 	}
 
 	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "BAD_REQUEST",
-				"message": fmt.Sprintf(
-					"Cannot delete app %s as it is not terminal with state DELETING, "+
-						"and was updated less than 20 minutes ago. Please wait before trying again.", name),
-			},
-		}
+		return apiError(http.StatusBadRequest, "BAD_REQUEST",
+			fmt.Sprintf("Cannot delete app %s as it is not terminal with state DELETING, "+
+				"and was updated less than 20 minutes ago. Please wait before trying again.", name))
 	}
 
 	app.ComputeStatus = &apps.ComputeStatus{
@@ -351,12 +362,17 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 	defer s.LockUnlock()()
 
 	if name != "" {
-		_, ok := s.Apps[name]
+		existing, ok := s.Apps[name]
 		if !ok {
 			return Response{
 				StatusCode: 404,
 			}
 		}
+		// An update keeps the app's service principal (read on dogfood 2026-12-18), so
+		// its grants on jobs keep their key.
+		app.ServicePrincipalClientId = existing.ServicePrincipalClientId
+		app.ServicePrincipalId = existing.ServicePrincipalId
+		app.ServicePrincipalName = existing.ServicePrincipalName
 	} else {
 		name = app.Name
 		if name == "" {
@@ -365,17 +381,24 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 				Body:       "name is required",
 			}
 		}
-		// Check if app already exists on create
+		// Check if app already exists on create. An app that is DELETING still holds its
+		// name. The error is the real API's (seen on AWS, 2026-12-22).
 		if _, exists := s.Apps[name]; exists {
-			return Response{
-				StatusCode: 409,
-				Body: map[string]string{
-					"error_code": "RESOURCE_ALREADY_EXISTS",
-					"message":    "An app with the same name already exists: " + name,
-				},
-			}
+			return apiError(http.StatusConflict, "ALREADY_EXISTS",
+				"Failed to create app "+name+". An app with the same name already exists.")
+		}
+		// Some workspaces reject a deployment source on CreateApp, so the fake does too:
+		// the CLI must pass source_code_path and git_source to the Deploy API only.
+		if app.SourceCodePath != "" || app.GitSource != nil {
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				"Setting deployment_source on CreateApp is not enabled in this workspace")
 		}
 	}
+
+	// The test workspaces accept compute_type and drop it: no read returns it, nor
+	// effective_compute_type (seen on AWS, 2026-12-22).
+	app.ComputeType = ""
+	app.ForceSendFields = slices.DeleteFunc(app.ForceSendFields, func(f string) bool { return f == "ComputeType" })
 
 	// A no_compute app is created without running compute, so on cloud it
 	// reports an UNAVAILABLE application status until it is started.
@@ -398,17 +421,9 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 			Message: "App compute is active.",
 		}
 
-		// Simulate the apps platform side effect: when an app with running compute
-		// is created, it is deployed from its configured source. source_code_path and
-		// git_source now arrive on the Create request; fall back to the default path
-		// for apps that configure neither.
-		sourceCodePath := app.SourceCodePath
-		if sourceCodePath == "" && app.GitSource == nil {
-			sourceCodePath = "/Workspace/Users/tester@databricks.com/" + name
-		}
+		// Simulate the apps platform side effect: when an app is created, it is deployed with the default source code path.
 		deployment := apps.AppDeployment{
-			SourceCodePath: sourceCodePath,
-			GitSource:      app.GitSource,
+			SourceCodePath: "/Workspace/Users/tester@databricks.com/" + name,
 		}
 
 		deployment.DeploymentId = fmt.Sprintf("deploy-%d", nextID())
@@ -419,7 +434,6 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 
 		app.ActiveDeployment = &deployment
 		app.DefaultSourceCodePath = deployment.SourceCodePath
-		app.DefaultGitSource = app.GitSource
 	}
 
 	app.Url = name + "-123.cloud.databricksapps.com"
@@ -447,10 +461,22 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		if res.Job == nil {
 			continue
 		}
-		s.upsertPermission("/jobs/"+res.Job.Id, iam.AccessControlResponse{
-			ServicePrincipalName: app.ServicePrincipalName,
+		// The job keeps its owner: dogfood grants CAN_MANAGE for IS_OWNER (read
+		// 2026-12-17).
+		level := iam.PermissionLevel(res.Job.Permission)
+		if level == "IS_OWNER" {
+			level = "CAN_MANAGE"
+		}
+		// Dogfood keys the grant by the service principal's application ID and shows its
+		// name as the display name (read 2026-12-18), so a job permission that names the
+		// app's service_principal_client_id is the same entry. What the grant does to a job
+		// that the service principal owns isn't modeled: only an admin can make it the
+		// owner, so it wasn't read.
+		s.upsertPermission("jobs", res.Job.Id, iam.AccessControlResponse{
+			ServicePrincipalName: app.ServicePrincipalClientId,
+			DisplayName:          app.ServicePrincipalName,
 			AllPermissions: []iam.Permission{{
-				PermissionLevel: iam.PermissionLevel(res.Job.Permission),
+				PermissionLevel: level,
 				ForceSendFields: []string{"Inherited"},
 			}},
 		})
@@ -460,6 +486,6 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 
 	s.Apps[name] = app
 	return Response{
-		Body: maskInputOnly(app),
+		Body: app,
 	}
 }

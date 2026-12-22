@@ -1,2 +1,5 @@
 Cloud = true
 RecordRequests = true
+
+# The cloud test workspaces are enrolled in deployment history; this test is not about it.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"

@@ -2,6 +2,7 @@
 === Deploy with a snapshot schedule
 
 >>> [CLI] bundle deploy
+Bundle "deploy-pg-ss-oob-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-pg-ss-oob-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-pg-ss-oob-[UNIQUE_NAME]/default/files...
 Created postgres_projects.my_project
 Created postgres_snapshot_schedules.main_schedule
@@ -38,7 +39,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan detects the drift
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update postgres_snapshot_schedules.main_schedule
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged

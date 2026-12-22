@@ -533,3 +533,55 @@ func TestOtherAgentsHaveNoCLIArgs(t *testing.T) {
 		assert.Nil(t, spec.RemoveArgs, name)
 	}
 }
+
+func TestLegacySkillsDirs(t *testing.T) {
+	home := t.TempDir()
+	custom := t.TempDir()
+	for _, tc := range []struct {
+		name     string
+		agent    string
+		homeEnv  string
+		override string
+		want     []string
+	}{
+		{
+			name:     "codex home moved",
+			agent:    NameCodex,
+			homeEnv:  codexHomeEnv,
+			override: custom,
+			want:     []string{filepath.Join(home, ".codex", "skills")},
+		},
+		{
+			name:     "copilot home moved",
+			agent:    NameCopilot,
+			homeEnv:  copilotHomeEnv,
+			override: custom,
+			want:     []string{filepath.Join(home, ".copilot", "skills")},
+		},
+		{
+			name:    "codex home not set",
+			agent:   NameCodex,
+			homeEnv: codexHomeEnv,
+		},
+		{
+			name:     "codex home set to the default",
+			agent:    NameCodex,
+			homeEnv:  codexHomeEnv,
+			override: filepath.Join(home, ".codex"),
+		},
+		{
+			name:     "an agent with no home variable",
+			agent:    NameCursor,
+			homeEnv:  codexHomeEnv,
+			override: custom,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.WithUserHomeDir(t.Context(), home)
+			ctx = env.Set(ctx, tc.homeEnv, tc.override)
+			a := ByName(tc.agent)
+			require.NotNil(t, a)
+			assert.Equal(t, tc.want, a.LegacySkillsDirs(ctx))
+		})
+	}
+}

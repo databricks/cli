@@ -26,6 +26,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Synced Table
+      URL:  (not deployed)
   Postgres synced tables:
     my_table:
       Name: lakebase_test_[UNIQUE_NAME].public.trips_synced
@@ -36,6 +37,7 @@ Resources:
       URL:  (not deployed)
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-synced-table-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-synced-table-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-synced-table-[UNIQUE_NAME]/default/files...
 Created postgres_catalogs.my_catalog
 Created postgres_projects.my_project
@@ -64,6 +66,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Synced Table
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
   Postgres synced tables:
     my_table:
       Name: lakebase_test_[UNIQUE_NAME].public.trips_synced

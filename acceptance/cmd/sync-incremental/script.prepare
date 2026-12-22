@@ -41,6 +41,15 @@ snapshot_target() {
     jq -r '.host, .remote_path' src/.databricks/sync-snapshots/*.json
 }
 
+# Sets a file's mtime. Sync uploads a file only when its mtime moved forward since the
+# last sync, and some filesystems store mtimes with a coarse resolution, so each
+# version of a file gets a later mtime than the one before it.
+set_mtime() {
+    # setmtime.py, like the helpers in acceptance/script.prepare, needs Git Bash's
+    # path conversion to start on Windows.
+    env -u MSYS_NO_PATHCONV setmtime.py "$@"
+}
+
 remote_content() {
     $CLI workspace export "$remote_dir/$1"
 }

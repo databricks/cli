@@ -232,9 +232,9 @@ func (r *ResourceCluster) DoCreate(ctx context.Context, config *ClusterState) (s
 	return wait.ClusterId, nil, nil
 }
 
-// hasClusterSpecChanges reports whether the plan entry changes a Cluster Edit API field —
-// anything other than lifecycle (start/stop) and libraries (handled via the Libraries API).
-func hasClusterSpecChanges(entry *PlanEntry) bool {
+// changedTopLevelFields returns the top-level fields that entry changes.
+func changedTopLevelFields(entry *PlanEntry) map[string]bool {
+	fields := make(map[string]bool)
 	for field, change := range entry.Changes {
 		if change.Action == deployplan.Skip {
 			continue
@@ -244,6 +244,15 @@ func hasClusterSpecChanges(entry *PlanEntry) bool {
 			continue
 		}
 		top, _ := node.Prefix(1).StringKey()
+		fields[top] = true
+	}
+	return fields
+}
+
+// hasClusterSpecChanges reports whether the plan entry changes a Cluster Edit API field —
+// anything other than lifecycle (start/stop) and libraries (handled via the Libraries API).
+func hasClusterSpecChanges(entry *PlanEntry) bool {
+	for top := range changedTopLevelFields(entry) {
 		if top != "lifecycle" && top != "libraries" {
 			return true
 		}
@@ -251,8 +260,53 @@ func hasClusterSpecChanges(entry *PlanEntry) bool {
 	return false
 }
 
+// isResize reports whether entry changes nothing but the size of a cluster that was running when
+// planned, which the resize API can apply.
+func isResize(entry *PlanEntry) bool {
+	fields := changedTopLevelFields(entry)
+	for top := range fields {
+		if top != "num_workers" && top != "autoscale" {
+			return false
+		}
+	}
+	return len(fields) > 0 && remoteClusterIsRunning(entry)
+}
+
+// resize applies a change of only the size of a cluster that was running when planned through the
+// resize API, which, unlike clusters/edit, does not restart it. It returns false when the change
+// is left to clusters/edit.
+func (r *ResourceCluster) resize(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) (bool, error) {
+	if !isResize(entry) {
+		return false, nil
+	}
+
+	_, err := r.client.Clusters.Resize(ctx, compute.ResizeCluster{
+		ClusterId:       id,
+		NumWorkers:      config.NumWorkers,
+		Autoscale:       config.Autoscale,
+		ForceSendFields: utils.FilterFields[compute.ResizeCluster](config.ForceSendFields),
+	})
+	if err == nil {
+		return true, nil
+	}
+
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok || apiErr.ErrorCode != "INVALID_STATE" {
+		return false, err
+	}
+
+	// The cluster stopped running after the plan read it; clusters/edit applies the change.
+	log.Debugf(ctx, "cluster %s: resize returned INVALID_STATE (%s), falling back to edit", id, err)
+	return false, nil
+}
+
 func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) (*ClusterRemote, error) {
-	if hasClusterSpecChanges(entry) {
+	resized, err := r.resize(ctx, id, config, entry)
+	if err != nil {
+		return nil, err
+	}
+
+	if !resized && hasClusterSpecChanges(entry) {
 		// Same retry as in TF provider logic
 		// https://github.com/databricks/terraform-provider-databricks/blob/3eecd0f90cf99d7777e79a3d03c41f9b2aafb004/clusters/resource_cluster.go#L624
 		_, err := retries.Poll(ctx, clusterWaitTimeout, func() (*compute.WaitGetClusterRunning[struct{}], *retries.Err) {
@@ -308,8 +362,15 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 }
 
 // WaitAfterUpdate waits for the cluster to reach the desired lifecycle state after DoUpdate.
-func (r *ResourceCluster) WaitAfterUpdate(ctx context.Context, id string, config *ClusterState) (*ClusterRemote, error) {
+func (r *ResourceCluster) WaitAfterUpdate(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) (*ClusterRemote, error) {
 	if config.Lifecycle == nil || config.Lifecycle.Started == nil {
+		return nil, nil
+	}
+
+	// A resize is not waited for: the cluster stays usable while it resizes. If resize fell back to
+	// clusters/edit, the cluster had stopped after the plan read it as running, so DoUpdate did not
+	// start it and waiting for RUNNING would fail.
+	if isResize(entry) {
 		return nil, nil
 	}
 
@@ -359,28 +420,6 @@ func (r *ResourceCluster) WaitAfterCreate(ctx context.Context, id string, config
 	return nil, nil
 }
 
-func (r *ResourceCluster) DoResize(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) error {
-	_, err := r.client.Clusters.Resize(ctx, compute.ResizeCluster{
-		ClusterId:       id,
-		NumWorkers:      config.NumWorkers,
-		Autoscale:       config.Autoscale,
-		ForceSendFields: utils.FilterFields[compute.ResizeCluster](config.ForceSendFields),
-	})
-	if err == nil {
-		return nil
-	}
-
-	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	if !ok || apiErr.ErrorCode != "INVALID_STATE" {
-		return err
-	}
-
-	// Cluster is not running; fall back to the full clusters/edit path.
-	log.Debugf(ctx, "cluster %s: resize returned INVALID_STATE (%s), falling back to edit", id, err)
-	_, err = r.DoUpdate(ctx, id, config, entry)
-	return err
-}
-
 func (r *ResourceCluster) DoDelete(ctx context.Context, id string, _ *ClusterState) error {
 	return r.client.Clusters.PermanentDeleteByClusterId(ctx, id)
 }
@@ -406,11 +445,6 @@ func (r *ResourceCluster) OverrideChangeDesc(ctx context.Context, p *structpath.
 		} else if change.New == compute.DataSecurityModeDataSecurityModeAuto && (change.Remote == compute.DataSecurityModeSingleUser || change.Remote == compute.DataSecurityModeUserIsolation) && change.New == change.Old {
 			change.Action = deployplan.Skip
 			change.Reason = deployplan.ReasonAlias
-		}
-
-	case "num_workers", "autoscale":
-		if remoteState != nil && remoteState.State == compute.StateRunning {
-			change.Action = deployplan.Resize
 		}
 
 	case "libraries":

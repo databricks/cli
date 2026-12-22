@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/clusterpolicy"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/configsync"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -136,6 +138,16 @@ func TestFilterClusterPolicyValuesFiltersPolicyAppliedValues(t *testing.T) {
 			config:     map[string]any{"min_workers": int64(0), "max_workers": int64(4)},
 			remote:     map[string]any{"min_workers": int64(0), "max_workers": int64(8)},
 			want:       map[string]any{"min_workers": int64(0), "max_workers": int64(8)},
+		},
+		{
+			// A version picked in the UI looks like the one auto: resolves to; keep it.
+			name:          "version under an auto: default kept",
+			wantLookup:    true,
+			attribute:     "spark_version",
+			definition:    `{"spark_version":{"type":"unlimited","defaultValue":"auto:latest-lts"}}`,
+			remote:        "18.x-scala2.13",
+			applyDefaults: true,
+			want:          "18.x-scala2.13",
 		},
 		{
 			name:          "default dropped with apply flag",
@@ -558,17 +570,20 @@ func TestFilterClusterPolicyValuesDropsPolicyAdditionBesideAuthoredField(t *test
 	b.SetWorkpaceClient(client.WorkspaceClient)
 	client.GetMockClusterPoliciesAPI().EXPECT().GetByPolicyId(mock.Anything, "policy").
 		Return(&compute.Policy{Definition: `{"autoscale.min_workers":{"type":"fixed","value":1}}`}, nil).Once()
-	remote := &compute.AutoScale{MinWorkers: 1, MaxWorkers: 8}
 	entry := &deployplan.PlanEntry{
-		RemoteState: &dresources.ClusterRemote{PolicyId: "policy", Autoscale: remote},
-		Changes:     deployplan.Changes{"autoscale": {Action: deployplan.Update, New: &compute.AutoScale{MaxWorkers: 4}, Remote: remote}},
+		RemoteState: &dresources.ClusterRemote{PolicyId: "policy", Autoscale: &compute.AutoScale{MinWorkers: 1, MaxWorkers: 8}},
+		Changes: deployplan.Changes{
+			"autoscale.max_workers": {Action: deployplan.Update, Old: 4, New: 4, Remote: 8},
+			"autoscale.min_workers": {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAddition, Remote: 1},
+		},
 	}
 	changes, skipped, err := filterPolicyTestChanges(t, b, &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.clusters.test": entry}})
 	require.NoError(t, err)
 	assert.Empty(t, skipped)
 	require.Contains(t, changes, "resources.clusters.test")
-	require.Contains(t, changes["resources.clusters.test"], "autoscale")
-	assert.Equal(t, map[string]any{"max_workers": int64(8)}, changes["resources.clusters.test"]["autoscale"].Value)
+	assert.Equal(t, configsync.ResourceChanges{
+		"autoscale.max_workers": {Operation: configsync.OperationReplace, Value: int64(8)},
+	}, changes["resources.clusters.test"])
 }
 
 func TestFilterClusterPolicyValuesDropsReplacementLeftWithAuthoredValue(t *testing.T) {
@@ -708,7 +723,8 @@ func filterPolicyTestChanges(t *testing.T, b *bundle.Bundle, plan *deployplan.Pl
 	}
 	before, err := json.Marshal(inputs)
 	require.NoError(t, err)
-	filtered, skipped, filterErr := configsync.FilterClusterPolicyValues(t.Context(), b, plan, changes)
+	policies := clusterpolicy.NewLoader(b.WorkspaceClient(t.Context()).ClusterPolicies)
+	filtered, skipped, filterErr := configsync.FilterClusterPolicyValues(t.Context(), b, plan, policies, changes)
 	after, err := json.Marshal(inputs)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after), "policy filtering must not mutate the plan or input changes")

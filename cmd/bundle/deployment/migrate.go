@@ -82,8 +82,9 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 		opts := utils.ProcessOptions{
 			AlwaysPull: true,
 			// Same options as regular deploy, to ensure bundle config is in the same state
-			FastValidate: true,
-			Build:        true,
+			FastValidate:             true,
+			FastValidateForMigration: true,
+			Build:                    true,
 		}
 
 		b, stateDesc, err := utils.ProcessBundleRet(cmd, opts)
@@ -121,8 +122,12 @@ New bundles use the direct engine automatically, no migration is needed.`)
 
 		_, localPath := b.StateFilenameDirect(ctx)
 		tempStatePath := localPath + ".temp-migration"
-		if _, err = os.Stat(tempStatePath); err == nil {
-			return fmt.Errorf("temporary state file %s already exists, another migration is in progress or was interrupted. In the latter case, delete the file", tempStatePath)
+		// The state DB writes the migrated resources to a WAL next to the temporary state first.
+		tempWALPath := tempStatePath + ".wal"
+		for _, path := range []string{tempStatePath, tempWALPath} {
+			if _, err = os.Stat(path); err == nil {
+				return fmt.Errorf("temporary state file %s already exists, another migration is in progress or was interrupted. In the latter case, delete the file", path)
+			}
 		}
 		if _, err = os.Stat(localPath); err == nil {
 			return fmt.Errorf("state file %s already exists", localPath)
@@ -135,17 +140,21 @@ New bundles use the direct engine automatically, no migration is needed.`)
 
 		defer func() {
 			if tempStatePathAutoRemove {
+				// Finalize closes the WAL; Windows can't remove a file that is still open.
+				_, _ = stateDB.Finalize(ctx)
 				_ = os.Remove(tempStatePath)
+				_ = os.Remove(tempWALPath)
 			}
 		}()
 
 		// Apply SecretScopeFixups so the config matches what the direct engine expects.
-		// This adds MANAGE ACL for the current user to all secret scopes, ensuring
+		// This adds MANAGE ACL for the current user to secret scopes with permissions, ensuring
 		// the migrated state and config agree on .permissions entries.
 		bundle.ApplyContext(ctx, b, resourcemutator.SecretScopeFixups())
 		if logdiag.HasError(ctx) {
 			return root.ErrAlreadyPrinted
 		}
+		migrate.DropSecretScopeAclsNotInConfig(&b.Config, tfState.IDs)
 
 		adapters, err := dresources.InitAll(nil)
 		if err != nil {
@@ -189,22 +198,31 @@ New bundles use the direct engine automatically, no migration is needed.`)
 			logdiag.LogError(ctx, err)
 		}
 
+		// The state leaves out app thumbnails (see ResourceApp.StateWithoutApply), so the plan uploads them.
+		expectedPlan := "there should be no actions planned"
+		for _, app := range b.Config.Resources.Apps {
+			if app != nil && app.ThumbnailPath != "" {
+				expectedPlan = "the only planned actions should be app thumbnail uploads"
+				break
+			}
+		}
+
 		cmdio.LogString(ctx, fmt.Sprintf(`Success! Migrated %d resources to direct engine state file: %s
 
-Validate the migration by running "databricks bundle plan%s", there should be no actions planned.
+Validate the migration by running "databricks bundle plan%s", %s.
 
 The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy%s".
 
 To undo the migration, remove %s and rename %s to %s
-`, len(tfState.IDs), localPath, extraArgsStr, extraArgsStr, localPath, localTerraformBackupPath, localTerraformPath))
+`, len(tfState.IDs), localPath, extraArgsStr, expectedPlan, extraArgsStr, localPath, localTerraformBackupPath, localTerraformPath))
 		return nil
 	}
 
 	return cmd
 }
 
-// readMissingInternalIDs reads the resources whose migrated state at path lacks their internal ID,
-// and records it there: the terraform state has no volume_id.
+// readMissingInternalIDs reads the resources whose migrated state at path has a stale internal ID
+// (see direct.ReadMissingInternalIDs), and records it there: the terraform state has no volume_id.
 func readMissingInternalIDs(ctx context.Context, b *bundle.Bundle, path string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {

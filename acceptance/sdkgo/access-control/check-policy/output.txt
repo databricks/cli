@@ -1,0 +1,9 @@
+
+=== check-policy requires --json
+
+>>> musterr [CLI] access-control check-policy
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== check-policy with --json
+
+=== Recorded requests

@@ -2,6 +2,7 @@
 >>> [CLI] bundle plan -o json
 
 >>> [CLI] bundle deploy
+Bundle "permissions-test" path: /Workspace/Users/[USERNAME]/.bundle/permissions-test/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/permissions-test/default/files...
 Created pipelines.foo
 Created pipelines.foo.permissions
@@ -44,6 +45,18 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
       ],
       "display_name": "[USERNAME]",
       "user_name": "[USERNAME]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
     }
   ],
   "object_id": "/pipelines/[FOO_ID]",

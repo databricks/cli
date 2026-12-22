@@ -2,6 +2,7 @@
 === Initial deployment (project + branch + role)
 
 >>> [CLI] bundle deploy
+Bundle "update-keeps-children-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/update-keeps-children-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-keeps-children-[UNIQUE_NAME]/default/files...
 Created postgres_branches.my_branch
 Created postgres_projects.my_project
@@ -15,6 +16,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update postgres_projects.my_project
+  ~ display_name: "Original Name" → "Updated Name"
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 

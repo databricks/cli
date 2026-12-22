@@ -1755,20 +1755,23 @@ func newUpdateModelProviderService() *cobra.Command {
     UPDATE_MASK: Fields to update. Use config to replace the configuration's supported
       fields. The replacement must include every required field. Omitted
       optional fields in the published schema are cleared, except for the
-      authentication binding described below. To preserve sibling fields, use
-      granular paths: comment; config.provider to replace the active
-      provider-specific value (for example, config.openai; the mask path
-      remains config.provider); config.allow_all_targets, config.targets,
-      config.forward_headers, config.forward_query_parameters,
-      config.forward_unmanaged_paths, config.rate_limits,
-      config.pricing.default_discount_basis_points, or
+      authentication binding behavior described below. To preserve sibling
+      fields, use granular paths: comment; config.provider to replace the
+      active provider-specific value (for example, config.openai; the mask
+      path remains config.provider); config.allow_all_targets,
+      config.targets, config.forward_headers,
+      config.forward_query_parameters, config.forward_unmanaged_paths,
+      config.rate_limits, config.pricing.default_discount_basis_points, or
       config.inference_table. For a pricing update, an explicitly empty
       pricing object clears the discount but retains the object; omitting
       pricing clears it. config.pricing is not a supported mask path. The
       provider type is immutable. A config or config.provider replacement
       that carries no authentication material preserves the existing
       authentication binding; input-only plaintext does not need to be read back
-      and re-sent.`
+      and re-sent for metadata-only updates. When destination credential
+      re-entry enforcement is enabled, changing the destination while retaining
+      an owned bearer Connection requires explicitly re-entering the credential
+      in the provider configuration. Re-entering the same credential is allowed.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"

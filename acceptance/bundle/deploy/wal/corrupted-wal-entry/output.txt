@@ -8,6 +8,7 @@
 >>> [CLI] bundle deploy
 Warn: Skipping corrupted WAL entry at [TEST_TMP_DIR]/.databricks/bundle/default/resources.json.wal:4: unexpected end of JSON input
 Warn: Saved 1 corrupted WAL entries to [TEST_TMP_DIR]/.databricks/bundle/default/resources.json.wal.corrupted
+Bundle "wal-corrupted-test" path: /Workspace/Users/[USERNAME]/.bundle/wal-corrupted-test/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/wal-corrupted-test/default/files...
 Created jobs.another_valid
 Created jobs.valid_job

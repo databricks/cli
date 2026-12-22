@@ -169,8 +169,202 @@ func TestResolveSelectors_IgnoresInternalTypes(t *testing.T) {
 	assert.NotContains(t, err.Error(), "internal_immutable_snapshots")
 }
 
+// A pattern resolves to every top-level resource it matches, sorted. Duplicate keys
+// collapse, and grants/permissions sub-nodes are not listed (FilterToSelected adds them).
+func TestResolveSelectors_Pattern(t *testing.T) {
+	keys := []string{"resources.jobs.etl_daily", "resources.jobs.etl_daily", "resources.jobs.etl_daily.permissions", "resources.jobs.report", "resources.jobs.cleanup_etl", "resources.pipelines.etl_raw", "resources.pipelines.ingest", "resources.schemas.bronze", "resources.schemas.bronze.grants", "resources.internal_immutable_snapshots.etl_snap"}
+	tests := []struct {
+		selector string
+		want     []string
+	}{
+		{
+			selector: "jobs.*",
+			want: []string{
+				"resources.jobs.cleanup_etl",
+				"resources.jobs.etl_daily",
+				"resources.jobs.report",
+			},
+		},
+		{
+			selector: "jobs.etl_*",
+			want:     []string{"resources.jobs.etl_daily"},
+		},
+		{
+			selector: "jobs.*_etl",
+			want:     []string{"resources.jobs.cleanup_etl"},
+		},
+		{
+			selector: "jobs.*etl*",
+			want: []string{
+				"resources.jobs.cleanup_etl",
+				"resources.jobs.etl_daily",
+			},
+		},
+		{
+			selector: "jobs.e*_*y",
+			want:     []string{"resources.jobs.etl_daily"},
+		},
+		// Without a type, the pattern matches names across all (non-internal) types.
+		{
+			selector: "etl_*",
+			want: []string{
+				"resources.jobs.etl_daily",
+				"resources.pipelines.etl_raw",
+			},
+		},
+		{
+			selector: "*etl*",
+			want: []string{
+				"resources.jobs.cleanup_etl",
+				"resources.jobs.etl_daily",
+				"resources.pipelines.etl_raw",
+			},
+		},
+		{
+			selector: "e*l*a*",
+			want: []string{
+				"resources.jobs.etl_daily",
+				"resources.pipelines.etl_raw",
+			},
+		},
+		{
+			selector: "*",
+			want: []string{
+				"resources.jobs.cleanup_etl",
+				"resources.jobs.etl_daily",
+				"resources.jobs.report",
+				"resources.pipelines.etl_raw",
+				"resources.pipelines.ingest",
+				"resources.schemas.bronze",
+			},
+		},
+		// The type may be a pattern too.
+		{
+			selector: "*.etl_*",
+			want: []string{
+				"resources.jobs.etl_daily",
+				"resources.pipelines.etl_raw",
+			},
+		},
+		{
+			selector: "p*.*",
+			want: []string{
+				"resources.pipelines.etl_raw",
+				"resources.pipelines.ingest",
+			},
+		},
+		{
+			selector: "*s.bronze",
+			want:     []string{"resources.schemas.bronze"},
+		},
+		{
+			selector: "*.*",
+			want: []string{
+				"resources.jobs.cleanup_etl",
+				"resources.jobs.etl_daily",
+				"resources.jobs.report",
+				"resources.pipelines.etl_raw",
+				"resources.pipelines.ingest",
+				"resources.schemas.bronze",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.selector, func(t *testing.T) {
+			resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{tt.selector})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, resolved)
+		})
+	}
+}
+
+// Patterns and names mix; selector order is preserved, each pattern's matches sorted,
+// and a key selected twice is listed once.
+func TestResolveSelectors_PatternMixedWithNames(t *testing.T) {
+	keys := []string{"resources.jobs.b", "resources.jobs.a", "resources.pipelines.p"}
+	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{"pipelines.*", "a", "jobs.*"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"resources.pipelines.p", "resources.jobs.a", "resources.jobs.b"}, resolved)
+}
+
+// A pattern that matches nothing is an error, whether the type has no resources, is
+// misspelled or is internal. "*" never matches a "." so sub-nodes and extra path
+// segments are not matched.
+func TestResolveSelectors_PatternNoMatch(t *testing.T) {
+	keys := []string{"resources.jobs.foo", "resources.jobs.foo.permissions", "resources.internal_immutable_snapshots.s"}
+	for _, s := range []string{
+		"pipelines.*", "job.*", "internal_immutable_snapshots.*", "internal_*.*", "s*",
+		"jobs.foo.*", "jobs.*.permissions", "*.*.*", "jobs.f*x", "jobs.*o*o*o", "*.bar",
+	} {
+		_, err := deployplan.ResolveSelectors(slices.Values(keys), []string{s})
+		assert.EqualError(t, err, "no resources match "+s)
+	}
+}
+
+// A selector containing "*" is always a pattern, also when resource keys contain "*":
+// "*" matches a literal "*" like any other character. So "jobs.*" selects every job,
+// one keyed "*" included, and "my*job" also selects my_big_job. What a selector selects
+// never depends on which keys happen to exist.
+func TestResolveSelectors_PatternMatchesStarKeys(t *testing.T) {
+	keys := []string{
+		"resources.jobs.*",
+		"resources.jobs.my*job",
+		"resources.jobs.my_big_job",
+		"resources.pipelines.*",
+	}
+	tests := []struct {
+		selector string
+		want     []string
+	}{
+		{
+			selector: "*",
+			want: []string{
+				"resources.jobs.*",
+				"resources.jobs.my*job",
+				"resources.jobs.my_big_job",
+				"resources.pipelines.*",
+			},
+		},
+		{
+			selector: "jobs.*",
+			want: []string{
+				"resources.jobs.*",
+				"resources.jobs.my*job",
+				"resources.jobs.my_big_job",
+			},
+		},
+		{
+			selector: "my*job",
+			want: []string{
+				"resources.jobs.my*job",
+				"resources.jobs.my_big_job",
+			},
+		},
+		{
+			selector: "*.*",
+			want: []string{
+				"resources.jobs.*",
+				"resources.jobs.my*job",
+				"resources.jobs.my_big_job",
+				"resources.pipelines.*",
+			},
+		},
+		{
+			selector: "pipelines.*",
+			want:     []string{"resources.pipelines.*"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.selector, func(t *testing.T) {
+			resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{tt.selector})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, resolved)
+		})
+	}
+}
+
 // Multiple live dependents of the same deleted resource are all reported in one error.
-func TestFilterToSelected_DeletionErrorsOnMultipleLiveDependents(t *testing.T) {
+func TestFilterToSelected_DeletionReportsMultipleLiveDependents(t *testing.T) {
 	p := deployplan.NewPlanDirect()
 	p.Plan["resources.jobs.gone"] = &deployplan.PlanEntry{Action: deployplan.Delete}
 	p.Plan["resources.jobs.consumer1"] = &deployplan.PlanEntry{
@@ -180,10 +374,11 @@ func TestFilterToSelected_DeletionErrorsOnMultipleLiveDependents(t *testing.T) {
 		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.gone"}},
 	}
 
-	err := p.FilterToSelected(t.Context(), []string{"jobs.gone"})
+	require.NoError(t, p.FilterToSelected(t.Context(), []string{"jobs.gone"}))
+	err := p.CheckReferencesToDeleted()
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "jobs.consumer1")
-	assert.ErrorContains(t, err, "jobs.consumer2")
+	assert.ErrorContains(t, err, "cannot plan resources.jobs.consumer1")
+	assert.ErrorContains(t, err, "cannot plan resources.jobs.consumer2")
 }
 
 // When a resource is pulled in by the reverse-edge BFS as a Delete dependent, its own
@@ -252,21 +447,115 @@ func TestFilterToSelected_DeletionIncludesDependents(t *testing.T) {
 }
 
 // Deleting a resource that a live (non-delete) dependent still references is an error:
-// proceeding would leave the dependent broken. Both the deleted and the live resource
-// are named in the message without the "resources." prefix.
-func TestFilterToSelected_DeletionErrorsOnLiveDependent(t *testing.T) {
+// proceeding would leave the dependent broken. FilterToSelected keeps the live dependent,
+// so CheckReferencesToDeleted reports it on the filtered plan, once per reference.
+func TestFilterToSelected_DeletionReportsLiveDependent(t *testing.T) {
 	p := deployplan.NewPlanDirect()
 	p.Plan["resources.jobs.gone"] = &deployplan.PlanEntry{Action: deployplan.Delete}
 	// live still references gone and has a pending update.
 	p.Plan["resources.jobs.live"] = &deployplan.PlanEntry{
-		Action:    deployplan.Update,
-		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.gone"}},
+		Action: deployplan.Update,
+		DependsOn: []deployplan.DependsOnEntry{
+			{Node: "resources.jobs.gone", Label: "${resources.jobs.gone.id}"},
+			{Node: "resources.jobs.gone", Label: "${resources.jobs.gone.name}"},
+		},
 	}
 
-	err := p.FilterToSelected(t.Context(), []string{"jobs.gone"})
+	p.Plan["resources.jobs.unrelated"] = &deployplan.PlanEntry{Action: deployplan.Update}
+
+	require.NoError(t, p.FilterToSelected(t.Context(), []string{"jobs.gone"}))
+	assert.Contains(t, p.Plan, "resources.jobs.live")
+	assert.NotContains(t, p.Plan, "resources.jobs.unrelated")
+
+	err := p.CheckReferencesToDeleted()
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "cannot delete jobs.gone")
-	assert.ErrorContains(t, err, "jobs.live still references it")
+	assert.Contains(t, err.Error(), "cannot plan resources.jobs.live: ${resources.jobs.gone.id} refers to resources.jobs.gone")
+	assert.Contains(t, err.Error(), "cannot plan resources.jobs.live: ${resources.jobs.gone.name} refers to resources.jobs.gone")
+}
+
+// The grants or permissions of another, live resource that reference the deleted resource
+// are live dependents too.
+func TestFilterToSelected_DeletionReportsLiveSubNodeDependent(t *testing.T) {
+	p := deployplan.NewPlanDirect()
+	p.Plan["resources.jobs.gone"] = &deployplan.PlanEntry{Action: deployplan.Delete}
+	p.Plan["resources.jobs.gone.permissions"] = &deployplan.PlanEntry{
+		Action:    deployplan.Delete,
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.gone", Label: "${resources.jobs.gone.id}"}},
+	}
+	p.Plan["resources.jobs.live"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+	p.Plan["resources.jobs.live.permissions"] = &deployplan.PlanEntry{
+		Action: deployplan.Update,
+		DependsOn: []deployplan.DependsOnEntry{
+			{Node: "resources.jobs.live", Label: "${resources.jobs.live.id}"},
+			{Node: "resources.jobs.gone", Label: "${resources.jobs.gone.id}"},
+		},
+	}
+
+	require.NoError(t, p.FilterToSelected(t.Context(), []string{"jobs.gone"}))
+	err := p.CheckReferencesToDeleted()
+	require.Error(t, err)
+	assert.Equal(t, "cannot plan resources.jobs.live.permissions: ${resources.jobs.gone.id} refers to resources.jobs.gone, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.live.permissions too, or add resources.jobs.gone back to the configuration", err.Error())
+}
+
+// Only the references to the selected deletion are reported. A live dependent is kept
+// for the report but not expanded, so the other deleted resources it references, and
+// their dependents, stay out of the filtered plan.
+func TestFilterToSelected_DeletionReportsOnlySelectedConflicts(t *testing.T) {
+	p := deployplan.NewPlanDirect()
+	p.Plan["resources.jobs.a"] = &deployplan.PlanEntry{Action: deployplan.Delete}
+	p.Plan["resources.jobs.b"] = &deployplan.PlanEntry{Action: deployplan.Delete}
+	p.Plan["resources.jobs.shared"] = &deployplan.PlanEntry{
+		Action: deployplan.Update,
+		DependsOn: []deployplan.DependsOnEntry{
+			{Node: "resources.jobs.a", Label: "${resources.jobs.a.id}"},
+			{Node: "resources.jobs.b", Label: "${resources.jobs.b.id}"},
+		},
+	}
+	p.Plan["resources.jobs.only_b"] = &deployplan.PlanEntry{
+		Action:    deployplan.Update,
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.b", Label: "${resources.jobs.b.id}"}},
+	}
+
+	require.NoError(t, p.FilterToSelected(t.Context(), []string{"jobs.a"}))
+	assert.NotContains(t, p.Plan, "resources.jobs.b")
+	assert.NotContains(t, p.Plan, "resources.jobs.only_b")
+
+	err := p.CheckReferencesToDeleted()
+	require.Error(t, err)
+	assert.Equal(t, "cannot plan resources.jobs.shared: ${resources.jobs.a.id} refers to resources.jobs.a, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.shared too, or add resources.jobs.a back to the configuration", err.Error())
+}
+
+// A live dependent of a selected delete that a selected deploy also needs is expanded
+// like any other dependency, so the report does not depend on the order of selectors.
+func TestFilterToSelected_DeletionReportIndependentOfSelectorOrder(t *testing.T) {
+	newPlan := func() *deployplan.Plan {
+		p := deployplan.NewPlanDirect()
+		p.Plan["resources.jobs.a"] = &deployplan.PlanEntry{Action: deployplan.Delete}
+		p.Plan["resources.jobs.b"] = &deployplan.PlanEntry{Action: deployplan.Delete}
+		p.Plan["resources.jobs.l"] = &deployplan.PlanEntry{
+			Action: deployplan.Update,
+			DependsOn: []deployplan.DependsOnEntry{
+				{Node: "resources.jobs.a", Label: "${resources.jobs.a.id}"},
+				{Node: "resources.jobs.b", Label: "${resources.jobs.b.id}"},
+			},
+		}
+		p.Plan["resources.jobs.x"] = &deployplan.PlanEntry{
+			Action:    deployplan.Update,
+			DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.l", Label: "${resources.jobs.l.id}"}},
+		}
+		return p
+	}
+
+	var reports []string
+	for _, selected := range [][]string{{"jobs.a", "jobs.x"}, {"jobs.x", "jobs.a"}} {
+		p := newPlan()
+		require.NoError(t, p.FilterToSelected(t.Context(), selected))
+		err := p.CheckReferencesToDeleted()
+		require.Error(t, err)
+		reports = append(reports, err.Error())
+	}
+	assert.Equal(t, reports[0], reports[1])
+	assert.Contains(t, reports[0], "cannot plan resources.jobs.l: ${resources.jobs.b.id}")
 }
 
 // Selecting a resource for deletion leaves its own dependencies alone: they are not
@@ -282,4 +571,16 @@ func TestFilterToSelected_DeletionLeavesDependencies(t *testing.T) {
 	require.NoError(t, p.FilterToSelected(t.Context(), []string{"jobs.gone"}))
 	assert.Contains(t, p.Plan, "resources.jobs.gone")
 	assert.NotContains(t, p.Plan, "resources.jobs.lib")
+}
+
+// A referrer planned as unchanged (e.g. the reference is in a field whose local changes
+// are ignored) is reported too: applying the plan would delete the target it still uses.
+func TestCheckReferencesToDeleted_ReportsUnchangedReferrer(t *testing.T) {
+	p := deployplan.NewPlanDirect()
+	p.Plan["resources.jobs.gone"] = &deployplan.PlanEntry{Action: deployplan.Delete}
+	p.Plan["resources.experiments.exp"] = &deployplan.PlanEntry{
+		Action:    deployplan.Skip,
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.gone", Label: "${resources.jobs.gone.id}"}},
+	}
+	assert.ErrorContains(t, p.CheckReferencesToDeleted(), "cannot plan resources.experiments.exp: ${resources.jobs.gone.id} refers to resources.jobs.gone")
 }

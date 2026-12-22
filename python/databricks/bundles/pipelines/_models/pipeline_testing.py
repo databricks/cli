@@ -22,8 +22,6 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class PipelineTesting:
     """
-    :meta private: [EXPERIMENTAL]
-
     Test configuration for a pipeline.
     """
 
@@ -31,7 +29,7 @@ class PipelineTesting:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Packages that only the tests need. Test-only updates install them in addition to the
+    [Beta] Packages that only the tests need. Test-only updates install them in addition to the
     pipeline's `environment`. Other updates do not.
     """
 
@@ -39,7 +37,7 @@ class PipelineTesting:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] The workspace files and folders that hold the pipeline's tests. They must not overlap the
+    [Beta] The workspace files and folders that hold the pipeline's tests. They must not overlap the
     pipeline's `libraries`.
     """
 
@@ -58,7 +56,7 @@ class PipelineTestingDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Packages that only the tests need. Test-only updates install them in addition to the
+    [Beta] Packages that only the tests need. Test-only updates install them in addition to the
     pipeline's `environment`. Other updates do not.
     """
 
@@ -66,7 +64,7 @@ class PipelineTestingDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] The workspace files and folders that hold the pipeline's tests. They must not overlap the
+    [Beta] The workspace files and folders that hold the pipeline's tests. They must not overlap the
     pipeline's `libraries`.
     """
 

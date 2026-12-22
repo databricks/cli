@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/atomicfile"
@@ -37,6 +38,10 @@ type Snapshot struct {
 	// Intentionally not part of the snapshot state because it may be moved by the user.
 	snapshotPath string
 
+	// localRoot is the absolute sync root. Save recreates a deleted .databricks
+	// only below it.
+	localRoot string
+
 	// New indicates if this is a fresh snapshot or if it was loaded from disk.
 	New bool `json:"-"`
 
@@ -49,9 +54,6 @@ type Snapshot struct {
 
 	// Path in workspace for project repo
 	RemotePath string `json:"remote_path"`
-
-	// See [SyncOptions.ProtectedPaths].
-	protected []string
 
 	*SnapshotState
 }
@@ -74,6 +76,7 @@ func NewSnapshot(localFiles []fileset.File, opts *SyncOptions) (*Snapshot, error
 
 	return &Snapshot{
 		snapshotPath:  snapshotPath,
+		localRoot:     opts.LocalRoot.Native(),
 		New:           true,
 		Version:       LatestSnapshotVersion,
 		Host:          opts.Host,
@@ -111,6 +114,7 @@ func newSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
 
 	return &Snapshot{
 		snapshotPath: path,
+		localRoot:    opts.LocalRoot.Native(),
 		New:          true,
 
 		Version:    LatestSnapshotVersion,
@@ -130,10 +134,81 @@ func (s *Snapshot) Save(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to json marshal in-memory snapshot: %w", err)
 	}
-	if err := atomicfile.Write(s.snapshotPath, bytes, 0o644); err != nil {
+	err = atomicfile.Write(s.snapshotPath, bytes, 0o644)
+	if errors.Is(err, fs.ErrNotExist) && s.recreateSnapshotDir(ctx) {
+		err = atomicfile.Write(s.snapshotPath, bytes, 0o644)
+	}
+	if err != nil {
 		return fmt.Errorf("failed to write sync snapshot to disk: %v", err) //nolint:errorlint // files.Upload treats fs.ErrPermission as a workspace permission problem; this is a local file
 	}
 	return nil
+}
+
+// recreateSnapshotDir recreates the snapshot directory after the user deleted
+// the .databricks directory that holds it (or a directory under it) while sync
+// --watch was running, and reports whether it did. Only a .databricks below the
+// sync root qualifies, so a state directory elsewhere (DATABRICKS_BUNDLE_TMP)
+// or an unrelated ~/.databricks is never touched.
+func (s *Snapshot) recreateSnapshotDir(ctx context.Context) bool {
+	snapshotDir, err := filepath.Abs(filepath.Dir(s.snapshotPath))
+	if err != nil {
+		return false
+	}
+	stateDir := snapshotDir
+	for filepath.Base(stateDir) != ".databricks" {
+		parent := filepath.Dir(stateDir)
+		if parent == stateDir {
+			return false
+		}
+		stateDir = parent
+	}
+	rel, err := filepath.Rel(s.localRoot, stateDir)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	below, err := filepath.Rel(stateDir, snapshotDir)
+	if err != nil {
+		return false
+	}
+
+	// Modes match a fresh run. SnapshotPath creates sync-snapshots with 0o755,
+	// and for `databricks sync` (.databricks/sync-snapshots) .databricks too.
+	// For bundles, Bundle.LocalStateDir creates .databricks and the state
+	// directories under it with 0o700.
+	names := strings.Split(below, string(filepath.Separator))
+	stateMode := os.FileMode(0o700)
+	if len(names) == 1 {
+		stateMode = 0o755
+	}
+	if err := mkdirExisting(stateDir, stateMode); err != nil {
+		log.Debugf(ctx, "Cannot recreate %s: %s", filepath.ToSlash(stateDir), err)
+		return false
+	}
+	WriteGitIgnore(ctx, filepath.Dir(stateDir))
+	dir := stateDir
+	for i, name := range names {
+		dir = filepath.Join(dir, name)
+		mode := os.FileMode(0o700)
+		if i == len(names)-1 {
+			mode = 0o755
+		}
+		if err := mkdirExisting(dir, mode); err != nil {
+			log.Debugf(ctx, "Cannot recreate %s: %s", filepath.ToSlash(dir), err)
+			return false
+		}
+	}
+	return true
+}
+
+// mkdirExisting creates dir unless it exists. It never creates a parent: when
+// the user deletes the sync root while this runs, a recursive mkdir would
+// bring the root back, so the missing parent must fail the recovery instead.
+func mkdirExisting(dir string, mode os.FileMode) error {
+	err := os.Mkdir(dir, mode)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	return err
 }
 
 func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
@@ -179,7 +254,7 @@ func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error
 	return snapshot, nil
 }
 
-func (s *Snapshot) diff(ctx context.Context, all []fileset.File) (diff, error) {
+func (s *Snapshot) diff(ctx context.Context, all []fileset.File, protected []string) (diff, error) {
 	currentState := s.SnapshotState
 	if err := currentState.validate(); err != nil {
 		return diff{}, fmt.Errorf("error parsing existing sync state. Please delete your existing sync snapshot file (%s) and retry: %w", s.snapshotPath, err)
@@ -194,8 +269,8 @@ func (s *Snapshot) diff(ctx context.Context, all []fileset.File) (diff, error) {
 	// deleting their remote copies. The file list already leaves them out, but
 	// a notebook whose type cannot be read keeps its previous remote name, so
 	// the target state is filtered too, which keeps it from being uploaded.
-	currentState.forget(s.protected)
-	targetState.forget(s.protected)
+	currentState.forget(protected)
+	targetState.forget(protected)
 
 	// Compute diff to apply to get from current state to new target state.
 	diff := computeDiff(targetState, currentState)

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created cluster_policies.my_policy
 Created jobs.my_job
@@ -14,7 +15,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 {
   "job_clusters[job_cluster_key='gated'].new_cluster.custom_tags": {
     "action": "skip",
-    "reason": "remote_addition",
+    "reason": "set_by_policy",
     "remote": {
       "CostCenter": "from-policy"
     }

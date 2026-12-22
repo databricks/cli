@@ -129,6 +129,7 @@ func GetDefaultWarehouse(ctx context.Context, w *databricks.WorkspaceClient) (*s
 
 // listUsableWarehouses returns warehouses the user has permission to use.
 // This uses the skip_cannot_use=true parameter to filter out inaccessible warehouses.
+// It reads a single page: the API paginates only when page_size is set, and it is not, so the page holds every warehouse.
 func listUsableWarehouses(ctx context.Context, w *databricks.WorkspaceClient) ([]sql.EndpointInfo, error) {
 	// The SDK doesn't expose skip_cannot_use parameter, so we use the raw API
 	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
@@ -150,13 +151,17 @@ func listUsableWarehouses(ctx context.Context, w *databricks.WorkspaceClient) ([
 }
 
 // SelectWarehouse prompts the user to select a SQL warehouse and returns the warehouse ID.
+// Only warehouses the user can use are offered.
 // Warehouses are sorted by state (running first) so the default selection is the best available.
 // In non-interactive mode, returns the first (best) warehouse automatically.
 // The description parameter is shown before the picker (if non-empty).
 func SelectWarehouse(ctx context.Context, w *databricks.WorkspaceClient, description string, filters ...warehouseFilter) (string, error) {
-	all, err := w.Warehouses.ListAll(ctx, sql.ListWarehousesRequest{})
+	all, err := listUsableWarehouses(ctx, w)
 	if err != nil {
-		return "", fmt.Errorf("list warehouses: %w", err)
+		return "", err
+	}
+	if len(all) == 0 {
+		return "", fmt.Errorf("%w: there is no SQL warehouse you can use (CAN_USE is required)", ErrNoCompatibleWarehouses)
 	}
 
 	warehouses := sortWarehousesByState(all)

@@ -17,6 +17,13 @@ cached files: 1
 >>> [CLI] skills read-file guide-skill references/guide.md
 manifest requests: 1
 
+=== An empty file is stored like any other
+
+>>> [CLI] skills read-file guide-skill references/empty.md
+cached files: 1
+
 === With the server down, the stored file is read from the cache
 
 >>> [CLI] skills read guide-skill
+
+>>> [CLI] skills read-file guide-skill references/empty.md

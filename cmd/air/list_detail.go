@@ -22,10 +22,18 @@ func runDetailText(ctx context.Context, w *databricks.WorkspaceClient, runID int
 		}
 		return "", fmt.Errorf("failed to fetch run: %w", err)
 	}
+	return runDetailTextOf(ctx, w, run, runID, taskKey)
+}
+
+// runDetailTextOf is runDetailText on a run already fetched.
+func runDetailTextOf(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run, runID int64, taskKey string) (string, error) {
+	checked, rawDetails := newPreemptionChecker(w).markPreempted(ctx, run, true)
 	run, data, err := taskView(run, taskKey)
 	if err != nil {
 		return "", err
 	}
+	data.rawRunDetails = rawDetails
+	data.retryCountUnknown = !checked
 
 	// As in `air get`: an ai_runtime_task run keeps its experiment, accelerators
 	// and config path on the task.
@@ -59,7 +67,12 @@ func runLogsSnapshot(ctx context.Context, w *databricks.WorkspaceClient, runID i
 		}
 		return "", fmt.Errorf("failed to fetch run status: %w", err)
 	}
-	status := projectRunStatus(run)
+	return runLogsSnapshotOf(ctx, w, run, runID, taskKey)
+}
+
+// runLogsSnapshotOf is runLogsSnapshot on a run already fetched.
+func runLogsSnapshotOf(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run, runID int64, taskKey string) (string, error) {
+	status := newLogPreemptionTracker(w).project(ctx, run)
 
 	req := logRequest{
 		runID:      runID,

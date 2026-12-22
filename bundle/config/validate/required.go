@@ -149,6 +149,23 @@ func errorForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 		})
 	}
 
+	agents := b.Config.Value().Get("resources").Get("zero_ops_agents")
+	for key := range b.Config.Resources.ZeroOpsAgents {
+		maintenance := agents.Get(key).Get("automatic_maintenance")
+		if ref, ok := maintenance.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+			continue
+		}
+		if isMissingOrEmptyString(maintenance.Get("mode")) {
+			path := structpath.NewPath(nil, "resources", "zero_ops_agents", key)
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   "automatic_maintenance.mode is required",
+				Locations: b.Config.GetLocationsOf(path),
+				Paths:     []*structpath.PathNode{path},
+			})
+		}
+	}
+
 	// sql_warehouses.name is optional in the SDK (json:"name,omitempty") but required
 	// by the backend, which rejects whitespace-only names (name.trim.nonEmpty).
 	for key, warehouse := range b.Config.Resources.SqlWarehouses {
@@ -208,26 +225,96 @@ func errorForInvalidGrants(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 	return diags
 }
 
-// errorForInvalidSecretScopePermissions errors when a permission names no principal.
+// errorForPermissionsWithoutPrincipal errors for resource permissions that name no user,
+// group or service principal. The permissions API rejects them, so deploy would fail after
+// the resource itself was created, and plan cannot diff such an entry against the deployed
+// permissions (they are keyed by principal). FixPermissions already drops these entries for
+// most resource types; this catches the ones it skips (secret scopes, cluster policies).
 // Wrong-typed values are already empty here (normalization only warns and drops them).
-func errorForInvalidSecretScopePermissions(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+func errorForPermissionsWithoutPrincipal(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := diag.Diagnostics{}
 
-	for key, scope := range b.Config.Resources.SecretScopes {
-		for i, perm := range scope.Permissions {
-			if perm.UserName != "" || perm.GroupName != "" || perm.ServicePrincipalName != "" {
-				continue
+	_, err := dyn.MapByPattern(
+		b.Config.Value(),
+		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("permissions"), dyn.AnyIndex()),
+		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			// A whole-entry reference (e.g. "${resources.cluster_policies.base.permissions[0]}")
+			// is checked where the referenced entry is defined. Not for secret scopes:
+			// SecretScopeFixups reads their permissions before references are resolved, so such
+			// an entry fails deploy there.
+			if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) && p[1].Key() != "secret_scopes" {
+				return v, nil
 			}
-			// ApplyBundlePermissions rebuilds permissions via convert.FromTyped and drops
-			// per-entry locations, so point at the scope.
+			if !isMissingOrEmptyString(v.Get("user_name")) ||
+				!isMissingOrEmptyString(v.Get("group_name")) ||
+				!isMissingOrEmptyString(v.Get("service_principal_name")) {
+				return v, nil
+			}
+			// Entries that ApplyBundlePermissions copies from the top-level permissions have no
+			// location of their own; point at the resource.
+			locations := v.Locations()
+			if len(locations) == 0 {
+				locations = b.Config.GetLocationsOf(dyn.ToStructPath(p[:3]))
+			}
 			diags = diags.Append(diag.Diagnostic{
 				Severity:  diag.Error,
-				Summary:   "secret scope permission principal is required",
+				Summary:   "permission principal is required",
 				Detail:    "Set one of user_name, group_name or service_principal_name",
-				Locations: b.Config.GetLocationsOf(structpath.NewPath(nil, "resources", "secret_scopes", key)),
-				Paths:     structpath.NewPathSlice("resources", "secret_scopes", key, "permissions", i),
+				Locations: locations,
+				Paths:     dyn.ToStructPaths(p),
 			})
-		}
+			return v, nil
+		},
+	)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	sortDiagnostics(diags)
+
+	return diags
+}
+
+// errorForAppEnvWithoutSource errors for inline app env entries with neither value nor
+// value_from: the Deploy API rejects them without naming the entry. An empty value, for
+// example from a variable that resolves to "", is dropped by omitempty and ends up here.
+// A ${resources...} value that resolves to "" only after Initialize is not caught here.
+func errorForAppEnvWithoutSource(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	diags := diag.Diagnostics{}
+
+	_, err := dyn.MapByPattern(
+		b.Config.Value(),
+		dyn.NewPattern(dyn.Key("resources"), dyn.Key("apps"), dyn.AnyKey()),
+		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			// config or config.env can be a reference (e.g. "${resources.apps.base.config}")
+			// that is resolved at deploy time; the referenced entries are checked where they
+			// are defined.
+			env, ok := v.Get("config").Get("env").AsSequence()
+			if !ok {
+				return v, nil
+			}
+			for i, e := range env {
+				// Same for a whole-entry reference (e.g. "${resources.apps.base.config.env[0]}").
+				if s, ok := e.AsString(); ok && dynvar.IsPureVariableReference(s) {
+					continue
+				}
+				if !isMissingOrEmptyString(e.Get("value")) || !isMissingOrEmptyString(e.Get("value_from")) {
+					continue
+				}
+				name, _ := e.Get("name").AsString()
+				diags = diags.Append(diag.Diagnostic{
+					Severity:  diag.Error,
+					Summary:   fmt.Sprintf("app environment variable %q must set value or value_from", name),
+					Detail:    "Set a non-empty value, or set value_from to reference an app resource. A value that resolves to an empty string is not supported",
+					Locations: e.Locations(),
+					Paths:     dyn.ToStructPaths(p.Append(dyn.Key("config"), dyn.Key("env"), dyn.Index(i))),
+				})
+			}
+			return v, nil
+		},
+	)
+	if err != nil {
+		return diag.FromErr(err)
 	}
 
 	sortDiagnostics(diags)
@@ -262,7 +349,8 @@ func isMissingOrEmptySequence(v dyn.Value) bool {
 func (f *required) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := errorForMissingFields(ctx, b)
 	diags = diags.Extend(errorForInvalidGrants(ctx, b))
-	diags = diags.Extend(errorForInvalidSecretScopePermissions(ctx, b))
+	diags = diags.Extend(errorForPermissionsWithoutPrincipal(ctx, b))
+	diags = diags.Extend(errorForAppEnvWithoutSource(ctx, b))
 	if diags.HasError() {
 		return diags
 	}

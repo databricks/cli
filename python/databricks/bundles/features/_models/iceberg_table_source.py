@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.core._variable import VariableOr, VariableOrOptional
+from databricks.bundles.features._models.date_partition import (
+    DatePartition,
+    DatePartitionParam,
+)
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -34,6 +38,14 @@ class IcebergTableSource:
     [Private Preview] Schema of the resulting dataframe after transformations, in Spark StructType JSON format (from df.schema.json()).
     Required if transformation_sql is specified.
     Example: {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}
+    """
+
+    date_partition: VariableOrOptional[DatePartition] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+    Partition/event-time skew must be within the source's settling delay.
     """
 
     filter_condition: VariableOrOptional[str] = None
@@ -78,6 +90,14 @@ class IcebergTableSourceDict(TypedDict, total=False):
     [Private Preview] Schema of the resulting dataframe after transformations, in Spark StructType JSON format (from df.schema.json()).
     Required if transformation_sql is specified.
     Example: {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}
+    """
+
+    date_partition: VariableOrOptional[DatePartitionParam]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+    Partition/event-time skew must be within the source's settling delay.
     """
 
     filter_condition: VariableOrOptional[str]

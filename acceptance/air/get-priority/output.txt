@@ -1,0 +1,55 @@
+
+=== priority returned by Jobs (text)
+
+>>> [CLI] air get 123
+
+╭─ Metadata ─────────────────────────────────────────────────────╮
+│                                                                │
+│  Run ID        123                                             │
+│  Status        ● SUCCESS                                       │
+│  Submitted     N/A                                             │
+│  Retries       0                                               │
+│  Max Retries   N/A                                             │
+│  Duration      N/A                                             │
+│  Experiment    my-exp                                          │
+│  MLflow Run    N/A                                             │
+│  User          user@example.com                                │
+│  Accelerators  1x A10                                          │
+│  Priority      HIGH                                            │
+│  Environment   N/A                                             │
+│                                                                │
+╰────────────────────────────────────────────────────────────────╯
+
+Run URL:    [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
+
+=== priority returned by Jobs (json)
+
+>>> [CLI] air get 123 -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "run_id": "123",
+    "task_key": "train",
+    "status": "SUCCESS",
+    "started_at": null,
+    "duration_seconds": null,
+    "attempt_number": 0,
+    "experiment_name": "my-exp",
+    "dashboard_url": "[DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]",
+    "mlflow_url": null,
+    "mlflow_experiment_id": null,
+    "mlflow_run_id": null,
+    "est_remaining_seconds": null,
+    "est_percent_complete": null,
+    "user": "user@example.com",
+    "accelerator_type": "GPU_1xA10",
+    "num_accelerators": 1,
+    "priority_class": "HIGH",
+    "environment_version": null,
+    "base_environment": null,
+    "max_retries": null,
+    "mlflow_run_name": null,
+    "sweep": null
+  }
+}

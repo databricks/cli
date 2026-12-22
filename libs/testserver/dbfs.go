@@ -50,15 +50,8 @@ func (s *FakeWorkspace) dbfsState() *fakeDbfs {
 	return s.dbfs
 }
 
-func dbfsError(statusCode int, errorCode, message string) Response {
-	return Response{
-		StatusCode: statusCode,
-		Body:       map[string]string{"error_code": errorCode, "message": message},
-	}
-}
-
 func dbfsNotFound(p string) Response {
-	return dbfsError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("No file or directory exists on path %s.", p))
+	return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("No file or directory exists on path %s.", p))
 }
 
 func dbfsCleanPath(p string) string {
@@ -77,7 +70,9 @@ func (d *fakeDbfs) mkdirs(p string) *Response {
 			break
 		}
 		if _, isFile := d.files[dir]; isFile {
-			resp := dbfsError(400, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("A file or directory already exists at the input path %s.", dir))
+			// The real mkdirs message (recorded on AWS) names the file by its storage URL
+			// (s3a://<bucket>/...), which the fake doesn't have. Create under a file reuses it.
+			resp := apiError(400, "RESOURCE_ALREADY_EXISTS", "Path is a file: dbfs:"+dir)
 			return &resp
 		}
 		if _, isDir := d.dirs[dir]; isDir {
@@ -139,7 +134,7 @@ func (s *FakeWorkspace) DbfsList(req Request) Response {
 func (s *FakeWorkspace) DbfsMkdirs(req Request) Response {
 	var request files.MkDirs
 	if err := json.Unmarshal(req.Body, &request); err != nil {
-		return dbfsError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	defer s.LockUnlock()()
 	if resp := s.dbfsState().mkdirs(dbfsCleanPath(request.Path)); resp != nil {
@@ -151,17 +146,17 @@ func (s *FakeWorkspace) DbfsMkdirs(req Request) Response {
 func (s *FakeWorkspace) DbfsCreate(req Request) Response {
 	var request files.Create
 	if err := json.Unmarshal(req.Body, &request); err != nil {
-		return dbfsError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	defer s.LockUnlock()()
 	d := s.dbfsState()
 	p := dbfsCleanPath(request.Path)
 
 	if _, isDir := d.dirs[p]; isDir {
-		return dbfsError(400, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("A directory already exists at the input path %s.", p))
+		return apiError(400, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("A directory already exists at the input path %s.", p))
 	}
 	if _, isFile := d.files[p]; isFile && !request.Overwrite {
-		return dbfsError(400, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("A file or directory already exists at the input path %s.", p))
+		return apiError(400, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("A file or directory already exists at the input path %s.", p))
 	}
 	// Like the real API, creating a file creates its missing parent directories.
 	if resp := d.mkdirs(path.Dir(p)); resp != nil {
@@ -176,19 +171,19 @@ func (s *FakeWorkspace) DbfsCreate(req Request) Response {
 func (s *FakeWorkspace) DbfsAddBlock(req Request) Response {
 	var request files.AddBlock
 	if err := json.Unmarshal(req.Body, &request); err != nil {
-		return dbfsError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	data, err := base64.StdEncoding.DecodeString(request.Data)
 	if err != nil {
-		return dbfsError(400, "INVALID_PARAMETER_VALUE", "data is not valid base64: "+err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", "data is not valid base64: "+err.Error())
 	}
 	defer s.LockUnlock()()
 	h, ok := s.dbfsState().handles[request.Handle]
 	if !ok {
-		return dbfsError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("No such stream with handle: %d.", request.Handle))
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("No such stream with handle: %d.", request.Handle))
 	}
 	if len(data) > dbfsMaxBlockSize {
-		return dbfsError(400, "MAX_BLOCK_SIZE_EXCEEDED", fmt.Sprintf("Block size %d exceeds the maximum of %d bytes.", len(data), dbfsMaxBlockSize))
+		return apiError(400, "MAX_BLOCK_SIZE_EXCEEDED", fmt.Sprintf("Block size %d exceeds the maximum of %d bytes.", len(data), dbfsMaxBlockSize))
 	}
 	h.data = append(h.data, data...)
 	return Response{Body: map[string]any{}}
@@ -197,13 +192,13 @@ func (s *FakeWorkspace) DbfsAddBlock(req Request) Response {
 func (s *FakeWorkspace) DbfsClose(req Request) Response {
 	var request files.Close
 	if err := json.Unmarshal(req.Body, &request); err != nil {
-		return dbfsError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	defer s.LockUnlock()()
 	d := s.dbfsState()
 	h, ok := d.handles[request.Handle]
 	if !ok {
-		return dbfsError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("No such stream with handle: %d.", request.Handle))
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("No such stream with handle: %d.", request.Handle))
 	}
 	delete(d.handles, request.Handle)
 	d.files[h.path] = dbfsFile{data: h.data, modTime: nowMilli()}
@@ -217,7 +212,7 @@ func (s *FakeWorkspace) DbfsRead(req Request) Response {
 	p := dbfsCleanPath(q.Get("path"))
 
 	if _, isDir := d.dirs[p]; isDir {
-		return dbfsError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("The path %s is a directory.", p))
+		return apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("The path %s is a directory.", p))
 	}
 	f, ok := d.files[p]
 	if !ok {
@@ -228,18 +223,18 @@ func (s *FakeWorkspace) DbfsRead(req Request) Response {
 	if v := q.Get("offset"); v != "" {
 		var err error
 		if offset, err = strconv.ParseInt(v, 10, 64); err != nil || offset < 0 {
-			return dbfsError(400, "INVALID_PARAMETER_VALUE", "offset must be a non-negative integer")
+			return apiError(400, "INVALID_PARAMETER_VALUE", "offset must be a non-negative integer")
 		}
 	}
 	length := int64(dbfsDefaultReadLen)
 	if v := q.Get("length"); v != "" {
 		var err error
 		if length, err = strconv.ParseInt(v, 10, 64); err != nil || length < 0 {
-			return dbfsError(400, "INVALID_PARAMETER_VALUE", "length must be a non-negative integer")
+			return apiError(400, "INVALID_PARAMETER_VALUE", "length must be a non-negative integer")
 		}
 	}
 	if length > dbfsMaxReadSize {
-		return dbfsError(400, "MAX_READ_SIZE_EXCEEDED", fmt.Sprintf("Read length %d exceeds the maximum of %d bytes.", length, dbfsMaxReadSize))
+		return apiError(400, "MAX_READ_SIZE_EXCEEDED", fmt.Sprintf("Read length %d exceeds the maximum of %d bytes.", length, dbfsMaxReadSize))
 	}
 	start := min(offset, int64(len(f.data)))
 	end := min(start+length, int64(len(f.data)))
@@ -253,7 +248,7 @@ func (s *FakeWorkspace) DbfsRead(req Request) Response {
 func (s *FakeWorkspace) DbfsDelete(req Request) Response {
 	var request files.Delete
 	if err := json.Unmarshal(req.Body, &request); err != nil {
-		return dbfsError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	defer s.LockUnlock()()
 	d := s.dbfsState()
@@ -282,7 +277,7 @@ func (s *FakeWorkspace) DbfsDelete(req Request) Response {
 	}
 	if len(children) > 0 && !request.Recursive {
 		// The real API used to answer IO_ERROR; it now sends BAD_REQUEST with this message.
-		return dbfsError(400, "BAD_REQUEST", "Directory is not empty. Use recursive delete or remove contents first.")
+		return apiError(400, "BAD_REQUEST", "Directory is not empty. Use recursive delete or remove contents first.")
 	}
 	for _, child := range children {
 		delete(d.files, child)

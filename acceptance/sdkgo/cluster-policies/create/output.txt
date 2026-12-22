@@ -1,0 +1,94 @@
+
+=== create with flags
+
+>>> [CLI] cluster-policies create --name flags --definition {"spark_version":{"type":"fixed","value":"13.3.x-scala2.12"}} --description from flags --max-clusters-per-user 3
+{
+  "policy_id": "[UUID][0]"
+}
+
+=== create with --json: a quoted integer and libraries
+
+>>> [CLI] cluster-policies create --json {"name": "json", "definition": "{}", "max_clusters_per_user": "5", "libraries": [{"pypi": {"package": "requests"}}, {"jar": "dbfs:/a.jar"}]}
+{
+  "policy_id": "[UUID][1]"
+}
+
+=== --json sets its keys over the flags, a zero value included
+
+>>> [CLI] cluster-policies create --name from-flag --description from-flag --max-clusters-per-user 2 --json {"name": "from-json", "max_clusters_per_user": 0}
+{
+  "policy_id": "[UUID][2]"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] cluster-policies create --json {"name": "unknown", "not_a_field": true}
+Warning: unknown field: not_a_field
+  in (inline):1:22
+
+{
+  "policy_id": "[UUID][3]"
+}
+
+=== -o json
+
+>>> [CLI] cluster-policies create --name json-output -o json
+{
+  "policy_id": "[UUID][4]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //policies
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "definition": "{\"spark_version\":{\"type\":\"fixed\",\"value\":\"13.3.x-scala2.12\"}}",
+    "description": "from flags",
+    "max_clusters_per_user": 3,
+    "name": "flags"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "definition": "{}",
+    "libraries": [
+      {
+        "pypi": {
+          "package": "requests"
+        }
+      },
+      {
+        "jar": "dbfs:/a.jar"
+      }
+    ],
+    "max_clusters_per_user": 5,
+    "name": "json"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "description": "from-flag",
+    "max_clusters_per_user": 0,
+    "name": "from-json"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "name": "unknown"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "name": "json-output"
+  }
+}

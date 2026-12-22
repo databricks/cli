@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -61,15 +62,20 @@ fields are kept so that bit positions stay stable.`,
 	cmd.Flags().BoolVar(&validate, "validate", false, "Fail if the embedded schema is missing fields instead of printing the merged schema")
 	cmd.Flags().StringVar(&base, "base", "", "With --validate, also fail unless the schema in this schema.deflate file (e.g. from main) is a prefix of the embedded one")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		fresh, err := bundlebitmap.WalkSchema(reflect.TypeFor[bundle.Telemetry]())
+		fresh, renames, err := bundlebitmap.WalkSchema(reflect.TypeFor[bundle.Telemetry]())
 		if err != nil {
 			return err
 		}
 		embedded := bundlebitmap.EmbeddedSchema()
-		merged, added := bundlebitmap.Merge(embedded, fresh)
+		merged, added := bundlebitmap.Merge(embedded, fresh, renames)
 		if validate {
 			if len(added) > 0 {
 				return fmt.Errorf("embedded schema is out of date, %d field(s) missing:\n%s\nrun 'task generate-bitmap-schema' to update", len(added), strings.Join(added, "\n"))
+			}
+			// A rename takes over an existing bit, so it adds nothing; the Builder still only knows
+			// the old path until the schema is regenerated.
+			if !slices.Equal(merged, embedded) {
+				return errors.New("embedded schema is out of date: a renamed field still has its old path\nrun 'task generate-bitmap-schema' to update")
 			}
 			if base != "" {
 				compressed, err := os.ReadFile(base)
@@ -80,7 +86,7 @@ fields are kept so that bit positions stay stable.`,
 				if err != nil {
 					return fmt.Errorf("%s: %w", base, err)
 				}
-				if err := bundlebitmap.CheckAppendOnly(baseSchema, embedded); err != nil {
+				if err := bundlebitmap.CheckAppendOnly(baseSchema, embedded, renames); err != nil {
 					return fmt.Errorf("%s: %w", base, err)
 				}
 			}

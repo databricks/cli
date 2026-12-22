@@ -2,6 +2,7 @@
 === Deploy project, branch, and role
 
 >>> [CLI] bundle deploy
+Bundle "inherited-role-conflict-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/inherited-role-conflict-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/inherited-role-conflict-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
@@ -32,6 +33,7 @@ API error_code: BAD_REQUEST
 API message: role with that name already exists
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 failed
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

@@ -27,7 +27,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 	bundle.ApplySeqContext(ctx, b,
 		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)
-		// Warns and removes any internal resource fields set by the user.
+		// Fails if the user's configuration sets an internal resource type.
 		mutator.RejectInternalResources(),
 
 		// Reads (dynamic): resource.*.*
@@ -162,6 +162,22 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// After PythonMutator, mutators must not change bundle resources, or such changes are not
 		// going to be visible in Python code.
 
+		// Reads (dynamic): resources.*.*
+		// Rejects resource keys containing "." or "[": the direct engine cannot resolve them.
+		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).
+		// Runs after PythonMutator so it also sees resources defined in Python.
+		validate.NoPathSyntaxInResourceKey(),
+
+		// Reads (typed): resources.{catalogs,schemas,volumes}.*.{name,catalog_name,schema_name}
+		// Warns about UC names that several bundle resources define. Runs after PythonMutator
+		// so it sees the whole configuration once.
+		resourcemutator.WarnDuplicateUCNames(),
+
+		// Reads (dynamic and typed): resources.*.** (searches for ${resources.*} references), resources.*.*.{grants,permissions,lifecycle.depends_on}
+		// Updates (typed): resources.pipelines.*.lifecycle.depends_on (adds the grants and permissions of the resources a pipeline depends on)
+		// Runs after all Python mutators so that it sees the final config, including pipelines and grants added from Python.
+		resourcemutator.CapturePipelineDependencies(),
+
 		// Warn when the deprecated pipeline-level development property is set by the user.
 		// Must run after PythonMutator to see development values set by Python mutators.
 		validate.PipelineDevelopmentDeprecated(),
@@ -215,9 +231,19 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reject configured job_runs.idempotency_token; the CLI sets it on run-now.
 		validate.ValidateJobRunIdempotencyToken(),
 
+		// Reads (dynamic): resources.*.*
+		// Rejects resource keys containing "*"; they can't be referenced and --select treats "*" as a pattern.
+		// Runs after PythonMutator so resources defined in Python are checked too.
+		validate.NoStarInResourceKey(),
+
 		// Reads (dynamic): resources.postgres_data_apis.*
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
 		validate.PostgresDataApiSettings(),
+
+		// Reads (dynamic): libraries.LibraryListPatterns() (cluster, cluster policy and job task libraries)
+		// Rejects a library entry that sets no library type (e.g. "wheel:" instead of "whl:").
+		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).
+		validate.LibraryType(),
 
 		// Reject invalid job_runs.lifecycle.triggers (empty, false, prevent_destroy).
 		mutator.ValidateJobRunTriggers(),
@@ -237,6 +263,13 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		permissions.PermissionDiagnostics(),
 
 		mutator.TranslatePaths(),
+
+		// Reads (dynamic): resources.apps.*.thumbnail_path
+		// Updates (dynamic): resources.apps.*.thumbnail
+		// Must run after PythonMutator: thumbnail is internal and not declared by the PyDABs App
+		// model, so exposing it to Python would fail resource loading. And after TranslatePaths,
+		// which makes thumbnail_path relative to the sync root for apps from YAML and Python alike.
+		resourcemutator.ConfigureAppThumbnail(),
 
 		// Reads (typed): b.Config.Experimental.PythonWheelWrapper, b.Config.Workspace.SyncMode (checks Python wheel wrapper and deployment mode settings)
 		// Reads (dynamic): resources.jobs.*.tasks (checks for tasks with local libraries and incompatible DBR versions)

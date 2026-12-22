@@ -12,7 +12,9 @@ This is the Databricks CLI, a command-line interface for interacting with Databr
 
 **RULE: Keep each PR focused on one change.** Put unrelated cleanups, fixes, refactors and dependency bumps in a separate PR.
 
-**RULE: Before adding a new helper, search the codebase for an existing one.** Common homes: `libs/` (notably `libs/cmdio/`, `libs/env/`, `libs/filer/`, `libs/dyn/`, `libs/structs/`), `acceptance/bin/` (acceptance test helpers), `internal/mocks/` (generated mocks).
+**RULE: Keep the PR description short and current.** Use only the template's sections, aim for under 1,500 characters, and after every review round or fix rewrite it so it describes the PR as it is now; never append. What each section holds: `.agents/skills/pr-checklist/SKILL.md`, "PR description".
+
+**RULE: Before adding a new helper, search the codebase for an existing one.** Common homes: `libs/` (notably `libs/cmdio/`, `libs/env/`, `libs/filer/`, `libs/structs/`), `acceptance/bin/` (acceptance test helpers), `internal/mocks/` (generated mocks).
 
 **RULE: Use American English spelling in code, comments, and docs (color, behavior).** API wire values such as `CANCELLED` keep their upstream spelling.
 
@@ -27,7 +29,7 @@ This is the Databricks CLI, a command-line interface for interacting with Databr
 - `./task checks` - Run quick checks (tidy, whitespace, links)
 - `./task generate` - Run all generators (see `.agents/rules/auto-generated-files.md`)
 
-Every acceptance test runs locally against the fake server in `libs/testserver`. `Cloud = true` in a `test.toml` means the test *also* runs against a real workspace — never that it skips the local run. The `integration/` tree is deprecated; coverage that needs a real workspace goes into an acceptance test with `Cloud = true`. See `.agents/rules/testing.md`.
+Every acceptance test runs locally against the fake server in `libs/testserver`. `Cloud = true` in a `test.toml` means the test *also* runs against a real workspace — never that it skips the local run. Coverage that needs a real workspace goes into an acceptance test with `Cloud = true`. See `.agents/rules/testing.md`.
 
 **RULE: Use `git rm` to remove and `git mv` to rename files.**
 
@@ -44,7 +46,7 @@ If `./task lint` reports issues in files under a *different* or deleted worktree
 
 - `cmd/` - Cobra commands. `cmd/workspace/` and `cmd/account/` are generated.
 - `bundle/` - Bundles: `config/` (loading, validation, schema), `config/mutator/` and `mutator/` (the configuration transformation pipeline; each mutator implements `Mutator`), `phases/` (high-level deployment phases), `direct/` (the deployment engine).
-- `libs/` - Shared libraries: `dyn/` (dynamic configuration values), `filer/` (local, DBFS, workspace file systems), `auth/`, `sync/`.
+- `libs/` - Shared libraries: `filer/` (local, DBFS, workspace file systems), `auth/`, `sync/`, `structs/` (paths, access and diffs on typed structs). `dyn/` (dynamic configuration values) is deprecated: don't add imports of it (`.agents/rules/libs-dyn.md`).
 
 Bundles are deployed by the direct engine, which calls the APIs without Terraform. The Terraform engine was removed in v1.20.0: `bundle.engine: terraform` and `DATABRICKS_BUNDLE_ENGINE=terraform` are rejected, and existing Terraform state is migrated to the direct engine before the command runs.
 

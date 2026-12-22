@@ -159,9 +159,18 @@ func TestDARLimitationsURL(t *testing.T) {
 		cloud environment.Cloud
 		want  string
 	}{
-		{cloud: environment.CloudAWS, want: "https://docs.databricks.com/aws/en/artifact-registry/#limitations"},
-		{cloud: environment.CloudAzure, want: "https://learn.microsoft.com/azure/databricks/artifact-registry/#limitations"},
-		{cloud: environment.CloudGCP, want: "https://docs.databricks.com/gcp/en/artifact-registry/#limitations"},
+		{
+			cloud: environment.CloudAWS,
+			want:  "https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations",
+		},
+		{
+			cloud: environment.CloudAzure,
+			want:  "https://learn.microsoft.com/azure/databricks/artifact-registry/?accept=text/markdown#limitations",
+		},
+		{
+			cloud: environment.CloudGCP,
+			want:  "https://docs.databricks.com/gcp/en/artifact-registry/index.md#limitations",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.cloud), func(t *testing.T) {

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-deploy-cluster-simple" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created clusters.test_cluster
 Files: 2 uploaded, 0 deleted

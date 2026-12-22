@@ -2,11 +2,13 @@ package utils
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/bundle"
@@ -19,7 +21,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/statemgmt"
@@ -30,13 +31,12 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynref"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
-	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
@@ -55,6 +55,9 @@ type ProcessOptions struct {
 
 	// If true, call PopulateLocations()
 	IncludeLocations bool
+
+	// If true, call PopulateReferences()
+	IncludeReferences bool
 
 	// Function to call after phases.Initialize()
 	PostInitFunc func(context context.Context, b *bundle.Bundle) error
@@ -91,6 +94,9 @@ type ProcessOptions struct {
 	PreDeployChecks bool
 	Deploy          bool
 
+	// If true, FastValidate runs validate.FastValidateForMigration instead of validate.FastValidate.
+	FastValidateForMigration bool
+
 	// Path to pre-computed plan JSON file (direct engine only).
 	// When set, skips Build and PreDeployChecks phases (except the deployment state
 	// pull), and loads the plan from the file instead of calculating it. Artifact
@@ -115,6 +121,13 @@ func ProcessBundle(cmd *cobra.Command, opts ProcessOptions) (*bundle.Bundle, err
 // config or state. Deletion targets live only in state, so it must run after the
 // state is open; ResolveSelectors collapses the config/state key overlap.
 func validateSelectedResources(ctx context.Context, b *bundle.Bundle) error {
+	_, err := resolveSelectedResources(ctx, b)
+	return err
+}
+
+// resolveSelectedResources resolves --select against config and state, like
+// validateSelectedResources, and returns the resource keys it selects.
+func resolveSelectedResources(ctx context.Context, b *bundle.Bundle) ([]string, error) {
 	var keys []string
 	for _, group := range b.Config.Resources.AllResources() {
 		for name := range group.Resources {
@@ -124,8 +137,7 @@ func validateSelectedResources(ctx context.Context, b *bundle.Bundle) error {
 	for key := range b.DeploymentBundle.ExportState(ctx) {
 		keys = append(keys, key)
 	}
-	_, err := deployplan.ResolveSelectors(slices.Values(keys), b.Select)
-	return err
+	return deployplan.ResolveSelectors(slices.Values(keys), b.Select)
 }
 
 func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle, stateDesc *statemgmt.StateDesc, retErr error) {
@@ -152,6 +164,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// Load bundle config and apply target
 	b = root.MustConfigureBundle(cmd)
 
+	// The pending identity/me measurement, assigned once the deploy reaches the
+	// lineage-tagged context and read by the defer below. The call sends its one
+	// key within its own five-second context, so the receive cannot block past
+	// that.
+	var identityMe <-chan string
+
 	// Log deploy telemetry on all exit paths. This is a defer to ensure
 	// telemetry is logged even when the deploy command fails, for both
 	// diagnostic errors and regular Go errors.
@@ -163,6 +181,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			errMsg := logdiag.GetFirstErrorSummary(ctx)
 			if errMsg == "" && retErr != nil && !errors.Is(retErr, root.ErrAlreadyPrinted) {
 				errMsg = retErr.Error()
+			}
+			if identityMe != nil {
+				if key := <-identityMe; key != "" {
+					b.Metrics.SetBoolValue(key, true)
+				}
 			}
 			phases.LogDeployTelemetry(ctx, b, errMsg)
 		}()
@@ -208,6 +231,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
+	// Initialization resolves variable references, so note them before it runs.
+	var references dynref.Snapshot
+	if opts.IncludeReferences {
+		references = dynref.NewSnapshot(b.Config.Value())
+	}
+
 	if !opts.SkipInitialize {
 		t0 := time.Now()
 		phases.Initialize(ctx, b)
@@ -222,9 +251,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		// Include location information in the output if the flag is set.
 		if opts.IncludeLocations {
 			bundle.ApplyContext(ctx, b, mutator.PopulateLocations())
-			if logdiag.HasError(ctx) {
-				return b, nil, root.ErrAlreadyPrinted
-			}
+		}
+
+		// Include reference information in the output if the flag is set.
+		if opts.IncludeReferences {
+			bundle.ApplyContext(ctx, b, mutator.PopulateReferences(references))
 		}
 	}
 
@@ -260,7 +291,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	// Whether a deploy or plan records history. An enrollment check with the service runs in the
 	// background until the state mode is chosen below.
-	var recordsHistory <-chan bool
+	var recordsHistory <-chan phases.HistoryDecision
 
 	if shouldReadState {
 		// PullResourcesState depends on stateFiler which needs b.Config.Workspace.StatePath which is set in phases.Initialize
@@ -274,13 +305,19 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		ctx = WithLineage(ctx, stateDesc)
 		cmd.SetContext(ctx)
 
-		// Start the check only once ctx carries the lineage: the SDK's user agent appends into a
-		// slice shared by contexts derived from the same parent, so a request made in the
-		// background on the earlier ctx can overwrite the lineage entry and drop it from every
-		// later request of this command. A DMS-only state always records history, so it needs
-		// no check.
+		// Start the background requests only once ctx carries the lineage: the SDK's
+		// user agent appends into a slice shared by contexts derived from the same
+		// parent, so a request made in the background on the earlier ctx can
+		// overwrite the lineage entry and drop it from every later request of this
+		// command. A DMS-only state always records history, so it needs no check.
 		if (opts.Deploy || opts.PreDeployChecks) && !stateDesc.IsDMS() {
-			recordsHistory = recordsDeploymentHistory(ctx, b)
+			recordsHistory = phases.RecordsDeploymentHistory(ctx, b)
+		}
+
+		// The measurement covers the deploy's own read of the current user, so a
+		// read served from the cache starts none.
+		if opts.Deploy && b.CurrentUserReadFromSCIM {
+			identityMe = phases.StartIdentityMeShadow(ctx, b.WorkspaceClient(ctx))
 		}
 
 		// Record the engine the resolved state uses now, so deploy telemetry reports
@@ -303,7 +340,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	if opts.FastValidate {
 		t1 := time.Now()
-		bundle.ApplyContext(ctx, b, validate.FastValidate())
+		fastValidate := validate.FastValidate()
+		if opts.FastValidateForMigration {
+			fastValidate = validate.FastValidateForMigration()
+		}
+		bundle.ApplyContext(ctx, b, fastValidate)
 		b.Metrics.ExecutionTimes = append(b.Metrics.ExecutionTimes, protos.IntMapEntry{
 			Key:   "validate.FastValidate",
 			Value: time.Since(t1).Milliseconds(),
@@ -387,15 +428,18 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			stateMode = dstate.WritingDeploymentHistoryOnly
 		case opts.Deploy || opts.PreDeployChecks:
 			// Deploy and plan follow the current configuration.
-			if <-recordsHistory {
-				stateMode = dstate.WritingDeploymentHistoryShadow
-				if b.DeploymentBundle.StateDB.Data.Features == nil {
-					b.DeploymentBundle.StateDB.Data.Features = make(map[string]struct{})
-				}
-				b.DeploymentBundle.StateDB.Data.Features[dstate.FeatureDeploymentHistoryShadow] = struct{}{}
-			} else {
-				delete(b.DeploymentBundle.StateDB.Data.Features, dstate.FeatureDeploymentHistoryShadow)
+			decision := <-recordsHistory
+			if decision.Err != nil {
+				log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", decision.Err)
+				keepRecordedDeploymentID(ctx, b)
 			}
+			if decision.Records {
+				stateMode = dstate.WritingDeploymentHistoryShadow
+			}
+			// A failed check is only ever an auto decision (an explicit setting never asks), so
+			// the ids keepRecordedDeploymentID stamps follow the same rule as an enrolled deploy.
+			b.DeploymentBundle.HistoryAutoEnrolled = decision.Auto && (decision.Records || decision.Err != nil)
+			b.DeploymentBundle.StateDB.SetHistoryMarker(decision.Records)
 		case b.DeploymentBundle.StateDB.RecordsHistory():
 			// Other operations, including destroy, follow loaded state instead of configuration.
 			stateMode = dstate.WritingDeploymentHistoryShadow
@@ -409,6 +453,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			dmsDeployment, err = prepareDeploymentHistoryShadow(ctx, b)
 			if err != nil {
 				log.Warnf(ctx, "Could not read deployment history: %s", err)
+				keepRecordedDeploymentID(ctx, b)
 			}
 		}
 
@@ -509,15 +554,47 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
+
+			// --select narrows a saved plan the same way it narrows a fresh one.
+			if len(b.Select) > 0 {
+				// A selector that names nothing in the bundle gets the same error as without --plan.
+				selected, err := resolveSelectedResources(ctx, b)
+				if err != nil {
+					logdiag.LogError(ctx, err)
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+				// Everything --select names, by name or by pattern, must be in the saved plan;
+				// otherwise the deploy would silently skip part of the selection.
+				var missing []string
+				for _, key := range selected {
+					if _, ok := plan.Plan[key]; !ok {
+						missing = append(missing, strings.TrimPrefix(key, "resources."))
+					}
+				}
+				if len(missing) > 0 {
+					logdiag.LogError(ctx, fmt.Errorf("%s: the saved plan does not include %s, which --select names; make the plan with this --select", opts.ReadPlanPath, strings.Join(missing, ", ")))
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+				if err := plan.FilterToSelected(ctx, b.Select); err != nil {
+					logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+			}
+
+			// A plan saved by an older CLI was not checked when it was made.
+			if err := plan.CheckReferencesToDeleted(); err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
 		}
 
 		// Reject an unknown --select before PreDeployChecks and the predeploy script
 		// (and well before deploy uploads anything). Deletion targets live only in state,
 		// so this is the earliest point a selector can be checked. Note: for a valid
 		// deletion target whose live dependent makes it unsafe to delete, the predeploy
-		// script still runs before FilterToSelected (in RunPlan) catches the conflict;
-		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil);
-		// for a fresh plan, FilterToSelected re-validates and filters it.
+		// script still runs before RunPlan (CheckReferencesToDeleted) catches the conflict;
+		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil),
+		// which FilterToSelected already filtered above; a fresh plan is filtered in RunPlan.
 		if (opts.Deploy || opts.PreDeployChecks) && plan == nil && len(b.Select) > 0 {
 			if err := validateSelectedResources(ctx, b); err != nil {
 				logdiag.LogError(ctx, err)
@@ -561,6 +638,35 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// ones it recorded.
 	if !opts.SkipInitialize {
 		bundle.ApplyContext(ctx, b, mutator.ResolveJobRunFileTriggers())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
+	// The source code digests of apps follow the same rules, but only deploy and plan
+	// use them, and computing them reads every file under each started app's
+	// source_code_path, so no other command pays for it. This also keeps them out of
+	// the state `bundle deployment bind` records, which deploys nothing.
+	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
+		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
+	// Report a dependency cycle or a reference to a missing resource field, which the plan would
+	// reject, before deploy uploads anything. It runs
+	// after every step above that changes the config, so it checks what the plan sees (for
+	// example, SecretScopeFixups adds a secret scope's ACL, which refers back to the scope); a
+	// saved plan (--plan) is not planned again, so PreDeployChecks is off for it.
+	if opts.Validate {
+		bundle.ApplyContext(ctx, b, validate.PlanReferences())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+	if opts.PreDeployChecks {
+		bundle.ApplyContext(ctx, b, validate.PlanReferencesAfterBuild())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}
@@ -718,44 +824,54 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 	return deployment, nil
 }
 
-// recordsDeploymentHistory delivers whether this deploy or plan records history: the bundle's own
-// setting when it has one, otherwise the workspace's enrollment, asked in the background.
-func recordsDeploymentHistory(ctx context.Context, b *bundle.Bundle) <-chan bool {
-	var configured *bool
-	if b.Config.Experimental != nil {
-		configured = b.Config.Experimental.DeploymentHistory
-	}
-	if enabled, explicit := bundleenv.DeploymentHistoryChoice(ctx, configured); explicit {
-		result := make(chan bool, 1)
-		result <- enabled
-		return result
-	}
-	return checkAutoEnrollment(ctx, b.WorkspaceClient(ctx), enrollmentCheckTimeout)
-}
-
-// enrollmentCheckTimeout caps the wait for the enrollment answer, so a slow service cannot
-// hold up a deploy.
-const enrollmentCheckTimeout = 5 * time.Second
-
-// checkAutoEnrollment asks, in the background, whether the workspace records deployment history
-// by default. Any failure reads as not enrolled; only an unexpected one warns.
-func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, timeout time.Duration) <-chan bool {
-	result := make(chan bool, 1)
-	go func() {
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
-		enrollments, err := dms.CheckEnrollments(ctx, w, dms.FeatureRecordHistoryAuto)
-		switch {
-		case err == nil:
-		case errors.Is(err, apierr.ErrPermissionDenied), errors.Is(err, apierr.ErrNotFound):
-			// The service does not serve this workspace, or predates the API.
-			log.Debugf(ctx, "Deployment history enrollment: %s", err)
-		default:
-			log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", err)
+// keepRecordedDeploymentID stamps each job and pipeline with the deployment_id the saved state
+// recorded, for a deploy that could not read deployment history or check enrollment. Without it the
+// deploy would clear the id, and an auto-enrolled deployment would not put it back until the
+// resource changes for another reason. A resource uses its own saved id; one the state has not
+// recorded yet (just bound or added) uses the id the others share, if they agree on one.
+func keepRecordedDeploymentID(ctx context.Context, b *bundle.Bundle) {
+	saved := map[string]string{}
+	shared := map[string]struct{}{}
+	for key, entry := range b.DeploymentBundle.StateDB.Data.State {
+		if !strings.HasPrefix(key, "resources.jobs.") && !strings.HasPrefix(key, "resources.pipelines.") {
+			continue
 		}
-		result <- enrollments[dms.FeatureRecordHistoryAuto]
-	}()
-	return result
+		var state struct {
+			Deployment struct {
+				DeploymentID string `json:"deployment_id"`
+			} `json:"deployment"`
+		}
+		if json.Unmarshal(entry.State, &state) == nil && state.Deployment.DeploymentID != "" {
+			saved[key] = state.Deployment.DeploymentID
+			shared[state.Deployment.DeploymentID] = struct{}{}
+		}
+	}
+	if len(saved) == 0 {
+		return
+	}
+	idFor := func(key string) string {
+		if id := saved[key]; id != "" {
+			return id
+		}
+		if len(shared) == 1 {
+			for id := range shared {
+				return id
+			}
+		}
+		return ""
+	}
+	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
+		for name, job := range b.Config.Resources.Jobs {
+			if id := idFor("resources.jobs." + name); id != "" && job.Deployment != nil {
+				job.Deployment.DeploymentId = id
+			}
+		}
+		for name, pipeline := range b.Config.Resources.Pipelines {
+			if id := idFor("resources.pipelines." + name); id != "" && pipeline.Deployment != nil {
+				pipeline.Deployment.DeploymentId = id
+			}
+		}
+	})
 }
 
 // isNewerVersion reports whether the state's recorded CLI version is strictly
@@ -788,7 +904,8 @@ To see an example of a supported pipelines template, create a new Pipelines CLI 
 // WithLineage tags the user agent and the command's telemetry with the hashed state
 // lineage, so requests and events from different CLI invocations against the same
 // deployment can be correlated. Before the first deploy there is no lineage and nothing
-// is added.
+// is added; the deploy that saves the first state tags its telemetry with
+// statemgmt.ReportSavedLineage.
 func WithLineage(ctx context.Context, stateDesc *statemgmt.StateDesc) context.Context {
 	lineage := stateDesc.LineageHash()
 	if lineage == "" {

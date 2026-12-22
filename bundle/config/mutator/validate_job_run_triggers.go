@@ -90,11 +90,11 @@ func (*validateJobRunTriggers) Apply(_ context.Context, b *bundle.Bundle) diag.D
 // point to, through the direct engine's resource types.
 type resourceFieldTypes map[string]*dresources.Adapter
 
-// composite reports each ${resources.*} reference in expr whose field is a map, a
-// list or an object. A config value like that is stored as JSON, but a resource
-// field only resolves at deploy time, where it cannot become a string; reject it
-// here rather than fail planning for the whole bundle. A reference whose field
-// type is unknown is left to the planner.
+// composite reports each ${resources.*} reference in expr that names a whole
+// resource, or a field that is a map, a list or an object. A config value like that
+// is stored as JSON, but a resource field only resolves at deploy time, where it
+// cannot become a string; reject it here rather than fail planning for the whole
+// bundle. A reference whose field type is unknown is left to the planner.
 func (f resourceFieldTypes) composite(expr string) []string {
 	ref, ok := dynvar.NewRef(dyn.V(expr))
 	if !ok {
@@ -103,7 +103,7 @@ func (f resourceFieldTypes) composite(expr string) []string {
 	var summaries []string
 	for _, reference := range ref.References() {
 		path, err := structpath.ParsePath(reference)
-		if err != nil || path.Len() < 4 || path.Prefix(1).String() != "resources" {
+		if err != nil || path.Len() < 3 || path.Prefix(1).String() != "resources" {
 			continue
 		}
 		typ, ok := f.fieldType(path.Prefix(2).SkipPrefix(1).String(), path.SkipPrefix(3))

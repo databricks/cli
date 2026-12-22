@@ -60,8 +60,8 @@ const releaseLayoutCache = "release"
 const pinnedDir = "skills-pinned"
 
 // NewCache returns the skills cache under the CLI's cache folder, beside the
-// other caches of this CLI version (see libs/cache). It is off unless
-// DATABRICKS_SKILLS_PREVIEW is set. DATABRICKS_CACHE_ENABLED=false turns it off,
+// other caches of this CLI version (see libs/cache). It is off when skills are
+// disabled. DATABRICKS_CACHE_ENABLED=false turns it off,
 // as it does for the other caches, and so does a cache folder that cannot be
 // found. A local folder (DATABRICKS_SKILLS_DIR) always turns it off, since its
 // files are not a release. A pinned source (a pinned ref or a custom base URL)
@@ -206,9 +206,12 @@ func (c *Cache) readFile(version, skill, file string) ([]byte, bool) {
 	if c == nil || c.pinned || !cacheable(version, skill, file) {
 		return nil, false
 	}
+	// writeFile publishes a file with a rename, so a process crash cannot leave
+	// an empty file behind and an empty file is one the release ships (such as
+	// __init__.py). The rename is not fsynced: a power loss right after a write
+	// can still leave an empty file, which is then served for that release.
 	data, err := os.ReadFile(c.filePath(version, skill, file))
-	// A file a crash left empty is a miss, not a hit.
-	return data, err == nil && len(data) > 0
+	return data, err == nil
 }
 
 // writeFile stores the bytes of a file of a release version.

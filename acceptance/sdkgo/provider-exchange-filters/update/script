@@ -1,0 +1,20 @@
+$CLI provider-exchanges create --json '{"exchange": {"name": "partners"}}' > LOG.exchange
+EXCHANGE_ID=$(jq -r .exchange_id LOG.exchange)
+$CLI provider-exchange-filters create --json '{"filter": {"exchange_id": "'$EXCHANGE_ID'", "name": "partner-metastore", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "aws:us-west-2:11111111-2222-3333-4444-555555555555"}}' > LOG.filter
+ID=$(jq -r .filter_id LOG.filter)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-exchange-filters update $ID --json '{"filter": {"exchange_id": "'$EXCHANGE_ID'", "name": "partner-metastore", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "azure:westus:66666666-7777-8888-9999-000000000000"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-exchange
+
+# KD-14: the response holds "filter_type": "", which the legacy command prints and the
+# modular command leaves out.
+title "An update whose --json leaves out the required filter"
+trace $CLI provider-exchange-filters update $ID --json '{}' &> out.empty-filter.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-14: the legacy command sends exchange_id, filter_type and filter_value as "" in the
+# filter, and the modular command sends an empty filter.
+title "Its request"
+trace print_requests.py --get //marketplace-exchange &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,0 +1,16 @@
+bundle:
+  name: app-deleted-out-of-band
+
+sync:
+  exclude:
+    - databricks-empty.yml
+
+resources:
+  apps:
+    myapp:
+      name: test-app-deleted-out-of-band
+      source_code_path: ./app
+      config:
+        env:
+          - name: RELEASE
+            value: v2

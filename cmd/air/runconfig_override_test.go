@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"io/fs"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -70,6 +71,7 @@ func TestValidateOverridePaths(t *testing.T) {
 		{name: "known top-level field", path: "experiment_name"},
 		{name: "known nested field", path: "compute.num_accelerators"},
 		{name: "new unity catalog image field", path: "environment.unity_catalog_image"},
+		{name: "env variables delivery field", path: "env_variables_delivery"},
 		{name: "free-form sub-path", path: "env_variables.MY_VAR"},
 		{name: "deep free-form sub-path", path: "parameters.model.layers"},
 		{
@@ -90,13 +92,35 @@ func TestValidateOverridePaths(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateOverridePaths([]overrideEntry{{path: tt.path, raw: "x"}})
+			err := validateOverridePaths([]overrideEntry{{path: tt.path, raw: "x"}}, configSchema())
 			if tt.wantErr != "" {
 				require.ErrorContains(t, err, tt.wantErr)
 				return
 			}
 			require.NoError(t, err)
 		})
+	}
+}
+
+// Only a shell command is kept as written; every other field is read as YAML.
+func TestValidateOverridePathsMarksCommands(t *testing.T) {
+	tests := []struct {
+		schema configField
+		path   string
+		want   bool
+	}{
+		{configSchema(), "command", true},
+		{configSchema(), "experiment_name", false},
+		{configSchema(), "env_variables.CMD", false},
+		{configSchema(), "compute.num_accelerators", false},
+		{registerSchema(), "engine.command", true},
+		{registerSchema(), "uc_model", false},
+		{serveSchema(), "endpoint_name", false},
+	}
+	for _, tt := range tests {
+		entries := []overrideEntry{{path: tt.path, raw: "x"}}
+		require.NoError(t, validateOverridePaths(entries, tt.schema), tt.path)
+		assert.Equal(t, tt.want, entries[0].shell, tt.path)
 	}
 }
 
@@ -153,6 +177,36 @@ func TestLoadRunConfigWithOverrides(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, cfg.Environment)
 		assert.Equal(t, "main.air.training:prod", cfg.Environment.UnityCatalogImage)
+	})
+
+	t.Run("an empty path is still a file that can't be read", func(t *testing.T) {
+		_, err := loadRunConfigWithOverrides(t.Context(), "", []string{"experiment_name=smoke", "command=nvidia-smi"})
+		require.ErrorIs(t, err, fs.ErrNotExist)
+	})
+
+	t.Run("a command keeps its value as written", func(t *testing.T) {
+		cfg, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"command=python train.py --tag a: b # not a comment"})
+		require.NoError(t, err)
+		require.NotNil(t, cfg.Command)
+		assert.Equal(t, "python train.py --tag a: b # not a comment", *cfg.Command)
+	})
+
+	t.Run("a field that is not a command is still read as YAML", func(t *testing.T) {
+		cfg, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"compute.num_accelerators=16 # more", "experiment_name=smoke # nightly"})
+		require.NoError(t, err)
+		assert.Equal(t, 16, cfg.Compute.NumAccelerators)
+		assert.Equal(t, "smoke", cfg.ExperimentName)
+	})
+
+	t.Run("env variables delivery override opts into jobs_api", func(t *testing.T) {
+		cfg, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"env_variables_delivery=jobs_api"})
+		require.NoError(t, err)
+		assert.True(t, cfg.deliversEnvVariablesInline())
+	})
+
+	t.Run("env variables delivery override value is validated", func(t *testing.T) {
+		_, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"env_variables_delivery=inline"})
+		require.ErrorContains(t, err, "env_variables_delivery must be 'sidecar' or 'jobs_api'")
 	})
 
 	t.Run("unknown path errors before mutation", func(t *testing.T) {
