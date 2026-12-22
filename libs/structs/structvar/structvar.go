@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -93,7 +92,7 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 			// Pure reference - use original typed value
 			err = structaccess.Set(sv.Value, pathNode, value)
 			if err != nil {
-				return fmt.Errorf("cannot set (%T).%s to %T: %w", sv.Value, pathNode.String(), value, refSetError(err))
+				return fmt.Errorf("cannot set (%T).%s to %T: %w", sv.Value, pathNode.String(), value, err)
 			}
 			// Remove the fully resolved reference
 			delete(sv.Refs, pathKey)
@@ -111,7 +110,7 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 			// check below can tell a literal apart from a real reference.
 			err = structaccess.Set(sv.Value, pathNode, dynvar.Unescape(newValue))
 			if err != nil {
-				return fmt.Errorf("cannot update %s to string: %w", pathNode.String(), refSetError(err))
+				return fmt.Errorf("cannot update %s to string: %w", pathNode.String(), err)
 			}
 
 			// Check if fully resolved (no unescaped ${} patterns left)
@@ -128,16 +127,6 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 	}
 
 	return nil
-}
-
-// refSetError rewrites an error from setting a resolved reference into a field. The conversion
-// errors quote the value, which for a reference may be sensitive, so they are replaced by the
-// parse failure alone; the other errors name the path and types, never the value.
-func refSetError(err error) error {
-	if numErr, ok := errors.AsType[*strconv.NumError](err); ok {
-		return fmt.Errorf("cannot parse value as %s: %s", strings.ToLower(strings.TrimPrefix(numErr.Func, "Parse")), numErr.Err.Error())
-	}
-	return err
 }
 
 // Cache is a thread-safe cache for StructVar instances keyed by resource key.

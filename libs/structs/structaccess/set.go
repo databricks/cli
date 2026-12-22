@@ -238,7 +238,7 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 			val, err := strconv.ParseInt(str, 10, 64)
 			if err != nil {
-				return reflect.Value{}, fmt.Errorf("cannot parse %q as %s: %w", str, targetType.Kind(), err)
+				return reflect.Value{}, fmt.Errorf("cannot parse value as %s: %w", targetType.Kind(), err.(*strconv.NumError).Err)
 			}
 			// Check for overflow after parsing
 			converted := reflect.ValueOf(val).Convert(targetType)
@@ -249,7 +249,7 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 			val, err := strconv.ParseUint(str, 10, 64)
 			if err != nil {
-				return reflect.Value{}, fmt.Errorf("cannot parse %q as %s: %w", str, targetType.Kind(), err)
+				return reflect.Value{}, fmt.Errorf("cannot parse value as %s: %w", targetType.Kind(), err.(*strconv.NumError).Err)
 			}
 			// Check for overflow after parsing
 			converted := reflect.ValueOf(val).Convert(targetType)
@@ -260,14 +260,14 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 		case reflect.Float32, reflect.Float64:
 			val, err := strconv.ParseFloat(str, 64)
 			if err != nil {
-				return reflect.Value{}, fmt.Errorf("cannot parse %q as %s: %w", str, targetType.Kind(), err)
+				return reflect.Value{}, fmt.Errorf("cannot parse value as %s: %w", targetType.Kind(), err.(*strconv.NumError).Err)
 			}
 			converted := reflect.ValueOf(val).Convert(targetType)
 			return converted, nil
 		case reflect.Bool:
 			val, err := strconv.ParseBool(str)
 			if err != nil {
-				return reflect.Value{}, fmt.Errorf("cannot parse %q as bool: %w", str, err)
+				return reflect.Value{}, fmt.Errorf("cannot parse value as %s: %w", targetType.Kind(), err.(*strconv.NumError).Err)
 			}
 			return reflect.ValueOf(val), nil
 		default:
