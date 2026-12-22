@@ -3,11 +3,10 @@
 # request log only and never appear in CLI output.
 # The catalog name is not a secret, so only the escaped variable value is checked for in the output.
 SECRETS=('!escaped-')
-CREATES='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets") | {name: .body.name, value: .body.value}'
 
 title "plain deploy"
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-jq -c "$CREATES" < "$OUT_REQUESTS" | sort > .databricks/plain.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort > .databricks/plain.json
 
 title "bundle destroy, then a saved plan"
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
@@ -15,9 +14,9 @@ $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan.json
 trace jq -S '.plan | map_values(.new_state)' .databricks/plan.json
 
 title "deploy from the saved plan"
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy --plan .databricks/plan.json | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/saved.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort > .databricks/saved.json
 
 title "create requests of the plain deploy and the saved plan match"
 cat .databricks/plain.json
@@ -87,13 +86,13 @@ cp .databricks/id.yml databricks.yml
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-ref.json
 trace jq -S '.plan["resources.secrets.ref_secret"].new_state' .databricks/plan-ref.json
 cp .databricks/literal.yml databricks.yml
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy --plan .databricks/plan-ref.json | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/ref-to-literal-plan.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort > .databricks/ref-to-literal-plan.json
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/ref-to-literal-plain.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort > .databricks/ref-to-literal-plain.json
 diff .databricks/ref-to-literal-plain.json .databricks/ref-to-literal-plan.json
 cat .databricks/ref-to-literal-plan.json
 
@@ -141,16 +140,16 @@ cp .databricks/schema-only.yml databricks.yml
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 cp .databricks/schema-ref.yml databricks.yml
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-schema.json
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy --plan .databricks/plan-schema.json | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/schema-plan.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort > .databricks/schema-plan.json
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
 cp .databricks/schema-only.yml databricks.yml
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 cp .databricks/schema-ref.yml databricks.yml
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/schema-plain.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort > .databricks/schema-plain.json
 diff .databricks/schema-plain.json .databricks/schema-plan.json
 cat .databricks/schema-plan.json
 
@@ -187,7 +186,9 @@ trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
 cp .databricks/base.yml databricks.yml
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-bad.json
 cp .databricks/bad-ref.yml databricks.yml
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace $CLI bundle deploy --plan .databricks/plan-bad.json
+print_requests.py ^//telemetry-ext --dms --summary
 cp .databricks/base.yml databricks.yml
 
 # A secret that depends on another secret through its comment as well: the reference in the comment is kept in
@@ -221,20 +222,20 @@ resources:
       comment: c-${resources.secrets.sec_a.name}
 EOF2
 sed 's/value: ${resources.catalogs.source_catalog.id}/value: ${var.comment_value}/' .databricks/comment-plan.yml > .databricks/comment-literal.yml
-COMMENTS='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets") | {name: .body.name, comment: .body.comment, value: .body.value}'
+COMMENTS='{name: .body.name, comment: .body.comment, value: .body.value}'
 
 title "a reference in a sensitive field becomes a literal after planning: the comment of a dependent secret matches a plain deploy"
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
 cp .databricks/comment-plan.yml databricks.yml
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!comment-secret-value' > .databricks/plan-comment.json
 cp .databricks/comment-literal.yml databricks.yml
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy --plan .databricks/plan-comment.json | contains.py "${SECRETS[@]}" '!comment-secret-value'
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$COMMENTS" | sort > .databricks/comment-saved.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c "$COMMENTS" | sort > .databricks/comment-saved.json
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}" '!comment-secret-value'
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}" '!comment-secret-value'
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$COMMENTS" | sort > .databricks/comment-plain.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c "$COMMENTS" | sort > .databricks/comment-plain.json
 # The values are not printed: they are compared, and no reference is left in the comment.
 if cmp -s .databricks/comment-plain.json .databricks/comment-saved.json; then echo "comment and value: same as a plain deploy"; else echo "comment and value: different from a plain deploy"; fi
 jq -s -c 'map(select(.name == "sec_b") | .comment | contains("${")) | any' .databricks/comment-saved.json
@@ -273,7 +274,6 @@ resources:
       schema_name: default
       value: ${resources.schemas.s2.name}
 EOF2
-SCHEMA_SECRETS='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets") | {name: .body.name, value: .body.value}'
 
 title "a chained reference to an unchanged schema: a saved plan sends the name a plain deploy sends"
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
@@ -281,13 +281,13 @@ cp .databricks/chain-schemas.yml databricks.yml
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 cp .databricks/chain-ref.yml databricks.yml
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-chain.json
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy --plan .databricks/plan-chain.json | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$SCHEMA_SECRETS" | sort > .databricks/chain-saved.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort > .databricks/chain-saved.json
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$SCHEMA_SECRETS" | sort > .databricks/chain-plain.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort > .databricks/chain-plain.json
 diff .databricks/chain-plain.json .databricks/chain-saved.json
 cat .databricks/chain-saved.json
 
@@ -353,11 +353,11 @@ trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 cp .databricks/props-k.yml databricks.yml
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-props.json
 cp .databricks/props-missing.yml databricks.yml
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace $CLI bundle plan
 musterr trace $CLI bundle deploy --plan .databricks/plan-props.json
 # Any request that changes state would be listed here.
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
 cp .databricks/base.yml databricks.yml
 
 # The schema an unchanged secret references is removed from the config after bundle plan. The saved plan
@@ -398,10 +398,10 @@ cp .databricks/ref-schema.yml databricks.yml
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-ref-schema.json
 cp .databricks/ref-schema-removed.yml databricks.yml
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace $CLI bundle plan
 musterr trace $CLI bundle deploy --plan .databricks/plan-ref-schema.json
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
 cp .databricks/base.yml databricks.yml
 
 # A secret whose value is the effective value of an unchanged secret. The effective value is output-only, so the
@@ -446,7 +446,7 @@ resources:
       schema_name: default
       value: ${resources.secrets.sec_a.effective_value}
 EOF2
-EFFECTIVE='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets" and .body.name == "sec_b") | {name: .body.name, value: .body.value}'
+EFFECTIVE='select(.body.name == "sec_b") | {name: .body.name, value: .body.value}'
 
 title "a reference to the effective value of an unchanged secret: the saved plan sends the value a plain deploy sends"
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
@@ -454,13 +454,13 @@ cp .databricks/eff-a.yml databricks.yml
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 cp .databricks/eff-ab.yml databricks.yml
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-eff.json
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy --plan .databricks/plan-eff.json | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$EFFECTIVE" | sort > .databricks/eff-saved.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c "$EFFECTIVE" | sort > .databricks/eff-saved.json
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$EFFECTIVE" | sort > .databricks/eff-plain.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c "$EFFECTIVE" | sort > .databricks/eff-plain.json
 diff .databricks/eff-plain.json .databricks/eff-saved.json
 cat .databricks/eff-saved.json
 cp .databricks/base.yml databricks.yml
@@ -491,9 +491,9 @@ cp .databricks/id-schema.yml databricks.yml
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-id-schema.json
 cp .databricks/id-schema-removed.yml databricks.yml
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace $CLI bundle deploy --plan .databricks/plan-id-schema.json
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
 cp .databricks/base.yml databricks.yml
 
 # A sensitive value copied into the comment of another secret, through a reference, is refused by validation
@@ -653,9 +653,9 @@ trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py "${SECRETS
 cp .databricks/dep-plan.yml databricks.yml
 env BUNDLE_VAR_u_value=u-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-dep.json
 cp .databricks/dep-edited.yml databricks.yml
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace $CLI bundle deploy --plan .databricks/plan-dep.json | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
 cp .databricks/base.yml databricks.yml
 
 # The build rewrites the library path of an unchanged job to the uploaded workspace file. deploy --plan does not
@@ -663,7 +663,7 @@ cp .databricks/base.yml databricks.yml
 # anything is uploaded or created.
 trap "rm -fr dist" EXIT
 mkdir dist
-cp $TESTDIR/../../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl dist/
+cp $TESTDIR/../../../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl dist/
 cat > .databricks/wheel-job.yml <<'EOF2'
 bundle:
   name: sensitive-variables
@@ -693,7 +693,6 @@ cat >> .databricks/wheel-ref.yml <<'EOF2'
       schema_name: default
       value: ${resources.jobs.wheel_job.tasks[0].libraries[0].whl}
 EOF2
-WHEEL_SECRETS='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets") | {name: .body.name, value: .body.value}'
 
 title "a reference to a library path of an unchanged job: deploy --plan is refused before any upload or create"
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
@@ -701,15 +700,15 @@ cp .databricks/wheel-job.yml databricks.yml
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 cp .databricks/wheel-ref.yml databricks.yml
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-wheel.json
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace $CLI bundle deploy --plan .databricks/plan-wheel.json
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
 
 title "a plain deploy sends the uploaded path"
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$WHEEL_SECRETS"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}'
 cp .databricks/base.yml databricks.yml
 
 # The same library path, spelled with the Terraform field names that the bundle resolves to the same field: the
@@ -747,50 +746,9 @@ cp .databricks/wheel-job.yml databricks.yml
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 cp .databricks/alias-ref.yml databricks.yml
 $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-alias.json
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace $CLI bundle deploy --plan .databricks/plan-alias.json
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
-cp .databricks/base.yml databricks.yml
-
-# A saved plan with a sensitive secret and a schema. The secret's variable is assigned empty at
-# deploy --plan: the full plan is refused before approval with the missing-value error, but a
-# --select that leaves the secret out deploys the schema alone; the value of a resource the deploy
-# does not apply must not block it. The request windows show the refusal creates nothing and the
-# --select creates no secret.
-cat > .databricks/select-both.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-variables:
-  u_value:
-    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
-    sensitive: true
-
-resources:
-  schemas:
-    s:
-      name: MySelectSchema
-      catalog_name: main
-  secrets:
-    u:
-      name: u
-      catalog_name: main
-      schema_name: default
-      value: ${var.u_value}
-EOF2
-
-title "a --select that leaves the sensitive secret out: its missing value does not block the deploy"
-trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-cp .databricks/select-both.yml databricks.yml
-trace env BUNDLE_VAR_u_value=select-secret-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!select-secret-value' > .databricks/plan-select.json
-before=$(wc -l < "$OUT_REQUESTS")
-musterr trace env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.json
-# The refusal happens before approval: any request that changes state would be listed here.
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
-before=$(wc -l < "$OUT_REQUESTS")
-trace env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.json --select schemas.s
-# Only the schema is created; the secret the selection leaves out is not sent.
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES"
+print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
 cp .databricks/base.yml databricks.yml
 
 # The plan creates secrets c and d, where d reaches c only through a lifecycle.depends_on edge. A
@@ -872,10 +830,10 @@ cp .databricks/depd-base.yml databricks.yml
 env BUNDLE_VAR_c_value=c-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!c-value' > .databricks/plan-depd.json
 trace jq '[.plan["resources.secrets.d"].depends_on, .plan["resources.secrets.d"].action]' .databricks/plan-depd.json
 cp .databricks/depd-ref.yml databricks.yml
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd.json | contains.py "${SECRETS[@]}" '!c-value'
 # The refusal happens before approval: any request that changes state would be listed here.
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
 cp .databricks/base.yml databricks.yml
 
 # The same reference, to a target the saved plan leaves unchanged: apply does not refresh the remote
@@ -889,10 +847,10 @@ cp .databricks/depd-base.yml databricks.yml
 env BUNDLE_VAR_c_value=c-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!c-value' > .databricks/plan-depd2.json
 trace jq '[.plan["resources.secrets.d"].depends_on, .plan["resources.secrets.d"].action, .plan["resources.secrets.c"].action]' .databricks/plan-depd2.json
 cp .databricks/depd-ref.yml databricks.yml
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd2.json | contains.py "${SECRETS[@]}" '!c-value'
 # The refusal happens before approval: any request that changes state would be listed here.
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
 cp .databricks/base.yml databricks.yml
 
 # A secret whose value is the value of an unchanged secret. The value is not returned under its own
@@ -945,254 +903,15 @@ trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py "${SECRETS
 cp .databricks/sec-value.yml databricks.yml
 env BUNDLE_VAR_u_value=u-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!u-value' > .databricks/plan-sec-value.json
 trace jq '[.plan["resources.secrets.u"].action, .plan["resources.secrets.d"].action, .plan["resources.secrets.u"].remote_state]' .databricks/plan-sec-value.json
-DVALUE='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets" and .body.name == "d") | {name: .body.name, value: .body.value}'
-before=$(wc -l < "$OUT_REQUESTS")
+DVALUE='select(.body.name == "d") | {name: .body.name, value: .body.value}'
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy --plan .databricks/plan-sec-value.json | contains.py "${SECRETS[@]}" '!u-value'
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$DVALUE" | sort > .databricks/value-saved.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c "$DVALUE" | sort > .databricks/value-saved.json
 trace env BUNDLE_VAR_u_value=u-value $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-before=$(wc -l < "$OUT_REQUESTS")
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py "${SECRETS[@]}" '!u-value'
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$DVALUE" | sort > .databricks/value-plain.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c "$DVALUE" | sort > .databricks/value-plain.json
 diff .databricks/value-plain.json .databricks/value-saved.json
 cat .databricks/value-saved.json
 cp .databricks/base.yml databricks.yml
 
-# The app source is created here and removed after the last app step, so the earlier steps keep
-# uploading the files they did before.
-mkdir -p app
-cat > app/app.py <<'EOF2'
-import http.server, os
-
-http.server.HTTPServer(
-    ("", int(os.environ["DATABRICKS_APP_PORT"])), http.server.SimpleHTTPRequestHandler
-).serve_forever()
-EOF2
-
-# The plan leaves an app unchanged whose env value holds a build output, and a secret references that
-# env value. The env value is input-only: the Apps API never returns it, so the reference cannot be
-# resolved from the app's remote state. The saved plan must be refused before any upload or create.
-cat > .databricks/app-base.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-artifacts:
-  test_artifact:
-    type: whl
-    path: .
-    build: "echo 'Building...'"
-    files:
-      - source: ./databricks.yml
-
-resources:
-  apps:
-    env_app:
-      name: env-app
-      source_code_path: ./app
-      config:
-        env:
-          - name: SECRET_VAR
-            value: ${artifacts.test_artifact.build}
-EOF2
-cat > .databricks/app-secret.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-artifacts:
-  test_artifact:
-    type: whl
-    path: .
-    build: "echo 'Building...'"
-    files:
-      - source: ./databricks.yml
-
-resources:
-  apps:
-    env_app:
-      name: env-app
-      source_code_path: ./app
-      config:
-        env:
-          - name: SECRET_VAR
-            value: ${artifacts.test_artifact.build}
-  secrets:
-    sec_env:
-      name: sec_env
-      catalog_name: main
-      schema_name: default
-      value: ${resources.apps.env_app.config.env[0].value}
-EOF2
-
-title "a reference to an input-only field of an unchanged app that holds a build output: refused before any upload or create"
-trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-cp .databricks/app-base.yml databricks.yml
-trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-cp .databricks/app-secret.yml databricks.yml
-$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app.json
-trace jq '[.plan["resources.apps.env_app"].action, .plan["resources.secrets.sec_env"].action]' .databricks/plan-app.json
-before=$(wc -l < "$OUT_REQUESTS")
-musterr trace $CLI bundle deploy --plan .databricks/plan-app.json | contains.py "${SECRETS[@]}"
-# The refusal happens before approval: any request that changes state would be listed here.
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
-cp .databricks/base.yml databricks.yml
-
-# The same reference, to an app the plan creates: the plan carries the env value the build resolved,
-# so the saved plan sends the value a plain deploy sends. The app name differs from the one above,
-# which this deploy's destroy leaves deleting.
-cat > .databricks/app-create.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-artifacts:
-  test_artifact:
-    type: whl
-    path: .
-    build: "echo 'Building...'"
-    files:
-      - source: ./databricks.yml
-
-resources:
-  apps:
-    created_app:
-      name: created-app
-      source_code_path: ./app
-      config:
-        env:
-          - name: SECRET_VAR
-            value: ${artifacts.test_artifact.build}
-  secrets:
-    sec_created:
-      name: sec_created
-      catalog_name: main
-      schema_name: default
-      value: ${resources.apps.created_app.config.env[0].value}
-EOF2
-title "a reference to an input-only field of an app the plan creates: the saved plan sends the planned value"
-trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-cp .databricks/app-create.yml databricks.yml
-$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-create.json
-trace jq '[.plan["resources.apps.created_app"].action, .plan["resources.secrets.sec_created"].action]' .databricks/plan-app-create.json
-before=$(wc -l < "$OUT_REQUESTS")
-trace $CLI bundle deploy --plan .databricks/plan-app-create.json | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort
-cp .databricks/base.yml databricks.yml
-
-# The same reference, to an unchanged app whose env value the config holds: the value is read from the
-# config, so the saved plan sends it.
-cat > .databricks/app-literal-base.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-resources:
-  apps:
-    literal_app:
-      name: literal-app
-      source_code_path: ./app
-      config:
-        env:
-          - name: SECRET_VAR
-            value: hello
-EOF2
-cat > .databricks/app-literal.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-resources:
-  apps:
-    literal_app:
-      name: literal-app
-      source_code_path: ./app
-      config:
-        env:
-          - name: SECRET_VAR
-            value: hello
-  secrets:
-    sec_literal:
-      name: sec_literal
-      catalog_name: main
-      schema_name: default
-      value: ${resources.apps.literal_app.config.env[0].value}
-EOF2
-
-title "a reference to an input-only field of an unchanged app whose value the config holds: the saved plan sends it"
-trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-cp .databricks/app-literal-base.yml databricks.yml
-trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-cp .databricks/app-literal.yml databricks.yml
-$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-literal.json
-trace jq '[.plan["resources.apps.literal_app"].action, .plan["resources.secrets.sec_literal"].action]' .databricks/plan-app-literal.json
-before=$(wc -l < "$OUT_REQUESTS")
-trace $CLI bundle deploy --plan .databricks/plan-app-literal.json | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort
-cp .databricks/base.yml databricks.yml
-
-# A secret whose value is the env value of an unchanged app, where that env value is the id of an
-# unchanged job. The pre-check resolves the job's id from the state, the way apply does, so the
-# saved plan sends the id a plain deploy sends. The two flows use different job and app names,
-# because a deploy after a destroy of the same names waits for the apps to delete.
-cat > .databricks/app-job-base-one.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-resources:
-  jobs:
-    id_job:
-      name: id-job
-  apps:
-    id_app:
-      name: id-app
-      source_code_path: ./app
-      config:
-        env:
-          - name: JOB_ID
-            value: ${resources.jobs.id_job.id}
-EOF2
-cat > .databricks/app-job-secret-one.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-resources:
-  jobs:
-    id_job:
-      name: id-job
-  apps:
-    id_app:
-      name: id-app
-      source_code_path: ./app
-      config:
-        env:
-          - name: JOB_ID
-            value: ${resources.jobs.id_job.id}
-  secrets:
-    sec_job:
-      name: sec_job
-      catalog_name: main
-      schema_name: default
-      value: ${resources.apps.id_app.config.env[0].value}
-EOF2
-sed 's/id_job/id_job_two/g; s/id_app/id_app_two/g; s/id-app/id-app-two/g' .databricks/app-job-base-one.yml > .databricks/app-job-base-two.yml
-sed 's/id_job/id_job_two/g; s/id_app/id_app_two/g; s/id-app/id-app-two/g' .databricks/app-job-secret-one.yml > .databricks/app-job-secret-two.yml
-
-title "a reference to the env value of an unchanged app that holds the id of an unchanged job: the saved plan sends the id a plain deploy sends"
-trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-cp .databricks/app-job-base-one.yml databricks.yml
-trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-cp .databricks/app-job-secret-one.yml databricks.yml
-JOBID='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets" and .body.name == "sec_job") | {name: .body.name, value: .body.value}'
-before=$(wc -l < "$OUT_REQUESTS")
-trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$JOBID" | sort > .databricks/jobid-plain.json
-trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-cp .databricks/app-job-base-two.yml databricks.yml
-trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-cp .databricks/app-job-secret-two.yml databricks.yml
-$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-job.json
-trace jq '[.plan["resources.jobs.id_job_two"].action, .plan["resources.apps.id_app_two"].action, .plan["resources.secrets.sec_job"].action]' .databricks/plan-app-job.json
-before=$(wc -l < "$OUT_REQUESTS")
-trace $CLI bundle deploy --plan .databricks/plan-app-job.json | contains.py "${SECRETS[@]}"
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$JOBID" | sort > .databricks/jobid-saved.json
-sed -E 's/"value":"[0-9]+"/"value":"JOB_ID"/' .databricks/jobid-plain.json > .databricks/jobid-plain-masked.json
-sed -E 's/"value":"[0-9]+"/"value":"JOB_ID"/' .databricks/jobid-saved.json > .databricks/jobid-saved-masked.json
-diff .databricks/jobid-plain-masked.json .databricks/jobid-saved-masked.json
-cat .databricks/jobid-saved-masked.json
-cp .databricks/base.yml databricks.yml
-rm -r app

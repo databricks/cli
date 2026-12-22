@@ -16,9 +16,9 @@ musterr trace env -u BUNDLE_VAR_api_header $CLI bundle deploy --plan .databricks
 # An empty value counts as missing. The deploy reads the workspace before the check, and the number of
 # those reads differs per DMS variant, so only the state-changing requests are counted.
 title "deploy from the saved plan with an empty sensitive variable"
-print_requests.py ^//telemetry-ext --oneline > .databricks/LOG.requests-before
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace env BUNDLE_VAR_api_credential= $CLI bundle deploy --plan .databricks/plan.json
-echo "state-changing requests sent by the failed deploy: $(print_requests.py ^//telemetry-ext --oneline | wc -l)"
+echo "state-changing requests sent by the failed deploy: $(print_requests.py ^//telemetry-ext --dms --oneline | wc -l)"
 
 title "deploy from the saved plan with the sensitive variables supplied"
 trace $CLI bundle deploy --plan .databricks/plan.json | contains.py "${SECRETS[@]}"

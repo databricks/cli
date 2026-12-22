@@ -1,0 +1,9 @@
+SECRETS=('!escaped-')
+title "a --select that leaves the sensitive secret out: its missing value does not block the deploy"
+mkdir -p .databricks
+trace env BUNDLE_VAR_u_value=select-secret-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!select-secret-value' > .databricks/plan-select.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+musterr trace env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.json
+print_requests.py ^//telemetry-ext --dms --summary
+trace env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.json --select schemas.s
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}'

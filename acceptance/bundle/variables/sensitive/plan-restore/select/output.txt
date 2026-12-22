@@ -1,0 +1,15 @@
+
+=== a --select that leaves the sensitive secret out: its missing value does not block the deploy
+
+>>> env BUNDLE_VAR_u_value=select-secret-value [CLI] bundle plan -o json
+
+>>> env BUNDLE_VAR_u_value= [CLI] bundle deploy --plan .databricks/plan-select.json
+Error: resource resources.secrets.u: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>
+
+
+>>> env BUNDLE_VAR_u_value= [CLI] bundle deploy --plan .databricks/plan-select.json --select schemas.s
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected

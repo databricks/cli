@@ -33,9 +33,9 @@ update_file.py databricks.yml '#ADD_BUILD#' ''
 title "a secret whose value is a build output: deploy --plan is refused before any upload"
 trace $CLI bundle plan -o json > .databricks/plan-build.json
 trace jq -S '.plan | map_values(.action)' .databricks/plan-build.json
-print_requests.py ^//telemetry-ext --oneline > .databricks/LOG.requests-before
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace $CLI bundle deploy --plan .databricks/plan-build.json
-print_requests.py ^//telemetry-ext --summary
+print_requests.py ^//telemetry-ext --dms --summary
 
 title "a plain deploy creates the secret"
 trace $CLI bundle deploy
