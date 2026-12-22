@@ -1942,3 +1942,18 @@ func TestSSHRequiresFileOrRunIsUsageError(t *testing.T) {
 	require.EqualError(t, err, "pass either -f FILE to start a session or --run RUN_ID to reconnect to one")
 	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 }
+
+func TestSSHFlagChecksAreUsageErrors(t *testing.T) {
+	for _, flagValues := range [][]string{
+		{"--auto-approve"},
+		{"--skip-settings-check"},
+		{"--node", "-1"},
+	} {
+		cmd := withOutput(newSSHCommand(SSHTunnel{}), flags.OutputText)
+		cmd.SetContext(cmdio.MockDiscard(t.Context()))
+		require.NoError(t, cmd.ParseFlags(append([]string{"-f", "run.yaml"}, flagValues...)))
+		err := cmd.RunE(cmd, nil)
+		require.Error(t, err, flagValues)
+		assert.Equal(t, exitcode.Usage, root.ExitStatus(err), "%v: %v", flagValues, err)
+	}
+}
