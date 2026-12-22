@@ -1,0 +1,5 @@
+# sync include and exclude patterns that resolve outside the sync root are kept as written. The files in ../sibling
+# exist and match the patterns, and validate still warns that the patterns match no file: only files under the
+# sync root are considered.
+trace withdir bundle $CLI bundle validate
+trace withdir bundle $CLI bundle validate -o json | jq .sync
