@@ -1,0 +1,38 @@
+# validate/library_type.go:17-66: under destroy (inputs.json), summary and unbind a library entry that sets none of
+# the library types is a warning, not an error: in a task, in a cluster and in a cluster policy.
+bundle:
+  name: library-type-destroy
+workspace:
+  host: https://acme.test
+
+resources:
+  clusters:
+    base:
+      cluster_name: base
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      libraries:
+        - {}
+
+  cluster_policies:
+    mypolicy:
+      name: mypolicy
+      definition: "{}"
+      libraries:
+        - {}
+        - jar: /Workspace/my.jar
+
+  jobs:
+    myjob:
+      name: myjob
+      tasks:
+        - task_key: main
+          existing_cluster_id: "0000-000000-abcdefgh"
+          python_wheel_task:
+            package_name: my
+            entry_point: main
+          libraries:
+            - {}
+            - maven:
+                coordinates: org.example:lib:1.0
