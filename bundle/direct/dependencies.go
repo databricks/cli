@@ -68,7 +68,7 @@ func DetectDependencyCycle(ctx context.Context, configRoot *config.Root, db *dst
 func hasKeyNotReadableByString(root *config.Root) bool {
 	found := false
 	root.Resources.IterateAllResources(func(typ, name string, _ config.ConfigResource) bool {
-		parsed, err := structpath.ParsePath(structpath.NewPath(nil, "resources", typ, name).KeyString())
+		parsed, err := structpath.ParseKey(structpath.NewPath(nil, "resources", typ, name).KeyString())
 		if err != nil || parsed.Len() != 3 || parsed.KeyAt(1) != typ || parsed.KeyAt(2) != name {
 			found = true
 			return false
