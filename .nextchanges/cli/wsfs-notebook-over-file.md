@@ -1,1 +1,1 @@
-* `fs cp` and `workspace import-dir` now skip a notebook whose name a workspace file already holds, and other commands report it as `file already exists`, instead of failing with the raw API error. ([#9273](https://github.com/databricks/cli/pull/9273))
+* `workspace import-dir` now skips a notebook whose name a workspace file or directory already holds, and other workspace uploads report it as `file already exists`, instead of failing with the raw API error. ([#9273](https://github.com/databricks/cli/pull/9273))

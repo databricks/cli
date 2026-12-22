@@ -230,7 +230,7 @@ dup.py FILE
 Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dir.py
 
 >>> filer write conflict/dir.py --file nb.py --overwrite
-Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dir.py
+Error: Request failed for POST /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dir.py: RESOURCE_ALREADY_EXISTS: Node named 'dir.py' already exists
 
 >>> filer ls conflict
 dir.py DIRECTORY
