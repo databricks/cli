@@ -103,6 +103,12 @@ title "an account-level profile needs a workspace profile"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile ACCOUNT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "an account console host is refused, with or without workspace_id"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile ACCOUNT_CONSOLE
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile ACCOUNT_CONSOLE_WITH_WORKSPACE
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "a bundle directory without --profile is refused"
 trace withdir bundle musterr $CLI zerobus ingest main.default.events --records "$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
