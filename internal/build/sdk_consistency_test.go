@@ -22,6 +22,10 @@ const (
 	openAPIMarker = ".codegen/_openapi_sha"
 	sdkGoMarker   = ".codegen/_last_sha"
 	climodMarker  = ".codegen/climod/" + sdkGoMarker
+
+	sdkUpdateHint = "Align databricks-sdk-go and the sdk-go modules in go.mod, " +
+		"then regenerate climod with ./task generate-clijson. " +
+		"See .agents/skills/bump-sdk/SKILL.md."
 )
 
 type goSDK struct {
@@ -57,7 +61,7 @@ func TestConsistentDatabricksSdkVersion(t *testing.T) {
 	openAPI := readUniverseSHA(t, openAPIMarker)
 	climod := readUniverseSHA(t, climodMarker)
 	require.Equalf(t, openAPI, climod,
-		"Go SDKs must use the same Universe commit: %s is %s, %s is %s",
+		"Go SDKs must use the same Universe commit: %s is %s, %s is %s. "+sdkUpdateHint,
 		openAPIMarker, openAPI, climodMarker, climod)
 	classicSDK.checkVersions(t, openAPI)
 }
@@ -106,7 +110,7 @@ func (sdk goSDK) checkVersions(t *testing.T, universeSHA string) {
 		path.Base(sdk.modulePath), sdk.marker, universeSHA)
 	for _, m := range modules {
 		assert.Equalf(t, versions[m.Path], m.Version,
-			"%s must match release %.7s from Universe commit %s",
+			"%s must match release %.7s from Universe commit %s. "+sdkUpdateHint,
 			m.Path, newest, universeSHA)
 	}
 }
