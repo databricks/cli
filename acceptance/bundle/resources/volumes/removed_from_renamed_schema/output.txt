@@ -18,7 +18,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === Follow the rename in the config and remove the volume from it: the plan keeps the schema and finds the volume under its new name
 
 >>> [CLI] bundle plan
-delete volumes.volume1
+delete volumes.volume1 (found at main.test-schema-renamed-[UNIQUE_NAME].myvolume)
 
 Plan: 0 to add, 0 to change, 1 to delete, 1 unchanged
 
