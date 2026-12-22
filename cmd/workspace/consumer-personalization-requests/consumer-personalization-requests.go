@@ -196,6 +196,10 @@ func newCreateModular() *cobra.Command {
 		createReq.ListingId = &args[0]
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if createReq.AcceptedConsumerTerms == nil {
+			createReq.AcceptedConsumerTerms = new(marketplaces.ConsumerTerms)
+		}
 		if createReq.IntendedUse == nil {
 			createReq.IntendedUse = new(string)
 		}

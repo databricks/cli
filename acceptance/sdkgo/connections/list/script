@@ -1,4 +1,9 @@
+$CLI connections create --json '{"name": "myconn", "connection_type": "POSTGRESQL", "options": {"host": "db.example.test", "port": "5432", "user": "admin", "password": "secret"}}' > LOG.myconn
+$CLI connections create --json '{"name": "bare", "connection_type": "POSTGRESQL", "options": {"host": "other.example.test"}}' > LOG.bare
+rm -f "$OUT_REQUESTS"
+
 trace $CLI connections list
+trace $CLI connections list --max-results 1
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/connections

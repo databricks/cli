@@ -277,9 +277,14 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}()
 
+	stateUpdate := deploy.StateUpdate()
+	if plan != nil {
+		stateUpdate = deploy.StateUpdateForSavedPlan()
+	}
+
 	bundle.ApplySeqContext(
 		ctx, b,
-		deploy.StateUpdate(),
+		stateUpdate,
 		deploy.StatePush(),
 		permissions.ApplyWorkspaceRootPermissions(),
 		trackUsedComputeMutator(),
@@ -433,6 +438,10 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 			logdiag.LogError(ctx, err)
 			return nil
 		}
+	}
+	if err := plan.CheckReferencesToDeleted(); err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
 	}
 	return plan
 }

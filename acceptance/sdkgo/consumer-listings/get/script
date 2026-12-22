@@ -6,6 +6,9 @@ trace $CLI consumer-listings get $OCEAN_ID
 title "a draft"
 trace musterr $CLI consumer-listings get $DRAFT_ID
 
+title "a listing that doesn't exist"
+trace musterr $CLI consumer-listings get missing-listing
+
 title "without an ID, the command loads the names for a prompt, which needs a terminal"
 trace musterr $CLI consumer-listings get
 

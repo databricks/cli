@@ -155,7 +155,48 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unsel
 		resourcemutator.MergePipelineClusters(),
 		resourcemutator.MergeApps(),
 	)
-	return alignBySource(b.Config.Value(), fresh.Config.Value()), unselected
+	merged = restoreInlinedReferences(fresh.Config.Value(), unselected)
+	return alignBySource(b.Config.Value(), merged), unselected
+}
+
+// restoreInlinedReferences puts back the variable references that target selection
+// replaced with the variable's value to merge a target override into it (for example
+// tasks: ${var.job_tasks}). The value's nodes are located in the variable's default,
+// which every target reads, so a change there is left unapplied like any other change
+// under a variable reference. Variables are skipped: a target replaces their defaults.
+func restoreInlinedReferences(merged, unselected dyn.Value) dyn.Value {
+	mm, ok := merged.AsMap()
+	if !ok {
+		return merged
+	}
+	out := mm.Clone()
+	for _, pair := range mm.Pairs() {
+		key := pair.Key.MustString()
+		if key == "variables" {
+			continue
+		}
+		out.SetLoc(key, pair.Key.Locations(), restoreInlinedReferencesAt(pair.Value, unselected.Get(key)))
+	}
+	return dyn.NewValue(out, merged.Locations())
+}
+
+func restoreInlinedReferencesAt(merged, unselected dyn.Value) dyn.Value {
+	if ref, ok := unselected.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+		if k := merged.Kind(); k == dyn.KindMap || k == dyn.KindSequence {
+			return unselected
+		}
+		return merged
+	}
+	mm, ok := merged.AsMap()
+	if !ok || unselected.Kind() != dyn.KindMap {
+		return merged
+	}
+	out := mm.Clone()
+	for _, pair := range mm.Pairs() {
+		key := pair.Key.MustString()
+		out.SetLoc(key, pair.Key.Locations(), restoreInlinedReferencesAt(pair.Value, unselected.Get(key)))
+	}
+	return dyn.NewValue(out, merged.Locations())
 }
 
 // resourceIDLookup returns a function that resolves resource keys to their

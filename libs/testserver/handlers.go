@@ -501,6 +501,18 @@ func AddDefaultHandlers(server *Server) {
 		return TestMetastore
 	})
 
+	server.Handle("POST", "/api/2.1/unity-catalog/metastores", func(req Request) any {
+		return req.Workspace.MetastoresCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/metastores", func(req Request) any {
+		return req.Workspace.MetastoresList(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/metastores/{metastore_id}/systemschemas", func(req Request) any {
+		return req.Workspace.SystemSchemasList(req)
+	})
+
 	server.Handle("GET", "/api/2.1/unity-catalog/metastore_summary", func(req Request) any {
 		return catalog.GetMetastoreSummaryResponse{
 			MetastoreId: TestMetastore.MetastoreId,
@@ -756,6 +768,26 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GenieAgentDelete(req)
 	})
 
+	// ZeroOps Agents:
+	server.Handle("GET", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
+		return req.Workspace.ZeroOpsNotificationSubscription(req)
+	})
+	server.Handle("PATCH", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
+		return req.Workspace.ZeroOpsNotificationSubscription(req)
+	})
+	server.Handle("POST", "/api/zero-ops/v1/agents", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentCreate(req)
+	})
+	server.Handle("GET", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentGet(req)
+	})
+	server.Handle("PATCH", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentUpdate(req)
+	})
+	server.Handle("DELETE", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentDelete(req)
+	})
+
 	// Pipelines:
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}", func(req Request) any {
@@ -783,7 +815,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/events", func(req Request) any {
-		return req.Workspace.PipelineEvents(req.Vars["pipeline_id"])
+		return req.Workspace.PipelineEvents(req, req.Vars["pipeline_id"])
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}", func(req Request) any {
@@ -803,23 +835,25 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.PipelineApplyEnvironment(req.Vars["pipeline_id"])
 	})
 
-	// Quality monitors:
+	// Tables:
 
-	// Simple handler for table existence check - returns a basic table info
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{full_name}", func(req Request) any {
-		parts := strings.Split(req.Vars["full_name"], ".")
-		if len(parts) != 3 {
-			return Response{StatusCode: 400, Body: "Invalid table name"}
-		}
-		return Response{
-			Body: catalog.TableInfo{
-				CatalogName: parts[0],
-				SchemaName:  parts[1],
-				Name:        parts[2],
-				FullName:    req.Vars["full_name"],
-			},
-		}
+		return req.Workspace.TablesGet(req.Vars["full_name"])
 	})
+
+	server.Handle("POST", "/api/2.1/unity-catalog/tables", func(req Request) any {
+		return req.Workspace.TablesCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/tables", func(req Request) any {
+		return req.Workspace.TablesList(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/table-summaries", func(req Request) any {
+		return req.Workspace.TableSummariesList(req)
+	})
+
+	// Quality monitors:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req Request) any {
 		return MapGet(req.Workspace, req.Workspace.Monitors, req.Vars["table_name"])
@@ -915,6 +949,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.SchemasCreate(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/schemas", func(req Request) any {
+		return req.Workspace.SchemasList(req)
+	})
+
 	server.Handle("PATCH", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
 		return req.Workspace.SchemasUpdate(req, req.Vars["full_name"])
 	})
@@ -933,6 +971,14 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GrantsGet(req, req.Vars["securable_type"], req.Vars["full_name"])
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/privilege-assignments/{securable_type}/{full_name}", func(req Request) any {
+		return req.Workspace.GrantsList(req, req.Vars["securable_type"], req.Vars["full_name"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/effective-privilege-assignments/{securable_type}/{full_name}", func(req Request) any {
+		return req.Workspace.GrantsListEffective(req, req.Vars["securable_type"], req.Vars["full_name"])
+	})
+
 	// Catalogs:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/catalogs/{name}", func(req Request) any {
@@ -941,6 +987,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("POST", "/api/2.1/unity-catalog/catalogs", func(req Request) any {
 		return req.Workspace.CatalogsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/catalogs", func(req Request) any {
+		return req.Workspace.CatalogsList(req)
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/catalogs/{name}", func(req Request) any {
@@ -975,12 +1025,36 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ExternalLocationsCreate(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/external-locations", func(req Request) any {
+		return req.Workspace.ExternalLocationsList(req)
+	})
+
 	server.Handle("PATCH", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {
 		return req.Workspace.ExternalLocationsUpdate(req, req.Vars["name"])
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {
 		return MapDelete(req.Workspace, req.Workspace.ExternalLocations, req.Vars["name"])
+	})
+
+	// Connections:
+
+	server.Handle("POST", "/api/2.1/unity-catalog/connections", func(req Request) any {
+		return req.Workspace.ConnectionsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/connections", func(req Request) any {
+		return req.Workspace.ConnectionsList(req)
+	})
+
+	// Functions:
+
+	server.Handle("POST", "/api/2.1/unity-catalog/functions", func(req Request) any {
+		return req.Workspace.FunctionsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/functions", func(req Request) any {
+		return req.Workspace.FunctionsList(req)
 	})
 
 	// Storage Credentials:
@@ -1021,6 +1095,26 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/models/{full_name}/aliases/{alias}", func(req Request) any {
 		return req.Workspace.RegisteredModelsDeleteAlias(req.Vars["full_name"], req.Vars["alias"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/versions", func(req Request) any {
+		return req.Workspace.ModelVersionsList(req, req.Vars["full_name"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsGet(req, req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsUpdate(req, req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsDelete(req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/aliases/{alias}", func(req Request) any {
+		return req.Workspace.ModelVersionsGetByAlias(req, req.Vars["full_name"], req.Vars["alias"])
 	})
 
 	// Model versions of Unity Catalog models are registered through the MLflow registry API.
@@ -1151,6 +1245,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("POST", "/api/2.1/unity-catalog/volumes", func(req Request) any {
 		return req.Workspace.VolumesCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/volumes", func(req Request) any {
+		return req.Workspace.VolumesList(req)
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
@@ -1319,6 +1417,46 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
+	})
+
+	server.Handle("POST", "/api/networking/v1/accounts/{account_id}/endpoints", func(req Request) any {
+		return req.Workspace.NetworkingEndpointsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/networking/v1/accounts/{account_id}/endpoints", func(req Request) any {
+		return req.Workspace.NetworkingEndpointsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/federationPolicies", func(req Request) any {
+		return req.Workspace.AccountFederationPoliciesCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/federationPolicies", func(req Request) any {
+		return req.Workspace.AccountFederationPoliciesList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
+		return req.Workspace.FailoverGroupsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
+		return req.Workspace.FailoverGroupsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
+		return req.Workspace.StableUrlsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
+		return req.Workspace.StableUrlsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryList(req, req.Vars["account_id"])
 	})
 
 	// Marketplace providers:
@@ -1760,7 +1898,7 @@ func AddDefaultHandlers(server *Server) {
 	// Unity Catalog base endpoint (used for UC availability check):
 	server.Handle("GET", "/api/2.1/unity-catalog", func(req Request) any {
 		return map[string]any{
-			"metastore_id": "test-metastore-id",
+			"metastore_id": TestMetastore.MetastoreId,
 		}
 	})
 
