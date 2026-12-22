@@ -1,0 +1,3 @@
+trace $CLI bundle deploy
+trace print_requests.py //api/zero-ops/v1/agents --sort
+trace $CLI bundle plan

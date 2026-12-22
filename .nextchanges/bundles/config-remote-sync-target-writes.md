@@ -1,1 +1,0 @@
-* `bundle config-remote-sync` now writes UI edits to fields a target defines into that target, and leaves the resource unapplied with a reason when writing it would change other targets. ([#8989](https://github.com/databricks/cli/pull/8989))

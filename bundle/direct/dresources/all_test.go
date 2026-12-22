@@ -412,6 +412,10 @@ var testConfig map[string]any = map[string]any{
 			Exclude: []zeroops.ExcludeAssetSelector{{JobId: "456"}},
 		},
 		CustomInstructionsPath: "/Workspace/Users/user@example.com/instructions.md",
+		Notifications: []zeroops.EventSubscription{{
+			EventType: zeroops.NotificationEventTypeZeroOpsNewInsight,
+			Receivers: []zeroops.Receiver{{DestinationId: "11111111-1111-4111-8111-111111111111"}},
+		}},
 	},
 
 	"vector_search_endpoints": &resources.VectorSearchEndpoint{
@@ -1200,6 +1204,11 @@ func TestAll(t *testing.T) {
 	require.Len(t, m, len(SupportedResources))
 }
 
+func TestRequireEtagRequiresEtagReader(t *testing.T) {
+	_, err := NewAdapter((*ResourceJob)(nil), "dashboards", nil)
+	assert.EqualError(t, err, "require_etag: DoReadEtag method not found")
+}
+
 // testIgnoreFilter encapsulates the logic for filtering fields based on ignore_remote_changes config.
 type testIgnoreFilter struct {
 	ignoreFields   map[string]bool
@@ -1389,7 +1398,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	}
 
 	if adapter.HasDoUpdate() {
-		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
+		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{RemoteState: remote})
 		require.NoError(t, err, "DoUpdate failed")
 		if remoteStateFromUpdate != nil {
 			remappedStateFromUpdate, err := adapter.RemapState(remoteStateFromUpdate)

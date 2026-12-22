@@ -134,6 +134,10 @@ type RemoteAdditionRule struct {
 
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
 type ResourceLifecycleConfig struct {
+	// RequireEtag protects unacknowledged remote edits and requires DoReadEtag,
+	// persisted deployment etags, and conditional updates using the planned etag.
+	RequireEtag bool `yaml:"require_etag,omitempty"`
+
 	// ImportOnPlan adopts existing update-only resources on the first deployment using
 	// IDFromState. Requires DoUpdate and forbids DoDelete and InternalIDField.
 	ImportOnPlan bool `yaml:"import_on_plan,omitempty"`
@@ -254,6 +258,7 @@ const (
 )
 
 var empty = ResourceLifecycleConfig{
+	RequireEtag:           false,
 	ImportOnPlan:          false,
 	IgnoreRemoteChanges:   nil,
 	IgnoreLocalChanges:    nil,

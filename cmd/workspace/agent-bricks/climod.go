@@ -6,8 +6,9 @@ package agent_bricks
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"customllms/v1.CreateCustomLlmRequest": {Fields: map[string]*sdkgo.Field{
@@ -39,7 +40,6 @@ var climodMapping = sdkgo.Mapping{
 		}},
 		"customllms/v1.UpdateCustomLlmRequest": {Fields: map[string]*sdkgo.Field{
 			"custom_llm":  {Go: "CustomLlm", Pointer: true, Type: "object", Ref: "customllms/v1.CustomLlm"},
-			"id":          {Go: "Id", Pointer: true, Type: "string"},
 			"update_mask": {Go: "UpdateMask", Pointer: true, Type: "field_mask"},
 		}},
 	},
