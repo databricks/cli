@@ -365,7 +365,7 @@ func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) dia
 		}
 		for i := range agent.Scope.Include {
 			selector := &agent.Scope.Include[i]
-			if selector.Schema == "" || dynvar.ContainsVariableReference(selector.Schema) {
+			if selector.Schema == "" || structvar.ContainsVariableReference(selector.Schema) {
 				continue
 			}
 			selector.Schema = resolveTwoPartName(b, selector.Schema)
