@@ -59,7 +59,7 @@ func (s *FakeWorkspace) SecretsUcCreateSecret(req Request) Response {
 		CreatedBy:      s.CurrentUser().UserName,
 		UpdatedBy:      s.CurrentUser().UserName,
 		EffectiveOwner: inputSecret.Owner,
-		MetastoreId:    "test-metastore-id",
+		MetastoreId:    TestMetastore.MetastoreId,
 	}
 
 	if secret.Owner == "" {

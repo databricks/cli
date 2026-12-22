@@ -148,6 +148,8 @@ func TestBundleResourcePluralNamesResolveInWorkspaceURLs(t *testing.T) {
 		"postgres_snapshot_schedules":  true,
 		"secret_scopes":                true,
 		"internal_immutable_snapshots": true,
+		// The workspace UI has no direct link to an individual agent.
+		"zero_ops_agents": true,
 		// No workspace page is addressed by the service principal ID.
 		"service_principals": true,
 	}
@@ -230,6 +232,9 @@ func TestResourcesBindSupport(t *testing.T) {
 		},
 		GenieAgents: map[string]*resources.GenieAgent{
 			"my_genie_agent": {},
+		},
+		ZeroOpsAgents: map[string]*resources.ZeroOpsAgent{
+			"my_zero_ops_agent": {},
 		},
 		ServicePrincipals: map[string]*resources.ServicePrincipal{
 			"my_service_principal": {},
@@ -455,6 +460,7 @@ func TestResourcesBindSupport(t *testing.T) {
 	m.GetMockLakeviewAPI().EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockGenieAPI().EXPECT().GetSpace(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockGenieAgentsAPI().EXPECT().GetGenieAgent(mock.Anything, mock.Anything).Return(nil, nil)
+	m.GetMockZeroOpsAPI().EXPECT().GetZeroOpsAgent(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockServicePrincipalsV2API().EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockVolumesAPI().EXPECT().Read(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockAppsAPI().EXPECT().GetByName(mock.Anything, mock.Anything).Return(nil, nil)

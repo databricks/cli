@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -342,8 +343,8 @@ func TestPermissionsNeverSet(t *testing.T) {
 }
 
 // An app's grant on a job whose permissions were never set keeps the job's creator as
-// owner and the admins' entry. Dogfood lists the app's entry first (read 2026-12-17);
-// the test server appends it.
+// owner and the admins' entry, and names the app's service principal by its application
+// ID. Dogfood lists the app's entry first (read 2026-12-17); the test server appends it.
 func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -395,7 +396,8 @@ func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
 						}},
 					},
 					{
-						ServicePrincipalName: "app-my-app",
+						ServicePrincipalName: app.Body.(apps.App).ServicePrincipalClientId,
+						DisplayName:          "app-my-app",
 						AllPermissions: []iam.Permission{{
 							PermissionLevel: tc.want,
 							ForceSendFields: []string{"Inherited"},
@@ -405,6 +407,45 @@ func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
 			}, get.Body)
 		})
 	}
+}
+
+// An app's grant and a job permission that names the app's client ID, as a bundle's does,
+// are one entry, so an app update replaces the PATCH's entry. The PATCH grants another
+// level than the app, so that the result shows the update wrote the entry.
+func TestPermissionsOfJobThatAnAppAndAPatchGrant(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	jobId := strconv.FormatInt(createJob(t, workspace), 10)
+	body := []byte(`{"name": "my-app", "resources": [{"name": "job", "job": {"id": "` + jobId + `", "permission": "CAN_MANAGE_RUN"}}]}`)
+
+	app := workspace.AppsUpsert(Request{URL: &url.URL{}, Body: body}, "")
+	require.Equal(t, 0, app.StatusCode)
+	clientId := app.Body.(apps.App).ServicePrincipalClientId
+
+	patchBody := `{"access_control_list": [{"service_principal_name": "` + clientId +
+		`", "permission_level": "CAN_VIEW"}]}`
+	patch := permissionsRequestWithBody(workspace, http.MethodPatch, "", "jobs", jobId,
+		"dbapi123", patchBody)
+	require.Equal(t, 0, patch.StatusCode)
+
+	update := workspace.AppsUpsert(Request{URL: &url.URL{}, Body: body}, "my-app")
+	require.Equal(t, 0, update.StatusCode)
+
+	get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
+	require.Equal(t, 0, get.StatusCode)
+	var servicePrincipals []iam.AccessControlResponse
+	for _, acl := range get.Body.(iam.ObjectPermissions).AccessControlList {
+		if acl.ServicePrincipalName != "" {
+			servicePrincipals = append(servicePrincipals, acl)
+		}
+	}
+	assert.Equal(t, []iam.AccessControlResponse{{
+		ServicePrincipalName: clientId,
+		DisplayName:          "app-my-app",
+		AllPermissions: []iam.Permission{{
+			PermissionLevel: "CAN_MANAGE_RUN",
+			ForceSendFields: []string{"Inherited"},
+		}},
+	}}, servicePrincipals)
 }
 
 // The API's Manage check refuses a guest's GET, PUT and PATCH on a pipeline that it can't

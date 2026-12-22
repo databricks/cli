@@ -39,6 +39,7 @@ var SupportedResources = map[string]any{
 	"dashboards":                  (*ResourceDashboard)(nil),
 	"genie_spaces":                (*ResourceGenieSpace)(nil),
 	"genie_agents":                (*ResourceGenieAgent)(nil),
+	"zero_ops_agents":             (*ResourceZeroOpsAgent)(nil),
 	"secret_scopes":               (*ResourceSecretScope)(nil),
 	"model_serving_endpoints":     (*ResourceModelServingEndpoint)(nil),
 	"model_services":              (*ResourceModelService)(nil),
@@ -71,6 +72,7 @@ var SupportedResources = map[string]any{
 	"dashboards.permissions":              (*ResourcePermissions)(nil),
 	"genie_spaces.permissions":            (*ResourcePermissions)(nil),
 	"genie_agents.permissions":            (*ResourcePermissions)(nil),
+	"zero_ops_agents.permissions":         (*ResourcePermissions)(nil),
 	"vector_search_endpoints.permissions": (*ResourcePermissions)(nil),
 	"instance_pools.permissions":          (*ResourcePermissions)(nil),
 

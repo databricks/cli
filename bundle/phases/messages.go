@@ -57,6 +57,9 @@ The conversation history attached to a deleted space is permanently lost:`
 This action will result in the deletion or recreation of the following Genie agents.
 The conversation history attached to a deleted agent is permanently lost:`
 
+	deleteOrRecreateZeroOpsAgentMessage = `
+This action will result in the deletion or recreation of the following ZeroOps agents.
+A deleted agent and the insights it has produced are permanently lost:`
 	deleteOrRecreateServicePrincipalMessage = `
 This action will result in the deletion or recreation of the following service principals.
 A service principal removed from the workspace stops authenticating, and every job, pipeline or
@@ -134,6 +137,9 @@ The conversation history attached to them is permanently lost:`
 
 	deleteGenieAgentMessage = `This action will result in the deletion of the following Genie agents.
 The conversation history attached to them is permanently lost:`
+
+	deleteZeroOpsAgentMessage = `This action will result in the deletion of the following ZeroOps agents.
+The agents and the insights they have produced are permanently lost:`
 
 	deleteFeatureMessage = `This action will result in the deletion of the following Feature Views.
 Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:`
