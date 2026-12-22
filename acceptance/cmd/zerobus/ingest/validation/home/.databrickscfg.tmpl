@@ -13,42 +13,42 @@ auth_type = databricks-cli
 host          = $DATABRICKS_HOST
 client_id     = client_id
 # Distinct from the key name, so the goldens can prove it is never printed.
-client_secret = service-principal-secret
+client_secret = rejected-client-secret
 zerobus_endpoint = https://900800700600.zerobus.us-west-2.cloud.databricks.test
 
 [OTHER_SERVICE_PRINCIPAL]
 host = $DATABRICKS_HOST
 client_id = client_id
-client_secret = service-principal-secret
+client_secret = rejected-client-secret
 zerobus_endpoint = https://900800700600.zerobus.us-west-2.cloud.databricks.test
 
 [MISSING_ENDPOINT]
 host = $DATABRICKS_HOST
 client_id = client_id
-client_secret = service-principal-secret
+client_secret = rejected-client-secret
 
 [SERVICE_PRINCIPAL_WITH_ENDPOINT]
 host             = $DATABRICKS_HOST
 client_id        = client_id
-client_secret    = service-principal-secret
+client_secret    = rejected-client-secret
 zerobus_endpoint = https://900800700600.zerobus.us-west-2.cloud.databricks.test
 
 [NO_WORKSPACE_ID]
 host             = $DATABRICKS_HOST
 client_id        = client_id
-client_secret    = service-principal-secret
+client_secret    = rejected-client-secret
 zerobus_endpoint = https://zerobus.test
 
 [OTHER_WORKSPACE]
 host             = $DATABRICKS_HOST
 client_id        = client_id
-client_secret    = service-principal-secret
+client_secret    = rejected-client-secret
 zerobus_endpoint = https://1234.zerobus.us-west-2.cloud.databricks.test
 
 [HTTP_ENDPOINT]
 host             = $DATABRICKS_HOST
 client_id        = client_id
-client_secret    = service-principal-secret
+client_secret    = rejected-client-secret
 zerobus_endpoint = http://900800700600.zerobus.us-west-2.cloud.databricks.test
 
 [NO_SECRET]
@@ -64,12 +64,12 @@ client_id = client_id
 host             = $DATABRICKS_HOST
 workspace_id     = none
 client_id        = client_id
-client_secret    = service-principal-secret
+client_secret    = rejected-client-secret
 zerobus_endpoint = https://900800700600.zerobus.us-west-2.cloud.databricks.test
 
 [NO_HOST]
 client_id     = client_id
-client_secret = service-principal-secret
+client_secret = rejected-client-secret
 
 [ACCOUNT]
 host          = $DATABRICKS_HOST
