@@ -307,10 +307,20 @@ func TestTokenSourceIgnoresUnusableExpiry(t *testing.T) {
 var errCache = errors.New("cache failure")
 
 // countingStore counts the store calls and fails them on request. It keeps the entries in an inner MemoryStore.
+// With timeout set, a failing call returns a keyring timeout instead of errCache.
 type countingStore struct {
 	storage.Store
 	lookups, puts, deletes          int
 	failLookup, failPut, failDelete bool
+	timeout                         bool
+}
+
+// failure returns the error of a failing call.
+func (s *countingStore) failure() error {
+	if s.timeout {
+		return &storage.TimeoutError{Op: "get"}
+	}
+	return errCache
 }
 
 // newCountingStore returns a countingStore with an empty MemoryStore.
@@ -321,7 +331,7 @@ func newCountingStore() *countingStore {
 func (s *countingStore) Lookup(key string) (storage.Entry, error) {
 	s.lookups++
 	if s.failLookup {
-		return storage.Entry{}, errCache
+		return storage.Entry{}, s.failure()
 	}
 	return s.Store.Lookup(key)
 }
@@ -329,7 +339,7 @@ func (s *countingStore) Lookup(key string) (storage.Entry, error) {
 func (s *countingStore) Put(key string, e storage.Entry) error {
 	s.puts++
 	if s.failPut {
-		return errCache
+		return s.failure()
 	}
 	return s.Store.Put(key, e)
 }
@@ -337,7 +347,7 @@ func (s *countingStore) Put(key string, e storage.Entry) error {
 func (s *countingStore) Delete(key string) error {
 	s.deletes++
 	if s.failDelete {
-		return errCache
+		return s.failure()
 	}
 	return s.Store.Delete(key)
 }
@@ -360,6 +370,36 @@ func TestTokenSourceReportsCacheErrors(t *testing.T) {
 	s.deleteRejected(t.Context())
 	require.Len(t, reported, 3)
 	assert.ErrorIs(t, reported[2], errCache)
+}
+
+func TestTokenSourceSkipsStoreAfterTimeout(t *testing.T) {
+	srv, mints := newMintServer(t, okMint)
+	store := newCountingStore()
+	store.failLookup = true
+	store.timeout = true
+	s := newCacheSource(srv, store)
+	var reported []error
+	s.CacheError = func(_ context.Context, err error) { reported = append(reported, err) }
+
+	tok, err := s.Token(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "tok1", tok)
+	require.Len(t, reported, 1)
+	_, ok := errors.AsType[*storage.TimeoutError](reported[0])
+	assert.True(t, ok)
+	assert.Equal(t, 0, store.puts, "the mint after a timeout is not cached")
+
+	// The rejected token is not deleted and the next mint is not cached.
+	store.failDelete = true
+	s.Invalidate(t.Context(), "c.s.t")
+	tok, err = s.Token(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "tok2", tok)
+	assert.Equal(t, 2, *mints)
+	assert.Equal(t, 1, store.lookups)
+	assert.Equal(t, 0, store.puts)
+	assert.Equal(t, 0, store.deletes)
+	assert.Len(t, reported, 1)
 }
 
 func TestTokenSourceStoreCallsAndErrors(t *testing.T) {
