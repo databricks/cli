@@ -1,1 +1,1 @@
-* Say in `databricks zerobus ingest` write errors which records were written and what to do next, also when Ctrl-C, SIGTERM or SIGHUP stops the command. When the Zerobus client can't start, the JSON error lists every record under `not_sent`. ([#9200](https://github.com/databricks/cli/pull/9200))
+* Say in `databricks zerobus ingest` write errors which records were written and what to do next, also when Ctrl-C, SIGTERM or SIGHUP stops the command. ([#9200](https://github.com/databricks/cli/pull/9200))
