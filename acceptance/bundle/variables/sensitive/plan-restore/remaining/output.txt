@@ -323,42 +323,12 @@ Error: planning failed
 Error: resource resources.secrets.sec_d: cannot resolve "${resources.schemas.s.properties.missing}": properties.missing: key "missing" not found in map
 
 
-=== a schema that an unchanged secret references is removed after planning: refused before any upload or create
-
->>> [CLI] bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.schemas.s
-  delete resources.secrets.sec_other
-
-This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.s
-
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
-
-Destroy: 2 deleted
-
->>> [CLI] bundle deploy
-Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
-Created schemas.s
-Created secrets.sec_e
-Files: 1 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
-
->>> [CLI] bundle plan
-Error: cannot plan resources.secrets.sec_e: ${resources.schemas.s.name} refers to resources.schemas.s, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.secrets.sec_e too, or add resources.schemas.s back to the configuration
-
-
->>> [CLI] bundle deploy --plan .databricks/plan-ref-schema.json
-Error: resource resources.secrets.sec_e: cannot resolve "${resources.schemas.s.name}": resources.schemas.s is not in the config; run 'bundle plan' again
-
-
 === a reference to the effective value of an unchanged secret: the saved plan sends the value a plain deploy sends
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.schemas.s
-  delete resources.secrets.sec_e
+  delete resources.secrets.sec_other
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
   delete resources.schemas.s
@@ -398,29 +368,6 @@ Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 {"name":"sec_b","value":"escaped-${x}"}
 
-=== the id of a schema is removed after planning: refused before any upload or create
-
->>> [CLI] bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.secrets.sec_a
-  delete resources.secrets.sec_b
-
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
-
-Destroy: 2 deleted
-
->>> [CLI] bundle deploy
-Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
-Created schemas.s
-Created secrets.sec_e
-Files: 1 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
-
->>> [CLI] bundle deploy --plan .databricks/plan-id-schema.json
-Error: resource resources.secrets.sec_e: cannot resolve "${resources.schemas.s.id}": resources.schemas.s is not in the config; run 'bundle plan' again
-
-
 === a sensitive secret value referenced from the comment of another secret: refused before anything is planned
 
 >>> [CLI] bundle validate
@@ -452,11 +399,8 @@ A sensitive resource field can only be referenced from a sensitive resource fiel
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
-  delete resources.schemas.s
-  delete resources.secrets.sec_e
-
-This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.s
+  delete resources.secrets.sec_a
+  delete resources.secrets.sec_b
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 

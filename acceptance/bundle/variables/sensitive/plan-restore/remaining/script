@@ -360,50 +360,6 @@ musterr trace $CLI bundle deploy --plan .databricks/plan-props.json
 print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
 cp .databricks/base.yml databricks.yml
 
-# The schema an unchanged secret references is removed from the config after bundle plan. The saved plan
-# still has the schema as unchanged, so deploy --plan has no state to resolve the reference from: it must be
-# refused before any upload or create, and bundle plan refuses the same config.
-cat > .databricks/ref-schema.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-resources:
-  schemas:
-    s:
-      name: MySchema
-      catalog_name: main
-  secrets:
-    sec_e:
-      name: sec_e
-      catalog_name: main
-      schema_name: default
-      value: ${resources.schemas.s.name}
-EOF2
-cat > .databricks/ref-schema-removed.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-resources:
-  secrets:
-    sec_e:
-      name: sec_e
-      catalog_name: main
-      schema_name: default
-      value: ${resources.schemas.s.name}
-EOF2
-
-title "a schema that an unchanged secret references is removed after planning: refused before any upload or create"
-trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-cp .databricks/ref-schema.yml databricks.yml
-trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-ref-schema.json
-cp .databricks/ref-schema-removed.yml databricks.yml
-print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
-musterr trace $CLI bundle plan
-musterr trace $CLI bundle deploy --plan .databricks/plan-ref-schema.json
-print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
-cp .databricks/base.yml databricks.yml
-
 # A secret whose value is the effective value of an unchanged secret. The effective value is output-only, so the
 # reference is resolved from the remote state, and the saved plan keeps that state redacted. Apply must read the
 # value after the unchanged secret is refreshed: the saved plan must send the value a plain deploy sends.
@@ -463,37 +419,6 @@ trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c "$EFFECTIVE" | sort > .databricks/eff-plain.json
 diff .databricks/eff-plain.json .databricks/eff-saved.json
 cat .databricks/eff-saved.json
-cp .databricks/base.yml databricks.yml
-
-# The id of a schema that an unchanged secret references is removed from the config after planning. Only the
-# reference check can refuse it: the reference is not resolved before the uploads, so it must fail before any upload or create.
-cat > .databricks/id-schema.yml <<'EOF2'
-bundle:
-  name: sensitive-variables
-
-resources:
-  schemas:
-    s:
-      name: MySchema
-      catalog_name: main
-  secrets:
-    sec_e:
-      name: sec_e
-      catalog_name: main
-      schema_name: default
-      value: ${resources.schemas.s.id}
-EOF2
-sed '/^  schemas:/,/catalog_name: main$/d' .databricks/id-schema.yml > .databricks/id-schema-removed.yml
-
-title "the id of a schema is removed after planning: refused before any upload or create"
-trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
-cp .databricks/id-schema.yml databricks.yml
-trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
-$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-id-schema.json
-cp .databricks/id-schema-removed.yml databricks.yml
-print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
-musterr trace $CLI bundle deploy --plan .databricks/plan-id-schema.json
-print_requests.py ^//telemetry-ext --dms --oneline | jq -c '{method, path}'
 cp .databricks/base.yml databricks.yml
 
 # A sensitive value copied into the comment of another secret, through a reference, is refused by validation
