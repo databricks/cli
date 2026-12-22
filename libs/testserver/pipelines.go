@@ -24,6 +24,7 @@ func (s *FakeWorkspace) PipelineGet(pipelineId string) Response {
 			Body:       map[string]string{"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId)},
 		}
 	}
+	value.RunAsUserName = s.pipelineRunAsUserName(value)
 	return Response{
 		Body: value,
 	}
@@ -65,7 +66,7 @@ func (s *FakeWorkspace) PipelineList(req Request) Response {
 			CreatorUserName: p.CreatorUserName,
 			Name:            p.Name,
 			PipelineId:      p.PipelineId,
-			RunAsUserName:   p.RunAsUserName,
+			RunAsUserName:   s.pipelineRunAsUserName(p),
 			State:           p.State,
 		})
 	}
@@ -143,7 +144,6 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	if create.RunAs != nil {
 		r.RunAs = create.RunAs
 	}
-	r.RunAsUserName = pipelineRunAsUserName(r.RunAs, r.CreatorUserName)
 	r.State = "IDLE"
 	r.EffectivePublishingMode = pipelines.PublishingModeDefaultPublishingMode
 
@@ -168,14 +168,17 @@ func validatePipelineRunAs(runAs *pipelines.RunAs) *Response {
 	return &resp
 }
 
-// pipelineRunAsUserName returns what the Pipelines API reports as run_as_user_name: the user or
-// service principal (its application ID) that run_as names, else the creator. A group in run_as
-// is not modeled and leaves the creator.
-func pipelineRunAsUserName(runAs *pipelines.RunAs, creator string) string {
-	if runAs == nil {
-		return creator
+// pipelineRunAsUserName returns what the Pipelines API reports as a pipeline's
+// run_as_user_name: the user or service principal (its application ID) that run_as names,
+// else the pipeline's owner. GET and list derive it on each read, so that an owner change
+// through the Permissions API shows on the next read. A group in run_as is not modeled and
+// leaves the owner. Call with s.mu held.
+func (s *FakeWorkspace) pipelineRunAsUserName(p pipelines.GetPipelineResponse) string {
+	owner := s.objectOwner("pipelines", p.PipelineId)
+	if p.RunAs == nil {
+		return owner
 	}
-	return cmp.Or(runAs.UserName, runAs.ServicePrincipalName, creator)
+	return cmp.Or(p.RunAs.UserName, p.RunAs.ServicePrincipalName, owner)
 }
 
 func setSpecDefaults(spec *pipelines.PipelineSpec, pipelineId string) {
@@ -242,7 +245,6 @@ func (s *FakeWorkspace) PipelineUpdate(req Request, pipelineId string) Response 
 	if edit.RunAs != nil {
 		item.RunAs = edit.RunAs
 	}
-	item.RunAsUserName = pipelineRunAsUserName(item.RunAs, item.CreatorUserName)
 	setSpecDefaults(&spec, pipelineId)
 	s.Pipelines[pipelineId] = item
 
@@ -335,15 +337,23 @@ func (s *FakeWorkspace) PipelineEvents(req Request, pipelineId string) Response 
 	query := req.URL.Query()
 	pageQuery := query
 	if token := query.Get("page_token"); token != "" {
-		// The API's reference says that page_token is mutually exclusive with every field of
-		// the request but max_results, and that a request which sets another fails.
-		if query.Has("filter") || query.Has("order_by") {
-			return apiError(400, "INVALID_PARAMETER_VALUE",
-				"page_token is mutually exclusive with all fields in this request except max_results")
-		}
 		parsed, err := url.ParseQuery(token)
 		if err != nil || !parsed.Has("offset") {
 			return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid page_token")
+		}
+		// Staging accepted matching fields and rejected a changed filter.
+		// See https://github.com/databricks/cli/pull/9161#issuecomment-7930056188.
+		if query.Has("filter") && !slices.Equal(query["filter"], parsed["filter"]) {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"When providing a page token and a filter, "+
+					"the filter must match the filter represented by the page token.")
+		}
+		// The staging requests didn't change order_by, so keep the API reference's
+		// error for that case.
+		if query.Has("order_by") && !slices.Equal(query["order_by"], parsed["order_by"]) {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"page_token is mutually exclusive with all fields "+
+					"in this request except max_results")
 		}
 		pageQuery = parsed
 	}
