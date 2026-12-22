@@ -89,7 +89,10 @@ func startTokenServer(t *testing.T, refreshFails bool) *TokenSource {
 // writeWithSDK writes the batches with the SDK unary client, as IngestUnary
 // does, but with a short retry backoff.
 func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches [][][]byte, refreshFails bool, logRetry func(string)) (int, []DuplicateRange, error) {
-	tokens := startTokenServer(t, refreshFails)
+	return writeWithTokens(t, ctx, endpoint, batches, startTokenServer(t, refreshFails), logRetry)
+}
+
+func writeWithTokens(t *testing.T, ctx context.Context, endpoint string, batches [][][]byte, tokens *TokenSource, logRetry func(string)) (int, []DuplicateRange, error) {
 	attempts := &attemptTracker{TokenSource: tokens, logRetry: logRetry}
 	client, err := sdk.New(endpoint, tokens.Host, sdk.WithTLSConfig(attempts.tlsConfig(true)))
 	require.NoError(t, err)
@@ -217,10 +220,22 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 				fail(codes.Unavailable),
 				fail(codes.Unauthenticated),
 			},
+			refreshFails:   true,
+			exitCode:       ExitCredentialsRejected,
+			progress:       WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+			wantRetryLines: []string{"batch 1 of 2: attempt 2 of 5", "batch 1 of 2: attempt 3 of 5"},
+		},
+		{
+			name: "a failed token refresh after two unavailable attempts may duplicate the batch",
+			answers: []func(context.Context) error{
+				fail(codes.Unavailable),
+				fail(codes.Unavailable),
+				fail(codes.Unauthenticated),
+			},
 			refreshFails:        true,
 			exitCode:            ExitCredentialsRejected,
 			progress:            WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
-			wantRetryLines:      []string{"batch 1 of 2: attempt 2 of 5", "batch 1 of 2: attempt 3 of 5"},
+			wantRetryLines:      []string{"batch 1 of 2: attempt 2 of 5", "batch 1 of 2: attempt 3 of 5", "batch 1 of 2: attempt 4 of 5"},
 			wantMaybeDuplicated: []DuplicateRange{{First: 1, Last: 1, Batch: 1}},
 		},
 		{
@@ -255,6 +270,7 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 			assert.Equal(t, tc.exitCode, exitErr.Code, "%v", err)
 			batchErr, ok := errors.AsType[*BatchesError](err)
 			require.True(t, ok)
+			assert.Equal(t, tc.wantMaybeDuplicated, batchErr.MaybeDuplicated)
 			require.Len(t, batchErr.Failures, 1)
 			failure := batchErr.Failures[0]
 			assert.Equal(t, tc.progress.Written+1, failure.First)
@@ -302,6 +318,37 @@ func TestWriteBatchesWithSDKInterrupted(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchUnknown}, writeErr.Progress)
 	assert.EqualError(t, err, "record 1 failed, so it may or may not have been written: the command was interrupted. Check the table for record 1 before you run the command again: a new run can write it twice")
+}
+
+func TestWriteBatchesWithSDKInterruptedDuringTokenRefresh(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var tokenRequests atomic.Int32
+	releaseTokenRequest := make(chan struct{})
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if tokenRequests.Add(1) == 1 {
+			_, _ = fmt.Fprint(w, `{"access_token":"tok","expires_in":3600}`)
+			return
+		}
+		// The retry is waiting for a token when the user presses Ctrl-C.
+		cancel()
+		<-releaseTokenRequest
+	}))
+	t.Cleanup(tokenSrv.Close)
+	tokens := &TokenSource{Host: tokenSrv.URL, WorkspaceID: "1", Table: "c.s.t", Source: "profile P", Creds: Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: tokenSrv.Client()}
+	endpoint := startZerobusServer(t, fail(codes.Unavailable), fail(codes.Unauthenticated))
+
+	written, ranges, err := writeWithTokens(t, ctx, endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, tokens, discardRetry)
+	close(releaseTokenRequest)
+	assert.Zero(t, written)
+	assert.Empty(t, ranges)
+	assert.Equal(t, int32(2), tokenRequests.Load())
+	exitErr, ok := errors.AsType[*ExitError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, ExitInterrupted, exitErr.Code)
+	writeErr, ok := errors.AsType[*WriteError](err)
+	require.True(t, ok)
+	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchUnknown}, writeErr.Progress)
 }
 
 // IngestUnary must connect through the attempt tracker: otherwise every server
