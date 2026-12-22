@@ -6,7 +6,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -22,7 +22,7 @@ func TestIsInWheelTask(t *testing.T) {
 		"resources.pipelines.a.libraries[0].whl":                    false,
 	} {
 		t.Run(path, func(t *testing.T) {
-			assert.Equal(t, want, isInWheelTask(dyn.MustPathFromString(path)))
+			assert.Equal(t, want, isInWheelTask(structpath.MustParsePath(path)))
 		})
 	}
 }
@@ -43,7 +43,7 @@ func TestMayBeWrapped(t *testing.T) {
 
 	for i, want := range []bool{true, true, false, false} {
 		t.Run(tasks[i].TaskKey, func(t *testing.T) {
-			path := dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("a"), dyn.Key("tasks"), dyn.Index(i), dyn.Key("python_wheel_task"))
+			path := structpath.NewPath(nil, "resources", "jobs", "a", "tasks", i, "python_wheel_task")
 			assert.Equal(t, want, mayBeWrapped(b, path))
 		})
 	}
