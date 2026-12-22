@@ -1384,3 +1384,15 @@ func TestOtherObjectAtRecordedID(t *testing.T) {
 		})
 	}
 }
+
+// The plan and validate (checkReference) reject a reference to a missing field with the same
+// error.
+func TestLookupReferencePreDeploy_UnknownField(t *testing.T) {
+	b := bundleWithSkippedJobRun(t, &dresources.JobRunRemote{RunId: 123})
+	ref := jobRunKey + ".non_existent"
+
+	_, err := b.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(ref))
+
+	require.EqualError(t, err, `resource type "job_runs" has no field "non_existent"`)
+	assert.Equal(t, err, checkReference(b.Adapters, map[string]bool{jobRunKey: true}, ref))
+}
