@@ -314,7 +314,8 @@ func TestProxyFaultResponseFidelity(testingT *testing.T) {
 			assert.Equal(testingT, "application/json", response.Headers.Get("Content-Type"))
 			assert.Empty(testingT, response.Headers.Get("Content-Encoding"))
 			assert.Empty(testingT, response.Headers.Get("X-Databricks-Org-Id"))
-			assert.Equal(testingT, strconv.Itoa(len(injectedBody)), response.Headers.Get("Content-Length"))
+			// The proxy sends bodies close-delimited, so neither the upstream's nor any length is sent.
+			assert.Empty(testingT, response.Headers.Get("Content-Length"))
 			callbackResponse := <-responses
 			assert.Equal(testingT, response.StatusCode, callbackResponse.StatusCode)
 			assert.Equal(testingT, response.Body, callbackResponse.Body)

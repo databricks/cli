@@ -17,7 +17,6 @@ GET /api/2.0/policies/clusters/list
 > * User-Agent: (redacted)
 > * X-Databricks-Workspace-Id: [WORKSPACE_ID]
 < HTTP/1.1 200 OK
-< * Content-Length: 18
 < * Content-Type: application/json
 < * Date: (redacted)
 < {"policies": oops}
@@ -40,7 +39,6 @@ GET /api/2.0/policies/clusters/list
 > * User-Agent: (redacted)
 > * X-Databricks-Workspace-Id: [WORKSPACE_ID]
 < HTTP/1.1 200 OK
-< * Content-Length: 18
 < * Content-Type: application/json
 < * Date: (redacted)
 < {"policies": oops}
@@ -59,7 +57,6 @@ GET /api/2.0/policies/clusters/list
 > * User-Agent: (redacted)
 > * X-Databricks-Workspace-Id: [WORKSPACE_ID]
 < HTTP/1.1 200 OK
-< * Content-Length: 18
 < * Content-Type: application/json
 < * Date: (redacted)
 < {"policies": oops}
