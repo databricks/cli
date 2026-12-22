@@ -139,8 +139,11 @@ func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 	}
 
 	for _, out := range slices.Sorted(maps.Keys(mappings)) {
-		err := os.WriteFile(filepath.Join(targetDir, out), mappings[out], 0o644)
-		if err != nil {
+		path := filepath.Join(targetDir, out)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(path, mappings[out], 0o644); err != nil {
 			return nil, err
 		}
 		filenames = append(filenames, out)
