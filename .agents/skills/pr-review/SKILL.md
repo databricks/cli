@@ -91,9 +91,11 @@ acceptance tests and tools such as `tools/list_embeds.py` need a real
 checkout with `.git`. Unlike `go build ./...`, vet also type-checks
 `_test.go` files, so it catches a caller in any package main changed, tests
 included, which the grep can miss. Only its type errors are breaks; leave
-analyzer warnings to lint. The trial merge and the tests tell a text conflict
-in an edited function, which needs a resolution, from a semantic one, which
-vet and the tests catch.
+analyzer warnings to lint. If the merge stopped with conflicts, skip vet and
+the tests until the author rebases: vet reads the markers as syntax errors and
+then type-checks neither that package nor any package importing it. The trial
+merge and the tests tell a text conflict in an edited function, which needs a
+resolution, from a semantic one, which vet and the tests catch.
 Clean up with `git -C <dir> merge --abort`, then `git worktree remove <dir>`.
 Use `git worktree remove --force <dir>` if the abort fails.
 
