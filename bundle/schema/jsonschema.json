@@ -4010,7 +4010,7 @@
                         "x-databricks-launch-stage": "PUBLIC_BETA"
                       },
                       "zero_ops_agent_id": {
-                        "description": "Agent ID. If omitted, the service assigns one. Changing it recreates the agent and permanently deletes its insights.\nDevelopment mode does not prefix this ID. To deploy separate agents to the same workspace, omit the ID or use a different ID for each target.",
+                        "description": "Agent ID. If omitted, the CLI generates one when it creates the agent. Changing or removing an explicitly configured ID recreates the agent and permanently deletes its insights.\nDevelopment mode does not prefix this ID. To deploy separate agents to the same workspace, omit the ID or use a different ID for each target.",
                         "$ref": "#/$defs/string"
                       }
                     },

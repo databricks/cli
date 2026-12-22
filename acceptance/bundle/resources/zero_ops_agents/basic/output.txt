@@ -511,7 +511,7 @@ Error: ZeroOps configuration does not exist for the caller
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
-=== Removing the chosen ID lets the server assign a new ID
+=== Removing the chosen ID recreates the agent with a generated ID
 
 >>> [CLI] bundle plan
 recreate zero_ops_agents.agent1
@@ -554,6 +554,9 @@ Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
 {
   "method": "POST",
   "path": "/api/zero-ops/v1/agents",
+  "q": {
+    "zero_ops_agent_id": "[AGENT1_ID_3]"
+  },
   "body": {
     "automatic_maintenance": {
       "mode": "NO_AUTOMATIC_MAINTENANCE"
