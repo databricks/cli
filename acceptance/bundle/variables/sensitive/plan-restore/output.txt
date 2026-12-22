@@ -418,16 +418,8 @@ Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deploy --plan .databricks/plan-id-schema.json
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Error: resource resources.secrets.sec_e: cannot resolve "${resources.schemas.s.id}": resources.schemas.s is not in the config; run 'bundle plan' again
 
-Files: 1 uploaded, 0 deleted
-{"method":"POST","path":"/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/state/deploy.lock"}
-{"method":"POST","path":"/api/2.0/workspace/delete"}
-{"method":"POST","path":"/api/2.0/workspace/mkdirs"}
-{"method":"POST","path":"/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files/databricks.yml"}
-{"method":"POST","path":"/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/state/deployment.json"}
-{"method":"POST","path":"/api/2.0/workspace/delete"}
 
 === a sensitive secret value referenced from the comment of another secret: refused before anything is planned
 

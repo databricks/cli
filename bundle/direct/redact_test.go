@@ -392,7 +392,7 @@ func TestRestoreLeavesRedactedRemoteFieldForApply(t *testing.T) {
 	}
 	_, errs = b.planRemoteStates(plan)
 	require.Empty(t, errs)
-	unresolved, resolveErrs := b.resolvePlanRefs(t.Context(), plan, resolve, b.restoreLookup)
+	unresolved, resolveErrs := b.resolvePlanRefs(t.Context(), plan, resolve, b.restoreLookup(nil))
 	require.Empty(t, resolveErrs)
 	require.Empty(t, unresolved)
 

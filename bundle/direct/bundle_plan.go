@@ -91,24 +91,7 @@ func CheckSensitivePlanValues(ctx context.Context, root *config.Root, stateDB *d
 	}
 	_, remoteErrs := b.planRemoteStates(plan)
 	errs = append(errs, remoteErrs...)
-	// An id the plan keeps resolves from the state; an id apply discovers — the plan creates or
-	// recreates the resource — is left for apply. The target must still have restored state, or
-	// InitForApply would refuse the reference after the uploads.
-	lookup := func(ctx context.Context, path *structpath.PathNode) (any, error) {
-		targetResourceKey, field := splitResourcePath(path)
-		if field.String() == "id" {
-			id, err := lookupID(plan.Plan[targetResourceKey], stateDB, targetResourceKey)
-			if !errors.Is(err, errDelayed) {
-				return id, err
-			}
-			if err := b.restoredTarget(targetResourceKey); err != nil {
-				return nil, err
-			}
-			return nil, errDelayed
-		}
-		return b.restoreLookup(ctx, path)
-	}
-	unresolved, resolveErrs := b.resolvePlanRefs(ctx, plan, resolve, lookup)
+	unresolved, resolveErrs := b.resolvePlanRefs(ctx, plan, resolve, b.restoreLookup(stateDB))
 	errs = append(errs, resolveErrs...)
 	// A state whose resolution failed or was skipped on a failed dependency is reported by that
 	// error alone: the input-only check must not refuse it too.
@@ -143,12 +126,14 @@ func isBuildOutput(target string) bool {
 }
 
 // restoreLookup resolves a reference from the state the restore built and the remote states the plan carries.
-func (b *DeploymentBundle) restoreLookup(ctx context.Context, path *structpath.PathNode) (any, error) {
-	targetResourceKey, _ := splitResourcePath(path)
-	if err := b.restoredTarget(targetResourceKey); err != nil {
-		return nil, err
+func (b *DeploymentBundle) restoreLookup(stateDB *dstate.DeploymentState) referenceLookup {
+	return func(ctx context.Context, path *structpath.PathNode) (any, error) {
+		targetResourceKey, _ := splitResourcePath(path)
+		if err := b.restoredTarget(targetResourceKey); err != nil {
+			return nil, err
+		}
+		return b.lookupPreDeploy(ctx, path, true, stateDB)
 	}
-	return b.lookupPreDeploy(ctx, path, true)
 }
 
 // planRemoteStates returns the remote state each plan entry carries, typed as its adapter reads it, and
@@ -640,7 +625,7 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		plan.Plan[resourceKey].RemoteState = remoteState
 	}
 
-	unresolved, errs := b.resolvePlanRefs(ctx, plan, resolve, b.restoreLookup)
+	unresolved, errs := b.resolvePlanRefs(ctx, plan, resolve, b.restoreLookup(&b.StateDB))
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
@@ -2181,12 +2166,12 @@ func checkReferenceFieldExists(adapter *dresources.Adapter, fieldPath, path *str
 }
 
 func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
-	return b.lookupPreDeploy(ctx, path, false)
+	return b.lookupPreDeploy(ctx, path, false, &b.StateDB)
 }
 
 // lookupPreDeploy resolves a reference before deploy. fromPlan is set when the remote states are the ones a saved
 // plan carries: those are redacted, so a sensitive field is left for apply, which reads it after the refresh.
-func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath.PathNode, fromPlan bool) (any, error) {
+func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath.PathNode, fromPlan bool, stateDB *dstate.DeploymentState) (any, error) {
 	targetResourceKey, _, fieldPath, err := referenceTarget(path)
 	if err != nil {
 		return nil, err
@@ -2210,7 +2195,7 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 	}
 
 	if fieldPathS == "id" {
-		return lookupID(targetEntry, &b.StateDB, targetResourceKey)
+		return lookupID(targetEntry, stateDB, targetResourceKey)
 	}
 
 	// An unchanged resource has no new_state in a saved plan; its state comes from the cache instead.
