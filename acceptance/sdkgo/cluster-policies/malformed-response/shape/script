@@ -1,15 +1,17 @@
 # KD-40: Both SDKs reject the response, but only the legacy error has a request log.
-title "get returns an array"
-decode_error get a-policy &> out.get.$DATABRICKS_CLI_GO_SDK.txt
+title "get returns an array at the default log level"
+decode_error get a-policy 2>&1 |
+    contains.py '!Info: failed execution' > out.get.$DATABRICKS_CLI_GO_SDK.txt
 
 title "list returns an object in place of the policies array"
 decode_error list &> out.list.$DATABRICKS_CLI_GO_SDK.txt
 
-# The debug log includes the error as an attribute of the failure record.
+# Only the failure record is stable. The contains.py helper also prints timestamps.
 title "get with --debug"
 musterr $CLI cluster-policies get a-policy --debug &> LOG.debug
 grep -o 'Info: failed execution.*' LOG.debug > out.debug.$DATABRICKS_CLI_GO_SDK.txt
 
 title "get with --log-level info"
-musterr $CLI cluster-policies get a-policy --log-level info &> LOG.info
-grep 'Info: failed execution' LOG.info
+musterr $CLI cluster-policies get a-policy --log-level info \
+    --log-file LOG.info 2> LOG.error
+contains.py 'Info: failed execution' '!error=' < LOG.info
