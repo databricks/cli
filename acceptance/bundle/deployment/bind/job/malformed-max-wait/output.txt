@@ -1,0 +1,22 @@
+
+=== Create the job to bind
+
+=== Bind never waits, so a malformed max wait does not stop it
+
+>>> [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+Successfully bound job with an id '[JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> jq .state | keys .databricks/bundle/default/resources.json
+[
+  "resources.jobs.foo"
+]
+
+=== Deploy still rejects it
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Bundle "bind-malformed-max-wait" path: /Workspace/Users/[USERNAME]/.bundle/bind-malformed-max-wait/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-malformed-max-wait/default/files...
+Error: invalid DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT="soon": expected a non-negative number of seconds
+
+Files: 1 uploaded, 0 deleted
