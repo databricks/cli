@@ -24,6 +24,8 @@ ignore_remote_changes:
     reason: spec:output_only
   - field: effective_budget_policy_id
     reason: spec:output_only
+  - field: effective_compute_type
+    reason: spec:output_only
   - field: effective_resources
     reason: spec:output_only
   - field: effective_resources[*].app

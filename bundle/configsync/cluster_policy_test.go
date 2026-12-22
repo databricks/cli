@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/clusterpolicy"
+
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/configsync"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -136,6 +138,16 @@ func TestFilterClusterPolicyValuesFiltersPolicyAppliedValues(t *testing.T) {
 			config:     map[string]any{"min_workers": int64(0), "max_workers": int64(4)},
 			remote:     map[string]any{"min_workers": int64(0), "max_workers": int64(8)},
 			want:       map[string]any{"min_workers": int64(0), "max_workers": int64(8)},
+		},
+		{
+			// A version picked in the UI looks like the one auto: resolves to; keep it.
+			name:          "version under an auto: default kept",
+			wantLookup:    true,
+			attribute:     "spark_version",
+			definition:    `{"spark_version":{"type":"unlimited","defaultValue":"auto:latest-lts"}}`,
+			remote:        "18.x-scala2.13",
+			applyDefaults: true,
+			want:          "18.x-scala2.13",
 		},
 		{
 			name:          "default dropped with apply flag",
@@ -711,7 +723,8 @@ func filterPolicyTestChanges(t *testing.T, b *bundle.Bundle, plan *deployplan.Pl
 	}
 	before, err := json.Marshal(inputs)
 	require.NoError(t, err)
-	filtered, skipped, filterErr := configsync.FilterClusterPolicyValues(t.Context(), b, plan, changes)
+	policies := clusterpolicy.NewLoader(b.WorkspaceClient(t.Context()).ClusterPolicies)
+	filtered, skipped, filterErr := configsync.FilterClusterPolicyValues(t.Context(), b, plan, policies, changes)
 	after, err := json.Marshal(inputs)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after), "policy filtering must not mutate the plan or input changes")

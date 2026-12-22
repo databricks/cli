@@ -334,10 +334,10 @@
 5444 telemetry.resource_key_has_star
 5481 variables.*.lookup.usage_policy
 5538 telemetry.embedded_reference_to_null
-5539 telemetry.current_user_from_scim_fallback
-5540 telemetry.current_user_from_scim_fallback=true
-5541 telemetry.current_user_from_scim_fallback=false
-5542 telemetry.current_user_groups_from_scim_fallback
-5543 telemetry.current_user_groups_from_scim_fallback=true
-5544 telemetry.current_user_groups_from_scim_fallback=false
-5545 telemetry.current_user_identity_me_failed
+5569 telemetry.current_user_from_scim_fallback
+5570 telemetry.current_user_from_scim_fallback=true
+5571 telemetry.current_user_from_scim_fallback=false
+5572 telemetry.current_user_groups_from_scim_fallback
+5573 telemetry.current_user_groups_from_scim_fallback=true
+5574 telemetry.current_user_groups_from_scim_fallback=false
+5575 telemetry.current_user_identity_me_failed

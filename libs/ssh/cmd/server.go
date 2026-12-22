@@ -5,6 +5,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/ssh/internal/server"
 	"github.com/spf13/cobra"
 )
@@ -67,6 +68,11 @@ and proxies them to local SSH daemon processes.`,
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		wsc := cmdctx.WorkspaceClient(ctx)
+		// Set by the AI Runtime launcher on every node of a multi-node `air ssh` session.
+		nodes, err := server.NodesFromEnv(func(key string) string { return env.Get(ctx, key) })
+		if err != nil {
+			return err
+		}
 		opts := server.ServerOptions{
 			ClusterID:               clusterID,
 			SessionID:               sessionID,
@@ -86,6 +92,7 @@ and proxies them to local SSH daemon processes.`,
 			BaseEnvironment:         baseEnvironment,
 			EnvironmentVersion:      environmentVersion,
 			Accelerator:             accelerator,
+			Nodes:                   nodes,
 		}
 		return server.Run(ctx, wsc, opts)
 	}

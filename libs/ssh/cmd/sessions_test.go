@@ -178,3 +178,27 @@ func TestDeleteSessionWorkspaceFolderRefusesAVersionThatIsNoVersion(t *testing.T
 		})
 	}
 }
+
+// A multi-node session's per-node SSH config hosts go with it; another session's stay, including
+// one whose name extends this session's.
+func TestDeleteSessionLocalFilesRemovesNodeHosts(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.Set(t.Context(), env.HomeEnvVar(), home)
+	ctx = env.Set(ctx, "APPDATA", "")
+	files := writeSessionFiles(t, home, "air-ssh-ended")
+	configs := filepath.Join(home, ".databricks", "ssh-tunnel-configs")
+	for _, host := range []string{"air-ssh-ended-node-1", "air-ssh-ended-node-3", "air-ssh-ended-node-x", "air-ssh-ended-node-01", "air-ssh-other-node-1"} {
+		require.NoError(t, os.WriteFile(filepath.Join(configs, host), []byte("x"), 0o600))
+	}
+
+	DeleteSessionLocalFiles(ctx, "air-ssh-ended")
+
+	for _, p := range files {
+		assert.NoFileExists(t, p)
+	}
+	assert.NoFileExists(t, filepath.Join(configs, "air-ssh-ended-node-1"))
+	assert.NoFileExists(t, filepath.Join(configs, "air-ssh-ended-node-3"))
+	assert.FileExists(t, filepath.Join(configs, "air-ssh-ended-node-x"))
+	assert.FileExists(t, filepath.Join(configs, "air-ssh-ended-node-01"))
+	assert.FileExists(t, filepath.Join(configs, "air-ssh-other-node-1"))
+}

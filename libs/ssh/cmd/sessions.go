@@ -115,17 +115,26 @@ func recordedCLIVersion(ctx context.Context, w *databricks.WorkspaceClient, scop
 	return strings.TrimSpace(string(value))
 }
 
-// DeleteSessionLocalFiles deletes the key pair, known_hosts file and SSH config host this machine
-// wrote for session, and its IDE settings. Best effort: a file that can't be removed is logged.
+// DeleteSessionLocalFiles deletes the key pair, known_hosts file and SSH config hosts this machine
+// wrote for session, and their IDE settings. A multi-node session has an SSH config host per node
+// opened in an IDE. Best effort: a file that can't be removed is logged.
 //
 //deadcode:allow called by `air ssh` in cmd/air
 func DeleteSessionLocalFiles(ctx context.Context, session string) {
+	hosts := append([]string{session}, sessionNodeHosts(ctx, session)...)
 	// The IDE settings first: they don't depend on the local paths below.
-	vscode.RemoveConnectionSettings(ctx, session)
+	for _, host := range hosts {
+		vscode.RemoveConnectionSettings(ctx, host)
+	}
 	paths, err := sessionLocalPaths(ctx, session)
 	if err != nil {
 		log.Debugf(ctx, "Failed to find the local files of session %s: %v", session, err)
 		return
+	}
+	for _, host := range hosts[1:] {
+		if configPath, err := sshconfig.GetHostConfigPath(ctx, host); err == nil {
+			paths = append(paths, configPath)
+		}
 	}
 	for _, p := range paths {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -169,6 +178,28 @@ func sessionOfScope(name, userName, prefix string) (string, bool) {
 		return "", false
 	}
 	return session, true
+}
+
+// sessionNodeHosts returns the SSH config hosts this machine wrote for the nodes of session other
+// than node 0, named <session>-node-<k>.
+func sessionNodeHosts(ctx context.Context, session string) []string {
+	configDir, err := sshconfig.GetConfigDir(ctx)
+	if err != nil {
+		return nil
+	}
+	entries, err := os.ReadDir(configDir)
+	if err != nil {
+		return nil
+	}
+	var hosts []string
+	for _, entry := range entries {
+		// Exactly the names the client writes: <session>-node-<k> for k > 0, in plain decimal.
+		node, ok := strings.CutPrefix(entry.Name(), session+"-node-")
+		if k, err := strconv.Atoi(node); ok && err == nil && k > 0 && strconv.Itoa(k) == node {
+			hosts = append(hosts, entry.Name())
+		}
+	}
+	return hosts
 }
 
 // sessionLocalPaths returns the files the client writes for session on this machine.
