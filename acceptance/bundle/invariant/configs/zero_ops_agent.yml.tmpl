@@ -1,0 +1,26 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  jobs:
+    etl:
+      name: test-zero-ops-agent-job-$UNIQUE_NAME
+  zero_ops_agents:
+    foo:
+      run_as:
+        $ZERO_OPS_IDENTITY_FIELD: $CURRENT_USER_NAME
+      zero_ops_agent_id: zeroops-$UNIQUE_NAME
+      display_name: test-zero-ops-agent-$UNIQUE_NAME
+      automatic_maintenance:
+        mode: NO_AUTOMATIC_MAINTENANCE
+      description: This is a test ZeroOps agent # CAN_REMOVE
+      pause_status: PAUSED
+      scope:
+        include:
+          - job_id: ${resources.jobs.etl.id}
+          - tag:
+              key: team
+              value: data
+      permissions:
+        - level: CAN_VIEW
+          group_name: users

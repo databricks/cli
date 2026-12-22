@@ -22,11 +22,11 @@ transfers() {
 
 	title "fs cat reads the file in one request to the workspace"
 	trace $CLI fs cat ${DIR}/small.txt
-	trace print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+	trace print_requests.py --get --drop-resumes --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
 
 	title "fs cp downloads the large file to a local path in ranges"
 	mkdir -p local
 	trace $CLI fs cp ${DIR}/big.bin local/big.bin
 	cmp local/big.bin big.bin
-	trace print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+	trace print_requests.py --get --drop-resumes --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
 }

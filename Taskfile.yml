@@ -411,11 +411,9 @@ tasks:
     # cat can be a `defer`, which runs even when a leg fails. When the legs are
     # deps, the cat in cmds is skipped on failure, so test-output.json is never
     # produced for a failed run and CI has no gotestsum output to upload.
-    sources:
-      - test-output-unit.json
-      - test-output-acc.json
-    generates:
-      - test-output.json
+    # No sources/generates: Task skips all cmds of an up-to-date task, `task:` calls
+    # included, so a leg whose sources changed would not run after a run that left
+    # the legs' reports unchanged. Each leg checks its own sources instead.
     cmds:
       - defer: cat test-output-unit.json test-output-acc.json > test-output.json
       - task: doctest
@@ -433,11 +431,7 @@ tasks:
 
   test-unit:
     desc: Run unit tests across all Go modules (root, tools)
-    sources:
-      - test-output-unit-root.json
-      - tools/test-output-unit-tools.json
-    generates:
-      - test-output-unit.json
+    # No sources/generates, for the same reason as `test`.
     cmds:
       - defer: cat test-output-unit-root.json tools/test-output-unit-tools.json > test-output-unit.json
       - task: test-unit-root
@@ -463,6 +457,7 @@ tasks:
       # internal/build reads these at test time.
       - NOTICE
       - .codegen/_openapi_sha
+      - .codegen/climod/.codegen/_last_sha
       - .github/labeler-test-only.yml
       # bundle/internal/schema TestRequiredAnnotationsForNewFields reads these.
       - bundle/internal/schema/annotations*.yml

@@ -48,19 +48,20 @@ Files: 1 uploaded, 0 deleted
 === unknown field
 
 >>> [CLI] bundle validate -t unknown_field
+Error: cannot resolve "${resources.jobs.other.no_such_field}": resource type "jobs" has no field "no_such_field"
+  at resources.jobs.my_job.description
+  in databricks.yml:34:24
+
 Name: test-bundle
 Target: unknown_field
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/unknown_field
 
-Validation OK!
+Found 1 error
 
 >>> [CLI] bundle deploy -t unknown_field
-Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/unknown_field
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/unknown_field/files...
-Error: cannot plan resources.jobs.my_job: cannot resolve "${resources.jobs.other.no_such_field}": schema mismatch: no_such_field: field "no_such_field" not found in jobs.JobSettings; no_such_field: field "no_such_field" not found in dresources.JobRemote
+Error: cannot resolve "${resources.jobs.other.no_such_field}": resource type "jobs" has no field "no_such_field"
+  at resources.jobs.my_job.description
+  in databricks.yml:34:24
 
-Error: planning failed
-
-Files: 1 uploaded, 0 deleted
