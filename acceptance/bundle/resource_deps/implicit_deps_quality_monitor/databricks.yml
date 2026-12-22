@@ -1,8 +1,8 @@
 bundle:
   name: test-bundle
 
-# Tests implicit dependency detection for quality monitors:
-# - output_schema_name (format "catalog.schema") should resolve both parts
+# Quality monitors, model services, and volumes should depend on the schema
+# whether it names the catalog directly or references a bundled catalog.
 resources:
   catalogs:
     my_catalog:
@@ -11,10 +11,27 @@ resources:
     my_schema:
       catalog_name: mycatalog
       name: myschema
+    reports:
+      catalog_name: ${resources.catalogs.my_catalog.name}
+      name: reports
   quality_monitors:
     my_monitor:
       table_name: mycatalog.myschema.mytable
       output_schema_name: mycatalog.myschema
+    report_monitor:
+      table_name: mycatalog.myschema.sales
+      output_schema_name: mycatalog.reports
+      assets_dir: /Shared/reports
+  volumes:
+    reports_volume:
+      catalog_name: mycatalog
+      schema_name: reports
+      name: reports
+      volume_type: MANAGED
+  model_services:
+    reporting:
+      parent: schemas/mycatalog.reports
+      model_service_id: reporting
 
 targets:
   dev:
