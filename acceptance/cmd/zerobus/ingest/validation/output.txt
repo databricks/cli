@@ -20,8 +20,8 @@ This command supports only OAuth machine-to-machine (M2M) profiles for now:
 a profile in ~/.databrickscfg with the client ID and secret of a service
 principal. User logins (databricks auth login) are not supported yet.
 A client ID or secret from DATABRICKS_CLIENT_ID or DATABRICKS_CLIENT_SECRET
-stops the command (exit 11). With --profile, these variables only fill a value
-that the profile lacks.
+stops the command (exit 11). With --profile, the profile's own client ID and
+secret win over these variables.
 DATABRICKS_HOST behaves as in other commands.
 The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table.
 
