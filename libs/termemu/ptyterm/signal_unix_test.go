@@ -124,11 +124,20 @@ func sigintChildDies(t *testing.T) {
 	}
 }
 
+// startCat starts a cat and returns once it echoes a line back. A cat can still
+// be setting up its signals right after exec: a Rust-built cat starts with
+// SIGPIPE ignored and resets it in main, so a SIGPIPE sent in that window is
+// dropped. The terminal echoes the line itself; the second copy is cat's own
+// output, so cat is in its read loop by then.
 func startCat(t *testing.T) *ptyterm.Session {
 	t.Helper()
 	s, err := ptyterm.Start(t.Context(), []string{"/bin/cat"}, ptyterm.Options{})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
+	const line = "ready"
+	_, err = s.Write([]byte(line + "\n"))
+	require.NoError(t, err)
+	waitForText(t, s, line+"\n"+line)
 	return s
 }
 
