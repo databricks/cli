@@ -498,6 +498,8 @@ func TestPipelineOwnerChangeForGuest(t *testing.T) {
 	guestKey := "sp:" + TestUserSP.UserName
 	moveOwner := `[{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, ` + guestEntry("CAN_MANAGE") + `]`
 	usersCanView := `{"group_name": "users", "permission_level": "CAN_VIEW"}`
+	// A stored ACL ends with the admins' inherited entry, as dogfood lists it.
+	const adminsCanManage = "group:admins CAN_MANAGE"
 
 	tests := []struct {
 		name        string
@@ -532,14 +534,14 @@ func TestPipelineOwnerChangeForGuest(t *testing.T) {
 			caller:  guest,
 			method:  http.MethodPut,
 			acl:     `[` + guestEntry("IS_OWNER") + `, ` + usersCanView + `]`,
-			wantACL: []string{guestKey + " IS_OWNER", "group:users CAN_VIEW"},
+			wantACL: []string{guestKey + " IS_OWNER", "group:users CAN_VIEW", adminsCanManage},
 		},
 		{
 			name:    "a PATCH that keeps the owner and adds a viewer",
 			caller:  guest,
 			method:  http.MethodPatch,
 			acl:     `[` + usersCanView + `]`,
-			wantACL: []string{guestKey + " IS_OWNER", "group:users CAN_VIEW"},
+			wantACL: []string{guestKey + " IS_OWNER", "group:users CAN_VIEW", adminsCanManage},
 		},
 		{
 			// The backend checks the number of owners first.
@@ -556,14 +558,14 @@ func TestPipelineOwnerChangeForGuest(t *testing.T) {
 			caller:  admin,
 			method:  http.MethodPut,
 			acl:     moveOwner,
-			wantACL: []string{"user:alpha@example.com IS_OWNER", guestKey + " CAN_MANAGE"},
+			wantACL: []string{"user:alpha@example.com IS_OWNER", guestKey + " CAN_MANAGE", adminsCanManage},
 		},
 		{
 			name:    "a PATCH that moves the owner, from the primary identity",
 			caller:  admin,
 			method:  http.MethodPatch,
 			acl:     moveOwner,
-			wantACL: []string{guestKey + " CAN_MANAGE", "user:alpha@example.com IS_OWNER"},
+			wantACL: []string{guestKey + " CAN_MANAGE", "user:alpha@example.com IS_OWNER", adminsCanManage},
 		},
 	}
 	for _, tc := range tests {
