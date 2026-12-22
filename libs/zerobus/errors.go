@@ -144,7 +144,7 @@ type WriteProgress struct {
 	Total int
 	// Outcome says what happened to the failed batch.
 	Outcome BatchOutcome
-	// MaybeDuplicated lists earlier successful batches that may have been written more than once.
+	// MaybeDuplicated holds the failed batch's range if it may have been written more than once.
 	MaybeDuplicated []DuplicateRange
 }
 

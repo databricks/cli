@@ -69,27 +69,22 @@ func setupError(ctx context.Context, err error, total int) error {
 // attempts of the current batch did: how many got headers and so went on to
 // send the batch, and how many the server then rejected on auth. It also
 // records whether a TLS connection to the endpoint was ever made: without one,
-// no batch was sent. It counts the attempts of the current batch, reports each
-// retry through logRetry, and marks the batch maybeDuplicated when a retry
-// follows an attempt that may have sent it.
+// no batch was sent. It counts the attempts of the current batch and reports
+// each retry through logRetry.
 type attemptTracker struct {
 	*TokenSource
-	connected       atomic.Bool
-	sent            atomic.Int32
-	rejected        atomic.Int32
-	attempt         atomic.Int32
-	maybeDuplicated atomic.Bool
-	batch           int
-	batches         int
-	logRetry        func(string)
+	connected atomic.Bool
+	sent      atomic.Int32
+	rejected  atomic.Int32
+	attempt   atomic.Int32
+	batch     int
+	batches   int
+	logRetry  func(string)
 }
 
 func (a *attemptTracker) GetHeaders(ctx context.Context, tableName string) (map[string]string, error) {
 	attempt := int(a.attempt.Add(1))
 	if attempt > 1 {
-		if a.connected.Load() && a.earlierAttemptSent() {
-			a.maybeDuplicated.Store(true)
-		}
 		a.logRetry(fmt.Sprintf("batch %d of %d: attempt %d of %d", a.batch, a.batches, attempt, unaryRecoveryRetries+1))
 	}
 	headers, err := a.TokenSource.GetHeaders(ctx, tableName)
@@ -123,7 +118,6 @@ func (a *attemptTracker) startBatch(batch int) {
 	a.sent.Store(0)
 	a.rejected.Store(0)
 	a.attempt.Store(0)
-	a.maybeDuplicated.Store(false)
 	a.batch = batch
 }
 
@@ -131,6 +125,11 @@ func (a *attemptTracker) startBatch(batch int) {
 // headers and was not rejected on auth, so it may have written the batch.
 func (a *attemptTracker) earlierAttemptSent() bool {
 	return a.sent.Load()-a.rejected.Load() > 0
+}
+
+// mayBeDuplicated reports whether two attempts may have written the batch.
+func (a *attemptTracker) mayBeDuplicated() bool {
+	return a.connected.Load() && a.sent.Load()-a.rejected.Load() >= 2
 }
 
 // recordsWriter is the part of the SDK unary client that writeBatches uses, so
@@ -176,7 +175,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 		if _, err := unary.IngestRecords(ctx, batch); err != nil {
 			log.Debugf(ctx, "zerobus: batch %d of %d failed: %v", i+1, len(batches), err)
 			f := describeFailure(ctx, err, attempts, endpoint, writtenBatches, firstRecord-1, len(batch))
-			if attempts.maybeDuplicated.Load() && f.outcome == BatchUnknown {
+			if attempts.mayBeDuplicated() && f.outcome == BatchUnknown {
 				maybeDuplicated = append(maybeDuplicated, DuplicateRange{First: firstRecord, Last: lastRecord, Batch: i + 1})
 			}
 			if len(batches) == 1 {
@@ -195,7 +194,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 			}
 			continue
 		}
-		if attempts.maybeDuplicated.Load() {
+		if attempts.mayBeDuplicated() {
 			maybeDuplicated = append(maybeDuplicated, DuplicateRange{First: firstRecord, Last: lastRecord, Batch: i + 1})
 		}
 		writtenBatches++
