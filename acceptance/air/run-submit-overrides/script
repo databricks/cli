@@ -1,6 +1,9 @@
 title "submit with nested overrides"
 trace $CLI air run -f run.yaml \
   --override compute.num_accelerators=2 \
+  --override 'parameters.batch_size="32"' \
+  --override parameters.batch_size=32 \
+  --override 'parameters.batch_size="32"' \
   --override parameters.model.hidden_size=2048 \
   --override parameters.optimizer.learning_rate=0.001
 
