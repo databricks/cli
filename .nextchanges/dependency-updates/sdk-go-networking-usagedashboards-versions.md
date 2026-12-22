@@ -1,1 +1,1 @@
-* `github.com/databricks/sdk-go/networking` is at v0.18.0 and `usagedashboards` at v0.12.0 since v1.33.0, whose notes named v0.16.0 and v0.11.0. ([#9277](https://github.com/databricks/cli/pull/9277), [#9283](https://github.com/databricks/cli/pull/9283))
+* v1.33.0 shipped `github.com/databricks/sdk-go/networking` v0.18.0 and `usagedashboards` v0.12.0, though its notes named v0.16.0 and v0.11.0. ([#9277](https://github.com/databricks/cli/pull/9277), [#9283](https://github.com/databricks/cli/pull/9283))
