@@ -8,7 +8,8 @@ rm out.runs.txt
 
 trace $CLI bundle validate
 
-# Two resources with one UC name cannot both be created; which one fails depends on
-# the order of parallel creates, so the key is masked.
+# Two resources with one UC name cannot both be created. Which one fails depends on
+# the order of parallel creates, and so does whether resources that depend on it fail,
+# so only the duplicate creates are shown, with the key masked.
 title "Deploy fails on the second create"
-musterr $CLI bundle deploy 2>&1 | grep '^Error:' | sed -E 's/(cat|schema)_[ab]/\1_?/' | sort
+musterr $CLI bundle deploy 2>&1 | grep '^Error:.*already exists' | sed -E 's/(cat|schema)_[ab]/\1_?/' | sort

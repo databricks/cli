@@ -555,21 +555,21 @@ func TestResolveVolumePath(t *testing.T) {
 	}
 }
 
-func TestCaptureUCDependenciesSkipsDuplicateNames(t *testing.T) {
-	b := &bundle.Bundle{
+func bundleWithDuplicateUCNames() *bundle.Bundle {
+	return &bundle.Bundle{
 		Config: config.Root{
 			Resources: config.Resources{
 				Catalogs: map[string]*resources.Catalog{
-					"cat_a": {CreateCatalog: catalog.CreateCatalog{Name: "cat"}},
 					"cat_b": {CreateCatalog: catalog.CreateCatalog{Name: "cat"}},
+					"cat_a": {CreateCatalog: catalog.CreateCatalog{Name: "cat"}},
 				},
 				Schemas: map[string]*resources.Schema{
-					"schema_a": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
 					"schema_b": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
+					"schema_a": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
 				},
 				Volumes: map[string]*resources.Volume{
-					"vol_a": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "x", Name: "v"}},
 					"vol_b": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "x", Name: "v"}},
+					"vol_a": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "x", Name: "v"}},
 				},
 				Pipelines: map[string]*resources.Pipeline{
 					"p": {CreatePipeline: pipelines.CreatePipeline{Catalog: "main", Schema: "s"}},
@@ -585,18 +585,25 @@ func TestCaptureUCDependenciesSkipsDuplicateNames(t *testing.T) {
 			},
 		},
 	}
+}
 
-	diags := bundle.Apply(t.Context(), b, CaptureUCDependencies())
-	assert.Empty(t, diags)
-	assert.Equal(t, "s", b.Config.Resources.Pipelines["p"].Schema)
-	assert.Equal(t, "cat", b.Config.Resources.Pipelines["q"].Catalog)
-	assert.Equal(t, "/Volumes/main/x/v/f", b.Config.Resources.GenieAgents["agent"].Definition.Resources.Volumes[0].Path)
+// A name that several bundle resources define is captured as the first key in sorted
+// order. Map iteration order is random, so the capture runs several times.
+func TestCaptureUCDependenciesDuplicateNamesUseFirstKey(t *testing.T) {
+	for range 20 {
+		b := bundleWithDuplicateUCNames()
+		diags := bundle.Apply(t.Context(), b, CaptureUCDependencies())
+		require.Empty(t, diags)
+		assert.Equal(t, "${resources.schemas.schema_a.name}", b.Config.Resources.Pipelines["p"].Schema)
+		assert.Equal(t, "${resources.catalogs.cat_a.name}", b.Config.Resources.Pipelines["q"].Catalog)
+		assert.Equal(t, "/Volumes/main/x/${resources.volumes.vol_a.name}/f", b.Config.Resources.GenieAgents["agent"].Definition.Resources.Volumes[0].Path)
+	}
 
-	diags = bundle.Apply(t.Context(), b, WarnDuplicateUCNames())
+	diags := bundle.Apply(t.Context(), bundleWithDuplicateUCNames(), WarnDuplicateUCNames())
 	require.Len(t, diags, 3)
-	assert.Equal(t, "catalog cat is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b", diags[0].Summary)
-	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[1].Summary)
-	assert.Equal(t, "volume main.x.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b", diags[2].Summary)
+	assert.Equal(t, "catalog cat is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b; other resources that use this name refer to resources.catalogs.cat_a", diags[0].Summary)
+	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b; other resources that use this name refer to resources.schemas.schema_a", diags[1].Summary)
+	assert.Equal(t, "volume main.x.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b; other resources that use this name refer to resources.volumes.vol_a", diags[2].Summary)
 }
 
 // A schema from YAML has its catalog captured as a reference before Python adds a
@@ -622,6 +629,6 @@ func TestWarnDuplicateUCNamesComparesCapturedNames(t *testing.T) {
 
 	diags := bundle.Apply(t.Context(), b, WarnDuplicateUCNames())
 	require.Len(t, diags, 2)
-	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[0].Summary)
-	assert.Equal(t, "volume main.s.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b", diags[1].Summary)
+	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b; other resources that use this name refer to resources.schemas.schema_a", diags[0].Summary)
+	assert.Equal(t, "volume main.s.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b; other resources that use this name refer to resources.volumes.vol_a", diags[1].Summary)
 }

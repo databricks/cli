@@ -1,12 +1,12 @@
 
 >>> uv run [UV_ARGS] -q [CLI] bundle validate
-Warning: schema main.same is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b
+Warning: schema main.same is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b; other resources that use this name refer to resources.schemas.schema_a
   at resources.schemas.schema_a
      resources.schemas.schema_b
   in databricks.yml:13:7
      resources.py:6:1
 
-Unity Catalog names are unique, so deploy fails when it creates the second one. A resource that uses this name without a ${resources...} reference does not depend on any of them.
+Unity Catalog names are unique, so deploy fails when it creates the second one.
 
 Name: my_project
 Target: default

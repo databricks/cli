@@ -23,8 +23,8 @@ type captureUCDependencies struct{}
 // the `${resources.catalogs.<catalog_key>.name}` syntax. This captures the deploy time
 // dependency the resource has on the catalog.
 //
-// This mutator translates implicit catalog or schema references to the explicit syntax
-// when exactly one bundle resource defines the name.
+// This mutator translates implicit catalog or schema references to the explicit syntax.
+// When several bundle resources define the name, the first key in sorted order is used.
 func CaptureUCDependencies() bundle.Mutator {
 	return &captureUCDependencies{}
 }
@@ -41,14 +41,16 @@ func catalogNameRef(key string) string {
 	return fmt.Sprintf("${resources.catalogs.%s.name}", key)
 }
 
-// matchedKey returns the key of the only bundle resource that matched a UC name.
-// When several resources match, none is captured: picking one would depend on Go
-// map order. WarnDuplicateUCNames reports such names.
+// matchedKey returns the key of the bundle resource that a UC name is captured as.
+// When several resources match, it is the first key in sorted order, so the result
+// does not depend on Go map order. Capturing one of them (rather than none) keeps the
+// deploy-time dependency and, in development mode, the name prefix of the referenced
+// resource. WarnDuplicateUCNames reports such names.
 func matchedKey(keys []string) string {
-	if len(keys) != 1 {
+	if len(keys) == 0 {
 		return ""
 	}
-	return keys[0]
+	return slices.Min(keys)
 }
 
 func schemaKeys(b *bundle.Bundle, catalogName, schemaName string) []string {
@@ -186,8 +188,8 @@ func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
 			paths = append(paths, p)
 			names = append(names, p.String())
 		}
-		d := diag.Warningf("%s is defined by several resources: %s", fullName, strings.Join(names, ", "))[0]
-		d.Detail = "Unity Catalog names are unique, so deploy fails when it creates the second one. A resource that uses this name without a ${resources...} reference does not depend on any of them."
+		d := diag.Warningf("%s is defined by several resources: %s; other resources that use this name refer to %s", fullName, strings.Join(names, ", "), names[0])[0]
+		d.Detail = "Unity Catalog names are unique, so deploy fails when it creates the second one."
 		d.Paths = paths
 		for _, p := range paths {
 			d.Locations = append(d.Locations, b.Config.GetLocationsOf(p)...)
@@ -198,8 +200,8 @@ func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
-// resolveSchema returns the explicit schema reference if the given catalogName
-// and schemaName match exactly one schema defined in the bundle. Otherwise returns schemaName
+// resolveSchema returns the explicit schema reference if the given catalogName and
+// schemaName match a schema defined in the bundle (see matchedKey). Otherwise returns schemaName
 // unchanged. Must be called before resolveCatalog on the same resource since
 // findSchema needs the original (unmutated) catalogName.
 func resolveSchema(b *bundle.Bundle, catalogName, schemaName string) string {
@@ -210,7 +212,7 @@ func resolveSchema(b *bundle.Bundle, catalogName, schemaName string) string {
 }
 
 // resolveCatalog returns the explicit catalog reference if catalogName matches
-// exactly one catalog defined in the bundle. Otherwise returns catalogName unchanged.
+// a catalog defined in the bundle (see matchedKey). Otherwise returns catalogName unchanged.
 func resolveCatalog(b *bundle.Bundle, catalogName string) string {
 	if k := findCatalog(b, catalogName); k != "" {
 		return catalogNameRef(k)

@@ -1,24 +1,24 @@
 
 === Every run gives the same result
-json.resources.volumes.my_volume.schema_name = "same";
-json.resources.volumes.other_volume.catalog_name = "mycatalog";
+json.resources.volumes.my_volume.schema_name = "${resources.schemas.schema_a.name}";
+json.resources.volumes.other_volume.catalog_name = "${resources.catalogs.cat_a.name}";
 
 >>> [CLI] bundle validate
-Warning: catalog mycatalog is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b
+Warning: catalog mycatalog is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b; other resources that use this name refer to resources.catalogs.cat_a
   at resources.catalogs.cat_a
      resources.catalogs.cat_b
   in databricks.yml:9:7
      databricks.yml:11:7
 
-Unity Catalog names are unique, so deploy fails when it creates the second one. A resource that uses this name without a ${resources...} reference does not depend on any of them.
+Unity Catalog names are unique, so deploy fails when it creates the second one.
 
-Warning: schema main.same is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b
+Warning: schema main.same is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b; other resources that use this name refer to resources.schemas.schema_a
   at resources.schemas.schema_a
      resources.schemas.schema_b
   in databricks.yml:14:7
      databricks.yml:17:7
 
-Unity Catalog names are unique, so deploy fails when it creates the second one. A resource that uses this name without a ${resources...} reference does not depend on any of them.
+Unity Catalog names are unique, so deploy fails when it creates the second one.
 
 Name: test-bundle
 Target: default
