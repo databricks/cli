@@ -2191,6 +2191,10 @@ func newResetModular() *cobra.Command {
 		if resetReq.JobId == nil {
 			resetReq.JobId = new(int64)
 		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if resetReq.NewSettings == nil {
+			resetReq.NewSettings = new(jobsv2.JobSettings)
+		}
 
 		_, err = c.ResetJob(ctx, resetReq)
 		if err != nil {

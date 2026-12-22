@@ -267,6 +267,41 @@ func int64Size(p *modularPlanner) *sdkgo.Field {
 	return size
 }
 
+// unscannableArgs gives createWidget two more required positional arguments of its
+// request body, the message spec and the list of strings labels, which both SDKs hold.
+func unscannableArgs(p *modularPlanner, m *MethodJSON) {
+	spec := &FieldJSON{
+		Name:               "spec",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{PascalName: "Part", IsObject: true},
+	}
+	labels := &FieldJSON{
+		Name:               "labels",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{ArrayValue: &EntityJSON{IsString: true}},
+	}
+	m.AllFields = append(m.AllFields, spec, labels)
+	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, spec, labels)
+
+	classicFields := p.classic["compute.CreateWidget"].Fields
+	classicFields["spec"] = &clijson.SchemaFieldJSON{Ref: "compute.Part"}
+	classicFields["labels"] = &clijson.SchemaFieldJSON{}
+	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+	fields["spec"] = &sdkgo.Field{
+		Go:      "Spec",
+		Pointer: true,
+		Type:    sdkgo.JSONTypeObject,
+		Ref:     "widgets/v1.Part",
+	}
+	fields["labels"] = &sdkgo.Field{
+		Go:    "Labels",
+		Type:  sdkgo.JSONTypeArray,
+		Items: sdkgo.JSONTypeString,
+	}
+}
+
 func listWidgets() *MethodJSON {
 	return &MethodJSON{
 		Name:       "List",
@@ -401,6 +436,36 @@ func TestPlanSetsAnInt64FieldFromAnInt(t *testing.T) {
 		assert.Equal(t, "Size", plan.Args[1].Climod.Go)
 		assert.Equal(t, "int64", plan.Args[1].GoType)
 	}
+}
+
+func TestPlanTakesAMessageOrAListArgumentAsUnscannable(t *testing.T) {
+	p := testPlanner()
+	m := createWidgetWithoutTimestamp()
+	unscannableArgs(p, m)
+	plan, reason := p.plan(testService(), m)
+	require.Empty(t, reason)
+
+	type arg struct {
+		goField, goType string
+		unscannable     bool
+	}
+	var args []arg
+	for _, a := range plan.Args {
+		args = append(args, arg{a.Climod.Go, a.GoType, a.Unscannable})
+	}
+	assert.Equal(t, []arg{
+		{"Id", "string", false},
+		{"Spec", "", true},
+		{"Labels", "", true},
+	}, args)
+
+	// The request sends the message, but not the list, as an empty one when --json
+	// leaves it out, as it sends a required scalar as its zero value.
+	var required []string
+	for _, f := range plan.Required {
+		required = append(required, f.Climod.Go+" "+f.GoType)
+	}
+	assert.Equal(t, []string{"Owner string", "Spec widgets/v1.Part"}, required)
 }
 
 func TestPlanListsTheOnlyListFieldOfAResponse(t *testing.T) {
@@ -887,6 +952,80 @@ func TestPlanSkipsTheRequestBodyField(t *testing.T) {
 	assert.Equal(t, "Name", plan.Required[0].Climod.Go)
 }
 
+// requireSpec gives createWidget's request a required field spec, which climod
+// describes as f.
+func requireSpec(p *modularPlanner, m *MethodJSON, f *sdkgo.Field) {
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["spec"] = f
+	m.AllFields = append(m.AllFields, &FieldJSON{
+		Name:               "spec",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{PascalName: "Part", IsObject: true},
+	})
+}
+
+func specMessage() *sdkgo.Field {
+	return &sdkgo.Field{
+		Go:      "Spec",
+		Pointer: true,
+		Type:    sdkgo.JSONTypeObject,
+		Ref:     "widgets/v1.Part",
+	}
+}
+
+// The classic SDK sends a required message that nothing sets as its zero value, so the
+// plan has the modular command send an empty message. A Struct, a message held by value
+// and a member of a oneof get none.
+func TestPlanRequiredMessages(t *testing.T) {
+	structField := specMessage()
+	structField.Ref = ""
+	valueField := specMessage()
+	valueField.Pointer = false
+	oneofMember := specMessage()
+	oneofMember.Go = "Shape.Spec"
+	oneofMember.OneofVariant = "CreateWidgetRequest_Shape_Spec"
+	testCases := []struct {
+		name  string
+		field *sdkgo.Field
+		want  []string
+	}{
+		{
+			name:  "message",
+			field: specMessage(),
+			want:  []string{"Owner string", "Spec widgets/v1.Part"},
+		},
+		{
+			name:  "struct",
+			field: structField,
+			want:  []string{"Owner string"},
+		},
+		{
+			name:  "message held by value",
+			field: valueField,
+			want:  []string{"Owner string"},
+		},
+		{
+			name:  "oneof member",
+			field: oneofMember,
+			want:  []string{"Owner string"},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			m := createWidgetWithoutTimestamp()
+			requireSpec(p, m, tc.field)
+			plan, reason := p.plan(testService(), m)
+			require.Empty(t, reason)
+			var required []string
+			for _, r := range plan.Required {
+				required = append(required, r.Climod.Go+" "+r.GoType)
+			}
+			assert.Equal(t, tc.want, required)
+		})
+	}
+}
+
 // sdk-go's request also has a field named id, which the path doesn't set and which only
 // a --json flag could set.
 func TestPlanBindsAPathParameterByPosition(t *testing.T) {
@@ -1112,6 +1251,48 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "positional argument kind: " +
 				"climod has no enum widgets/v1.Kind for request field kind",
+		},
+		{
+			name: "a list argument that sdk-go holds as a string",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				unscannableArgs(p, m)
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["labels"] = str("Labels")
+			},
+			classic: "positional argument labels: request field labels has type list " +
+				"in the classic SDK and string in sdk-go",
+		},
+		{
+			name: "a message argument of a command without --json",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				unscannableArgs(p, m)
+				m.CanUseJson = false
+			},
+			classic: "positional argument spec: request field spec is a message, " +
+				unscannableOutsideJSON,
+		},
+		{
+			name: "a list argument outside the request body",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				unscannableArgs(p, m)
+				labels := fieldNamed(m, "labels")
+				labels.IsRequestBodyField = false
+				labels.IsQuery = true
+			},
+			classic: "positional argument labels: request field labels is a list, " +
+				unscannableOutsideJSON,
+		},
+		{
+			name: "a message argument with a name prompt",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				unscannableArgs(p, m)
+				spec := fieldNamed(m, "spec")
+				m.IsCrudCreate = false
+				m.RequiredPositionalArguments = []*FieldJSON{spec}
+				m.Request.RequiredFields = []*FieldJSON{spec}
+			},
+			classic: "positional argument spec: request field spec is a message, " +
+				unscannableOutsideJSON,
 		},
 		{
 			name: "a response field that sdk-go lacks",
@@ -1444,6 +1625,11 @@ func TestPlanTakesAClassicEnumThatSdkGoHoldsAsAString(t *testing.T) {
 	_, reason = p.plan(testService(listWidgets(), get), get)
 	assert.Empty(t, reason)
 }
+
+// unscannableOutsideJSON ends the reason of a message or a list argument that --json
+// doesn't skip.
+const unscannableOutsideJSON = "which the modular path plans only as a request body " +
+	"field of a command with --json and no name prompt"
 
 func TestCoverageLines(t *testing.T) {
 	s := testService(createWidget(), listWidgets())

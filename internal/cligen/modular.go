@@ -168,9 +168,18 @@ type ModularFieldJSON struct {
 	Target string
 
 	// Pointer reports that the Go field is a pointer, and GoType is its Go type, a scalar
-	// type, a qualified enum type or sdk-go's qualified timestamp type.
+	// type, a qualified enum or message type or sdk-go's qualified timestamp type.
 	Pointer bool
 	GoType  string
+
+	// Unscannable reports a message or a list argument that the constructor doesn't set:
+	// without --json, it returns the legacy command's invalid <ARG> error, since fmt.Sscan
+	// can't scan a message or a list.
+	Unscannable bool
+
+	// Message reports that the field holds a message, which a required field that nothing
+	// sets gets empty.
+	Message bool
 
 	// Parents are the messages that hold the field of a nested path parameter through a
 	// pointer, outermost first, which the command allocates when they are nil.
@@ -330,14 +339,23 @@ func newModularJSON(
 			}
 		}
 		f := ModularFieldJSON{
-			Field:   fp.Field,
-			Target:  holder + "." + fp.Climod.Go,
-			Pointer: fp.Climod.Pointer,
-			GoType:  fp.GoType,
-			Parents: parents,
+			Field:       fp.Field,
+			Target:      holder + "." + fp.Climod.Go,
+			Pointer:     fp.Climod.Pointer,
+			GoType:      fp.GoType,
+			Unscannable: fp.Unscannable,
+			Parents:     parents,
+		}
+		// The template never writes an Unscannable field's type, such as the enum of a list
+		// of enums, so importing its package would leave the import unused.
+		if fp.Unscannable {
+			return f
 		}
 		if e := p.climod.Enums[fp.Climod.Enum]; e != nil {
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
+		} else if isMessage(fp.Climod) {
+			f.GoType = imports.qualify(fp.Climod.Ref)
+			f.Message = true
 		}
 		return f
 	}

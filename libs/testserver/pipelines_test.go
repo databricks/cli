@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func createTestPipeline(t *testing.T, workspace *FakeWorkspace) string {
+func createTestPipeline(t *testing.T, workspace *FakeWorkspace, name string) string {
 	createReq := Request{
 		Body: []byte(`{
-			"name": "Test Pipeline",
+			"name": "` + name + `",
 			"storage": "dbfs:/pipelines/test-pipeline"
 		}`),
 	}
@@ -64,7 +64,7 @@ func TestPipelineGetUpdate_HandlesNonExistent(t *testing.T) {
 	response := workspace.PipelineGetUpdate("non-existent-pipeline", "some-update-id")
 	assert.Equal(t, 404, response.StatusCode)
 
-	pipelineId := createTestPipeline(t, workspace)
+	pipelineId := createTestPipeline(t, workspace, "Test Pipeline")
 
 	response = workspace.PipelineGetUpdate(pipelineId, "non-existent-update")
 	assert.Equal(t, 404, response.StatusCode)
@@ -85,7 +85,7 @@ func TestPipelineGetUpdate_HandlesNonExistent(t *testing.T) {
 func TestPipelineStop_AfterUpdate(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 
-	pipelineId := createTestPipeline(t, workspace)
+	pipelineId := createTestPipeline(t, workspace, "Test Pipeline")
 
 	startResponse := workspace.PipelineStartUpdate(Request{Body: []byte(`{}`)}, pipelineId)
 	assert.Equal(t, 0, startResponse.StatusCode)
@@ -101,7 +101,7 @@ func TestPipelineStop_AfterUpdate(t *testing.T) {
 
 func TestPipelineGetUpdatePreservesRefreshSelections(t *testing.T) {
 	workspace := NewFakeWorkspace("http://workspace.test", "dbapi123")
-	pipelineId := createTestPipeline(t, workspace)
+	pipelineId := createTestPipeline(t, workspace, "Test Pipeline")
 	tests := []struct {
 		name string
 		body string
@@ -146,7 +146,7 @@ func listPipelineEvents(workspace *FakeWorkspace, pipelineId string, query url.V
 
 func TestPipelineEventsLogsEachUpdate(t *testing.T) {
 	workspace := NewFakeWorkspace("http://workspace.test", "dbapi123")
-	pipelineId := createTestPipeline(t, workspace)
+	pipelineId := createTestPipeline(t, workspace, "Test Pipeline")
 
 	response := listPipelineEvents(workspace, pipelineId, nil)
 	require.Zero(t, response.StatusCode)
@@ -172,7 +172,7 @@ func TestPipelineEventsLogsEachUpdate(t *testing.T) {
 
 func TestPipelineEventsQuery(t *testing.T) {
 	workspace := NewFakeWorkspace("http://workspace.test", "dbapi123")
-	pipelineId := createTestPipeline(t, workspace)
+	pipelineId := createTestPipeline(t, workspace, "Test Pipeline")
 	var updateIds []string
 	for range 2 {
 		response := workspace.PipelineStartUpdate(Request{Body: []byte(`{}`)}, pipelineId)
@@ -358,7 +358,7 @@ func TestPipelineGraphRecord_HandlesNonExistentPipeline(t *testing.T) {
 
 func TestPipelineListGraphElements(t *testing.T) {
 	workspace := NewFakeWorkspace("http://workspace.test", "dbapi123")
-	pipelineId := createTestPipeline(t, workspace)
+	pipelineId := createTestPipeline(t, workspace, "Test Pipeline")
 	other := workspace.PipelineCreate(Request{Body: []byte(`{"name": "other"}`)})
 	require.Zero(t, other.StatusCode)
 	otherPipelineId := other.Body.(pipelines.CreatePipelineResponse).PipelineId

@@ -55,6 +55,12 @@ Error: --skip-settings-check can only be used with --ide
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: command cannot be used with air ssh: the run starts no command, and you run commands over SSH
 
+=== a negative --node is rejected before anything starts
+
+>>> [CLI] air ssh -f valid.yaml --node -1
+Warning: air ssh is experimental and may change or be removed without notice.
+Error: --node must not be negative, got -1
+
 === a session needs a config file or a run ID
 
 >>> [CLI] air ssh
