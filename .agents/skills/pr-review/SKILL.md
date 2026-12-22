@@ -143,6 +143,8 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    work to the benchmark: the shipped input can hide an allocation cliff.
    For a speed claim in the description with no measurement behind it, ask
    for the numbers in the review body, with the nits.
+   Table: `cache (line) | key | inputs the result depends on | covered? |
+   hits and misses | calls per CLI process at BASE / TARGET`
 2. **One mechanism per job.** Does the change add a second way to do
    something the codebase already does, or copy logic that now has to be kept
    in sync ("same logic as X")? Point at the existing one and ask how they
