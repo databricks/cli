@@ -76,8 +76,11 @@ func requireInheritedBlock(t *testing.T, sig os.Signal) {
 // blocks signals outside childSignals (SIGWINCH here, which a TUI child needs
 // after a resize), and Start must leave the thread's mask as it found it.
 func TestChildStartsWithNoSignalBlocked(t *testing.T) {
+	// Cleanups run last in, first out, so blockOnThread's restore runs on this
+	// thread before it is unlocked. A deferred unlock would run first and let
+	// the restore land on another thread.
 	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	t.Cleanup(runtime.UnlockOSThread)
 	blockOnThread(t, syscall.SIGWINCH, syscall.SIGPIPE)
 	before := threadMask(t)
 
