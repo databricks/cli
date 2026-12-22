@@ -1,0 +1,4 @@
+Cloud = true
+# Match the deploying identity used by cloud tests in run_as and permissions.
+IsServicePrincipal = true
+Ignore = ["databricks.yml", "resources/agent.yml", ".databricks"]
