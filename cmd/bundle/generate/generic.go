@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"go.yaml.in/yaml/v4"
 )
 
 // idFlag is the lookup flag of the generic command. Registered generators that
@@ -56,6 +57,20 @@ var notGenerated = map[string]bool{
 	"secret_scopes":                true,
 	"secrets":                      true,
 	"vector_search_indexes":        true,
+}
+
+// quotedFields are the keys of the string maps in the generic types. Their values are
+// written double-quoted, as the job and pipeline generators do, so a value such as
+// True or NULL stays a string rather than loading as a bool or null.
+var quotedFields = map[string]yaml.Style{
+	"custom_tags":      yaml.DoubleQuotedStyle,
+	"environment_vars": yaml.DoubleQuotedStyle,
+	"options":          yaml.DoubleQuotedStyle,
+	"pg_settings":      yaml.DoubleQuotedStyle,
+	"properties":       yaml.DoubleQuotedStyle,
+	"spark_conf":       yaml.DoubleQuotedStyle,
+	"spark_env_vars":   yaml.DoubleQuotedStyle,
+	"tags":             yaml.DoubleQuotedStyle,
 }
 
 // aliasFlag makes --alias parse as --name on cmd. pflag resolves names through the
@@ -170,7 +185,7 @@ func generateResource(ctx context.Context, b *bundle.Bundle, group string, desc 
 			}),
 		}),
 	}
-	err = yamlsaver.NewSaver().SaveAsYAML(result, filename, opts.force)
+	err = yamlsaver.NewSaverWithStyle(quotedFields).SaveAsYAML(result, filename, opts.force)
 	if err != nil {
 		return "", err
 	}
@@ -183,6 +198,23 @@ func generateResource(ctx context.Context, b *bundle.Bundle, group string, desc 
 			Detail: fmt.Sprintf("The workspace accepts these fields but never returns them, so %s does not set them:\n  %s\n"+
 				"Add the ones the %s uses before deploying it to another target.",
 				filepath.ToSlash(filename), strings.Join(missing, "\n  "), strings.ToLower(desc.SingularTitle)),
+		})
+	}
+	if c, ok := resource.(*resources.Cluster); ok && len(c.Libraries) > 0 {
+		libraries := make([]string, 0, len(c.Libraries))
+		for _, l := range c.Libraries {
+			data, err := json.Marshal(l)
+			if err != nil {
+				return "", err
+			}
+			libraries = append(libraries, string(data))
+		}
+		logdiag.LogDiag(ctx, diag.Diagnostic{
+			Severity: diag.Warning,
+			Summary:  "Generated configuration leaves out the cluster's libraries",
+			Detail: fmt.Sprintf("The cluster also reports the libraries job runs installed on it, so %s sets none. It reports:\n  %s\n"+
+				"Add the ones the cluster needs before deploying it to another target.",
+				filepath.ToSlash(filename), strings.Join(libraries, "\n  ")),
 		})
 	}
 	warnIfNotIncluded(ctx, b, filename)

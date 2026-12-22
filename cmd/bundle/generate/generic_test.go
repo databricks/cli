@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -172,6 +173,78 @@ func TestGenerateResourceKeepsChosenSingleUser(t *testing.T) {
 `, string(data))
 		})
 	}
+}
+
+func TestGenerateResourceQuotesStringMapValues(t *testing.T) {
+	ctx, b, m := testBundle(t)
+	m.GetMockClustersAPI().EXPECT().GetByClusterId(mock.Anything, "0101").Return(&compute.ClusterDetails{
+		ClusterId:    "0101",
+		ClusterName:  "c",
+		CustomTags:   map[string]string{"team": "NULL"},
+		SparkConf:    map[string]string{"spark.speculation": "True"},
+		SparkVersion: "15.4.x-scala2.12",
+	}, nil)
+	m.GetMockLibrariesAPI().EXPECT().ClusterStatusByClusterId(mock.Anything, "0101").Return(&compute.ClusterLibraryStatuses{}, nil)
+
+	_, err := generateResource(ctx, b, "clusters", config.SupportedResources()["clusters"], resourceOptions{id: "0101", configDir: "resources"})
+	require.NoError(t, err)
+
+	// Unquoted, True would load as a bool and NULL as null.
+	data, err := os.ReadFile(filepath.Join(b.BundleRootPath, "resources", "c.cluster.yml"))
+	require.NoError(t, err)
+	assert.Equal(t, `resources:
+  clusters:
+    c:
+      cluster_name: c
+      custom_tags:
+        "team": "NULL"
+      spark_conf:
+        "spark.speculation": "True"
+      spark_version: 15.4.x-scala2.12
+`, string(data))
+}
+
+func TestGenerateResourceWarnsAboutClusterLibraries(t *testing.T) {
+	ctx, b, m := testBundle(t)
+	m.GetMockClustersAPI().EXPECT().GetByClusterId(mock.Anything, "0101").Return(&compute.ClusterDetails{
+		ClusterId:    "0101",
+		ClusterName:  "c",
+		SparkVersion: "15.4.x-scala2.12",
+	}, nil)
+	m.GetMockLibrariesAPI().EXPECT().ClusterStatusByClusterId(mock.Anything, "0101").Return(&compute.ClusterLibraryStatuses{
+		LibraryStatuses: []compute.LibraryFullStatus{
+			{Library: &compute.Library{Pypi: &compute.PythonPyPiLibrary{Package: "requests"}}, Status: compute.LibraryInstallStatusInstalled},
+		},
+	}, nil)
+
+	_, err := generateResource(ctx, b, "clusters", config.SupportedResources()["clusters"], resourceOptions{id: "0101", configDir: "resources"})
+	require.NoError(t, err)
+
+	data, err := os.ReadFile(filepath.Join(b.BundleRootPath, "resources", "c.cluster.yml"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "libraries")
+
+	diags := logdiag.FlushCollected(ctx)
+	require.Len(t, diags, 2)
+	assert.Equal(t, "Generated configuration leaves out the cluster's libraries", diags[0].Summary)
+	assert.Contains(t, diags[0].Detail, `{"pypi":{"package":"requests"}}`)
+}
+
+func TestGenerateResourceWarnsAboutInputOnlyFields(t *testing.T) {
+	ctx, b, m := testBundle(t)
+	m.GetMockDatabaseAPI().EXPECT().GetDatabaseCatalogByName(mock.Anything, "cat").Return(&database.DatabaseCatalog{
+		Name:                 "cat",
+		DatabaseInstanceName: "instance",
+		DatabaseName:         "db",
+	}, nil)
+
+	_, err := generateResource(ctx, b, "database_catalogs", config.SupportedResources()["database_catalogs"], resourceOptions{id: "cat", configDir: "resources"})
+	require.NoError(t, err)
+
+	diags := logdiag.FlushCollected(ctx)
+	require.Len(t, diags, 2)
+	assert.Equal(t, "Generated configuration leaves out fields the workspace does not return", diags[0].Summary)
+	assert.Contains(t, diags[0].Detail, "resources/cat.database_catalog.yml does not set them:\n  create_database_if_not_exists\n")
 }
 
 func TestGenerateResourceDerivesKeyFromIDWithoutName(t *testing.T) {

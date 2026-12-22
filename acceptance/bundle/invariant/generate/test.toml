@@ -1,5 +1,7 @@
-# This invariant checks the CLI's own round-trip from deployment state to configuration,
-# which the fake server exercises as well as a workspace would; no_drift covers the deploy.
+# Local only: the round-trip under test, from deployment state to configuration, is the CLI's
+# own, and no_drift covers deploying each config to a workspace. The test server's reads differ
+# from a workspace's in places (see the Postgres exclusions below), so this does not prove that
+# every type generates from what a workspace returns.
 Cloud = false
 
 # Generate does not touch deployment history, so one deploy per config is enough.

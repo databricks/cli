@@ -1,7 +1,6 @@
 package generate
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"reflect"
@@ -12,8 +11,8 @@ import (
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/jsonloader"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"
 	"github.com/databricks/cli/libs/structs/structwalk"
@@ -104,29 +103,32 @@ func ConvertResourceToValue(resourceKey string, resource any) (dyn.Value, error)
 }
 
 // restoreReturnedFields sets the booleans and numbers at paths, relative to v, that
-// resource holds as JSON. The conversion drops a zero value it is not forced to keep,
-// such as a required enabled: false, although a deploy sends it. An empty string or
-// object is what JSON holds for a field the workspace left out, so those stay missing.
+// resource holds as a deploy sends them (omitempty and ForceSendFields applied). The
+// conversion drops a zero value it is not forced to keep, such as a required
+// enabled: false, although a deploy sends it. An empty string or object is what the
+// resource holds for a field the workspace left out, so those stay missing.
 func restoreReturnedFields(resource any, v dyn.Value, paths []string) (dyn.Value, error) {
-	data, err := json.Marshal(resource)
-	if err != nil {
-		return dyn.InvalidValue, err
-	}
-	returned, err := jsonloader.LoadJSON(data, "")
-	if err != nil {
-		return dyn.InvalidValue, err
-	}
 	for _, s := range paths {
+		f, err := structaccess.GetByString(resource, s)
+		if err != nil || f == nil {
+			continue
+		}
+		var value any
+		switch rv := reflect.ValueOf(f); rv.Kind() {
+		case reflect.Bool:
+			value = rv.Bool()
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			value = rv.Int()
+		case reflect.Float32, reflect.Float64:
+			value = rv.Float()
+		default:
+			continue
+		}
 		p, err := dyn.NewPathFromString(s)
 		if err != nil {
 			return dyn.InvalidValue, err
 		}
-		f, err := dyn.GetByPath(returned, p)
-		if err != nil || (f.Kind() != dyn.KindBool && f.Kind() != dyn.KindInt && f.Kind() != dyn.KindFloat) {
-			continue
-		}
-		// Without the JSON location, so the YAML keeps its key order.
-		v, err = dyn.SetByPath(v, p, dyn.V(f.AsAny()))
+		v, err = dyn.SetByPath(v, p, dyn.V(value))
 		if err != nil {
 			return dyn.InvalidValue, err
 		}
@@ -202,7 +204,7 @@ func assignedFields(resource any) []string {
 		return fields
 	case *resources.Cluster:
 		// What the cluster reports includes the libraries job runs installed on it; without
-		// a libraries section deploy leaves them alone.
+		// a libraries section deploy leaves them alone. Generate names them in a warning.
 		return []string{"libraries"}
 	case *resources.MlflowExperiment:
 		// An experiment created without an artifact location gets one named after its ID.
