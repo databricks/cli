@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
 type applyPresets struct{}
@@ -291,6 +292,21 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 			continue
 		}
 		genieAgent.DisplayName = prefix + genieAgent.DisplayName
+	}
+
+	// ZeroOps Agents: Prefix, TriggerPauseStatus
+	// Keep zero_ops_agent_id stable so a prefix change doesn't recreate the agent.
+	for _, agent := range r.ZeroOpsAgents {
+		if agent == nil {
+			continue
+		}
+		agent.DisplayName = prefix + agent.DisplayName
+		if t.TriggerPauseStatus != "" && agent.PauseStatus == "" {
+			agent.PauseStatus = zeroops.ZeroOpsAgentPauseStatusPaused
+			if t.TriggerPauseStatus == config.Unpaused {
+				agent.PauseStatus = zeroops.ZeroOpsAgentPauseStatusUnpaused
+			}
+		}
 	}
 
 	// Apps: No presets

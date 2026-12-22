@@ -206,7 +206,7 @@ func (r *ResourcePermissions) DoRead(ctx context.Context, id string) (*Permissio
 		// The permissions endpoint also returns 403 for a missing ZeroOps agent.
 		if extractedType == "zero-ops-agents" && errors.Is(err, apierr.ErrPermissionDenied) {
 			agent := ResourceZeroOpsAgent{client: r.client}
-			if _, readErr := agent.DoRead(ctx, extractedID); apierr.IsMissing(readErr) {
+			if _, readErr := agent.getAgent(ctx, extractedID); apierr.IsMissing(readErr) {
 				return nil, readErr
 			}
 		}

@@ -356,6 +356,7 @@ type FakeWorkspace struct {
 	GenieAgents           map[string]genieagents.GenieAgent
 	GenieAgentIDsInTrash  map[string]bool
 	ZeroOpsAgents         map[string]zeroops.ZeroOpsAgent
+	ZeroOpsNotifications  map[string]zeroops.ZeroOpsAgentNotificationSubscription
 	SqlWarehouses         map[string]sql.GetWarehouseResponse
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
@@ -881,6 +882,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		GenieAgents:           map[string]genieagents.GenieAgent{},
 		GenieAgentIDsInTrash:  map[string]bool{},
 		ZeroOpsAgents:         map[string]zeroops.ZeroOpsAgent{},
+		ZeroOpsNotifications:  map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
 		SqlWarehouses: map[string]sql.GetWarehouseResponse{
 			TestDefaultWarehouseId: {
 				Id:    TestDefaultWarehouseId,
