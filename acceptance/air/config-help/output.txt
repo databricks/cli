@@ -220,7 +220,7 @@ config.code_source
   Local code to upload and make available to the run.
 
   Fields:
-    root_path      (required when code_source is set) Root of the code source to archive.
+    root_path      (required when code_source is set) Code directory to archive, with relative paths resolved from the workload YAML's directory.
     remote_volume  Volume to upload the archive to.
     git            Pin the snapshot to a specific git revision.
     include_paths  Restrict the archive to these paths, relative to root_path and without "..".
@@ -240,7 +240,7 @@ config.code_source.git.remote
 
 >>> [CLI] air run -h config.code_source.root_path
 config.code_source.root_path
-  Root of the code source to archive. A git-pinned subdirectory packages only that subtree.
+  Code directory to archive, with relative paths resolved from the workload YAML's directory. A git-pinned subdirectory packages only that subtree.
 
   Type:     string
   Required: when code_source is set
