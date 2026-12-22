@@ -10,7 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Out of band, delete the project and create another one with the same project_id
 
->>> [CLI] postgres delete-project --purge projects/test-pg-proj-[UNIQUE_NAME]
+>>> retry [CLI] postgres delete-project --purge projects/test-pg-proj-[UNIQUE_NAME]
 
 === The plan records the new project's uid without an API call, so the summary links to the new project
 

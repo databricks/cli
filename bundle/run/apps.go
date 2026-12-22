@@ -158,9 +158,12 @@ func (a *appRunner) Cancel(ctx context.Context) error {
 		}
 		logProgress(ctx, p.AppStatus.Message)
 	}).Get()
+	if err != nil {
+		return err
+	}
 
 	logProgress(ctx, "App is stopped!")
-	return err
+	return nil
 }
 
 func (a *appRunner) Restart(ctx context.Context, opts *Options) (output.RunOutput, error) {

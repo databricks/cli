@@ -42,4 +42,6 @@ package ptyterm
 // signal the parent ignores is dropped during the window, as the ignore would drop
 // it. A KILL goes to a process group named by its numeric ID, which the kernel can
 // reuse once the leader is reaped, so a probe after the reap shows only that some
-// group with that ID exists.
+// group with that ID exists. On Linux the child also starts with no signal
+// blocked, since a blocked signal survives exec too; x/sys has no thread mask
+// call elsewhere, so other systems pass the parent's mask on.

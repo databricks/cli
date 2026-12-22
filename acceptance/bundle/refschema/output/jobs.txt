@@ -703,6 +703,14 @@ resources.jobs.*.tasks[*].for_each_task.task.pipeline_task.reset_checkpoint_sele
 resources.jobs.*.tasks[*].for_each_task.task.pipeline_task.reset_checkpoint_selection[*]	string	ALL
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task	*jobs.PowerBiTask	ALL
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.connection_resource_name	string	ALL
+resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config	*jobs.IncrementalRefreshConfig	ALL
+resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_granularity	jobs.RefreshGranularity	ALL
+resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.archive_window_periods	int	ALL
+resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.detect_data_changes	bool	ALL
+resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.mode	jobs.RefreshPolicyMode	ALL
+resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.only_refresh_complete_periods	bool	ALL
+resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_granularity	jobs.RefreshGranularity	ALL
+resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.incremental_refresh_config.refresh_window_periods	int	ALL
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.power_bi_model	*jobs.PowerBiModel	ALL
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.power_bi_model.authentication_method	jobs.AuthenticationMethod	ALL
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.power_bi_model.model_name	string	ALL
@@ -713,6 +721,8 @@ resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.refresh_after_update	
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.tables	[]jobs.PowerBiTable	ALL
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.tables[*]	jobs.PowerBiTable	ALL
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.tables[*].catalog	string	ALL
+resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.tables[*].detect_data_changes_column	string	ALL
+resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.tables[*].incremental_refresh_datetime_column	string	ALL
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.tables[*].name	string	ALL
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.tables[*].schema	string	ALL
 resources.jobs.*.tasks[*].for_each_task.task.power_bi_task.tables[*].storage_mode	jobs.StorageMode	ALL
@@ -998,6 +1008,14 @@ resources.jobs.*.tasks[*].pipeline_task.reset_checkpoint_selection	[]string	ALL
 resources.jobs.*.tasks[*].pipeline_task.reset_checkpoint_selection[*]	string	ALL
 resources.jobs.*.tasks[*].power_bi_task	*jobs.PowerBiTask	ALL
 resources.jobs.*.tasks[*].power_bi_task.connection_resource_name	string	ALL
+resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config	*jobs.IncrementalRefreshConfig	ALL
+resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.archive_window_granularity	jobs.RefreshGranularity	ALL
+resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.archive_window_periods	int	ALL
+resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.detect_data_changes	bool	ALL
+resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.mode	jobs.RefreshPolicyMode	ALL
+resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.only_refresh_complete_periods	bool	ALL
+resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_granularity	jobs.RefreshGranularity	ALL
+resources.jobs.*.tasks[*].power_bi_task.incremental_refresh_config.refresh_window_periods	int	ALL
 resources.jobs.*.tasks[*].power_bi_task.power_bi_model	*jobs.PowerBiModel	ALL
 resources.jobs.*.tasks[*].power_bi_task.power_bi_model.authentication_method	jobs.AuthenticationMethod	ALL
 resources.jobs.*.tasks[*].power_bi_task.power_bi_model.model_name	string	ALL
@@ -1008,6 +1026,8 @@ resources.jobs.*.tasks[*].power_bi_task.refresh_after_update	bool	ALL
 resources.jobs.*.tasks[*].power_bi_task.tables	[]jobs.PowerBiTable	ALL
 resources.jobs.*.tasks[*].power_bi_task.tables[*]	jobs.PowerBiTable	ALL
 resources.jobs.*.tasks[*].power_bi_task.tables[*].catalog	string	ALL
+resources.jobs.*.tasks[*].power_bi_task.tables[*].detect_data_changes_column	string	ALL
+resources.jobs.*.tasks[*].power_bi_task.tables[*].incremental_refresh_datetime_column	string	ALL
 resources.jobs.*.tasks[*].power_bi_task.tables[*].name	string	ALL
 resources.jobs.*.tasks[*].power_bi_task.tables[*].schema	string	ALL
 resources.jobs.*.tasks[*].power_bi_task.tables[*].storage_mode	jobs.StorageMode	ALL
@@ -1251,6 +1271,9 @@ resources.jobs.*.triggers[*].model.condition	jobs.ModelTriggerConfigurationCondi
 resources.jobs.*.triggers[*].model.min_time_between_triggers_seconds	int	ALL
 resources.jobs.*.triggers[*].model.securable_name	string	ALL
 resources.jobs.*.triggers[*].model.wait_after_last_change_seconds	int	ALL
+resources.jobs.*.triggers[*].overrides	*jobs.TriggerConfigurationOverrides	ALL
+resources.jobs.*.triggers[*].overrides.job_parameters	map[string]string	ALL
+resources.jobs.*.triggers[*].overrides.job_parameters.*	string	ALL
 resources.jobs.*.triggers[*].pause_status	jobs.PauseStatus	ALL
 resources.jobs.*.triggers[*].periodic	*jobs.PeriodicTriggerConfiguration	ALL
 resources.jobs.*.triggers[*].periodic.interval	int	ALL

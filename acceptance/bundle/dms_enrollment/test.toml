@@ -2,6 +2,9 @@
 # when the variable is unset or empty: any other value is an explicit choice.
 EnvMatrix.DMS = [""]
 
+# The suite maps DMS= to an explicit off; these tests cover asking the workspace, so pin empty.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = ""
+
 # See bundle/dms/test.toml.
 Env.DATABRICKS_BUNDLE_DMS_HEARTBEAT_INTERVAL_MS = "3600000"
 

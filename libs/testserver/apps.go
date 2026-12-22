@@ -213,6 +213,12 @@ func (s *FakeWorkspace) AppsStop(_ Request, name string) Response {
 		return Response{StatusCode: 404}
 	}
 
+	// The backend rejects a stop of stopped compute, as it does a start of active compute.
+	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateStopped {
+		return apiError(400, "BAD_REQUEST",
+			fmt.Sprintf("Cannot stop app %s as its compute is in STOPPED state. App compute needs to be ACTIVE to stop.", name))
+	}
+
 	app.ComputeStatus = &apps.ComputeStatus{
 		State:   apps.ComputeStateStopped,
 		Message: "Start the app compute to deploy the app.",
@@ -318,12 +324,17 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 	defer s.LockUnlock()()
 
 	if name != "" {
-		_, ok := s.Apps[name]
+		existing, ok := s.Apps[name]
 		if !ok {
 			return Response{
 				StatusCode: 404,
 			}
 		}
+		// An update keeps the app's service principal (read on dogfood 2026-12-18), so
+		// its grants on jobs keep their key.
+		app.ServicePrincipalClientId = existing.ServicePrincipalClientId
+		app.ServicePrincipalId = existing.ServicePrincipalId
+		app.ServicePrincipalName = existing.ServicePrincipalName
 	} else {
 		name = app.Name
 		if name == "" {
@@ -406,10 +417,22 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		if res.Job == nil {
 			continue
 		}
-		s.upsertPermission("/jobs/"+res.Job.Id, iam.AccessControlResponse{
-			ServicePrincipalName: app.ServicePrincipalName,
+		// The job keeps its owner: dogfood grants CAN_MANAGE for IS_OWNER (read
+		// 2026-12-17).
+		level := iam.PermissionLevel(res.Job.Permission)
+		if level == "IS_OWNER" {
+			level = "CAN_MANAGE"
+		}
+		// Dogfood keys the grant by the service principal's application ID and shows its
+		// name as the display name (read 2026-12-18), so a job permission that names the
+		// app's service_principal_client_id is the same entry. What the grant does to a job
+		// that the service principal owns isn't modeled: only an admin can make it the
+		// owner, so it wasn't read.
+		s.upsertPermission("jobs", res.Job.Id, iam.AccessControlResponse{
+			ServicePrincipalName: app.ServicePrincipalClientId,
+			DisplayName:          app.ServicePrincipalName,
 			AllPermissions: []iam.Permission{{
-				PermissionLevel: iam.PermissionLevel(res.Job.Permission),
+				PermissionLevel: level,
 				ForceSendFields: []string{"Inherited"},
 			}},
 		})
