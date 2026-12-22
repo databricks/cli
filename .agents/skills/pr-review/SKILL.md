@@ -281,11 +281,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      set with `-limit`), which anchors every element and prints one or more
      per changed test, each as a score and a pattern without the
      `TestAccept/` prefix: drop the score and run
-     `go test ./acceptance -run 'TestAccept/<pattern>' -v`. Don't write the
-     pattern by hand: Go matches each part between `/` outside parentheses
-     against one level of the test name, so `TestAccept/(a/b|c/d)` matches
-     `(a/b|c/d)` against `a` alone, and that or a misspelled dir selects
-     nothing and still exits 0.
+     `GOTOOLCHAIN=goX.Y.Z go test ./acceptance -run 'TestAccept/<pattern>' -v`.
+     Don't write the pattern by hand: Go matches each part between `/`
+     outside parentheses against one level of the test name, so
+     `TestAccept/(a/b|c/d)` matches `(a/b|c/d)` against `a` alone, and that
+     or a misspelled dir selects nothing and still exits 0.
      Before trusting the run, find each changed test's own subtest:
      `--- PASS: TestAccept/<dir> (`, and for an EnvMatrix dir a `--- PASS`
      line for each variant that a name on the `Selected` line or a printed
