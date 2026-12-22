@@ -140,7 +140,8 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    Ask for a before and after on a realistic input, with the cold first call
    timed apart from warm calls, instead of a claim. Keep the input that adds
    work to the benchmark: the shipped input can hide an allocation cliff.
-   A speed claim in the description with no measurement behind it is minor.
+   For a speed claim in the description with no measurement behind it, ask
+   for the numbers in the review body, with the nits.
 2. **One mechanism per job.** Does the change add a second way to do
    something the codebase already does, or copy logic that now has to be kept
    in sync ("same logic as X")? Point at the existing one and ask how they
