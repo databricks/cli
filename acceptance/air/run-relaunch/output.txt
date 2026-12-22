@@ -9,6 +9,7 @@ View job run at: [DATABRICKS_URL]/jobs/runs/555?o=[WORKSPACE_ID]
 Tip: use --watch when submitting a run to stream logs to your terminal.
 Stream logs after submission using:
   databricks air logs 555 --follow
+submit command_path: LAUNCH_DIR/command.sh
 
 >>> print_requests.py --get //api/2.0/workspace --oneline --sort
 {"method": "POST", "path": "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.air/cli_launch/relaunch-smoke/relaunch-smoke_[RUN_ID]/command.sh", "q": {"overwrite": "true"}, "raw_body": "python train.py"}
@@ -25,12 +26,13 @@ View job run at: [DATABRICKS_URL]/jobs/runs/555?o=[WORKSPACE_ID]
 Tip: use --watch when submitting a run to stream logs to your terminal.
 Stream logs after submission using:
   databricks air logs 555 --follow
+submit command_path: LAUNCH_DIR/command.sh
 
 >>> print_requests.py --get //api/2.0/workspace --oneline --sort
 {"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.air/cli_launch/relaunch-smoke/relaunch-smoke_[RUN_ID]/command.sh"}}
 {"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.air/cli_launch/relaunch-smoke/relaunch-smoke_[RUN_ID]/training_config.yaml"}}
 
-=== a relaunch after the staged dir is deleted uploads again
+=== a relaunch after the staged dir is deleted uploads again, into a fresh dir
 
 >>> [CLI] air run -f run.yaml
 Submitting experiment: relaunch-smoke
@@ -40,6 +42,7 @@ View job run at: [DATABRICKS_URL]/jobs/runs/555?o=[WORKSPACE_ID]
 Tip: use --watch when submitting a run to stream logs to your terminal.
 Stream logs after submission using:
   databricks air logs 555 --follow
+submit command_path: /Workspace/Users/[USERNAME]/.air/cli_launch/relaunch-smoke/relaunch-smoke_[RUN_ID]/command.sh
 
 >>> print_requests.py --get //api/2.0/workspace --oneline --sort
 {"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.air/cli_launch/relaunch-smoke/relaunch-smoke_[RUN_ID]/command.sh"}}

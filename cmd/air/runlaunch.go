@@ -61,6 +61,19 @@ const (
 	launchIndexTTL       = 30 * 24 * time.Hour
 )
 
+// launchClockSkew is how far a file's workspace modified_at may run past the
+// local time its upload finished and still count as that upload. A var so tests
+// can set it to zero.
+var launchClockSkew = time.Second
+
+// launchIndexEntry is what the index remembers for a staged file set.
+type launchIndexEntry struct {
+	// Dir is the launch dir that holds the files.
+	Dir string `json:"dir"`
+	// UploadedAt is the local time, in Unix milliseconds, when the upload finished.
+	UploadedAt int64 `json:"uploaded_at"`
+}
+
 // launchIndexKey identifies a staged file set: the workspace, the user's home it
 // is staged under, and a hash of the files' names and bytes.
 type launchIndexKey struct {
@@ -85,10 +98,13 @@ func launchContentHash(items []uploadItem) string {
 }
 
 // launchFilesStaged reports whether every launch file is already in dir with its
-// local size; a workspace edit that keeps the size is not detected. Any missing
-// file or failed check is a miss, so the caller uploads again.
-func launchFilesStaged(ctx context.Context, w *databricks.WorkspaceClient, dir string, items []uploadItem) bool {
+// local size and no modified_at later than uploadedAt (Unix ms) plus launchClockSkew.
+// A file edited in the workspace after the upload is a miss, even at the same
+// size. A missing modified_at is a miss too. Any missing file or failed check is a
+// miss, so the caller uploads again.
+func launchFilesStaged(ctx context.Context, w *databricks.WorkspaceClient, dir string, items []uploadItem, uploadedAt int64) bool {
 	group, groupCtx := errgroup.WithContext(ctx)
+	newestOK := uploadedAt + launchClockSkew.Milliseconds()
 	for _, item := range items {
 		group.Go(func() error {
 			info, err := w.Workspace.GetStatusByPath(groupCtx, path.Join(dir, item.name))
@@ -97,6 +113,9 @@ func launchFilesStaged(ctx context.Context, w *databricks.WorkspaceClient, dir s
 			}
 			if info.Size != int64(len(item.data)) {
 				return fmt.Errorf("%s is %d bytes in the workspace, %d locally", item.name, info.Size, len(item.data))
+			}
+			if info.ModifiedAt == 0 || info.ModifiedAt > newestOK {
+				return fmt.Errorf("%s was modified in the workspace after the upload", item.name)
 			}
 			return nil
 		})

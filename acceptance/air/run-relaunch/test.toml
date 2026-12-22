@@ -1,6 +1,7 @@
 # Relaunching identical launch files reuses the dir an earlier launch staged,
-# checking only that its files are still there with the same sizes; a deleted
-# dir is uploaded again.
+# checking only that its files are still there with the same sizes and no later
+# modified time. A deleted dir is uploaded again, into a fresh dir, and the run
+# submits that dir.
 RecordRequests = true
 
 # The SDK probes host reachability with a HEAD request; stub it for determinism.

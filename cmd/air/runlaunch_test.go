@@ -137,42 +137,61 @@ func TestEnsureExperimentDirectory(t *testing.T) {
 	require.ErrorContains(t, err, "is not a directory")
 }
 
-// launchFilesServer answers get-status with the size of each path in files and
-// 404 for any other path.
-func launchFilesServer(t *testing.T, files map[string]int) *databricks.WorkspaceClient {
+// stagedFile is what the workspace reports for one launch file.
+type stagedFile struct {
+	size     int
+	modified int64
+}
+
+// launchFilesServer answers get-status with the size and modified_at of each path
+// in files and 404 for any other path.
+func launchFilesServer(t *testing.T, files map[string]stagedFile) *databricks.WorkspaceClient {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Query().Get("path")
-		size, ok := files[p]
+		f, ok := files[p]
 		if r.URL.Path != "/api/2.0/workspace/get-status" || !ok {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"error_code":"RESOURCE_DOES_NOT_EXIST","message":"not found"}`))
 			return
 		}
-		_, _ = fmt.Fprintf(w, `{"path":%q,"object_type":"FILE","size":%d}`, p, size)
+		_, _ = fmt.Fprintf(w, `{"path":%q,"object_type":"FILE","size":%d,"modified_at":%d}`, p, f.size, f.modified)
 	}))
 	t.Cleanup(srv.Close)
 	return newTestWorkspaceClient(t, srv.URL)
 }
 
 func TestLaunchFilesStaged(t *testing.T) {
+	// Exact comparison in these cases: a write at the upload time is ours.
+	prev := launchClockSkew
+	launchClockSkew = 0
+	t.Cleanup(func() { launchClockSkew = prev })
+
 	const dir = "/Workspace/Users/me@example.com/.air/cli_launch/exp/run_abc"
+	const uploadedAt = int64(1_000_000)
 	items := []uploadItem{{trainingConfigName, []byte("cfg")}, {commandScriptName, []byte("echo hi")}}
-	// staged probes a workspace that holds items as uploaded, after edit.
-	staged := func(edit func(files map[string]int)) bool {
-		files := map[string]int{}
+	// staged probes a workspace that holds items as uploaded at uploadedAt, after edit.
+	staged := func(edit func(files map[string]stagedFile)) bool {
+		files := map[string]stagedFile{}
 		for _, item := range items {
-			files[path.Join(dir, item.name)] = len(item.data)
+			files[path.Join(dir, item.name)] = stagedFile{size: len(item.data), modified: uploadedAt}
 		}
 		edit(files)
-		return launchFilesStaged(t.Context(), launchFilesServer(t, files), dir, items)
+		return launchFilesStaged(t.Context(), launchFilesServer(t, files), dir, items, uploadedAt)
 	}
-	assert.True(t, staged(func(map[string]int) {}))
-	// A partly written dir, or a file whose size changed in the workspace, is a miss.
+	assert.True(t, staged(func(map[string]stagedFile) {}))
+	// A partly written dir, a file whose size changed, a file with no modified_at,
+	// and a same-size edit made after the upload are all misses.
 	for _, item := range items {
 		p := path.Join(dir, item.name)
-		assert.False(t, staged(func(files map[string]int) { delete(files, p) }), item.name+" missing")
-		assert.False(t, staged(func(files map[string]int) { files[p]++ }), item.name+" resized")
+		assert.False(t, staged(func(files map[string]stagedFile) { delete(files, p) }), item.name+" missing")
+		assert.False(t, staged(func(files map[string]stagedFile) {
+			files[p] = stagedFile{size: files[p].size + 1, modified: uploadedAt}
+		}), item.name+" resized")
+		assert.False(t, staged(func(files map[string]stagedFile) { files[p] = stagedFile{size: files[p].size, modified: 0} }), item.name+" no modified_at")
+		assert.False(t, staged(func(files map[string]stagedFile) {
+			files[p] = stagedFile{size: files[p].size, modified: uploadedAt + 1}
+		}), item.name+" edited after upload")
 	}
 }
 
