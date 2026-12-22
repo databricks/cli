@@ -1213,8 +1213,8 @@ const otherObjectDeleteAdvice = "If it is the bundle's (deleted and created agai
 // as itself only if it has its recorded internal ID. Otherwise, under a parent that is deleted, it
 // is marked WithParent, found or not (a 404 cannot tell a resource renamed too from one deleted): no
 // delete is sent for it, but approval and lifecycle.prevent_destroy see that the parent's delete
-// takes it along. One that the search did not find in the parent, or that cannot be renamed by
-// itself (a secret) and is missing, was deleted: it stays Gone. Under a parent that stays, it stays
+// takes it along. One that the search did not find in the parent, or that has ParentIDFields,
+// cannot be renamed by itself (a secret) and is missing, was deleted: it stays Gone. Under a parent that stays, it stays
 // Gone: what is there without its internal ID to check (a model, a feature) may be another object
 // created under the name, so it is left in place with a warning. A MovesWithParent resource still
 // found at its recorded ID, and not under the parent's new one, is deleted at its recorded ID, in
@@ -1296,9 +1296,11 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 			if verified && adapter.HasIDFromState() {
 				parents = append(parents, &movedParent{key: resourceKey, recordedID: dbentry.ID, id: id, deleted: true})
 			}
-		case missing && len(adapter.ResourceConfig().UpdatableIDFields) == 0:
+		case missing && len(adapter.ResourceConfig().UpdatableIDFields) == 0 && len(adapter.ResourceConfig().ParentIDFields) > 0:
 			// It cannot be renamed by itself (a secret): missing at the name the parent's rename gave
-			// it, it was deleted, and the parent's delete takes nothing of it along.
+			// it, it was deleted, and the parent's delete takes nothing of it along. Not so for a
+			// MovesWithParent resource: its ID can name another object that can be renamed (a quality
+			// monitor's is its table's name).
 			continue
 		case (missing || other) && searched:
 			// Not in the parent under any name (see searchUnderMovedParent): deleted, or moved out of
@@ -1432,10 +1434,8 @@ func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dr
 }
 
 // searchUnderMovedParent looks for the resource recorded in dbentry by its internal ID under its
-// parent's new ID parentID (DoFindByInternalID, with the parent fields of the recorded state set from
-// parentID). It returns where it is and what a read there returned, if it has the recorded internal
-// ID, and whether the search ran: a resource without a search or an internal ID, or a search the user
-// has no permission for, does not tell whether it is there. Any other failure fails the plan.
+// parent's new ID parentID: searchByInternalID, with the parent fields of the recorded state set
+// from parentID.
 func searchUnderMovedParent(ctx context.Context, adapter *dresources.Adapter, dbentry dstate.ResourceEntry, parentID string) (id string, remote any, searched bool, err error) {
 	if !adapter.HasFindByInternalID() || !hasRecordedInternalID(adapter, dbentry) {
 		return "", nil, false, nil
@@ -1458,32 +1458,7 @@ func searchUnderMovedParent(ctx context.Context, adapter *dresources.Adapter, db
 			return "", nil, false, err
 		}
 	}
-	savedInternalID, err := adapter.InternalID(state)
-	if err != nil {
-		return "", nil, false, err
-	}
-	id, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (string, error) {
-		return adapter.DoFindByInternalID(ctx, state)
-	})
-	if errors.Is(err, apierr.ErrPermissionDenied) {
-		return "", nil, false, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("searching %q for %s %q", parentID, adapter.ResourceConfig().InternalIDField, savedInternalID))
-	}
-	if err != nil && !apierr.IsMissing(err) {
-		return "", nil, false, fmt.Errorf("searching %q for %s %q: %w", parentID, adapter.ResourceConfig().InternalIDField, savedInternalID, err)
-	}
-	if id == "" {
-		return "", nil, true, nil
-	}
-	remote, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return adapter.DoRead(ctx, id)
-	})
-	if err != nil {
-		return "", nil, false, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("reading id=%q, where %s %q was found", id, adapter.ResourceConfig().InternalIDField, savedInternalID))
-	}
-	if ok, err := hasInternalIDOf(adapter, remote, savedInternalID); err != nil || !ok {
-		return "", nil, false, err
-	}
-	return id, remote, true, nil
+	return searchByInternalID(ctx, adapter, state, "")
 }
 
 // hasRecordedInternalID reports whether the state in dbentry has the resource's internal ID.
@@ -1664,30 +1639,42 @@ func (b *DeploymentBundle) findDeleteTarget(ctx context.Context, resourceKey str
 // findDeleteTarget), else only drops the state entry, as it did before. Any other failure fails the
 // plan, so the state keeps the record of the resource and the command can be run again.
 func findByInternalID(ctx context.Context, adapter *dresources.Adapter, savedState any) (string, any, error) {
+	id, remote, _, err := searchByInternalID(ctx, adapter, savedState, ", as a read at its recorded ID did not return it")
+	return id, remote, err
+}
+
+// searchByInternalID runs the resource's search (DoFindByInternalID) for the internal ID in
+// savedState, in the parent its parent fields name, and reads what it finds. It returns where the
+// resource is and what the read there returned, if it has that internal ID, and whether the search
+// ran: a resource without a search or an internal ID, or a search the user has no permission for,
+// does not tell whether it is there. A failure other than a missing resource or a permission error
+// fails the plan; whatAfter ends its message.
+func searchByInternalID(ctx context.Context, adapter *dresources.Adapter, savedState any, whatAfter string) (id string, remote any, searched bool, err error) {
 	if !adapter.HasFindByInternalID() {
-		return "", nil, nil
+		return "", nil, false, nil
 	}
 	savedInternalID, err := adapter.InternalID(savedState)
 	if err != nil || savedInternalID == "" {
-		return "", nil, err
+		return "", nil, false, err
 	}
-	id, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (string, error) {
+	id, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (string, error) {
 		return adapter.DoFindByInternalID(ctx, savedState)
 	})
 	if err != nil || id == "" {
-		return "", nil, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("searching %sfor %s %q, as a read at its recorded ID did not return it",
-			searchedParent(adapter, savedState), adapter.ResourceConfig().InternalIDField, savedInternalID))
+		searched = !errors.Is(err, apierr.ErrPermissionDenied)
+		return "", nil, searched, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("searching %sfor %s %q%s",
+			searchedParent(adapter, savedState), adapter.ResourceConfig().InternalIDField, savedInternalID, whatAfter))
 	}
-	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+	remote, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return adapter.DoRead(ctx, id)
 	})
 	if err != nil {
-		return "", nil, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("reading id=%q, where %s %q was found", id, adapter.ResourceConfig().InternalIDField, savedInternalID))
+		return "", nil, false, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("reading id=%q, where %s %q was found", id, adapter.ResourceConfig().InternalIDField, savedInternalID))
 	}
 	if ok, err := hasInternalIDOf(adapter, remote, savedInternalID); err != nil || !ok {
-		return "", nil, err
+		return "", nil, false, err
 	}
-	return id, remote, nil
+	return id, remote, true, nil
 }
 
 // searchedParent names, followed by a space, the parent DoFindByInternalID lists: the recorded full

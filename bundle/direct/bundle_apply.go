@@ -72,6 +72,17 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			initialDeleteIDs[resourceKey] = cmp.Or(entry.ID, b.StateDB.GetResourceID(resourceKey))
 		}
 	}
+	// A WithParent resource is checked after its parent's delete at the ID it has under the parent's
+	// new one (see findInMovedParents).
+	withParentIDs := make(map[string]string)
+	for resourceKey, entry := range plan.Plan {
+		if parent := plan.Plan[entry.WithParent]; entry.WithParent != "" && parent != nil && parent.ID != "" {
+			moved := []*movedParent{{key: entry.WithParent, recordedID: b.StateDB.GetResourceID(entry.WithParent), id: parent.ID}}
+			if _, id := underMovedParent(moved, b.StateDB.GetResourceID(resourceKey)); id != "" {
+				withParentIDs[resourceKey] = id
+			}
+		}
+	}
 
 	// The state DB records every write with DMS from here on (via the buffer InitializeOperationBuffer opened
 	// in the deploy phase), so the service mirrors the WAL. Writes go out on one background
@@ -304,6 +315,12 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		switch {
 		case parent == nil:
 		case parent.Deleted:
+			// The parent's delete removes what is in it, unless the resource is of a kind it does
+			// not take along: confirm it is gone, as for a resource managed by its parent above.
+			if !b.confirmGoneWithParent(ctx, action.ResourceKey, withParentIDs[action.ResourceKey]) {
+				entry.Unbound = true
+				continue
+			}
 			entry.Deleted = true
 			if reportApplied {
 				cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
@@ -313,6 +330,32 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			log.Warnf(ctx, "%s, as %s was; remote deletion not confirmed", deployplan.RemovedFromStateLine(action.ResourceKey), strings.TrimPrefix(entry.WithParent, "resources."))
 		}
 	}
+}
+
+// confirmGoneWithParent reports whether the resource at id, which went with its parent's delete, is
+// gone. It warns when it is still there or the read fails: its state entry is already removed.
+func (b *DeploymentBundle) confirmGoneWithParent(ctx context.Context, resourceKey, id string) bool {
+	if id == "" {
+		return true
+	}
+	adapter, err := b.getAdapterForKey(resourceKey)
+	if err != nil {
+		logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter for delete verification: %w", resourceKey, err))
+		return false
+	}
+	readCtx := dresources.WithResourceKey(ctx, strings.TrimPrefix(resourceKey, "resources."))
+	_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+		return adapter.DoRead(ctx, id)
+	})
+	switch {
+	case apierr.IsMissing(err):
+		return true
+	case err != nil:
+		log.Warnf(ctx, "%s (id=%s), as its parent was deleted; could not confirm remote deletion: %s", deployplan.RemovedFromStateLine(resourceKey), id, err)
+	default:
+		log.Warnf(ctx, "%s (id=%s), as its parent was deleted, but it still exists", deployplan.RemovedFromStateLine(resourceKey), id)
+	}
+	return false
 }
 
 // hasReferringDependents reports whether a node refers to key, rather than only ordering after it through

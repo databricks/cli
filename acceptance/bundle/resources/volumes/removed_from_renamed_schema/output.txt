@@ -31,7 +31,7 @@ This action will result in the deletion or recreation of the following volumes.
 For managed volumes, the files stored in the volume are also deleted from your
 cloud tenant within 30 days. For external volumes, the metadata about the volume
 is removed from the catalog, but the underlying files are not deleted:
-  delete resources.volumes.volume1
+  delete resources.volumes.volume1 (found at main.test-schema-renamed-[UNIQUE_NAME].myvolume)
 Deleted volumes.volume1
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 1 deleted, 1 unchanged

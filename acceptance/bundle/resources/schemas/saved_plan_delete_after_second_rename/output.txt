@@ -37,7 +37,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-moved1-[UNIQUE_NAME])
 Error: cannot delete resources.schemas.schema1: id="main.test-schema-moved1-[UNIQUE_NAME]", where the plan found this resource, holds nothing now; plan again
 
 Files: 5 uploaded, 0 deleted
@@ -81,7 +81,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-moved2-[UNIQUE_NAME])
 Error: cannot delete resources.schemas.schema1: id="main.test-schema-moved2-[UNIQUE_NAME]", where the plan found this resource, now holds another object; plan again
 
 Files: 3 uploaded, 0 deleted
@@ -101,7 +101,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-moved3-[UNIQUE_NAME])
 Deleted schemas.schema1
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 1 deleted, 1 unchanged

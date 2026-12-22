@@ -29,11 +29,11 @@ Warning: searching "main.test-schema" for volume_id "[UUID][1]", as a read at it
 Warning: searching "main.test-schema-renamed" for volume_id "[UUID][1]": Fault injected by test.
 
 The following resources will be deleted:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
   delete resources.volumes.volume1
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
 
 This action will result in the deletion of the following volumes.
 For managed volumes, the files stored in the volume are also deleted from your

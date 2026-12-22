@@ -28,10 +28,10 @@ Error: resources.schemas.schema1 has lifecycle.prevent_destroy set, but the plan
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-moved-[UNIQUE_NAME])
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.schema1
+  delete resources.schemas.schema1 (found at main.test-schema-moved-[UNIQUE_NAME])
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
