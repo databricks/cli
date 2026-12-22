@@ -1,1 +1,0 @@
-* `cluster-policies get` with `DATABRICKS_CLI_GO_SDK=modular` now sends a policy ID that isn't valid UTF-8 in the query as its bytes, such as `%FF`, as the legacy SDK does, instead of replacing them with `%EF%BF%BD`. ([#9277](https://github.com/databricks/cli/pull/9277), [#9231](https://github.com/databricks/cli/pull/9231))
