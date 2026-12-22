@@ -63,7 +63,7 @@ config
   Workload:
     experiment_name              (required) Name of the experiment.
     compute                      (required) Which accelerators to run on and how many.
-    command                      (required unless containers is set) Shell command that starts the workload under bash -euo pipefail (errexit, nounset, and pipefail).
+    command                      (required unless containers is set) Shell command run with bash -euo pipefail to start the workload.
     environment                  Python dependencies, runtime version, or a Unity Catalog image for a single-command run.
     containers                   Rank-partitioned containers for heterogeneous workloads.
     env_variables                Plain environment variables, as NAME: value.
@@ -114,7 +114,7 @@ Let a coding agent write this YAML for you with the databricks-ai-runtime skill:
 
 >>> [CLI] air run -h config.command
 config.command
-  Shell command that starts the workload under bash -euo pipefail (errexit, nounset, and pipefail). Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source.
+  Shell command run with bash -euo pipefail to start the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source.
 
   Type:     string
   Required: unless containers is set
@@ -125,7 +125,7 @@ config.containers
 
   Fields:
     name                   (required) Unique container name: 1–32 lowercase letters, digits, or hyphens; start with a letter and end with a letter or digit.
-    command                (required) Shell command run on every rank assigned to this container under bash -euo pipefail (errexit, nounset, and pipefail).
+    command                (required) Shell command run with bash -euo pipefail on every rank assigned to this container.
     ranks                  (required) Zero-based node ranks assigned to this container.
     unity_catalog_image    (required) Unity Catalog image as <catalog>.<schema>.<image>:<tag>.
     environment_variables  Environment variables scoped to this container.
@@ -134,7 +134,7 @@ For details on a field, run "databricks air run -h config.containers.<field>".
 
 >>> [CLI] air run -h config.containers.command
 config.containers.command
-  Shell command run on every rank assigned to this container under bash -euo pipefail (errexit, nounset, and pipefail).
+  Shell command run with bash -euo pipefail on every rank assigned to this container.
 
   Type:     string
   Required: yes
