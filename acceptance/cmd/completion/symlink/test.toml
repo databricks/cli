@@ -1,0 +1,4 @@
+Badness = "completion install and uninstall replace a symlinked rc file (~/.zshrc -> dotfiles/zshrc, as dotfile managers set up) with a regular file: the link is gone and the change never reaches the linked file. A dangling link is replaced the same way. Expected: edit the link's target and keep the symlink, as the CLI did before rc files were written through a temp file and rename, and refuse a link whose target does not exist."
+
+# Git Bash on Windows makes ln -s copy instead of link.
+GOOS.windows = false
