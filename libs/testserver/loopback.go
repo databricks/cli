@@ -57,9 +57,10 @@ func (l retryNoBufferListener) Accept() (net.Conn, error) {
 	return retryNoBufferConn{conn}, nil
 }
 
-// noBufferMaxWait bounds how long a write waits for buffer space, so that a
-// client that stops reading still fails the write.
-const noBufferMaxWait = 5 * time.Second
+// noBufferMaxWait bounds how long a write retries without sending a byte, so
+// that a client that stops reading still fails the write. A variable for
+// tests.
+var noBufferMaxWait = 5 * time.Second
 
 type retryNoBufferConn struct {
 	net.Conn
@@ -73,7 +74,14 @@ func (c retryNoBufferConn) Write(p []byte) (int, error) {
 		// A failed write returns the bytes it sent before the error.
 		n, err := c.Conn.Write(p[written:])
 		written += n
-		if err == nil || !errors.Is(err, syscall.ENOBUFS) || time.Now().After(deadline) {
+		if err == nil || !errors.Is(err, syscall.ENOBUFS) {
+			return written, err
+		}
+		if n > 0 {
+			// A large body can make progress for longer than noBufferMaxWait.
+			delay = time.Millisecond
+			deadline = time.Now().Add(noBufferMaxWait)
+		} else if time.Now().After(deadline) {
 			return written, err
 		}
 		time.Sleep(delay)
@@ -89,7 +97,8 @@ func (c retryNoBufferConn) CloseWrite() error {
 
 // rawHijackHandler hands handlers that hijack the connection the
 // *net.TCPConn under [retryNoBufferConn], so that they can still set its
-// linger to reset it.
+// linger to reset it. Their writes skip the retry; they write a few bytes at
+// most.
 func rawHijackHandler(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler.ServeHTTP(rawHijackWriter{w}, r)
