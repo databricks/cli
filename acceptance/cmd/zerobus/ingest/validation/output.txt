@@ -17,7 +17,7 @@ to about 10 MB, one after another. Each batch lands completely or not at all,
 so input up to 10 MB is all-or-nothing. A batch retried after a timeout or lost
 connection can be written more than once. A retry prints a line like "batch 2
 of 3: attempt 2 of 5" to stderr. Five attempts is the limit, and a second auth
-rejection stops retries. If an earlier attempt may have written the batch, the
+rejection stops retries. If two attempts may have written the batch, the
 command warns and reports maybe_duplicated for the retried batch. If a batch
 fails with code 15 or 17, the command tries the next batch. It stops after any
 other failure. For multi-batch input, it prints one error line per failed batch,
