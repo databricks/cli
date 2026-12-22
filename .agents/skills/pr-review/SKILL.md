@@ -31,15 +31,16 @@ For a stacked PR (`gh pr view --json baseRefName` is not `main`), fetch that
 branch and take `BASE` from `git merge-base "$TARGET" origin/<baseRefName>`
 instead, so the parent PR's hunks are not reviewed again here.
 
-A PR based on `main` can carry a commit cherry-picked from another open PR.
-Review the combined diff against `BASE` once, and don't ask for a split: the
-description names the source PR. Check its threads before commenting, and
-skip asks that belong only to it.
-If the description names a stacked follow-up PR, read its diff of the same
-files. It shows what the new code is for, which settles whether a
-duplicate-looking body or a test that passes for the old function was meant.
-Before building a scratch check, read the parent branch's tests for a
-harness, such as a real SDK client over `httptest`, that already runs it.
+A PR based on `main` can carry a commit cherry-picked from another open PR
+that the change needs. Review the combined diff against `BASE` once and don't
+ask for a split; if the description doesn't name the source PR, ask which one
+it is. Form your own view before reading the source PR's threads, then skip
+asks already raised there.
+
+If the description names a stacked follow-up PR, search its whole diff for
+the symbols this change adds. It shows what the new code is for: use it to
+word the question about a duplicate-looking body or a test that passes for
+the old function, not to drop the finding.
 
 If the change has a PR, read its title and description to learn the intent.
 Do not read existing review comments before forming your own view. List the
@@ -221,6 +222,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      asserts an invariant over existing types or files, run a scratch
      positive control to see the check fire, and compare the check with the
      walker or helper the repo already uses for that traversal.
+   - For a stacked PR, before building a scratch check, read the parent
+     branch's tests for a harness, such as a real SDK client over `httptest`,
+     that already runs the code.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
