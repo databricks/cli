@@ -147,7 +147,7 @@ Examples:
   # Validate the config against the workspace without submitting
   databricks air run -f workload.yaml --dry-run
 
-  # Validate the GPU override and idempotency key before submitting
+  # Validate the config with an override and an idempotency key
   databricks air run -f workload.yaml --dry-run \
     --override compute.accelerator_type=GPU_1xH100 \
     --idempotency-key training-v1
@@ -218,7 +218,7 @@ Examples:
   # Validate the config against the workspace without submitting
   databricks air run -f workload.yaml --dry-run
 
-  # Validate the GPU override and idempotency key before submitting
+  # Validate the config with an override and an idempotency key
   databricks air run -f workload.yaml --dry-run \
     --override compute.accelerator_type=GPU_1xH100 \
     --idempotency-key training-v1
