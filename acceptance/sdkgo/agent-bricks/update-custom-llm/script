@@ -16,7 +16,7 @@ title "update_mask that replaces every field"
 trace $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*"}'
 
 title "update_mask with * and a field"
-trace $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*,instructions"}'
+trace_fails_on_modular $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*,instructions"}' &> out.mixed-mask.$DATABRICKS_CLI_GO_SDK.txt
 
 # KD-28: an update_mask of --json that names a field that a custom LLM doesn't have.
 title "update_mask with a field that doesn't exist"
@@ -24,7 +24,11 @@ trace musterr $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"i
 
 # KD-28: an update_mask of --json with an empty path.
 title "update_mask with an empty path"
-trace musterr $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}' &> out.empty-mask-path.$DATABRICKS_CLI_GO_SDK.txt
+trace_fails_on_legacy $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}' &> out.empty-mask-path.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-14: an update without its required custom_llm.
+title "An update without custom_llm"
+trace $CLI agent-bricks update-custom-llm $ID --json '{"update_mask": "guidelines"}'
 
 title "update-custom-llm takes its input only from --json"
 trace musterr $CLI agent-bricks update-custom-llm $ID
@@ -32,8 +36,10 @@ trace musterr $CLI agent-bricks update-custom-llm $ID
 # KD-14: the legacy command sends "name": "" for a custom_llm without name and
 # "update_mask": "" for an update without update_mask, which the modular command leaves
 # out.
+# KD-14: for an update without custom_llm, the legacy command sends "instructions": ""
+# and "name": "" in custom_llm, and the modular command sends an empty custom_llm.
 # KD-20: the request body also holds the path parameter id.
-# KD-28: the modular command sorts and deduplicates the paths of update_mask, sends * for
-# a mask that holds it, and sends no request for an empty path or one that doesn't exist.
+# KD-28: the modular command sorts and deduplicates update_mask, skips empty paths,
+# and rejects mixed wildcard and unknown paths before sending a request.
 title "Recorded requests"
 trace print_requests.py --get //custom-llms &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

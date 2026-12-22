@@ -31,8 +31,10 @@ func TestPureReferenceMatchesDynvar(t *testing.T) {
 		"$${var.escaped}",
 		"${}",
 		"plain_string",
+		"",
 	} {
 		_, ok := structpath.PureReferenceToPath(s)
 		assert.Equal(t, dynvar.IsPureVariableReference(s), ok, s)
+		assert.Equal(t, dynvar.IsPureVariableReference(s), structpath.IsPureReference(s), s)
 	}
 }

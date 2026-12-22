@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/marketplace"
+	marketplaces "github.com/databricks/sdk-go/marketplaces/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -38,11 +40,11 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newList())
-	cmd.AddCommand(newListListingInstallations())
-	cmd.AddCommand(newUpdate())
+	cmd.AddCommand(newCreate(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newList(ctx))
+	cmd.AddCommand(newListListingInstallations(ctx))
+	cmd.AddCommand(newUpdate(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -59,7 +61,19 @@ var createOverrides []func(
 	*marketplace.CreateInstallationRequest,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.CreateInstallationRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "consumer-installations", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq marketplace.CreateInstallationRequest
@@ -127,6 +141,73 @@ func newCreate() *cobra.Command {
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq marketplaces.CreateInstallationRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createReq.CatalogName, "catalog-name", ``)
+	flags.EnumVar(cmd.Flags(), &createReq.RecipientType, "recipient-type", "DeltaSharingRecipientType", `Supported values: [DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS, DELTA_SHARING_RECIPIENT_TYPE_OPEN]`, "DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS", "DELTA_SHARING_RECIPIENT_TYPE_OPEN")
+	flags.PtrVar(cmd.Flags(), &createReq.ShareName, "share-name", ``)
+
+	cmd.Use = "create LISTING_ID"
+	cmd.Short = `Install from a listing.`
+	cmd.Long = `Install from a listing.
+
+  Install payload associated with a Databricks Marketplace listing.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "marketplaces/v1.CreateInstallationRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		createReq.ListingId = &args[0]
+
+		response, err := c.InstallListing(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -136,7 +217,19 @@ var deleteOverrides []func(
 	*marketplace.DeleteInstallationRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.DeleteInstallationRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "consumer-installations", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq marketplace.DeleteInstallationRequest
@@ -183,6 +276,56 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq marketplaces.DeleteInstallationRequest
+
+	cmd.Use = "delete LISTING_ID INSTALLATION_ID"
+	cmd.Short = `Uninstall from a listing.`
+	cmd.Long = `Uninstall from a listing.
+
+  Uninstall an installation associated with a Databricks Marketplace listing.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.ListingId = &args[0]
+		deleteReq.InstallationId = &args[1]
+
+		_, err = c.UninstallListing(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -192,7 +335,19 @@ var listOverrides []func(
 	*marketplace.ListAllInstallationsRequest,
 )
 
-func newList() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.ListInstallationsRequest,
+)
+
+func newList(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "consumer-installations", newListLegacy, newListModular)
+}
+
+func newListLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listReq marketplace.ListAllInstallationsRequest
@@ -253,6 +408,64 @@ func newList() *cobra.Command {
 	return cmd
 }
 
+func newListModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listReq marketplaces.ListInstallationsRequest
+	var listLimit int
+	flags.PtrVar(cmd.Flags(), &listReq.PageSize, "page-size", ``)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list"
+	cmd.Short = `List all installations.`
+	cmd.Long = `List all installations.
+
+  List all installations across all listings.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+		}
+		if listLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listLimit)
+		}
+		items := c.ListInstallationsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModularOverrides {
+		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
 // start list-listing-installations command
 
 // Slice with functions to override default command behavior.
@@ -262,7 +475,19 @@ var listListingInstallationsOverrides []func(
 	*marketplace.ListInstallationsRequest,
 )
 
-func newListListingInstallations() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listListingInstallationsModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.GetInstallationDetailsRequest,
+)
+
+func newListListingInstallations(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "consumer-installations", newListListingInstallationsLegacy, newListListingInstallationsModular)
+}
+
+func newListListingInstallationsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listListingInstallationsReq marketplace.ListInstallationsRequest
@@ -325,6 +550,65 @@ func newListListingInstallations() *cobra.Command {
 	return cmd
 }
 
+func newListListingInstallationsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listListingInstallationsReq marketplaces.GetInstallationDetailsRequest
+	var listListingInstallationsLimit int
+	flags.PtrVar(cmd.Flags(), &listListingInstallationsReq.PageSize, "page-size", ``)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listListingInstallationsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listListingInstallationsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-listing-installations LISTING_ID"
+	cmd.Short = `List installations for a listing.`
+	cmd.Long = `List installations for a listing.
+
+  List all installations for a particular listing.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		listListingInstallationsReq.ListingId = &args[0]
+
+		if listListingInstallationsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listListingInstallationsLimit)
+		}
+		if listListingInstallationsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listListingInstallationsLimit)
+		}
+		items := c.GetInstallationDetailsIter(sdkgo.WithPaginationUserAgent(ctx), listListingInstallationsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listListingInstallationsModularOverrides {
+		fn(cmd, &listListingInstallationsReq)
+	}
+
+	return cmd
+}
+
 // start update command
 
 // Slice with functions to override default command behavior.
@@ -334,7 +618,19 @@ var updateOverrides []func(
 	*marketplace.UpdateInstallationRequest,
 )
 
-func newUpdate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*marketplaces.UpdateInstallationRequest,
+)
+
+func newUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "consumer-installations", newUpdateLegacy, newUpdateModular)
+}
+
+func newUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateReq marketplace.UpdateInstallationRequest
@@ -399,6 +695,84 @@ func newUpdate() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateOverrides {
+		fn(cmd, &updateReq)
+	}
+
+	return cmd
+}
+
+func newUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateReq marketplaces.UpdateInstallationRequest
+	var updateJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &updateReq.RotateToken, "rotate-token", ``)
+
+	cmd.Use = "update LISTING_ID INSTALLATION_ID"
+	cmd.Short = `Update an installation.`
+	cmd.Long = `Update an installation.
+
+  This is a update API that will update the part of the fields defined in the
+  installation table as well as interact with external services according to the
+  fields not included in the installation table 1. the token will be rotate if
+  the rotateToken flag is true 2. the token will be forcibly rotate if the
+  rotateToken flag is true and the tokenInfo field is empty`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, marketplaces.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "marketplaces/v1.UpdateInstallationRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+		updateReq.ListingId = &args[0]
+		updateReq.InstallationId = &args[1]
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if updateReq.Installation == nil {
+			updateReq.Installation = new(marketplaces.InstallationDetail)
+		}
+
+		response, err := c.UpdateInstallationDetail(ctx, updateReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateModularOverrides {
 		fn(cmd, &updateReq)
 	}
 

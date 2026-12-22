@@ -266,3 +266,15 @@
 4272 resources.apps.*.permissions[*].service_principal_name
 4273 resources.apps.*.permissions[*].group_name
 5479 resources.apps.*.source_code_digest
+5528 resources.apps.*.active_deployment.scan_integrity_protected
+5529 resources.apps.*.active_deployment.scan_integrity_protected=true
+5530 resources.apps.*.active_deployment.scan_integrity_protected=false
+5531 resources.apps.*.active_deployment.scan_suppressed_findings_count
+5532 resources.apps.*.active_deployment.scan_vulnerability_db_update_time
+5533 resources.apps.*.pending_deployment.scan_integrity_protected
+5534 resources.apps.*.pending_deployment.scan_integrity_protected=true
+5535 resources.apps.*.pending_deployment.scan_integrity_protected=false
+5536 resources.apps.*.pending_deployment.scan_suppressed_findings_count
+5537 resources.apps.*.pending_deployment.scan_vulnerability_db_update_time
+5567 resources.apps.*.compute_type
+5568 resources.apps.*.effective_compute_type

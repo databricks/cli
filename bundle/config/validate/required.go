@@ -208,26 +208,49 @@ func errorForInvalidGrants(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 	return diags
 }
 
-// errorForInvalidSecretScopePermissions errors when a permission names no principal.
+// errorForPermissionsWithoutPrincipal errors for resource permissions that name no user,
+// group or service principal. The permissions API rejects them, so deploy would fail after
+// the resource itself was created, and plan cannot diff such an entry against the deployed
+// permissions (they are keyed by principal). FixPermissions already drops these entries for
+// most resource types; this catches the ones it skips (secret scopes, cluster policies).
 // Wrong-typed values are already empty here (normalization only warns and drops them).
-func errorForInvalidSecretScopePermissions(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+func errorForPermissionsWithoutPrincipal(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := diag.Diagnostics{}
 
-	for key, scope := range b.Config.Resources.SecretScopes {
-		for i, perm := range scope.Permissions {
-			if perm.UserName != "" || perm.GroupName != "" || perm.ServicePrincipalName != "" {
-				continue
+	_, err := dyn.MapByPattern(
+		b.Config.Value(),
+		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("permissions"), dyn.AnyIndex()),
+		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			// A whole-entry reference (e.g. "${resources.cluster_policies.base.permissions[0]}")
+			// is checked where the referenced entry is defined. Not for secret scopes:
+			// SecretScopeFixups reads their permissions before references are resolved, so such
+			// an entry fails deploy there.
+			if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) && p[1].Key() != "secret_scopes" {
+				return v, nil
 			}
-			// ApplyBundlePermissions rebuilds permissions via convert.FromTyped and drops
-			// per-entry locations, so point at the scope.
+			if !isMissingOrEmptyString(v.Get("user_name")) ||
+				!isMissingOrEmptyString(v.Get("group_name")) ||
+				!isMissingOrEmptyString(v.Get("service_principal_name")) {
+				return v, nil
+			}
+			// Entries that ApplyBundlePermissions copies from the top-level permissions have no
+			// location of their own; point at the resource.
+			locations := v.Locations()
+			if len(locations) == 0 {
+				locations = b.Config.GetLocationsOf(dyn.ToStructPath(p[:3]))
+			}
 			diags = diags.Append(diag.Diagnostic{
 				Severity:  diag.Error,
-				Summary:   "secret scope permission principal is required",
+				Summary:   "permission principal is required",
 				Detail:    "Set one of user_name, group_name or service_principal_name",
-				Locations: b.Config.GetLocationsOf(structpath.NewPath(nil, "resources", "secret_scopes", key)),
-				Paths:     structpath.NewPathSlice("resources", "secret_scopes", key, "permissions", i),
+				Locations: locations,
+				Paths:     dyn.ToStructPaths(p),
 			})
-		}
+			return v, nil
+		},
+	)
+	if err != nil {
+		return diag.FromErr(err)
 	}
 
 	sortDiagnostics(diags)
@@ -309,7 +332,7 @@ func isMissingOrEmptySequence(v dyn.Value) bool {
 func (f *required) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := errorForMissingFields(ctx, b)
 	diags = diags.Extend(errorForInvalidGrants(ctx, b))
-	diags = diags.Extend(errorForInvalidSecretScopePermissions(ctx, b))
+	diags = diags.Extend(errorForPermissionsWithoutPrincipal(ctx, b))
 	diags = diags.Extend(errorForAppEnvWithoutSource(ctx, b))
 	if diags.HasError() {
 		return diags

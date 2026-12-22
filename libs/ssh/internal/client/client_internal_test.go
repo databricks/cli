@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -1059,7 +1060,7 @@ func TestIsReconnectAttach(t *testing.T) {
 	}{
 		{
 			name: "first air ssh session",
-			opts: ClientOptions{ExternalServerCheck: func(context.Context) error { return nil }},
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) (string, error) { return "", nil }},
 		},
 		{
 			name: "air ssh --run reconnect",
@@ -1070,7 +1071,7 @@ func TestIsReconnectAttach(t *testing.T) {
 			// The version only names the metadata folder; a first session that sets it is still a
 			// first session.
 			name: "first session with an explicit server version",
-			opts: ClientOptions{ExternalServerCheck: func(context.Context) error { return nil }, ServerVersion: "1.31.0"},
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) (string, error) { return "", nil }, ServerVersion: "1.31.0"},
 		},
 		{
 			name: "proxy reconnect with metadata",
@@ -1723,6 +1724,60 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 	}
 }
 
+// ssh for a node other than 0 opens that node's host alias, and checks the host key under the
+// session, where it is pinned.
+func TestSpawnSSHClientForANodeChecksTheSessionHostKey(t *testing.T) {
+	var gotArgs []string
+	orig := runSSHClient
+	t.Cleanup(func() { runSSHClient = orig })
+	runSSHClient = func(cmd *exec.Cmd) error {
+		gotArgs = cmd.Args
+		return runInPlaceOfSSH(t, cmd)
+	}
+
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	opts := ClientOptions{ConnectionName: "my-conn", Folder: "/Workspace/Users/me@example.com", Node: 1}
+	ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+	require.NoError(t, err)
+	assert.True(t, ran)
+
+	assert.Contains(t, gotArgs, "HostKeyAlias=my-conn")
+	require.GreaterOrEqual(t, len(gotArgs), 3)
+	assert.Equal(t, []string{"-t", "my-conn-node-1"}, gotArgs[len(gotArgs)-3:len(gotArgs)-1])
+	var proxyCommand string
+	for _, arg := range gotArgs {
+		if after, ok := strings.CutPrefix(arg, "ProxyCommand="); ok {
+			proxyCommand = after
+		}
+	}
+	assert.Contains(t, proxyCommand, "--node=1")
+}
+
+func TestNodeInRange(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		node      int
+		nodeCount int
+		wantErr   string
+	}{
+		{name: "unknown count", node: 5, nodeCount: 0},
+		{name: "node 0 of one", node: 0, nodeCount: 1},
+		{name: "last node", node: 3, nodeCount: 4},
+		{name: "single-node session", node: 1, nodeCount: 1, wantErr: "node 1 is not in this session, which has only node 0"},
+		{name: "past the last node", node: 4, nodeCount: 4, wantErr: "node 4 is not in this session, which has nodes 0 to 3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := nodeInRange(tc.node, tc.nodeCount)
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.wantErr)
+			}
+		})
+	}
+}
+
 // A closed terminal hangs up both the CLI and ssh. When ssh then exits cleanly after the signal
 // canceled ctx, Wait reports ctx's error rather than an exit status, and the session still ran.
 // runInPlaceOfSSH runs a real process that exits 0 in place of ssh, so cmd gets a ProcessState.
@@ -1798,7 +1853,7 @@ func TestSpawnSSHClientExternalServerCountsASessionOnlyOnceTheTunnelOpened(t *te
 			}
 			ctx := cmdio.MockDiscard(t.Context())
 			m := mocks.NewMockWorkspaceClient(t)
-			opts := ClientOptions{ConnectionName: "air-ssh-1", AdditionalArgs: []string{"true"}, ExternalServerCheck: func(context.Context) error { return nil }}
+			opts := ClientOptions{ConnectionName: "air-ssh-1", AdditionalArgs: []string{"true"}, ExternalServerCheck: func(context.Context) (string, error) { return "", nil }}
 
 			ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "root", "key", "known_hosts", 2222, "air-ssh-1", opts)
 
@@ -1842,4 +1897,58 @@ func TestTunnelOpenedWriterPassesNothingWhenItCantRecord(t *testing.T) {
 func TestServerVersion(t *testing.T) {
 	assert.Equal(t, "0.290.0", serverVersion(ClientOptions{ServerVersion: "0.290.0"}))
 	assert.Equal(t, build.GetInfo().Version, serverVersion(ClientOptions{}))
+}
+
+func TestCancelOnSignalHidesOnlySSHHangupOfTheProxy(t *testing.T) {
+	const message = "Received termination signal, cleaning up...\n"
+	for _, tc := range []struct {
+		name      string
+		proxyMode bool
+		sig       os.Signal
+		want      string
+	}{
+		{
+			// ssh hangs up on its ProxyCommand at every exit, a plain `exit` included.
+			name:      "proxy hangup",
+			proxyMode: true,
+			sig:       syscall.SIGHUP,
+		},
+		{
+			name:      "proxy interrupt",
+			proxyMode: true,
+			sig:       os.Interrupt,
+			want:      message,
+		},
+		{
+			name: "interactive hangup",
+			sig:  syscall.SIGHUP,
+			want: message,
+		},
+		{
+			name: "interactive interrupt",
+			sig:  os.Interrupt,
+			want: message,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			ctx, cancel := context.WithCancel(cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{})))
+			defer cancel()
+			sigCh := make(chan os.Signal, 1)
+			sigCh <- tc.sig
+
+			cancelOnSignal(ctx, sigCh, tc.proxyMode, cancel)
+
+			assert.ErrorIs(t, ctx.Err(), context.Canceled)
+			assert.Equal(t, tc.want, out.String())
+		})
+	}
+}
+
+// A node other than 0 connects under its own host alias but checks the session's pinned key.
+func TestBuildSSHArgsChecksTheSessionKeyForANode(t *testing.T) {
+	opts := ClientOptions{ConnectionName: "air-ssh-0123", Node: 1}
+	args := buildSSHArgs("user", "/key", "/pins/air-ssh-0123", "proxy command", opts.hostAlias(), "", opts)
+	assert.Contains(t, args, "HostKeyAlias=air-ssh-0123")
+	assert.Contains(t, args, "air-ssh-0123-node-1")
 }

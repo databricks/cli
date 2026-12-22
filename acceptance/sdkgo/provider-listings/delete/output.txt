@@ -9,7 +9,7 @@
 === a listing that's already deleted
 
 >>> musterr [CLI] provider-listings delete [UUID][0]
-Error: Resource marketplace.Listing not found: [UUID][0]
+Error: Listing id [UUID][0] is not found
 
 === without an ID, the command loads the names for a prompt, which needs a terminal
 

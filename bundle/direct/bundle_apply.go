@@ -8,16 +8,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dagrun"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -187,19 +187,34 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 
-			// TODO: redo calcDiff to downgrade planned action if possible (?)
-			//
+			if downgraded := downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, plan); downgraded != action {
+				if reportApplied {
+					cmdio.LogString(ctx, downgradedLine(resourceKey, action, downgraded))
+				}
+				if downgraded == deployplan.Skip {
+					// A plain skip would leave the deployment metadata service operation staged
+					// for the plan's action PENDING. Run a state-only update instead: no API
+					// call, the saved state is written again (with the current dependencies),
+					// and that completes the staged operation.
+					downgraded = deployplan.Update
+					entry.StateOnly = true
+				}
+				action = downgraded
+				entry.Action = action
+				errorPrefix = fmt.Sprintf("cannot %s %s", action, resourceKey)
+			}
+
 			// Success is recorded by the state writes inside Deploy, so a recreate reports
 			// each of its steps.
 			start := time.Now()
 			err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
 			entry.RecreateDeleted = d.recreateDeleted
 			if err != nil {
-				// Empty for a create that never got an ID, and for a recreate whose delete
-				// step already dropped it.
-				failedID := b.StateDB.GetResourceID(resourceKey)
-				b.StateDB.RecordFailure(resourceKey, failedID, err)
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				if recordErr := d.recordFailure(&b.StateDB, entry, err); recordErr != nil {
+					warning := diag.Warningf("%s: recording failure: %s", errorPrefix, recordErr)
+					logdiag.LogDiag(ctx, warning[0])
+				}
+				logdiag.LogError(ctx, applyError(errorPrefix, action, resourceKey, err))
 				return false
 			}
 			if d.createNotWaited {
@@ -282,11 +297,7 @@ func hasReferringDependents(g *dagrun.Graph, key string) bool {
 }
 
 func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
-	targetResourceKey, fieldPath := splitResourcePath(path)
-	targetGroup := config.GetResourceTypeFromKey(targetResourceKey)
-
-	// Translate Terraform-style field paths to DABs naming before lookup.
-	fieldPath, err := terraform_dabs_map.TerraformPathToDABs(targetGroup, fieldPath)
+	targetResourceKey, _, fieldPath, err := referenceTarget(path)
 	if err != nil {
 		return nil, err
 	}
@@ -353,4 +364,95 @@ func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.Plann
 		}
 	}
 	return names
+}
+
+// downgradeAction marks the planned changes that delayed references made up, and returns the
+// action left without them. A reference to a field of a resource being updated that only the
+// backend sets is unknown at plan time, so the planner diffs the literal "${...}" placeholder
+// against the saved value and plans a change. That change is made up when the resolved value
+// equals the saved one and the remote has not drifted from it: had the planner known the
+// value, it would not have reported the field. Such changes become Skip, so adapters that
+// check entry.Changes don't act on them either.
+//
+// Nothing is lowered when a dependency is created or recreated: the reference may resolve to
+// the same value, but it names a new object, and the dependent may have to follow it (a
+// catalog registering a database that a project recreate deleted). Only an action that the
+// changes alone explain is lowered, and only when none of them may move the ID: a resource
+// found at a new ID, one with a change that may rename it (a recreate lowered to a plain
+// update would send that change without moving the ID) or a state-only update stays.
+func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, plan *deployplan.Plan) deployplan.ActionType {
+	action := entry.Action
+	if action == deployplan.Create || entry.StateOnly || entry.ID != "" || entry.Changes.HasIDChange() || getMaxAction(entry.Changes) != action {
+		return action
+	}
+	for _, dep := range entry.DependsOn {
+		// The dependency has been applied: its action is final, including a downgrade. Only
+		// an action that keeps the object lets the dependent be lowered.
+		depEntry, err := plan.ReadLockEntry(dep.Node)
+		if err != nil {
+			log.Debugf(ctx, "%s: reading dependency %s: %s", resourceKey, dep.Node, err)
+			return action
+		}
+		depAction := deployplan.Undefined
+		if depEntry != nil {
+			depAction = depEntry.Action
+		}
+		plan.ReadUnlockEntry(dep.Node)
+		if depAction != deployplan.Skip && depAction != deployplan.Update {
+			return action
+		}
+	}
+
+	cfg := adapter.ResourceConfig()
+	generatedCfg := adapter.GeneratedResourceConfig()
+	var madeUp []*deployplan.ChangeDesc
+	remaining := make(deployplan.Changes, len(entry.Changes))
+	for pathStr, ch := range entry.Changes {
+		path, err := structpath.ParsePath(pathStr)
+		if err != nil {
+			log.Debugf(ctx, "%s: parsing change path %q: %s", resourceKey, pathStr, err)
+			return action
+		}
+		resolved, err := structaccess.Get(value, path)
+		remoteUnchanged := structdiff.IsEqual(ch.Remote, ch.Old) || isFieldMissingInRemote(adapter, path) || ignoreRemoteChanges(cfg, generatedCfg, path)
+		if ch.Action != deployplan.Skip && err == nil && !structdiff.IsEqual(ch.New, ch.Old) && structdiff.IsEqual(resolved, ch.Old) && remoteUnchanged {
+			madeUp = append(madeUp, ch)
+			continue
+		}
+		remaining[pathStr] = ch
+	}
+
+	for _, ch := range madeUp {
+		ch.Action = deployplan.Skip
+		ch.Reason = deployplan.ReasonResolvedUnchanged
+	}
+	// remaining is a subset of the changes that explain action, so this never raises it.
+	return getMaxAction(remaining)
+}
+
+// downgradedLine tells the user that the deploy does less than the plan showed, e.g.
+// "Skipped job_runs.foo: its references resolved to the deployed values, so the planned
+// recreate is not needed".
+func downgradedLine(resourceKey string, planned, actual deployplan.ActionType) string {
+	key := strings.TrimPrefix(resourceKey, "resources.")
+	if actual == deployplan.Skip {
+		return fmt.Sprintf("Skipped %s: its references resolved to the deployed values, so the planned %s is not needed", key, planned)
+	}
+	return fmt.Sprintf("Changed the planned %s of %s to %s: its references resolved to the deployed values", planned, key, actual)
+}
+
+// applyError is the error a deploy reports for a resource whose Deploy failed. A resource the
+// failed call still changed (see dresources.PartialStateError) is reported as what was done and
+// then what failed, e.g. "created resources.catalogs.c, but setting isolation_mode failed: ...",
+// since "cannot create" would say it does not exist. The summary still counts it as failed: the
+// next deploy finishes it. action is the action that ran: a recreate's partial step is its create.
+func applyError(errorPrefix string, action deployplan.ActionType, resourceKey string, err error) error {
+	if _, ok := errors.AsType[*dresources.PartialStateError](err); !ok {
+		return fmt.Errorf("%s: %w", errorPrefix, err)
+	}
+	done := "updated"
+	if action == deployplan.Create || action == deployplan.Recreate {
+		done = "created"
+	}
+	return fmt.Errorf("%s %s, but %w", done, resourceKey, err)
 }

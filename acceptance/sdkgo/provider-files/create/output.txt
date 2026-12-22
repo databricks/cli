@@ -33,3 +33,22 @@
     "mime_type": "image/png"
   }
 }
+
+=== A create whose --json leaves out the required file_parent
+
+>>> musterr [CLI] provider-files create --display-name Acme icon --json {"marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}
+Error:  is not allowed with PROVIDER_ICON in the request
+
+=== Its request
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "POST",
+  "path": "/api/2.0/marketplace-provider/files",
+  "body": {
+    "display_name": "Acme icon",
+    "file_parent": {},
+    "marketplace_file_type": "PROVIDER_ICON",
+    "mime_type": "image/png"
+  }
+}

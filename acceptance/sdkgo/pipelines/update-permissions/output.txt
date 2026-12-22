@@ -32,6 +32,18 @@
       ],
       "display_name": "[UUID][1]",
       "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
     }
   ],
   "object_id": "/pipelines/[UUID][0]",
@@ -71,6 +83,18 @@
       ],
       "display_name": "[UUID][1]",
       "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
     }
   ],
   "object_id": "/pipelines/[UUID][0]",
@@ -110,6 +134,18 @@
       ],
       "display_name": "[UUID][1]",
       "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
     }
   ],
   "object_id": "/pipelines/[UUID][0]",
@@ -152,6 +188,18 @@ Warning: unknown field: not_a_field
       ],
       "display_name": "[UUID][1]",
       "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
     }
   ],
   "object_id": "/pipelines/[UUID][0]",
@@ -162,6 +210,19 @@ Warning: unknown field: not_a_field
 
 >>> musterr as-test-sp [CLI] pipelines update-permissions missing-pipeline --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}
 Error: pipelines missing-pipeline does not exist
+
+=== a pipeline that exists, from a service principal that can't manage it
+
+>>> musterr as-test-sp [CLI] pipelines update-permissions [UUID][0] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}
+Error: [UUID][2] does not have Manage permissions on Pipeline with ID: [UUID][0]. Please contact the owner or an administrator for access.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
 
 === Recorded requests
 
@@ -210,6 +271,18 @@ Error: pipelines missing-pipeline does not exist
 {
   "method": "PATCH",
   "path": "/api/2.0/permissions/pipelines/missing-pipeline",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_RUN"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/pipelines/[UUID][0]",
   "body": {
     "access_control_list": [
       {
