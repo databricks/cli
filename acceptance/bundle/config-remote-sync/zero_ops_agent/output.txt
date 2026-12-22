@@ -1,7 +1,7 @@
 
 >>> [CLI] bundle deploy
-Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev/files...
 Created zero_ops_agents.monitor
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -11,6 +11,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "status": "success",
   "changes": {
     "resources.zero_ops_agents.monitor": {
+      "display_name": {
+        "operation": "replace",
+        "value": "renamed"
+      },
       "run_as.service_principal_name": {
         "operation": "add",
         "value": "[UUID]"
@@ -26,13 +30,16 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> diff.py before.yml databricks.yml
 --- before.yml
 +++ databricks.yml
-@@ -6,5 +6,5 @@
+@@ -11,7 +11,7 @@
      monitor:
        run_as:
 -        user_name: [USERNAME]
 +        service_principal_name: [UUID]
        zero_ops_agent_id: sync-monitor
-       display_name: monitor
+-      display_name: monitor
++      display_name: renamed
+       automatic_maintenance: {mode: NO_AUTOMATIC_MAINTENANCE}
+       pause_status: PAUSED
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

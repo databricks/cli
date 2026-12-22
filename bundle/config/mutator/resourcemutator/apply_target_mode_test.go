@@ -482,6 +482,14 @@ func TestProcessTargetModeDevelopment(t *testing.T) {
 	// Genie Agents
 	assert.Equal(t, "[dev lennart] genieagent1", b.Config.Resources.GenieAgents["genieagent1"].DisplayName)
 
+	// ZeroOps Agent 1: no pause status set - should be paused
+	assert.Equal(t, "[dev lennart] zeroopsagent1", b.Config.Resources.ZeroOpsAgents["zeroopsagent1"].DisplayName)
+	assert.Equal(t, zeroops.ZeroOpsAgentPauseStatusPaused, b.Config.Resources.ZeroOpsAgents["zeroopsagent1"].PauseStatus)
+
+	// ZeroOps Agent 2: explicitly unpaused - should remain unpaused
+	assert.Equal(t, "[dev lennart] zeroopsagent2", b.Config.Resources.ZeroOpsAgents["zeroopsagent2"].DisplayName)
+	assert.Equal(t, zeroops.ZeroOpsAgentPauseStatusUnpaused, b.Config.Resources.ZeroOpsAgents["zeroopsagent2"].PauseStatus)
+
 	// Alert 1: has schedule without pause status set - should be paused
 	assert.Equal(t, "[dev lennart] alert1", b.Config.Resources.Alerts["alert1"].DisplayName)
 	assert.Equal(t, sql.SchedulePauseStatusPaused, b.Config.Resources.Alerts["alert1"].Schedule.PauseStatus)
