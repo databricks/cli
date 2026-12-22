@@ -4,6 +4,7 @@
     "databricks_cli_log": {
       "execution_context": {
         "cmd_exec_id": "[CMD-EXEC-ID]",
+        "state_lineage_hash": "[LINEAGE_HASH]",
         "version": "[CLI_VERSION]",
         "command": "bundle_deploy",
         "operating_system": "[OS]",
@@ -129,6 +130,10 @@
             },
             {
               "key": "local.cache.miss",
+              "value": true
+            },
+            {
+              "key": "identity_me.ok",
               "value": true
             }
           ],

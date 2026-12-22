@@ -1,0 +1,51 @@
+# The SDK occasionally probes host reachability with a HEAD request; stub it so
+# the test is deterministic.
+[[Server]]
+Pattern = "HEAD /"
+Response.Body = ''
+
+# A single-task `air run` submission whose only attempt was preempted and not
+# retried (here max_retries is 0 and the preemption retry cap was reached).
+# Jobs reports it as FAILED / INTERNAL_ERROR and marks the preemption only in
+# the attempt's termination_details.error_details.error_info, so `air get`
+# shows PREEMPTED with the preemption message as the reason.
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/get"
+Response.Body = '''
+{
+  "run_id": 123,
+  "run_page_url": "https://my-workspace.cloud.databricks.test/jobs/runs/123",
+  "creator_user_name": "user@example.com",
+  "start_time": 1700000000000,
+  "end_time": 1700003600000,
+  "state": {"life_cycle_state": "INTERNAL_ERROR", "result_state": "FAILED", "state_message": "Task train failed with message: Task AI Runtime Task was preempted: Capacity was reclaimed for a higher-priority workload."},
+  "status": {"state": "TERMINATED", "termination_details": {"code": "INTERNAL_ERROR", "type": "INTERNAL_ERROR", "message": "Task train failed with message: Task AI Runtime Task was preempted: Capacity was reclaimed for a higher-priority workload."}},
+  "tasks": [
+    {
+      "task_key": "train",
+      "run_id": 456,
+      "attempt_number": 0,
+      "max_retries": 0,
+      "start_time": 1700000000000,
+      "end_time": 1700003500000,
+      "state": {"life_cycle_state": "INTERNAL_ERROR", "result_state": "FAILED", "state_message": "Task AI Runtime Task was preempted: Capacity was reclaimed for a higher-priority workload"},
+      "status": {"state": "TERMINATED", "termination_details": {"code": "INTERNAL_ERROR", "type": "INTERNAL_ERROR", "message": "Task AI Runtime Task was preempted: Capacity was reclaimed for a higher-priority workload", "error_details": {"error_info": {"reason": "TASK_PREEMPTED", "domain": "jobs.databricks.com"}}}},
+      "ai_runtime_task": {
+        "experiment": "my-exp",
+        "deployments": [
+          {
+            "command_path": "/Workspace/Users/user@example.com/.air/cli_launch/my-exp/my-exp_abc/command.sh",
+            "compute": {"accelerator_type": "GPU_1xA10", "accelerator_count": 1}
+          }
+        ]
+      }
+    }
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/get-output"
+Response.Body = '''
+{}
+'''

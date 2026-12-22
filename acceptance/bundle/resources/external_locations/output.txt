@@ -10,6 +10,7 @@ create external_locations.test_location.grants
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Bundle "catalog-and-ext-loc-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created catalogs.test_catalog
 Created catalogs.test_catalog.grants
@@ -71,6 +72,9 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update external_locations.test_location
+  ~ comment:
+      - "Test external location from DABs"
+      + "Updated external location from DABs"
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
@@ -94,6 +98,9 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 >>> [CLI] bundle plan
 update catalogs.test_catalog
+  ~ comment:
+      - "Test catalog for external locations"
+      + "Updated catalog for external locations"
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 

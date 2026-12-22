@@ -528,9 +528,14 @@ func (p *Pipeline) mergePlan(_ context.Context, pyMinor string, c *Constraints, 
 		// rewrite or removal that did not happen.
 		p.res.Warnings = append(p.res.Warnings,
 			detectMergeWarnings(baseBytes, effective, planDBConnect(baseBytes, effective, opts), opts)...)
-		if opts.ConstraintsAtWorkspaceRoot && !opts.SkipConstraints {
-			p.res.Warnings = append(p.res.Warnings,
-				memberConstraintsWarnings(merged, pyproject, filepath.Join(p.workspaceRoot, pyprojectFile))...)
+		if !opts.SkipConstraints {
+			if opts.ConstraintsAtWorkspaceRoot {
+				p.res.Warnings = append(p.res.Warnings,
+					memberConstraintsWarnings(merged, pyproject, filepath.Join(p.workspaceRoot, pyprojectFile))...)
+			} else {
+				p.res.Warnings = append(p.res.Warnings,
+					userConstraintsReplacedWarnings(baseBytes, merged, pyproject)...)
+			}
 		}
 	}
 

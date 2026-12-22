@@ -1,0 +1,13 @@
+
+>>> [CLI] catalogs delete mycatalog --force
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/catalogs
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/catalogs/mycatalog",
+  "q": {
+    "force": "true"
+  }
+}

@@ -88,8 +88,9 @@ type userPyprojectTOML struct {
 				EnvironmentVersion string `toml:"environment_version"`
 			} `toml:"environment"`
 		} `toml:"databricks"`
-		// Uv.ConstraintDependencies is read only to warn when a workspace member
-		// keeps pins that uv ignores (see memberConstraintsWarnings).
+		// Uv.ConstraintDependencies is read only to warn when the merge keeps or
+		// replaces the user's pins (see memberConstraintsWarnings and
+		// userConstraintsReplacedWarnings).
 		Uv struct {
 			ConstraintDependencies any `toml:"constraint-dependencies"`
 		} `toml:"uv"`
@@ -179,6 +180,40 @@ func memberConstraintsWarnings(merged []byte, memberPath, rootPath string) []War
 	return []Warning{{
 		Code:    WarnUvMemberConstraintsIgnored,
 		Message: fmt.Sprintf("the constraint-dependencies in %s have no effect: uv lock/sync/run read them only from the workspace root %s, where this command manages them; remove them from the member", filepath.ToSlash(memberPath), filepath.ToSlash(rootPath)),
+	}}
+}
+
+// userConstraintsReplacedWarnings returns W_UV_USER_CONSTRAINTS_REPLACED when the
+// standalone merge of base into merged drops pins the user wrote: without the
+// current managed markers, constraint-dependencies are the user's (see
+// removeManagedToolUv), and mergeToolUv replaces them. The removed pins are read
+// from merged, so a pin the merge kept is not named. Like detectMergeWarnings, an
+// unparseable file yields no warning.
+func userConstraintsReplacedWarnings(base, merged []byte, path string) []Warning {
+	protected, _, err := ProtectMultilineStrings(string(base))
+	if err != nil {
+		return nil
+	}
+	if _, _, found := markerBounds(strings.Split(protected, "\n")); found {
+		return nil
+	}
+	var before, after userPyprojectTOML
+	if toml.Unmarshal(base, &before) != nil || toml.Unmarshal(merged, &after) != nil {
+		return nil
+	}
+	kept := stringEntries(after.Tool.Uv.ConstraintDependencies)
+	var removed []string
+	for _, pin := range stringEntries(before.Tool.Uv.ConstraintDependencies) {
+		if !slices.ContainsFunc(kept, func(k string) bool { return strings.TrimSpace(k) == strings.TrimSpace(pin) }) {
+			removed = append(removed, strconv.Quote(pin))
+		}
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	return []Warning{{
+		Code:    WarnUvUserConstraintsReplaced,
+		Message: fmt.Sprintf("the environment's list replaces constraint-dependencies in %s, which removes these pins: %s (a real run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged", filepath.ToSlash(path), strings.Join(removed, ", ")),
 	}}
 }
 

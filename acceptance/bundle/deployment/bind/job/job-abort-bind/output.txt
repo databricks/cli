@@ -10,6 +10,7 @@ To proceed, use --auto-approve after reviewing the plan above.
 === Deploy bundle:
 
 >>> [CLI] bundle deploy --force-lock
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bind-job-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bind-job-[UNIQUE_NAME]/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted

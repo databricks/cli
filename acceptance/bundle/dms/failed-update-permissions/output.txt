@@ -2,6 +2,7 @@
 === Deploy the job and its permissions
 
 >>> [CLI] bundle deploy
+Bundle "dms-failed-update-permissions-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-failed-update-permissions-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-failed-update-permissions-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Created jobs.foo.permissions
@@ -111,6 +112,7 @@ API error_code: PERMISSION_DENIED
 API message: Fault injected by test.
 
 Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === The service lists the job with the failure
 

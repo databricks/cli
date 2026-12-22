@@ -1,0 +1,6 @@
+bundle:
+  name: unrelated-bundle
+
+targets:
+  dev:
+    default: true

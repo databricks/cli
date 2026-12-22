@@ -7,13 +7,13 @@ import (
 	"io"
 	"maps"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/flags"
 )
 
 // TestTerminalWidth and TestTerminalHeight are the virtual terminal
 // dimensions [NewTestIO] reports to bubbletea via a synthetic WindowSizeMsg.
-// They match what the termtest harness expects when rendering the screen.
+// They match what the cmdiotest harness expects when rendering the screen.
 const (
 	TestTerminalWidth  = 120
 	TestTerminalHeight = 40
@@ -128,6 +128,9 @@ func SetupTest(ctx context.Context, opts TestOptions) (context.Context, *Test) {
 		in:           rin,
 		out:          wout,
 		err:          werr,
+		// As in NewTestIO: bubbletea can't detect the size of a pipe, and v2
+		// draws nothing at width 0.
+		teaWindowSize: &tea.WindowSizeMsg{Width: TestTerminalWidth, Height: TestTerminalHeight},
 	}
 
 	ctx, cancel := context.WithCancel(ctx)

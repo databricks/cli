@@ -1,0 +1,8 @@
+title "a body of whitespace"
+trace musterr $CLI cluster-policies get a-policy
+
+title "CODE: without a message"
+trace musterr $CLI cluster-policies list
+
+title "HTML with a blank <pre>"
+trace musterr $CLI cluster-policies create --name x

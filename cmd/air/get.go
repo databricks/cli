@@ -35,6 +35,8 @@ type getData struct {
 	StartedAt       *string `json:"started_at"`
 	DurationSeconds *int64  `json:"duration_seconds"`
 	AttemptNumber   int     `json:"attempt_number"`
+	Retries         *int    `json:"retries,omitempty"`
+	Preemptions     int     `json:"preemptions,omitempty"`
 	ExperimentName  *string `json:"experiment_name"`
 	DashboardURL    string  `json:"dashboard_url"`
 	MLflowURL       *string `json:"mlflow_url"`
@@ -89,7 +91,9 @@ type getData struct {
 	// legacy run without stored parameters.
 	configBody string
 	// detailsResolved records that enrichRunDetails has run.
-	detailsResolved bool
+	detailsResolved   bool
+	rawRunDetails     *rawRunErrorStatus
+	retryCountUnknown bool
 
 	// The fields below are pre-rendered text-view cells, excluded from JSON.
 	// Each shows "N/A" when its value is missing. The styled single-run renderer
@@ -230,6 +234,7 @@ may yet be retried.`,
 			return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
 				fmt.Errorf("failed to get status for run %d: %w", runID, err))
 		}
+		checked, rawDetails := newPreemptionChecker(w).markPreempted(ctx, run, true)
 
 		// From here on, run holds only the selected AI runtime task's task runs,
 		// so the status, timing, MLflow and config lookups all read that task.
@@ -237,6 +242,8 @@ may yet be retried.`,
 		if err != nil {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
+		data.rawRunDetails = rawDetails
+		data.retryCountUnknown = !checked
 
 		// Prefer the configured workspace ID; only look it up when it is unset.
 		id, err := auth.ResolveWorkspaceID(ctx, w)
@@ -405,6 +412,11 @@ func buildGetData(run *jobs.Run) getData {
 		AttemptNumber:     latestAttemptNumber(run),
 		ExperimentName:    experimentName(run),
 	}
+	retries, preemptions := retryAndPreemptionCounts(run)
+	if preemptions > 0 {
+		data.Retries = &retries
+		data.Preemptions = preemptions
+	}
 	data.SubmittedDisplay = submittedDisplay(run)
 	data.DurationDisplay = na
 	if data.DurationSeconds != nil {
@@ -465,7 +477,13 @@ func enrichRunDetails(ctx context.Context, w *databricks.WorkspaceClient, run *j
 		raw           []byte
 		mlflowName    string
 	)
-	wg.Go(func() { version, base = aiRuntimeEnvironment(ctx, w, run.RunId, taskEnvironmentKey(run)) })
+	wg.Go(func() {
+		if data.rawRunDetails != nil {
+			version, base = environmentFromRunDetails(data.rawRunDetails, taskEnvironmentKey(run))
+		} else {
+			version, base = aiRuntimeEnvironment(ctx, w, run.RunId, taskEnvironmentKey(run))
+		}
+	})
 	if readConfig {
 		wg.Go(func() { body, raw = resolveConfigYAML(ctx, w, run, data) })
 	}

@@ -3,6 +3,8 @@ EnvMatrix.DMS = [""]
 EnvMatrix.INPUT_CONFIG = [
   "alert.yml.tmpl",
   "app.yml.tmpl",
+  "app_lifecycle_ref.yml.tmpl",
+  "app_thumbnail.yml.tmpl",
   "catalog.yml.tmpl",
   "catalog_optional_fields.yml.tmpl",
   "cluster.yml.tmpl",

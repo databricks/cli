@@ -57,7 +57,7 @@ func (out *JobOutput) String() (string, error) {
 func GetJobOutput(ctx context.Context, w *databricks.WorkspaceClient, runId int64) (*JobOutput, error) {
 	// The run has finished, so these reads only fetch its result; failing on a dropped
 	// connection would turn a successful run into a failed command.
-	jobRun, err := retry.With(ctx, retry.IsTransientRead, func() (*jobs.Run, error) {
+	jobRun, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*jobs.Run, error) {
 		return w.Jobs.GetRun(ctx, jobs.GetRunRequest{
 			RunId: runId,
 		})
@@ -69,7 +69,7 @@ func GetJobOutput(ctx context.Context, w *databricks.WorkspaceClient, runId int6
 		TaskOutputs: make([]TaskOutput, 0),
 	}
 	for _, task := range jobRun.Tasks {
-		jobRunOutput, err := retry.With(ctx, retry.IsTransientRead, func() (*jobs.RunOutput, error) {
+		jobRunOutput, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*jobs.RunOutput, error) {
 			return w.Jobs.GetRunOutput(ctx, jobs.GetRunOutputRequest{
 				RunId: task.RunId,
 			})

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "generate inplace from subdir" path: /Workspace/Users/[USERNAME]/.bundle/generate inplace from subdir/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/generate inplace from subdir/default/files...
 Created dashboards.test_dashboard
 Created genie_spaces.test_genie_space

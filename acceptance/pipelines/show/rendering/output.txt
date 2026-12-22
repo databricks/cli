@@ -6,8 +6,9 @@ name   id  note
 -----  --  ----------------------------------------
 alice  1   this is a very long note value that e...
 bob    2   
+x\ty   3   line one\nline two
 
-2 rows
+3 rows
 
 === json output: column order preserved, ragged row padded with null
 
@@ -22,5 +23,10 @@ bob    2
     "name": "bob",
     "id": "2",
     "note": null
+  },
+  {
+    "name": "x\ty",
+    "id": "3",
+    "note": "line one\nline two"
   }
 ]

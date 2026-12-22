@@ -1,0 +1,21 @@
+
+=== Python mutator changes the dashboard loaded from file_path
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle deploy
+Error: both file_path and serialized_dashboard are set; specify only one
+
+
+=== Python mutator changes the genie_space loaded from file_path
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle deploy
+Error: both file_path and serialized_space are set; specify only one
+
+
+=== Python mutator changes the alert loaded from file_path
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle deploy
+Error: field custom_description is not allowed in the bundle configuration.
+  at resources.alerts.my_alert.custom_description
+
+When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: warehouse_id, display_name, file_path, permissions, lifecycle
+

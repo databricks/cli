@@ -12,7 +12,6 @@ import (
 	"github.com/databricks/cli/bundle/appdeploy"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -24,13 +23,19 @@ import (
 )
 
 // AppState is the state type for App resources. source_code_path and git_source come from
-// apps.App; config, lifecycle and thumbnail are DABs-only additions persisted in state.
+// apps.App; config, lifecycle, thumbnail and source_code_digest are DABs-only additions
+// persisted in state.
 // thumbnail is the base64-encoded image; state keeps only its hash (hashed_fields in apps.yml).
+// source_code_digest is the digest of the local files behind source_code_path as of the last
+// app deployment the bundle made, set while lifecycle.started is true or a reference to another
+// resource's field (see ResolveAppSourceCodeDigests). A change to it is what plans an update,
+// and with it a new app deployment, when only the source files changed.
 type AppState struct {
 	apps.App
-	Config    *resources.AppConfig `json:"config,omitempty"`
-	Lifecycle *StateLifecycle      `json:"lifecycle,omitempty"`
-	Thumbnail string               `json:"thumbnail,omitempty"`
+	Config           *resources.AppConfig `json:"config,omitempty"`
+	Lifecycle        *StateLifecycle      `json:"lifecycle,omitempty"`
+	Thumbnail        string               `json:"thumbnail,omitempty"`
+	SourceCodeDigest string               `json:"source_code_digest,omitempty"`
 }
 
 // AppRemote extends apps.App with the same DABs-only fields as AppState so they
@@ -69,10 +74,11 @@ func (*ResourceApp) New(client *databricks.WorkspaceClient) *ResourceApp {
 
 func (*ResourceApp) PrepareState(input *resources.App) *AppState {
 	s := &AppState{
-		App:       input.App,
-		Config:    input.Config,
-		Lifecycle: nil,
-		Thumbnail: input.ThumbnailContent,
+		App:              input.App,
+		Config:           input.Config,
+		Lifecycle:        nil,
+		Thumbnail:        input.Thumbnail,
+		SourceCodeDigest: input.SourceCodeDigest,
 	}
 	if input.Lifecycle != nil && input.Lifecycle.Started != nil {
 		s.Lifecycle = &StateLifecycle{Started: input.Lifecycle.Started}
@@ -86,10 +92,11 @@ func (*ResourceApp) PrepareState(input *resources.App) *AppState {
 // Started is derived from compute status so the planner can detect start/stop changes.
 func (*ResourceApp) RemapState(remote *AppRemote) *AppState {
 	return &AppState{
-		App:       remote.App,
-		Config:    remote.Config,
-		Lifecycle: remote.Lifecycle,
-		Thumbnail: "",
+		App:              remote.App,
+		Config:           remote.Config,
+		Lifecycle:        remote.Lifecycle,
+		Thumbnail:        "",
+		SourceCodeDigest: "",
 	}
 }
 
@@ -105,37 +112,29 @@ func (r *ResourceApp) DoRead(ctx context.Context, id string) (*AppRemote, error)
 		Lifecycle: &StateLifecycle{Started: &started},
 	}
 	if app.ActiveDeployment != nil {
-		// config (command/env) is not part of apps.App, so it is read back from the
-		// active deployment for drift detection. source_code_path and git_source are
-		// classified input_only, so their remote value is ignored (see
-		// apps.generated.yml) and does not need populating here.
+		// The source code path in active deployment is snapshotted version of the source code path in the app.
+		// We need to use the default source code path to get the correct source code path for drift detection.
+		remote.SourceCodePath = app.DefaultSourceCodePath
+		remote.GitSource = app.ActiveDeployment.GitSource
 		remote.Config = deploymentToAppConfig(app.ActiveDeployment)
 	}
 	return remote, nil
 }
 
-// appRequestBody returns app for the Create/Update request body. An empty source_code_path
-// is never sent: the SDK's JSON unmarshal (used when loading the plan) adds every present
-// basic-type field to ForceSendFields, which would otherwise force "source_code_path": ""
-// into the body, and the API rejects that (see #6401, fixed in #6404). ForceSendFields is
-// cloned so the plan entry is not modified.
-func appRequestBody(app apps.App) apps.App {
-	if app.SourceCodePath == "" {
-		app.ForceSendFields = slices.DeleteFunc(slices.Clone(app.ForceSendFields), func(s string) bool {
-			return s == "SourceCodePath"
-		})
-	}
-	return app
-}
-
-// appUpdateBody returns config.App for the Update request. UpdateApp rejects source_code_path
-// (400 INVALID_PARAMETER_VALUE: invalid update mask), so it is sent on Create only and is not
-// in UpdateMaskFields; a changed source_code_path reaches the app through the Deploy API
-// (see manageLifecycle). git_source is accepted on Update and stays in the body.
-func appUpdateBody(config *AppState) apps.App {
+// appRequestBody returns config.App with the deploy-only fields cleared. source_code_path
+// and git_source became part of apps.App in SDK v0.175, but DABs applies them through the
+// Deploy API (see manageLifecycle), so they must not ride along in create/update bodies.
+// ForceSendFields is cloned and stripped of SourceCodePath because the SDK's JSON
+// unmarshal (used when loading the plan) adds every present basic-type field to
+// ForceSendFields, which would otherwise force "source_code_path": "" into the body.
+func appRequestBody(config *AppState) apps.App {
 	app := config.App
 	app.SourceCodePath = ""
-	return appRequestBody(app)
+	app.GitSource = nil
+	app.ForceSendFields = slices.DeleteFunc(slices.Clone(app.ForceSendFields), func(s string) bool {
+		return s == "SourceCodePath"
+	})
+	return app
 }
 
 func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *AppRemote, error) {
@@ -143,7 +142,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 	// For nil (omitted) or false, use no_compute=true (do not start compute).
 	noCompute := config.Lifecycle == nil || config.Lifecycle.Started == nil || !*config.Lifecycle.Started
 	request := apps.CreateAppRequest{
-		App:             appRequestBody(config.App),
+		App:             appRequestBody(config),
 		NoCompute:       noCompute,
 		ForceSendFields: nil,
 	}
@@ -176,12 +175,18 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		return "", nil, err
 	}
 
-	// The thumbnail is uploaded before the state is saved, so a failed upload is not recorded
-	// and the next deploy retries it. Failing here would leave the new app out of the state.
 	if config.Thumbnail != "" {
-		if err := r.updateThumbnail(ctx, app.Name, config.Thumbnail); err != nil {
-			cmdio.LogString(ctx, fmt.Sprintf("Warning: failed to upload the thumbnail of app %s, the next deploy retries it: %s", app.Name, err))
-			config.Thumbnail = ""
+		// DoCreate is not retried on transient errors, so retry the upload here; it is idempotent.
+		_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, r.updateThumbnail(ctx, app.Name, config.Thumbnail)
+		})
+		if err != nil {
+			// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
+			// make (the framework applies StateBeforeWait), so the next deploy uploads the thumbnail
+			// and deploys the app.
+			partial := *config
+			partial.Thumbnail = ""
+			return "", nil, createdPartially(app.Name, &partial, "uploading its thumbnail", err)
 		}
 	}
 
@@ -198,8 +203,8 @@ func (r *ResourceApp) updateThumbnail(ctx context.Context, name, thumbnail strin
 
 var appThumbnailPath = structpath.MustParsePath("thumbnail")
 
-// UpdateMaskFields lists the App fields UpdateApp may change. source_code_path is absent
-// because the API rejects it in the update mask; see appUpdateBody.
+// UpdateMaskFields lists the App fields UpdateApp may change. The deploy-only fields
+// source_code_path and git_source are left out; see appRequestBody.
 var UpdateMaskFields = []string{
 	"description",
 	"budget_policy_id",
@@ -210,7 +215,6 @@ var UpdateMaskFields = []string{
 	"compute_min_instances",
 	"compute_max_instances",
 	"git_repository",
-	"git_source",
 	"telemetry_export_destinations",
 }
 
@@ -240,11 +244,10 @@ func (r *ResourceApp) DoUpdate(ctx context.Context, id string, config *AppState,
 
 func (r *ResourceApp) doUpdate(ctx context.Context, id string, config *AppState, entry *PlanEntry) error {
 	alreadyStarted := remoteIsStarted(entry)
-	// git_source is sent as part of the App body (in the update mask). source_code_path and
-	// config (command/env) are deploy-only on update and applied via manageLifecycle; see
-	// appUpdateBody.
+	// Deploy-only fields (source_code_path, config, git_source, lifecycle) are excluded
+	// from the request body; see appRequestBody.
 	if hasAppChanges(entry) {
-		app := appUpdateBody(config)
+		app := appRequestBody(config)
 		request := apps.AsyncUpdateAppRequest{
 			App:        &app,
 			AppName:    id,
@@ -322,9 +325,6 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 				return err
 			}
 		}
-		// source_code_path is recorded on the app at Create and git_source at Create/Update,
-		// but the Deploy API requires a deployment source, so the deployment carries them
-		// too. This is also the only way a changed source_code_path reaches the app.
 		deployment := appdeploy.BuildDeployment(config.SourceCodePath, config.Config, config.GitSource)
 		if err := appdeploy.Deploy(ctx, r.client, id, deployment); err != nil {
 			return err
@@ -345,21 +345,25 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 	return nil
 }
 
-// hasAppChanges reports whether the plan entry contains any Update changes to fields that
-// belong to the App Update API. source_code_path and config (command/env) are deploy-only
-// on update and applied via manageLifecycle; lifecycle drives compute start/stop.
+// hasAppChanges reports whether the plan entry contains any Update changes
+// to fields that belong to the App Update API (i.e., not deploy-only fields).
+// source_code_digest is not an API field: its change only asks manageLifecycle for a new
+// deployment of the changed source files.
 func hasAppChanges(entry *PlanEntry) bool {
-	return entry.Changes.HasChangeExcept("source_code_path", "config", "lifecycle", "lifecycle.started", "thumbnail")
+	return entry.Changes.HasChangeExcept("source_code_path", "config", "git_source", "lifecycle", "lifecycle.started", "thumbnail", "source_code_digest")
 }
 
-// OverrideChangeDesc skips drift on config (command/env) while the app has no active
-// deployment. config is read only from the active deployment (DoRead), so before the
-// first deploy (or once a stop clears it) the remote side is empty and the diff is
-// spurious; it applies on the next start (manageLifecycle).
+// OverrideChangeDesc skips drift on the deploy-only fields (source_code_path, config,
+// git_source) while the app has no active deployment. DoRead reads them only from the
+// active deployment, so before the first deploy (or once a stop clears it) the remote
+// side is empty and the diff is spurious; it applies on the next start (manageLifecycle).
 func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, remote *AppRemote) error {
 	// Prefix(1) so a nested diff (e.g. config.command) matches its top-level field.
-	if path.Prefix(1).String() == "config" {
-		if remote.ActiveDeployment == nil {
+	switch path.Prefix(1).String() {
+	case "source_code_path", "config", "git_source":
+		// remote is nil when the app was deleted out of band. The planner creates it
+		// then, so there is no drift to skip.
+		if remote != nil && remote.ActiveDeployment == nil {
 			change.Action = deployplan.Skip
 			change.Reason = "no active deployment"
 		}
@@ -466,7 +470,7 @@ func (r *ResourceApp) retryWhileComputeSettles(ctx context.Context, name string,
 		log.Warnf(ctx, "%s", computeUpdatingRetryMessage(name))
 		settled, waitErr = r.waitForComputeToSettle(ctx, name)
 		return waitErr == nil
-	}, func() (struct{}, error) {
+	}, func(context.Context) (struct{}, error) {
 		return struct{}{}, fn()
 	})
 	if err != nil && waitErr != nil {
@@ -544,6 +548,30 @@ func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*A
 	return remote, nil
 }
 
+// StateBeforeWait leaves source_code_digest out of the state recorded right after the app is
+// created: the deployment it describes is only made in WaitAfterCreate (manageLifecycle). If that
+// fails or is cut short, the next deploy with the same files deploys the app again.
+func (*ResourceApp) StateBeforeWait(state *AppState) *AppState {
+	if state.SourceCodeDigest == "" {
+		return state
+	}
+	s := *state
+	s.SourceCodeDigest = ""
+	return &s
+}
+
+// StateWithoutApply leaves the thumbnail out of the state bind and migrate record. The API can't
+// return the image, so the plan can't tell whether the app already has the one from the config,
+// and only a deploy that uploads it may record it. The next deploy then uploads it.
+func (*ResourceApp) StateWithoutApply(state *AppState) *AppState {
+	if state.Thumbnail == "" {
+		return state
+	}
+	s := *state
+	s.Thumbnail = ""
+	return &s
+}
+
 // waitForApp waits for the app to reach the target state. The target state is either ACTIVE or STOPPED.
 // Apps with no_compute set to true will reach the STOPPED state, otherwise they will reach the ACTIVE state.
 // We can't use the default waiter from SDK because it only waits on ACTIVE state but we need also STOPPED state.
@@ -579,6 +607,8 @@ func (r *ResourceApp) waitForApp(ctx context.Context, w *databricks.WorkspaceCli
 		Lifecycle: &StateLifecycle{Started: &started},
 	}
 	if app.ActiveDeployment != nil {
+		remote.SourceCodePath = app.DefaultSourceCodePath
+		remote.GitSource = app.ActiveDeployment.GitSource
 		remote.Config = deploymentToAppConfig(app.ActiveDeployment)
 	}
 	return remote, nil

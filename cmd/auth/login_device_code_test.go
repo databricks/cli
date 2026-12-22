@@ -21,9 +21,10 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -58,8 +59,7 @@ func TestValidateDeviceCodeLogin(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := &cobra.Command{}
-			cmd.Flags().StringArray("resource", nil, "")
+			cmd := newLoginCommand(&auth.AuthArguments{})
 			if tt.setFlag != "" {
 				require.NoError(t, cmd.Flags().Set(tt.setFlag, tt.flagVal))
 			}
@@ -218,9 +218,9 @@ func runLogin(ctx context.Context, args ...string) error {
 
 // startLogin runs "auth login" with args in a terminal emulator, using config
 // as the contents of .databrickscfg.
-func startLogin(t *testing.T, config string, args ...string) *termtest.Term[struct{}] {
+func startLogin(t *testing.T, config string, args ...string) *cmdiotest.Program[struct{}] {
 	setUpLogin(t, config)
-	return termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	return cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, runLogin(ctx, args...)
 	})
 }
@@ -232,37 +232,37 @@ func runDeviceCodeLogin(ctx context.Context, args ...string) error {
 
 // startDeviceCodeLogin runs "auth login --use-device-code" with args in a
 // terminal emulator, using config as the contents of .databrickscfg.
-func startDeviceCodeLogin(t *testing.T, config string, args ...string) *termtest.Term[struct{}] {
+func startDeviceCodeLogin(t *testing.T, config string, args ...string) *cmdiotest.Program[struct{}] {
 	setUpLogin(t, config)
-	return termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	return cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, runDeviceCodeLogin(ctx, args...)
 	})
 }
 
 func TestLoginDeviceCodeNewProfilePromptsForHost(t *testing.T) {
 	tm := startDeviceCodeLogin(t, "", "--profile", "newprof")
-	tm.WaitFor("Databricks host")
-	tm.Type(termtest.KeyEnter)
-	tm.WaitFor(">> host is required")
-	tm.Type(termtest.KeyCtrlC)
+	tm.WaitForScreen("Databricks host")
+	tm.Type(termemu.KeyEnter)
+	tm.WaitForScreen(">> host is required")
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
 
 func TestLoginDeviceCodePickerEmptyHost(t *testing.T) {
-	// termtest feeds stdin through a pipe. On Windows, bubbletea cannot
+	// The program reads stdin from a pipe. On Windows, bubbletea cannot
 	// cancel its read on a pipe, so the picker's reader is still blocked
 	// after it exits and takes the Enter meant for the host prompt.
 	if runtime.GOOS == "windows" {
 		t.Skip("bubbletea cannot cancel reads on non-console input on Windows")
 	}
 	tm := startDeviceCodeLogin(t, "")
-	tm.WaitFor(profilePickerEnterHostLabel)
-	tm.Type(termtest.KeyDown + termtest.KeyEnter)
-	tm.WaitFor("Databricks host")
-	tm.Type(termtest.KeyEnter)
-	tm.WaitFor(">> host is required")
-	tm.Type(termtest.KeyCtrlC)
+	tm.WaitForScreen(profilePickerEnterHostLabel)
+	tm.Type(termemu.KeyDown + termemu.KeyEnter)
+	tm.WaitForScreen("Databricks host")
+	tm.Type(termemu.KeyEnter)
+	tm.WaitForScreen(">> host is required")
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
@@ -277,16 +277,16 @@ host = https://workspace.test
 auth_type = databricks-cli
 resources = https://workspace.test/ai-gateway/mcp-services/system.ai.github
 `)
-	tm.WaitFor(profilePickerCreateNewLabel)
-	tm.Type(termtest.KeyEnter)
-	tm.WaitFor("Databricks profile name")
-	tm.Type(termtest.KeyEnter)
-	tm.WaitFor(">> profile name is required")
-	tm.Type("DEFAULT" + termtest.KeyEnter)
-	tm.WaitFor(">> profile DEFAULT already exists")
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("DEFAULT")) + "newprof" + termtest.KeyEnter)
-	tm.WaitFor("Databricks host")
-	tm.Type(termtest.KeyCtrlC)
+	tm.WaitForScreen(profilePickerCreateNewLabel)
+	tm.Type(termemu.KeyEnter)
+	tm.WaitForScreen("Databricks profile name")
+	tm.Type(termemu.KeyEnter)
+	tm.WaitForScreen(">> profile name is required")
+	tm.Type("DEFAULT" + termemu.KeyEnter)
+	tm.WaitForScreen(">> profile DEFAULT already exists")
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("DEFAULT")) + "newprof" + termemu.KeyEnter)
+	tm.WaitForScreen("Databricks host")
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
@@ -331,7 +331,47 @@ func TestMatchDeviceCodeProfiles(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, matchDeviceCodeProfiles(tt.profile))
+			assert.Equal(t, tt.want, matchDeviceCodeProfiles(false)(tt.profile))
+		})
+	}
+}
+
+func TestMatchDeviceCodeProfilesGroupID(t *testing.T) {
+	tests := []struct {
+		name         string
+		profile      profile.Profile
+		clearGroupID bool
+		want         bool
+	}{
+		{
+			name:    "saved group",
+			profile: profile.Profile{AuthType: authTypeDatabricksCLI, GroupID: "group-a"},
+		},
+		{
+			name:         "clearing a saved group",
+			profile:      profile.Profile{AuthType: authTypeDatabricksCLI, GroupID: "group-a"},
+			clearGroupID: true,
+			want:         true,
+		},
+		{
+			name:    "group on PAT profile",
+			profile: profile.Profile{AuthType: "pat", GroupID: "group-a"},
+			want:    true,
+		},
+		{
+			name:    "group on implicit auth profile",
+			profile: profile.Profile{GroupID: "group-a"},
+			want:    true,
+		},
+		{
+			name:         "clearing a group still excludes resources",
+			profile:      profile.Profile{AuthType: authTypeDatabricksCLI, GroupID: "group-a", Resources: "https://workspace.test/resource"},
+			clearGroupID: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, matchDeviceCodeProfiles(tt.clearGroupID)(tt.profile))
 		})
 	}
 }
@@ -348,13 +388,25 @@ account_id = acct-123
 host = https://workspace.test
 auth_type = databricks-cli
 resources = https://workspace.test/ai-gateway/mcp-services/system.ai.github
+
+[group-prof]
+host = https://workspace.test
+auth_type = databricks-cli
+group_id = group-a
+
+[pat-prof]
+host = https://workspace.test
+auth_type = pat
+group_id = group-a
 `)
-	tm.WaitFor(profilePickerEnterHostLabel)
-	screen := tm.Snapshot()
+	tm.WaitForScreen(profilePickerEnterHostLabel)
+	screen := tm.Snapshot().Text()
 	assert.Contains(t, screen, "workspace-prof")
 	assert.Contains(t, screen, "account-prof")
 	assert.NotContains(t, screen, "scoped-prof")
-	tm.Type(termtest.KeyCtrlC)
+	assert.NotContains(t, screen, "group-prof")
+	assert.Contains(t, screen, "pat-prof")
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
@@ -430,11 +482,11 @@ func newUnifiedDeviceCodeServer(t *testing.T) *testserver.Server {
 func TestLoginDeviceCodeReadsConfirmationCode(t *testing.T) {
 	server := newDeviceCodeServer(t)
 	tm := startDeviceCodeLogin(t, "[test]\nhost = "+server.URL+"\n", "--profile", "test")
-	tm.WaitFor("Confirmation code")
+	tm.WaitForScreen("Confirmation code")
 	tm.Type("AAAA-AAAA\n")
-	tm.WaitFor("Enter the confirmation code again (2 attempts left)")
+	tm.WaitForRaw("Enter the confirmation code again (2 attempts left)")
 	tm.Type("\n")
-	tm.WaitFor("Enter the confirmation code again (1 attempt left)")
+	tm.WaitForRaw("Enter the confirmation code again (1 attempt left)")
 	tm.Type("ftfa-qqky\n")
 	_, err := tm.Result()
 	require.NoError(t, err)
@@ -468,7 +520,7 @@ func TestLoginDeviceCodeRequestsScopes(t *testing.T) {
 		}
 	}
 	tm := startDeviceCodeLogin(t, "", "--host", server.URL, "--profile", "test", "--scopes", "sql")
-	tm.WaitFor("Confirmation code")
+	tm.WaitForScreen("Confirmation code")
 	tm.Type("FTFA-QQKY\n")
 	_, err := tm.Result()
 	require.NoError(t, err)
@@ -491,7 +543,7 @@ func TestLoginDeviceCodeCompletesInTerminal(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	require.NoError(t, runDeviceCodeLogin(ctx, "--host", server.URL))
 
-	tm := termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, runDeviceCodeLogin(ctx, "--host", server.URL, "--user-code", "WDJB-0001", "--confirmation-code", "FTFA-QQKY")
 	})
 	_, err := tm.Result()
@@ -526,10 +578,10 @@ func TestLoginDeviceCodeCompletionInTerminalSkipsWorkspacePicker(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	require.NoError(t, runDeviceCodeLogin(ctx, "--host", host, "--profile", "account"))
 
-	tm := termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, runDeviceCodeLogin(ctx, "--host", host, "--profile", "account", "--user-code", "WDJB-0001", "--confirmation-code", "FTFA-QQKY")
 	})
-	tm.WaitFor("set workspace_id in your profile")
+	tm.WaitForScreen("set workspace_id in your profile")
 	_, err := tm.Result()
 	require.NoError(t, err)
 	assert.Zero(t, workspaceRequests.Load())
@@ -755,7 +807,7 @@ func TestLoginDeviceCodeFailsOnTokenExchangeError(t *testing.T) {
 			})
 			testserver.AddDefaultHandlers(server)
 			tm := startDeviceCodeLogin(t, "[test]\nhost = "+server.URL+"\n", "--profile", "test")
-			tm.WaitFor("Confirmation code")
+			tm.WaitForScreen("Confirmation code")
 			tm.Type("FTFA-QQKY\n")
 			_, err := tm.Result()
 			assert.EqualError(t, err, tt.wantErr)
@@ -814,11 +866,11 @@ func TestLoginDeviceCodeWrongConfirmationCode(t *testing.T) {
 			}
 			tm := startDeviceCodeLogin(t, "[test]\nhost = "+server.URL+"\n", "--profile", "test")
 			for i, code := range tt.codes {
-				tm.WaitFor(prompts[i])
+				tm.WaitForRaw(prompts[i])
 				tm.Type(code + "\n")
 			}
 			if tt.closeStdin {
-				tm.WaitFor(prompts[len(tt.codes)])
+				tm.WaitForRaw(prompts[len(tt.codes)])
 				tm.Close()
 			}
 			_, err := tm.Result()

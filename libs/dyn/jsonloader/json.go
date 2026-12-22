@@ -11,6 +11,9 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 )
 
+// LoadJSON is repeated as parseJSON in libs/sdkgo/jsontree.go, which doesn't import this
+// package. Keep the positions and the error texts in sync; TestParseJSONMatchesClassic
+// in libs/sdkgo compares the two.
 func LoadJSON(data []byte, source string) (dyn.Value, error) {
 	offset := BuildLineOffsets(data)
 	offset.SetSource(source)
@@ -33,9 +36,12 @@ func LoadJSON(data []byte, source string) (dyn.Value, error) {
 		return dyn.InvalidValue, fmt.Errorf("error decoding JSON at %s: %w", errorLocation, err)
 	}
 
-	// Check if there are any remaining tokens (should not be valid JSON)
-	if decoder.More() {
-		errorOffset := decoder.InputOffset()
+	// Anything but whitespace after the top-level value is an error. decoder.More() alone reports false
+	// for a stray '}' or ']' and would drop what follows it, so require the next token to be EOF.
+	// More() is still called for its side effect: it skips the whitespace, so the offset points at the content.
+	decoder.More()
+	errorOffset := decoder.InputOffset()
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		errorLocation := offset.GetPosition(errorOffset)
 		return dyn.InvalidValue, fmt.Errorf("error decoding JSON at %s: unexpected additional content", errorLocation)
 	}

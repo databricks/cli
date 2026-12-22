@@ -1,0 +1,38 @@
+
+>>> [CLI] account disaster-recovery list-stable-urls accounts/abc-123 --page-size 2
+[
+  {
+    "effective_workspace_id": "1234",
+    "initial_workspace_id": "",
+    "name": "accounts/abc-123/stable-urls/url-1"
+  },
+  {
+    "effective_workspace_id": "5678",
+    "initial_workspace_id": "",
+    "name": "accounts/abc-123/stable-urls/url-2"
+  },
+  {
+    "effective_workspace_id": "9012",
+    "initial_workspace_id": "",
+    "name": "accounts/abc-123/stable-urls/url-3"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/stable-urls",
+  "q": {
+    "page_size": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/stable-urls",
+  "q": {
+    "page_size": "2",
+    "page_token": "2"
+  }
+}

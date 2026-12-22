@@ -1,0 +1,11 @@
+# The patterns match only trips.
+$CLI tables create trips main default EXTERNAL DELTA s3://bucket/trips > LOG.trips
+$CLI tables create zones main default EXTERNAL DELTA s3://bucket/zones > LOG.zones
+rm -f "$OUT_REQUESTS"
+
+trace $CLI tables list-summaries main --schema-name-pattern 'def%' --table-name-pattern 'tr%' --max-results 10
+trace $CLI tables list-summaries main
+trace $CLI tables list-summaries main --max-results 1
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/table-summaries

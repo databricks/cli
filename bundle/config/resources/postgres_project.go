@@ -38,6 +38,11 @@ type PostgresProject struct {
 	PostgresProjectConfig
 
 	Permissions []Permission `json:"permissions,omitempty"`
+
+	// Uid holds the project's uid loaded from state, used only to build URLs: the workspace UI
+	// opens a project by its uid, not by its name. InitializeURLs reads it from the API when empty,
+	// as it is for state written by an older CLI or the Terraform engine.
+	Uid string `json:"uid,omitempty" bundle:"internal"`
 }
 
 func (p *PostgresProject) UnmarshalJSON(b []byte) error {
@@ -70,11 +75,6 @@ func (p *PostgresProject) GetName() string {
 	return p.DisplayName
 }
 
-func (p *PostgresProject) GetURL() (string, bool) {
-	// The IDs in the API do not (yet) map to IDs in the web UI.
-	return "", false
-}
-
+// UID-backed URLs are set by the InitializeURLs mutator.
 func (p *PostgresProject) InitializeURL(_ url.URL) {
-	// The IDs in the API do not (yet) map to IDs in the web UI.
 }

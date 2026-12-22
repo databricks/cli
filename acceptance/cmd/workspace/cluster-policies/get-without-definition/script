@@ -1,0 +1,9 @@
+# Created with neither a definition nor a policy family, so the get response has no
+# definition.
+ID=$($CLI cluster-policies create --name no-definition | jq -r .policy_id)
+
+title "the get response has no definition"
+trace $CLI cluster-policies get $ID -o json | contains.py '!"definition"' > LOG.get
+
+title "get prints nothing for a policy without a definition"
+trace $CLI cluster-policies get $ID

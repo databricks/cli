@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "tokens": {
+    "legacy": {
+      "access_token": "legacy-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "other": {
+      "access_token": "other-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "ws1": {
+      "access_token": "ws1-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "ws2": {
+      "access_token": "ws2-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "acct": {
+      "access_token": "acct-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}

@@ -15,7 +15,7 @@ import (
 // so they live in an external test package.
 
 func TestWalkSchema(t *testing.T) {
-	schema, err := bitmap.WalkSchema(reflect.TypeFor[bundle.Telemetry]())
+	schema, _, err := bitmap.WalkSchema(reflect.TypeFor[bundle.Telemetry]())
 	require.NoError(t, err)
 
 	seen := map[string]bool{}
@@ -26,6 +26,7 @@ func TestWalkSchema(t *testing.T) {
 		assert.NotContains(t, p, "targets.")
 		assert.NotContains(t, p, "environments.")
 		assert.NotContains(t, p, "__locations")
+		assert.NotContains(t, p, "__references")
 	}
 
 	assert.Contains(t, schema, "bundle.name")
@@ -65,11 +66,18 @@ func TestWalkSchema(t *testing.T) {
 
 func TestEmbeddedSchemaIsCompleteAndUnique(t *testing.T) {
 	schema := bitmap.EmbeddedSchema()
-	fresh, err := bitmap.WalkSchema(reflect.TypeFor[bundle.Telemetry]())
+	fresh, renames, err := bitmap.WalkSchema(reflect.TypeFor[bundle.Telemetry]())
 	require.NoError(t, err)
 
-	_, added := bitmap.Merge(schema, fresh)
+	merged, added := bitmap.Merge(schema, fresh, renames)
 	assert.Empty(t, added, "run 'task generate-bitmap-schema'")
+	// A pending rename adds nothing but changes merged; the Builder would never set its bit.
+	assert.Equal(t, schema, merged, "run 'task generate-bitmap-schema'")
+
+	// The app thumbnail was thumbnail_content in v1.28.0 to v1.30.0 and keeps its bit.
+	assert.Equal(t, "resources.apps.*.thumbnail_content", renames["resources.apps.*.thumbnail"])
+	assert.Contains(t, schema, "resources.apps.*.thumbnail")
+	assert.NotContains(t, schema, "resources.apps.*.thumbnail_content")
 
 	// A duplicate would leave its first bit permanently 0.
 	seen := map[string]bool{}
@@ -156,7 +164,7 @@ func boolSet(values ...bool) bundle.BoolSet {
 func BenchmarkWalkSchema(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
-		_, err := bitmap.WalkSchema(reflect.TypeFor[bundle.Telemetry]())
+		_, _, err := bitmap.WalkSchema(reflect.TypeFor[bundle.Telemetry]())
 		if err != nil {
 			b.Fatal(err)
 		}

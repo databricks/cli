@@ -12,42 +12,21 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestSandboxRejectsAccountOnlySentinel(t *testing.T) {
-	for _, accountID := range []string{"", "test-account"} {
-		t.Run(accountID, func(t *testing.T) {
-			server := testserver.New(t)
-			testserver.AddDefaultHandlers(server)
-			w, err := databricks.NewWorkspaceClient(&databricks.Config{
-				Host: server.URL, Token: "testtoken", AccountID: accountID, WorkspaceID: profile.WorkspaceIDNone,
-			})
-			require.NoError(t, err)
-			server.RequestCallback = func(r *testserver.Request) { t.Errorf("unexpected request %s", r.URL.Path) }
-			_, err = newSandboxAPI(w)
-			require.ErrorContains(t, err, "require a workspace")
-			assert.Equal(t, accountID, w.Config.AccountID)
-			assert.Equal(t, profile.WorkspaceIDNone, w.Config.WorkspaceID)
-			assert.Equal(t, server.URL, w.Config.Host)
-			assert.Equal(t, "testtoken", w.Config.Token)
-		})
-	}
-}
 
 func TestSandboxRejectsUnsafeIDsBeforeRequests(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
-	api, err := newSandboxAPI(w)
-	require.NoError(t, err)
+	api := newSandboxAPI(w)
 	server.RequestCallback = func(r *testserver.Request) { t.Errorf("unexpected request %s", r.URL.Path) }
 	for _, id := range []string{"", ".", "..", "a/b", `a\b`, "a?b", "a#b", "a%2fb", "a b"} {
 		_, err = api.get(t.Context(), id)
@@ -75,8 +54,7 @@ func newLifecycleFaultAPI(t *testing.T, workspaceID string, handler http.Handler
 	t.Cleanup(server.Close)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: workspaceID, RateLimitPerSecond: 10000})
 	require.NoError(t, err)
-	api, err := newSandboxAPI(w)
-	require.NoError(t, err)
+	api := newSandboxAPI(w)
 	assert.Equal(t, workspaceID, w.Config.WorkspaceID, "API construction must preserve the workspace client config")
 	return api
 }
@@ -100,7 +78,7 @@ func TestPublicSandboxCreateReadiness(t *testing.T) {
 			})
 			ctx, cancel := context.WithTimeout(env.WithUserHomeDir(t.Context(), t.TempDir()), time.Second)
 			defer cancel()
-			got, err := createAndWait(ctx, api, "", nil)
+			got, err := createAndWait(ctx, api, "", sdk.ComputeSpec{}, nil, nil)
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
 				assert.ErrorContains(t, err, "sandbox test-id was created but is not ready")
@@ -124,7 +102,7 @@ func TestPublicSandboxCreateFailureIncludesGeneratedID(t *testing.T) {
 		w.WriteHeader(http.StatusConflict)
 		_, _ = io.WriteString(w, `{"error_code":"RESOURCE_ALREADY_EXISTS","message":"already exists"}`)
 	})
-	_, err := createAndWait(t.Context(), api, "project", nil)
+	_, err := createAndWait(t.Context(), api, "project", sdk.ComputeSpec{}, nil, nil)
 	require.Error(t, err)
 	assert.Regexp(t, `^[a-z]+-[a-z]+-[1-9][0-9]{3}$`, id)
 	assert.ErrorContains(t, err, id)
@@ -145,7 +123,7 @@ func TestPublicSandboxCanceledCreateIncludesRequestedID(t *testing.T) {
 		cancel()
 		<-release
 	})
-	_, err := api.create(ctx, "project")
+	_, err := api.create(ctx, "project", sdk.ComputeSpec{}, nil)
 	require.Error(t, err)
 	assert.Regexp(t, `^[a-z]+-[a-z]+-[1-9][0-9]{3}$`, id)
 	assert.ErrorContains(t, err, id)
@@ -170,9 +148,8 @@ func TestCreatePreservesIDLabelAndPersistencePolicy(t *testing.T) {
 			}
 			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 			require.NoError(t, err)
-			api, err := newSandboxAPI(w)
-			require.NoError(t, err)
-			sb, err := api.create(t.Context(), label)
+			api := newSandboxAPI(w)
+			sb, err := api.create(t.Context(), label, sdk.ComputeSpec{}, nil)
 			require.NoError(t, err)
 			assert.Regexp(t, `^[a-z]+-[a-z]+-[1-9][0-9]{3}$`, requestedID)
 			assert.Equal(t, "sandboxes/"+requestedID, sb.Name)
@@ -211,7 +188,7 @@ func TestCreateRetryKeepsUncertainIDWithoutAdoptingCollision(t *testing.T) {
 		}
 	})
 	ctx, _ := stateCtx(t)
-	result, err := createAndWait(ctx, api, "my-project", nil)
+	result, err := createAndWait(ctx, api, "my-project", sdk.ComputeSpec{}, nil, nil)
 	require.ErrorContains(t, err, "may have succeeded")
 	assert.ErrorContains(t, err, "sandbox status "+id)
 	assert.Nil(t, result)

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create jobs.a
 create jobs.b
 create jobs.c
@@ -13,6 +13,7 @@ Plan: 5 to add, 0 to change, 0 to delete, 0 unchanged
 >>> print_requests
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.a
 Created jobs.b
@@ -35,7 +36,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update jobs.a
 update jobs.b
 update jobs.c

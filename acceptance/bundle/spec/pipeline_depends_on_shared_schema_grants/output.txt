@@ -1,0 +1,17 @@
+
+>>> [CLI] bundle validate -o json
+{
+  "a": [
+    {
+      "resource": "pipelines.b_pipe"
+    },
+    {
+      "resource": "schemas.my_schema.grants"
+    }
+  ],
+  "b": [
+    {
+      "resource": "schemas.my_schema.grants"
+    }
+  ]
+}

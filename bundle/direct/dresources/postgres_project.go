@@ -46,7 +46,24 @@ type ResourcePostgresProject struct {
 	client *databricks.WorkspaceClient
 }
 
-type PostgresProjectState = resources.PostgresProjectConfig
+// PostgresProjectState is the project's config plus its uid. The backend assigns the uid, and the
+// project's page in the workspace UI takes it, so recording it lets bundle summary link the project
+// (see internal_id_field in postgres_projects.yml).
+type PostgresProjectState struct {
+	postgres.ProjectSpec
+
+	ProjectId     string `json:"project_id"`
+	PurgeOnDelete *bool  `json:"purge_on_delete,omitempty"`
+	Uid           string `json:"uid,omitempty"`
+}
+
+func (s *PostgresProjectState) UnmarshalJSON(b []byte) error {
+	return marshal.Unmarshal(b, s)
+}
+
+func (s PostgresProjectState) MarshalJSON() ([]byte, error) {
+	return marshal.Marshal(s)
+}
 
 func (*ResourcePostgresProject) New(client *databricks.WorkspaceClient) *ResourcePostgresProject {
 	return &ResourcePostgresProject{client: client}
@@ -57,6 +74,7 @@ func (*ResourcePostgresProject) PrepareState(input *resources.PostgresProject) *
 		ProjectId:     input.ProjectId,
 		PurgeOnDelete: input.PurgeOnDelete,
 		ProjectSpec:   input.ProjectSpec,
+		Uid:           "", // Recorded by the framework from the remote state (internal_id_field).
 	}
 }
 
@@ -64,6 +82,7 @@ func (*ResourcePostgresProject) RemapState(remote *PostgresProjectRemote) *Postg
 	return &PostgresProjectState{
 		ProjectId:   remote.ProjectId,
 		ProjectSpec: remote.ProjectSpec,
+		Uid:         remote.Uid,
 
 		// purge_on_delete is a delete-time query parameter; the GET API never
 		// returns it, so RemapState leaves it unset.
@@ -125,9 +144,9 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateProject(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -135,10 +154,10 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 }
 
 // waitCreated waits for the create operation of a project that a create request returned.
-func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) waitCreated(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.ProjectId, "projects/"+req.ProjectId, config, err)
 	}
 	return makePostgresProjectRemote(result), nil
 }
@@ -147,7 +166,7 @@ func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgr
 // the request without looking first fails with "already exists" when the failed request did create
 // the project, so look for it before repeating. Without a project_id there is no name to look up;
 // the API rejects such a request with 400 anyway.
-func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req postgres.CreateProjectRequest, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
 	if req.ProjectId == "" {
 		return "", nil, createErr
 	}
@@ -160,7 +179,7 @@ func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req p
 			return r.client.Postgres.GetProject(ctx, postgres.GetProjectRequest{Name: name})
 		},
 		createTime:      func(found *postgres.Project) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isPostgresAlreadyExists,
+		alreadyExists:   isAlreadyExistsOrBadRequest,
 		createdByCaller: nil,
 		use: func(ctx context.Context, project *postgres.Project) (*PostgresProjectRemote, error) {
 			if err := r.waitDefaultBranchReady(ctx, project); err != nil {
@@ -173,7 +192,7 @@ func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req p
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

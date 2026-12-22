@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created genie_spaces.foo
 Created genie_spaces.foo.permissions
@@ -68,7 +69,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan recreates the gone space
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create genie_spaces.foo
 update genie_spaces.foo.permissions
 

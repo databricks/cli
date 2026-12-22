@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "schema-dup-grants-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/schema-dup-grants-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-dup-grants-[UNIQUE_NAME]/default/files...
 Created schemas.apps_schema
 Created schemas.apps_schema.grants

@@ -2,6 +2,7 @@
 === Deploy with 'python'
 
 >>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "my_project" path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_project/default/files...
 Created jobs.python_job
 Created jobs.yaml_job

@@ -3,6 +3,7 @@ package configsync
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -10,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/dyn/merge"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -24,7 +26,8 @@ var varPrefix = dyn.NewPath(dyn.Key("var"))
 // config's dyn.Value tree.
 //
 // For Replace operations, restoration consults the pre-resolved YAML at the
-// exact field position and tries three steps in order:
+// field position, its lists aligned by source location (see alignBySource), and
+// tries three steps in order:
 //  1. If the YAML had a pure ref (${var.X}, ${bundle.X}, ${resources.X.Y.id})
 //     and its resolved value equals the new value, the original ref is kept.
 //  2. If the YAML had a compound string (e.g., "/mnt/${var.account}/raw/X"),
@@ -41,18 +44,20 @@ var varPrefix = dyn.NewPath(dyn.Key("var"))
 // a new task appended to the tasks array). Within the new element, a leaf is
 // restored only when a sibling element in the same sequence has a pure
 // variable reference at the exact same relative path whose resolved value
-// matches the leaf value. A field Add is restored like a Replace when the config
+// matches the leaf value. An element written outside the target's override block is
+// read by every target, so it only takes references that every target resolves. A
+// field Add is restored like a Replace when the config
 // defines the field, as for one inherited through a merge key that is written next
 // to it; other non-sequence Adds (new map fields) are left untouched.
 //
-// The caller supplies preResolved (see LoadPreResolvedConfig): the merged
-// config where ${var.X} and ${resources.X.Y.id} references are still literal
+// The caller supplies preResolved and unselected (see LoadPreResolvedConfig): the
+// merged config where ${var.X} and ${resources.X.Y.id} references are still literal
 // strings — enabling correct sibling lookup even for sequences split across
-// files via target overrides.
+// files via target overrides — and the same config before target selection.
 // Restoration counts by mechanism are accumulated into stats (used for
 // telemetry); pass nil when counters are not needed (the counter methods are
 // nil-safe).
-func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChanges []FieldChange, preResolved dyn.Value, stats *RestoreStats) error {
+func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChanges []FieldChange, preResolved, unselected dyn.Value, stats *RestoreStats) error {
 	if !preResolved.IsValid() {
 		return errors.New("pre-resolved config unavailable; variable-backed fields will be hardcoded")
 	}
@@ -105,6 +110,9 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 			if !ok {
 				continue
 			}
+			if !writesToOverride(*fc) {
+				siblings = withoutTargetScopedReferences(siblings, unselected)
+			}
 			newValue = restoreFromSiblings(fc.Change.Value, siblings, resolved, stats)
 		case OperationUnknown, OperationRemove, OperationSkip:
 			continue
@@ -121,14 +129,17 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 // LoadPreResolvedConfig loads the bundle's configuration through the standard
 // loader mutators (entry point, includes, target overrides) but without
 // variable resolution. The resulting dyn.Value is fully merged across files
-// and targets, yet retains ${...} references as literal strings. Returns
+// and targets, yet retains ${...} references as literal strings, with its lists
+// in the order of b's (see alignBySource). unselected is the same configuration
+// before target selection, which still holds every target's overrides. Returns
 // InvalidValue if loading fails (restoration is then skipped).
-func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) dyn.Value {
+func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unselected dyn.Value) {
 	fresh := &bundle.Bundle{
 		BundleRootPath: b.BundleRootPath,
 		BundleRoot:     b.BundleRoot,
 	}
 	mutator.DefaultMutators(ctx, fresh)
+	unselected = fresh.Config.Value()
 	if target := b.Config.Bundle.Target; target != "" {
 		if _, ok := fresh.Config.Targets[target]; ok {
 			bundle.ApplyContext(ctx, fresh, mutator.SelectTarget(target))
@@ -136,8 +147,7 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) dyn.Value {
 	}
 
 	// Keyed sequences merge in the initialize phase, which this reload skips. Without
-	// them the sequences here stay in file order while the change paths address the
-	// merged, key-sorted order, so a lookup would read a different element.
+	// them an element merged from several definitions there would be split here.
 	bundle.ApplySeqContext(ctx, fresh,
 		resourcemutator.MergeJobClusters(),
 		resourcemutator.MergeJobParameters(),
@@ -145,7 +155,48 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) dyn.Value {
 		resourcemutator.MergePipelineClusters(),
 		resourcemutator.MergeApps(),
 	)
-	return fresh.Config.Value()
+	merged = restoreInlinedReferences(fresh.Config.Value(), unselected)
+	return alignBySource(b.Config.Value(), merged), unselected
+}
+
+// restoreInlinedReferences puts back the variable references that target selection
+// replaced with the variable's value to merge a target override into it (for example
+// tasks: ${var.job_tasks}). The value's nodes are located in the variable's default,
+// which every target reads, so a change there is left unapplied like any other change
+// under a variable reference. Variables are skipped: a target replaces their defaults.
+func restoreInlinedReferences(merged, unselected dyn.Value) dyn.Value {
+	mm, ok := merged.AsMap()
+	if !ok {
+		return merged
+	}
+	out := mm.Clone()
+	for _, pair := range mm.Pairs() {
+		key := pair.Key.MustString()
+		if key == "variables" {
+			continue
+		}
+		out.SetLoc(key, pair.Key.Locations(), restoreInlinedReferencesAt(pair.Value, unselected.Get(key)))
+	}
+	return dyn.NewValue(out, merged.Locations())
+}
+
+func restoreInlinedReferencesAt(merged, unselected dyn.Value) dyn.Value {
+	if ref, ok := unselected.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+		if k := merged.Kind(); k == dyn.KindMap || k == dyn.KindSequence {
+			return unselected
+		}
+		return merged
+	}
+	mm, ok := merged.AsMap()
+	if !ok || unselected.Kind() != dyn.KindMap {
+		return merged
+	}
+	out := mm.Clone()
+	for _, pair := range mm.Pairs() {
+		key := pair.Key.MustString()
+		out.SetLoc(key, pair.Key.Locations(), restoreInlinedReferencesAt(pair.Value, unselected.Get(key)))
+	}
+	return dyn.NewValue(out, merged.Locations())
 }
 
 // resourceIDLookup returns a function that resolves resource keys to their
@@ -449,8 +500,8 @@ func matchOriginalRef(remoteValue any, preResolved, resolved dyn.Value) (string,
 // and literal text, e.g., "/mnt/${var.account}/raw/landing".
 //
 // Algorithm: for each variable in the template, find the first occurrence of
-// its resolved value in the remote string and substitute it back to its raw
-// ${...} form. Variables whose resolved value no longer appears are dropped
+// its resolved value in the remote string that no earlier variable took, and
+// substitute it back to its raw ${...} form. Variables whose resolved value no longer appears are dropped
 // (the user changed them); literal segments can grow, shrink, or disappear
 // freely. Returns false if no variable ends up in the result (e.g., the user
 // replaced everything with an unrelated string).
@@ -473,22 +524,71 @@ func restoreCompoundInterpolation(remoteValue string, preResolved, resolved dyn.
 		return "", false
 	}
 
-	result := remoteValue
+	// Values are found in remoteValue itself, at spans that do not overlap: one
+	// searched for in the string being rewritten could match inside a reference
+	// put back before it and corrupt it, as ${var.my_${var.tier}alog}.
+	var matches []templateMatch
 	for _, seg := range segments {
 		if !seg.isVariable || seg.resolvedValue == "" {
 			continue
 		}
-		idx := strings.Index(result, seg.resolvedValue)
-		if idx < 0 {
-			continue
+		for from := 0; ; {
+			idx := strings.Index(remoteValue[from:], seg.resolvedValue)
+			if idx < 0 {
+				break
+			}
+			start, end := from+idx, from+idx+len(seg.resolvedValue)
+			if !slices.ContainsFunc(matches, func(m templateMatch) bool { return start < m.end && m.start < end }) {
+				matches = append(matches, templateMatch{start: start, end: end, raw: seg.raw})
+				break
+			}
+			from = start + 1
 		}
-		result = result[:idx] + seg.raw + result[idx+len(seg.resolvedValue):]
 	}
 
-	if !dynvar.ContainsVariableReference(result) {
-		return "", false
+	slices.SortFunc(matches, func(a, b templateMatch) int { return a.start - b.start })
+	// A reference written right after a literal $ reads as an escaped $${...}, so
+	// only the ones dynvar still recognizes where they were written are kept.
+	for {
+		result, written := spliceMatches(remoteValue, matches)
+		kept := matches[:0:0]
+		if ref, ok := dynvar.NewRef(dyn.V(result)); ok {
+			for i, m := range matches {
+				if slices.Contains(ref.Spans, [2]int{written[i], written[i] + len(m.raw)}) {
+					kept = append(kept, m)
+				}
+			}
+		}
+		if len(kept) == len(matches) {
+			if len(kept) == 0 {
+				return "", false
+			}
+			return result, true
+		}
+		matches = kept
 	}
-	return result, true
+}
+
+// templateMatch is a span of the edited value that a reference is written over.
+type templateMatch struct {
+	start, end int
+	raw        string
+}
+
+// spliceMatches writes each match's raw reference over its span of remoteValue,
+// which are sorted and do not overlap, and returns where each one starts.
+func spliceMatches(remoteValue string, matches []templateMatch) (string, []int) {
+	var sb strings.Builder
+	written := make([]int, len(matches))
+	consumed := 0
+	for i, m := range matches {
+		sb.WriteString(remoteValue[consumed:m.start])
+		written[i] = sb.Len()
+		sb.WriteString(m.raw)
+		consumed = m.end
+	}
+	sb.WriteString(remoteValue[consumed:])
+	return sb.String(), written
 }
 
 // templateSegment represents either a literal string or a variable reference
@@ -576,6 +676,71 @@ func preResolvedValueAt(preResolved dyn.Value, fieldPath string) (dyn.Value, boo
 	return v, true
 }
 
+// alignBySource returns preResolved with the elements of each list in the order of
+// the same list in config, the resolved config, each matched to the element of config
+// defined at the same source location. Tasks are sorted by key, and a key written as a
+// reference sorts elsewhere once it is resolved, so the same position can hold another
+// task in each. An element of config that matches none, or several, is left invalid.
+func alignBySource(config, preResolved dyn.Value) dyn.Value {
+	switch preResolved.Kind() {
+	case dyn.KindMap:
+		out := dyn.NewMapping()
+		for _, pair := range preResolved.MustMap().Pairs() {
+			key := pair.Key.MustString()
+			out.SetLoc(key, pair.Key.Locations(), alignBySource(config.Get(key), pair.Value))
+		}
+		return dyn.NewValue(out, preResolved.Locations())
+	case dyn.KindSequence:
+		configElems, ok := config.AsSequence()
+		if !ok {
+			return preResolved
+		}
+		elems, _ := preResolved.AsSequence()
+		out := make([]dyn.Value, len(configElems))
+		for i, configElem := range configElems {
+			out[i] = alignBySource(configElem, sameSource(elems, configElem))
+		}
+		return dyn.NewValue(out, preResolved.Locations())
+	default:
+		return preResolved
+	}
+}
+
+// sameSource returns the element of elems defined where elem is, or an invalid value. An
+// element merged from several definitions has the locations of each, in merge order. Keys
+// that only became equal once resolved, such as k and ${var.x} with x set to k, leave those
+// definitions apart in elems, so they are merged here in that order.
+func sameSource(elems []dyn.Value, elem dyn.Value) dyn.Value {
+	locations := elem.Locations()
+	merged := dyn.InvalidValue
+	for len(locations) > 0 {
+		part := dyn.InvalidValue
+		for _, e := range elems {
+			n := len(e.Locations())
+			if n == 0 || n > len(locations) || !slices.Equal(e.Locations(), locations[:n]) {
+				continue
+			}
+			if part.IsValid() {
+				return dyn.InvalidValue
+			}
+			part = e
+		}
+		if !part.IsValid() {
+			return dyn.InvalidValue
+		}
+		locations = locations[len(part.Locations()):]
+		if !merged.IsValid() {
+			merged = part
+			continue
+		}
+		var err error
+		if merged, err = merge.Merge(merged, part); err != nil {
+			return dyn.InvalidValue
+		}
+	}
+	return merged
+}
+
 // ancestorIsVariableReference reports whether an ancestor of fieldPath resolves to a
 // scalar variable reference in the pre-resolved config (e.g. spark_conf:
 // ${var.spark_conf}). A nested key or index cannot be written into such a scalar,
@@ -634,4 +799,149 @@ func sequenceSiblings(preResolved dyn.Value, fieldPath string) ([]dyn.Value, boo
 		return nil, false
 	}
 	return seq, true
+}
+
+// writesToOverride reports whether fc is written to the selected target's override
+// block.
+func writesToOverride(fc FieldChange) bool {
+	return strings.HasPrefix(fc.WritePath, "targets.") || strings.HasPrefix(fc.WritePath, "targets[")
+}
+
+// withoutTargetScopedReferences blanks the strings in each sibling that reference
+// something another target lacks. They are replaced rather than dropped so that
+// sequence positions inside a sibling stay where restoreFromSiblings looks for them.
+func withoutTargetScopedReferences(siblings []dyn.Value, unselected dyn.Value) []dyn.Value {
+	filtered := make([]dyn.Value, len(siblings))
+	for i, sibling := range siblings {
+		filtered[i], _ = dyn.Walk(sibling, func(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
+			ref, ok := dynvar.NewRef(v)
+			if ok && slices.ContainsFunc(ref.References(), func(r string) bool { return !existsInEveryTarget(r, unselected) }) {
+				return dyn.NilValue, nil
+			}
+			return v, nil
+		})
+	}
+	return filtered
+}
+
+// existsInEveryTarget reports whether every target of the unselected config defines
+// what reference points to. A target replaces a variable's value as a whole, so a
+// field of a complex variable must be in each target's own value, or in the root
+// default when the target assigns none, following transitive references through
+// other variables. A target with neither takes its value from outside the
+// configuration, such as the variable overrides file, so it is not checked, except
+// for a ${variables.X.default...} reference, which that value never sets, or a
+// lookup variable, which resolves to a scalar ID. A resource or an artifact must
+// be defined at the top level or by every target, and so must a field of it that
+// the configuration writes; one it does not write, such as id, comes from the
+// deployment. One that no part of the configuration defines, such as a resource
+// that Python code defines, is kept, since the configuration cannot tell which
+// targets have it. Every target assigns every declared variable, so a plain
+// ${var.X} always exists, as do the other roots.
+func existsInEveryTarget(reference string, unselected dyn.Value) bool {
+	p, err := dyn.NewPathFromString(reference)
+	if err != nil {
+		return false
+	}
+	has := func(v dyn.Value, p dyn.Path) bool {
+		_, err := dyn.GetByPath(v, p)
+		return err == nil
+	}
+	targets, _ := unselected.Get("targets").AsMap()
+
+	if name, field, fromDefault, ok := parseVarReference(p); ok {
+		if len(field) == 0 && !fromDefault {
+			return true
+		}
+		for _, target := range targets.Pairs() {
+			if !varFieldExistsInTarget(name, field, fromDefault, target.Value, unselected, nil) {
+				return false
+			}
+		}
+		return true
+	}
+
+	if len(p) >= 3 && p[0].Key() == "resources" || len(p) >= 2 && p[0].Key() == "artifacts" {
+		resource := p[:2]
+		if p[0].Key() == "resources" {
+			resource = p[:3]
+		}
+		defined, written := has(unselected, resource), has(unselected, p)
+		for _, target := range targets.Pairs() {
+			defined = defined || has(target.Value, resource)
+			written = written || has(target.Value, p)
+		}
+		if !defined {
+			return true
+		}
+		for _, target := range targets.Pairs() {
+			if !has(unselected, resource) && !has(target.Value, resource) {
+				return false
+			}
+			if written && !has(unselected, p) && !has(target.Value, p) {
+				return false
+			}
+		}
+		return true
+	}
+
+	return true
+}
+
+func parseVarReference(p dyn.Path) (name string, field dyn.Path, fromDefault, ok bool) {
+	switch {
+	case len(p) >= 2 && p[0].Key() == "var" && p[1].Key() != "":
+		return p[1].Key(), p[2:], false, true
+	case len(p) >= 3 && p[0].Key() == "variables" && p[1].Key() != "" && (p[2].Key() == "value" || p[2].Key() == "default"):
+		return p[1].Key(), p[3:], p[2].Key() == "default", true
+	default:
+		return "", nil, false, false
+	}
+}
+
+func varFieldExistsInTarget(name string, field dyn.Path, fromDefault bool, target, unselected dyn.Value, seen []string) bool {
+	value := unselected.Get("variables").Get(name)
+	if assigned := target.Get("variables").Get(name); assigned.IsValid() && (assigned.Get("default").IsValid() || assigned.Get("lookup").IsValid()) {
+		value = assigned
+	}
+	if !value.IsValid() {
+		return false
+	}
+	def := value.Get("default")
+	if def.Kind() == dyn.KindInvalid || def.Kind() == dyn.KindNil {
+		if fromDefault {
+			return false
+		}
+		if lookup := value.Get("lookup"); lookup.IsValid() && lookup.Kind() != dyn.KindNil {
+			return len(field) == 0
+		}
+		return true
+	}
+
+	cur := def
+	for len(field) > 0 {
+		if s, ok := cur.AsString(); ok {
+			if refPath, ok := dynvar.PureReferenceToPath(s); ok {
+				if refName, refField, refFromDefault, ok := parseVarReference(refPath); ok {
+					kind := "value"
+					if refFromDefault {
+						kind = "default"
+					}
+					key := dyn.NewPath(dyn.Key("variables"), dyn.Key(refName), dyn.Key(kind)).Append(refField...).String()
+					if slices.Contains(seen, key) {
+						return false
+					}
+					return varFieldExistsInTarget(refName, refField.Append(field...), refFromDefault, target, unselected, append(seen, key))
+				}
+			}
+			return false
+		}
+		next, err := dyn.GetByPath(cur, field[:1])
+		if err != nil {
+			return false
+		}
+		cur = next
+		field = field[1:]
+	}
+	return true
 }

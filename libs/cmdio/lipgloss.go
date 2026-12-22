@@ -3,113 +3,57 @@ package cmdio
 import (
 	"bytes"
 	"context"
+	"image/color"
 	"io"
-	"sync"
+	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 )
 
 // This file owns how cmdio colors styled output: which color profile a writer
-// gets (NewRenderer), stripping or downsampling at write time (Renderer.Writer),
-// and the Color, LightDark and Hyperlink helpers whose
-// lipgloss counterparts change shape in v2. Callers still use lipgloss.Style
-// and lipgloss.Width directly.
+// gets (NewRenderer), stripping or downsampling at write time (Renderer.Writer
+// and Renderer.Render), and the Color, LightDark and Hyperlink helpers.
+// Callers still use lipgloss.Style and lipgloss.Width directly.
 //
 // Callers write styled strings through Renderer.Writer because that is where
-// lipgloss v2 applies the profile: v2 styles always emit full-color SGR.
+// the profile is applied: lipgloss v2 styles always emit full-color SGR.
+// Bubble Tea programs get a profile via tea.WithColorProfile (see
+// teaprogram.go).
 
-// Color is a color value accepted by lipgloss styles: lipgloss.TerminalColor
-// on v1, image/color.Color on v2. Palettes and signatures use it instead of the
-// concrete lipgloss.Color string type, which v2 turns into a function.
-type Color = lipgloss.TerminalColor
+// Color is a color value accepted by lipgloss styles. Any image/color.Color
+// works; lipgloss.Color returns one.
+type Color = color.Color
 
 // Renderer carries the color profile for output written to a specific writer.
 type Renderer struct {
-	lg      *lipgloss.Renderer
 	profile colorprofile.Profile
 }
 
 // NewRenderer returns a renderer targeting w, along with whether w supports
-// color. The profile is the one cmdio decided for terminal streams (see
+// color. When it does not (NO_COLOR, TERM=dumb, or w is piped or redirected)
+// output written through Writer has all escape sequences stripped. Otherwise
+// the profile is the one cmdio decided for terminal streams (see
 // Capabilities.withTerminalColor), so styles agree with the color helpers.
-// When w doesn't support color, styles minted from the renderer emit no SGR
-// escapes and output written through Writer has all escape sequences stripped.
 func NewRenderer(ctx context.Context, w io.Writer) (*Renderer, bool) {
 	color := SupportsColor(ctx, w)
-	return rendererFor(w, fromContext(ctx).capabilities, color), color
+	return rendererFor(fromContext(ctx).capabilities, color), color
 }
 
-// rendererFor returns the renderer for w, a stream of c, colored when color is
-// true. The profile comes from c's capability flags, not from probing w, so
-// test writers count as the terminals they stand for; w only ties the renderer
-// to the stream it styles for.
-func rendererFor(w io.Writer, c Capabilities, color bool) *Renderer {
-	profile := colorprofile.NoTTY
-	termProfile := termenv.Ascii
-	if color {
-		profile = colorprofileFromTermenv(c.termProfile)
-		termProfile = c.termProfile
+// rendererFor returns the renderer for a stream of c that is colored when
+// color is true. cmdIO's own streams decide color from their capability flags
+// rather than from the writer, so test writers count as the terminals they
+// stand for.
+func rendererFor(c Capabilities, color bool) *Renderer {
+	if !color {
+		return &Renderer{profile: colorprofile.NoTTY}
 	}
-	// WithProfile keeps termenv from probing w and the process environment at
-	// construction; SetColorProfile is what lipgloss styles consult.
-	lg := lipgloss.NewRenderer(w, termenv.WithProfile(termProfile))
-	lg.SetColorProfile(termProfile)
-	return &Renderer{lg: lg, profile: profile}
+	return &Renderer{profile: colorprofileFromTermenv(c.termProfile)}
 }
 
-// NewStyle returns a style whose colors are rendered for this renderer.
-func (r *Renderer) NewStyle() lipgloss.Style {
-	return r.lg.NewStyle()
-}
-
-// Profile returns the renderer's color profile. On v1, styles minted from the
-// renderer already render at it; Writer only acts when color is off.
-func (r *Renderer) Profile() colorprofile.Profile {
-	return r.profile
-}
-
-// Writer wraps w so styled strings written to it match the renderer's profile.
-// When color is off it strips every escape sequence. When color is on it
-// passes output through unchanged: on v1, styles minted from this renderer
-// already render at its profile. (On v2 the writer always downsamples.)
-//
-// Stripping works per Write call, as colorprofile.Writer does, so an escape
-// sequence split across two writes leaks its tail. Write whole styled strings.
-func (r *Renderer) Writer(w io.Writer) io.Writer {
-	if r.profile != colorprofile.NoTTY {
-		return w
-	}
-	return &profileWriter{w: w, profile: r.profile}
-}
-
-// LightDark returns a function picking the light or dark variant of a color,
-// mirroring lipgloss v2's LightDark.
-func LightDark(isDark bool) func(light, dark Color) Color {
-	return func(light, dark Color) Color {
-		if isDark {
-			return dark
-		}
-		return light
-	}
-}
-
-// HasDarkBackground reports whether the terminal on stdout has a dark
-// background, queried at most once. It defaults to true when stdout isn't a
-// terminal that can be queried, even if stderr is one.
-var HasDarkBackground = sync.OnceValue(lipgloss.HasDarkBackground)
-
-// Hyperlink wraps label in an OSC 8 terminal hyperlink to url. Callers decide
-// whether the target supports it; output written through a color-less
-// Renderer.Writer has the escape stripped.
-func Hyperlink(url, label string) string {
-	const osc8, st = "\x1b]8;;", "\x1b\\"
-	return osc8 + url + st + label + osc8 + st
-}
-
-// colorprofileFromTermenv maps the termenv profile lipgloss v1 renders with to
-// the colorprofile profile Renderer.Profile reports.
+// colorprofileFromTermenv maps a termenv profile to the colorprofile one
+// lipgloss v2 and Bubble Tea use.
 func colorprofileFromTermenv(p termenv.Profile) colorprofile.Profile {
 	switch p {
 	case termenv.TrueColor:
@@ -123,10 +67,51 @@ func colorprofileFromTermenv(p termenv.Profile) colorprofile.Profile {
 	}
 }
 
+// NewStyle returns a style to be written through this renderer's Writer.
+func (r *Renderer) NewStyle() lipgloss.Style {
+	return lipgloss.NewStyle()
+}
+
+// Profile returns the color profile output is downsampled to.
+func (r *Renderer) Profile() colorprofile.Profile {
+	return r.profile
+}
+
+// Writer wraps w so styled strings written to it are downsampled to the
+// renderer's profile; when color is off it strips every escape sequence.
+//
+// Downsampling works per Write call, as colorprofile.Writer does, so an escape
+// sequence split across two writes leaks its tail. Write whole styled strings.
+func (r *Renderer) Writer(w io.Writer) io.Writer {
+	return &profileWriter{w: w, profile: r.profile}
+}
+
+// Render downsamples an already-styled string to the renderer's profile.
+func (r *Renderer) Render(s string) string {
+	var b strings.Builder
+	_, _ = r.Writer(&b).Write([]byte(s))
+	return b.String()
+}
+
+// LightDark returns a function picking the light or dark variant of a color.
+// It is lipgloss.LightDark; callers go through cmdio so palettes don't depend
+// on the lipgloss major version.
+func LightDark(isDark bool) func(light, dark Color) Color {
+	return lipgloss.LightDark(isDark)
+}
+
+// Hyperlink wraps label in an OSC 8 terminal hyperlink to url. Callers decide
+// whether the target supports it; output written through a color-less
+// Renderer.Writer has the escape stripped.
+func Hyperlink(url, label string) string {
+	const osc8, st = "\x1b]8;;", "\x1b\\"
+	return osc8 + url + st + label + osc8 + st
+}
+
 // profileWriter rewrites b for profile before writing it to w and reports the
 // count in terms of the caller's bytes. colorprofile.Writer reports the length
 // of the rewritten output, which io.Copy and friends would treat as a short
-// write whenever escapes were stripped.
+// write whenever escapes were stripped or downsampled.
 type profileWriter struct {
 	w       io.Writer
 	profile colorprofile.Profile

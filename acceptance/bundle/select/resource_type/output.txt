@@ -25,6 +25,7 @@ Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged, 4 not selected
 === bundle deploy --select 'jobs.*'
 
 >>> [CLI] bundle deploy --select jobs.*
+Bundle "select-type" path: /Workspace/Users/[USERNAME]/.bundle/select-type/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-type/default/files...
 Created jobs.alpha
 Created jobs.alpha.permissions

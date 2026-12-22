@@ -66,6 +66,13 @@ func applyState(ctx context.Context, b *bundle.Bundle, state ExportedResourcesMa
 		jrconfig.ResolvedJobID = rstate.JobID
 	}
 
+	// Load each postgres project's uid (for the URL only).
+	for name, pconfig := range b.Config.Resources.PostgresProjects {
+		if rstate, ok := state["resources.postgres_projects."+name]; ok {
+			pconfig.Uid = rstate.Uid
+		}
+	}
+
 	// Merge dashboard etags into configuration.
 	for resourceKey, dstate := range state {
 		// Check if this is a dashboard resource key

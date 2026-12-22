@@ -92,7 +92,9 @@ func newCreate() *cobra.Command {
   Arguments:
     ENTITY_NAME: The fully qualified name of the entity to which the tag is assigned
     TAG_KEY: The key of the tag
-    ENTITY_TYPE: The type of the entity to which the tag is assigned.`
+    ENTITY_TYPE: The type of the entity to which the tag is assigned. Canonical values are
+      plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+      "volumes", "model-versions", "model-services", "mcp-services".`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -188,7 +190,9 @@ func newDelete() *cobra.Command {
   [Manage tag policy permissions]: https://docs.databricks.com/aws/en/admin/tag-policies/manage-permissions
 
   Arguments:
-    ENTITY_TYPE: The type of the entity to which the tag is assigned.
+    ENTITY_TYPE: The type of the entity to which the tag is assigned. Canonical values are
+      plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+      "volumes", "model-versions", "model-services", "mcp-services".
     ENTITY_NAME: The fully qualified name of the entity to which the tag is assigned
     TAG_KEY: Required. The key of the tag to delete`
 
@@ -250,7 +254,9 @@ func newGet() *cobra.Command {
   Gets a tag assignment for an Unity Catalog entity by tag key.
 
   Arguments:
-    ENTITY_TYPE: The type of the entity to which the tag is assigned.
+    ENTITY_TYPE: The type of the entity to which the tag is assigned. Canonical values are
+      plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+      "volumes", "model-versions", "model-services", "mcp-services".
     ENTITY_NAME: The fully qualified name of the entity to which the tag is assigned
     TAG_KEY: Required. The key of the tag`
 
@@ -331,7 +337,9 @@ func newList() *cobra.Command {
   end of results has been reached.
 
   Arguments:
-    ENTITY_TYPE: The type of the entity to which the tag is assigned.
+    ENTITY_TYPE: The type of the entity to which the tag is assigned. Canonical values are
+      plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+      "volumes", "model-versions", "model-services", "mcp-services".
     ENTITY_NAME: The fully qualified name of the entity to which the tag is assigned`
 
 	cmd.Annotations = make(map[string]string)
@@ -411,7 +419,9 @@ func newUpdate() *cobra.Command {
   [Manage tag policy permissions]: https://docs.databricks.com/aws/en/admin/tag-policies/manage-permissions
 
   Arguments:
-    ENTITY_TYPE: The type of the entity to which the tag is assigned.
+    ENTITY_TYPE: The type of the entity to which the tag is assigned. Canonical values are
+      plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+      "volumes", "model-versions", "model-services", "mcp-services".
     ENTITY_NAME: The fully qualified name of the entity to which the tag is assigned
     TAG_KEY: The key of the tag
     UPDATE_MASK: The field mask must be a single string, with multiple fields separated by

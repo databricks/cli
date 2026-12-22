@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "destroy-dashboard-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/destroy-dashboard-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/destroy-dashboard-[UNIQUE_NAME]/default/files...
 Created dashboards.dashboard1
 Files: 3 uploaded, 0 deleted
@@ -24,3 +25,6 @@ Destroy: 1 deleted
   "lifecycle_state": "TRASHED",
   "parent_path": "/Users/[USERNAME]/Trash"
 }
+
+>>> [CLI] lakeview trash [DASHBOARD_ID]
+Error: dashboard [dashboards/[DASHBOARD_ID]] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]

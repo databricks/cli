@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -524,6 +526,107 @@ func TestLogsCommandRepeatsRunLinkAfterStreaming(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestLogsNodeScope(t *testing.T) {
+	tests := []struct {
+		name             string
+		acceleratorCount int
+		args             []string
+		terminal         bool
+		pastRetry        bool
+		want             string
+	}{
+		{
+			name:             "multinode",
+			acceleratorCount: 16,
+			args:             []string{"--follow"},
+			want:             "Streaming logs from node 0 of 2...\n",
+		},
+		{
+			name:             "explicit node",
+			acceleratorCount: 16,
+			args:             []string{"--follow", "--node", "1"},
+			want:             "Streaming logs from node 1 of 2...\n",
+		},
+		{
+			name:             "single node",
+			acceleratorCount: 8,
+			args:             []string{"--follow"},
+		},
+		{
+			name: "unresolved node count",
+			args: []string{"--follow"},
+		},
+		{
+			name:             "json",
+			acceleratorCount: 16,
+			args:             []string{"--follow", "--output", "json"},
+		},
+		{
+			name:             "completed",
+			acceleratorCount: 16,
+			args:             []string{"--follow"},
+			terminal:         true,
+			want:             "Showing logs from node 0 of 2...\n",
+		},
+		{
+			name:             "past retry",
+			acceleratorCount: 16,
+			args:             []string{"--follow", "--retry", "0"},
+			pastRetry:        true,
+			want:             "Showing logs from node 0 of 2...\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			oldPollInterval := bricklensPollInterval
+			bricklensPollInterval = time.Millisecond
+			t.Cleanup(func() { bricklensPollInterval = oldPollInterval })
+			var runGets atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				switch {
+				case request.URL.Path == "/api/2.2/jobs/runs/get":
+					state := `"state":{"life_cycle_state":"RUNNING"}`
+					if runGets.Add(1) > 1 || tt.terminal {
+						state = `"end_time":1700000012000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"}`
+					}
+					laterAttempt := ""
+					if tt.pastRetry {
+						laterAttempt = `,{"run_id":3,"attempt_number":1}`
+					}
+					_, _ = fmt.Fprintf(writer, `{"run_id":1,"start_time":1700000000000,%s,"tasks":[{"run_id":2,"attempt_number":0,"ai_runtime_task":{"deployments":[{"compute":{"accelerator_type":"GPU_8xH100","accelerator_count":%d}}]}}%s]}`, state, tt.acceleratorCount, laterAttempt)
+				case strings.HasSuffix(request.URL.Path, "/logs"):
+					_, _ = writer.Write([]byte(`{"log_records":[{"time_unix_nano":1700000001000000000,"body":"training log"}]}`))
+				default:
+					_, _ = writer.Write([]byte(`{}`))
+				}
+			}))
+			t.Cleanup(srv.Close)
+
+			var stdout, stderr bytes.Buffer
+			output := flags.OutputText
+			if slices.Contains(tt.args, "json") {
+				output = flags.OutputJSON
+			}
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+			ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+			cmd := withOutput(newLogsCommand(), output)
+			cmd.SetContext(ctx)
+			cmd.SetOut(&stdout)
+			require.NoError(t, cmd.ParseFlags(tt.args))
+			require.NoError(t, cmd.RunE(cmd, []string{"1"}))
+
+			assert.Empty(t, stderr.String())
+			if tt.want == "" {
+				assert.NotContains(t, stdout.String(), " logs from node ")
+			} else {
+				assert.True(t, strings.HasPrefix(stdout.String(), tt.want), stdout.String())
+			}
+			assert.Contains(t, stdout.String(), "training log")
+		})
 	}
 }
 
