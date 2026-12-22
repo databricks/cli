@@ -1,0 +1,9 @@
+
+=== get returns an array
+
+=== list returns an object in place of the policies array
+
+=== get with --debug
+
+=== get with --log-level info
+Info: failed execution

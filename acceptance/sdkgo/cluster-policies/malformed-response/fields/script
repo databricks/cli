@@ -1,0 +1,6 @@
+# KD-40: The classic decoder retries the value as a string before reporting the error.
+title "a number in a boolean field"
+decode_error get a-policy &> out.bool.$DATABRICKS_CLI_GO_SDK.txt
+
+title "a fractional number in an int64 field"
+decode_error list &> out.int64.$DATABRICKS_CLI_GO_SDK.txt
