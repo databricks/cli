@@ -352,25 +352,37 @@ func TestRecordStateStateOnlyUpdate(t *testing.T) {
 	})
 }
 
-// A bind's state-only update records a resource the state has no entry for: the config-derived state
-// is saved, also for a resource without an internal ID, which has no stale ID to detect.
+// A bind's state-only update records a resource the state has no entry for, or only a legacy one
+// with an empty ID: the config-derived state is saved, also for a resource without an internal ID,
+// which has no stale ID to detect.
 func TestRecordStateSavesTheConfigForAResourceTheStateLacks(t *testing.T) {
 	adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", nil)
 	require.NoError(t, err)
 	require.False(t, adapter.HasInternalID())
 
 	const key = "resources.fakes.foo"
-	path := filepath.Join(t.TempDir(), "resources.json")
-	db := &dstate.DeploymentState{}
-	require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
-	d := &DeploymentUnit{ResourceKey: key, Adapter: adapter}
-	require.NoError(t, d.RecordState(t.Context(), db, "bound-id", &emptyIDState{Name: "foo"}, &deployplan.PlanEntry{}))
+	for name, seed := range map[string]bool{"no entry": false, "legacy entry with an empty ID": true} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "resources.json")
+			if seed {
+				seedDeploymentState(t, path, key, "", &emptyIDState{Name: "old"}, nil)
+			}
+			db := &dstate.DeploymentState{}
+			require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+			if seed {
+				_, ok := db.GetResourceEntry(key)
+				require.True(t, ok)
+			}
+			d := &DeploymentUnit{ResourceKey: key, Adapter: adapter}
+			require.NoError(t, d.RecordState(t.Context(), db, "bound-id", &emptyIDState{Name: "foo"}, &deployplan.PlanEntry{}))
 
-	entry := finalizedStateEntry(t, db, path, key)
-	assert.Equal(t, "bound-id", entry.ID)
-	var got emptyIDState
-	require.NoError(t, json.Unmarshal(entry.State, &got))
-	assert.Equal(t, "foo", got.Name)
+			entry := finalizedStateEntry(t, db, path, key)
+			assert.Equal(t, "bound-id", entry.ID)
+			var got emptyIDState
+			require.NoError(t, json.Unmarshal(entry.State, &got))
+			assert.Equal(t, "foo", got.Name)
+		})
+	}
 }
 
 func TestDeletePermissionWarningFollowsStateRemoval(testingT *testing.T) {

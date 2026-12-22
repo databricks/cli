@@ -389,7 +389,8 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 
 // RecordState saves the resource's state at its ID without a backend call, for a state-only update
 // (see PlanEntry.StateOnly). Three cases, which differ in what they keep:
-//   - The state has no entry for the resource, which a bind records, or the entry adopts a resource
+//   - The state has no entry for the resource (or a legacy one with an empty ID), which a bind
+//     records, or the entry adopts a resource
 //     that already matches the config. newState, the config-derived state, is saved (for a bind as
 //     StateWithoutApply gives it), with the internal ID from the remote state.
 //   - The saved state lacks an internal ID or holds a stale one (see staleInternalID). newState
@@ -404,7 +405,10 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	}
 
 	state := persisted
-	_, saved := db.GetResourceEntry(d.ResourceKey)
+	// A legacy entry with an empty ID holds no state of the resource, which a bind records as for a
+	// missing entry.
+	entry, ok := db.GetResourceEntry(d.ResourceKey)
+	saved := ok && entry.ID != ""
 	fromConfig := !saved
 	if saved && d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
 		remote, err := d.Adapter.RemapState(planEntry.RemoteState)
