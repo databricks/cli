@@ -1,5 +1,12 @@
+$CLI tables create mytable main default EXTERNAL DELTA s3://bucket/mytable > LOG.table
+rm -f "$OUT_REQUESTS"
+
 trace $CLI tables update main.default.mytable --owner someone@example.com
 trace $CLI tables update main.default.mytable --json '{"owner": "other@example.com"}'
 
+# The update answers with no body, so a get shows that it took.
+title "The table's owner after the updates"
+trace $CLI tables get main.default.mytable | gron.py | grep '^json.owner '
+
 title "Recorded requests"
-trace print_requests.py --get //unity-catalog/tables
+trace print_requests.py //unity-catalog/tables

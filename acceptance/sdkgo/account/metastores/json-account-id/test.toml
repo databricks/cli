@@ -1,8 +1,0 @@
-# Each SDK sends the request to one of the two accounts.
-[[Server]]
-Pattern = "POST /api/2.0/accounts/abc-123/metastores"
-Response.Body = '{"metastore_info": {"metastore_id": "metastore-1", "name": "metastore"}}'
-
-[[Server]]
-Pattern = "POST /api/2.0/accounts/other-456/metastores"
-Response.Body = '{"metastore_info": {"metastore_id": "metastore-1", "name": "metastore"}}'
