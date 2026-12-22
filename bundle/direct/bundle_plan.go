@@ -1260,7 +1260,8 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 		if parent == nil {
 			continue
 		}
-		remote, verified, missing, other, err := b.readUnderMovedParent(ctx, adapter, dbentry, id)
+		remote, verified, missing, otherID, err := b.readUnderMovedParent(ctx, adapter, dbentry, id)
+		other := otherID != ""
 		if err != nil {
 			return fmt.Errorf("%s: %w", resourceKey, err)
 		}
@@ -1275,6 +1276,12 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 			if foundID != "" {
 				id, verified, missing, other = foundID, true, false, false
 			}
+		}
+		if !entry.Gone && entry.RemoteState != nil && remote == nil && !verified && adapter.ResourceConfig().MovesWithParent {
+			// Still at its recorded ID, and not under the parent's new one: in case its type does not
+			// follow the parent's rename (only those with ParentIDFields are known to), it is deleted
+			// there, as for a parent that was not renamed.
+			continue
 		}
 		// Whatever is at the recorded ID now is not in the bundle's parent, so it is never the target.
 		entry.Gone = true
@@ -1293,7 +1300,10 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 			continue
 		case (missing || other) && searched:
 			// Not in the parent under any name (see searchUnderMovedParent): deleted, or moved out of
-			// it, where the parent's delete does not take it along.
+			// it, where the parent's delete does not take it along. Another object at its name may be
+			// the bundle's, deleted and created again, which the parent's delete takes along: as at a
+			// recorded ID (see findDeleteTarget), lifecycle.prevent_destroy still blocks it.
+			b.noteOtherObject(resourceKey, adapter, dbentry, id, otherID)
 			continue
 		case parent.deleted:
 			// Not verified, or not found: a 404 cannot tell a resource renamed too (or moved by the
@@ -1302,6 +1312,7 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 			entry.Gone = false
 			entry.WithParent = parent.key
 		default:
+			b.noteOtherObject(resourceKey, adapter, dbentry, id, otherID)
 			if remote != nil {
 				logdiag.LogDiag(ctx, diag.Warningf("%s: found at id=%q under its renamed parent, but without an internal ID to check that it is the bundle's, so no delete is sent for it, and its entry is dropped from the deployment state. If it is the bundle's, delete it outside the bundle.",
 					resourceKey, id)[0])
@@ -1315,6 +1326,17 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 		}
 	}
 	return nil
+}
+
+// noteOtherObject records, for warnOtherObjects, that the object at id under a renamed parent is
+// another one than the resource recorded in dbentry (otherID is its internal ID; empty if none).
+func (b *DeploymentBundle) noteOtherObject(resourceKey string, adapter *dresources.Adapter, dbentry dstate.ResourceEntry, id, otherID string) {
+	if otherID == "" {
+		return
+	}
+	if state, err := parseState(adapter.StateType(), dbentry.State); err == nil {
+		b.otherObjects.Store(resourceKey, otherObjectMessage(adapter, id, state, otherID))
+	}
 }
 
 // movedParent is a UC resource this plan found at another ID than its recorded one.
@@ -1368,17 +1390,17 @@ func underMovedParent(parents []*movedParent, id string) (*movedParent, string) 
 // readUnderMovedParent reads the resource recorded in dbentry at id, under its parent's new ID. It
 // returns what it read there (nil if nothing, or if the read is forbidden), whether that is
 // verified (it has the recorded internal ID), whether the read found nothing there (missing), and
-// whether another object is there (other: another internal ID), which is not returned. A read that
-// fails other than with a missing resource or a permission error fails the plan.
-func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dresources.Adapter, dbentry dstate.ResourceEntry, id string) (remote any, verified, missing, other bool, err error) {
+// the internal ID of another object there (otherID), which is not returned. A read that fails other
+// than with a missing resource or a permission error fails the plan.
+func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dresources.Adapter, dbentry dstate.ResourceEntry, id string) (remote any, verified, missing bool, otherID string, err error) {
 	savedInternalID := ""
 	if hasRecordedInternalID(adapter, dbentry) {
 		state, err := parseState(adapter.StateType(), dbentry.State)
 		if err != nil {
-			return nil, false, false, false, fmt.Errorf("interpreting state: %w", err)
+			return nil, false, false, "", fmt.Errorf("interpreting state: %w", err)
 		}
 		if savedInternalID, err = adapter.InternalID(state); err != nil {
-			return nil, false, false, false, err
+			return nil, false, false, "", err
 		}
 	}
 	remote, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
@@ -1386,21 +1408,25 @@ func (b *DeploymentBundle) readUnderMovedParent(ctx context.Context, adapter *dr
 	})
 	if err != nil {
 		if apierr.IsMissing(err) {
-			return nil, false, true, false, nil
+			return nil, false, true, "", nil
 		}
-		return nil, false, false, false, ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("reading id=%q under its renamed parent", id))
+		return nil, false, false, "", ignoreMissingOrForbidden(ctx, err, fmt.Sprintf("reading id=%q under its renamed parent", id))
 	}
 	if savedInternalID == "" {
-		return remote, false, false, false, nil
+		return remote, false, false, "", nil
 	}
-	ok, err := hasInternalIDOf(adapter, remote, savedInternalID)
+	remapped, err := adapter.RemapState(remote)
 	if err != nil {
-		return nil, false, false, false, err
+		return nil, false, false, "", err
 	}
-	if !ok {
-		return nil, false, false, true, nil
+	found, err := adapter.InternalID(remapped)
+	if err != nil {
+		return nil, false, false, "", err
 	}
-	return remote, true, false, false, nil
+	if found != savedInternalID {
+		return nil, false, false, found, nil
+	}
+	return remote, true, false, "", nil
 }
 
 // searchUnderMovedParent looks for the resource recorded in dbentry by its internal ID under its
