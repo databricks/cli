@@ -18,7 +18,7 @@ musterr trace env -u BUNDLE_VAR_api_header $CLI bundle deploy --plan .databricks
 title "deploy from the saved plan with an empty sensitive variable"
 print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
 musterr trace env BUNDLE_VAR_api_credential= $CLI bundle deploy --plan .databricks/plan.json
-echo "state-changing requests sent by the failed deploy: $(print_requests.py ^//telemetry-ext --dms --oneline | wc -l)"
+echo "state-changing requests sent by the failed deploy: $(print_requests.py ^//telemetry-ext --dms --oneline | wc -l | tr -d ' ')"
 
 title "deploy from the saved plan with the sensitive variables supplied"
 trace $CLI bundle deploy --plan .databricks/plan.json | contains.py "${SECRETS[@]}"
