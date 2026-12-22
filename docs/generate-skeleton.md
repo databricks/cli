@@ -12,8 +12,9 @@ databricks entity-tag-assignments create --generate-skeleton > body.json
 ```
 
 The bare option is equivalent to `--generate-skeleton=full`. Use `=required`,
-not a separate argument, to select the smaller body. Full mode includes optional
-fields and may include output-only fields populated by the service. Required
+not a separate argument, to select the smaller body. Both modes leave out
+output-only fields, which only the service sets. Full mode includes every other
+field, optional ones too. Required
 mode recursively includes fields whose SDK JSON tags do not allow omission
 (`omitempty` or `omitzero`). This reflects JSON serialization, not which fields
 the API requires. The API may require additional fields, including fields inside
@@ -24,10 +25,10 @@ The skeleton describes the same JSON input for either supported Go SDK. For
 commands whose JSON body is a nested request field, only that body is printed;
 path and query parameters are not added to it.
 
-Before submitting the body, remove output-only fields and fields that do not
-apply to your request, then replace the remaining placeholders. For example,
-the full skeleton for `entity-tag-assignments create` includes `source_type`,
-`update_time`, and `updated_by`; remove these service-populated fields.
+Before submitting the body, remove fields that do not apply to your request,
+then replace the remaining placeholders. For example, the full skeleton for
+`entity-tag-assignments create` leaves out the output-only `source_type`,
+`update_time`, and `updated_by`, but keeps the optional `tag_value`.
 
 Strings, enums, timestamps, durations, and base64 data start as `""`; numbers
 start as `0`, and booleans as `false`. Arrays show one example element. Maps use

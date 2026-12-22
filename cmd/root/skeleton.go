@@ -29,7 +29,7 @@ const flagGenerateSkeleton = "generate-skeleton"
 func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 	var mode string
 	flags.EnumVar(cmd.Flags(), &mode, flagGenerateSkeleton, "mode",
-		`Print a JSON template and exit without authentication (full may include output-only fields; required includes only fields the request type never omits; the API may require more).`,
+		`Print a JSON template and exit without authentication (full includes every field you can set; required includes only fields the request type never omits; the API may require more).`,
 		"full", "required")
 	cmd.Flags().Lookup(flagGenerateSkeleton).NoOptDefVal = "full"
 
@@ -78,7 +78,7 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 			return preRun(cmd, args)
 		}
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
-			skeleton, err := jsonSkeleton(reflect.TypeFor[T](), mode == "required")
+			skeleton, err := jsonSkeleton(reflect.TypeFor[T](), mode == "required", skeletonOutputOnlyFields)
 			if err != nil {
 				return err
 			}
@@ -92,21 +92,30 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 	}
 }
 
-func jsonSkeleton(typ reflect.Type, requiredOnly bool) (any, error) {
+// jsonSkeleton returns the JSON template of typ. outputOnly maps an SDK type
+// ("<package>.<Type>") to the JSON fields only the service sets, which it leaves out.
+func jsonSkeleton(typ reflect.Type, requiredOnly bool, outputOnly map[string][]string) (any, error) {
 	var skeleton any
 	containers := map[*structpath.PatternNode]any{}
+	// The struct types whose fields an object holds: its own, and those of the
+	// embedded structs that JSON flattens into it.
+	owners := map[*structpath.PatternNode][]reflect.Type{}
 	err := structwalk.WalkType(typ, func(path *structpath.PatternNode, typ reflect.Type, field *reflect.StructField) bool {
+		for typ.Kind() == reflect.Pointer {
+			typ = typ.Elem()
+		}
 		if field != nil {
 			if structaccess.IsFlattenedEmbed(*field) {
+				owners[path] = append(owners[path], typ)
 				return true
 			}
 			tag := structtag.JSONTag(field.Tag.Get("json"))
 			if requiredOnly && (tag.OmitEmpty() || tag.OmitZero()) {
 				return false
 			}
-		}
-		for typ.Kind() == reflect.Pointer {
-			typ = typ.Elem()
+			if name, ok := path.StringKey(); ok && isOutputOnly(outputOnly, owners[path.Parent()], name) {
+				return false
+			}
 		}
 		var value any
 		var descend bool
@@ -122,6 +131,7 @@ func jsonSkeleton(typ reflect.Type, requiredOnly bool) (any, error) {
 			default:
 				value = map[string]any{}
 				descend = true
+				owners[path] = append(owners[path], typ)
 			}
 		case reflect.Slice, reflect.Array:
 			if typ.Kind() == reflect.Slice && typ.Elem().Kind() == reflect.Uint8 {
@@ -157,4 +167,17 @@ func jsonSkeleton(typ reflect.Type, requiredOnly bool) (any, error) {
 		return descend
 	})
 	return skeleton, err
+}
+
+// isOutputOnly reports whether outputOnly lists the field name for one of the
+// struct types that hold it.
+func isOutputOnly(outputOnly map[string][]string, owners []reflect.Type, name string) bool {
+	for _, owner := range owners {
+		pkg := owner.PkgPath()
+		key := pkg[strings.LastIndex(pkg, "/")+1:] + "." + owner.Name()
+		if slices.Contains(outputOnly[key], name) {
+			return true
+		}
+	}
+	return false
 }

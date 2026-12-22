@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/internal/clijson"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -73,6 +74,25 @@ func TestTemplateSkipsGenerateSkeletonForNonJSON(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(src, "root.RegisterGenerateSkeleton["))
 	assert.Contains(t, src, "cmd.AddCommand(newGet())")
 	assert.Contains(t, src, "cmd.AddCommand(newHttpRequest())")
+}
+
+func TestRenderSkeletonOutputOnlyListsOutputOnlyFields(t *testing.T) {
+	src, err := renderSkeletonOutputOnly(map[string]*clijson.SchemaJSON{
+		"testpkg.Widget": {Fields: map[string]*clijson.SchemaFieldJSON{
+			"update_time": {Behaviors: []string{"OUTPUT_ONLY"}},
+			"name":        {Behaviors: []string{"IMMUTABLE"}},
+			"id":          {Behaviors: []string{"IDENTIFIER", "OUTPUT_ONLY"}},
+			"comment":     {},
+		}},
+		"testpkg.Settable": {Fields: map[string]*clijson.SchemaFieldJSON{
+			"value": {Behaviors: []string{"OPTIONAL"}},
+		}},
+	})
+	require.NoError(t, err)
+
+	assert.Contains(t, string(src), "package root\n")
+	assert.Contains(t, string(src), `"testpkg.Widget": {"id", "update_time"},`)
+	assert.NotContains(t, string(src), "testpkg.Settable")
 }
 
 func TestTemplateSharesSkeletonAfterSDKSelection(t *testing.T) {

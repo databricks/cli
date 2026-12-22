@@ -24,11 +24,8 @@
 {
   "entity_name": "",
   "entity_type": "",
-  "source_type": "",
   "tag_key": "",
-  "tag_value": "",
-  "update_time": "",
-  "updated_by": ""
+  "tag_value": ""
 }
 
 === Required mode recurses into the nested request body

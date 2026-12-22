@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,7 +20,12 @@ import (
 
 func skeletonJSON(t *testing.T, value any, requiredOnly bool) string {
 	t.Helper()
-	skeleton, err := jsonSkeleton(reflect.TypeOf(value), requiredOnly)
+	return skeletonJSONWithout(t, value, requiredOnly, nil)
+}
+
+func skeletonJSONWithout(t *testing.T, value any, requiredOnly bool, outputOnly map[string][]string) string {
+	t.Helper()
+	skeleton, err := jsonSkeleton(reflect.TypeOf(value), requiredOnly, outputOnly)
 	require.NoError(t, err)
 	raw, err := json.Marshal(skeleton)
 	require.NoError(t, err)
@@ -184,6 +190,44 @@ func TestJSONSkeletonEmbeddedFields(t *testing.T) {
 	}
 	assert.JSONEq(t, `{"before":"","required":"","optional":"","pointer":"","named":{"tagged":""},"Label":"","after":""}`, skeletonJSON(t, body{}, false))
 	assert.JSONEq(t, `{"before":"","required":"","pointer":"","Label":"","after":""}`, skeletonJSON(t, body{}, true))
+}
+
+type OutputOnlyStatus struct {
+	State   string `json:"state"`
+	Message string `json:"message,omitempty"`
+}
+
+type OutputOnlyAudit struct {
+	CreatedBy string `json:"created_by,omitempty"`
+	Comment   string `json:"comment,omitempty"`
+}
+
+type OutputOnlyBody struct {
+	Name     string             `json:"name"`
+	ID       string             `json:"id"`
+	Status   OutputOnlyStatus   `json:"status"`
+	Statuses []OutputOnlyStatus `json:"statuses"`
+	OutputOnlyAudit
+}
+
+func TestJSONSkeletonDropsOutputOnlyFields(t *testing.T) {
+	outputOnly := map[string][]string{
+		"root.OutputOnlyBody":   {"id"},
+		"root.OutputOnlyStatus": {"state"},
+		"root.OutputOnlyAudit":  {"created_by"},
+	}
+
+	assert.JSONEq(t, `{"name":"","status":{"message":""},"statuses":[{"message":""}],"comment":""}`,
+		skeletonJSONWithout(t, OutputOnlyBody{}, false, outputOnly))
+	assert.JSONEq(t, `{"name":"","status":{},"statuses":[{}]}`,
+		skeletonJSONWithout(t, OutputOnlyBody{}, true, outputOnly))
+}
+
+func TestJSONSkeletonDropsOutputOnlySDKFields(t *testing.T) {
+	// The generated table is keyed by the SDK's package and type name.
+	skeleton := skeletonJSONWithout(t, catalog.EntityTagAssignment{}, false, skeletonOutputOnlyFields)
+	assert.Contains(t, skeleton, `"tag_key"`)
+	assert.NotContains(t, skeleton, `"update_time"`)
 }
 
 // requestBody is a stand-in request struct for the flag-wiring tests.

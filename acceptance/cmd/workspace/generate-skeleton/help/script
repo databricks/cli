@@ -1,4 +1,4 @@
-title "Help advertises the single option beside --json"
+title "Help advertises the single option"
 trace $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --help
 
 title "No requests were made"
