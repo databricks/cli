@@ -134,9 +134,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    the cached result depends on. Check that the key covers each of them, so
    two calls that differ only in an input the key leaves out cannot share a
    result. Run such a pair through the change to see whether they share one.
-   Count hits and misses in the real caller at the default GOMAXPROCS, and
-   how often one CLI process reaches the cache at BASE and TARGET. A per-op
-   benchmark drop can be a gain that no single CLI run sees.
+   Count hits and misses in the real caller at the default GOMAXPROCS, where
+   concurrent first calls can all miss, and how often one CLI process calls
+   the cached function at BASE and at TARGET. A per-op benchmark drop can be
+   a gain that no single CLI run sees.
    Ask for a before and after on a realistic input, with the cold first call
    timed apart from warm calls, instead of a claim. Keep the input that adds
    work to the benchmark: the shipped input can hide an allocation cliff.
