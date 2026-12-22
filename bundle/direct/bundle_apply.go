@@ -276,17 +276,9 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			continue
 		}
 		id := initialDeleteIDs[action.ResourceKey]
-		adapter, err := b.getAdapterForKey(action.ResourceKey)
-		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter for delete verification: %w", action.ResourceKey, err))
-			continue
-		}
-		readCtx := nodeContext(dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources.")), action.ResourceKey)
-		_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-			return adapter.DoRead(ctx, id)
-		})
+		gone, err := b.readGone(ctx, action.ResourceKey, id)
 		switch {
-		case apierr.IsMissing(err):
+		case gone:
 			entry.Unbound = false
 			entry.UnboundByParent = false
 			entry.Deleted = true
@@ -338,17 +330,9 @@ func (b *DeploymentBundle) confirmGoneWithParent(ctx context.Context, resourceKe
 	if id == "" {
 		return true
 	}
-	adapter, err := b.getAdapterForKey(resourceKey)
-	if err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter for delete verification: %w", resourceKey, err))
-		return false
-	}
-	readCtx := dresources.WithResourceKey(ctx, strings.TrimPrefix(resourceKey, "resources."))
-	_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return adapter.DoRead(ctx, id)
-	})
+	gone, err := b.readGone(ctx, resourceKey, id)
 	switch {
-	case apierr.IsMissing(err):
+	case gone:
 		return true
 	case err != nil:
 		log.Warnf(ctx, "%s (id=%s), as its parent was deleted; could not confirm remote deletion: %s", deployplan.RemovedFromStateLine(resourceKey), id, err)
@@ -356,6 +340,23 @@ func (b *DeploymentBundle) confirmGoneWithParent(ctx context.Context, resourceKe
 		log.Warnf(ctx, "%s (id=%s), as its parent was deleted, but it still exists", deployplan.RemovedFromStateLine(resourceKey), id)
 	}
 	return false
+}
+
+// readGone reads the resource at id after its delete: gone if missing; not gone with a nil error if it
+// is still there; not gone with the error if it could not be read.
+func (b *DeploymentBundle) readGone(ctx context.Context, resourceKey, id string) (bool, error) {
+	adapter, err := b.getAdapterForKey(resourceKey)
+	if err != nil {
+		return false, fmt.Errorf("internal error: cannot get adapter for delete verification: %w", err)
+	}
+	readCtx := nodeContext(dresources.WithResourceKey(ctx, strings.TrimPrefix(resourceKey, "resources.")), resourceKey)
+	_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+		return adapter.DoRead(ctx, id)
+	})
+	if apierr.IsMissing(err) {
+		return true, nil
+	}
+	return false, err
 }
 
 // hasReferringDependents reports whether a node refers to key, rather than only ordering after it through
