@@ -242,9 +242,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      is expensive to repeat in a cloud run (a deploy, a break-glass call).
    - A test that calls its output a bug or known gap in its description or
      script comment needs a `Badness` note, so the known bug is recorded; ask
-     for it as a nit. The note can be in `test.toml`, in a parent directory's
-     (`Badness` is inherited, but `out.test.toml` does not list it), or in the
-     script as `# Badness:` or `title "Badness: ..."`.
+     for it as a nit. The note can be in the test's or a parent directory's
+     `test.toml` (`Badness` is inherited, but `out.test.toml` does not list
+     it), or in the script as `# Badness:` or `title "Badness: ..."`.
    - A test's `Badness` notes together must name every wrong line in the
      golden, not only the first, so a second cause does not stay unexplained.
      Check each one.
