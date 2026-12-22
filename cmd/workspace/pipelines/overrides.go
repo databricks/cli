@@ -140,19 +140,33 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 }
 
 // checkStateHint tells the user how to read the state of the update from the workspace that cmd
-// used. The command it prints is quoted for the shell of a user on goos, and left out when a value
-// cannot be quoted safely for that shell.
+// used. The command it prints is quoted for the shell of a user on goos. A workspace flag whose
+// value cannot be quoted safely for that shell is left out and named instead.
 func checkStateHint(cmd *cobra.Command, goos, pipelineID, updateID string) string {
 	getUpdate := cmd.Parent().CommandPath() + " get-update"
 	parts := []string{getUpdate}
-	for _, arg := range append([]string{pipelineID, updateID}, root.WorkspaceFlags(cmd)...) {
-		quoted, ok := shellquote.Arg(goos, arg)
+	for _, id := range []string{pipelineID, updateID} {
+		quoted, ok := shellquote.Arg(goos, id)
 		if !ok {
-			return fmt.Sprintf("Check its state with %s, passing the pipeline ID, the update ID and the same --target and --profile as this command", getUpdate)
+			return "Check its state with " + getUpdate
 		}
 		parts = append(parts, quoted)
 	}
-	return "Check its state with: " + strings.Join(parts, " ")
+	var unquotable []string
+	flags := root.WorkspaceFlags(cmd)
+	for i := 0; i < len(flags); i += 2 {
+		value, ok := shellquote.Arg(goos, flags[i+1])
+		if !ok {
+			unquotable = append(unquotable, flags[i])
+			continue
+		}
+		parts = append(parts, flags[i], value)
+	}
+	hint := "Check its state with: " + strings.Join(parts, " ")
+	if len(unquotable) > 0 {
+		hint += ", adding the " + strings.Join(unquotable, " and ") + " of this command"
+	}
+	return hint
 }
 
 // startUpdateRecorder records the ID of the update that the generated command starts,

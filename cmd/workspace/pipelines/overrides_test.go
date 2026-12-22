@@ -99,10 +99,10 @@ func TestCheckStateHint(t *testing.T) {
 			want:  `Check its state with: databricks pipelines get-update p1 u1 --target "dev west" --profile "CI West"`,
 		},
 		{
-			name:  "no command for a value that Windows shells expand",
+			name:  "a value that Windows shells expand is named, not printed",
 			goos:  "windows",
-			flags: map[string]string{"profile": "%USERNAME%"},
-			want:  "Check its state with databricks pipelines get-update, passing the pipeline ID, the update ID and the same --target and --profile as this command",
+			flags: map[string]string{"target": "dev", "profile": "%USERNAME%"},
+			want:  "Check its state with: databricks pipelines get-update p1 u1 --target dev, adding the --profile of this command",
 		},
 	}
 	for _, tc := range tests {
