@@ -32,6 +32,7 @@ cmd/account/metastores/climod.go linguist-generated=true
 cmd/account/metastores/metastores.go linguist-generated=true
 cmd/account/network-connectivity/climod.go linguist-generated=true
 cmd/account/network-connectivity/network-connectivity.go linguist-generated=true
+cmd/account/network-policies/climod.go linguist-generated=true
 cmd/account/network-policies/network-policies.go linguist-generated=true
 cmd/account/networks/networks.go linguist-generated=true
 cmd/account/o-auth-published-apps/o-auth-published-apps.go linguist-generated=true
