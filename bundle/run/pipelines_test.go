@@ -235,13 +235,17 @@ func TestWaitForPipelineUpdate_eventsErrorEndsTheWait(t *testing.T) {
 	assert.EqualError(t, err, "no access to events")
 }
 
+// After the first failed read of the progress events, the wait polls only the update's state.
 func TestWaitForPipelineUpdate_keepWaitingOnEventsError(t *testing.T) {
 	m := mocks.NewMockWorkspaceClient(t)
 	api := m.GetMockPipelinesAPI()
-	api.EXPECT().ListPipelineEventsAll(mock.Anything, mock.Anything).Return(nil, &apierr.APIError{StatusCode: 403, Message: "no access to events"})
+	api.EXPECT().ListPipelineEventsAll(mock.Anything, mock.Anything).Return(nil, &apierr.APIError{StatusCode: 403, Message: "no access to events"}).Once()
+	api.EXPECT().GetUpdateByPipelineIdAndUpdateId(mock.Anything, "p1", "u1").Return(&pipelines.GetUpdateResponse{
+		Update: &pipelines.UpdateInfo{State: pipelines.UpdateInfoStateRunning},
+	}, nil).Once()
 	api.EXPECT().GetUpdateByPipelineIdAndUpdateId(mock.Anything, "p1", "u1").Return(&pipelines.GetUpdateResponse{
 		Update: &pipelines.UpdateInfo{State: pipelines.UpdateInfoStateCompleted},
-	}, nil)
+	}, nil).Once()
 	ctx := cmdio.MockDiscard(t.Context())
 
 	state, err := WaitForPipelineUpdate(ctx, m.WorkspaceClient, "p1", "u1", WaitOptions{KeepWaitingOnEventsError: true})
