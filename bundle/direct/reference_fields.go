@@ -8,9 +8,9 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // UnknownReferenceField is a reference to a field that the target resource type does not have.
@@ -18,11 +18,11 @@ type UnknownReferenceField struct {
 	// Reference is the reference without "${" and "}", e.g. "resources.volumes.bar.non_existent".
 	Reference string
 
-	// Value is the config value that holds the reference.
-	Value dyn.Value
+	// Path is the path of the config value that holds the reference.
+	Path *structpath.PathNode
 
-	// Path is the path of Value in the config.
-	Path dyn.Path
+	// Locations are the locations of that value.
+	Locations []diag.Location
 
 	Err error
 }
@@ -47,7 +47,7 @@ func FindUnknownReferenceFields(configRoot *config.Root, plan *deployplan.Plan) 
 	for _, node := range slices.Sorted(maps.Keys(planned)) {
 		adapter := adapters[config.GetResourceTypeFromKey(node)]
 		// An error here is the plan's to report.
-		_ = walkReferences(configRoot.Value(), node, adapter.StateType(), func(path dyn.Path, _ *structpath.PathNode, v dyn.Value, ref dynvar.Ref) {
+		_ = walkReferences(configRoot, node, adapter.StateType(), func(path, _ *structpath.PathNode, ref structvar.Ref) {
 			seen := make(map[string]bool)
 			for _, target := range ref.References() {
 				if seen[target] || !strings.HasPrefix(target, "resources.") {
@@ -57,8 +57,8 @@ func FindUnknownReferenceFields(configRoot *config.Root, plan *deployplan.Plan) 
 				if err := checkReference(adapters, planned, target); err != nil {
 					result = append(result, UnknownReferenceField{
 						Reference: target,
-						Value:     v,
 						Path:      path,
+						Locations: configRoot.GetLocationsOf(path),
 						Err:       err,
 					})
 				}
