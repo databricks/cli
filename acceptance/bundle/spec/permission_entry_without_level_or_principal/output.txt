@@ -16,9 +16,9 @@
 === secret scope entry without principal
 
 >>> [CLI] bundle validate -t secret_scope_no_principal
-Error: secret scope permission principal is required
+Error: permission principal is required
   at resources.secret_scopes.my_scope.permissions[0]
-  in databricks.yml:21:11
+  in databricks.yml:23:15
 
 Set one of user_name, group_name or service_principal_name
 

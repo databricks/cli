@@ -47,3 +47,11 @@
     "update_mask": "*"
   }
 }
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {},
+    "update_mask": "guidelines"
+  }
+}
