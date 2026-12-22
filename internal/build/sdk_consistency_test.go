@@ -30,6 +30,8 @@ type goSDK struct {
 }
 
 var (
+	// Genkit records the OpenAPI input in _openapi_sha in both the classic
+	// SDK and the CLI. The modular SDK records its input in _last_sha.
 	classicSDK = goSDK{
 		modulePath: "github.com/databricks/databricks-sdk-go",
 		marker:     openAPIMarker,
@@ -47,7 +49,9 @@ func readUniverseSHA(t *testing.T, marker string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// Legacy and modular commands must be generated from the same API definitions.
+// Both CLI markers must name the same Universe commit, and go.mod must pin a
+// classic SDK release from that commit. Upgrade the SDK before generating the
+// CLI because generated assets such as the bundle schema depend on the SDK.
 func TestConsistentDatabricksSdkVersion(t *testing.T) {
 	t.Parallel()
 	openAPI := readUniverseSHA(t, openAPIMarker)
@@ -58,6 +62,8 @@ func TestConsistentDatabricksSdkVersion(t *testing.T) {
 	classicSDK.checkVersions(t, openAPI)
 }
 
+// All sdk-go modules in go.mod must match a single release from the Universe
+// commit used to generate the modular commands.
 func TestConsistentSdkGoVersions(t *testing.T) {
 	t.Parallel()
 	modularSDK.checkVersions(t, readUniverseSHA(t, climodMarker))
@@ -140,16 +146,20 @@ func (sdk goSDK) hasReleaseTag(t *testing.T, repo, commit string) bool {
 	return false
 }
 
-func TestConsistentSdkGoReleasesNeedAReleaseTag(t *testing.T) {
+func TestConsistentSdkReleasesRequireMarkerAndReleaseTag(t *testing.T) {
 	// The developer's git config, such as tag.gpgSign, would otherwise apply to the
 	// fixture's commit and tags.
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	repo := t.TempDir()
 	runGit(t, repo, "init", "--quiet")
-	marker := filepath.Join(repo, ".codegen", "_last_sha")
-	require.NoError(t, os.MkdirAll(filepath.Dir(marker), 0o755))
-	require.NoError(t, os.WriteFile(marker, []byte("abc123"), 0o600))
+	// Different values expose a lookup that reads the other SDK's marker.
+	codegen := filepath.Join(repo, ".codegen")
+	require.NoError(t, os.MkdirAll(codegen, 0o755))
+	modular := filepath.Join(codegen, "_last_sha")
+	classic := filepath.Join(codegen, "_openapi_sha")
+	require.NoError(t, os.WriteFile(modular, []byte("abc123"), 0o600))
+	require.NoError(t, os.WriteFile(classic, []byte("def456"), 0o600))
 	runGit(t, repo, "add", ".")
 	runGit(t, repo, "-c", "user.name=Test", "-c", "user.email=test@example.test",
 		"commit", "--quiet", "-m", "release")
@@ -157,9 +167,13 @@ func TestConsistentSdkGoReleasesNeedAReleaseTag(t *testing.T) {
 	assert.Empty(t, slices.Collect(modularSDK.releases(t, repo, "abc123")))
 
 	runGit(t, repo, "tag", "postgres/v0.23.0")
+	runGit(t, repo, "tag", "v0.215.0")
 	head := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
 	assert.Equal(t, []string{head},
 		slices.Collect(modularSDK.releases(t, repo, "abc123")))
+	assert.Equal(t, []string{head},
+		slices.Collect(classicSDK.releases(t, repo, "def456")))
+	assert.Empty(t, slices.Collect(classicSDK.releases(t, repo, "abc123")))
 }
 
 // matchesRelease reports whether every required module matches one SDK release.
